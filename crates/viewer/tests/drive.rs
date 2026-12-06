@@ -55,7 +55,7 @@ mod driven {
         );
         assert!(
             driver.dump().contains("Profile 2"),
-            "and the feature tree on screen shows it"
+            "and the recipe graph on screen shows it"
         );
     }
 

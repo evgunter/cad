@@ -8,14 +8,15 @@
 //! so the layout never moves for a value. The indicator is a glyph in
 //! the row's tone and never a word; a click on it follows the link to
 //! the node, whose status in Properties says what the failure is. A
-//! click on the box is a pick, the one a feature-tree row sends.
+//! click on the box is a pick, the one a viewport click on its body
+//! sends.
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
 use pncad::document::RecipeNodeId;
 
-use crate::app::{ViewerBehavior, chrome, toned};
+use crate::app::{GLYPH_WORLD, ViewerBehavior, chrome, toned};
 use crate::frame::Tone;
 use crate::graph::{ArrowClass, GraphBox, LayoutInput, RecipeGraph};
 use crate::graph_layout::{Layout, Point, Rect};
@@ -202,6 +203,17 @@ pub(crate) fn status_glyph(status: &RowStatus) -> &'static str {
     }
 }
 
+/// **The placed badge for a body `copies` placements copy**: the world
+/// glyph, with the count beside it once there is more than one; nothing
+/// for a body nothing places.
+pub(crate) fn placed_badge(copies: usize) -> Option<String> {
+    match copies {
+        0 => None,
+        1 => Some(GLYPH_WORLD.to_owned()),
+        n => Some(format!("{GLYPH_WORLD}{n}")),
+    }
+}
+
 /// The glyph beside an instance whose part's file holds another
 /// version; the box says the badge's words on hover.
 pub(crate) const BEHIND_GLYPH: &str = "↻";
@@ -226,8 +238,7 @@ fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
 /// What a click in the graph asked for, and where the pointer is.
 #[derive(Debug, Default)]
 pub(crate) struct GraphClicks {
-    /// A box clicked: the pick a feature-tree row's click is, which an
-    /// open tool takes.
+    /// A box clicked: a pick of its node, which an open tool takes.
     pub(crate) select: Option<RecipeNodeId>,
     /// A status indicator clicked: a link followed to its node, which
     /// no open tool takes.
@@ -243,7 +254,7 @@ pub(crate) struct GraphClicks {
 /// The first frame fits the whole graph, as [`FIT`] does; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
-/// outside the pane — a viewport pick, a tree row, a link — centres its
+/// outside the pane — a viewport pick, a link — centres its
 /// node's box; one made by a click in the pane leaves the box under the
 /// pointer.
 pub(crate) fn draw_graph(
@@ -430,8 +441,8 @@ fn draw_box(
     );
 
     let mut badges = String::new();
-    if let Some(badge) = crate::pane::features::placed_badge(row.placements.len()) {
-        badges.push_str(badge.trim_start());
+    if let Some(badge) = placed_badge(row.placements.len()) {
+        badges.push_str(&badge);
     }
     let behind = row.standing.and_then(crate::parts::Standing::badge);
     if behind.is_some() {
@@ -477,7 +488,7 @@ fn draw_box(
 impl ViewerBehavior<'_> {
     /// The Recipe graph pane: the shown document's graph
     /// ([`crate::session::DocSession::recipe_graph`]), each box
-    /// wearing the feature tree's row for its node ([`draw_graph`]),
+    /// wearing its node's row ([`draw_graph`]),
     /// and the ops its clicks name.
     pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
         let graph = self.session.recipe_graph();
@@ -732,6 +743,52 @@ mod tests {
         );
     }
 
+    /// **A box says which one of its kind its node is, and how many
+    /// placements copy it**: an instance's part file muted beside its
+    /// kind, the placed badge with no count for one placement and with
+    /// the count for two, and nothing for none.
+    ///
+    /// Red if the box drops `TreeRow::which` (two instances of two parts
+    /// would read alike) or the badge stops counting its placements.
+    #[test]
+    fn a_box_says_which_part_it_is_and_counts_its_placements() {
+        let mut graph = plate();
+        let mut rows = graph.rows_mut();
+        let profile = rows.next().expect("the profile");
+        profile.placements = Vec::new();
+        let instance = rows.next().expect("the extrude");
+        instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.which = Some("bracket.pncad".to_owned());
+        drop(rows);
+        let copies = |n: u64| -> Vec<RecipeNodeId> {
+            (0..n).map(|k| RecipeNodeId::new(0, 90 + k)).collect()
+        };
+        for (placements, badge) in [
+            (copies(1), Some(crate::app::GLYPH_WORLD.to_owned())),
+            (copies(2), Some(format!("{}2", crate::app::GLYPH_WORLD))),
+        ] {
+            let mut graph = graph.clone();
+            let mut rows = graph.rows_mut();
+            rows.nth(1).expect("the instance").placements = placements;
+            drop(rows);
+            let drawn = painted(&graph, 1, &Selection::None);
+            let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
+            let named = format!(
+                "InstantiatePart {} — bracket.pncad",
+                test_utils::refusal::tag(graph.boxes()[1].id().0.digest())
+            );
+            assert!(said.contains(&named.as_str()), "{named:?} among {said:?}");
+            assert_eq!(
+                said.iter()
+                    .filter(|text| text.contains(crate::app::GLYPH_WORLD))
+                    .copied()
+                    .collect::<Vec<_>>(),
+                badge.as_deref().into_iter().collect::<Vec<_>>(),
+                "one badge, on the instance's box"
+            );
+        }
+    }
+
     /// The clicks one frame of the graph answered, as `(what, node)`.
     fn named(clicks: GraphClicks) -> Vec<(&'static str, RecipeNodeId)> {
         [
@@ -746,8 +803,8 @@ mod tests {
 
     /// **A click on a box picks its node, and one on its indicator
     /// follows the link to it**; the pointer resting on either is the
-    /// box hovered. The pick is what a feature-tree row's click hands
-    /// the frame (`SessionOp::Select`), the link what every pointer and
+    /// box hovered. The pick is what a viewport click hands the frame
+    /// (`SessionOp::Select`), the link what every pointer and
     /// badge does (`SessionOp::Follow`), by [`super::ViewerBehavior`]'s
     /// method.
     #[test]

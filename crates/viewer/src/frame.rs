@@ -1787,8 +1787,8 @@ pub fn cursor_status(step: IdStep) -> StatusUpdate {
 ///
 /// The toolbar's badges are drawn in two colours and the split is a
 /// real rule: `weak` for a report a reader need not act on, the
-/// theme's `actionable` for a verdict they may. The feature tree's
-/// rows follow the same rule, stated by [`crate::tree::RowStatus::tone`]
+/// theme's `actionable` for a verdict they may. The node rows follow
+/// the same rule, stated by [`crate::tree::RowStatus::tone`]
 /// — a poisoned row is [`Tone::Advisory`], deliberately QUIET, so the
 /// eye goes to the failed row a reader can do something about. A
 /// badge, a row, and a pane message drawn through
@@ -2949,7 +2949,7 @@ enum BadgeSite {
     /// refused, a validity verdict on the assembled product, an
     /// evaluation of the wrong document.
     Frame,
-    /// The Features pane badges it AT the node, with the typed cause,
+    /// The node's row carries it AT the node, with the typed cause,
     /// so the frame stays silent.
     FeatureTree,
     /// No channel at all, because the class is one
@@ -2962,7 +2962,7 @@ enum BadgeSite {
 /// badge ([`at_rest_badge`]) is not one: it reads the at-rest check, which
 /// never runs on a product that did not gather.
 ///
-/// **The local policy is the three the feature tree owns.**
+/// **The local policy is the three the node rows own.**
 /// [`crate::tree::RowStatus`] has exactly three non-`Ok` states —
 /// `Failed`, `Poisoned`, `Unevaluated` — and
 /// [`ProductErrorKind::ReadFailed`], [`ProductErrorKind::ReadPoisoned`]
@@ -2982,7 +2982,8 @@ enum BadgeSite {
 /// node's status's. The tree's own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
-/// reader can act on, and the Features pane draws that value; a badge
+/// reader can act on, and the graph and the node's status draw that
+/// value; a badge
 /// shouting about the same poisoning would have the chrome saying both
 /// things at once. That is a decision about THIS chrome and not a
 /// classification of the refusal, which is why it is decided here.
@@ -3072,7 +3073,7 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 }
 
 /// **What the chrome badges about the nodes that failed on their own
-/// account**: each row the feature tree draws `Failed`
+/// account**: each row drawn `Failed`
 /// ([`crate::tree::failed_rows`], the tree's own reading, not a second
 /// one), named as a link to its node, every one of them; `None` while
 /// the landed run failed nothing, or before a run has landed.
@@ -3150,7 +3151,7 @@ pub fn scene_badge(error: Option<&SceneError>) -> Option<Badge> {
 /// picked until an index builds, and the label says so.
 ///
 /// **An undrawn copy is badged only when no tree row reports it.** A
-/// copy whose node the feature tree draws `Failed` or `Poisoned`
+/// copy whose node's row is `Failed` or `Poisoned`
 /// ([`crate::tree::cause_row`]) has no value, so nothing of it can be
 /// drawn, and that row is the notice; this badge adds nothing to it. A
 /// copy with a value that could not be drawn — not a body, no such
@@ -3978,8 +3979,8 @@ mod tests {
     /// **The guard for the count [`badge_site`]'s doc states about
     /// another module's enum.**
     ///
-    /// That policy leaves a class to the Features pane because the
-    /// pane has a row status to carry it, one for one. A fourth
+    /// That policy leaves a class to the node rows because a row has a
+    /// status to carry it, one for one. A fourth
     /// non-`Ok` [`RowStatus`] would be a state nothing here pairs
     /// with, and the count in the prose would be silently wrong — so
     /// the `match` below is exhaustive over `RowStatus` and reds on a
@@ -4037,7 +4038,7 @@ mod tests {
         .len();
         assert_eq!(
             left_to_the_tree, states,
-            "every class this policy leaves to the Features pane is left to a row the pane draws"
+            "every class this policy leaves to the node rows is left to a row status"
         );
     }
 

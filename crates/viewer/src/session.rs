@@ -1469,7 +1469,7 @@ impl DocSession {
     /// ([`Self::name_run`]). A face's verdict comes
     /// from the shipped `resolve` door; nothing here re-implements the
     /// resolution ladder, and the one reading made of its answer is the
-    /// feature tree's, of which node an indeterminate verdict waits on.
+    /// rows', of which node an indeterminate verdict waits on.
     pub fn standing(&self) -> Standing {
         match &self.derived.selection {
             Selection::None => Standing::Empty,
@@ -1499,7 +1499,7 @@ impl DocSession {
     /// **The nodes `selection` names, as the session speaks them now**:
     /// each as the shown document holds it, or as the landed run's
     /// document does where the shown one no longer holds it. A selection
-    /// is picked in one of the two: the feature tree draws the shown
+    /// is picked in one of the two: the Properties pane draws the shown
     /// document, and the viewport and the Checks window the landed run.
     /// Both are versions of this session's one document, so an id
     /// names one node in each (`SpokenNode::respoken`'s soundness
@@ -1522,7 +1522,7 @@ impl DocSession {
     /// One picked name's verdict against the run a name question is
     /// asked of ([`Self::name_run`]) — the shipped `resolve` door, asked
     /// once and spelled once for both entity kinds, with the node it
-    /// waits on named as the feature tree names it
+    /// waits on named as its row names it
     /// ([`crate::tree::resolution_as_drawn`]).
     fn entity_resolution(
         &self,
@@ -2034,48 +2034,72 @@ impl DocSession {
         }
     }
 
-    /// The feature tree's rows for the shown document.
-    pub fn tree_rows(&self) -> Vec<TreeRow> {
-        // **The landed PAIR, not the shown document against the landed
-        // evaluation.** A row's badge is a statement about what a run
-        // said about a node, so reading it off a document that run
-        // never saw describes a run that never happened — the same
-        // defect `landed_pair` exists to make unreachable, and it lived
-        // one function away from the fix that introduced it. While a
-        // run is outstanding the tree therefore shows the picture's
-        // document, which is what the viewport shows too.
+    /// **The pair every node's row is read over**: the landed run's
+    /// document and the run, or the shown document and no run while
+    /// nothing has landed, which renders every row `Unevaluated`.
+    ///
+    /// **The landed PAIR, not the shown document against the landed
+    /// evaluation.** A row's status is a statement about what a run
+    /// said about a node, so reading it off a document that run never
+    /// saw describes a run that never happened — the defect
+    /// `landed_pair` exists to make unreachable. While a run is
+    /// outstanding the rows therefore read the picture's document,
+    /// which is what the viewport shows too. The part files are
+    /// [`Self::part_files`], unscanned while nothing has landed.
+    fn rows_pair(&self) -> (&Doc<ProfileProgram>, Option<&LandedRun>) {
         match &self.derived.landed {
-            Some(run) => {
-                let mut rows = tree::rows(&run.doc, Some(&run.evaluation), self.part_files());
-                self.dress(run, rows.iter_mut());
-                rows
-            }
-            // Nothing has landed: the shown document with no
-            // evaluation, which renders every row `Unevaluated`, and
-            // no scan of the directory, which names a part as unread.
-            None => tree::rows(self.doc(), None, &PartFiles::Unscanned),
+            Some(run) => (&*run.doc, Some(run)),
+            None => (self.doc(), None),
         }
     }
 
+    /// **Every node's row for the shown document**, in evaluation
+    /// order: the rows the recipe graph's boxes wear
+    /// ([`Self::recipe_graph`]), the space definers' included.
+    pub fn tree_rows(&self) -> Vec<TreeRow> {
+        let (doc, run) = self.rows_pair();
+        let evaluation = run.map(|run| &*run.evaluation);
+        let mut rows = tree::rows(doc, evaluation, self.part_files());
+        self.dress(run, rows.iter_mut());
+        rows
+    }
+
+    /// **One node's row** ([`Self::tree_rows`]'s for `id`), built alone:
+    /// what the node's status in Properties reads each frame. `None`
+    /// for a node the rows' document does not hold, and for the world.
+    pub fn node_row(&self, id: RecipeNodeId) -> Option<TreeRow> {
+        let (doc, run) = self.rows_pair();
+        let node = doc.node(id).filter(|node| !matches!(node, Node::World))?;
+        let evaluation = run.map(|run| &*run.evaluation);
+        let mut row = tree::row(
+            doc,
+            &doc.read_index(),
+            id,
+            node,
+            evaluation,
+            self.part_files(),
+        );
+        self.dress(run, std::iter::once(&mut row));
+        Some(row)
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
-    /// each box wearing the row the feature tree draws for its node
-    /// ([`Self::tree_rows`]): the landed pair's, or the shown document
-    /// unevaluated while nothing has landed.
+    /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
-        match &self.derived.landed {
-            Some(run) => {
-                let mut graph = RecipeGraph::of(&run.doc, Some(&run.evaluation), self.part_files());
-                self.dress(run, graph.rows_mut());
-                graph
-            }
-            None => RecipeGraph::of(self.doc(), None, &PartFiles::Unscanned),
-        }
+        let (doc, run) = self.rows_pair();
+        let evaluation = run.map(|run| &*run.evaluation);
+        let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
+        self.dress(run, graph.rows_mut());
+        graph
     }
 
     /// **What a landed run's rows read beside the evaluation**: a
     /// clearance's certified answer, the acts a row offers and an
-    /// instance's standing.
-    fn dress<'r>(&self, run: &LandedRun, rows: impl Iterator<Item = &'r mut TreeRow>) {
+    /// instance's standing. Nothing while no run has landed.
+    fn dress<'r>(&self, run: Option<&LandedRun>, rows: impl Iterator<Item = &'r mut TreeRow>) {
+        let Some(run) = run else {
+            return;
+        };
         let mut rows: Vec<&mut TreeRow> = rows.collect();
         // A clearance row reads what the certifying scalar said
         // of this landing, or that it is still saying it.
@@ -2252,7 +2276,7 @@ impl DocSession {
     /// result for the CURRENT request that did not complete is
     /// [`Landing::Canceled`]: a canceled run answers with the prefix it
     /// finished before the token was seen, and that prefix is not the
-    /// document — rendered, it is a feature tree of `Unevaluated` rows
+    /// document — rendered, it is a graph of `Unevaluated` boxes
     /// and a product that gathers to nothing. The last good evaluation
     /// therefore stays, and [`DocSession::busy`] goes on reporting that
     /// the picture is older than the document, which it is.
@@ -3261,7 +3285,7 @@ impl DocSession {
     /// It is the whole of that op's admission: its door runs
     /// [`crate::display::drawing_check`] against the committed document,
     /// and neither drag's table in `perform` refuses it. So a row drawn
-    /// from the LANDED document (the feature tree's) reads the refusal
+    /// from the LANDED document (the rows') reads the refusal
     /// for a node deleted since the last landing.
     pub fn body_toggle_refusal(&self, node: RecipeNodeId) -> Option<Refusal> {
         crate::display::drawing_check(self.committed_doc(), node)

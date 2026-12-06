@@ -1766,7 +1766,7 @@ pub enum StepClearFault {
     Stale,
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
-    /// feature tree draws it ([`crate::tree::standing_as_drawn`]), says
+    /// rows draw it ([`crate::tree::standing_as_drawn`]), says
     /// why and where the repair is.
     ///
     /// Its `through` may be a mate, which is not the DAG ancestor

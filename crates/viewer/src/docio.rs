@@ -154,7 +154,7 @@ pub enum DocIoError {
 
 impl core::fmt::Display for DocIoError {
     /// The payload arm delegates to `PersistError`'s own `Display`,
-    /// which is the same rule the feature tree's badges follow.
+    /// which is the same rule a node's status follows.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),

@@ -312,11 +312,10 @@ fn the_exit_demo_walk() {
     assert_eq!(
         rows.len(),
         4,
-        "three instances, the mate a child of post_b's row, and the product's ⊔"
+        "three instances and the product's ⊔"
     );
     assert!(
-        common::row_of(&rows, bench.post_b)
-            .constraints
+        common::constraints_of(&reopened, bench.post_b)
             .iter()
             .any(|child| child.said.ends_with(": mate"))
     );

@@ -44,8 +44,8 @@
 //! claim has no mechanical guard and can have none cheaply: the
 //! property is a cast between two FLOAT types and the only instrument
 //! short of a type check is `rg 'as f32'`, which cannot tell
-//! `crate::pane::features`' `usize as f32` indent step — the one other
-//! `as f32` under `crates/viewer/src`, and not this seam — from a
+//! a `usize as f32` count (`crate::pane::status`' indent step,
+//! `crate::readout`'s widest readout) — not this seam — from a
 //! narrowing. What holds the rule instead is that nothing outside this
 //! file needs to spell the cast: the shapes below cover the positions,
 //! the pairs, the matrices and the scalars the seam actually carries.

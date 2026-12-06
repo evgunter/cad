@@ -3651,7 +3651,7 @@ mod verdict_tests {
 
     /// **A tree pick is kept from the shown document**: a node inserted
     /// since the last landing is held by the shown document alone, and
-    /// the feature tree draws it there, so the selection keeps it as
+    /// the Properties pane draws it there, so the selection keeps it as
     /// the shown document says it.
     #[test]
     fn a_tree_pick_of_a_node_not_yet_landed_keeps_its_label() {

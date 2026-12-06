@@ -614,7 +614,7 @@ impl OpenTool {
 /// see. The arms of [`Tools::feed`] that hold seats name the tool and
 /// share this; none of them re-spells it.
 ///
-/// **Not [`Selection::node`]**, which is the feature tree's question —
+/// **Not [`Selection::node`]**, which is the recipe graph's question —
 /// the feature that MADE the face. On a moved copy or a filleted body
 /// that is a node upstream of what was clicked, and a seat fed it
 /// authors against geometry the user did not pick.
@@ -1073,7 +1073,7 @@ impl Tools {
     /// one rather than hold what may be half a circle.
     ///
     /// **Only a pick feeds it**: [`SessionOp::Select`], a viewport pick
-    /// or a feature-tree row clicked. A followed link
+    /// or a recipe graph box clicked. A followed link
     /// ([`SessionOp::Follow`]) moves the selection and is passed over,
     /// so naming a node in a sentence never seats it.
     ///

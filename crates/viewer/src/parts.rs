@@ -532,7 +532,7 @@ impl PartChooser {
 }
 
 /// **Which file each document in the session's directory is**, by file
-/// name: how the feature tree names a part, where the document layer
+/// name: how a node's row names a part, where the document layer
 /// can only name it by its id.
 ///
 /// Read off the scan of each [`StoreRead`] once ([`StoreRead::files`]),

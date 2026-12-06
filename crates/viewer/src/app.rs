@@ -52,7 +52,7 @@ use std::sync::Arc;
 
 use editor_core::appearance::Rgba8;
 use eframe::egui;
-use egui_tiles::{ContainerKind, EditAction, Tile, TileId, Tiles, Tree, UiResponse};
+use egui_tiles::{ContainerKind, Tile, TileId, Tiles, Tree, UiResponse};
 use pncad::geom_core::Tol;
 
 use crate::camera::{Camera, CameraError};
@@ -143,7 +143,7 @@ const NEW_DOCUMENT_COMMIT: &str = "Create document";
 /// The controls guide's toolbar button and its window's title.
 const CONTROLS: &str = "Controls";
 
-/// The tab name of the container holding the feature tree and the
+/// The tab name of the container holding the recipe graph and the
 /// properties — the document's model, as against the View pane's
 /// display settings.
 const MODEL_TAB_TITLE: &str = "Model";
@@ -165,15 +165,6 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
         ContainerKind::Grid => "Grid",
     }
 }
-
-/// The most of the Features/Properties stack the feature tree is
-/// auto-given: past this, the tree scrolls in its own half rather than
-/// crowding the properties out.
-const FEATURES_SHARE_CAP: f32 = 0.5;
-
-/// Points of breathing room under the feature tree when its height is
-/// what sizes the tile.
-const FEATURES_SLACK: f32 = 8.0;
 
 /// What the toolbar says while a canceled run leaves an older picture
 /// on screen (`frame::Progress::Canceled`).
@@ -373,7 +364,7 @@ pub(crate) fn apply_polarity(ctx: &egui::Context, polarity: Polarity) {
 /// and `▸` are all absent from that stack (`▲`/`▼` exist only in
 /// `Hack-Regular`, which is the MONOSPACE family and never reached by
 /// a button label), so every row of the step list carried three empty
-/// boxes and every placed body in the feature tree carried a fourth.
+/// boxes and every placed body's row carried a fourth.
 ///
 /// They are named here rather than spelled at each use so the rule has
 /// somewhere to be written down: **a glyph added to this list must
@@ -385,8 +376,8 @@ pub(crate) const GLYPH_REMOVE: &str = "×";
 pub(crate) const GLYPH_UP: &str = "⬆";
 /// Move a list row later — see [`GLYPH_REMOVE`] for the font rule.
 pub(crate) const GLYPH_DOWN: &str = "⬇";
-/// The world badge: marks a body the world places, in the feature tree
-/// — see [`GLYPH_REMOVE`].
+/// The world badge: marks a body the world places, on its recipe graph
+/// box — see [`GLYPH_REMOVE`].
 pub(crate) const GLYPH_WORLD: &str = "»";
 
 /// One docked pane.
@@ -394,9 +385,8 @@ pub(crate) const GLYPH_WORLD: &str = "»";
 pub enum Pane {
     /// The 3D viewport.
     Viewport,
-    /// The feature tree over the evaluation's result DAG.
-    Features,
-    /// The recipe graph (`crate::pane::graph`), a tab beside the tree.
+    /// The recipe graph over the evaluation's result DAG
+    /// (`crate::pane::graph`).
     Graph,
     /// The selected node's (or variable's) properties.
     Properties,
@@ -524,9 +514,6 @@ pub struct ViewerApp {
     /// to discover next session.
     theme: Theme,
     tree: Tree<Pane>,
-    /// Whether the user has resized a tile themselves. From the first
-    /// drag the layout is theirs and nothing here sizes it again.
-    split_dragged: bool,
     drafts: Drafts,
     /// Whether each profile panel was DRAWN last frame — the latch
     /// that decides whether its preview is computed and drawn at all.
@@ -542,9 +529,9 @@ pub struct ViewerApp {
     /// One latch per panel: the profile-on-a-face form, which shows its
     /// trace, and the profile editor (`ViewerBehavior::edit_profile_ui`).
     profile_drawn: ProfileDoors<bool>,
-    /// **The feature-tree row the pointer was over on the last frame**,
-    /// set by the Features pane and the graph's boxes while they draw:
-    /// the viewport marks a clearance row's witness while it is
+    /// **The node whose recipe graph box the pointer was over on the
+    /// last frame**, set by the graph while it draws: the viewport
+    /// marks a clearance's witness while it is
     /// ([`crate::marks::witness`]).
     row_hovered: Option<pncad::document::RecipeNodeId>,
     /// **Where the Recipe graph pane looks, and the layout it drew**
@@ -626,7 +613,7 @@ pub struct ViewerApp {
     /// later refusal replaces it, or the document moves ([`Standing`]).
     standing_offer: Option<Standing>,
     /// **The document-editing offers taken this frame** (a finding's,
-    /// the product fault's, a tree row's): performed after the frame's
+    /// the product fault's, a node status's): performed after the frame's
     /// other ops, and only while the document is still the one they were
     /// read off ([`ViewerApp::perform_batch`]'s batch rule).
     offered: Vec<SessionOp>,
@@ -1144,7 +1131,6 @@ impl ViewerApp {
             input,
             theme,
             tree: initial_layout(),
-            split_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
             // Whatever the preferences file had to say, in the one
@@ -1477,79 +1463,6 @@ impl ViewerApp {
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
         self.sync_scene();
-    }
-
-    /// Give the tree's tile ([`tree_tile`]: the tab group it shares
-    /// with the graph) the height the tree's content wants, capped at
-    /// [`FEATURES_SHARE_CAP`] of the stack it shares with Properties.
-    /// Run only on a frame that drew the tree; a frame that drew the
-    /// graph instead gives the group the cap ([`Self::graph_share`]).
-    ///
-    /// The two panes are read TOGETHER — selecting in the tree is what
-    /// fills the properties — so a three-row tree that pushes the
-    /// Properties heading half a page down is half a pane of nothing.
-    /// A long tree reaches the cap and the stack is split as it always
-    /// was, the tree scrolling inside its own half.
-    ///
-    /// `wanted` is the tree's laid-out height in points. The stack's
-    /// own height comes from the two tiles' last layout, so this is a
-    /// no-op on the very first frame, before there are rectangles to
-    /// read; the frame after has both. The caller owns the check that
-    /// the user has not taken the divider over.
-    fn fit_features_share(&mut self, wanted: f32) {
-        let tiles = &self.tree.tiles;
-        let (Some(features), Some(upper), Some(properties)) = (
-            tiles.find_pane(&Pane::Features),
-            tree_tile(tiles),
-            tiles.find_pane(&Pane::Properties),
-        ) else {
-            return;
-        };
-        let (Some(pane), Some(above), Some(below)) = (
-            tiles.rect(features),
-            tiles.rect(upper),
-            tiles.rect(properties),
-        ) else {
-            return;
-        };
-        // The tab bar the tree shares with the graph is the tile's too.
-        let wanted = wanted + (above.height() - pane.height());
-        let stack = above.height() + below.height();
-        if stack <= 0.0 {
-            return;
-        }
-        if let Some(fraction) = features_fraction(wanted, stack) {
-            self.set_model_share(fraction);
-        }
-    }
-
-    /// **The graph's height in the model stack**: the cap, whatever the
-    /// tree's content asked for while it was the tab shown. A graph has
-    /// no content height to fit; it pans and zooms inside what it has.
-    fn graph_share(&mut self) {
-        self.set_model_share(FEATURES_SHARE_CAP);
-    }
-
-    /// Split the model stack ([`model_stack`]) at `fraction`, the tree's
-    /// tile above and Properties below; nothing when the two are not
-    /// stacked together.
-    fn set_model_share(&mut self, fraction: f32) {
-        let tiles = &mut self.tree.tiles;
-        let (Some(upper), Some(properties), Some(stacked)) = (
-            tree_tile(tiles),
-            tiles.find_pane(&Pane::Properties),
-            model_stack(tiles),
-        ) else {
-            return;
-        };
-        if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(stacked)
-        {
-            // Shares are relative, so a pair summing to 2 states the
-            // fraction directly — the spelling `Linear::new_binary`
-            // itself uses.
-            linear.shares.set_share(upper, 2.0 * fraction);
-            linear.shares.set_share(properties, 2.0 * (1.0 - fraction));
-        }
     }
 
     /// **Every held node, spoken again from the shown document** after
@@ -2493,7 +2406,7 @@ impl ViewerApp {
             }
             // The door's answer, the certified clearances and a
             // `range?` run's answer are background results too; they
-            // change the Checks window, its badge, the tree's rows and
+            // change the Checks window, its badge, the graph's boxes and
             // the properties pane, not the picture, so a slower wake
             // than a spinner's is enough.
             if self.session.proving() || self.session.certifying() || self.session.ranging() {
@@ -2784,9 +2697,6 @@ impl eframe::App for ViewerApp {
         // the last drawn frame found.
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
-        let mut features_content_height: Option<f32> = None;
-        let mut graph_drawn = false;
-        let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
         // write, taken from the session and given back after the
         // layout like the palette: a pick is a person's preference,
@@ -2849,9 +2759,6 @@ impl eframe::App for ViewerApp {
                     ops: &mut ops,
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
-                    features_content_height: &mut features_content_height,
-                    graph_drawn: &mut graph_drawn,
-                    split_dragged: &mut split_dragged,
                 };
                 self.tree.ui(&mut behavior, ui);
             });
@@ -2884,19 +2791,6 @@ impl eframe::App for ViewerApp {
             };
         if moved || self.placement_preview() != self.scene_placing {
             ui.ctx().request_repaint();
-        }
-        // Read AFTER the frame drew, and before anything writes a
-        // share back: a divider dragged this frame has already set the
-        // flag, so the auto-size below stands down on the same frame
-        // the user's mouse moved rather than one frame later, having
-        // overwritten it once.
-        self.split_dragged = split_dragged;
-        if !self.split_dragged {
-            if graph_drawn {
-                self.graph_share();
-            } else if let Some(height) = features_content_height {
-                self.fit_features_share(height);
-            }
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -3008,8 +2902,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
     /// Every show/hide toggle, read once over the committed document:
-    /// what the View pane lists and the tree's and the Properties
-    /// pane's checkboxes read.
+    /// what the View pane lists and the Properties pane's checkboxes
+    /// read.
     pub(crate) toggles: &'a crate::display::Toggles,
     /// The modal tools, at most one open.
     pub(crate) tools: &'a mut Tools,
@@ -3035,10 +2929,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// are on screen, the one read every preview and mark of a door
     /// follows.
     pub(crate) profile_was_drawn: ProfileDoors<bool>,
-    /// Set by the Features pane and the graph to the row or box the
-    /// pointer is over while they draw; read next frame.
+    /// Set by the graph to the node whose box the pointer is over while
+    /// it draws; read next frame.
     pub(crate) row_hovered: &'a mut Option<pncad::document::RecipeNodeId>,
-    /// What [`Self::row_hovered`] said on the last frame: the row whose
+    /// What [`Self::row_hovered`] said on the last frame: the node whose
     /// clearance witness the viewport marks as hovered.
     pub(crate) row_was_hovered: Option<pncad::document::RecipeNodeId>,
     /// Where the Recipe graph pane looks ([`ViewerApp`]'s `graph`).
@@ -3086,20 +2980,12 @@ pub(crate) struct ViewerBehavior<'a> {
     /// a borrow of the app, not the app, so it hands the δ back for
     /// [`ViewerApp::set_delta`] to apply.
     pub(crate) delta_request: &'a mut Option<DisplayTolerance>,
-    /// What the Features pane's content laid out to this frame, once
-    /// it has drawn.
-    pub(crate) features_content_height: &'a mut Option<f32>,
-    /// Set when the Recipe graph pane drew this frame.
-    pub(crate) graph_drawn: &'a mut bool,
-    /// Set when the user resized a tile themselves.
-    pub(crate) split_dragged: &'a mut bool,
 }
 
 impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
         match pane {
             Pane::Viewport => "Viewport".into(),
-            Pane::Features => "Features".into(),
             Pane::Graph => GRAPH_TAB_TITLE.into(),
             Pane::Properties => "Properties".into(),
             Pane::View => "View".into(),
@@ -3109,7 +2995,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
     /// The title of any TILE, container as well as pane.
     ///
     /// egui_tiles titles an unnamed container by its layout direction,
-    /// so the Features/Properties stack came up as `Vertical` — the
+    /// so the graph/Properties stack came up as `Vertical` — the
     /// name of a split rather than of anything in it. That stack
     /// ([`model_stack`]) is the document's model and says so. Every
     /// other tile falls through to the same defaults the trait would
@@ -3125,19 +3011,6 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
     }
 
-    /// A layout edit the USER made.
-    ///
-    /// The one that matters here is a resize: from the first time
-    /// someone drags the Features/Properties divider, the split is
-    /// theirs and [`ViewerApp::fit_features_share`] stops touching it.
-    /// Auto-sizing is a default, and a default that argues with a
-    /// mouse is a bug.
-    fn on_edit(&mut self, edit_action: EditAction) {
-        if edit_action == EditAction::TileResized {
-            *self.split_dragged = true;
-        }
-    }
-
     fn pane_ui(&mut self, ui: &mut egui::Ui, tile_id: TileId, pane: &mut Pane) -> UiResponse {
         // The viewport IS its rectangle: it allocates exactly the
         // available size and paints into it, so a scroll container
@@ -3148,7 +3021,6 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
         // So is the graph: it pans and zooms its own canvas.
         if *pane == Pane::Graph {
-            *self.graph_drawn = true;
             self.graph_ui(ui);
             return UiResponse::None;
         }
@@ -3166,22 +3038,15 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // only downward clipped the right-hand end of its widest rows
         // with nothing to reach them by. That is the same failure
         // first light found downward (#1097), in the other direction.
-        let scrolled = egui::ScrollArea::both()
+        egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt(tile_id)
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
                 Pane::Viewport | Pane::Graph => {}
-                Pane::Features => self.features_ui(ui),
                 Pane::Properties => self.properties_ui(ui),
                 Pane::View => self.view_ui(ui),
             });
-        // The tree's own height, measured rather than predicted: the
-        // scroll area knows what its content laid out to, and that is
-        // the number the Features/Properties split is sized from.
-        if *pane == Pane::Features {
-            *self.features_content_height = Some(scrolled.content_size.y);
-        }
         UiResponse::None
     }
 }
@@ -3231,44 +3096,8 @@ enum FileDialog {
     SaveAs,
 }
 
-/// **The Features tile's share of the stack it sits in**, capped at
-/// [`FEATURES_SHARE_CAP`], and `None` when the two measurements are
-/// not numbers to divide.
-///
-/// **The caller's `stack <= 0.0` arm above is about an EMPTY stack and
-/// this one is about an unmeasurable one**, and they are written apart
-/// because they are different facts: the first is the very first
-/// frame, before either tile has a rectangle, which is a legitimate
-/// state the caller is documented to do nothing in. The second is a
-/// toolkit measurement that is not a length, and there is nothing
-/// legitimate about it.
-///
-/// **A `clamp` is not a bound against the value it cannot order.**
-/// `f32::clamp` returns `self` when `self` is a `NaN`, so a share that
-/// could not be computed used to leave here looking exactly like one
-/// that had been — and `egui_tiles` keeps shares as STATE rather than
-/// recomputing them per frame, so a single poisoned frame left the
-/// pair of panes with a split no later frame and no divider drag could
-/// recover. Refusing keeps the last share the arithmetic actually
-/// produced.
-///
-/// `stack > 0.0` is stated here as well as at the caller rather than
-/// relied on from it: this door's answer has to be true of its own
-/// arguments, and a division whose denominator is checked somewhere
-/// else is checked by nothing when a second caller arrives.
-fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
-    if !wanted.is_finite() || !(stack.is_finite() && stack > 0.0) {
-        return None;
-    }
-    // Slack over the measured height so the last row is not flush
-    // against the divider.
-    Some(((wanted + FEATURES_SLACK) / stack).clamp(0.0, FEATURES_SHARE_CAP))
-}
-
-/// The container holding the feature tree's tile ([`tree_tile`]: the
-/// tree, or the tab group it shares with the recipe graph) and the
-/// properties — the document's MODEL, as against the View pane's
-/// display settings.
+/// The container holding the recipe graph and the properties — the
+/// document's MODEL, as against the View pane's display settings.
 ///
 /// Found by content rather than remembered by id: the layout is a
 /// value the user rearranges, so a stored id would sooner or later
@@ -3276,33 +3105,12 @@ fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
 /// not currently stacked together, which is a layout the user is
 /// entitled to and which nothing here needs to name.
 pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
-    let features = tree_tile(tiles)?;
+    let graph = tiles.find_pane(&Pane::Graph)?;
     let properties = tiles.find_pane(&Pane::Properties)?;
     tiles.tile_ids().find(|&id| {
         matches!(tiles.get(id), Some(Tile::Container(container))
-            if container.has_child(features) && container.has_child(properties))
+            if container.has_child(graph) && container.has_child(properties))
     })
-}
-
-/// **The tile the feature tree stands in**: the tab group it shares
-/// with the graph while it is in one, and the Features pane itself
-/// otherwise.
-fn tree_tile(tiles: &Tiles<Pane>) -> Option<TileId> {
-    let features = tiles.find_pane(&Pane::Features)?;
-    Some(
-        tiles
-            .parent_of(features)
-            .filter(|&parent| {
-                matches!(
-                    tiles.get(parent),
-                    Some(Tile::Container(egui_tiles::Container::Tabs(tabs)))
-                        if tabs.children.iter().any(|&child| {
-                            matches!(tiles.get(child), Some(Tile::Pane(Pane::Graph)))
-                        })
-                )
-            })
-            .unwrap_or(features),
-    )
 }
 
 /// The toolbar's name for the open document: the file stem of the
@@ -3325,16 +3133,13 @@ pub fn document_name(path: Option<&std::path::Path>) -> String {
 pub fn initial_layout() -> Tree<Pane> {
     let mut tiles = Tiles::default();
     let viewport = tiles.insert_pane(Pane::Viewport);
-    let features = tiles.insert_pane(Pane::Features);
     let graph = tiles.insert_pane(Pane::Graph);
     let properties = tiles.insert_pane(Pane::Properties);
     let view = tiles.insert_pane(Pane::View);
-    // The tree, with the graph as a tab beside it, above the
-    // properties: selecting in one drives the other, so they are
-    // visible together rather than tabbed apart.
-    let model = tiles.insert_tab_tile(vec![features, graph]);
+    // The graph above the properties: selecting in one drives the
+    // other, so they are visible together rather than tabbed apart.
     let stack =
-        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Vertical, [model, properties], 0.5);
+        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Vertical, [graph, properties], 0.5);
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
@@ -3528,91 +3333,9 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use super::{CANCELED_LINE, FEATURES_SHARE_CAP, Polarity, Theme, ViewerApp, features_fraction};
+    use super::{CANCELED_LINE, Polarity, Theme, ViewerApp};
     use crate::session::SessionOp;
     use eframe::egui;
-
-    /// **A share that could not be computed is not a share.**
-    ///
-    /// `f32::clamp` returns `self` when `self` is a `NaN`, so both of
-    /// this door's measurements used to arrive at `set_share` in a
-    /// field shaped like a number the layout had produced.
-    ///
-    /// The shape this pins is DISTINGUISHABILITY, and for an `f32`
-    /// answer that takes two rows rather than one. Asserting only that
-    /// the poisoned answer differs from every legitimate one passes
-    /// over a `Some(NaN)` for free — a `NaN` is unequal to everything,
-    /// including itself — which is the broken door's own answer wearing
-    /// the test's approval. So: the poisoned inputs answer `None`, and
-    /// the row below holds that every legitimate input answers a share.
-    /// Neither row alone says anything.
-    ///
-    /// Both arguments are poisoned in turn, because a `NaN` in either
-    /// one reaches the division and a row that poisoned only the
-    /// denominator would have chosen its answer.
-    #[test]
-    fn a_share_that_could_not_be_measured_is_no_share() {
-        for (what, wanted, stack) in [
-            ("a content height", f32::NAN, 500.0),
-            ("a stack height", 100.0, f32::NAN),
-            ("an unbounded stack", 100.0, f32::INFINITY),
-            ("an unbounded content height", f32::INFINITY, 500.0),
-        ] {
-            assert_eq!(
-                features_fraction(wanted, stack),
-                None,
-                "{what} that is not a number",
-            );
-        }
-    }
-
-    /// **Every answer this door does give is a share**: a number, at
-    /// or above nothing, at or below the cap. The row above is a claim
-    /// about `None` and this one is what makes it mean anything — a
-    /// door that answered `None` for everything would satisfy the
-    /// first and fail this.
-    #[test]
-    fn every_share_it_gives_is_a_share() {
-        for (what, wanted, stack) in [
-            ("a tree that wants nothing", 0.0, 500.0),
-            ("a tree taller than the stack", 5_000.0, 500.0),
-            ("an ordinary tree", 100.0, 500.0),
-        ] {
-            let answer = features_fraction(wanted, stack);
-            assert!(
-                matches!(answer, Some(share)
-                    if (0.0..=FEATURES_SHARE_CAP).contains(&share)),
-                "{what} answered {answer:?}",
-            );
-        }
-    }
-
-    /// The door's answers are not one answer, which is what makes the
-    /// two rows above a test of anything: a function returning the cap
-    /// for every input satisfies both.
-    #[test]
-    fn the_legitimate_shares_are_distinct() {
-        let floor = features_fraction(0.0, 500.0);
-        let cap = features_fraction(5_000.0, 500.0);
-        let ordinary = features_fraction(100.0, 500.0);
-        assert_ne!(floor, ordinary, "the floor and an ordinary share");
-        assert_ne!(ordinary, cap, "an ordinary share and the cap");
-        // All three pairs. A set of three has three of them, and
-        // checking the two adjacent ones leaves this one unread.
-        assert_ne!(floor, cap, "the floor and the cap");
-        assert_eq!(cap, Some(FEATURES_SHARE_CAP), "the cap is the cap");
-    }
-
-    /// The very first frame, before either tile has a rectangle, is
-    /// the caller's own arm and not this door's — so a zero stack is
-    /// not something this function is asked about. What it IS asked
-    /// about is a denominator it was handed anyway, and it refuses
-    /// rather than dividing by it.
-    #[test]
-    fn an_empty_stack_is_refused_here_too() {
-        assert_eq!(features_fraction(100.0, 0.0), None, "an empty stack");
-        assert_eq!(features_fraction(100.0, -1.0), None, "a negative stack");
-    }
 
     /// The narrowest window this chrome is held to, in points.
     ///
@@ -6493,8 +6216,8 @@ mod properties_pane_tests {
     /// world by itself, and the two instance ids in document order.
     ///
     /// The part is never resolved: the hide's admission is a question
-    /// about the recipe, so the rows fail to evaluate and the tree draws
-    /// them, with their checkboxes, all the same.
+    /// about the recipe, so the instances fail to evaluate and the
+    /// Properties pane draws their checkboxes all the same.
     fn two_instances() -> (crate::session::DocSession, [RecipeNodeId; 2]) {
         use pncad::document::{ContentPin, DocRef, DocumentId, Node, Operand, ProfileDoc, VarId};
         let tol = pncad::tolerance::witness();
@@ -6513,14 +6236,16 @@ mod properties_pane_tests {
         (session, [a, b])
     }
 
-    /// **An instance row's tree checkbox is live, silent, and the click
-    /// hides its own row's body.**
+    /// **A failed instance's Properties checkbox is live, silent, and
+    /// the click hides its own body.**
     #[test]
-    fn an_instances_tree_checkbox_is_live_and_hides_its_own_body() {
+    fn a_failed_instances_checkbox_is_live_and_hides_its_own_body() {
         let (session, [a, _]) = two_instances();
-        let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
-        let at = pane.each("shown");
-        assert_eq!(at.len(), 2, "one checkbox per instance row: {at:?}");
+        let mut pane = Driven::with_seams(vec![SessionOp::Select(Selection::Node(a))], |app| {
+            app.session = session
+        });
+        let at = pane.each("shown in viewport");
+        assert_eq!(at.len(), 1, "one display toggle: {at:?}");
         let quiet = pane.quiet();
         assert!(Driven::gained(&quiet, pane.hovered(at[0])).is_empty());
         pane.click_at(at[0]);
@@ -6621,26 +6346,10 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The tree's checkbox on an instance the default leaves out reads
-    /// off, so its click shows it.** A checkbox that read the hides
-    /// alone would show it on, and its click would ask for it off,
-    /// which holds nothing.
-    #[test]
-    fn the_tree_checkbox_of_an_undrawn_instance_shows_it() {
-        let (session, a, _dir) = an_undrawn_instance();
-        let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
-        let at = pane.each("shown");
-        pane.click_at(at[0]);
-        pane.quiet();
-        assert_eq!(
-            pane.app.session.display().toggled(),
-            &std::collections::BTreeMap::from([(a, true)]),
-            "the click showed the instance"
-        );
-    }
-
-    /// **The Properties pane's checkbox reads the same toggle**: over the
-    /// selected undrawn instance, a click shows it.
+    /// **The Properties pane's checkbox on an instance the default
+    /// leaves out reads off, so its click shows it.** A checkbox that
+    /// read the hides alone would show it on, and its click would ask
+    /// for it off, which holds nothing.
     #[test]
     fn the_properties_checkbox_of_an_undrawn_instance_shows_it() {
         let (session, a, _dir) = an_undrawn_instance();
@@ -8926,7 +8635,7 @@ mod properties_pane_tests {
     }
 
     /// **Where the run reading `said` was painted on the line opened by
-    /// `seat`**: the tree names the same nodes, so a link is found by the
+    /// `seat`**: the graph names the same nodes, so a link is found by the
     /// line it is on.
     fn on_line(painted: &[(String, egui::Rect)], seat: &str, said: &str) -> egui::Pos2 {
         let line = Driven::only(painted, seat);
@@ -8935,57 +8644,6 @@ mod properties_pane_tests {
             .find(|(run, rect)| run == said && (rect.center().y - line.y).abs() < 1.0)
             .map(|(_, rect)| rect.center())
             .unwrap_or_else(|| panic!("the {seat:?} line names {said:?}: {painted:?}"))
-    }
-
-    /// **The startup document with `extra` profiles added**: a tree
-    /// longer than its pane, so its last rows are drawn scrolled out of
-    /// view, and the extrude near its top selected. Answers the pane
-    /// and the profiles, in tree order.
-    fn with_a_long_tree(extra: usize) -> (Driven, Vec<RecipeNodeId>) {
-        let ops = (0..extra)
-            .map(|k| SessionOp::AddProfile {
-                loops: vec![
-                    pncad::document::LoopProgram::circle(0.01 * k as f64, 0.0, 0.004)
-                        .expect("a finite circle"),
-                ],
-            })
-            .chain([SessionOp::Select(Selection::Node(extrude()))])
-            .collect();
-        let driven = Driven::with(ops);
-        let ids = driven.app.session.committed_doc().ids();
-        let profiles = ids[ids.len() - extra..].to_vec();
-        (driven, profiles)
-    }
-
-    /// **The clip the feature tree is drawn under**: its pane's, read
-    /// off its heading while the tree is scrolled to its top.
-    fn tree_clip(driven: &mut Driven) -> egui::Rect {
-        // The pane's heading, not its tab's title above it.
-        let mut runs: Vec<_> = driven
-            .landed()
-            .into_iter()
-            .filter(|landed| landed.text == "Features")
-            .collect();
-        assert_eq!(runs.len(), 2, "the tab's title and the pane's heading");
-        runs.sort_by(|a, b| a.allocated.top().total_cmp(&b.allocated.top()));
-        runs[1].clip
-    }
-
-    /// **Where the tree drew `node`'s row on screen**, if it is on
-    /// screen in `landed`: the galley beginning with its spelling under
-    /// the tree's clip (the Properties heading spells it too, in its
-    /// own pane).
-    fn tree_row_on_screen(
-        driven: &Driven,
-        landed: &[crate::pane::headless::Landed],
-        tree: egui::Rect,
-        node: RecipeNodeId,
-    ) -> Option<egui::Rect> {
-        let name = crate::tree::spelled(&driven.app.session.doc().spoken(node));
-        landed
-            .iter()
-            .filter(|landed| landed.clip == tree && landed.text.starts_with(&name))
-            .find_map(crate::pane::headless::Landed::visible)
     }
 
     /// **A node a refusal names on the status line is a link to it**:
@@ -9059,13 +8717,13 @@ mod properties_pane_tests {
     /// failed badge leads there** (GUI-DESIGN G4, G6): the startup
     /// extrude set to no distance fails; while the placement is
     /// selected no surface of the whole frame paints the extrude's
-    /// words — nor does a hover over its tree row, its row's badge or
-    /// the toolbar's failed badge — a click on the extrude's name in
+    /// words — nor does a hover over its graph box, the box's status
+    /// indicator or the toolbar's failed badge — a click on the extrude's name in
     /// that badge selects it, and then the frame paints them exactly
     /// once, in its status at the top of the Properties pane.
     ///
-    /// *Breaks if* any second surface (the tree's row, a hover over the
-    /// row or a badge, a badge) spells the words, or the status stops
+    /// *Breaks if* any second surface (the graph's box, a hover over the
+    /// box or a badge, a badge) spells the words, or the status stops
     /// drawing them. An extrude with no distance has no site, so the
     /// hover on a lit site entity is `failure_site.rs`'s row
     /// (`marks::site_said` says where, never what).
@@ -9107,19 +8765,21 @@ mod properties_pane_tests {
             .find(|landed| landed.text.starts_with("failed: ") && landed.text.contains(&name))
             .unwrap_or_else(|| panic!("the failed badge names the extrude"))
             .clone();
-        let row = landed
+        let named = landed
             .iter()
             .find(|landed| landed.text.starts_with(&name))
-            .unwrap_or_else(|| panic!("the extrude's tree row is painted"))
+            .unwrap_or_else(|| panic!("the extrude's box is painted"))
             .clone();
-        let row_badge = landed
+        let glyph = crate::pane::graph::status_glyph(&failed.status);
+        let indicator = landed
             .iter()
-            .find(|landed| landed.text == "FAILED")
-            .unwrap_or_else(|| panic!("the extrude's row wears its badge"))
+            .filter(|landed| landed.text == glyph)
+            .find(|landed| (landed.rows[0].center().y - named.rows[0].center().y).abs() < 4.0)
+            .unwrap_or_else(|| panic!("the extrude's box wears its indicator"))
             .clone();
         for (hovered, at) in [
-            ("the tree row", row.rows[0].center()),
-            ("the row's badge", row_badge.rows[0].center()),
+            ("the box", named.rows[0].center()),
+            ("the box's indicator", indicator.rows[0].center()),
             (
                 "the failed badge",
                 badge.at(&name).expect("the badge names the extrude"),
@@ -9147,75 +8807,6 @@ mod properties_pane_tests {
             said(&landed),
             1,
             "the selected node's status says its words, and nothing else does"
-        );
-    }
-
-    /// **The tree scrolls to a selection made outside it**: the last
-    /// profile's row is out of view, a selection the tree did not make
-    /// (a link followed, a viewport pick) selects it, and its row is
-    /// drawn on screen.
-    ///
-    /// *Breaks if* the tree does not scroll on a selection from outside.
-    #[test]
-    fn the_tree_scrolls_to_a_selection_made_outside_it() {
-        let (mut driven, profiles) = with_a_long_tree(60);
-        let last = *profiles.last().expect("profiles were added");
-        let tree = tree_clip(&mut driven);
-        let landed = driven.landed();
-        assert_eq!(
-            tree_row_on_screen(&driven, &landed, tree, last),
-            None,
-            "the last row starts out of view"
-        );
-        driven
-            .app
-            .perform_batch(vec![SessionOp::Select(Selection::Node(last))]);
-        driven.quiet();
-        let landed = driven.landed();
-        assert!(
-            tree_row_on_screen(&driven, &landed, tree, last).is_some(),
-            "the selected row is scrolled into view"
-        );
-    }
-
-    /// **A row clicked in the tree stays where it was clicked**: the
-    /// tree is scrolled part-way (to an outside selection), a row near
-    /// the bottom of the view is clicked, and it is drawn where it was.
-    ///
-    /// *Breaks if* the tree scrolls on a selection it made itself — it
-    /// would centre the clicked row.
-    #[test]
-    fn a_row_clicked_in_the_tree_does_not_jump() {
-        let (mut driven, profiles) = with_a_long_tree(60);
-        let tree = tree_clip(&mut driven);
-        driven
-            .app
-            .perform_batch(vec![SessionOp::Select(Selection::Node(profiles[30]))]);
-        driven.quiet();
-        let landed = driven.landed();
-        let on_screen: Vec<(RecipeNodeId, egui::Rect)> = profiles[30..]
-            .iter()
-            .filter_map(|&node| Some((node, tree_row_on_screen(&driven, &landed, tree, node)?)))
-            .collect();
-        // Low in the view, and whole: three rows above the last one
-        // drawn, which the view may cut.
-        let (node, before) = on_screen[on_screen
-            .len()
-            .checked_sub(4)
-            .expect("rows below the selection are on screen")];
-        driven.click_at(before.center());
-        driven.quiet();
-        assert_eq!(
-            driven.app.session.selection(),
-            &Selection::Node(node),
-            "the click selects the row"
-        );
-        let landed = driven.landed();
-        let after =
-            tree_row_on_screen(&driven, &landed, tree, node).expect("the clicked row is on screen");
-        assert!(
-            (after.center().y - before.center().y).abs() < 1.0,
-            "the clicked row stays put: {before:?} then {after:?}"
         );
     }
 
@@ -9268,14 +8859,14 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The startup document's placement reads on one tree line, and
-    /// its six values are listed once, in the Properties.**
+    /// **The startup document's placement lists its six values once, in
+    /// the Properties, and only while it is selected.**
     ///
-    /// *Breaks if* the tree draws a line per constraint again, or the
-    /// selected placement's Properties lose a value's row or the door
-    /// onto its editor.
+    /// *Breaks if* a constraint is drawn while nothing is selected, or
+    /// the selected placement's Properties lose a value's row or the
+    /// door onto its editor.
     #[test]
-    fn the_startup_placement_is_one_tree_line_and_its_values_are_properties() {
+    fn the_startup_placements_values_are_properties() {
         let said = |painted: &[(String, egui::Rect)], text: &str| {
             painted.iter().filter(|(run, _)| run == text).count()
         };
@@ -9283,15 +8874,14 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         assert_eq!(
             (
-                said(&painted, "· 6 values"),
                 said(&painted, "slide along x value"),
                 painted
                     .iter()
                     .filter(|(run, _)| run.starts_with("constraint "))
                     .count(),
             ),
-            (1, 0, 0),
-            "unselected, the row counts its values and nothing lists them: {painted:?}"
+            (0, 0),
+            "unselected, nothing lists the values: {painted:?}"
         );
         driven
             .app
@@ -9309,7 +8899,7 @@ mod properties_pane_tests {
     }
 
     /// **A viewport pick on a placed copy offers its placement's
-    /// editor**, as a tree selection of the placement does: the cap
+    /// editor**, as a selection of the placement does: the cap
     /// picked on the startup copy is minted by the extrude, and the
     /// Properties still hold `edit placement`, which opens the editor
     /// with nothing struck.
@@ -9598,14 +9188,14 @@ mod properties_pane_tests {
         );
     }
 
-    /// **"Add to the product" is offered on a drawn body's tree row, and
+    /// **"Add to the product" is offered on a selected drawn body, and
     /// as the `unused` finding's recourse.** A fresh revolve lands
     /// unplaced and nothing reads it, so the checks report it unused
-    /// with the door as its action; selecting its row offers the door
-    /// in the pane. Either click places it into the world by the
+    /// with the door as its action; selecting it offers the door in the
+    /// Properties pane. Either click places it into the world by the
     /// identity bundle and adds that copy, as one action.
     #[test]
-    fn the_product_door_is_offered_on_a_tree_row_and_as_the_unused_findings_recourse() {
+    fn the_product_door_is_offered_on_a_selected_body_and_as_the_unused_findings_recourse() {
         use crate::pane::properties::ADD_TO_THE_PRODUCT;
         let (mut driven, revolve) = with_revolve(|_| vec![SessionOp::Select(Selection::None)]);
         let before = product_of(&driven);
@@ -9650,7 +9240,7 @@ mod properties_pane_tests {
         driven.perform(SessionOp::Undo);
         assert_eq!(product_of(&driven), before, "one undo takes it back");
 
-        // The tree row: selecting the revolve offers the door in the pane.
+        // Selecting the revolve offers the door in the pane.
         driven.app.checks_shown = false;
         driven.select(Selection::Node(revolve));
         driven.click(ADD_TO_THE_PRODUCT);
@@ -9663,7 +9253,7 @@ mod properties_pane_tests {
                 .placements_of(revolve)
                 .len(),
             1,
-            "the row's door placed the revolve"
+            "the pane's door placed the revolve"
         );
         assert_eq!(product_of(&driven).len(), before.len() + 1);
     }
@@ -16682,24 +16272,25 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The Recipe graph pane, in the whole app**: its tab beside the
-    /// tree, a box clicked with a tool open, a box hovered.
+    /// **The Recipe graph pane, in the whole app**: drawn above the
+    /// Properties, a box clicked with a tool open, a box hovered.
     mod graph_pane {
         use super::{Driven, placement};
         use crate::session::Selection;
 
-        /// The startup app settled, with the graph's tab shown in place
-        /// of the tree by a click on its title.
+        /// The startup app settled, nothing selected: the graph is drawn
+        /// in the starting layout, no tab to click first.
         fn graph_shown() -> Driven {
             let mut driven = Driven::with(Vec::new());
             driven.select(Selection::None);
-            driven.click(crate::app::GRAPH_TAB_TITLE);
             let painted = driven.quiet();
-            let count = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
             assert_eq!(
-                (count(crate::pane::graph::FIT), count("Features")),
-                (1, 1),
-                "the graph is the pane drawn: its Fit, and of the tree only its tab's title"
+                painted
+                    .iter()
+                    .filter(|(run, _)| run == crate::pane::graph::FIT)
+                    .count(),
+                1,
+                "the graph is drawn: its Fit"
             );
             driven
         }
@@ -16709,15 +16300,13 @@ mod properties_pane_tests {
             let row = driven
                 .app
                 .session
-                .tree_rows()
-                .into_iter()
-                .find(|row| row.id == placement())
+                .node_row(placement())
                 .expect("the startup placement has a row");
             crate::tree::headline(&row.spoken, row.which.as_deref()).lead
         }
 
         /// **A box hovered is the row hovered, and a click on it seats
-        /// an open tool as a tree-row click does**: the slot the
+        /// an open tool as a pick**: the slot the
         /// viewport lights a clearance's witness by names the box's
         /// node while the pointer rests on it; then, with the boolean
         /// tool open, the box clicked selects the placement and is the

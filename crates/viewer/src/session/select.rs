@@ -17,7 +17,7 @@ use pncad::select::Resolution;
 /// carried it when it was picked.
 ///
 /// **The name is the selection**; the node rides along because it is
-/// what the feature tree highlights and what the property panel shows
+/// what the recipe graph highlights and what the property panel shows
 /// slots for, and re-deriving it would mean resolving the name again
 /// for a question the pick already answered. G1's rule is satisfied
 /// exactly: a `StableName` and a `RecipeNodeId`, no arena key.
@@ -49,7 +49,7 @@ impl FaceSelection {
     /// A fillet's `From { of: f }` face is still the target's face `f`,
     /// so clicking a flat on a filleted body reaches the feature that
     /// swept the flat and not the fillet that shrank it. That is the
-    /// question the feature tree's highlight, the property panel's
+    /// question the recipe graph's highlight, the property panel's
     /// rows and the picture's focus all ask; [`FaceSelection::node`] —
     /// whose body the ray met — is a different one, and the only
     /// consumers that want it are the ones addressing the DRAWN body
@@ -390,7 +390,7 @@ pub enum Selection {
     /// Nothing selected.
     #[default]
     None,
-    /// A recipe node, selected in the feature tree — or a profile,
+    /// A recipe node, selected in the recipe graph — or a profile,
     /// picked in the viewport by its drawn outline.
     Node(RecipeNodeId),
     /// A document variable, selected in the property panel — where
@@ -558,7 +558,7 @@ pub enum Standing {
         /// The selection.
         face: FaceSelection,
         /// What the shipped resolution machinery answered, the node an
-        /// indeterminate verdict waits on named as the feature tree
+        /// indeterminate verdict waits on named as its row
         /// names it ([`crate::tree::resolution_as_drawn`]) — `None`
         /// when there is no evaluation to answer against yet, which is
         /// neither "live" nor "vanished" and is not reported as
@@ -642,7 +642,7 @@ impl Standing {
     /// their work, and the pick is kept so it resolves again when its
     /// node does. Where a failed node is the reason, it is named as the
     /// row that carries the cause — the standing has already been read
-    /// as the feature tree reads it
+    /// as its row reads it
     /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
     /// names the failed row it points at. A node the run does not hold
     /// is said against `landed`, never as the run's pairing: one the

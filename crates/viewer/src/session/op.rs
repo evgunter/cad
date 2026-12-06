@@ -45,7 +45,7 @@ pub enum SaveAct {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
     /// Move the selection: a pick in the viewport or a click on a
-    /// feature-tree row, which an open tool also takes as its pick
+    /// recipe graph box, which an open tool also takes as its pick
     /// (`tools::Tools::feed`).
     Select(Selection),
     /// **Move the selection to what a followed link names**: a mention
@@ -474,7 +474,7 @@ pub enum SessionOp {
     /// draws, on or off (G3): a DISPLAY operation over what the toggle
     /// reads now — off drops what draws it, on draws a body the picture
     /// leaves out; the
-    /// document and the feature tree keep it either way, and nothing is
+    /// document and the recipe graph keep it either way, and nothing is
     /// persisted ([`crate::display::DisplayState::set_body_on`]).
     SetBodyOn {
         /// The node building the body.
