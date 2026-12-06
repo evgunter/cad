@@ -632,7 +632,7 @@ impl SceneMesh {
         }
         let triangles: usize = parts
             .iter()
-            .map(|part| pncad::mesh::validate::triangle_count(&part.mesh))
+            .map(|part| pncad::mesh::validate::triangle_count(part.mesh))
             .sum();
         if triangles == 0 {
             return Err(SceneError::EmptyMesh);
