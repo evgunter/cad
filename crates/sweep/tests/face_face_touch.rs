@@ -77,8 +77,8 @@ fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
 /// walls material, which owes two coincident cusp edges no arm builds
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`):
 /// with the inner disc run past both caps the carry refuses the walls'
-/// face–face record, and with the caps coplanar the result gate's
-/// record reading refuses it (`ContactContradicted`, the `Overlap` row).
+/// face–face record, and with the caps coplanar the result gate
+/// refuses the record's pair as missing its cusp edges.
 #[test]
 fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
     use core::f64::consts::PI;
@@ -133,16 +133,11 @@ fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
             Err(topo::BooleanError::ResultInvalid { findings })
                 if matches!(
                     findings.as_slice(),
-                    [topo::ValidationError::ContactContradicted {
-                        verdict: topo::ContactVerdict::Tangent(topo::TangentRuling::Row {
-                            row: topo::TangentRow::Overlap,
-                            ..
-                        }),
-                        ..
-                    }]
+                    [topo::ValidationError::CuspEdgesMissing { .. }]
                 )
         ),
-        "A ∖ B: the result gate refuses the walls' record on its material crescent, got {:?}",
+        "A ∖ B: the result gate refuses the walls' material crescent as its missing cusp \
+         edges, got {:?}",
         got.map(|_| ())
     );
 }
@@ -1060,14 +1055,14 @@ fn a_bridged_rod_standing_off_the_plate_discovers_nothing() {
 }
 
 /// The plate minus a rod tangent to its y = 2 face from inside: one
-/// solid pinched along x = 0 with its material in the crescent beside
-/// the line, which owes two cusp edges (D1 tier 3). The cut records the
-/// plate's face and the bore's wall as a tangent contact, the gate's
-/// census reads their material overlapping there, and the cut refuses
-/// on the record it wrote: a material crescent is no contact. Red where
-/// the gate takes the record on its word.
+/// solid pinched along x = 0 with its material in the crescents beside
+/// the line, which owe two cusp edges and no record (D1 tier 3). No op
+/// builds them, so the cut refuses at its gate on its missing cusp
+/// edges, the plate's face and the bore's wall, and writes no tangent
+/// record of the pair. Red where the cut hands the pair to its finish
+/// as a contact (`ContactContradicted`), or ships it.
 #[test]
-fn a_bore_tangent_from_inside_refuses_on_the_tangent_record_its_cut_wrote() {
+fn a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges() {
     let plate = finished(
         "plate",
         brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
@@ -1077,18 +1072,17 @@ fn a_bore_tangent_from_inside_refuses_on_the_tangent_record_its_cut_wrote() {
     assert_eq!(
         bore_refusal(&plate, &rod, "plate ∖ rod"),
         [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
-        "plate ∖ rod: the one record refused is the plate's face on the bore's wall"
+        "plate ∖ rod: the one pair missing its cusp edges is the plate's face on the bore's wall"
     );
 }
 
-/// The surface kinds of each record `plate ∖ rod` refuses as
-/// contradicted, the cut built on the plate's keys so its faces are
-/// read off the plate and the rod.
+/// The surface kinds of each pair `plate ∖ rod` refuses as missing its
+/// cusp edges, the cut built on the plate's keys so its faces are read
+/// off the plate and the rod.
 ///
 /// # Panics
 ///
-/// Where the cut builds, or refuses on anything but a contradicted
-/// record.
+/// Where the cut builds, or refuses on anything but missing cusp edges.
 fn bore_refusal(
     plate: &AtRestBody<f64>,
     rod: &AtRestBody<f64>,
@@ -1110,21 +1104,108 @@ fn bore_refusal(
     findings
         .iter()
         .map(|finding| match finding {
-            topo::ValidationError::ContactContradicted { record, verdict } => {
-                assert!(
-                    matches!(verdict, topo::ContactVerdict::Tangent(_)),
-                    "{label}: the tangent door's verdict: {verdict:?}"
-                );
-                let (p, q) = (kind(record.a), kind(record.b));
+            topo::ValidationError::CuspEdgesMissing { a, b, .. } => {
+                let (p, q) = (kind(*a), kind(*b));
                 if p == SurfaceKind::Plane {
                     (p, q)
                 } else {
                     (q, p)
                 }
             }
-            other => panic!("{label}: only its contradicted record refuses: {other:?}"),
+            other => panic!("{label}: only its missing cusp edges refuse: {other:?}"),
         })
         .collect()
+}
+
+/// **A solid missing its cusp edges leaves the census's other solid
+/// pairs read.** The plate with the bore tangent to its `y = 2` face
+/// from inside, built by hand (the void door grafting the rod as a
+/// cavity, no edge on the line), and a cube resting on the plate's top
+/// face away from the bore. With no record the census reports the
+/// plate's missing cusp edges and the cube's unrecorded rest; with the
+/// rest recorded, the cusp edges alone. Red where a cusp finding stops
+/// the census before the pair of solids, or where the pinch goes
+/// unread. A cube in the bore is no fixture: the census cannot yet
+/// read a planar face against the curved wall within its reach
+/// (`CensusUndecidable { MayOverlap }`).
+#[test]
+fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
+    use topo::boolean::{VoidContainment, VoidEvidence, insert_void};
+    let mut body = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol());
+    let (solid, _) = body.solids().next().unwrap();
+    let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5).into_body();
+    let evidence = VoidEvidence {
+        shells: rod
+            .shells()
+            .map(|(k, _)| {
+                (
+                    k,
+                    VoidContainment::Carried {
+                        sign: geom_core::Sign::Positive,
+                    },
+                )
+            })
+            .collect(),
+    };
+    insert_void(&mut body, solid, rod, &evidence).expect("the void door grafts the bore");
+    let cube = brick::<f64>((1.0, 1.5), (-1.5, -1.0), (1.0, 1.5), tol());
+    topo::graft_disjoint_all_keyed(&mut body, &cube).unwrap();
+    assert_eq!(body.solids().count(), 2, "the plate and the cube");
+    let kind = |f: topo::FaceKey| body.face_surface(f).unwrap().kind();
+    let at_z = |f: topo::FaceKey, z: f64| face_points(&body, f).iter().all(|p| p[2] == z);
+    let top = |f: topo::FaceKey| kind(f) == SurfaceKind::Plane && at_z(f, 1.0);
+    let read = |records: &topo::ContactRecords| {
+        topo::validate_pseudomanifold(&body, records, tol())
+            .err()
+            .unwrap_or_default()
+    };
+    let cusp = |errors: &[topo::ValidationError]| {
+        errors
+            .iter()
+            .filter_map(|e| match e {
+                topo::ValidationError::CuspEdgesMissing { a, b, .. } => Some(pair_kinds(&body, *a, *b)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let bare = read(&topo::ContactRecords::default());
+    assert_eq!(
+        cusp(&bare),
+        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+        "no record: the plate's face and the bore's wall miss their cusp edges: {bare:?}"
+    );
+    let rests: Vec<_> = bare
+        .iter()
+        .filter_map(|e| match e {
+            topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::ConformalPatch { finding },
+                ..
+            } => Some([finding.pair.a, finding.pair.b]),
+            _ => None,
+        })
+        .collect();
+    let [[x, y]] = rests[..] else {
+        panic!("no record: the cube's rest on the plate is found, and only it: {bare:?}");
+    };
+    assert!(
+        top(x) && top(y),
+        "no record: the rest is of two faces at z = 1: {bare:?}"
+    );
+    assert_eq!(
+        bare.len(),
+        2,
+        "no record: the cusp edges and the rest, nothing else: {bare:?}"
+    );
+    let rest = topo::ContactRecords::from_iter(vec![topo::Cited::new(
+        topo::Contact::new(&body, topo::Cell::Face(x), topo::Cell::Face(y)).unwrap(),
+        topo::Cites::decided(0),
+    )]);
+    let held = read(&rest);
+    assert_eq!(
+        (cusp(&held), held.len()),
+        (vec![(SurfaceKind::Plane, SurfaceKind::Cylinder)], 1),
+        "the rest recorded: the cusp edges alone: {held:?}"
+    );
 }
 
 /// Whether `errors` holds a face–face tangent-line touch.
@@ -1171,7 +1252,7 @@ fn a_rod_on_a_plate_as_two_solids_is_not_a_same_solid_touch() {
 
 /// The bridged rod and the bore at other scales and far from the origin
 /// (adopted from PR 5456's review probes): the void pinch is the one
-/// unrecorded touch and the material one refuses on its tangent record,
+/// unrecorded touch and the material one refuses on its missing cusp edges,
 /// at each pose. Other arms may escalate far off the origin at a fine ε;
 /// this row reads only what the same-solid pass says.
 #[test]
@@ -1205,9 +1286,9 @@ fn the_void_and_material_pinches_read_alike_at_every_pose() {
             s * 0.5,
         );
         assert_eq!(
-            bore_refusal(&plate, &rod, &format!("plate ∖ rod, scale {s}, offset {d}")).len(),
-            1,
-            "plate ∖ rod, scale {s}, offset {d}: the one tangent record refuses"
+            bore_refusal(&plate, &rod, &format!("plate ∖ rod, scale {s}, offset {d}")),
+            [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+            "plate ∖ rod, scale {s}, offset {d}: the one pair missing its cusp edges refuses"
         );
     }
 }
@@ -1392,12 +1473,11 @@ fn contacthold_m2_a_restated_tangency_carries_the_first_of_two_verdicts_margins(
 /// record) and a block flush against the rod's plate, as one body of
 /// four solids. The cut unites the rod and the block into its material,
 /// each carved out of the tool holding the tool's records within it,
-/// and the rod's tangent record reaches the result: the cut refuses on
-/// it today, as a bore tangent from inside does
-/// (`work/heldrecords/a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact.md`),
-/// and holds it once that is fixed. Red where a carved member, or the
-/// material, is finished without its records: the cut ships a body
-/// holding none.
+/// and the rod's void crescent is material in the cut, which owes two
+/// cusp edges no op builds: the cut refuses on them alone, as a bore
+/// tangent from inside does. Red where a carved member, or the
+/// material, is finished without its records: an unrecorded touch of
+/// the kiss or the block joins the refusal.
 #[test]
 fn a_cut_reads_the_records_its_tools_solids_hold() {
     let rod = bridged_rod(0.0, true, true).body;
@@ -1429,17 +1509,12 @@ fn a_cut_reads_the_records_its_tools_solids_hold() {
         tol(),
     );
     match topo::subtract(&big, &tool, tol()) {
-        Ok(BooleanResult::Body(r)) => assert!(
-            r.contacts().face_face().count() >= 1,
-            "big ∖ tool holds the rod's tangent record: {:?}",
-            r.contacts()
-        ),
         Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
             matches!(
                 findings.as_slice(),
-                [topo::ValidationError::ContactContradicted { .. }]
+                [topo::ValidationError::CuspEdgesMissing { .. }]
             ),
-            "big ∖ tool refuses on the rod's tangent record alone: {findings:?}"
+            "big ∖ tool refuses on the rod's material crescent alone: {findings:?}"
         ),
         other => panic!("big ∖ tool: {:?}", other.map(|_| ())),
     }

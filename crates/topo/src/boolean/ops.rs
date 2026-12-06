@@ -6733,9 +6733,10 @@ impl<'a> Held<'a> {
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
 /// record an operand carried in ([`Held::apart`]). A face–face record
 /// whose crescent the result's sides make material is no contact: the
-/// locus owes two cusp edges no op builds, so the gate refuses it
+/// locus owes two cusp edges no op builds, so the finish is handed the
+/// records without it and the gate refuses
 /// [`ValidationError::CuspEdgesMissing`](crate::ValidationError::CuspEdgesMissing)
-/// rather than hand it to the finish ([`crate::census::material_crescents`]). The edges on every
+/// beside the finish's findings ([`crate::census::material_crescents`]). The edges on every
 /// line where two or more lie are then read for disjoint material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
 /// are a re-pairing the door does not build, and refuse as that limit
@@ -6777,12 +6778,6 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
-    let crescents = crate::census::material_crescents(&body, held.contacts, band);
-    if !crescents.is_empty() {
-        return Err(BooleanError::ResultInvalid {
-            findings: crate::NotFinished::new(crescents),
-        });
-    }
     // A wrong-side pair the line read finds refuses as the limit it is
     // (`LineWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
@@ -6800,7 +6795,19 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
+    let crescents = crate::census::material_crescents(&body, held.contacts, band);
+    let pairs: BTreeSet<[FaceKey; 2]> = crescents.iter().filter_map(cusp_pair).collect();
+    let contacts: ContactRecords = held
+        .contacts
+        .rows()
+        .iter()
+        .filter(|r| match r.cells() {
+            [Cell::Face(a), Cell::Face(b)] => !pairs.contains(&sorted_pair(a, b)),
+            _ => true,
+        })
+        .cloned()
+        .collect();
+    let finished = T::finish(crate::Built::of(body).recording(contacts), tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -6813,9 +6820,40 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map(|_| ())
             .map_err(crate::NotFinished::as_slice),
     ));
-    let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    // The crescents beside the finish's findings, each pair once: the
+    // finish's discovery may name the same pair.
+    let refused = |mut findings: Vec<crate::ValidationError>| {
+        let found: BTreeSet<[FaceKey; 2]> = findings.iter().filter_map(cusp_pair).collect();
+        findings.extend(
+            crescents
+                .iter()
+                .filter(|c| cusp_pair(c).is_some_and(|p| !found.contains(&p)))
+                .cloned(),
+        );
+        BooleanError::ResultInvalid {
+            findings: crate::NotFinished::new(findings),
+        }
+    };
+    let finished = match finished {
+        Ok(_) if !crescents.is_empty() => return Err(refused(Vec::new())),
+        Ok(finished) => finished,
+        Err(findings) => return Err(refused(findings.as_slice().to_vec())),
+    };
     line?;
     Ok(finished)
+}
+
+/// The pair a [`crate::ValidationError::CuspEdgesMissing`] names, in
+/// key order.
+fn cusp_pair(e: &crate::ValidationError) -> Option<[FaceKey; 2]> {
+    match e {
+        crate::ValidationError::CuspEdgesMissing { a, b, .. } => Some(sorted_pair(*a, *b)),
+        _ => None,
+    }
+}
+
+fn sorted_pair(a: FaceKey, b: FaceKey) -> [FaceKey; 2] {
+    if a <= b { [a, b] } else { [b, a] }
 }
 
 /// **The face the result gate last refused a volume on, and its surface
