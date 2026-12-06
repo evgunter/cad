@@ -288,6 +288,15 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         }
     }
 
+    /// **The census at `node`'s door**, where this carry holds it: the
+    /// door's own, not one a copy carries from another door's.
+    pub(crate) fn census_at(
+        &self,
+        node: crate::node::RecipeNodeId,
+    ) -> Option<&Arc<crate::product::Census<T>>> {
+        self.census.as_ref().filter(|census| census.node == node)
+    }
+
     /// **Body `i`'s carry** ([`Self::members`]): a family's member's
     /// own, a split's side's own, and this on a value of one body.
     pub fn member(&self, i: usize) -> &Self {
@@ -359,7 +368,11 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
                 bodies: piece
                     .bodies
                     .iter()
-                    .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                    .map(|body| {
+                        body.as_ref()
+                            .map(|body| body.moved(map).map_err(NodeErrorKind::Motion))
+                            .transpose()
+                    })
                     .collect::<Result<_, _>>()?,
                 carry: piece.carry.standing(Stands::Moved(map), None)?,
                 ..piece.clone()

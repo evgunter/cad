@@ -2,10 +2,11 @@
 id: a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision
 kind: issue
 title: a run behind a verdict is a bound read at a resolution chosen ahead of the decision it serves
-status: open
+status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -82,6 +83,15 @@ From both designers' closing statements (the rounds are in `log.md`,
 - Kernel cost, measured on the seam band, the tour's spring and the
   thread-invariance walk.
 
+- From the review of `embed/conic-run` (PR 8394, 2026-12-06), for the
+  unit that rebuilds the far side: `Locus::Pieces(Pieced,
+  Option<Gauge>)` holds "a gauge exactly when the carrier is an
+  ellipse" by `Locus::of` alone, and is to be a type that says so;
+  and that unit owes the body
+  `no-negative-body-row-reaches-a-run-read-twice-too-long` asks for,
+  which neither the author nor the reviewer could build against the
+  far run on main.
+
 ## How it is cut
 
 The near side lands first, in the unit on `embed/near-run`, which
@@ -90,3 +100,11 @@ what remains behind it: tier 3's kept runs removed, the far side read
 by the same reader in the same place, and the far run's fixed covers
 gone. Its spec is cut when the near-run lane's kernel measurement of
 the search is in.
+
+## Parked on the unit that removes the lever (2026-12-06)
+
+Ev's ruling on PR 8452 takes the lever out of the certificate path:
+no length gates a cell's certificate, and tier 3 keeps no run for the
+question. This row is re-read at the measure-first of
+`no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
+which says what of it survives.

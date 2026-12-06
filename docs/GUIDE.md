@@ -237,7 +237,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // The algebra: open at a point, walk the legs, close at the seam.
 let mm = |v: f64| (v * MM).meters();
-let outline: ProfileLoop<f64> = Open
+let outline: ConstructedLoop<f64> = Open
     .at(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
@@ -262,7 +262,7 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rounded: ProfileLoop<f64> = Open
+let rounded: ConstructedLoop<f64> = Open
     .at(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(40.0), mm(0.0)), tol)?  // sharp corner here, arriving east
     .toward(0.0, 1.0, tol)?                // departure ray: north, the line x = 40
@@ -389,7 +389,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // Enter on the R = 5 circle at its east point, travelling
 // counterclockwise; round where that circle meets the line y = 3.
-let blended: ProfileLoop<f64> = Open
+let blended: ConstructedLoop<f64> = Open
     // incoming side rides the CIRCLE; fillet radius in the same act
     .arc_fillet(
         Center { c: p2(0.0, 0.0), winding: ArcSweep::Ccw, p: p2(5.0, 0.0) },
@@ -546,8 +546,12 @@ else:
 ```
 
 A profile becomes usable by turning it into a body. `validated` is
-the one two-call wrapper the façade adds (`Profile::new` then
-`Profile::validate`); `extrude` takes it from there:
+the one two-call wrapper the façade adds (`ConstructedProfile::new`
+then its `validate`, over the loops the algebra constructed); `extrude`
+takes it from there. A loop can also be read as a bare table
+(`ProfileLoop`, through `Profile::new`), which gives up what its verbs
+made: the directions they drew each segment along are decided again
+from its points, and its constructed joints are decided from values.
 
 ```
 use pncad::prelude::*;
@@ -1157,12 +1161,12 @@ document replays to the same bits.
 
 A profile is a list of loops: the outer boundary first, then the
 holes. This is the same `ProfileProgram.loops` the Rust side fills,
-so the two languages say one thing — Rust hands `Profile::new` a
-`Vec<ProfileLoop>`, Python hands `Node.profile` a list.
+so the two languages say one thing — Rust hands `validated` a
+`Vec<ConstructedLoop>`, Python hands `Node.profile` a list.
 
 Nothing about the loop SET is checked at the boundary. Which loop is
 outer, whether the holes nest, whether two loops cross — that is
-`Profile::validate`'s work, and it reaches Python as a typed refusal
+validation's work, and it reaches Python as a typed refusal
 at `insert`, not as a guess.
 
 ```python

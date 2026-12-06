@@ -97,14 +97,21 @@ pub enum NodeErrorClass {
     WrongOperand,
     /// [`NodeErrorKind::EmptyOperand`].
     EmptyOperand,
-    /// [`NodeErrorKind::EmptyMember`].
-    EmptyMember,
     /// [`NodeErrorKind::NotFinished`].
     NotFinished,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a placement.
+    PastSessionBoxPlacement,
+    /// [`NodeErrorKind::PastSessionBox`], stood by its profile's frame.
+    PastSessionBoxProfileFrame,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a sweep's lift.
+    PastSessionBoxLift,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a mirror's reflection.
+    PastSessionBoxReflection,
+    /// [`NodeErrorKind::PastSessionBox`], read into an operation's
+    /// computing frame.
+    PastSessionBoxComputingFrame,
     /// [`NodeErrorKind::UnfinishedLeaf`].
     UnfinishedLeaf,
-    /// [`NodeErrorKind::EmptyHalf`].
-    EmptyHalf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
     /// [`NodeErrorKind::MemberRefused`].
@@ -202,6 +209,8 @@ pub enum NodeErrorClass {
     MateBackwards,
     /// [`NodeErrorKind::Mate`] carrying [`MateFault::Unoriented`].
     MateUnoriented,
+    /// [`NodeErrorKind::Mate`] carrying [`MateFault::Reversed`].
+    MateReversed,
     /// [`NodeErrorKind::SpaceMismatch`].
     SpaceMismatch,
     /// [`NodeErrorKind::CrossingUnverified`].
@@ -258,10 +267,15 @@ impl NodeErrorKind {
             Self::RecordMispaired(_) => C::RecordMispaired,
             Self::WrongOperand { .. } => C::WrongOperand,
             Self::EmptyOperand { .. } => C::EmptyOperand,
-            Self::EmptyMember { .. } => C::EmptyMember,
             Self::NotFinished { .. } => C::NotFinished,
+            Self::PastSessionBox { stood, .. } => match stood {
+                super::StoodBy::Placement { .. } => C::PastSessionBoxPlacement,
+                super::StoodBy::ProfileFrame { .. } => C::PastSessionBoxProfileFrame,
+                super::StoodBy::Lift => C::PastSessionBoxLift,
+                super::StoodBy::Reflection => C::PastSessionBoxReflection,
+                super::StoodBy::ComputingFrame { .. } => C::PastSessionBoxComputingFrame,
+            },
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
-            Self::EmptyHalf { .. } => C::EmptyHalf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,
@@ -337,6 +351,7 @@ impl NodeErrorClass {
             MateFault::NoChart { .. } => Self::MateNoChart,
             MateFault::Backwards { .. } => Self::MateBackwards,
             MateFault::Unoriented { .. } => Self::MateUnoriented,
+            MateFault::Reversed { .. } => Self::MateReversed,
         }
     }
 }

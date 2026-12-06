@@ -151,6 +151,7 @@ impl Revolved {
         let leg = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][k],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         crate::fixture::fname(self.revolve, editor_core::RoleSeg::Band(leg.into()))
     }
@@ -564,10 +565,10 @@ pub const NODE_KINDS: [&str; 21] = [
     "Assemble",
     // M5 PR 10's definitional feature nodes. `Loft` is COVERED since
     // M6-3 (the loft body assembles; `loft_prism` is registered).
-    // `Sweep` alone stays at zero: its NODE lane waits on the
-    // joined-path composition lane (banked past M6 — the one
-    // remaining `CurvedSolidFrontier` arm), and the report shows the
-    // zero rather than pretending coverage.
+    // `Sweep` alone stays at zero: it reads its profile and its path
+    // and stops at the one remaining `CurvedSolidFrontier` arm until
+    // the swept solid is built, and the report shows the zero rather
+    // than pretending coverage.
     "Loft",
     "Sweep",
     // LIB-TUBE's pair — COVERED, by four registered documents now
@@ -609,9 +610,9 @@ pub const NODE_KINDS: [&str; 21] = [
 ///
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
-/// `RenameVar`, `DeleteVar` and `UpdateReference` are arms of `DocEdit`
-/// that no corpus document authors, and listing them here would report
-/// seven permanent misses
+/// `RenameVar`, `DeleteVar`, `UpdateReference` and `SetBoundShape` are
+/// arms of `DocEdit` that no corpus document authors, and listing them
+/// here would report eight permanent misses
 /// rather than covering anything. `AddConstraint` is not listed
 /// either: no corpus document authors one, its placements being
 /// written whole.
@@ -695,6 +696,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
             TubeWindow::Arc { .. } => "HollowTube::Arc",
         }],
         Node::Profile(_)
+        | Node::Path(_)
         | Node::Extrude { .. }
         | Node::Revolve { .. }
         | Node::Fillet { .. }
@@ -725,6 +727,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
 pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
     match node {
         Node::Profile(_) => "Profile",
+        Node::Path(_) => "Path",
         Node::Extrude { .. } => "Extrude",
         Node::Revolve { .. } => "Revolve",
         Node::Fillet { .. } => "Fillet",
@@ -784,6 +787,7 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetConstraints { .. } => "SetConstraints",
         DocEdit::UpdateReference { .. } => "UpdateReference",
         DocEdit::SetLabel { .. } => "SetLabel",
+        DocEdit::SetBoundShape { .. } => "SetBoundShape",
     }
 }
 

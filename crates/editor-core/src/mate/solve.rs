@@ -1152,7 +1152,7 @@ pub(crate) enum Folded<T: Real> {
 }
 
 /// **Whether `placement`'s bundle is one the doors admit**: each mate's
-/// own admission ([`admit_mate`]), the bundle rule ([`overconstrained`])
+/// own admission ([`admit_mate`], [`admit_sides`]), the bundle rule ([`overconstrained`])
 /// and the pin ([`unpinned`]), the reading the edit doors and the solve
 /// ask, over the recipe alone. A loaded or rebound bundle no edit door
 /// saw can fail it; the solve then refuses the placement, and what the
@@ -1164,14 +1164,16 @@ pub(crate) fn admits<P>(
 ) -> bool {
     let equations = equations_of(doc, bundle);
     bundle.iter().all(|c| {
-        c.mate()
-            .is_none_or(|mate| admit_mate(doc, MateRef::new(placement, c.id), mate).is_ok())
+        c.mate().is_none_or(|mate| {
+            let at = MateRef::new(placement, c.id);
+            admit_mate(doc, at, mate).is_ok() && admit_sides(doc, at, mate).is_ok()
+        })
     }) && overconstrained(placement, &equations).is_ok()
         && unpinned(placement, &equations).is_ok()
 }
 
-/// **One placement's bundle, solved.** `lever` is the arm and the band
-/// a bundle with no mate decides its read directions over. `equations` are the bundle's,
+/// **One placement's bundle, solved.** `band` is the band a bundle with
+/// no mate decides its read directions' independence in. `equations` are the bundle's,
 /// read once off its definitions ([`equations_of`]) — the reading the
 /// edit doors ask the rule of, so the door and the solve decide over
 /// one value. The bundle rule ([`overconstrained`]) refuses a
@@ -1194,16 +1196,14 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
     mates: &[ReadMate<T>],
     values: &[super::value::ReadValue<T>],
     chart: Option<super::value::Chart<T>>,
-    lever: Option<(super::coset::Arm, geom_core::predicate::Band)>,
+    band: Option<geom_core::predicate::Band>,
 ) -> Result<Folded<T>, crate::NodeErrorKind> {
     let fault = |f: MateFault| crate::NodeErrorKind::Mate(Box::new(f));
     overconstrained(placement, equations).map_err(|f| fault(*f))?;
     unpinned(placement, equations).map_err(|f| fault(*f))?;
     match mates {
         [] => {
-            return Ok(Folded::Chained(super::value::unmated_motion(
-                values, lever,
-            )?));
+            return Ok(Folded::Chained(super::value::unmated_motion(values, band)?));
         }
         [
             ReadMate {
@@ -1380,8 +1380,9 @@ pub(crate) fn on_reads_the_copy<P>(
 /// mate, asked by the edit door of a constraint being written and by
 /// the load door of every constraint it reads: `on` reads the copy
 /// ([`MateFault::NotOnTheCopy`]), the two poses are of one kind
-/// ([`MateFault::KindsDiffer`]), and a point or a frame mate carries no
-/// orientation ([`MateFault::Unoriented`]). Whether it fixes an equation
+/// ([`MateFault::KindsDiffer`]), and the mate holds a sense and an
+/// orientation where its kind does and nowhere else
+/// ([`MateFault::Unoriented`]); its sides' sense is [`admit_sides`]'s. Whether it fixes an equation
 /// the rest of its bundle already fixes is the bundle rule's
 /// ([`overconstrained`]).
 ///
@@ -1406,16 +1407,61 @@ pub(crate) fn admit_mate<P>(
     {
         return Err(Box::new(MateFault::KindsDiffer { mate, on, to }));
     }
-    // A point or a frame mate fixes no one direction, so it carries no
-    // orientation.
-    if data.orient != super::Orientation::IDENTITY
-        && on
-            .and_then(crate::VarKind::symmetry)
-            .is_some_and(|f| matches!(f, SubgroupFamily::Spherical | SubgroupFamily::Trivial))
-    {
-        return Err(Box::new(MateFault::Unoriented { mate }));
+    held_as_kind(doc, mate, data)
+}
+
+/// **Whether a mate holds a sense and an orientation as its kind
+/// does**: a plane, an axis or a direction mate holds them, and a point
+/// or a frame mate neither ([`super::holds_sense`]). Asked by
+/// [`admit_mate`], and where the bundle evaluates, which reads the sense
+/// of a mate whose kind holds one.
+///
+/// # Errors
+///
+/// [`MateFault::Unoriented`].
+pub(crate) fn held_as_kind<P>(
+    doc: &Doc<P>,
+    mate: MateRef,
+    data: &super::Mate,
+) -> Result<(), Box<MateFault>> {
+    match super::side_kind(doc, data.on) {
+        Some(kind) if super::holds_sense(kind) != data.sensed.is_some() => {
+            Err(Box::new(MateFault::Unoriented { mate, kind }))
+        }
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+/// **A sensed mate's sides, admitted** (D10 `[placement.mates]`): no
+/// side reads its plane, axis or direction reversed
+/// ([`super::reversed_side`], [`MateFault::Reversed`]). Asked by the edit
+/// door of a mate being written, by [`admits`], and where the bundle
+/// evaluates, since a definition rewritten after the mate was written
+/// can reverse a side the door admitted; the load door does not ask it,
+/// so such a document loads and refuses where it evaluates.
+///
+/// # Errors
+///
+/// [`MateFault::Reversed`], naming the first such side, whether the
+/// other is reversed too, and the sense to write.
+pub(crate) fn admit_sides<P>(
+    doc: &Doc<P>,
+    mate: MateRef,
+    data: &super::Mate,
+) -> Result<(), Box<MateFault>> {
+    match super::reversed_side(doc, data) {
+        Some((side, both, write)) => Err(Box::new(MateFault::Reversed {
+            mate,
+            side,
+            var: match side {
+                super::MateSide::On => data.on.read,
+                super::MateSide::To => data.to.read,
+            },
+            both,
+            write,
+        })),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

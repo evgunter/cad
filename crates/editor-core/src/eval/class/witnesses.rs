@@ -58,10 +58,13 @@ all_classes! {
     RecordMispaired,
     WrongOperand,
     EmptyOperand,
-    EmptyMember,
     NotFinished,
+    PastSessionBoxPlacement,
+    PastSessionBoxProfileFrame,
+    PastSessionBoxLift,
+    PastSessionBoxReflection,
+    PastSessionBoxComputingFrame,
     UnfinishedLeaf,
-    EmptyHalf,
     MemberOutOfRange,
     MemberRefused,
     TwoBinders,
@@ -108,6 +111,7 @@ all_classes! {
     MateNoChart,
     MateBackwards,
     MateUnoriented,
+    MateReversed,
     SpaceMismatch,
     CrossingUnverified,
     MeasureRefUnreadable,
@@ -167,6 +171,20 @@ fn part(fault: crate::PartFault) -> K {
     K::Part {
         doc_ref: doc_ref(),
         fault,
+    }
+}
+
+/// The box's refusal of a body 40 m past its `+x` face, stood by
+/// `stood`.
+fn past(stood: super::super::StoodBy) -> K {
+    let walls = topo::PastWalls::new(vec![topo::PastWall {
+        wall: topo::BoxWall::ALL[0],
+        margin: MarginDiag::value(-40.0),
+    }])
+    .expect("one face");
+    K::PastSessionBox {
+        stood,
+        found: topo::BoxFinding::Outside(walls),
     }
 }
 
@@ -285,25 +303,26 @@ fn witness(class: C, tol: Tol) -> K {
             found: "profile",
         },
         C::EmptyOperand => K::EmptyOperand { input: n(3) },
-        C::EmptyMember => K::EmptyMember {
-            input: n(3),
-            at: vec![(crate::VarId::new(2, 0), 1)],
-        },
         C::NotFinished => K::NotFinished {
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
             }]),
         },
+        C::PastSessionBoxPlacement => past(super::super::StoodBy::Placement { placement: n(3) }),
+        C::PastSessionBoxProfileFrame => {
+            past(super::super::StoodBy::ProfileFrame { datum: Some(n(3)) })
+        }
+        C::PastSessionBoxLift => past(super::super::StoodBy::Lift),
+        C::PastSessionBoxReflection => past(super::super::StoodBy::Reflection),
+        C::PastSessionBoxComputingFrame => past(super::super::StoodBy::ComputingFrame {
+            operands: Some([n(3), n(4)]),
+        }),
         C::UnfinishedLeaf => K::UnfinishedLeaf {
             input: n(3),
             into: None,
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
             }]),
-        },
-        C::EmptyHalf => K::EmptyHalf {
-            input: n(3),
-            half: crate::SplitHalf::Above,
         },
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
@@ -364,7 +383,7 @@ fn witness(class: C, tol: Tol) -> K {
             source: EvalError::NonFiniteResult,
         },
         C::CountOutOfRange => K::CountOutOfRange {
-            slot: crate::node::SlotId::Stations,
+            slot: crate::node::SlotId::VDegree,
             count: 0,
             admits: 1..=i64::MAX,
         },
@@ -473,7 +492,17 @@ fn witness(class: C, tol: Tol) -> K {
             write: crate::Orientation::new(crate::SignedAxis::PlusX, crate::SignedAxis::MinusZ)
                 .expect("x and z lie along two axes"),
         }),
-        C::MateUnoriented => mate(crate::MateFault::Unoriented { mate: m(9) }),
+        C::MateUnoriented => mate(crate::MateFault::Unoriented {
+            mate: m(9),
+            kind: crate::VarKind::Point,
+        }),
+        C::MateReversed => mate(crate::MateFault::Reversed {
+            mate: m(9),
+            side: crate::MateSide::To,
+            var: crate::VarId::new(0, 6),
+            both: false,
+            write: crate::mate::MateSense::Opposed,
+        }),
         C::SpaceMismatch => K::SpaceMismatch {
             a: crate::VarId::WORLD,
             b: crate::VarId::new(0, 6),

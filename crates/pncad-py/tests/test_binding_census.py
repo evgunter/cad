@@ -664,6 +664,10 @@ BOUND_AS = {
     # into the slot's word (`clearance_low`, `clearance_high`), the
     # word `EditError.slot` answers in and `DocEdit.set_param` takes.
     "BoundEnd": "EditError.slot",
+    # How a claim bounds crosses as the word `DocEdit.set_bound_shape`
+    # takes, and why a node cannot take one as the carrier's second word.
+    "BoundShape": "DocEdit.set_bound_shape",
+    "BoundShapeFault": "EditError.inner_variant",
     # A clearance verdict reads through the one `Verdict`: its state,
     # its refusal's class (with the sentence on `reason`), and the pair
     # that decided it, whose two points and distance are a
@@ -718,6 +722,11 @@ BOUND_AS = {
     # map reads the word off the class, so the fieldless mirror asks
     # the Python caller no new question.
     "NodeErrorClass": "EvaluationError.kind",
+    # What stood a body past the session box, on `NodeErrorKind`'s
+    # `PastSessionBox`: one class per kind (`past_session_box_placement`,
+    # `_profile_frame`, `_lift`, `_reflection`, `_computing_frame`), the
+    # `PartFault` row's flattening one level in.
+    "StoodBy": "EvaluationError.kind",
     "NodeValue": "Value",
     # The gather's refusal class, flattened to the tag its carrier
     # already publishes — the `NodeErrorKind` row's shape exactly.
@@ -1025,9 +1034,19 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was in the message.
+    "PathFault": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
+    # A measure between two references, the verbs but the count of
+    # solids: Python reads it as the primitive's verb word too.
+    "PairMeasure": "MeasurePrimitive.verb",
+    # What a primitive reads, two references or one body: Python reads
+    # it as the primitive's references, as they were passed.
+    "MeasureReads": "MeasurePrimitive.refs",
     # `SelectionFault` is what `EditError::SelectionShape` carries, and
     # its arms cross at the carrier's second word.
     "SelectionFault": "EditError.inner_variant",
@@ -1143,6 +1162,17 @@ BOUND_AS = {
     "SlideAxes": "MateFault.slides",
     # An orientation's axes are the words `Orientation` takes.
     "SignedAxis": "Orientation",
+    # A mate as a gesture takes it, its orientation unwritten where
+    # `Mate(on, to)` is given no `orient=`: `Mate` is it.
+    "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
+    # A gesture's sense with the orientation written beside it, where
+    # one is: `Mate`'s own `sense=` and `orient=`, an orientation
+    # refused where no sense is written.
+    "SenseWritten": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -2338,6 +2368,10 @@ NOT_BOUND = {
     # (`Doc.output(split, 0 | 1)`), and that read is the half's own name
     # table, so the half is never a separate argument.
     "SplitHalf": SHAPE,
+    # What each end of a clearance holds as its shape changes: the
+    # reshape `DocEdit.set_bound_shape` runs behind its door, whose
+    # outcome Python reads back as the claim's bounds.
+    "ReshapedEnd": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -2647,6 +2681,10 @@ NOT_BOUND = {
     # `FreeVar.__repr__` prints.
     "UnitSym": SHAPE,
     "PartialPath": SHAPE,
+    # An ended path's result (`crate::profile`): Python reads a path's
+    # chain through the sweep and profile doors that consume it, never as
+    # a value of its own, as `PartialPath`.
+    "OpenPath": SHAPE,
     # The fillet refusal envelope's entry types. A Python caller reads
     # the same content off `PathError.corners` — one `(x, y, reason)`
     # row per refusing corner, the reason its stable tag — so the Rust
@@ -2774,6 +2812,15 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What `resolve_loops` answers: the kernel's loops beside the map
+    # from each kernel loop and step to the written one. The map is also
+    # what the step-edges door reads its records through, so it, its
+    # per-loop entry and its constructor's refusal are that door's gap.
+    "ResolvedProgram": INTERIOR,
+    "WrittenAt": f"{GAP}: B-STEP-SEGMENTS the map from kernel to written "
+    "steps that door reads its records through",
+    "LoopWrittenAt": f"{GAP}: B-STEP-SEGMENTS one kernel loop's entry in that map",
+    "WrittenAtFault": f"{GAP}: B-STEP-SEGMENTS the refusal of a map built by hand",
     # The face's chart read before anything is drawn there, and the
     # orientation it writes nearest the face with why none reads: the
     # viewer's trace preview, for the same reason. A chart seats only a
@@ -2896,11 +2943,8 @@ NOT_BOUND = {
     # `inconsistent_arc` with its check left behind. `Gate`,
     # `EscalatedAt` and `ArcRead` are the same footing: the escalation
     # arms' gate and site, and the read-back arms' read, crossing as
-    # the arm's word with the field left behind. `RecordedDirection`
-    # is `InconsistentDirection`'s and `DirectionBelowSceneResolution`'s,
-    # on `ArcCheck`'s footing.
+    # the arm's word with the field left behind.
     "ArcCheck": INTERIOR,
-    "RecordedDirection": INTERIOR,
     "ArcRead": INTERIOR,
     "ContactKind": INTERIOR,
     "EscalatedAt": INTERIOR,
@@ -3629,6 +3673,9 @@ NOT_BOUND = {
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
+    "DEFAULT_SYM_MAX_DEGREE": SHAPE,
+    "DEFAULT_SYM_MAX_TERMS": SHAPE,
+    "DEFAULT_SYM_RETRY": SHAPE,
     "DriveConfig": SHAPE,
     "DriveRefusal": SHAPE,
     "HistogramRow": SHAPE,
@@ -3655,6 +3702,7 @@ NOT_BOUND = {
     "SensitivityRefusal": SHAPE,
     "Stackup": SHAPE,
     "StackupRefusal": SHAPE,
+    "SymbolicDials": SHAPE,
     "Unavailable": SHAPE,
     "Unsettled": SHAPE,
     "WorstCase": SHAPE,
@@ -3813,6 +3861,8 @@ MEMBERS_BOUND_AS = {
     "Maintenance::AnonymousVarRemoved": "Maintenance.variant",
     "Maintenance::YieldRemoved": "Maintenance.variant",
     "Maintenance::ValueDropped": "Maintenance.variant",
+    "Maintenance::BoundDropped": "Maintenance.variant",
+    "Maintenance::ValueRemeasured": "Maintenance.variant",
     "DistributionFault::NonFinite": "DistributionFault.variant",
     "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
     "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
@@ -3916,6 +3966,8 @@ MEMBERS_BOUND_AS = {
     "EditError::UpdateOnNonInstance": "EditError.variant",
     "EditError::PinUnchanged": "EditError.variant",
     "EditError::LabelUnchanged": "EditError.variant",
+    "EditError::BoundShape": "EditError.variant",
+    "EditError::SeatUnread": "EditError.variant",
     "EvalError::UnresolvedVar": "EvalError.variant",
     "EvalError::OutputRead": "EvalError.variant",
     "EvalError::VarKindMismatch": "EvalError.variant",
@@ -3969,6 +4021,11 @@ MEMBERS_BOUND_AS = {
     "MateFault::NoChart": "MateFault.variant",
     "MateFault::Backwards": "MateFault.variant",
     "MateFault::Unoriented": "MateFault.variant",
+    "MateFault::Reversed": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     "MateFault::SideUnevaluated": "MateFault.variant",
     "MateFault::ReadUnevaluated": "MateFault.variant",
     "MateFault::Unleverable": "MateFault.variant",
@@ -4541,6 +4598,9 @@ MEMBERS_NOT_BOUND = {
     # kernel-owned), so the door could not succeed. `sweep_body` carries
     # the same citation in `NOT_BOUND`.
     "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
+    # The path a sweep reads: bound with the sweep, which reads it, and
+    # not before, since a path alone builds nothing.
+    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 

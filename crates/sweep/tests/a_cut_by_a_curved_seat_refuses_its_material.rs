@@ -11,8 +11,9 @@
 //! The seats are a shaft in a bore: the plate `[0, 2]² × [0, 0.5]` bored
 //! at `(1, 1)` with radius 0.4, the shaft of that radius through it
 //! (`z` −0.5 to 1.0) or flush with it (`z` 0 to 0.5), turned so its arcs'
-//! ends lie off the bore's, the two one body of two solids. Their walls
-//! are handed in as records, as no census records a curved seat yet
+//! ends lie off the bore's, the two one body of two solids. The body
+//! holds their walls' records unconfirmed (`topo::test_support::unconfirmed`),
+//! as no census records a curved seat yet
 //! (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
 //! The block `[0.4, 1.6]² × [−0.2, 0.7]` cut by either covers the
 //! whole seat with no vertex on it.
@@ -20,17 +21,15 @@
 
 use geom_core::{Point2, Tol};
 use sweep::test_support::{bored_block_of_arcs, cylinder_of_arcs_at, finished};
-use topo::{
-    AtRestBody, BooleanError, BooleanInputs, BooleanOp, Cell, FaceKey, OperandRecords, SolidKey,
-};
+use topo::{AtRestBody, BooleanError, BooleanOp, Cell, FaceKey, SolidKey};
 
 fn t() -> Tol {
     Tol::witness()
 }
 
-/// The plate and the shaft from `z0`, `h` tall, one body of two solids,
-/// and a record of every pair of their walls, one of each solid.
-fn seat(z0: f64, h: f64) -> (AtRestBody<f64>, OperandRecords) {
+/// The plate and the shaft from `z0`, `h` tall, one body of two solids
+/// holding a record of every pair of their walls, one of each solid.
+fn seat(z0: f64, h: f64) -> AtRestBody<f64> {
     let mut body = bored_block_of_arcs(2, 2.0, 0.5, 0.4, t());
     let shaft = cylinder_of_arcs_at(2, 0.4, Point2::new(1.0, 1.0), z0, h, t());
     let turn = geom_core::RigidMotion::rotation_then_translation(
@@ -52,16 +51,15 @@ fn seat(z0: f64, h: f64) -> (AtRestBody<f64>, OperandRecords) {
     for &(x, sx) in &walls {
         for &(y, sy) in &walls {
             if x < y && sx != sy {
-                rows.push(topo::CarriedRecord {
-                    contact: topo::Contact::new(&body, Cell::Face(x), Cell::Face(y)).unwrap(),
-                    record: u32::try_from(rows.len()).unwrap(),
-                });
+                rows.push(topo::Cited::new(
+                    topo::Contact::new(&body, Cell::Face(x), Cell::Face(y)).unwrap(),
+                    topo::Cites::decided(u32::try_from(rows.len()).unwrap()),
+                ));
             }
         }
     }
-    let records = OperandRecords::from_iter(rows);
-    assert!(!records.is_empty(), "the premise: the walls meet");
-    (body, records)
+    assert!(!rows.is_empty(), "the premise: the walls meet");
+    topo::test_support::unconfirmed::holding(&body, rows.into_iter().collect())
 }
 
 /// **A cut by a curved seat refuses `ToolSeatUnread` naming its first
@@ -78,23 +76,19 @@ fn a_cut_by_a_curved_seat_refuses_its_material() {
         t(),
     );
     for (what, z0, h) in [("through", -0.5, 1.5), ("flush", 0.0, 0.5)] {
-        let (seat, records) = seat(z0, h);
-        let first = records.rows()[0].contact;
+        let seat = seat(z0, h);
+        let first = topo::FinishedBody::records(&seat).rows()[0].cells();
         let r = topo::boolean_op_with(
             BooleanOp::Subtract,
             &block,
             &seat,
-            &BooleanInputs {
-                records_a: OperandRecords::default(),
-                records_b: records,
-            },
             topo::SweepStrategy::Realized,
             t(),
         );
         match r {
             Err(BooleanError::ToolSeatUnread { record, cells }) => {
                 assert_eq!(record, 0, "{what}: the first record");
-                assert_eq!(cells, first.cells(), "{what}: its two walls");
+                assert_eq!(cells, first, "{what}: its two walls");
             }
             other => panic!(
                 "{what}: refuses ToolSeatUnread, got {:?}",

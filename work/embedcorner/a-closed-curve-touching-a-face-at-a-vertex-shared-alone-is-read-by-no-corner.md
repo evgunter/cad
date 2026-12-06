@@ -42,3 +42,18 @@ A vertex-alone corner of a closed curve's join and a line: the closed curve
 read through its own vertex by its closed form (the join's reading in
 `present_curved`), the line the corner's other wall, as `present_vertex_corner`
 reads a line and a curve.
+
+## Since PR 8469 (2026-12-06)
+
+`a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order`'s
+bore-rim half 0 now walks this shape to the depth floor:
+- the cut face `4v1` against the bore's wall `7v1`, tangent at the vertex
+  `7v3` the two share alone;
+- `Budget { Depth 40, 4v1, 7v1 }` after 1252 (as built, a hundred out), 1569
+  (turned) and 1695 (mirrored) splits.
+
+8469 narrowed `unsigned_against`, so the cut face is no longer typed stuck
+there. PR 8188's lens reading does not change it: the face's two pieces at the
+vertex against the wall's curve run through it is no lens. The row pins half 0
+at that budget refusal. A reading of this touch, or its typing as unread at the
+vertex alone, would end the walk.

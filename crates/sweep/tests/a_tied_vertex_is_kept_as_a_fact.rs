@@ -18,9 +18,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-};
+use topo::clearance::{Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -281,12 +279,14 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// cells, where those pairs split rather than refuse at once. The bore
 /// rim's lens half (half 1) is embedded in every pose too: each face's
 /// lens, its curve tangent to its straight side at both ends, both in
-/// one cell, is read at both ends at second order. Half 0, whose bore
-/// wall and section share both arcs of the section ellipse, refuses
-/// typed, `Departure` at a shared edge or vertex
-/// (`work/embedcorner/two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once.md`).
-/// Red if a tie refuses at once where the arm reads it, or the lens half
-/// is not read.
+/// one cell, is read at both ends at second order. Half 0 holds no such
+/// lens: its cut face meets the bore's wall tangent at a vertex the two
+/// share alone, the face's two pieces at the vertex against the wall's
+/// curve run through it, which the lens reading does not read, and it
+/// walks to the depth floor
+/// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
+/// Red if a tie refuses at once where the arm reads it, the lens half is
+/// not read, or half 0 refuses otherwise.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -303,24 +303,17 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                if i == 1 {
-                    assert!(
-                        matches!(verdict, Embedding::Embedded),
-                        "{label}, {solid:?}: the lens half is read: {verdict:?}"
-                    );
-                } else {
-                    assert!(
-                        matches!(
-                            verdict,
-                            Embedding::Refused(EngineRefusal::Uncertified {
-                                shared: SharedCell::Edge(_) | SharedCell::Vertex(_),
-                                arm: CertificateArm::Departure,
-                                ..
-                            })
-                        ),
-                        "{label}, {solid:?}: the shared-ellipse half refuses typed: {verdict:?}"
-                    );
-                }
+                let read = match i {
+                    0 => matches!(
+                        verdict,
+                        Embedding::Refused(EngineRefusal::Budget {
+                            stop: CellBudget::Depth { .. },
+                            ..
+                        })
+                    ),
+                    _ => matches!(verdict, Embedding::Embedded),
+                };
+                assert!(read, "{label}, {solid:?}: a bore-rim half: {verdict:?}");
             }
         }
     }
