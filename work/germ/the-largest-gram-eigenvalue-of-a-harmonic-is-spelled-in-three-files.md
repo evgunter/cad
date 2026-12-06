@@ -38,3 +38,14 @@ was left apart for the question this row names: it is certification
 arithmetic in a certification-doors importer, where `sqrt` resolves to
 the door that refuses a radicand that may be negative, and a lane helper
 at `T = Interval` is the gate's KNOWN GAP 6.
+
+## The shared reading, after review (2026-12-06, PR 8493)
+
+`harmonic_sup(a, b)` is `geom::cover::semi_axes(a, b).0` to the letter,
+the greatest semi-axis read through `geom::cover`'s `gram_top`. After the
+review `semi_axes` is `pub(crate)`: no reader outside `geom` takes it on
+main, so making it public is this row's step, with its reader. It now
+lives in `geom::cover`, a consumer of the reading; where the one home
+should live (`geom-core` beside the scalar, or `geom`) is this row's
+question too. The greatest is still spelled in `harmonic.rs`,
+`implicit.rs`, `speed.rs` and `cover.rs` (`gram_top`).
