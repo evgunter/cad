@@ -188,7 +188,7 @@ pub use mc::{
 pub use measure::{
     ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure,
-    UnevaluatedReason,
+    ReshapedEnd, UnevaluatedReason,
 };
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};

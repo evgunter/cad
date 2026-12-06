@@ -2307,7 +2307,8 @@ add-variable form and the selection's own buttons (re-point,
   and the two-seat door refuses it (`Refusal::OneSeatMeasure`). The
   form holds no bound choice: the insert bounds every measure at least
   (`combine::AssertionTool::relation`), save a finding's lead to a
-  `Gap`, which bounds it at most. How the claim bounds is then the
+  `Gap`, which bounds it at most, and a cleared tool inserts at least
+  again. How the claim bounds is then the
   requirement's bound shape row (`pane::properties::bound_shape_row`,
   `SessionOp::SetBoundShape`, one `DocEdit::SetBoundShape`): at least,
   at most or exactly for every measure, and between for a clearance
@@ -2324,7 +2325,12 @@ add-variable form and the selection's own buttons (re-point,
   has. The insert writes its end at contact, `0`. A change of shape
   keeps each end both shapes hold (`≥ c` made a band keeps `c` as its
   low end, a band made `≤` keeps its high end), writes an end it gains
-  at contact, and drops an end it does not hold. A dropped end that read
+  at contact, and drops an end it does not hold. `= c` is both ends at
+  `c` (`ClearanceBounds::reshaped`): made `≥` or `≤` it keeps `c`, made
+  a band it is `[c, c]`, and `≥ c` or `≤ c` made `=` keeps `c`; a band
+  made `=` keeps its low end and drops its high one. The shape a claim
+  already has is no change, and the door refuses it
+  (`BoundShapeFault::Unchanged`). A dropped end that read
   a variable is said, naming the variables it read
   (`Maintenance::BoundDropped`); they stay, and undo restores the end.
   Each end is then a slot row of the requirement,

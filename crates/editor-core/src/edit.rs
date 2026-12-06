@@ -3806,6 +3806,13 @@ pub enum BoundShapeFault {
     NotAnAssertion,
     /// A band, over a value: only a clearance's bounds have two ends.
     BandOverValue,
+    /// The shape the claim already has. Refused rather than recorded,
+    /// so a log's shape edit always moved a shape
+    /// ([`EditError::LabelUnchanged`]'s twin).
+    Unchanged {
+        /// The shape it has.
+        shape: crate::BoundShape,
+    },
 }
 
 /// **The pairing predicate's finding, in this door's vocabulary.**
@@ -5774,6 +5781,13 @@ impl EditError {
                     " bounds one value, and only a clearance's bounds make a band"
                 )?;
                 tail.recourse(f, format_args!("bound it at least, at most or exactly"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::Unchanged { shape },
+            } => {
+                say!(f, by.mention(node), "'s bound is already ", shape.words())?;
+                tail.recourse(f, format_args!("choose a shape it does not have"))
             }
         }
     }
@@ -10671,11 +10685,13 @@ fn set_slot<P: Clone + crate::ProfilePayload>(
 }
 
 /// **The door of [`DocEdit::SetBoundShape`]**: `id`'s claim in `shape`.
-/// A clearance keeps each end both shapes hold; an end it gains is
-/// written at the constant `0` through the slot door ([`set_slot`]),
-/// which answers the variable it minted. Each end it drops that read a
-/// variable other than an anonymous one is reported
-/// ([`Maintenance::BoundDropped`]).
+/// A clearance keeps the ends [`crate::ClearanceBounds::reshaped`]
+/// keeps; an end it gains is written at the constant `0`, and the high
+/// end `= c` gains as a band reads `c` again, each lowered as the slot
+/// door lowers a formula ([`Lowering::slot`]). Each end it drops that
+/// read a variable other than an anonymous one is reported
+/// ([`Maintenance::BoundDropped`]). The shape the claim already has is
+/// refused ([`BoundShapeFault::Unchanged`]).
 fn set_bound_shape<P: Clone + crate::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
@@ -10683,8 +10699,9 @@ fn set_bound_shape<P: Clone + crate::ProfilePayload>(
     id: RecipeNodeId,
     shape: crate::BoundShape,
 ) -> Result<Vec<VarId>, EditError> {
+    let spoken = doc.spoken(id);
     let refused = |fault| EditError::BoundShape {
-        node: doc.spoken(id),
+        node: spoken.clone(),
         fault,
     };
     let Some(held) = new.nodes.get_mut(&id) else {
@@ -10695,6 +10712,9 @@ fn set_bound_shape<P: Clone + crate::ProfilePayload>(
     let Node::Assertion(claim) = held else {
         return Err(refused(BoundShapeFault::NotAnAssertion));
     };
+    if claim.shape() == shape {
+        return Err(refused(BoundShapeFault::Unchanged { shape }));
+    }
     let bounds = match claim {
         crate::measure::Claim::Value { relation, .. } => {
             *relation = shape
@@ -10702,42 +10722,66 @@ fn set_bound_shape<P: Clone + crate::ProfilePayload>(
                 .ok_or_else(|| refused(BoundShapeFault::BandOverValue))?;
             return Ok(Vec::new());
         }
-        crate::measure::Claim::Clearance { bounds, .. } => bounds,
+        crate::measure::Claim::Clearance { bounds, .. } => bounds.clone(),
     };
-    // A gained end holds a kept end's variable only until the slot door
-    // writes it; a shape always keeps or drops one end to lend.
-    let lent = *bounds.exprs()[0];
-    let (reshaped, dropped) = bounds.clone().reshaped(shape, || lent);
-    let gained: Vec<crate::BoundEnd> = shape
-        .ends()
-        .iter()
-        .copied()
-        .filter(|end| !bounds.shape().ends().contains(end))
-        .collect();
-    *bounds = reshaped;
+    let (reshaped, dropped) = bounds.reshaped(shape);
     for (end, var) in dropped {
         let mut reads = Vec::new();
         held_reads(doc, var, &mut reads);
         if !reads.is_empty() {
             reported.push(Maintenance::BoundDropped {
-                assertion: doc.spoken(id),
+                assertion: spoken.clone(),
                 end,
                 reads: reads.into_iter().map(|var| doc.spoken_var(var)).collect(),
             });
         }
     }
-    let mut fresh = Vec::new();
-    for end in gained {
-        fresh.extend(set_slot(
-            new,
-            doc,
-            id,
-            SlotId::ClearanceBound(end),
-            &Formula::zero(Dimension::Length),
-            &[],
-        )?);
+    let kept = |at: crate::BoundEnd| {
+        reshaped
+            .rows()
+            .into_iter()
+            .find_map(|(slot, end)| match end {
+                crate::ReshapedEnd::Kept(var) if slot == SlotId::ClearanceBound(at) => Some(*var),
+                _ => None,
+            })
+    };
+    let lowering = Lowering::none();
+    let mut written = Vec::new();
+    for (slot, end) in reshaped.rows() {
+        let formula = match end {
+            crate::ReshapedEnd::Kept(_) => continue,
+            crate::ReshapedEnd::Gained => Formula::zero(Dimension::Length),
+            crate::ReshapedEnd::Echo(at) => {
+                let Some(source) = kept(*at) else {
+                    unreachable!("an echo reads an end the reshape kept")
+                };
+                Formula::from(doc.written(&Expr::var(source, Dimension::Length)))
+            }
+        };
+        let var = lowering
+            .slot(new, &formula)
+            .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
+        written.push(var);
     }
-    Ok(fresh)
+    // `try_map` walks the ends low to high, as `rows` does.
+    let mut written = written.into_iter();
+    let Ok(bounds) = reshaped.try_map(|end| {
+        Ok::<_, core::convert::Infallible>(match end {
+            crate::ReshapedEnd::Kept(var) => *var,
+            crate::ReshapedEnd::Gained | crate::ReshapedEnd::Echo(_) => {
+                written.next().unwrap_or_else(|| {
+                    unreachable!("each end the reshape did not keep was written above")
+                })
+            }
+        })
+    });
+    let Some(Node::Assertion(crate::measure::Claim::Clearance { bounds: held, .. })) =
+        new.nodes.get_mut(&id)
+    else {
+        unreachable!("the clearance read above is still the node's claim");
+    };
+    *held = bounds;
+    lowering.finish(new)
 }
 
 /// **The variables `var` reads that outlive it**, into `out` in id

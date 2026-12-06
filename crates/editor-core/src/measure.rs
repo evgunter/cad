@@ -509,6 +509,16 @@ impl BoundShape {
         }
     }
 
+    /// The shape in prose: `at least`, `at most`, `exactly`, `a band`.
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::AtLeast => "at least",
+            Self::AtMost => "at most",
+            Self::Equal => "exactly",
+            Self::Within => "a band",
+        }
+    }
+
     /// **The ends of a clearance's band this shape holds**, low to high
     /// ([`ClearanceBounds::rows`]' order): `= c` holds the low end.
     pub fn ends(self) -> &'static [BoundEnd] {
@@ -757,6 +767,18 @@ impl BoundEnd {
     }
 }
 
+/// **What an end of reshaped bounds holds**
+/// ([`ClearanceBounds::reshaped`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReshapedEnd<S> {
+    /// The expression the end held before.
+    Kept(S),
+    /// Nothing: the end is new, and its writer chooses what it reads.
+    Gained,
+    /// What the given end reads, again: `= c` made a band is `[c, c]`.
+    Echo(BoundEnd),
+}
+
 impl<S> ClearanceBounds<S> {
     /// **The shape these bounds have** ([`BoundShape`]).
     pub fn shape(&self) -> BoundShape {
@@ -768,59 +790,90 @@ impl<S> ClearanceBounds<S> {
         }
     }
 
-    /// **These bounds in `shape`, keeping every end both shapes hold**
-    /// ([`BoundShape::ends`]): an end only `shape` holds is `gained`,
-    /// and the ends only these bounds hold are answered beside them,
-    /// dropped, low to high.
+    /// **Bounds in `shape`, each end what `end` answers for it**, asked
+    /// low to high: the one map from a shape to its constructor, read
+    /// through [`BoundShape::ends`].
+    pub fn from_ends(shape: BoundShape, end: impl FnMut(BoundEnd) -> S) -> Self {
+        let mut held = shape.ends().iter().copied().map(end);
+        let mut next = || {
+            held.next().unwrap_or_else(|| {
+                unreachable!("a shape's constructor takes the ends `BoundShape::ends` names")
+            })
+        };
+        match shape {
+            BoundShape::AtLeast => Self::AtLeast(next()),
+            BoundShape::AtMost => Self::AtMost(next()),
+            BoundShape::Equal => Self::Equal(next()),
+            BoundShape::Within => {
+                let lo = next();
+                Self::Within { lo, hi: next() }
+            }
+        }
+    }
+
+    /// The bounds' expressions, low to high, owned.
+    fn into_parts(self) -> Vec<S> {
+        match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        }
+    }
+
+    /// **These bounds in `shape`**, each end of the answer what it
+    /// holds ([`ReshapedEnd`]), and beside them the ends only these
+    /// bounds held, dropped, low to high.
+    ///
+    /// An end both shapes hold is kept. `= c` is both ends at `c`: made
+    /// `≥` or `≤` it keeps `c` at the end the new shape holds, and made
+    /// a band it keeps `c` low and echoes it high. Made `=`, bounds keep
+    /// their low end, else their high one, and a band drops its high
+    /// end. Any other end the new shape holds is gained.
     pub fn reshaped(
         self,
         shape: BoundShape,
-        mut gained: impl FnMut() -> S,
-    ) -> (Self, Vec<(BoundEnd, S)>) {
-        let mut held = match self {
-            Self::AtLeast(c) | Self::Equal(c) => vec![(BoundEnd::Low, c)],
-            Self::AtMost(c) => vec![(BoundEnd::High, c)],
-            Self::Within { lo, hi } => vec![(BoundEnd::Low, lo), (BoundEnd::High, hi)],
-        };
-        let mut take = |end: BoundEnd| {
-            held.iter()
-                .position(|(at, _)| *at == end)
-                .map_or_else(&mut gained, |i| held.remove(i).1)
-        };
-        let bounds = match shape {
-            BoundShape::AtLeast => Self::AtLeast(take(BoundEnd::Low)),
-            BoundShape::AtMost => Self::AtMost(take(BoundEnd::High)),
-            BoundShape::Equal => Self::Equal(take(BoundEnd::Low)),
-            BoundShape::Within => {
-                let lo = take(BoundEnd::Low);
-                Self::Within {
-                    lo,
-                    hi: take(BoundEnd::High),
+    ) -> (ClearanceBounds<ReshapedEnd<S>>, Vec<(BoundEnd, S)>) {
+        let was = self.shape();
+        let mut held: Vec<(BoundEnd, S)> =
+            was.ends().iter().copied().zip(self.into_parts()).collect();
+        let either = was == BoundShape::Equal || shape == BoundShape::Equal;
+        let mut kept: Option<BoundEnd> = None;
+        let bounds = ClearanceBounds::from_ends(shape, |end| {
+            let at = if either {
+                (!held.is_empty()).then_some(0)
+            } else {
+                held.iter().position(|(at, _)| *at == end)
+            };
+            match (at, kept) {
+                (Some(i), _) => {
+                    kept = Some(end);
+                    ReshapedEnd::Kept(held.remove(i).1)
                 }
+                (None, Some(first)) if was == BoundShape::Equal => ReshapedEnd::Echo(first),
+                (None, _) => ReshapedEnd::Gained,
             }
-        };
+        });
         (bounds, held)
     }
 
     /// **The bounds as slot rows**, low to high, in [`Self::exprs`]
-    /// order: each at the end of the band it holds ([`BoundEnd`]).
+    /// order: each at the end of the band it holds ([`BoundShape::ends`]).
     pub(crate) fn rows(&self) -> Vec<(crate::SlotId, &S)> {
-        use crate::SlotId::ClearanceBound as At;
-        match self {
-            Self::AtLeast(c) | Self::Equal(c) => vec![(At(BoundEnd::Low), c)],
-            Self::AtMost(c) => vec![(At(BoundEnd::High), c)],
-            Self::Within { lo, hi } => vec![(At(BoundEnd::Low), lo), (At(BoundEnd::High), hi)],
-        }
+        let parts = match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        };
+        let ends = self.shape().ends().iter().copied();
+        ends.map(crate::SlotId::ClearanceBound).zip(parts).collect()
     }
 
     /// [`Self::rows`], exclusive.
     pub(crate) fn rows_mut(&mut self) -> Vec<(crate::SlotId, &mut S)> {
-        use crate::SlotId::ClearanceBound as At;
-        match self {
-            Self::AtLeast(c) | Self::Equal(c) => vec![(At(BoundEnd::Low), c)],
-            Self::AtMost(c) => vec![(At(BoundEnd::High), c)],
-            Self::Within { lo, hi } => vec![(At(BoundEnd::Low), lo), (At(BoundEnd::High), hi)],
-        }
+        let ends = self.shape().ends().iter().copied();
+        let parts = match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        };
+        ends.map(crate::SlotId::ClearanceBound).zip(parts).collect()
     }
 
     /// The bound expressions, low to high (`= c` reads one): the

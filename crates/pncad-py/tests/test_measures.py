@@ -471,12 +471,13 @@ class TestTheClearanceRequirement(unittest.TestCase):
     def test_a_shape_change_keeps_the_ends_it_can_and_says_what_it_drops(self):
         """`DocEdit.set_bound_shape` keeps each end both shapes hold: a
         band made from `at_least` keeps its low end and gains a high one;
-        made `at_most`, the low end that read `gap` goes, reported
-        `bound_dropped` on the requirement, and `gap` stays. A band over
-        a value, and a shape on a node that is no assertion, refuse."""
+        made `at_most`, the low end that read `gap * 2` goes, reported
+        `bound_dropped` on the requirement though `gap` was read through
+        a formula, and `gap` stays. The shape a claim already has, and a
+        shape on a node that is no assertion, refuse."""
         doc, a, b = self.seats()
         doc.apply(DocEdit.declare_var(VarName("gap"), FreeVar.length(1.0 * mm)))
-        node = doc.insert(Node.clearance(a, b, at_least=doc.parse_formula("gap")))
+        node = doc.insert(Node.clearance(a, b, at_least=doc.parse_formula("gap * 2")))
         doc.apply(DocEdit.set_bound_shape(node, "within"))
         self.assertEqual([row.variant for row in doc.last_maintenance], [])
         doc.apply(DocEdit.set_bound_shape(node, "at_most"))
@@ -485,6 +486,9 @@ class TestTheClearanceRequirement(unittest.TestCase):
         self.assertIsNotNone(doc.var(VarName("gap")))
         with self.assertRaises(ValueError):
             DocEdit.set_bound_shape(node, "around")
+        with self.assertRaises(EditError) as same:
+            doc.apply(DocEdit.set_bound_shape(node, "at_most"))
+        self.assertEqual(same.exception.inner_variant, "unchanged")
         with self.assertRaises(EditError) as caught:
             doc.apply(DocEdit.set_bound_shape(a[0], "at_least"))
         self.assertEqual(caught.exception.variant, "bound_shape")

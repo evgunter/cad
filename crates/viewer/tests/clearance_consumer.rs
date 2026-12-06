@@ -625,8 +625,8 @@ fn the_tool_inserts_at_least_and_the_shape_row_keeps_the_ends_it_can() {
     shape(&mut session, BoundShape::AtMost);
     assert_eq!(
         bound_values(&session, id),
-        ClearanceBounds::AtMost(0.0),
-        "`≤` gains its high end at contact"
+        ClearanceBounds::AtMost(0.005),
+        "`= c` is both ends at c, so `≤` keeps c"
     );
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -635,6 +635,17 @@ fn the_tool_inserts_at_least_and_the_shape_row_keeps_the_ends_it_can() {
         ClearanceBounds::Equal(0.005),
         "one undo steps back one shape"
     );
+    shape(&mut session, BoundShape::Within);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::Within {
+            lo: 0.005,
+            hi: 0.005
+        },
+        "`= c` made a band is [c, c]"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     let unchanged = session.perform(SessionOp::SetBoundShape {
         node: id,
         shape: BoundShape::Equal,

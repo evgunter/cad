@@ -4832,14 +4832,17 @@ impl DocEdit {
     /// **Write how an assertion bounds what it checks**: `shape` is
     /// `"at_least"`, `"at_most"`, `"equal"` or `"within"` (a band). A
     /// value claim takes the relation and keeps its bound. A clearance
-    /// keeps each end both shapes hold; an end it gains is written at
-    /// `0`, and an end it drops goes, reported `bound_dropped` where it
-    /// read a named variable.
+    /// keeps each end both shapes hold, `"equal"` being both ends at its
+    /// one bound: made a band it reads that bound at both ends, and a
+    /// band made `"equal"` keeps its low end. An end it gains is
+    /// written at `0`, and an end it drops goes, reported
+    /// `bound_dropped` where it read a named variable.
     ///
     /// Raises `ValueError` at this call for another word, and
     /// `EditError` at `apply` for a node the document does not hold
     /// (`unknown_node`) or one that cannot take the shape
-    /// (`bound_shape`: `not_an_assertion`, `band_over_value`).
+    /// (`bound_shape`: `not_an_assertion`, `band_over_value`,
+    /// `unchanged`).
     #[staticmethod]
     fn set_bound_shape(node: &NodeId, shape: &str) -> PyResult<Self> {
         let shape = match shape {

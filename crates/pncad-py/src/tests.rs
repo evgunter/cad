@@ -4894,6 +4894,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "no_yields",
             "not_a_binder",
             "not_an_assertion",
+            "unchanged",
             "unresolved",
             "written_in_place",
             "yield_elsewhere",

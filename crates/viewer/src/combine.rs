@@ -984,18 +984,17 @@ impl AssertionMeasure {
     /// ([`Self::at`]); the bound is then a slot row of the assertion,
     /// and its shape the assertion's bound shape row.
     pub fn claim(self, relation: pncad::document::AssertionRelation, at: Formula) -> Asserting {
-        use pncad::document::{AssertionRelation as R, ClearanceBounds as B, PairMeasure as P};
+        use pncad::document::{ClearanceBounds as B, PairMeasure as P};
         let between = |measure| AssertedClaim::Value {
             measure,
             relation,
             bound: at.clone(),
         };
         match self {
-            Self::Clearance => Asserting::Between(AssertedClaim::Clearance(match relation {
-                R::AtLeast => B::AtLeast(at),
-                R::AtMost => B::AtMost(at),
-                R::Equal => B::Equal(at),
-            })),
+            Self::Clearance => Asserting::Between(AssertedClaim::Clearance(B::from_ends(
+                relation.into(),
+                |_| at.clone(),
+            ))),
             Self::Gap => Asserting::Between(between(P::Gap)),
             Self::Distance => Asserting::Between(between(P::Distance)),
             Self::Solids => Asserting::Solids {
@@ -1147,9 +1146,18 @@ impl AssertionTool {
         }
     }
 
-    /// Empty both seats.
+    /// Empty both seats, and insert at least again: a lead's at most
+    /// belonged to the seats it led to.
     pub fn clear(&mut self) {
-        self.picks = [None, None];
+        *self = Self::new();
+    }
+
+    /// **At least again once no seat is held**: a lead's relation is
+    /// its seats', and the form has no row to change it by.
+    fn settle(&mut self) {
+        if self.picks.iter().all(Option::is_none) {
+            self.relation = Self::new().relation;
+        }
     }
 
     /// **The body seats' survival step** ([`crate::seats`]): a seat
@@ -1175,6 +1183,7 @@ impl AssertionTool {
                 events.push(SeatEvent::PickLost { seat, node });
             }
         }
+        self.settle();
         events
     }
 
@@ -1206,6 +1215,7 @@ impl AssertionTool {
                 resolution: Box::new(verdict),
             });
         }
+        self.settle();
         events
     }
 
