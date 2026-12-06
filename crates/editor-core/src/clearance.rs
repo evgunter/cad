@@ -1456,7 +1456,6 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             &Side {
                 body: body_a.body(),
                 faces: faces_a.clone(),
-                excluded: topo::clearance::FacePairs::none(),
             },
             Which::First,
             body_a.motion(),
@@ -1510,7 +1509,6 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 &Side {
                     body: body_b.body(),
                     faces: faces_b,
-                    excluded: topo::clearance::FacePairs::none(),
                 },
                 Which::Second,
                 body_b.motion(),

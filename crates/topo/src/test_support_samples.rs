@@ -2179,10 +2179,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     s.push((
         "EmbeddingUncertified/Family".to_owned(),
         ValidationError::EmbeddingUncertified {
-            refusal: crate::clearance::EngineRefusal::Budget(crate::clearance::CellBudget::Pairs {
-                max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
-            }),
+            refusal: crate::clearance::EngineRefusal::Budget {
+                stop: crate::clearance::CellBudget::Pairs {
+                    max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
+                },
+                a: face,
+                b: face,
+            },
             width: crate::clearance::BlockingWidth::Family,
+        },
+    ));
+    s.push((
+        "SelfContactUnread".to_owned(),
+        ValidationError::SelfContactUnread {
+            solid: crate::entity::SolidKey::default(),
+            cells: [crate::Cell::Face(face); 2],
         },
     ));
     let ContainError::ArcEndClearOfCorners(gaps) = arc_end_clear_of_corners(true) else {
@@ -2371,35 +2382,32 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
     }
 }
 
-/// Every touch reason, each normal abort's row and each curved cause
-/// among them (`TouchUnread::iter` takes a payload's default only, so it
-/// passes the rest over).
-fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
-    crate::link::TouchUnread::iter()
-        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
-            crate::face_normal::NormalAbort::KernelFault,
-        )))
-        .chain(
-            crate::link::CurvedUnread::iter()
-                .filter(|&c| c != crate::link::CurvedUnread::default())
-                .map(crate::link::TouchUnread::Curved),
-        )
-}
-
 /// One injectivity refusal per arm of [`crate::clearance::EngineRefusal`],
 /// each named by its arm.
 fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::EngineRefusal)> {
     use crate::clearance::{CellBudget, CertificateArm, EngineRefusal as R, SharedCell, Which};
+    let budget = |stop| R::Budget {
+        stop,
+        a: face,
+        b: face,
+    };
     vec![
-        ("Sliver", R::Sliver { predicate: "a" }),
-        ("Depth", R::Budget(CellBudget::Depth { max_cell_depth: 40 })),
+        (
+            "Sliver",
+            R::Sliver {
+                predicate: "a",
+                a: face,
+                b: face,
+            },
+        ),
+        ("Depth", budget(CellBudget::Depth { max_cell_depth: 40 })),
         (
             "Pairs",
-            R::Budget(CellBudget::Pairs {
+            budget(CellBudget::Pairs {
                 max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
             }),
         ),
-        ("Resolution", R::Budget(CellBudget::Resolution)),
+        ("Resolution", budget(CellBudget::Resolution)),
         (
             "Unsupported",
             R::Unsupported {
@@ -2412,6 +2420,8 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             "WitnessUnverified",
             R::WitnessUnverified {
                 what: "a".to_owned(),
+                a: face,
+                b: face,
             },
         ),
         ("PoisonEnclosure", R::PoisonEnclosure { a: face, b: face }),
@@ -2434,12 +2444,39 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             },
         ),
         (
+            "TurnContradicted",
+            R::TurnContradicted {
+                a: face,
+                b: face,
+                edge: crate::entity::EdgeKey::default(),
+            },
+        ),
+        (
             "BoxDependent",
             R::BoxDependent {
                 a: face,
                 b: face,
                 separation: (0.0, 1.0),
             },
+        ),
+    ]
+}
+
+/// Every touch reason, each normal abort's row and each curved cause
+/// among them (`TouchUnread::iter` takes a payload's default only, so it
+/// passes the rest over).
+fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
+    crate::link::TouchUnread::iter()
+        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
+            crate::face_normal::NormalAbort::KernelFault,
+        )))
+        .chain(
+            crate::link::CurvedUnread::iter()
+                .filter(|&c| c != crate::link::CurvedUnread::default())
+                .map(crate::link::TouchUnread::Curved),
+        )
+}
+
 /// One face-cover refusal per cause the session box names
 /// ([`ValidationError::SessionBoxUncovered`], [`crate::UncoveredCause`]),
 /// each with the cover refusal it is read from.

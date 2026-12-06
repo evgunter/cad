@@ -808,7 +808,6 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
         let side = |f| Side {
             body,
             faces: vec![f],
-            excluded: topo::clearance::FacePairs::none(),
         };
         let (sa, sb) = (side(fa), side(fb));
         let (wa, wb) = (
@@ -855,7 +854,6 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
     let side = |f| Side {
         body: &body,
         faces: vec![f],
-        excluded: topo::clearance::FacePairs::none(),
     };
     let m = min_separation(&side(fa), &side(fb), true, band(), Budgets::MIN_SEPARATION).unwrap();
     assert_eq!((m.lo(), m.hi()), (0.0, Some(0.0)), "{}", m.render());
@@ -2911,6 +2909,7 @@ fn the_crossing_lofts_refuse_at_their_door_naming_their_faces() {
     let wall = |segment| LoftedFace::Wall {
         loop_index: 0,
         segment,
+        sub_arc: 0,
         slab: 0,
     };
     let square = quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]);

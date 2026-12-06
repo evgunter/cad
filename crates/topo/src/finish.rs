@@ -1687,7 +1687,8 @@ impl ValidationError {
             | Self::BoundaryCrossesItself { .. }
             | Self::BoundaryCrossesItselfUndecided { .. }
             | Self::BoundaryMeetsItself { .. }
-            | Self::EmbeddingUncertified { .. } => F::Embedding,
+            | Self::EmbeddingUncertified { .. }
+            | Self::SelfContactUnread { .. } => F::Embedding,
             Self::InstanceInterference { .. }
             | Self::SameSideInterference { .. }
             | Self::TouchInterference { .. } => F::Interference,

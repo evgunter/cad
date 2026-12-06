@@ -518,8 +518,6 @@ mod split_tangent_edge;
 mod split_through_a_union_pinch;
 #[path = "split_through_an_apex.rs"]
 mod split_through_an_apex;
-#[path = "tangent_touch_charges_both_sags.rs"]
-mod tangent_touch_charges_both_sags;
 #[path = "tangent_touch_reads_the_signed_separation.rs"]
 mod tangent_touch_reads_the_signed_separation;
 #[path = "the_at_rest_gate_asks_the_certificate.rs"]

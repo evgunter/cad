@@ -3874,6 +3874,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                         face: sweep::LoftedFace::Wall {
                             loop_index: 0,
                             segment: 3,
+                            sub_arc: 0,
                             slab: 0,
                         },
                         sections: 0..=8,

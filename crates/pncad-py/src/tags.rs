@@ -3346,6 +3346,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         }
         ValidationError::BoundaryMeetsItself { .. } => "boundary_meets_itself",
         ValidationError::EmbeddingUncertified { .. } => "embedding_uncertified",
+        ValidationError::SelfContactUnread { .. } => "self_contact_unread",
         ValidationError::ArcEndOffCorner { .. } => "arc_end_off_corner",
         ValidationError::InstanceInterference { .. } => "instance_interference",
         ValidationError::SameSideInterference { .. } => "same_side_interference",

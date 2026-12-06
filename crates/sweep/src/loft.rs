@@ -284,12 +284,14 @@ pub enum LoftedFace {
     Top,
     /// The bottom cap, [`Lofted::bottom`].
     Bottom,
-    /// A wall, `side_faces[loop_index][segment][slab]`.
+    /// A wall, `side_faces[loop_index][segment][sub_arc][slab]`.
     Wall {
         /// The section loop, outer first.
         loop_index: usize,
         /// The segment of the loop.
         segment: usize,
+        /// The sub-arc of the segment, along it.
+        sub_arc: usize,
         /// The slab, in stacking order.
         slab: usize,
     },
@@ -313,7 +315,7 @@ fn role_of(
     face: FaceKey,
     top: FaceKey,
     bottom: FaceKey,
-    side_faces: &[Vec<Vec<FaceKey>>],
+    side_faces: &[Vec<Vec<Vec<Option<FaceKey>>>>],
 ) -> Option<LoftedFace> {
     if face == top {
         return Some(LoftedFace::Top);
@@ -325,23 +327,30 @@ fn role_of(
         .iter()
         .enumerate()
         .find_map(|(loop_index, segments)| {
-            segments.iter().enumerate().find_map(|(segment, slabs)| {
-                slabs
-                    .iter()
-                    .position(|&f| f == face)
-                    .map(|slab| LoftedFace::Wall {
-                        loop_index,
-                        segment,
-                        slab,
-                    })
+            segments.iter().enumerate().find_map(|(segment, sub_arcs)| {
+                sub_arcs.iter().enumerate().find_map(|(sub_arc, slabs)| {
+                    slabs
+                        .iter()
+                        .position(|&f| f == Some(face))
+                        .map(|slab| LoftedFace::Wall {
+                            loop_index,
+                            segment,
+                            sub_arc,
+                            slab,
+                        })
+                })
             })
         })
 }
 
 /// Whether each wall spans one slab (v-degree 1 through three or more
 /// sections) rather than every section.
-fn side_faces_per_slab(side_faces: &[Vec<Vec<FaceKey>>]) -> bool {
-    side_faces.iter().flatten().any(|slabs| slabs.len() > 1)
+fn side_faces_per_slab(side_faces: &[Vec<Vec<Vec<Option<FaceKey>>>>]) -> bool {
+    side_faces
+        .iter()
+        .flatten()
+        .flatten()
+        .any(|slabs| slabs.len() > 1)
 }
 
 impl fmt::Display for LoftedFace {
@@ -352,8 +361,12 @@ impl fmt::Display for LoftedFace {
             Self::Wall {
                 loop_index,
                 segment,
+                sub_arc,
                 slab,
-            } => write!(f, "wall {segment} of loop {loop_index}, slab {slab}"),
+            } => write!(
+                f,
+                "wall {segment}.{sub_arc} of loop {loop_index}, slab {slab}"
+            ),
         }
     }
 }
