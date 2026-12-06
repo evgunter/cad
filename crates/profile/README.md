@@ -587,7 +587,8 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   full turn is ONE segment at ONE vertex (|Δθ| = 2π), so a closed
   carrier is one edge. A segment also records the unit directions its
   construction made, a line's director and an arc's radial at each
-  end. The verb that drew the segment records them: a construction
+  end, held in the arm of its kind (`ConstructedSegment`, as a
+  validated segment holds them in its `SegmentKind`). The verb that drew the segment records them: a construction
   that has the direction holds it exactly, and a hop between two
   points is given its director by the one mint, which that hop's
   junction checks read too (the axis where a component of the chord is

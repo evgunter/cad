@@ -7661,7 +7661,7 @@ mod fillet_stored_form {
         (0..n).find(|&i| {
             declared.contains(&i)
                 && declared.contains(&((i + 1) % n))
-                && matches!(lp.to_loop().segments()[i], crate::Segment::Arc(..))
+                && matches!(lp.segments()[i], crate::ConstructedSegment::Arc { .. })
         })
     }
 
@@ -7708,9 +7708,9 @@ mod fillet_stored_form {
             };
         // The stored sweep's quarter tangent: the sagitta's lever, as
         // validation reads it.
-        let bulge = match lp.to_loop().segments()[s] {
-            crate::Segment::Arc(arc) => arc.quarter_tan(),
-            crate::Segment::Line => 0.0,
+        let bulge = match lp.segments()[s] {
+            crate::ConstructedSegment::Arc { arc, .. } => arc.quarter_tan(),
+            crate::ConstructedSegment::Line { .. } => 0.0,
         };
         let chord = vs[s].distance(vs[(s + 1) % n]);
         let head = format!(
