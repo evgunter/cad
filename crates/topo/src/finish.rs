@@ -788,8 +788,13 @@ pub struct Replay<T: Real> {
     body: Body<T>,
     records: ContactRecords,
     /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
-    /// decides between ([`AtRestPolicy::take`]).
-    assembled: Option<(Arc<std::collections::BTreeMap<crate::SolidKey, u32>>, u32)>,
+    /// decides between ([`AtRestPolicy::take`]), and the solids grafted
+    /// from a finished arrival ([`Assembled`]'s, carried whole).
+    assembled: Option<(
+        Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+        u32,
+        std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
+    )>,
 }
 
 impl<T: Real> fmt::Debug for Replay<T> {
@@ -839,14 +844,14 @@ impl<T: Real> Replay<T> {
             carried,
             arrivals,
             first_row,
-            ..
+            whole,
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
             records: carried,
-            assembled: Some((arrivals, first_row)),
+            assembled: Some((arrivals, first_row, whole)),
         })
     }
 
@@ -875,13 +880,13 @@ impl<T: Real> Replay<T> {
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let (arrivals, first_row) = self.assembled.as_ref()?;
+        let (arrivals, first_row, whole) = self.assembled.as_ref()?;
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
             arrivals: Arc::clone(arrivals),
             first_row: *first_row,
-            whole: std::collections::BTreeMap::new(),
+            whole: whole.clone(),
         })
     }
 }
