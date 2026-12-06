@@ -77,5 +77,9 @@ reading of V, `vc = [−0.2770000000000007, −0.27700000000000025]` or
 The torus isos miss by 2 ulps (held `3.7287539618330516` against `vc`
 `3.7287539618330507`; `2.5544313453465346` against `…355`). Two readings
 of one vertex, neither enclosing the other: "within `vc`" cannot hold
-there. Counts by side: 114 `O` 1 ulp past `vc` on the strip side, 63 by
-4 ulps on the strip side; 111 + 63 on the far side by 3-4 ulps.
+there. By side: on the strip side, 114 (low strip, `O` 1 ulp below `vc`)
+and 111 (high strip, 3 ulps above); on the far side, 63 + 63 (4 ulps).
+A far-side miss is sound to bridge without a tolerance (read the strip
+check (d) over the hull of `vc` and `O`'s reading); a strip-side miss is
+not, short of taking the two readings as one vertex's under the joint
+concession.
