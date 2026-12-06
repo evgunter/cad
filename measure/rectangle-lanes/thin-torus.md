@@ -53,3 +53,16 @@ Face 3v1 is equal on all three at every δ.
 ## 4. The join
 
 `join.rs` `held` makes the same read: `outward(validate::centroid(tri))`. On this body the curved lane's meshes pass with all of face 4v1's triangles reading inward under it. So `held` either did not read them (no split here) or did not refuse them. Not measured which.
+
+# Follow-up 3, probes 1, 2 and 4 (measured, debug build)
+
+1. **Tiers.**
+   - The extreme torus: tiers 1–3 ok (above).
+   - The short cone band, `turned` (a `revolve` of the profile, R 200, h 5e-5, half-angle 1°): tiers 1–3 ok and the finish ok. Valid at rest. On the chart lane's lattice arm it refuses `SphereTrimShape { DevelopedMerge }` at δ 10 and δ 1. On main and on the walk arm it meshes, with 72 and 220 triangles.
+   - The same band with its seam split at 0.5 and placed: tier 3 and the finish refuse `JoinableVertexAtRest { 8v3 }`. It meshes on both lanes (74 and 222 triangles).
+2. **`quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`** calls no `tessellate`. It is `topo::intersect` plus `finished` plus `transform_rigid`. It aborts on allocation under `ulimit -v 6000000` at the default ε with no switch at all: the shadow runs m2 and m5 abort at 60 s. It passes at 1e-6 and 1e-12 under the same cap, and passes with no cap. So the abort belongs to the cap, not to the lattice of any face. The earlier reading, "a rectangle's lattice", is retracted. No `LATTICE-DUMP` over 1e5 nodes fires, and `tessellate` is never entered.
+4. **`join::tests::every_lane_reads_the_pieces_of_its_split`** (the torus face, δ 0.02).
+   - Both lanes have the same boundary: 100 points.
+   - Both lanes have the same lattice: 96 interior points. Curved: nu 49, nv 3. Chart: 49 columns, 2 rows.
+   - No correction or fold points on either.
+   - The join splits 4 sides of the chart-lane patch against 2 of the curved lane's (`JOIN-SPLIT` dump). That is 2 more points and the 4 more triangles.

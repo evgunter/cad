@@ -722,7 +722,13 @@ pub(crate) fn tessellate_impl(
     // Chord pass: per-edge polylines, computed once (crate docs);
     // `chord_ts` is the matching parameter schedule (the trimmed lane
     // evaluates pcurves on it — one derivation, both consumers).
+    if std::env::var("CAD_MEASURE_RSS_DUMP").is_ok_and(|v| v == "1") {
+        eprintln!("RSS-DUMP chords start δ {chordal} faces {}", body.faces().count());
+    }
     let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    if std::env::var("CAD_MEASURE_RSS_DUMP").is_ok_and(|v| v == "1") {
+        eprintln!("RSS-DUMP chords done δ {chordal} positions {}", positions.len());
+    }
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below
@@ -1005,6 +1011,9 @@ pub(crate) fn tessellate_impl(
                 // straight midpoint, every piece held as a triangle of its
                 // face is (`crate::join::split`).
                 if let (Some(sides), Some(splits)) = (sides, &splits) {
+                    if std::env::var("CAD_MEASURE_JOIN_DUMP").is_ok_and(|v| v == "1") {
+                        eprintln!("JOIN-SPLIT δ {chordal} face {:?}: {} sides", face.face, sides.len());
+                    }
                     if let Err(error) = crate::join::split(
                         face.face,
                         sides,

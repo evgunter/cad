@@ -1789,3 +1789,18 @@ fn the_join_splits_the_same_at_every_eps() {
         );
     }
 }
+
+#[test]
+#[ignore = "measurement probe"]
+fn at_rest_probe_short_cone_band() {
+    let (radius, h) = (200.0, 5e-5);
+    let inner = radius / 2.0;
+    let body = turned(
+        &[(inner, 0.0), (radius + h * 1f64.to_radians().tan(), 0.0), (radius, h), (inner, h)],
+        Revolution::Full,
+    );
+    crate::common::at_rest_probe::report("short cone band, turned", &body, &[10.0, 1.0]);
+    let [seam] = cone_rulings(&body)[..] else { panic!("one seam") };
+    let split = split_and_placed(&body, &[seam], &[0.5]);
+    crate::common::at_rest_probe::report("short cone band, seam split at 0.5 and placed", &split, &[10.0, 1.0]);
+}

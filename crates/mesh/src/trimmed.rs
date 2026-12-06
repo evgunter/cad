@@ -680,6 +680,28 @@ pub(crate) fn tessellate_trimmed(
             };
             crate::measure::note("nu", nu as f64);
             crate::measure::note("rows", rows.len() as f64);
+            if std::env::var("CAD_MEASURE_RSS_DUMP").is_ok_and(|v| v == "1") {
+                let rss = std::fs::read_to_string("/proc/self/statm")
+                    .ok()
+                    .and_then(|s| s.split_whitespace().nth(1).and_then(|x| x.parse::<u64>().ok()))
+                    .map_or(0, |pages| pages * 4096 / (1 << 20));
+                eprintln!(
+                    "RSS-DUMP face {fk:?} {:?} δ {} bpts {} nu {nu} rows {} rss_mb {rss}",
+                    surface.kind(),
+                    tol.delta,
+                    polygon.points.len(),
+                    rows.len()
+                );
+            }
+            if std::env::var("CAD_MEASURE_LATTICE_DUMP").is_ok_and(|v| v == "1") && nu * (rows.len() + 1) > 100_000 {
+                eprintln!(
+                    "LATTICE-DUMP face {fk:?} {:?} δ {} box u [{u0}, {u1}] v [{v0}, {v1}] nu {nu} rows {} product {} hu {hu} hv {hv}",
+                    surface.kind(),
+                    tol.delta,
+                    rows.len(),
+                    nu * rows.len()
+                );
+            }
             crate::measure::note("hu", hu);
             crate::measure::note("hv", hv);
             crate::measure::note("bpts", polygon.points.len() as f64);
