@@ -458,7 +458,9 @@ fn a_period_moved_seam_column_is_its_other_end() {
 /// rate only where its moving channel has one** ([`Pcurve::held_line`]):
 /// an angle of no windings beside a sliding channel is a column, a
 /// constant free channel beside a turning angle is a row, and a constant
-/// channel beside a channel with a `cos t` term is a line with no rate.
+/// channel beside a channel with a `cos t` term is a line with no rate
+/// (each rate read by its sign: at `Interval` a winding's slope is
+/// `τ/τ`, an enclosure of `1` with width).
 /// A free channel whose coefficients are a rounding off zero holds no
 /// line, and neither does one whose zero is an `Interval` `[0, 0]` that
 /// is not certified: that is the enclosure of another expression.
@@ -482,13 +484,21 @@ fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
                 (
                     h.line.axis,
                     [h.line.value.lo(), h.line.value.hi()],
-                    h.rate.map(|r| r.lo()),
+                    h.rate.map(|r| {
+                        if r.lo() > 0.0 {
+                            1
+                        } else if r.hi() < 0.0 {
+                            -1
+                        } else {
+                            0
+                        }
+                    }),
                 )
             })
         };
         assert_eq!(
             read(Channel::fixed_angle(f(0.5)), slide(0.25, 0.0, 2.0)),
-            Some((ChartAxis::U, [0.5, 0.5], Some(2.0))),
+            Some((ChartAxis::U, [0.5, 0.5], Some(1))),
             "{scalar}: a ruling is the column it holds, sliding"
         );
         assert_eq!(
@@ -499,7 +509,7 @@ fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
                 },
                 Channel::constant(f(0.75))
             ),
-            Some((ChartAxis::V, [0.75, 0.75], Some(-1.0))),
+            Some((ChartAxis::V, [0.75, 0.75], Some(-1))),
             "{scalar}: a rim is the row it holds, turning"
         );
         assert_eq!(
