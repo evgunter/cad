@@ -32,3 +32,26 @@ by type) would make the arm unwritable.
 
 Not fixed on the finding branch: outside its fence (the revolve's
 classification, lathe's ground).
+
+**Siblings in the same structs and one beside them (PR 8472's review,
+2026-12-06).** The row above named `walls` only. Held the same way, by
+index beside the swept segments they describe:
+
+- `LoopClasses.verts` (`revolve::axis`): per swept vertex `j`, the
+  class of segment `j`'s start, beside `walls` and the segments.
+- `revolve::full::Wire { points, canon_verts }`: built by `Wire::of`
+  from `col.segs[at(i)].a` and `.canonical_vertex`, the same index into
+  the same segments again — two more copies of fields the segments
+  already hold, at `k + 1` entries against the segments' `k`.
+- `revolve::partial` (the loop-swept upgrade pass, near `match
+  walls_all[li][j]`): a wall slot of `None` is read as an on-axis
+  segment, held by `debug_assert!(matches!(col.cls.walls[j],
+  WallClass::OnAxis))` — the pairing of a `Vec<Option<FaceKey>>` with
+  `cls.walls` checked in debug only.
+- `sweep::swept::joins(segs, pair: &[bool])`: the cosurface verdicts
+  `pair` are built apart from the segments (`cosurface_pairs`) and read
+  beside them; "A cosurface pair never mixes kinds, so the loop is all
+  lines or all arcs" is a comment, and the all-lines case is an
+  `unreachable!` reading `segs[0]` alone. A verdict carried with the
+  join it decides (a join value per adjacent pair) would hold the kind
+  agreement where the comment states it.

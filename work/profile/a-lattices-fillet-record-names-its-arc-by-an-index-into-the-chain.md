@@ -35,3 +35,14 @@ and the step that bound it, inside `Leaving::Arc` or the `BuiltArc`)
 would make the first unwritable and the second derivable. Not fixed
 on the finding branch: the fillet's record is not a recorded
 direction, the unit's fence.
+
+**Where the pairing is held today (PR 8472's review, 2026-12-06).**
+`path.rs`'s `PAIRED` ("a recorded fillet arc must be the vertex its
+emission leaves") is a `debug_assert_eq!` beside every emission that
+takes `record_fillet_arc`'s index: four in `path.rs` (the two seam
+fillets' retrim, `leaving == verts.len() - 1`; the interior emissions,
+`leaving == verts.len() - 2`) and one in `path/family.rs`. In release
+nothing holds it until `fillet_carries_its_tangency` reads the
+index back and refuses `UnderdeterminedLeg`. The fix this row asks for
+(the arc carrying its own fillet record) would retire all five, since
+there would be no index to pair.
