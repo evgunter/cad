@@ -14206,6 +14206,8 @@ fn first_order(
                 }
                 r
             })
+            || (std::env::var("TMP_GT_BOTH").is_ok()
+                && graph_of_mode(x, y, near, qx, qy, "carrier").is_some_and(|sep| apart(qx, qy, sep)))
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
