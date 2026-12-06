@@ -83,6 +83,9 @@ failure-output = "immediate-final"
 # against their closures, and against its parameter-edited twin's
 # structure (PR 8403, two hosted runs at the 1e-12 row: 1.00 s, 1.39 s):
 #    1.39 s  viewer::all recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus
+# The census of every production read of a node's failure and every call
+# of its drawer, over the viewer's sources (PR 8462's hosted run, alone):
+#    0.272 s  viewer::all tree_badges::a_failures_words_have_one_drawer
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -867,6 +870,7 @@ not (
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
   (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
+  (binary_id(viewer::all) & test(=tree_badges::a_failures_words_have_one_drawer)) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |

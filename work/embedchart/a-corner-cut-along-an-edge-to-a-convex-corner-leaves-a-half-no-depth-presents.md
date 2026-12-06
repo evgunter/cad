@@ -2,7 +2,8 @@
 id: a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents
 kind: issue
 title: The walk's cut at a reflex chart corner runs along the corner's own edge, so the half beyond holds the edge's far vertex, a convex corner, on its side and is never presented: the revolved notch refuses at the depth floor at f64
-status: open
+status: dispatched
+branch: embedchart/corner-cut-far-vertex
 opened: 2026-12-06
 priority: P0
 cost: M

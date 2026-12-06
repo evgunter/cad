@@ -190,9 +190,9 @@ fn a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude() {
 
 /// **A sphere stated as two rim-only caps on one rim** — both faces are
 /// members, so the fold answers with the first in arena order. The last
-/// body has the proportions of `topo`'s `two_level_rim_cap` at
+/// body has the proportions of `two_level_rim_cap` at
 /// `Δv = 0` (R = 10 mm, the rim at latitude 0.5 rad); that fixture's own
-/// row is in `topo/tests/mesh12_rim_row_reach.rs`.
+/// row is in `mesh12_rim_row_reach.rs`.
 #[test]
 fn a_sphere_of_two_rim_only_caps_refuses_on_its_first_face() {
     for z in [0.0_f64, 0.5] {
