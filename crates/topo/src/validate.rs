@@ -11471,6 +11471,48 @@ pub const INSIDE_OUT_REFUSAL: &str = concat!(
     crate::solid_contain::inside_out_recourse!()
 );
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+    /// **Where this finished body and `other` differ**: the body's every
+    /// stored record ([`crate::copy_out::stored_differences`]), and the
+    /// finish's own products, each by its `Debug` (an `f64` prints its
+    /// bits), the facts `Debug` on this type leaves out included.
+    #[must_use]
+    pub fn finished_differences<U: crate::props::AtRestPolicy>(
+        &self,
+        other: &AtRestBody<U>,
+    ) -> Vec<String> {
+        let Self {
+            body,
+            records,
+            bar,
+            sign,
+            facts,
+            held,
+        } = self;
+        let mut out = crate::copy_out::stored_differences(body, &other.body);
+        let mut differ = |name: &str, a: String, b: String| {
+            if a != b {
+                out.push(format!("finish: {name}"));
+            }
+        };
+        differ(
+            "records",
+            format!("{records:?}"),
+            format!("{:?}", other.records),
+        );
+        differ("bar", format!("{bar:?}"), format!("{:?}", other.bar));
+        differ(
+            "sign",
+            format!("{:?}", sign.of(body)),
+            format!("{:?}", other.sign.of(&other.body)),
+        );
+        differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
+        differ("held", format!("{held:?}"), format!("{:?}", other.held));
+        out
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
     /// The body, its certificate as [`crate::SignCertificate`]'s render
     /// reads it over this body, and whether it holds a finish record.

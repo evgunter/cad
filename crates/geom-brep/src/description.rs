@@ -70,7 +70,7 @@ use crate::pcurve_cache::Pcurve;
 /// image and a stored cache's image are the same object under the
 /// same parameterization, which is what makes the two comparable at
 /// all.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct ChartCurve<T: Real> {
     /// The chart the edge's locus is described IN (a body-arena key,
     /// lineage-scoped per Q1 — see [`crate::keys`]).
@@ -98,7 +98,7 @@ pub struct ChartCurve<T: Real> {
 ///
 /// `Copy` — [`MappedCurve`] is plain sketch data with no heap payload,
 /// so the record costs nothing to carry.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum EdgeAuthority<T: Real> {
     /// Nothing was declared: the locus is whatever the geometry makes
     /// it. Every intrinsic description, and every conventional chart
@@ -139,7 +139,7 @@ impl<T: Real> EdgeAuthority<T> {
 /// one near the carrier). Where it is known, the selector is
 /// [`CurveSelector::Structural`]: that closed form, certified through each
 /// surface's chart-image certificate, owing no limb 3.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum CurveSelector<T: Real> {
     /// The branch through this point, the carrier's mid-parameter point.
     Witness(geom_core::Point3<T>),
@@ -214,7 +214,7 @@ impl<T: geom_core::SpanLocate> CurveSelector<T> {
 /// **A curve known in advance** (D2's structural selector), by the form
 /// that states it. Each form is certified through each surface's
 /// chart-image certificate.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum Structural<T: Real> {
     /// A row of each surface's chart.
     SharedRow(SharedRow<T>),
@@ -267,6 +267,21 @@ impl<T: Real> SharedRow<T> {
     /// Both images, in the pair's key order.
     pub fn images(&self) -> &[Pcurve<T>; 2] {
         &self.images
+    }
+}
+
+/// A boxed pair of rows: each mapped as a row ([`Pcurve`]'s map), the
+/// box kept.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
+    type At<U: Real> = SharedRow<U>;
+    fn map_scalar<U: Real>(
+        &self,
+        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
+    ) -> SharedRow<U> {
+        let Self { images } = self;
+        SharedRow {
+            images: Box::new(geom_core::scalar_map::MapScalar::map_scalar(&**images, by)),
+        }
     }
 }
 
@@ -478,7 +493,7 @@ pub(crate) fn domain_side<T: Real>(
 /// five variants. See [`crate::EdgeCurve::description`] for how the
 /// certified product hands it out (by reference, never by copy: an
 /// edge description is read, not moved around).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum EdgeDescription<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2, verbatim).
@@ -599,7 +614,7 @@ impl<T: Real> EdgeDescription<T> {
 /// [`crate::CertifyError::ChartImageUnavailable`] and its ORDERING
 /// against the interval checks, and that is a verdict change on every
 /// degenerate-span row. A second input type is the cheaper honesty.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum EdgeDescriptionSpec<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2).

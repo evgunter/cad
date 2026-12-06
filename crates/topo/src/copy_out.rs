@@ -1,0 +1,516 @@
+//! **A body's base values, copied out as a body at its base scalar**
+//! (DUAL-DESIGN DL3: at each finish the body's base values are copied
+//! out as a body at the base scalar, by the one scalar map every stored
+//! record derives; no certificate is copied from the dual body, each is
+//! earned at the base).
+//!
+//! [`copied_out`] maps every record of a body at `T` to `T::Value` by
+//! [`geom_core::scalar_map`] through the value channel
+//! ([`geom_core::lift::ValueChannel`]), keys for keys:
+//!
+//! - the topology arenas, the joints, the null-face records and the
+//!   provenance hold no scalar and are cloned;
+//! - points and surfaces are mapped, a spline or approximating surface
+//!   two slots share mapped once and shared at the base, where a reader
+//!   names it by its address; an approximating surface crosses as its
+//!   spec and is certified by the base's offset fit;
+//! - each edge crosses as its spec ([`geom_brep::EdgeCurve`]'s map) and
+//!   is minted and certified by the base's own edge door
+//!   ([`crate::AtRestPolicy::attach_edge`]), its reach read on the
+//!   source's value channel ([`geom_brep::TangentFree`]) and its stated
+//!   image the source's, mapped;
+//! - each chart row crosses as its image and span
+//!   ([`geom_brep::RowImage`]) and is certified by the door its kind
+//!   names, on the base edge's carrier and the base face's surface.
+//!
+//! What it is at each scalar: at a dual the value channel, the base
+//! certifying every record again; at a scalar that is its own value
+//! channel (`f64`, `Interval`) a copy whose every certificate is derived
+//! again. Nothing calls it yet but tests: the finish that will gate the
+//! copy is the next unit's.
+//!
+//! **A copy's certificates are earned for the record as it stands, never
+//! carried.** A plain build carries some certificates from the
+//! certification that first made them (a move carries every one as
+//! data; a remap keeps a locus over its pair as it was ordered), so a
+//! copy is compared with a plain build in two parts: every stored number
+//! but a certificate-kind field (an edge's certificate and locus, a row's
+//! certificate and support) bit for bit against the plain body, and the
+//! certificate-kind fields against the plain body copied out at its own
+//! scalar, which earns them as this copy does.
+//!
+//! A key's arena slot is kept with its version; a free slot is kept
+//! free, though the order the arena's free list hands slots out in is
+//! not (no reader of a finished body inserts).
+
+use slotmap::{Key, SecondaryMap, SlotMap};
+
+use geom_core::lift::ValueChannel;
+use geom_core::scalar_map::{MapScalar, Mapping};
+use geom_core::{Band, Tol};
+
+use crate::body::Body;
+use crate::entity::{EdgeKey, HalfEdgeKey};
+use crate::geometry::{CurveKey, SurfaceKey, SurfaceSlot};
+use crate::null::CurveGeom;
+use crate::props::AtRestPolicy;
+
+/// **Why a body did not copy out**: a record its base scalar does not
+/// certify, or a link the source does not resolve.
+#[derive(Clone, Debug)]
+pub enum CopyOutError {
+    /// An edge's spec, refused by the base's edge door.
+    Edge {
+        /// The edge.
+        edge: EdgeKey,
+        /// The door's refusal.
+        error: geom_brep::CertifyError,
+    },
+    /// A chart row's image, refused by the door its kind names.
+    Row {
+        /// The half-edge the row is stored on.
+        half_edge: HalfEdgeKey,
+        /// The door's refusal.
+        error: geom_brep::PcurveCertifyError,
+    },
+    /// An approximating surface, refused by the base's offset fit.
+    Approx {
+        /// The surface.
+        surface: SurfaceKey,
+        /// The fit's refusal.
+        error: geom_brep::OffsetFitError,
+    },
+    /// An approximating surface at a base scalar that holds no offset
+    /// fit.
+    ApproxUnfitted {
+        /// The surface.
+        surface: SurfaceKey,
+    },
+    /// A record whose links do not resolve: a curve no edge names, an
+    /// edge whose ends, faces or curve are missing.
+    Unlinked {
+        /// What did not resolve.
+        what: &'static str,
+    },
+}
+
+/// **`body` at its base scalar** (the module docs).
+///
+/// # Errors
+///
+/// [`CopyOutError`]: a record the base does not certify, or a link the
+/// source does not resolve.
+pub fn copied_out<T>(body: &Body<T>, tol: Tol) -> Result<Body<T::Value>, CopyOutError>
+where
+    T: AtRestPolicy,
+    T::Value: AtRestPolicy,
+{
+    let band = Band::linear(tol).map_err(|_| CopyOutError::Unlinked {
+        what: "the run's band",
+    })?;
+    let lift = ValueChannel;
+    let mut by = Mapping::new(&lift);
+
+    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::map_scalar(p, &mut by)))?;
+    // A spline payload two slots share is one payload at the base, read
+    // by its address (`geom::Surface::same_content_by`), and an
+    // approximating surface two slots share is certified once.
+    let mut shared: std::collections::HashMap<usize, geom::Surface<T::Value>> =
+        std::collections::HashMap::new();
+    let surfaces = rekeyed(&body.surfaces, |key, slot| {
+        let surface = match slot {
+            SurfaceSlot::Described(surface) => surface,
+            SurfaceSlot::Pending => return Ok(SurfaceSlot::Pending),
+        };
+        let payload = match surface {
+            geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
+            geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
+            geom::Surface::Plane { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::Cone { .. }
+            | geom::Surface::Sphere { .. }
+            | geom::Surface::Torus { .. }
+            | geom::Surface::Spindle { .. } => None,
+        };
+        if let Some(image) = payload.and_then(|p| shared.get(&p)) {
+            return Ok(SurfaceSlot::Described(image.clone()));
+        }
+        let image = match MapScalar::map_scalar(surface, &mut by) {
+            geom::SurfaceImage::Surface(s) => s,
+            geom::SurfaceImage::Approx(spec) => {
+                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, tol)?)
+            }
+        };
+        if let Some(p) = payload {
+            shared.insert(p, image.clone());
+        }
+        Ok(SurfaceSlot::Described(image))
+    })?;
+
+    let mut base = Body::<T::Value> {
+        solids: body.solids.clone(),
+        shells: body.shells.clone(),
+        faces: body.faces.clone(),
+        loops: body.loops.clone(),
+        half_edges: body.half_edges.clone(),
+        edges: body.edges.clone(),
+        vertices: body.vertices.clone(),
+        points,
+        curves: SlotMap::with_key(),
+        surfaces,
+        pcurves: SecondaryMap::new(),
+        joints: body.joints.clone(),
+        null_faces: body.null_faces.clone(),
+        solid_provenance: body.solid_provenance.clone(),
+        shell_provenance: body.shell_provenance.clone(),
+        face_provenance: body.face_provenance.clone(),
+        loop_provenance: body.loop_provenance.clone(),
+        half_edge_provenance: body.half_edge_provenance.clone(),
+        edge_provenance: body.edge_provenance.clone(),
+        vertex_provenance: body.vertex_provenance.clone(),
+        #[cfg(debug_assertions)]
+        surgery: crate::surgery::SurgeryDepth::default(),
+    };
+
+    let mut edge_of: SecondaryMap<CurveKey, EdgeKey> = SecondaryMap::new();
+    for (edge, record) in &body.edges {
+        edge_of.insert(record.curve, edge);
+    }
+    let curves = rekeyed(&body.curves, |key, geom| match geom {
+        CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
+        CurveGeom::Certified(curve) => {
+            let edge = *edge_of.get(key).ok_or(CopyOutError::Unlinked {
+                what: "a curve no edge names",
+            })?;
+            edge_earned(body, &base, edge, curve, &mut by, band).map(CurveGeom::Certified)
+        }
+    })?;
+    base.curves = curves;
+
+    for (half_edge, row) in &body.pcurves {
+        let image = MapScalar::map_scalar(row, &mut by);
+        let (carrier, _, _) =
+            crate::pcurves::half_edge_carrier(&base, half_edge).map_err(|_| {
+                CopyOutError::Unlinked {
+                    what: "a row on a half-edge with no certified carrier",
+                }
+            })?;
+        let face = base
+            .face_of_half_edge(half_edge)
+            .ok_or(CopyOutError::Unlinked {
+                what: "a row on a half-edge with no face",
+            })?;
+        let surface = base
+            .proven_face(face)
+            .surface()
+            .map_err(|_| CopyOutError::Unlinked {
+                what: "a row on a pending face",
+            })?
+            .clone();
+        let earned = image
+            .earned(
+                &carrier,
+                &surface,
+                band,
+                <T::Value as AtRestPolicy>::fitted_lane(),
+            )
+            .map_err(|error| CopyOutError::Row { half_edge, error })?;
+        base.pcurves.insert(half_edge, earned);
+    }
+    Ok(base)
+}
+
+/// One edge at the base: its spec minted and certified by the base's own
+/// door, at its ends' base points, its reach read on the source's value
+/// channel, its stated image the source's.
+fn edge_earned<T>(
+    body: &Body<T>,
+    base: &Body<T::Value>,
+    edge: EdgeKey,
+    curve: &geom_brep::EdgeCurve<T>,
+    by: &mut Mapping<'_, T, T::Value>,
+    band: Band,
+) -> Result<geom_brep::EdgeCurve<T::Value>, CopyOutError>
+where
+    T: AtRestPolicy,
+    T::Value: AtRestPolicy,
+{
+    let unlinked = |what| CopyOutError::Unlinked { what };
+    let record = body.edges.get(edge).ok_or(unlinked("an edge"))?;
+    let point = |he: HalfEdgeKey| {
+        let start = base.half_edges.get(he)?.start;
+        base.points.get(base.vertices.get(start)?.point).copied()
+    };
+    let start = point(record.he_plus).ok_or(unlinked("an edge's start"))?;
+    let end = point(record.he_minus).ok_or(unlinked("an edge's end"))?;
+    let spec = MapScalar::map_scalar(curve, by);
+    let stated = match curve.description() {
+        geom_brep::EdgeDescription::OnPair { pair } => {
+            body.stated_pair_image(edge, *pair)
+                .map(|stated| geom_brep::StatedImage {
+                    surface: stated.surface,
+                    pcurve: MapScalar::map_scalar(&stated.pcurve, by),
+                })
+        }
+        _ => None,
+    };
+    let reach = crate::wedge_reach::edge_wedge_reach(body, edge, band)
+        .ok_or(unlinked("an edge's reach"))?;
+    let read = geom_brep::TangentFree::of(reach.bounds());
+    crate::policy_lane::certify_stated(
+        crate::policy_lane::Origin::Callers,
+        spec,
+        start,
+        end,
+        |k| base.resolve_surface(k),
+        read.bounds(),
+        band,
+        stated.as_ref(),
+        &[],
+    )
+    .map_err(|error| CopyOutError::Edge { edge, error })
+}
+
+/// An approximating surface at the base: its spec certified by the
+/// base's offset fit.
+fn approx_earned<V: AtRestPolicy>(
+    surface: SurfaceKey,
+    spec: geom::SurfaceSpec<V>,
+    tol: Tol,
+) -> Result<std::sync::Arc<geom::ApproxSurface<V>>, CopyOutError> {
+    use geom_brep::OffsetFitLaneOf;
+    let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
+    geom::ApproxSurface::certify(spec, |description, fit, window| {
+        lane.remap(description, fit, window, tol)
+    })
+    .map(std::sync::Arc::new)
+    .map_err(|error| CopyOutError::Approx { surface, error })
+}
+
+/// `source` rebuilt with `f` of each value, every key in its slot at its
+/// version: a slot is filled in index order and refilled until it holds
+/// the key's version, and a free slot is filled and freed after.
+fn rekeyed<K: Key, A, B: Clone, E>(
+    source: &SlotMap<K, A>,
+    mut f: impl FnMut(K, &A) -> Result<B, E>,
+) -> Result<SlotMap<K, B>, E> {
+    let mut values = Vec::with_capacity(source.len());
+    for (key, value) in source {
+        values.push((key, f(key, value)?));
+    }
+    let Some(filler) = values.first().map(|(_, v)| v.clone()) else {
+        return Ok(SlotMap::with_key());
+    };
+    let slot_of = |k: K| k.data().as_ffi() & 0xffff_ffff;
+    let highest = values.last().map_or(0, |(k, _)| slot_of(*k));
+    let mut out = SlotMap::with_capacity_and_key(values.len());
+    let mut vacant = Vec::new();
+    let mut values = values.into_iter().peekable();
+    for slot in 1..=highest {
+        let mut key = out.insert(filler.clone());
+        match values.next_if(|(k, _)| slot_of(*k) == slot) {
+            Some((wanted, value)) => {
+                while key != wanted {
+                    out.remove(key);
+                    key = out.insert(filler.clone());
+                }
+                out[key] = value;
+            }
+            None => vacant.push(key),
+        }
+    }
+    for key in vacant.into_iter().rev() {
+        out.remove(key);
+    }
+    Ok(out)
+}
+
+/// **Where two bodies store different numbers or structure**, arena by
+/// arena and key by key, every field of every record compared
+/// ([`geom_brep::EdgeCurve::stored_differences`],
+/// [`geom_brep::PcurveCache::stored_differences`]), and which surface
+/// slots share a payload: each line names an
+/// arena, a key and what differs. Empty where the two are one body.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+    a: &Body<T>,
+    b: &Body<U>,
+) -> Vec<String> {
+    use geom_core::scalar_map::stored_numbers as n;
+    let mut out = Vec::new();
+    macro_rules! by_key {
+        ($arena:ident, $same:expr) => {{
+            if a.$arena.keys().collect::<Vec<_>>() != b.$arena.keys().collect::<Vec<_>>() {
+                out.push(format!("{}: keys", stringify!($arena)));
+            } else {
+                for (k, x) in a.$arena.iter() {
+                    let y = &b.$arena[k];
+                    let same: &dyn Fn(_, _) -> Vec<&'static str> = &$same;
+                    for what in same(x, y) {
+                        out.push(format!("{} {k:?}: {what}", stringify!($arena)));
+                    }
+                }
+            }
+        }};
+    }
+    let debug = |x: &dyn core::fmt::Debug, y: &dyn core::fmt::Debug| {
+        if format!("{x:?}") == format!("{y:?}") {
+            vec![]
+        } else {
+            vec!["record"]
+        }
+    };
+    by_key!(solids, |x, y| debug(x, y));
+    by_key!(shells, |x, y| debug(x, y));
+    by_key!(faces, |x, y| debug(x, y));
+    by_key!(loops, |x, y| debug(x, y));
+    by_key!(half_edges, |x, y| debug(x, y));
+    by_key!(edges, |x, y| debug(x, y));
+    by_key!(vertices, |x, y| debug(x, y));
+    by_key!(points, |x: &geom_core::Point3<T>,
+                     y: &geom_core::Point3<U>| if n(x) == n(y) {
+        vec![]
+    } else {
+        vec!["point"]
+    });
+    by_key!(
+        surfaces,
+        |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
+            (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
+            (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
+                let x_shape = format!(
+                    "{:?}",
+                    MapScalar::map_scalar(x, &mut Mapping::new(&ValueChannel))
+                );
+                let y_shape = format!(
+                    "{:?}",
+                    MapScalar::map_scalar(y, &mut Mapping::new(&ValueChannel))
+                );
+                if n(x) == n(y) && x_shape == y_shape {
+                    vec![]
+                } else {
+                    vec!["surface"]
+                }
+            }
+            _ => vec!["slot"],
+        }
+    );
+    if sharing(a) != sharing(b) {
+        out.push("surfaces: sharing".to_string());
+    }
+    by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
+        (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
+        (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
+        _ => vec!["kind"],
+    });
+    by_key!(
+        pcurves,
+        |x: &geom_brep::PcurveCache<T>, y: &geom_brep::PcurveCache<U>| x.stored_differences(y)
+    );
+    by_key!(joints, |x, y| debug(x, y));
+    by_key!(null_faces, |x, y| debug(x, y));
+    by_key!(solid_provenance, |x, y| debug(x, y));
+    by_key!(shell_provenance, |x, y| debug(x, y));
+    by_key!(face_provenance, |x, y| debug(x, y));
+    by_key!(loop_provenance, |x, y| debug(x, y));
+    by_key!(half_edge_provenance, |x, y| debug(x, y));
+    by_key!(edge_provenance, |x, y| debug(x, y));
+    by_key!(vertex_provenance, |x, y| debug(x, y));
+    out
+}
+
+/// Each described slot's payload by the first slot that holds it: what a
+/// reader that names a spline or approximating payload by its address
+/// reads as one surface.
+#[cfg(any(test, feature = "test-support"))]
+fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+    let payload = |slot: &SurfaceSlot<T>| match slot {
+        SurfaceSlot::Described(geom::Surface::Nurbs(n)) => {
+            Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(geom::Surface::Approx(a)) => {
+            Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(_) | SurfaceSlot::Pending => None,
+    };
+    let mut first = std::collections::HashMap::new();
+    body.surfaces
+        .iter()
+        .filter_map(|(key, slot)| payload(slot).map(|p| (key, *first.entry(p).or_insert(key))))
+        .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::rekeyed;
+    use slotmap::SlotMap;
+
+    /// **Every key keeps its slot and version**: a slot refilled three
+    /// times, a freed slot between two held ones. Red with the refill
+    /// loop dropped (the key reads at version 1).
+    #[test]
+    fn a_rebuilt_arena_keeps_every_key() {
+        let mut arena: SlotMap<crate::geometry::PointKey, u32> = SlotMap::with_key();
+        let a = arena.insert(1);
+        let b = arena.insert(2);
+        let c = arena.insert(3);
+        for _ in 0..3 {
+            arena.remove(b);
+            arena.insert(9);
+        }
+        arena.remove(c);
+        let d = arena.insert(4);
+        let e = arena.insert(5);
+        arena.remove(d);
+        let rebuilt: SlotMap<_, u64> =
+            rekeyed(&arena, |_, v| Ok::<_, ()>(u64::from(*v) * 10)).unwrap();
+        assert_eq!(
+            rebuilt.keys().collect::<Vec<_>>(),
+            arena.keys().collect::<Vec<_>>(),
+            "the same keys, versions included"
+        );
+        assert_eq!(rebuilt[a], 10, "a value mapped");
+        assert_eq!(rebuilt[e], 50, "past a freed slot");
+        assert!(!rebuilt.contains_key(d), "a freed key stays free");
+    }
+
+    /// **A payload two slots share is one payload in the copy, and two
+    /// equal payloads stay two**: a spline patch held by two surface slots
+    /// and an equal one held by a third, at `Dual64`. Red with the copy's
+    /// surface memo dropped (the two images are two `Arc`s), or keyed by
+    /// content (the third joins them).
+    #[test]
+    fn a_shared_surface_payload_stays_shared() {
+        use geom_core::Dual64;
+        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let patch: geom::Surface<Dual64> = lifted();
+        let mut body = crate::Body::<Dual64>::new();
+        let a = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(patch.clone()));
+        let b = body.surfaces.insert(super::SurfaceSlot::Described(patch));
+        let c = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(lifted()));
+        let copy = super::copied_out(&body, geom_core::Tol::witness()).unwrap();
+        let payload = |k| match copy.surfaces[k] {
+            super::SurfaceSlot::Described(geom::Surface::Nurbs(ref n)) => std::sync::Arc::clone(n),
+            _ => unreachable!("a spline slot copies to a spline slot"),
+        };
+        assert!(
+            std::sync::Arc::ptr_eq(&payload(a), &payload(b)),
+            "one shared payload"
+        );
+        assert!(
+            !std::sync::Arc::ptr_eq(&payload(a), &payload(c)),
+            "two equal payloads"
+        );
+        assert_eq!(
+            super::sharing(&copy),
+            super::sharing(&body),
+            "the comparison reads it"
+        );
+    }
+}

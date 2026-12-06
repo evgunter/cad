@@ -149,6 +149,7 @@ test_utils::gated_to![
     "crates/pncad-py/src/",
     "crates/profile/src/",
     "crates/quantity/src/",
+    "crates/scalar-map-derive/src/",
     "crates/source-scope/src/",
     "crates/speed-reference/src/",
     "crates/step-export/src/",

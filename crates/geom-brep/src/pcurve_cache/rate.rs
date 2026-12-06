@@ -505,3 +505,12 @@ impl<T: Real> Pcurve<T> {
         }
     }
 }
+
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
+/// ([`Pcurve::map_scalar`]).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
+    type At<U: Real> = Pcurve<U>;
+    fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Pcurve<U> {
+        Pcurve::map_scalar(self, &*by)
+    }
+}

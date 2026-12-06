@@ -258,3 +258,53 @@ impl<T: Real> Surface<T> {
         }
     }
 }
+
+/// **A carrier in a record map** ([`geom_core::scalar_map`]): its own
+/// door ([`Curve3::map_scalar`]).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
+    type At<U: Real> = Curve3<U>;
+    fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Curve3<U> {
+        Curve3::map_scalar(self, &*by)
+    }
+}
+
+/// **A surface in a record map** ([`geom_core::scalar_map`]): what it
+/// is at the target, before the target earns what it certifies.
+#[derive(Clone, Debug)]
+pub enum SurfaceImage<T: Real> {
+    /// Every surface but an approximating one: the surface itself.
+    Surface(Surface<T>),
+    /// An approximating surface's spec: its certificate is the
+    /// certifier's at the target ([`ApproxSurface::certify`]), never the
+    /// source's.
+    Approx(Box<crate::surfaces::SurfaceSpec<T>>),
+}
+
+/// Its own door ([`Surface::map_scalar`]), but for an approximating
+/// surface: its description and fit mapped, its certificate dropped
+/// ([`SurfaceImage::Approx`]).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
+    type At<U: Real> = SurfaceImage<U>;
+    fn map_scalar<U: Real>(
+        &self,
+        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
+    ) -> SurfaceImage<U> {
+        match self {
+            Surface::Approx(a) => {
+                let f = |x| by.scalar(x);
+                SurfaceImage::Approx(Box::new(crate::surfaces::SurfaceSpec {
+                    description: a.description().map_scalar(f),
+                    fit: a.fit().map_scalar(f),
+                    window: a.window(),
+                }))
+            }
+            Surface::Nurbs(_)
+            | Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, &*by)),
+        }
+    }
+}

@@ -738,7 +738,7 @@ impl<T: Real> CurveData<'_, T> {
 /// `|dir|`: the arithmetic every stored reading was pinned on, which the
 /// type moves by no bit. A `dir` squared from the zero vector is poison,
 /// and so is every reading of it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub struct Line<T: Real> {
     /// The point at `t = 0`.
     pub origin: Point3<T>,
