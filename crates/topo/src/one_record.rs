@@ -1,34 +1,30 @@
 //! **A coincidence verdict's token and the one act that consumes it**
-//! (DESIGN `[coincidence.door]`, its mechanics in this crate's README
-//! `[topo.one-record]`).
+//! (DESIGN `[coincidence.door]`, `[verdicts.closeness]`; its mechanics in
+//! this crate's README `[topo.one-record]`).
 //!
-//! A verdict that faces lie on one carrier ends with them on one
-//! surface record. The act's own census mints a [`OneRecord`]: the kept
-//! record, and each record it retires onto it with the faces it moves
-//! there ([`moved_closure`]); the reading that decided it records its
-//! own row. [`Body::one_record`] is the one act that consumes a token;
-//! no caller hands it a record.
-//! A verdict decided from values reaches only the faces it was read
-//! over, so a face the token does not move keeps its record, whatever
-//! record it wears.
-//!
-//! Which record is kept is a census of keys ([`kept_of`]): the one
-//! alone also worn by faces outside the faces the verdicts leave on one
-//! record, else the first-written side's.
+//! Pair verdicts only propose which faces may be one; they never
+//! compose. A [`OneRecord`] is minted by one reading alone, the class
+//! reading ([`mint`]): of the records the proposed class wears, one
+//! that holds every cell the act moves within ε, read at the cells
+//! (each moved face's vertices and its edges). The kept record is the
+//! key rule's ([`kept_of`]) among those that hold. Where none holds, or
+//! a record worn outside the class does not, the act refuses typed as
+//! the input's ([`ClassUnheld`]). [`Body::one_record`] is the one act
+//! that consumes a token; no caller hands it a record. A face the
+//! token does not move keeps its record, whatever record it wears.
 
 use std::collections::BTreeSet;
 
-use geom_core::{Decide, Real, Tol};
+use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign, Tol};
 
 use crate::SurfaceKey;
 use crate::body::Body;
-use crate::entity::FaceKey;
+use crate::entity::{EntityId, FaceKey};
 use crate::euler::EulerOpError;
 
-/// **Value-decided coincidence verdicts, ready to be acted on**: one
-/// kept record, and each record retired onto it ([`Retired`]) with the
-/// faces it moves there. Minted by the act's own census
-/// ([`Self::retiring`]).
+/// **A class read whole, ready to be acted on**: one kept record, and
+/// each record retired onto it ([`Retired`]) with the faces it moves
+/// there. Minted only by the class reading ([`mint`]).
 #[derive(Clone, Debug)]
 pub(crate) struct OneRecord {
     /// The record the moved faces are left on.
@@ -56,7 +52,7 @@ pub(crate) struct Retired {
 impl Retired {
     /// `record`'s faces `moved` onto the kept record, their chart facing
     /// as the kept one's where `charts_agree`.
-    pub(crate) fn new(record: SurfaceKey, charts_agree: bool, moved: BTreeSet<FaceKey>) -> Self {
+    fn new(record: SurfaceKey, charts_agree: bool, moved: BTreeSet<FaceKey>) -> Self {
         Self {
             record,
             charts_agree,
@@ -66,8 +62,9 @@ impl Retired {
 }
 
 impl OneRecord {
-    /// The token retiring each of `retired` onto `kept`.
-    pub(crate) fn retiring(kept: SurfaceKey, retired: Vec<Retired>) -> Self {
+    /// The token retiring each of `retired` onto `kept`: [`mint`]'s,
+    /// once its reading held.
+    fn retiring(kept: SurfaceKey, retired: Vec<Retired>) -> Self {
         Self { kept, retired }
     }
 
@@ -179,6 +176,300 @@ pub(crate) fn moved_closure<T: Real>(body: &Body<T>, decided: &[FaceKey]) -> BTr
     out
 }
 
+/// **One record a proposed class wears**, as the act proposing the
+/// class states it to the reading ([`mint`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Wearer {
+    /// The record.
+    pub(crate) record: SurfaceKey,
+    /// A face of the class wearing it: the face a refusal naming this
+    /// record names.
+    pub(crate) face: FaceKey,
+    /// How its chart faces, against one material side shared by the
+    /// whole class: two records' charts face one way where their
+    /// `facing` agree ([`charts_agree`]).
+    pub(crate) facing: bool,
+    /// Whether it is also worn by a face outside the faces the act
+    /// leaves on one record ([`worn_outside`]): the key rule's census.
+    pub(crate) worn_outside: bool,
+    /// Whether the act may keep it. The Boolean's glue offers only the
+    /// record its census keeps: its verdict was read over that move.
+    pub(crate) may_keep: bool,
+    /// The faces wearing it that the act moves where another record is
+    /// kept: its decided faces' closure under same-record adjacency
+    /// ([`moved_closure`]).
+    pub(crate) moves: BTreeSet<FaceKey>,
+}
+
+/// **How the worst cell of a class read against a record**
+/// ([`ClassUnheld`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClassReading {
+    /// The cell stands in the band of the record: neither on it nor
+    /// definitely off.
+    InBand(Indeterminate),
+    /// The cell stands definitely off the record, though every link of
+    /// the class read Zero.
+    Definite(MarginDiag),
+    /// The record's kind has no point-to-surface residual to read a
+    /// cell against (a spline or a fitted surface), so nothing reads the
+    /// class and it does not act.
+    Unread(geom::SurfaceKind),
+}
+
+/// **A proposed class no record it wears holds**: faces whose links
+/// each read one carrier, which the act would leave on one record, but
+/// where no record they wear (or a record worn outside the class) holds
+/// every cell the act moves within ε. The input's geometry, not a
+/// kernel defect: which link to leave unglued would be a guess
+/// (DESIGN `[verdicts.consumers]`, `[intrinsic.no-guess]`), so the act
+/// refuses, naming the worst cell against the record the key rule would
+/// keep ([`kept_of`]), or against a record worn outside the class that
+/// does not hold.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassUnheld {
+    /// A face wearing the record the worst cell was read against.
+    pub kept: FaceKey,
+    /// The worst cell: a vertex of a moved face, or an edge of one at an
+    /// interior certification sample.
+    pub cell: EntityId,
+    /// How it read.
+    pub reading: ClassReading,
+}
+
+/// The lever a class refusal offers.
+pub(crate) const CLASS_LEVER: &str = "tighten ε below the gap between the faces, or move the \
+     geometry so one face's surface holds every face of the class";
+
+impl core::fmt::Display for ClassUnheld {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            kept,
+            cell,
+            reading,
+        } = self;
+        let against = match reading {
+            ClassReading::InBand(diag) => {
+                format!("stands in band of it (margin {:e})", diag.margin)
+            }
+            ClassReading::Definite(margin) => {
+                format!("stands definitely off it (margin {margin:e})")
+            }
+            ClassReading::Unread(kind) => {
+                format!("cannot be read against it: a {kind:?} has no residual to read")
+            }
+        };
+        write!(
+            f,
+            "faces whose every link reads one carrier would be left on one record, but no \
+             record they wear holds every cell the act moves within ε: {cell} {against}, \
+             read against the record of face {kept:?}. The input's geometry, not a kernel \
+             defect. {}",
+            geom_core::lever_recourse(CLASS_LEVER, None)
+        )
+    }
+}
+
+impl ClassUnheld {
+    /// Its standing to a ladder ([`geom_brep::ladder::Refusal`]): the
+    /// worst cell's margin in band; in band with no margin where it is
+    /// definite, since a tighter tolerance parts a link; a limit where
+    /// the record's kind is unread.
+    pub(crate) fn refusal(&self) -> geom_brep::ladder::Refusal {
+        match self.reading {
+            ClassReading::InBand(diag) => geom_brep::ladder::Refusal::Margin(diag),
+            ClassReading::Definite(_) => geom_brep::ladder::Refusal::InBand,
+            ClassReading::Unread(_) => geom_brep::ladder::Refusal::Limit,
+        }
+    }
+}
+
+/// The size of a reading, for choosing which cell a refusal names:
+/// never a decision.
+fn size(margin: MarginDiag) -> f64 {
+    match margin.diagnostic_f64_for_error_text() {
+        geom_core::ErrorTextReading::Value(m) => m.abs(),
+        geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+        geom_core::ErrorTextReading::Invalid => f64::INFINITY,
+    }
+}
+
+/// Whether `a` is a worse reading than `b`: unread, then definite, then
+/// in band, each by size.
+fn worse(a: &ClassReading, b: &ClassReading) -> bool {
+    let rank = |r: &ClassReading| match *r {
+        ClassReading::Unread(_) => (3, f64::INFINITY),
+        ClassReading::Definite(m) => (2, size(m)),
+        ClassReading::InBand(d) => (1, size(d.margin)),
+    };
+    let (ra, rb) = (rank(a), rank(b));
+    ra.0 > rb.0 || (ra.0 == rb.0 && ra.1 > rb.1)
+}
+
+/// **The worst cell of `faces` against `surface`**, at `band`; none
+/// where every cell reads Zero. The cells are each face's vertices (every
+/// member of its loops, scaffold-chord ends and lone ring vertices
+/// included) and each certified edge's interior certification samples,
+/// read by the point-to-surface residual of the analytic kinds
+/// ([`geom_brep::implicit_residual`]); a spline or fitted record reads
+/// no cell. The residual is linear along a straight edge against a
+/// plane, so there the vertices bound the edge exactly.
+///
+/// # Panics
+///
+/// Where a face or a link of it does not resolve: the faces are the
+/// class the act read off the body.
+fn worst_cell<T: Decide>(
+    body: &Body<T>,
+    faces: &BTreeSet<FaceKey>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<(EntityId, ClassReading)> {
+    if faces.is_empty() {
+        return None;
+    }
+    let first = *faces.iter().next()?;
+    if !geom_brep::is_analytic(surface) {
+        return Some((EntityId::Face(first), ClassReading::Unread(surface.kind())));
+    }
+    let mut worst: Option<(EntityId, ClassReading)> = None;
+    let mut read = |cell: EntityId, p: geom_core::Point3<T>| {
+        let reading = match geom_core::k_stats::decide_reported(
+            "class_cell_on_record",
+            geom_core::Margin::of(geom_brep::implicit_residual(surface, p)),
+            band,
+        ) {
+            Ok(decided) if decided.sign == Sign::Zero => return,
+            Ok(decided) => ClassReading::Definite(decided.margin),
+            Err(diag) => ClassReading::InBand(diag),
+        };
+        if worst.as_ref().is_none_or(|(_, w)| worse(&reading, w)) {
+            worst = Some((cell, reading));
+        }
+    };
+    let mut seen = BTreeSet::new();
+    for &f in faces {
+        let face = body.proven_face(f);
+        for member in face.boundary() {
+            let v = member.vertex();
+            if seen.insert(v) {
+                let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
+                    unreachable!(
+                        "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
+                    )
+                });
+                read(EntityId::Vertex(v), point);
+            }
+        }
+        for edge in body.run_edges(&body.proven_face(f).half_edges()) {
+            let Some(curve) = body.proven_edge(edge).certified() else {
+                continue;
+            };
+            for i in 1..(geom_brep::CERT_SAMPLES - 1) {
+                read(
+                    EntityId::Edge(edge),
+                    curve.carrier().eval(curve.sample_param(i)),
+                );
+            }
+        }
+    }
+    worst
+}
+
+/// **The class reading: the one mint of a [`OneRecord`]** (module docs).
+/// `class` lists the records a proposed class wears, the first-written
+/// first. A record `r` holds where every cell of the faces the act moves
+/// when `r` is kept (each other record's [`Wearer::moves`], as they wear
+/// it) reads Zero against `r` at `band` ([`worst_cell`]). The kept record
+/// is the key rule's ([`kept_of`]) among those that hold and the act may
+/// keep, each other record retired with its moved faces.
+///
+/// Returns none where the class wears one record: nothing moves.
+///
+/// # Errors
+///
+/// [`ClassUnheld`] where a record worn outside the class does not hold,
+/// naming its worst cell; else where no record the act may keep holds,
+/// naming the worst cell against the record the key rule would keep.
+///
+/// # Panics
+///
+/// As [`worst_cell`]; where a record does not resolve to a described
+/// surface: a face of the class wears it.
+pub(crate) fn mint<T: Decide>(
+    body: &Body<T>,
+    class: &[Wearer],
+    band: Band,
+) -> Result<Option<OneRecord>, ClassUnheld> {
+    let [first, ..] = class else {
+        return Ok(None);
+    };
+    if class.iter().all(|w| w.record == first.record) {
+        return Ok(None);
+    }
+    let unheld = |i: usize| -> Option<ClassUnheld> {
+        let kept = &class[i];
+        let surface = body.get_surface(kept.record).unwrap_or_else(|miss| {
+            unreachable!(
+                "the class reading: face {:?} wears record {:?}, which reads {miss:?}",
+                kept.face, kept.record
+            )
+        });
+        let moved: BTreeSet<FaceKey> = class
+            .iter()
+            .filter(|w| w.record != kept.record)
+            .flat_map(|w| w.moves.iter().copied())
+            .filter(|&f| body.get_face(f).is_some_and(|g| g.surface != kept.record))
+            .collect();
+        worst_cell(body, &moved, surface, band).map(|(cell, reading)| ClassUnheld {
+            kept: kept.face,
+            cell,
+            reading,
+        })
+    };
+    let read: Vec<Option<ClassUnheld>> = (0..class.len()).map(unheld).collect();
+    if let Some(refusal) = class
+        .iter()
+        .zip(&read)
+        .find_map(|(w, r)| r.as_ref().filter(|_| w.worn_outside))
+    {
+        return Err(refusal.clone());
+    }
+    let holding: Vec<usize> = (0..class.len())
+        .filter(|&i| class[i].may_keep && read[i].is_none())
+        .collect();
+    let Some(&first_holding) = holding.first() else {
+        let worn: Vec<(usize, bool)> = (0..class.len())
+            .filter(|&i| class[i].may_keep)
+            .map(|i| (i, class[i].worn_outside))
+            .collect();
+        let named = kept_of(&worn, worn.first().map_or(0, |&(i, _)| i));
+        let refusal = read[named].clone().unwrap_or_else(|| {
+            unreachable!("the class reading: record {named} holds, though none held")
+        });
+        return Err(refusal);
+    };
+    let worn: Vec<(usize, bool)> = holding
+        .iter()
+        .map(|&i| (i, class[i].worn_outside))
+        .collect();
+    let kept = &class[kept_of(&worn, first_holding)];
+    let retired = class
+        .iter()
+        .filter(|w| w.record != kept.record)
+        .map(|w| {
+            let wearing: BTreeSet<FaceKey> = w
+                .moves
+                .iter()
+                .copied()
+                .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
+                .collect();
+            Retired::new(w.record, w.facing == kept.facing, wearing)
+        })
+        .collect();
+    Ok(Some(OneRecord::retiring(kept.record, retired)))
+}
+
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// **Leaves the faces a verdict decided one carrier on one record**
     /// (module docs): each face of `token`'s moved set that still wears
@@ -196,9 +487,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///
     /// The re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
-    /// After a verdict decided Zero over every face it moves, a boundary
-    /// that does not certify on the kept chart is a kernel defect, which
-    /// the caller types as one.
+    /// The token's reading held every cell it moves within ε of the kept
+    /// record ([`mint`]), so a boundary that does not certify on the kept
+    /// chart is a kernel defect, which the caller types as one.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,
@@ -335,13 +626,15 @@ impl<T: Decide> Body<T> {
 
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// **The two faces a smooth join was decided across, left on one
-    /// record**: the act ([`Body::one_record`]) on the token `verdict`
-    /// mints, and the row it records. The kept record is the one alone
-    /// also worn by faces outside the two ([`kept_of`]), else `first`'s,
-    /// the face the sweep wrote first; the moved face's closure under
-    /// same-record adjacency moves with it ([`moved_closure`]). A smooth
-    /// join that is no slit faces one way across the edge, so the two
-    /// faces' material sides agree.
+    /// record**: the act ([`Body::one_record`]) on the token the class
+    /// reading mints over the two faces ([`mint`]), and the row it
+    /// records. `verdict` proposes the pair. The kept record is, of the
+    /// two that hold every cell the act moves, the one alone also worn by
+    /// faces outside the two ([`kept_of`]), else `first`'s, the face the
+    /// sweep wrote first; the moved face's closure under same-record
+    /// adjacency moves with it ([`moved_closure`]). A smooth join that is
+    /// no slit faces one way across the edge, so the two faces' material
+    /// sides agree.
     ///
     /// Returns the row, its cells the two faces, `first`'s first; `None`,
     /// and nothing written, where they already wear one record.
@@ -350,7 +643,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) where the
     /// verdict's edge no longer joins its two faces or `first` is not one
-    /// of them, and the re-chart's ([`Body::one_record`]).
+    /// of them; [`EulerOpError::ClassUnheld`] where neither record holds
+    /// the other face's cells ([`mint`]); the re-chart's
+    /// ([`Body::one_record`]).
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,
@@ -391,33 +686,26 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             return Ok(None);
         }
         let decided: BTreeSet<FaceKey> = [first, second].into();
-        let kept = kept_of(
-            &[
-                (first, worn_outside(self, first, &decided)),
-                (second, worn_outside(self, second, &decided)),
-            ],
-            first,
-        );
-        let moving = if kept == first { second } else { first };
-        let (kept_key, other_key) = (
-            self.proven_face(kept).record().surface,
-            self.proven_face(moving).record().surface,
-        );
-        let charts_agree = charts_agree(
-            true,
-            [
-                self.proven_face(kept).record().sense,
-                self.proven_face(moving).record().sense,
-            ],
-        );
-        let token = OneRecord::retiring(
-            kept_key,
-            vec![Retired::new(
-                other_key,
-                charts_agree,
-                moved_closure(self, &[moving]),
-            )],
-        );
+        let class: Vec<Wearer> = [first, second]
+            .into_iter()
+            .map(|f| {
+                let record = self.proven_face(f).record();
+                Wearer {
+                    record: record.surface,
+                    face: f,
+                    facing: record.sense,
+                    worn_outside: worn_outside(self, f, &decided),
+                    may_keep: true,
+                    moves: moved_closure(self, &[f]),
+                }
+            })
+            .collect();
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
+        let Some(token) =
+            mint(self, &class, band).map_err(|refusal| EulerOpError::ClassUnheld { refusal })?
+        else {
+            return Ok(None);
+        };
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
         Ok(Some(crate::Coincidence {
             cells: [first, second].map(crate::census::result_face),
@@ -431,85 +719,78 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 }
 
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
-    /// **A merge's run of faces its margins decided one carrier, left on
-    /// one record without the surgery** (a curved run the merge records
-    /// as skipped): the act ([`Body::one_record`]) on the token the
-    /// run's verdicts mint, moving every record the run wears besides the
-    /// kept one in one move. The kept record is the one alone also worn by faces outside
-    /// the run ([`kept_of`]'s rule), else its first face's; each other
-    /// record's faces in the run move with their closure under
-    /// same-record adjacency ([`moved_closure`]). A run faces one way
-    /// across every edge it was decided over, so each record's charts
-    /// face as its faces' senses say.
+    /// **A merge's run of faces whose links read one carrier, left on one
+    /// record**: the act ([`Body::one_record`]) on the token the run's
+    /// class reading mints ([`Self::run_token`]), moving every record the
+    /// run wears besides the kept one in one move. A curved run whose
+    /// surgery the merge's inventory stops stays on that record unmerged.
     ///
     /// # Errors
     ///
-    /// The re-chart's ([`Body::one_record`]).
+    /// [`MergeCoplanarError::ClassUnheld`](crate::MergeCoplanarError::ClassUnheld)
+    /// where the reading refuses; the re-chart's
+    /// ([`Body::one_record`]) as
+    /// [`MergeCoplanarError::OneRecordUncertified`](crate::MergeCoplanarError::OneRecordUncertified).
     pub(crate) fn one_record_of_run(
         &mut self,
         run: &[FaceKey],
+        band: Band,
         tol: Tol,
-    ) -> Result<(), EulerOpError> {
-        if let Some(token) = self.run_token(run) {
-            self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
+    ) -> Result<(), crate::MergeCoplanarError> {
+        if let Some(token) = self
+            .run_token(run, band)
+            .map_err(|refusal| crate::MergeCoplanarError::ClassUnheld { refusal })?
+        {
+            self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+                .map_err(|error| crate::MergeCoplanarError::OneRecordUncertified { error })?;
         }
         Ok(())
     }
 
-    /// The token [`Self::one_record_of_run`] acts on: each record the run
-    /// wears besides the kept one, retired with the faces of the closure
-    /// that wear it. None where the run wears one record.
+    /// **The token [`Self::one_record_of_run`] acts on**, minted by the
+    /// run's class reading ([`mint`]): each record the run wears, its
+    /// first face in the run first, offered with the closure of its faces
+    /// in the run under same-record adjacency and the key rule's census
+    /// of faces outside the run. A run faces one way across every edge it
+    /// was proposed over, so each record's chart faces as its faces'
+    /// senses say. None where the run wears one record.
+    ///
+    /// # Errors
+    ///
+    /// [`ClassUnheld`] where no record the run wears holds every cell
+    /// the act moves ([`mint`]).
     ///
     /// # Panics
     ///
     /// Where a face of the run does not resolve: the merge hands it the
     /// faces of a run it read.
-    pub(crate) fn run_token(&self, run: &[FaceKey]) -> Option<OneRecord> {
-        let record = |body: &Self, f: FaceKey| {
-            let face = body.proven_face(f).record();
-            (face.surface, face.sense)
-        };
-        // Each record the run wears, with its first face in the run.
-        let mut records: Vec<((SurfaceKey, bool), FaceKey)> = Vec::new();
-        for &f in run {
-            let r = record(self, f);
-            if !records.iter().any(|&((k, _), _)| k == r.0) {
-                records.push((r, f));
-            }
-        }
-        let [(first, _), ..] = records[..] else {
-            return None;
-        };
-        if records.len() == 1 {
-            return None;
-        }
+    pub(crate) fn run_token(
+        &self,
+        run: &[FaceKey],
+        band: Band,
+    ) -> Result<Option<OneRecord>, ClassUnheld> {
         let decided: BTreeSet<FaceKey> = run.iter().copied().collect();
-        let worn: Vec<((SurfaceKey, bool), bool)> = records
-            .iter()
-            .map(|&(r, f)| (r, worn_outside(self, f, &decided)))
-            .collect();
-        let kept = kept_of(&worn, first);
-        let on: Vec<FaceKey> = run
-            .iter()
-            .copied()
-            .filter(|&f| record(self, f).0 != kept.0)
-            .collect();
-        let moved = moved_closure(self, &on);
-        // Each other record retires with the faces of the closure that
-        // wear it.
-        let retired = records
-            .iter()
-            .filter(|&&((k, _), _)| k != kept.0)
-            .map(|&((k, sense), _)| {
-                let wearing: BTreeSet<FaceKey> = moved
-                    .iter()
-                    .copied()
-                    .filter(|&g| self.get_face(g).is_some_and(|face| face.surface == k))
-                    .collect();
-                Retired::new(k, charts_agree(true, [sense, kept.1]), wearing)
-            })
-            .collect();
-        Some(OneRecord::retiring(kept.0, retired))
+        let mut class: Vec<Wearer> = Vec::new();
+        for &f in run {
+            let record = self.proven_face(f).record();
+            if class.iter().any(|w| w.record == record.surface) {
+                continue;
+            }
+            let on: Vec<FaceKey> = run
+                .iter()
+                .copied()
+                .filter(|&g| self.proven_face(g).record().surface == record.surface)
+                .collect();
+            class.push(Wearer {
+                record: record.surface,
+                face: f,
+                facing: record.sense,
+                worn_outside: worn_outside(self, f, &decided),
+                may_keep: true,
+                moves: moved_closure(self, &on),
+            });
+        }
+        mint(self, &class, band)
     }
 }
 

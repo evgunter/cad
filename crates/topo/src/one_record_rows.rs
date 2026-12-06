@@ -12,6 +12,10 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+fn band() -> geom_core::Band {
+    geom_core::Band::linear(tol()).unwrap()
+}
+
 /// **A run's token retires each other record onto the kept one.** A
 /// prism's front wall is three coplanar faces,
 /// each on its own plane record; the run of the three keeps the first's
@@ -45,7 +49,10 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         records[0] != records[1] && records[1] != records[2] && records[0] != records[2],
         "the fixture's wall is three records: {records:?}"
     );
-    let token = body.run_token(&wall).expect("the run wears three records");
+    let token = body
+        .run_token(&wall, band())
+        .expect("every face of the wall lies on every record")
+        .expect("the run wears three records");
     assert_eq!(token.kept(), records[0], "the first face's record is kept");
     let retired: Vec<_> = token
         .retired()
@@ -56,7 +63,7 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
         "each other record retires with its own face"
     );
-    body.one_record_of_run(&wall, tol()).unwrap();
+    body.one_record_of_run(&wall, band(), tol()).unwrap();
     assert_eq!(
         wall.map(|f| record(body, f)),
         [records[0]; 3],

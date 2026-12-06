@@ -1689,6 +1689,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::JoinCarrierUnsupported => "join_carrier_unsupported",
         BooleanErrorKind::CarryRefused => "carry_refused",
         BooleanErrorKind::OneRecordUncertified => "one_record_uncertified",
+        BooleanErrorKind::ClassUnheld => "class_unheld",
         BooleanErrorKind::JoinDesync => "join_desync",
         BooleanErrorKind::Carve => "carve",
         BooleanErrorKind::LineageRow => "lineage_row",

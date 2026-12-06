@@ -2050,32 +2050,55 @@ pair's `CensusUndecidable`.
 ## One record per coincidence verdict `[topo.one-record]`
 
 A verdict that faces lie on one carrier ends with them on one surface
-record (DESIGN `[coincidence.door]`). A verdict decided from values
-reaches only the faces it was read over; a structural one is one record
-already and reads no extent.
+record (DESIGN `[coincidence.door]`). An act decided from values moves
+a face only onto a record it read that face's cells against
+(`[verdicts.closeness]`); a structural verdict is one record already and
+reads no extent.
 
-- **`[topo.one-record.token]` The deciding reading mints a token**
-  (`one_record::OneRecord`). It holds the record kept and each record
-  it retires onto it, each with how their charts face and its moved
-  set; the reading records its row. A
-  record's moved set is each decided face that wears
-  it, every fragment of it, and every face joined to one
-  of these by an edge across which the two wear one record, to closure
+- **`[topo.one-record.token]` The class reading mints a token**
+  (`one_record::OneRecord`, `one_record::mint`). Pair verdicts propose
+  which faces may be one and never compose; the token is minted only by
+  a reading of the proposed class whole. It holds the record kept and
+  each record it retires onto it, each with how their charts face and
+  its moved set. A record's moved set is each decided face that wears
+  it, every fragment of it, and every face joined to one of these by an
+  edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose
-  sides are one face (a seam, a strut). The verdict is read once, over
-  the decided faces and every moved face.
-- **`[topo.one-record.kept]` The kept record** is the one that alone is
-  also worn by a face outside the faces the verdicts leave on one
-  record — for the Boolean, the faces of the pairs its glue leaves on
-  one record after the reading over what each moves; for a merge, the
-  run; for a half revolve, the two caps. Where both or neither is, it is
-  the first-written side's. One rule computes it for every act
-  (`one_record::kept_of`), a census of keys that reads no value. The
-  copies of a cell the Boolean's result holds where two operands' copies
-  meet — the lump's region, a seam's edges, a shared point — are the
-  first-written side's (`boolean::glue::FIRST_WRITTEN`), and a kept face
-  of the other side's record is moved onto it by the act.
+  sides are one face (a seam, a strut). A record holds the class where
+  every cell the act moves when that record is kept reads Zero against
+  it: each moved face's vertices (scaffold-chord ends and the interior
+  vertices a merge then deletes included) and each certified edge at
+  its interior certification samples, read where each cell is by the
+  point-to-surface residual (`geom_brep::implicit_residual`), never as
+  one carrier levered against another over a ball. Planes, cylinders,
+  cones, spheres, tori and spindles read so; a spline or fitted record
+  reads no cell, and a class that would keep one refuses typed
+  (`ClassReading::Unread`). No proposer reaches one today: the carrier
+  ladder's inventory holds neither.
+- **`[topo.one-record.kept]` The kept record** is, of the records that
+  hold the class, the one that alone is also worn by a face outside the
+  faces the act leaves on one record — for the Boolean, the faces of the
+  pairs its glue leaves on one record after the reading over what each
+  moves; for a merge, the run; for a half revolve, the two caps. Where
+  both or neither is, it is the first-written of those that hold. One
+  rule computes it for every act (`one_record::kept_of`), a census of
+  keys over the records the reading found holding. A record worn
+  outside the class must hold, or the class refuses. The copies of a
+  cell the Boolean's result holds where two operands' copies meet — the
+  lump's region, a seam's edges, a shared point — are the first-written
+  side's (`boolean::glue::FIRST_WRITTEN`), and a kept face of the other
+  side's record is moved onto it by the act.
+- **`[topo.one-record.refusal]` A class no record holds refuses**, the
+  input to blame (`one_record::ClassUnheld`): in band where its worst
+  cell stands in the band of the record named, definite where it stands
+  past it though every link read Zero. Both name the worst cell and the
+  face whose record it was read against (a record worn outside that
+  does not hold, else the one the key rule would keep), and carry the
+  class's lever: tighten ε, or move the geometry. Which link to leave
+  unglued would be a guess, so neither keeps the faces apart
+  (`MergeCoplanarError::ClassUnheld`, `BooleanError::ClassUnheld`,
+  `EulerOpError::ClassUnheld` at a half revolve).
 - **`[topo.one-record.act]` One act consumes a token**
   (`Body::one_record`). It re-points exactly the moved faces that still
   wear the other record onto the kept one, each sense restated so its
@@ -2084,8 +2107,8 @@ already and reads no extent.
   whatever pair it named), and certifies every moved boundary at the
   ordinary write gate. No caller
   hands it a record. A face the token does not move keeps its record.
-  Where the verdict decided Zero over every face it moves, a boundary
-  that does not certify is a kernel defect
+  The reading held every moved cell within ε of the kept record, so a
+  boundary that does not certify there is a kernel defect
   (`BooleanError::OneRecordUncertified` at the Boolean).
 - **`[topo.one-record.boolean]` The Boolean.** Its glue door reads each
   pair over its two faces first; those it decides one carrier are the
@@ -2100,22 +2123,29 @@ already and reads no extent.
   result's faces through the Boolean's face lineage
   (`ops::OneRecordTokens::of_result`: the join's divisions read through
   the faces it merged back), never through records, and acts on each in
-  glue order. A result face the lowering does not reach but which an
+  glue order. Each pair's token is minted by the class reading over the
+  result's faces it moves, offered the census's kept record alone: the
+  glue's verdict was read over that move. A fold step glues through the
+  same mint, so the faces it moves are read against the record they land
+  on, whatever judgement proposed the pair. A result face the lowering
+  does not reach but which an
   edge joins on the other record to one it does is a kernel defect,
   refused (`BooleanError::JoinDesync`). A face an earlier token moved
   keeps the record it was left on, so two verdicts never compose into
   one neither decided.
-- **`[topo.one-record.merge]` The merge is the one home.** A run the
-  merge's margins decide one carrier across distinct records is the act
-  followed by the surgery (`Body::one_record_of_run`, keeping the record
-  `kept_of` keeps, else its arena-first member's); a
+- **`[topo.one-record.merge]` The merge is the one home.** A run whose
+  links the merge's margins decide one carrier across distinct records
+  is the class its reading decides one record, then the surgery
+  (`Body::one_record_of_run`); a run its reading refuses refuses the
+  merge whole, before either failure regime applies; a
   curved run whose surgery the inventory stops is the act alone, left
   unmerged on one record. A half revolve's two caps across its axis edge
   are the act alone on the verdict the revolve takes there: topo's
   dihedral reading across the edge (`Body::dihedral_across`) decides two
   planes' join smooth and hands back the verdict (`SmoothAcross`), which
-  only that reading constructs, and the act consumes it and records the
-  row (`Body::one_record_across`). No door on a body re-points faces
+  only that reading constructs, and the act consumes it, on the token the
+  class reading mints over the two caps, and records the row
+  (`Body::one_record_across`). No door on a body re-points faces
   between records from an edge and a face alone.
   The split's flush section and the chord join keep two records of one
   carrier and are filed. Import makes two plane records whose faces read
