@@ -6,7 +6,6 @@ status: parked
 opened: 2026-12-06
 priority: P2
 cost: H
-design: true
 blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
@@ -89,3 +88,9 @@ The same three designers; reports under `probe/briefs/fork-wide-support/` on `bo
 This makes the census's reported-range, bracket-read and validity rows one change to the pair (the bracket unit), and makes this row and `param-box-certification-of-implicit-quantities` one design. M29 (crossings per lift by kind; bracket reads per leaf, pruning readers apart) orders the work and sizes the door's first method; all three say the state does not wait on it.
 
 The text is on `[ev]` PR 8421 for Ev to see: E12's Decision (the condition, "any bracket taken of the value", and the sentence on any other value), E12's structural-question bullet, and `[scalars]`' roles sentence.
+
+## Decided (2026-12-06, Ev on `[ev]` PR 8421)
+
+Ev: "the concept is good, and i'm glad that the early numbers look alright!", with a request to reword E12's passage, which read badly as a sentence updated in place. The passage that landed is two paragraphs: a value that moves (its expression contains a parameter whose bracket in the box is wider than a point, even where the parameter cancels) is read through its expression, at one door; a value that does not move is read on its interval alone, and is one real except where it contains a value found by iteration in a box of real width (E12's frontier). All three designers signed the rewording; the iterated-value exception is a correction all three made to a defect the earlier text shared (`probe/briefs/fork-wide-support/reword-for-ev.md`, `reword-final.md`, `{A,B,C}-reword.md` on `boxfinish/briefs`).
+
+The design question on this row is closed. What it waits on is the bracket unit (`bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`), which brings the lanes' lifts to the door's bracket as a named interim; the lanes computing at the pair is `param-box-certification-of-implicit-quantities` and this row together.
