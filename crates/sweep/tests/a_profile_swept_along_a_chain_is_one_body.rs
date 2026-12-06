@@ -232,7 +232,7 @@ fn an_l_of_a_d_is_one_body_of_pappus_volume() {
         let ends: Vec<bool> = slab.far_rims[0].iter().map(Option::is_some).collect();
         assert_eq!(ends, [false, true, false, true], "which runs meet a joint");
     }
-    assert_joints("L", &t.body, &t.slabs);
+    assert_joints("L", &*t.body, &t.slabs);
     // V: 4 per station; E: 4 per station ring less the 2·2 plane runs'
     // joints, plus 4 struts a slab; F: two caps, two planes, 2·3 walls.
     assert_eq!(counts(&t.body), (16, 16 - 4 + 12, 10));
@@ -254,7 +254,7 @@ fn an_s_of_two_turns_is_one_body_of_pappus_volume() {
     )
     .unwrap_or_else(|e| panic!("the S builds: {e}"));
     assert_eq!(t.slabs.len(), 2, "two turns about two axes, two slabs");
-    assert_joints("S", &t.body, &t.slabs);
+    assert_joints("S", &*t.body, &t.slabs);
     assert_eq!(counts(&t.body), (12, 12 - 2 + 8, 8));
     assert_volume("S", &t, 2.0 * FRAC_PI_2 * 3.0);
 }
@@ -276,7 +276,7 @@ fn collinear_legs_and_one_axis_turns_are_one_slab() {
         (t.slab_of(1), t.slab_of(3), t.slab_of(4)),
         (Some(0), Some(1), None)
     );
-    assert_joints("collinear", &t.body, &t.slabs);
+    assert_joints("collinear", &*t.body, &t.slabs);
     assert_volume("collinear", &t, 1.5 + 1.25 * 3.0);
 }
 
@@ -292,7 +292,7 @@ fn a_corner_with_the_section_outside_the_bend_builds() {
     )
     .unwrap_or_else(|e| panic!("the corner builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
-    assert_joints("corner", &t.body, &t.slabs);
+    assert_joints("corner", &*t.body, &t.slabs);
     assert_volume("corner", &t, 2.0 + FRAC_PI_2 * 0.75);
 }
 
@@ -371,7 +371,7 @@ fn an_l_of_a_holed_square_is_one_body_of_pappus_volume() {
     .unwrap_or_else(|e| panic!("the holed L builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
     assert_eq!(t.start_rims.len(), 2, "two loops, two rims a cap");
-    assert_joints("holed L", &t.body, &t.slabs);
+    assert_joints("holed L", &*t.body, &t.slabs);
     // V: 8 per station; F: two caps, per loop two planes along the whole
     // path and two walls a slab; E closes Euler with the caps' two hole
     // rings on a body of genus one: V − E + F − R = 0.
@@ -396,7 +396,7 @@ fn an_s_of_a_d_joins_two_tori() {
         t.slabs[0].far_rims[0][3].is_some(),
         "the arc's two tori meet at a joint"
     );
-    assert_joints("S of the D", &t.body, &t.slabs);
+    assert_joints("S of the D", &*t.body, &t.slabs);
     let (area, _) = d_moments();
     assert_volume("S of the D", &t, 2.0 * FRAC_PI_2 * 3.0 * area);
 }
@@ -423,7 +423,7 @@ fn a_first_turn_sweeps_a_sphere_wall() {
     .unwrap_or_else(|e| panic!("the sphere-walled turn builds: {e}"));
     assert_eq!(t.slabs.len(), 2);
     assert_eq!(t.slab_of(0), Some(0), "the first leg is the first slab");
-    assert_joints("sphere", &t.body, &t.slabs);
+    assert_joints("sphere", &*t.body, &t.slabs);
     // ∫√(9 − y²) dy over [−1, 1]; A = ∫(1 − x_arc) dy, M = ∫(1 − x_arc²)/2 dy.
     let root = 8f64.sqrt() + 9.0 * half;
     let area = 2.0 - 6.0 + root;
@@ -444,7 +444,7 @@ fn an_oblique_side_sweeps_a_cone_wall() {
     )
     .unwrap_or_else(|e| panic!("the trapezoid's L builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
-    assert_joints("cone", &t.body, &t.slabs);
+    assert_joints("cone", &*t.body, &t.slabs);
     let (area, mx) = (0.75, 11.0 / 24.0);
     assert_volume("cone", &t, 4.0 * area + FRAC_PI_2 * (3.0 * area - mx));
 }
@@ -467,7 +467,7 @@ fn a_pipe_of_cut_circles_sweeps_along_an_l() {
     )
     .unwrap_or_else(|e| panic!("the pipe builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
-    assert_joints("pipe", &t.body, &t.slabs);
+    assert_joints("pipe", &*t.body, &t.slabs);
     let area = PI * (0.25 - 0.0625);
     assert_volume("pipe", &t, 2.0 * area + FRAC_PI_2 * 3.0 * area);
 }
@@ -598,7 +598,7 @@ fn an_l_of_a_d_states_its_joints_at_interval() {
     )
     .unwrap_or_else(|e| panic!("Interval: the L of the D builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
-    assert_joints("Interval L of the D", &t.body, &t.slabs);
+    assert_joints("Interval L of the D", &*t.body, &t.slabs);
 }
 
 const BUDGET: SymBudget = SymBudget {
