@@ -2,11 +2,12 @@
 id: a-member-and-a-projected-read-copy-every-result
 kind: issue
 title: A member's results and a projected read's results copy every entry of the map they stand over
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P2
 cost: M
 refs: [a-member-views-back-pointer-clones-its-family]
+branch: formwords/a-reader-stands-over-its-results
 ---
 
 
