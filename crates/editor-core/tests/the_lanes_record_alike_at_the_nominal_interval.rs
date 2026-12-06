@@ -13,6 +13,7 @@
 //! on any other difference, and on a listed one that stops differing, so
 //! the list only shrinks. The tour's drives are held the same way in
 //! `demos/tour`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 
