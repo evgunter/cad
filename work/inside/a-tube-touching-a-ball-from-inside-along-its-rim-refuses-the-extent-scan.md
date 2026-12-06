@@ -84,9 +84,10 @@ ground: PR 7481 (`heldrecords/split-on`) lifts `Curved`; then the
 `CurvedFace` gate must narrow to the arms that leave a zero-area ring or
 a slit, and gain a division arm for a closed edge inside one face
 (`work/heldrecords/the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover.md`,
-filed today). This row is then a witness: re-pin the six inside poses
-SOUND with their solid counts and records. The probe family pins
-nothing beyond "sound or typed" today.
+filed today). This row is then a witness: pin the six inside poses
+with their solid counts and records where they build, and their typed
+refusal where they do not (pinned 2026-12-06, below: `ball ∖ tube`
+still refuses).
 
 Filed off-question on HELDRECORDS's slate:
 `a-fallback-subtract-labels-its-result-voided-before-the-parting-opens-the-cavity`,
