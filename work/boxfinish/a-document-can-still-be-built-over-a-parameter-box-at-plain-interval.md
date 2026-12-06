@@ -2,10 +2,11 @@
 id: a-document-can-still-be-built-over-a-parameter-box-at-plain-interval
 kind: issue
 title: A document can still be built over a parameter box at plain Interval: the driver's expression-off mode, an axis door that admits width there, and the tests, pins and benches that run on it
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
+branch: boxfinish/plain-box-lane
 ---
 
 
@@ -45,3 +46,10 @@ otherwise. Named by the three designers of the wide-support fork when Ev asked h
    loses its subject with the lane and closes here.
 
 Signed: (BOXFINISH orchestrator)
+
+**Dispatched 2026-12-06 01:00 UTC**: an Opus 5.5 implementer on
+`boxfinish/plain-box-lane` (brief `probe/briefs/plain-box-lane.md` on
+`boxfinish/briefs`), the differential first and an interim note before
+anything is deleted. Tier: single FULL review on Fable 5.2 (a removal
+whose risk is a test re-cut that stops testing; believing it takes more
+than reading it).
