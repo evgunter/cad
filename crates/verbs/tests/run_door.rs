@@ -18,8 +18,7 @@ use geom_core::{Affine3, Vec3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::{Extrusion, Revolution};
 use topo::{
-    AtRestBody, Body, BooleanInputs, BooleanOp, BooleanResult, SplitPart, SweepStrategy,
-    boolean_op_with, split,
+    AtRestBody, Body, BooleanOp, BooleanResult, SplitPart, SweepStrategy, boolean_op_with, split,
 };
 use verbs::{Blend, Boolean, Members, PairOut, Shell, Split, Sweep, VerbError, VerbRecord};
 
@@ -178,19 +177,9 @@ fn the_boolean_dispatch_is_the_boolean_door() {
     // A proper crossing: overlap in every axis, no face-on-face rest.
     let b = shifted_cube(Vec3::new(0.5, 0.5, 0.5));
 
-    let decls = BooleanInputs::default();
-    let door = boolean_op_with(
-        BooleanOp::Union,
-        &a,
-        &b,
-        &decls,
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap();
+    let door = boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()).unwrap();
     let via = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap()
@@ -232,20 +221,12 @@ fn an_empty_boolean_result_crosses_as_the_typed_empty() {
     let a = unit_cube();
     let b = shifted_cube(Vec3::new(3.0, 0.0, 0.0));
 
-    let door = boolean_op_with(
-        BooleanOp::Intersect,
-        &a,
-        &b,
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap();
+    let door =
+        boolean_op_with(BooleanOp::Intersect, &a, &b, SweepStrategy::Realized, tol()).unwrap();
     assert!(matches!(door, BooleanResult::Empty));
 
     let via = Boolean {
         op: BooleanOp::Intersect,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap()
@@ -264,18 +245,10 @@ fn a_boolean_refusal_crosses_the_dispatch_unaltered() {
     let a = unit_cube();
     let b = shifted_cube(Vec3::new(1.0 + 2.0 * tol().eps(), 0.0, 0.0));
 
-    let door = boolean_op_with(
-        BooleanOp::Union,
-        &a,
-        &b,
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
-    .unwrap_err();
+    let door =
+        boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()).unwrap_err();
     let via = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .unwrap_err();
@@ -296,17 +269,10 @@ fn members_both_ways(
     bodies: [&AtRestBody<f64>; 3],
     ranks: [u32; 3],
 ) -> (topo::NaryRun<f64>, topo::NaryRun<f64>) {
-    let inputs: Vec<topo::MemberInputs> = ranks
-        .iter()
-        .map(|&rank| topo::MemberInputs {
-            rank,
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(&body, inputs)| topo::NaryMember { body, inputs })
+        .zip(ranks)
+        .map(|(&body, rank)| topo::NaryMember { body, rank })
         .collect();
     let door = topo::nary_boolean(
         topo::NaryOp::Union,
@@ -316,13 +282,16 @@ fn members_both_ways(
     );
     let via = Members {
         op: topo::NaryOp::Union,
-        members: inputs.clone(),
         apart: topo::Apart::default(),
     }
     .run_members(
         &bodies
             .iter()
-            .map(|&body| topo::Placed::own(body))
+            .zip(ranks)
+            .map(|(&body, rank)| topo::NaryPlaced {
+                placed: topo::Placed::own(body),
+                rank,
+            })
             .collect::<Vec<_>>(),
         SweepStrategy::Realized,
         tol(),
@@ -762,7 +731,6 @@ fn a_placed_operand_past_the_box_refuses_naming_it() {
     let far = geom_core::RigidMotion::translation(Vec3::new(1800.0, 0.0, 0.0)).expect("a shift");
     let refused = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(
         &a,

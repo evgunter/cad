@@ -1034,6 +1034,10 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was in the message.
+    "PathFault": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
@@ -1161,6 +1165,14 @@ BOUND_AS = {
     # A mate as a gesture takes it, its orientation unwritten where
     # `Mate(on, to)` is given no `orient=`: `Mate` is it.
     "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
+    # A gesture's sense with the orientation written beside it, where
+    # one is: `Mate`'s own `sense=` and `orient=`, an orientation
+    # refused where no sense is written.
+    "SenseWritten": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -4009,6 +4021,11 @@ MEMBERS_BOUND_AS = {
     "MateFault::NoChart": "MateFault.variant",
     "MateFault::Backwards": "MateFault.variant",
     "MateFault::Unoriented": "MateFault.variant",
+    "MateFault::Reversed": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     "MateFault::SideUnevaluated": "MateFault.variant",
     "MateFault::ReadUnevaluated": "MateFault.variant",
     "MateFault::Unleverable": "MateFault.variant",
@@ -4581,6 +4598,9 @@ MEMBERS_NOT_BOUND = {
     # kernel-owned), so the door could not succeed. `sweep_body` carries
     # the same citation in `NOT_BOUND`.
     "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
+    # The path a sweep reads: bound with the sweep, which reads it, and
+    # not before, since a path alone builds nothing.
+    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 

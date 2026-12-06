@@ -1219,6 +1219,7 @@ fn readout_of(
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         | ValuePayload::Datum(_) => None,
     }
 }
@@ -1826,7 +1827,8 @@ fn blamed_mates(fault: &MateFault) -> Vec<RecipeNodeId> {
         | MateFault::Unleverable { mate, .. }
         | MateFault::KindsDiffer { mate, .. }
         | MateFault::Backwards { mate, .. }
-        | MateFault::Unoriented { mate }
+        | MateFault::Unoriented { mate, .. }
+        | MateFault::Reversed { mate, .. }
         | MateFault::SideUnevaluated { mate, .. } => vec![mate.placement],
         MateFault::NoChart { value, .. } | MateFault::ReadUnevaluated { value, .. } => {
             vec![value.placement]

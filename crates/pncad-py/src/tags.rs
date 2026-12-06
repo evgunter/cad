@@ -520,7 +520,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -1091,6 +1091,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::MateNoChart => "mate_no_chart",
         C::MateBackwards => "mate_backwards",
         C::MateUnoriented => "mate_unoriented",
+        C::MateReversed => "mate_reversed",
         C::CrossingUnverified => "crossing_unverified",
         // A node reading two spaces: its reads, or a placement's mate
         // outside its target.
@@ -2022,6 +2023,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
 
