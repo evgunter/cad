@@ -240,6 +240,8 @@ pub mod pcurves;
 pub mod pieces;
 #[cfg(test)]
 mod point_key_ties;
+#[cfg(test)]
+mod point_key_ties_probe;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
