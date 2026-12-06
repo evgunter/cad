@@ -218,6 +218,12 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
             piece_box(t)
         }
     };
+    // M6a: placement's margin at the trim's certified error (`ε`, the
+    // band's zero: a bound on the edge's residual against its
+    // description) instead of the band: `a1` the ball step alone, `a2`
+    // both steps.
+    let m6 = std::env::var("M6_PLACE").ok();
+    let error_band = Band::new(band.zero() * 0.1, band.zero()).map_err(|e| format!("{e:?}"))?;
     let by_bound = std::env::var("M5_SPLIT").is_ok_and(|v| v == "bound");
     // Placement by side of the trim (`M5_PLACE=side`): a plane face whose
     // boundary arcs are all lines, as its chart polygon, read in f64.
@@ -255,9 +261,11 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
         let r = match (window.region, &side_poly) {
             (super::Region::Whole, _) => CellRegion::Inside,
             (super::Region::Trimmed, Some(poly)) => side_region(poly, u, v),
-            (super::Region::Trimmed, None) => {
-                cell_region_lifted(body, face, (stored, surface, &boundary), u, v, band)
-            }
+            (super::Region::Trimmed, None) => match m6.as_deref() {
+                Some("a1") => margined_region(body, face, stored, surface, &boundary, u, v, error_band, band),
+                Some("a2") => margined_region(body, face, stored, surface, &boundary, u, v, error_band, error_band),
+                _ => cell_region_lifted(body, face, (stored, surface, &boundary), u, v, band),
+            },
         };
         match r {
             CellRegion::Inside => inside += 1,
@@ -554,4 +562,243 @@ fn segment_meets(seg: &((f64, f64), (f64, f64)), u: (f64, f64), v: (f64, f64)) -
         t0 <= t1
     };
     meets(seg)
+}
+
+/// **The probe's copy of cell placement** (`cell_region_lifted`), its
+/// ball clearance decided at `ball_band` and its station placed at
+/// `place_band`. The carrier's singular set is not read: kept to planes
+/// and cylinders, whose sets are empty; any other carrier is `Undecided`.
+#[allow(clippy::too_many_arguments)]
+fn margined_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    stored: &geom::Surface<T>,
+    surface: &geom::Surface<Interval>,
+    boundary: &[BoundaryStop],
+    u: (f64, f64),
+    v: (f64, f64),
+    ball_band: Band,
+    place_band: Band,
+) -> CellRegion {
+    use crate::cell_region::Ball;
+    if !matches!(surface, geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. }) {
+        return CellRegion::Undecided;
+    }
+    let (mu, mv) = crate::cell_region::centre(u, v);
+    let station = surface.eval_at(mu, mv);
+    let ball = Ball::holding(station, surface.rect_enclosure(u, v));
+    for stop in boundary {
+        let clear = match stop {
+            BoundaryStop::Vertex(p) => ball.clear_of_point(*p, ball_band),
+            BoundaryStop::Arc(a) => ball.clear_of_arc_as(&a.0, a.1, ball_band),
+            BoundaryStop::Unreadable => false,
+        };
+        if !clear {
+            return CellRegion::Undecided;
+        }
+    }
+    let at = stored.eval_at(mu, mv);
+    let placed = match stored {
+        geom::Surface::Plane { frame, .. } => crate::contain::contfp(body, face, frame.axis(), at, place_band).ok(),
+        _ => match crate::contain::curved_face_placement(body, face, at, place_band).ok() {
+            Some(crate::contain::CurvedPlacement::Trim(at)) => at,
+            _ => None,
+        },
+    };
+    match placed {
+        Some(crate::FaceContainment::In) => CellRegion::Inside,
+        Some(crate::FaceContainment::Out) => CellRegion::Outside,
+        _ => CellRegion::Undecided,
+    }
+}
+
+/// What M6b's reading reached.
+#[derive(Clone, Debug)]
+pub struct BoundaryReading {
+    /// `Clears`, `Refuses` or `Undecided` (the placed point not placed).
+    pub verdict: &'static str,
+    /// The least bound from below over the part against the face's
+    /// boundary arcs (certified), and the pairs read.
+    pub boundary_lower: f64,
+    pub boundary_upper: f64,
+    pub pairs: usize,
+    /// The placed point (the foot on the carrier of the part's point
+    /// nearest it, in f64) and where the kernel placed it at the band.
+    pub foot: Option<[f64; 3]>,
+    pub placed: &'static str,
+    /// The part's distance to the carrier where the foot is In (f64 over
+    /// the part's samples; a segment's ends exactly).
+    pub surface: Option<f64>,
+    pub seconds: f64,
+}
+
+/// **M6b: the part against the face's boundary, then one placed point.**
+/// The boundary arcs are read curve against curve by the best-first
+/// bracket of [`part_to_face`]'s exhibit phase, run to the end: certified
+/// `separation` ends. Where the least bound passes the band's top, one
+/// point is placed: on a plane face, the foot of the part's point nearest
+/// the plane; the kernel places it (`contfp` at `band`). `In` reads the
+/// part's distance to the plane; `Out` clears; anything else is
+/// undecided. Plane faces only.
+///
+/// # Errors
+///
+/// As [`part_to_face`], and a face that is no plane.
+pub fn boundary_then_point<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
+    body: &Body<T>,
+    part: Part,
+    face: FaceKey,
+    band: Band,
+    cap: usize,
+) -> Result<BoundaryReading, String> {
+    let started = std::time::Instant::now();
+    let top = band.escalate();
+    let stored = body.face(face).and_then(|f| f.surface().ok()).ok_or("no stored surface")?;
+    let geom::Surface::Plane { frame, .. } = stored else {
+        return Err("not a plane".into());
+    };
+    let lift3 = |p: [f64; 3]| Point3::new(Interval::from_f64(p[0]), Interval::from_f64(p[1]), Interval::from_f64(p[2]));
+    let arcs: Vec<(Curve3<Interval>, (f64, f64))> = lift_boundary(body, face)
+        .iter()
+        .filter_map(|s| match s {
+            BoundaryStop::Arc(a) => Some((a.0.clone(), (mid(a.1 .0), mid(a.1 .1)))),
+            _ => None,
+        })
+        .collect();
+    let (carrier, span, seg, point) = match part {
+        Part::Edge(e) => {
+            let c = body.proven_edge(e).certified().ok_or("no certified carrier")?;
+            let (t0, t1) = c.params();
+            (
+                Some(c.carrier().map_scalar(geom_core::lift::Certified)),
+                (mid(Interval::from_certified(t0)), mid(Interval::from_certified(t1))),
+                None,
+                None,
+            )
+        }
+        Part::Vertex(v) => (
+            None,
+            (0.0, 0.0),
+            None,
+            body.get_vertex(v).and_then(|x| body.get_point(x.point)).map(|p| p.map(Interval::from_certified)),
+        ),
+        Part::Segment(a, b) => (None, (0.0, 1.0), Some((lift3(a), lift3(b))), None),
+    };
+    let piece_box = |t: (f64, f64)| -> Point3<Interval> {
+        if let Some(c) = &carrier {
+            arc_box(c, t)
+        } else if let Some((a, b)) = seg {
+            a + (b - a) * Interval::from_bounds(t.0, t.1)
+        } else {
+            point.unwrap_or_else(|| lift3([f64::NAN; 3]))
+        }
+    };
+    let piece_mid = |t: (f64, f64)| -> Point3<Interval> {
+        let m = Interval::from_f64(geom::mid_param(t.0, t.1));
+        if let Some(c) = &carrier {
+            c.eval(m)
+        } else if let Some((a, b)) = seg {
+            a + (b - a) * m
+        } else {
+            piece_box(t)
+        }
+    };
+    let splits = carrier.is_some() || seg.is_some();
+    let mut heap = BinaryHeap::new();
+    for (i, (c, t)) in arcs.iter().enumerate() {
+        heap.push(Item {
+            lower: separation(&piece_box(span), &arc_box(c, *t)).lo(),
+            piece: span,
+            piece_depth: 0,
+            elem: Elem::Arc { i, t: *t, depth: 0 },
+        });
+    }
+    let mut out = BoundaryReading {
+        verdict: "Clears",
+        boundary_lower: f64::INFINITY,
+        boundary_upper: f64::INFINITY,
+        pairs: 0,
+        foot: None,
+        placed: "not asked",
+        surface: None,
+        seconds: 0.0,
+    };
+    while let Some(item) = heap.pop() {
+        out.pairs += 1;
+        if item.lower > top {
+            out.boundary_lower = item.lower;
+            break;
+        }
+        let Elem::Arc { i, t, depth } = item.elem else { continue };
+        let hi = separation(&piece_mid(item.piece), &arcs[i].0.eval(Interval::from_f64(geom::mid_param(t.0, t.1)))).hi();
+        out.boundary_upper = out.boundary_upper.min(hi);
+        if hi <= top {
+            out.verdict = "Refuses";
+            out.boundary_lower = item.lower;
+            out.seconds = started.elapsed().as_secs_f64();
+            return Ok(out);
+        }
+        if out.pairs >= cap || depth >= 60 || item.piece_depth >= 60 {
+            out.verdict = "Undecided";
+            out.boundary_lower = item.lower;
+            out.seconds = started.elapsed().as_secs_f64();
+            return Ok(out);
+        }
+        let pb = piece_box(item.piece);
+        if splits && diam(pb) >= diam(arc_box(&arcs[i].0, t)) {
+            for h in halves(item.piece) {
+                let lower = separation(&piece_box(h), &arc_box(&arcs[i].0, t)).lo();
+                heap.push(Item { lower, piece: h, piece_depth: item.piece_depth + 1, elem: item.elem });
+            }
+        } else {
+            for h in halves(t) {
+                let lower = separation(&pb, &arc_box(&arcs[i].0, h)).lo();
+                heap.push(Item { lower, piece: item.piece, piece_depth: item.piece_depth, elem: Elem::Arc { i, t: h, depth: depth + 1 } });
+            }
+        }
+    }
+    // The one placed point: the part's point nearest the plane, its foot.
+    let n = frame.axis().map(|x| Interval::from_certified(x));
+    let n = [mid(n.x), mid(n.y), mid(n.z)];
+    let o = f3(frame.origin().map(Interval::from_certified));
+    let height = |q: [f64; 3]| (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2];
+    let samples: Vec<[f64; 3]> = (0..=1024)
+        .map(|i| f3(piece_mid((span.0 + (span.1 - span.0) * f64::from(i) / 1024.0, span.0 + (span.1 - span.0) * f64::from(i) / 1024.0))))
+        .collect();
+    let (h, q) = samples
+        .iter()
+        .map(|&q| (height(q), q))
+        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+        .ok_or("no sample")?;
+    let foot = [q[0] - h * n[0], q[1] - h * n[1], q[2] - h * n[2]];
+    out.foot = Some(foot);
+    // A part more than the band's top from the carrier itself is more
+    // than that from the face: no point is placed.
+    if h.abs() > top {
+        out.placed = "not needed (carrier past the band)";
+        out.surface = Some(h.abs());
+        out.seconds = started.elapsed().as_secs_f64();
+        return Ok(out);
+    }
+    let at = Point3::new(T::from_f64(foot[0]), T::from_f64(foot[1]), T::from_f64(foot[2]));
+    let normal = frame.axis();
+    out.placed = match crate::contain::contfp(body, face, normal, at, band) {
+        Ok(crate::FaceContainment::In) => "In",
+        Ok(crate::FaceContainment::Out) => "Out",
+        Ok(crate::FaceContainment::OnEdge(_)) => "OnEdge",
+        Ok(crate::FaceContainment::OnVertex(_)) => "OnVertex",
+        Err(_) => "refused (escalated)",
+    };
+    match out.placed {
+        "In" => {
+            out.surface = Some(h.abs());
+            if h.abs() <= top {
+                out.verdict = "Refuses";
+            }
+        }
+        "Out" => {}
+        _ => out.verdict = "Undecided",
+    }
+    out.seconds = started.elapsed().as_secs_f64();
+    Ok(out)
 }

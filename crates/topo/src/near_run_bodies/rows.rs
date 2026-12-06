@@ -1037,6 +1037,17 @@ fn read_parts(what: &str, built: &Built, x: &str, y: &str) {
 }
 
 fn report_part(what: &str, body: &Body<T>, part: crate::clearance::part_distance_probe::Part, face: FaceKey, band: Band) {
+    if std::env::var("M6_READER").is_ok_and(|r| r == "b") {
+        let cap = std::env::var("M5_CAP").map_or(5_000_000, |w| w.parse().unwrap());
+        match crate::clearance::part_distance_probe::boundary_then_point(body, part, face, band, cap) {
+            Ok(r) => println!(
+                "M6B {SCALAR} {what}: {} boundary lower {:e} upper {:e} pairs {} foot {:?} placed {} surface {:?} {:.4}s",
+                r.verdict, r.boundary_lower, r.boundary_upper, r.pairs, r.foot, r.placed, r.surface, r.seconds
+            ),
+            Err(e) => println!("M6B {SCALAR} {what}: no reading: {e}"),
+        }
+        return;
+    }
     let floor = std::env::var("M5_FLOOR").map_or(60, |w| w.parse().unwrap());
     let cap = std::env::var("M5_CAP").map_or(400_000, |w| w.parse().unwrap());
     match crate::clearance::part_distance_probe::part_to_face(body, part, face, band, floor, cap) {
@@ -1216,6 +1227,102 @@ fn m5b_the_part_reader_is_read() {
                 built.faces["top"],
                 band,
             );
+        }
+    }
+}
+
+/// **The flap with the plate cut away beneath it** (`embed/near-run`'s
+/// `the_flap`, its length a parameter): the box `[0,len]×[−1,w]×[−1,0]`
+/// whose top bends at `S` (`y = z = 0`): the plate `A` (`z = 0`, `y ≤ 0`)
+/// and the flap `B` rising from `S` to its far edge `P` at `y = w`,
+/// `z = h`, closed by the wall `C` under `P`.
+fn the_flap(w: f64, h: f64, len: f64) -> Built {
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [len, -1.0, -1.0]),
+            ("A0", [0.0, -1.0, 0.0]),
+            ("A1", [len, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [len, 0.0, 0.0]),
+            ("P0", [0.0, w, h]),
+            ("P1", [len, w, h]),
+            ("C0", [0.0, w, -1.0]),
+            ("C1", [len, w, -1.0]),
+        ],
+        &[
+            ("A", &["A0", "A1", "S1", "S0"]),
+            ("B", &["S0", "S1", "P1", "P0"]),
+            ("C", &["C1", "C0", "P0", "P1"]),
+            ("left", &["L0", "L1", "A1", "A0"]),
+            ("bottom", &["L0", "C0", "C1", "L1"]),
+            ("front", &["L0", "A0", "S0", "P0", "C0"]),
+            ("back", &["L1", "C1", "P1", "S1", "A1"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **M6**: the prototype reader under the placement chosen by
+/// `M6_PLACE` (unset: the kernel's; `a1`, `a2`: the probe's copy at the
+/// trim's error), on the fringe, the flap, the cost rows and the tongues.
+/// `M6_ONLY` picks rows; `M6_LEN` the fringe's and the flap's length.
+/// Run with `M6_PLACE=a2 cargo test -p topo --lib m6_the_rows_are_read -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement: the near-locus probe's M6"]
+fn m6_the_rows_are_read() {
+    use crate::clearance::part_distance_probe::Part;
+    let only = std::env::var("M6_ONLY").unwrap_or_default();
+    let on = |k: &str| only.is_empty() || only.split(',').any(|o| o == k);
+    let len: f64 = std::env::var("M6_LEN").map_or(1e-2, |w| w.parse().unwrap());
+    let place = std::env::var("M6_PLACE").unwrap_or_else(|_| "kernel".into());
+    let band = Band::linear(tol()).unwrap();
+    let b = self::band();
+    if on("fringe") {
+        let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)], -1.0, 0.0);
+        for k in [0.5, 1.0, 1.05, 1.1, 1.2, 1.5, 2.0, 3.0, 5.0] {
+            let d = k * b;
+            report_part(
+                &format!("[{place}] fringe {k} bands, part {len}"),
+                &built.body,
+                Part::Segment([1.0 + d, 1.5 - 0.5 * len, 0.0], [1.0 + d, 1.5 + 0.5 * len, 0.0]),
+                built.faces["top"],
+                band,
+            );
+        }
+    }
+    if on("flap") {
+        let built = the_flap(1.5 * b, 1.5 * b * 1e-3, len);
+        for (name, part) in strangers_of(&built.body, built.faces["B"], built.faces["A"]) {
+            report_part(&format!("[{place}] flap 15 nm, {len} long, part {name} of B vs A"), &built.body, part, built.faces["A"], band);
+        }
+    }
+    if on("raised") {
+        // A part 0.9 band over the face's plane and 0.5 band outside its
+        // edge: 1.03 bands from the face, its foot within the band of the
+        // edge.
+        let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)], -1.0, 0.0);
+        for (hk, dk) in [(0.9, 0.5), (0.87, 0.5), (0.95, 0.3), (2.0, 0.5)] {
+            report_part(
+                &format!("[{place}] raised {hk} bands up, {dk} out, part {len}"),
+                &built.body,
+                Part::Segment([1.0 + dk * b, 1.5 - 0.5 * len, hk * b], [1.0 + dk * b, 1.5 + 0.5 * len, hk * b]),
+                built.faces["top"],
+                band,
+            );
+        }
+    }
+    if on("undercut") {
+        let built = the_prism(&[(0.0, -1.0), (2.0, -1.0), (2.0, 1.0), (1.0, 1.0), (1.0, 1.5e-6), (0.0, 1.5e-6)], -1.0, 0.0);
+        report_part(&format!("[{place}] undercut 0.8 m at 3.5 um"), &built.body, Part::Segment([0.1, 5e-6, 5e-9], [0.9, 5e-6, 5e-9]), built.faces["top"], band);
+    }
+    if on("tongues") {
+        for (what, built) in [
+            ("tongue", the_tongue(0.5 * b, 1e-2, 0.2, 1.5)),
+            ("control tongue", the_tongue(5.0 * b, 1e-2, 0.2, 1.5)),
+            ("clear tongue", the_tongue(5.0 * b, 1e-3, 0.2, 1.0)),
+        ] {
+            read_parts(&format!("[{place}] {what}"), &built, "A", "B");
         }
     }
 }
