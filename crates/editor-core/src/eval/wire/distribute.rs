@@ -58,7 +58,7 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// The body `node` defines, read through `read`.
     pub(super) fn read(
-        results: &super::Results<T>,
+        results: &super::Results<'_, T>,
         node: RecipeNodeId,
         read: crate::VarId,
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
@@ -199,9 +199,11 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// it cited there: its rows renumbered onto the assembled rows and its
 /// inputs onto the assembled inputs ([`crate::eval::Citing::Each`]). A
 /// touch the door's census records between two pieces cites the
-/// census's row, numbered after every piece's row; those rows are the
-/// census's own ([`crate::product::Census`]) and are not among the
-/// value's coincidences. Nothing left is the typed empty result.
+/// census's row, numbered after every piece's row and after the rows of
+/// each census the door ran inside a piece, in piece order
+/// ([`crate::product::Census::span`]); those rows are the censuses' own
+/// ([`crate::product::Census`]) and are not among the value's
+/// coincidences. Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
     outs: Vec<(crate::VarId, OpOut<T>)>,
@@ -224,9 +226,18 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let mut cites: Vec<topo::Cites> = Vec::new();
     let mut kinds = Vec::new();
     let mut parts = 0;
+    let outs: Vec<_> = outs
+        .into_iter()
+        .filter(|(_, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
+        .collect();
+    // The census rows a piece's records cite, numbered after every
+    // piece's own rows, in piece order.
+    let mut census_rows = outs
+        .iter()
+        .map(|(_, out)| out.coincidences.len())
+        .sum::<usize>();
     for (read, out) in outs {
         let (body, kind) = match &out.payload {
-            ValuePayload::Boolean(BooleanValue::Empty) => continue,
             ValuePayload::Boolean(BooleanValue::Body { body, kind }) => (body.clone(), *kind),
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
@@ -250,10 +261,20 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
                 names::narrow(at, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)
             })
             .collect::<Result<_, _>>()?;
+        // Its own rows, then the rows of the census this door ran over
+        // its pieces, where it holds some.
+        let span = out
+            .carry
+            .census
+            .as_ref()
+            .filter(|census| census.node == id)
+            .map_or(0, |census| census.span());
         let rows = (base..base + out.coincidences.len())
+            .chain(census_rows..census_rows + span)
             .map(|row| names::narrow(row, names::Numbered::Row))
             .collect::<Result<Vec<u32>, _>>()
             .map_err(NodeErrorKind::Naming)?;
+        census_rows += span;
         let recited = out
             .carry
             .contacts(body.holding().records())
@@ -262,7 +283,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
                 topo::Backing::Decided(k) => vec![topo::Backing::Decided(
                     rows.get(k as usize).copied().unwrap_or_else(|| {
                         unreachable!(
-                            "a piece's record cites its row {k}, though its boolean decided {}",
+                            "a piece's record cites its row {k}, though its boolean decided and \
+                             censused {}",
                             rows.len()
                         )
                     }),
@@ -301,10 +323,10 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         _ => topo::BooleanResultKind::Assembly,
     };
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
-    // The census's rows are numbered after the pieces' own, so a record
-    // it mints names no piece's row.
+    // The census's rows are numbered after the pieces' own and their
+    // censuses', so a record it mints names no piece's row.
     let first_row =
-        names::narrow(coincidences.len(), names::Numbered::Row).map_err(NodeErrorKind::Naming)?;
+        names::narrow(census_rows, names::Numbered::Row).map_err(NodeErrorKind::Naming)?;
     let fused = T::finish_assembled(fused.numbering_from(first_row), tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
     let topo::Censused {

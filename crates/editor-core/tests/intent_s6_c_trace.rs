@@ -1578,6 +1578,7 @@ fn a_traced_boss_rewritten_with_a_named_step_kept_is_admitted() {
             editor_core::ProfileEdgeRef::Piece {
                 step: corner,
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             }
             .into(),
         ),
