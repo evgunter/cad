@@ -1163,7 +1163,9 @@ fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
         errors
             .iter()
             .filter_map(|e| match e {
-                topo::ValidationError::CuspEdgesMissing { a, b, .. } => Some(pair_kinds(&body, *a, *b)),
+                topo::ValidationError::CuspEdgesMissing { a, b, .. } => {
+                    Some(pair_kinds(&body, *a, *b))
+                }
                 _ => None,
             })
             .collect::<Vec<_>>()
