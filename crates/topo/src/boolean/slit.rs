@@ -57,11 +57,15 @@
 //! hand ([`part_riders`]).
 //!
 //! A line's two coincident edges are recorded, an edge–edge record
-//! (Ev, PR 5967 decision 2) citing what the parting consumes: the
-//! records of the line or its ends on the face, and of a joined end on
-//! the vertex it joins ([`consumed`]). A line's residual on the plane is
-//! affine, so its ends' placements decide it; where no record holds
-//! them the parting refuses ([`EdgeInFaceGap::Unbacked`]).
+//! (Ev, PR 5967 decision 2) citing what decided the line in the face
+//! ([`line_backing`]): its edge-on-face record, or both its ends'
+//! placements, since a line's residual on the plane is affine, each end
+//! by a vertex-on-face record, a vertex-vertex record to a vertex of the
+//! face's loops, or as one of those vertices itself. Where neither
+//! decides it the parting refuses ([`EdgeInFaceGap::Unbacked`]); a line
+//! whose ends both lie on the face's loops with no record of any kind
+//! lies there by structure, nothing was decided, and its two edges are
+//! left unrecorded.
 //!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
@@ -251,10 +255,13 @@ pub enum EdgeInFaceGap {
     /// resting on the edge, lie at one point along the edge, which
     /// [`divide`] would divide it at once.
     AtACrossing,
-    /// No record the operation holds puts the line or its ends in the
-    /// face, or an end on the vertex of the face's loops it joins, so the
-    /// edge–edge record of its two copies would cite no decision
-    /// ([`consumed`]).
+    /// Neither an edge-on-face record nor both ends' placements decide
+    /// the line in the face ([`line_backing`]), so the edge–edge record
+    /// of its two copies would cite nothing that decides them one locus.
+    /// A chord whose ends both lie on the face's own loops is decided by
+    /// structure and does not refuse here; no suite builds that pose
+    /// with no record of any kind, so it is pinned only at
+    /// [`line_backing`]'s own reading.
     Unbacked,
     /// An end of the edge touches the face's boundary inside one of its
     /// edges.
@@ -404,8 +411,8 @@ pub(super) struct Parted {
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
 /// records the parting makes structure are dropped, and the edge and
-/// its twin, two coincident lines, are recorded edge–edge, citing what
-/// those records cited ([`consumed`]); a record of a joined end is its
+/// its twin, two coincident lines, are recorded edge–edge, citing the
+/// records that decided the line in the face ([`line_backing`]); a record of a joined end is its
 /// kept vertex's, a record of the edge, or of an end it divides, is held
 /// by the twin too, and any other record naming a face the parting rode
 /// in and did not divide is read again on it ([`reread_on_parted`]).
@@ -423,8 +430,7 @@ pub(super) struct Parted {
 ///
 /// [`BooleanError::Escalated`] where a reading is in band;
 /// [`BooleanError::EdgeInFace`] where the parting is not built
-/// ([`EdgeInFaceGap`]); [`BooleanError::JoinDesync`] where the twin and
-/// the edge are not two cells a record can pair; the Euler operators',
+/// ([`EdgeInFaceGap`]); the Euler operators',
 /// the splits' and the re-description's refusals.
 pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
@@ -451,7 +457,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     let mut fused = Fusions::new(LineageRows::Fusions);
     // Each line's two coincident edges a parting made, and what backs
     // them.
-    let mut coincident: Vec<(EdgeKey, EdgeKey, Cites)> = Vec::new();
+    let mut coincident: Vec<(EdgeKey, EdgeKey, FaceKey, Cites)> = Vec::new();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -547,14 +553,21 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         // A line's two coincident edges are recorded (Ev, PR 5967
-        // decision 2), citing what put the line in the face: the records
-        // the parting consumes, of the edge or an end on the face and of
-        // a joined end on the vertex of the face's loops it joins. A
-        // line's residual on a plane is affine, so its ends decide it.
-        let cites = consumed(&records, edge, [start, end], face, &joined)
-            .ok_or_else(|| refused(EdgeInFaceGap::Unbacked))?;
+        // decision 2), citing what decided the line in the face
+        // ([`line_backing`]): its edge-on-face record, or both its ends'
+        // placements, since a line's residual on a plane is affine.
+        let backing = line_backing(&records, edge, [start, end], face, &joined, |v| {
+            on_face_loops(body, face, v)
+        });
+        let cites = match backing {
+            LineBacking::Cited(cites) => Some(cites),
+            LineBacking::Structure => None,
+            LineBacking::Unbacked => return Err(refused(EdgeInFaceGap::Unbacked)),
+        };
         let p = part(body, edge, face, &joined, tol)?;
-        coincident.push((p.parted.kept, p.parted.minted, cites));
+        if let Some(cites) = cites {
+            coincident.push((p.parted.kept, p.parted.minted, face, cites));
+        }
         fused.extend(&p.parted.fused)?;
         let (kept_start, kept_end) = p.parted.ends;
         // A record's cells are in canonical order, the lesser first.
@@ -678,10 +691,15 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             kept.push(Cited::new(contact, row.cites.clone()));
         }
     }
-    for (a, b, cites) in coincident {
+    for (a, b, face, cites) in coincident {
+        // The twin the parting minted bounds the floor and the other
+        // wall, between the kept edge's ends or their copies: never the
+        // kept edge itself nor incident to it, as for every other twin.
         let contact = Contact::new(body, Cell::Edge(a), Cell::Edge(b)).map_err(|_| {
-            BooleanError::JoinDesync {
-                what: "a line's two coincident edges a parting made are one cell, or incident",
+            BooleanError::EdgeInFace {
+                edge: a,
+                face,
+                gap: EdgeInFaceGap::TwinIncident,
             }
         })?;
         kept.push(Cited::new(contact, cites));
@@ -692,40 +710,68 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     Ok((parted, kept))
 }
 
-/// **What the parting of line `edge` in `face` consumes**: every
-/// decision cited by a record of the edge or one of its ends `ends` on
-/// `face`, or of an end on the vertex of `face`'s loops it is joined to
-/// (`joined`, as `(end, vertex)`). The parting makes the edge and its
-/// ends cells of `face`'s boundary, so those records become structure,
-/// and the edge–edge record of its two copies holds what they held.
-/// `None` where no such record is held.
-fn consumed(
+/// **What decides line `edge` in `face`** ([`line_backing`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum LineBacking {
+    /// The decisions the records that decide it cite.
+    Cited(Cites),
+    /// Both ends lie on `face`'s own loops and no record names the line
+    /// or an end on the face: it lies there by structure, and nothing
+    /// was decided for a record to cite.
+    Structure,
+    /// Neither an edge-on-face record nor both ends' placements decide
+    /// it.
+    Unbacked,
+}
+
+/// **What decides line `edge`, its ends `ends`, in plane face `face`**,
+/// as the parting finds the records before it consumes them. An
+/// edge-on-face record of the pair decides it. Otherwise both ends must
+/// be decided ON, since a line's residual on a plane is affine: each by
+/// a vertex-on-face record, by a vertex-vertex record (`joined`, as
+/// `(end, vertex)`) to a vertex itself on the face's loops or on a
+/// vertex-on-face record, or by structure, as a vertex of the face's own
+/// loops (`on_loops`). The cites are every decision those records cite,
+/// which become structure as the parting puts the edge and its ends on
+/// the face's boundary; a line decided by structure alone has none.
+fn line_backing(
     records: &ContactRecords,
     edge: EdgeKey,
     ends: [VertexKey; 2],
     face: FaceKey,
     joined: &[(VertexKey, VertexKey)],
-) -> Option<Cites> {
-    let on_face = |c: Cell| match c {
-        Cell::Edge(e) => e == edge,
-        Cell::Vertex(v) => ends.contains(&v),
-        Cell::Face(_) => false,
-    };
-    let names = |[x, y]: [Cell; 2]| {
-        (y == Cell::Face(face) && on_face(x))
-            || (x == Cell::Face(face) && on_face(y))
-            || joined.iter().any(|&(end, w)| {
-                let pair = [Cell::Vertex(end), Cell::Vertex(w)];
-                [x, y] == pair || [y, x] == pair
-            })
-    };
-    Cites::of(
+    on_loops: impl Fn(VertexKey) -> bool,
+) -> LineBacking {
+    let pair = |x: Cell, y: Cell| {
         records
             .rows()
             .iter()
-            .filter(|r| names(r.record.cells()))
-            .flat_map(|r| r.cites.iter()),
-    )
+            .filter(move |r| {
+                let [p, q] = r.record.cells();
+                (p, q) == (x, y) || (p, q) == (y, x)
+            })
+            .collect::<Vec<_>>()
+    };
+    let on_face = |v: VertexKey| pair(Cell::Vertex(v), Cell::Face(face));
+    let line = pair(Cell::Edge(edge), Cell::Face(face));
+    let mut used = line.clone();
+    let mut decided = true;
+    for v in ends {
+        let placed = on_face(v);
+        let tied: Vec<_> = joined
+            .iter()
+            .filter(|&&(end, w)| end == v && (on_loops(w) || !on_face(w).is_empty()))
+            .flat_map(|&(end, w)| pair(Cell::Vertex(end), Cell::Vertex(w)))
+            .collect();
+        decided &= on_loops(v) || !placed.is_empty() || !tied.is_empty();
+        used.extend(placed);
+        used.extend(tied);
+    }
+    if line.is_empty() && !decided {
+        return LineBacking::Unbacked;
+    }
+    Cites::of(used.iter().flat_map(|r| r.cites.iter()))
+        .map_or(LineBacking::Structure, LineBacking::Cited)
 }
 
 /// **The records naming a face a parting rode in, read again after it**
@@ -5088,5 +5134,135 @@ mod parting_order_rows {
         );
         assert!(is_escalated(&read(&fast, -5e-10)));
         assert!(is_one_point(&read(&fast, 1e-12)));
+    }
+}
+
+/// [`line_backing`]'s reading, over hand-made records: which records
+/// decide a line in a face, and which cites its record carries.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod line_backing_rows {
+    use super::{LineBacking, line_backing};
+    use crate::Cell;
+    use crate::boolean::records::{Contact, ContactRecords};
+    use crate::coincidence::{Cited, Cites};
+    use crate::entity::{EdgeKey, FaceKey, VertexKey};
+
+    fn key(n: u64) -> slotmap::KeyData {
+        slotmap::KeyData::from_ffi((1u64 << 32) | n)
+    }
+
+    /// The line `E` from `S` to `T`, in face `F`; `W` a vertex of `F`'s
+    /// loops, `X` a vertex off them.
+    struct Scene {
+        e: EdgeKey,
+        s: VertexKey,
+        t: VertexKey,
+        f: FaceKey,
+        w: VertexKey,
+        x: VertexKey,
+    }
+
+    fn scene() -> Scene {
+        Scene {
+            e: key(1).into(),
+            s: key(2).into(),
+            t: key(3).into(),
+            f: key(4).into(),
+            w: key(5).into(),
+            x: key(6).into(),
+        }
+    }
+
+    /// The records `rows`, the `k`-th citing decision `k`.
+    fn records(rows: &[(Cell, Cell)]) -> ContactRecords {
+        let mut out = ContactRecords::default();
+        for (k, &(a, b)) in rows.iter().enumerate() {
+            let row = u32::try_from(k).unwrap();
+            out.push(Cited::new(Contact::of(a, b).unwrap(), Cites::decided(row)));
+        }
+        out
+    }
+
+    fn cited(rows: &[u32]) -> LineBacking {
+        LineBacking::Cited(Cites::of(rows.iter().map(|&r| crate::Backing::Decided(r))).unwrap())
+    }
+
+    /// **Each case reads as its decisions say**: an edge-on-face record
+    /// decides the line; otherwise both ends must be decided, by a
+    /// vertex-on-face record, a vertex-vertex record to a vertex of the
+    /// face's loops, or as such a vertex; one end undecided refuses
+    /// (`Unbacked`); both ends structural with no record is `Structure`.
+    /// The cites are exactly the deciding records' rows: red where the
+    /// reading drops a kind of record (one row too few), takes one end
+    /// for both, or reads a vertex-vertex record to a vertex off the
+    /// face as a placement.
+    #[test]
+    fn a_line_is_decided_by_its_edge_on_face_record_or_both_ends() {
+        let Scene { e, s, t, f, w, x } = scene();
+        let (edge, face) = (Cell::Edge(e), Cell::Face(f));
+        let v = Cell::Vertex;
+        let on_loops = |q: VertexKey| q == w;
+        type Case<'a> = (
+            &'a str,
+            Vec<(Cell, Cell)>,
+            Vec<(VertexKey, VertexKey)>,
+            LineBacking,
+        );
+        let cases: Vec<Case> = vec![
+            ("edge on face", vec![(edge, face)], vec![], cited(&[0])),
+            (
+                "edge on face and its ends",
+                vec![(edge, face), (v(s), face), (v(t), face)],
+                vec![],
+                cited(&[0, 1, 2]),
+            ),
+            (
+                "both ends on face",
+                vec![(v(s), face), (v(t), face)],
+                vec![],
+                cited(&[0, 1]),
+            ),
+            (
+                "one end on face",
+                vec![(v(s), face)],
+                vec![],
+                LineBacking::Unbacked,
+            ),
+            (
+                "one end joined to a loop vertex, the other on face",
+                vec![(v(s), v(w)), (v(t), face)],
+                vec![(s, w)],
+                cited(&[0, 1]),
+            ),
+            (
+                "one end joined to a loop vertex, the other undecided",
+                vec![(v(s), v(w))],
+                vec![(s, w)],
+                LineBacking::Unbacked,
+            ),
+            (
+                "one end tied to a vertex off the face, the other on face",
+                vec![(v(s), v(x)), (v(t), face)],
+                vec![(s, x)],
+                LineBacking::Unbacked,
+            ),
+            ("nothing", vec![], vec![], LineBacking::Unbacked),
+        ];
+        for (what, rows, joined, want) in cases {
+            let got = line_backing(&records(&rows), e, [s, t], f, &joined, on_loops);
+            assert_eq!(got, want, "{what}");
+        }
+        // An end that is a vertex of the face's loops is decided by
+        // structure: with the other on a record the line is cited; with
+        // both ends there and no record, nothing was decided.
+        let got = line_backing(&records(&[(v(t), face)]), e, [w, t], f, &[], on_loops);
+        assert_eq!(got, cited(&[0]), "one end a loop vertex, the other on face");
+        let got = line_backing(&ContactRecords::default(), e, [w, w], f, &[], on_loops);
+        assert_eq!(
+            got,
+            LineBacking::Structure,
+            "both ends loop vertices, no record"
+        );
     }
 }
