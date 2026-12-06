@@ -82,7 +82,7 @@
 //!   `Over`). **The parallel argument runs first, whatever the swing
 //!   reads**, as the router's does: where the height's extremes,
 //!   `c₀ ∓ A` read with no cancellation, decide one-signed for
-//!   either conic (`curve_pair_pose_parallel`), that conic
+//!   either conic (`curve_pair_pose_plane_apart`), that conic
 //!   lies wholly on one side of the other's plane, past the band, and the
 //!   pair is [`Pose::Apart`]. Only then are the two swings read
 //!   (`curve_pair_pose_swing`), both before either is acted on. One
@@ -827,6 +827,7 @@ mod row {
     pub(super) const TILT: &str = "curve_pair_pose_tilt";
     pub(super) const OFFSET: &str = "curve_pair_pose_offset";
     pub(super) const PARALLEL: &str = "curve_pair_pose_parallel";
+    pub(super) const PLANE_APART: &str = "curve_pair_pose_plane_apart";
     pub(super) const GAP: &str = "curve_pair_pose_gap";
     pub(super) const SENSE: &str = "curve_pair_pose_sense";
     pub(super) const SWING: &str = "curve_pair_pose_swing";
@@ -1926,7 +1927,7 @@ fn conic_conic<T: Decide>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(extremes_as(row::PARALLEL, (h.lo, h.hi), band), Ok(true)) {
+        if matches!(extremes_as(row::PLANE_APART, (h.lo, h.hi), band), Ok(true)) {
             return Ok(Pose::Apart);
         }
     }

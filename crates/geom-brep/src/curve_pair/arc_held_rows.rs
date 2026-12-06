@@ -2840,7 +2840,7 @@ fn a_line_out_through_the_anchor_vertex_meets_it() {
 /// where a Newton solve of the circle's own equation along the arc puts
 /// the crossing, and lifted `30ε` off the plane does not. The base read
 /// each conic's height above the other's plane from the centres
-/// (`curve_pair_pose_parallel`, `Pose::Apart`).
+/// (`curve_pair_pose_plane_apart`, `Pose::Apart`).
 #[test]
 fn a_circle_in_the_plane_crossing_the_arc_meets_it() {
     let (mut failed, mut met) = (Vec::new(), Vec::new());
