@@ -2,11 +2,12 @@
 id: an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log
 kind: issue
 title: An unlogged check that comes back undecided sets a side-reading ray aside and leaves nothing on the leaf's log: the leaf looks decided and its record parts from the witness's
-status: open
+status: dispatched
 opened: 2026-11-29
 priority: P1
 cost: H
 refs: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing, the-side-readers-ray-rides-the-body-it-reads-over-a-box, a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, 7700]
+branch: boxfinish/reader-door
 ---
 
 
