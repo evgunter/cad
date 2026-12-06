@@ -46,6 +46,18 @@
 //!   by an oblique plane — the cut rim is an ellipse, whose stored image
 //!   is no iso line of the chart, so the route sends the wall through
 //!   the pcurve-driven lane with `cert::cert_cylinder` certificates.
+//!   `wide_tilted_above` is the same cut at radius 100, and at its
+//!   first δ it is **a corrected face**: its wall's first
+//!   triangulation reads over δ and takes three correction rounds
+//!   (`mesh::correction`), the most of any natural face measured, so
+//!   its digest pins a corrected face's bytes, at each ε the suite runs.
+//!   A point at the centroid moves it; the middle of the longest free
+//!   side does not, since on that wall the longest free side is the one
+//!   that sags most. `wide_barred_wall` (`common::rowless::walls`' pipe
+//!   with a bar of half-width 0.6 through it) is the second corrected
+//!   body: at δ 0.1 its cylinder faces take ten points, and the longest
+//!   side's middle moves its digest. No other corpus body holds a
+//!   corrected face.
 //!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
 //!   notched across its seam, and one with a bar through it) are walls
 //!   bounded by rims and rulings, with a ring on the second; the lane lays
@@ -61,7 +73,7 @@
 //!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
 //!   `swept_elbow` (1×3), the described-NURBS lane with its
-//!   hull-derived certificate and its cert-driven refinement;
+//!   hull-derived certificate and its correction;
 //!   `pinned_wedge` and `corner_pinned_through_three`, walls with a
 //!   collapsed side, which the lane walks through its vertex. A
 //!   `Surface::Approx` face shares the `Nurbs` dispatch arm and the
@@ -184,6 +196,12 @@ fn digest(body: &Body<f64>, delta: f64) -> u64 {
 /// NURBS-walled bodies take the δ their own acceptance rows use — a
 /// coarse δ there refuses on the certificate, which is a digest too
 /// but a less informative one.
+/// The δ at which `wide_tilted_above`'s wall takes three correction
+/// rounds: the nineteenth of `m5_pr11_trimmed`'s twenty log-spaced δ at
+/// `r = 100`, written as the literal that expression rounds to, since a
+/// digest's δ is not to pass through `powf`.
+const WIDE_TILTED_CORRECTED_DELTA: f64 = 3.926_997_841_830_231e-2;
+
 fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
     vec![
         ("l_prism", l_prism(), [0.05, 0.15]),
@@ -200,11 +218,21 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
         ("tilted_above", tilted_halves().0, [0.1, 0.01]),
         ("tilted_below", tilted_halves().1, [0.1, 0.01]),
         (
+            "wide_tilted_above",
+            tilted_halves_of(100.0).0,
+            [WIDE_TILTED_CORRECTED_DELTA, 1.0],
+        ),
+        (
             "notched_wall",
             rowless_wall("a notch across the seam"),
             [0.1, 0.01],
         ),
         ("holed_wall", rowless_wall("a bar through"), [0.1, 0.01]),
+        (
+            "wide_barred_wall",
+            rowless_wall("a bar through, half-width 0.6"),
+            [0.1, 0.01],
+        ),
         ("keyway", witness_bodies::keyway().0, [0.05, 0.15]),
         ("slit", witness_bodies::slit().0, [0.05, 0.15]),
         (
@@ -280,20 +308,24 @@ fn rowless_wall(what: &str) -> Body<f64> {
 /// trim rim on an analytic wall — `m5_pr11_trimmed`'s fixture, whose
 /// header carries its provenance.
 pub(crate) fn tilted_halves() -> (Body<f64>, Body<f64>) {
+    tilted_halves_of(1.0)
+}
+
+/// [`tilted_halves`] at cylinder radius `r` (same height, same cut).
+fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
     use geom_core::{Point2, Point3, Vec3};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
     use sweep::{Extrusion, extrude};
     use topo::splitting::{SplitPart, split};
 
-    const R: f64 = 1.0;
     const H: f64 = 2.5;
     const PHI: f64 = 0.3;
 
     let disc = Profile::new(
         SketchPlane::xy(),
         vec![bulge_loop(vec![
-            (Point2::new(-R, 0.0), 1.0),
-            (Point2::new(R, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+            (Point2::new(r, 0.0), 1.0),
         ])],
     )
     .validate(Tol::witness())
@@ -393,17 +425,25 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("washer", [0x965c_cafc_821b_7545, 0x569e_8f0f_f9a7_3ad5]),
     (
         "tilted_above",
-        [0x6466_4bd0_261a_bdbe, 0xcad3_6378_e4a6_6b22],
+        [0xe75f_4c20_8757_5320, 0x7287_50f8_fda6_89b9],
     ),
     (
         "tilted_below",
-        [0x9236_cb96_aa8e_253d, 0x6846_9195_68cc_ec82],
+        [0x9f02_f8b1_d709_be52, 0x066c_5095_98ac_554d],
+    ),
+    (
+        "wide_tilted_above",
+        [0x4604_4f30_b307_1cc2, 0x2bd3_f22e_0067_3ba6],
     ),
     (
         "notched_wall",
-        [0x6988_b803_171a_6101, 0x00da_6b92_e639_8a64],
+        [0xcecc_5b66_52f5_773f, 0xe925_41d2_d4fd_1332],
     ),
-    ("holed_wall", [0xc6e1_d324_8da0_118f, 0xcbed_4748_98f9_7e0e]),
+    ("holed_wall", [0xe1ff_b951_d586_0e3c, 0xb30d_7e3b_965c_37c6]),
+    (
+        "wide_barred_wall",
+        [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
+    ),
     ("keyway", [0xe457_7191_dbec_3540, 0xe457_7191_dbec_3540]),
     ("slit", [0xaed6_09ed_f923_833b, 0xaed6_09ed_f923_833b]),
     (
@@ -437,11 +477,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     (
         "pinned_wedge",
-        [0x12ff_02e0_5d1f_4e27, 0xb6d0_baab_eae4_fad2],
+        [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
     ),
     (
         "corner_pinned_through_three",
-        [0x9789_7a1f_84e0_bbe9, 0x656e_bbf8_8ac8_da74],
+        [0xb407_16fb_b8f7_6c75, 0xac62_5795_58e1_3fb5],
     ),
     (
         "swept_elbow",

@@ -50,7 +50,7 @@ consumer that is not the viewer:
 docs say `through` is the node's *"nearest failed ancestor"*, and a mate
 is not a DAG ancestor of anything. The re-read value reaches
 `ResolveIndeterminate` (the properties panel), `InterrogateError` (the
-mate tool, the sketch-on-face seat), `NodePickError`/`NameLookupError`
+placement editor, the sketch-on-face seat), `NodePickError`/`NameLookupError`
 (the pick-index tooltip), and the viewer's `DuplicateFault::NoValue` and
 `BlendEvent::TargetHasNoValue`. `NodeStanding`'s `Display` then says
 *"poisoned by the failure at node M … the repair is upstream, at node

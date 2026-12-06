@@ -127,8 +127,10 @@ pub fn bench(tag: &str, tol: Tol) -> Bench {
         SHELF_THICKNESS,
         tol,
     );
-    ws.create(&post, tol).expect("the post document stores");
-    ws.create(&shelf, tol).expect("the shelf document stores");
+    ws.create(&post, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the post document stores");
+    ws.create(&shelf, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the shelf document stores");
     let mut store = crate::fixture::resolver::PartStore::new();
     let post_ref = store.insert(post.clone(), tol);
     let shelf_ref = store.insert(shelf.clone(), tol);
@@ -140,7 +142,9 @@ pub fn bench(tag: &str, tol: Tol) -> Bench {
     let post_b = instance_at(&mut asm, post_ref, POST_B_AT, &opts, tol);
     // What the assembly makes: its three copies.
     let asm = crate::fixture::assemble_world_copies(asm);
-    let asm_path = ws.create(&asm, tol).expect("the assembly stores");
+    let asm_path = ws
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the assembly stores");
 
     Bench {
         dir,
@@ -198,7 +202,7 @@ pub fn unpin_op(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     instance: RecipeNodeId,
 ) -> SessionOp {
-    let base = viewer::matetool::MateTool::edit(doc, instance)
+    let base = viewer::placement::PlacementEditor::edit(doc, instance)
         .expect("a placement's editor")
         .door()
         .expect("the editor is on the placement")
@@ -326,6 +330,16 @@ pub fn store_place_over(bench: &Bench, copy: RecipeNodeId, tol: Tol) -> RecipeNo
     placement
 }
 
+/// **The bench's folder without its store**: its `*.pncad` files
+/// alone, as a hand copy of the documents would leave it. A part's
+/// file then removed or rewritten by hand leaves the version it held
+/// kept nowhere, which is how a fixture reaches a part that does not
+/// resolve: while the store keeps a version, it serves it.
+pub fn drop_store(bench: &Bench) {
+    std::fs::remove_dir_all(bench.dir.join(pncad::workspace::STORE_DIR))
+        .expect("the bench's store is removed");
+}
+
 /// A session opened on the bench's assembly through the typed `Open`
 /// door (which is what wires the resolver), evaluated and landed.
 pub fn open_bench(bench: &Bench, tol: Tol) -> DocSession {
@@ -438,11 +452,11 @@ pub fn assert_solved_at(session: &DocSession, placement: RecipeNodeId, want: &Fr
     assert!(close, "{what}: {got:?} vs {want:?}");
 }
 
-/// The mate tool's choice for the seat: a mate of two planes, the
+/// The placement editor's choice for the seat: a mate of two planes, the
 /// target flipped (the faces rest against each other), at
 /// [`middle_seat_values`].
-pub fn seat_choice() -> viewer::matetool::MateChoice {
-    viewer::matetool::MateChoice {
+pub fn seat_choice() -> viewer::placement::PlacementChoice {
+    viewer::placement::PlacementChoice {
         kind: pncad::document::VarKind::Plane,
         flip: true,
         values: middle_seat_values(),

@@ -64,7 +64,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         tol: Tol,
     ) -> Result<Self, NodeErrorKind> {
-        let value = super::value_as(results, node, crate::eval::phrase::BODY_OR_INSTANCES)?;
+        let value = super::value_as(results, node, crate::eval::family::BODY)?;
         Ok(Self {
             node,
             read,

@@ -37,7 +37,7 @@ use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
-use viewer::matetool::MateTool;
+use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::RowStatus;
 
@@ -55,7 +55,9 @@ fn proposal_sides_agree_with_the_standalone_part_documents() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -142,7 +144,9 @@ fn the_solved_seat_hangs_the_post_under_the_shelf() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -249,11 +253,12 @@ fn a_rotating_probe_is_picked_at_its_drawn_position() {
     );
 }
 
-/// **Two picks on one instance — two DIFFERENT faces — still refuse
-/// `SamePick`** (the unit's row uses the same face twice; a mate
-/// between two faces of one body is just as much a self-mate).
+/// **Two picks on one instance — two DIFFERENT faces — author no
+/// mate** (the unit's row uses the same face twice; a mate between two
+/// faces of one body is just as much a self-mate): the row stays
+/// incomplete, its `to` seat empty, and the bundle leaves it out.
 #[test]
-fn two_different_faces_of_one_instance_refuse_same_pick() {
+fn two_different_faces_of_one_instance_author_no_mate() {
     let tol = Tol::witness();
     let bench = asm::bench("r2sameinst", tol);
     let session = asm::open_bench(&bench, tol);
@@ -265,18 +270,17 @@ fn two_different_faces_of_one_instance_refuse_same_pick() {
     );
     assert_eq!(side.node, bench.post_b, "the side ray hit post_b");
     assert_ne!(side.name, top.name, "two different faces");
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), top.clone());
     tool.pick(session.doc(), top);
     tool.pick(session.doc(), side);
     assert!(
-        matches!(
-            common::proposed(&session, &tool, asm::seat_choice()),
-            Err(viewer::matetool::MateToolError::SeatEmpty {
-                side: pncad::document::MateSide::To,
-                ..
-            })
-        ),
-        "a mate needs a PAIR of instances"
+        tool.incomplete(0)
+            && common::proposed(&session, &tool, asm::seat_choice())
+                .is_ok_and(|proposal| proposal.mates.is_empty()),
+        "a mate needs a PAIR of instances: {:?}",
+        tool.rows()
     );
 }
 
@@ -294,7 +298,9 @@ fn a_second_mate_beyond_the_pin_refuses_typed_at_the_door() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), b.clone());
     common::into_to_space(&session, &mut tool);
@@ -363,7 +369,9 @@ fn a_mate_kills_an_in_flight_gesture() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b's world mate off, so the mate places post_b.
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -413,7 +421,9 @@ fn hide_survives_the_mate_that_discards_the_probe() {
     let (a, b) = asm::seat_picks(&session, &bench);
     // post_b in a space of its own, which the probe moves.
     let own = asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);
@@ -487,14 +497,13 @@ fn hide_survives_the_mate_that_discards_the_probe() {
     );
 }
 
-/// **Save-as into a directory without the parts.** The resolver
-/// follows the file (the disclosed judgment call); what the session
-/// then SHOWS is pinned here: the landed picture answers the landed
-/// run, and the memo's pin-verified reuse means an already-resolved
-/// part does not go red merely because the new directory lacks it —
-/// but a FRESH session over the moved file refuses every resolution
-/// typed (the directory rule, enforced where resolution actually
-/// happens).
+/// **Save-as into a directory without the parts' files.** The
+/// resolver follows the file (the disclosed judgment call), and the
+/// save carries every version the document pins into the new folder's
+/// store, so a FRESH session over the moved file resolves every
+/// instance there, and only there: the old directory's part files and
+/// store are removed first (the directory rule, enforced where
+/// resolution actually happens).
 #[test]
 fn save_as_rebinds_the_resolver_and_a_fresh_open_enforces_the_rule() {
     let tol = Tol::witness();
@@ -511,17 +520,21 @@ fn save_as_rebinds_the_resolver_and_a_fresh_open_enforces_the_rule() {
         "the resolver followed the file"
     );
     session.pump();
-    // A fresh session over the moved file: every resolution refuses
-    // typed — the parts are not beside THIS file.
+    // A fresh session over the moved file, with the old directory's
+    // parts and store gone: every resolution is THIS folder's.
+    for part in [bench.post.id, bench.shelf.id] {
+        std::fs::remove_file(bench.dir.join(format!("{part}.pncad"))).expect("the part removes");
+    }
+    asm::drop_store(&bench);
     let mut fresh = DocSession::inline(pncad::document::Doc::empty_derived("r2-boot", tol), tol);
     let outcome = fresh.perform(SessionOp::Open(moved));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     fresh.pump();
     for row in asm::instance_rows(&fresh) {
-        assert!(
-            matches!(row.status, RowStatus::Failed { .. }),
-            "the moved document must not resolve against the old \
-             directory: {row:?}"
+        assert_eq!(
+            row.status,
+            RowStatus::Ok,
+            "the moved document resolves against its own folder's store: {row:?}"
         );
     }
 }

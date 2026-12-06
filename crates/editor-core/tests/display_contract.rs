@@ -604,15 +604,15 @@ fn select_refusal_display_names_its_content_not_its_struct() {
 
 test_utils::f6_variants! {
     /// `ResolveFault`'s census — see [`NODE_PICK_ERROR`].
-    const RESOLVE_FAULT: ResolveFault = [PinMismatch, EpsilonSeam, Unresolved];
+    const RESOLVE_FAULT: ResolveFault = [NotHeld, EpsilonSeam, Unresolved];
 }
 
 #[test]
 fn resolve_fault_display_names_its_content_not_its_struct() {
     let cases = [
         (
-            ResolveFault::PinMismatch,
-            vec!["pin does not hold", "never retargeted silently"],
+            ResolveFault::NotHeld,
+            vec!["version is not held", "never retargeted silently"],
         ),
         (
             ResolveFault::EpsilonSeam,

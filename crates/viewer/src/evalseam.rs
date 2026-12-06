@@ -166,18 +166,15 @@ pub struct EvalRequest {
 }
 
 /// **A completed evaluation a request starts from**
-/// ([`EvalRequest::seed`]), with the document it is an evaluation of and
-/// the resolver it resolved parts through. A run may start from an
+/// ([`EvalRequest::seed`]), with the document it is an evaluation of.
+/// A run may start from an
 /// evaluation of an earlier document (only what changed is evaluated
 /// again), but it answers names only of its own
-/// (`DocSession::name_run`). The seam's priming rule holds a seed to the
-/// request's resolver as it holds its own run ([`same_resolver`]), and a
-/// seed under another one is a caller's error, refused loudly.
+/// (`DocSession::name_run`).
 ///
 /// **Provenance is held by the type**: its one constructor takes an
 /// [`Answered`](pncad::document::Answered), which is made only by
-/// evaluating, so a seed's document and resolver are the ones its
-/// evaluation ran on.
+/// evaluating, so a seed's document is the one its evaluation ran on.
 #[derive(Clone, Debug)]
 pub struct Seed(pncad::document::Answered);
 
@@ -195,11 +192,6 @@ impl Seed {
     /// The document it is an evaluation of.
     pub fn answers(&self) -> &Arc<Doc<ProfileProgram>> {
         self.0.doc()
-    }
-
-    /// The resolver it resolved `InstantiatePart` nodes through.
-    pub fn resolver(&self) -> &Option<Arc<dyn PartResolver>> {
-        self.0.resolver()
     }
 }
 
@@ -242,35 +234,11 @@ pub trait EvalService {
     fn busy(&self) -> bool;
 }
 
-/// The previous completed run, together with the resolver that ran it
-/// — the memo's priming source, and the identity that bounds it.
+/// The previous completed run: the memo's priming source.
 #[derive(Debug)]
 struct PriorRun {
-    /// The resolver the run resolved through. `None` for a run with
-    /// none.
-    resolver: Option<Arc<dyn PartResolver>>,
     /// The completed evaluation.
     evaluation: Arc<Evaluation<f64>>,
-}
-
-/// Whether two requests' resolvers are the same SEAM, by `Arc`
-/// identity.
-///
-/// Pointer identity is the honest key here: a resolver value is
-/// immutably bound to its directory, and the session replaces the
-/// `Arc` exactly when that binding changes (open, save-as into a new
-/// directory). Comparing by directory instead would treat a rebind to
-/// the same path as a change (harmless) and, worse, would need the
-/// trait to expose an identity it does not have.
-pub(crate) fn same_resolver(
-    a: &Option<Arc<dyn PartResolver>>,
-    b: &Option<Arc<dyn PartResolver>>,
-) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        _ => false,
-    }
 }
 
 /// **The options every evaluation this crate asks for runs under**:
@@ -286,21 +254,13 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// when the run completes.
 ///
 /// The seam's one call into `evaluate`, shared by both implementations
-/// so the memo discipline the SEAM owns has a single home. Two of the
-/// three rules are that discipline and live here:
+/// so the memo discipline the SEAM owns has a single home. It primes
+/// **from the previous COMPLETED run only**, whatever resolver that run
+/// crossed the document seam with: an instantiate node's content key is
+/// its pin, a version cannot change, so a reused part is the content
+/// the document pins under any resolver (IDENTITY DI2).
 ///
-/// - **prime from the previous COMPLETED run only**;
-/// - **prime only under the SAME RESOLVER** ([`same_resolver`]). A
-///   memoized instantiate-node result is an answer the old resolver
-///   gave; priming a run whose resolver moved would let the memo
-///   answer for a directory nobody consulted — the silent-divergence
-///   class the directory rule exists to prevent, and exactly what
-///   made the save-as rebind inert before this gate existed. A
-///   resolver replacement therefore costs one full re-evaluation, by
-///   design: the next run re-resolves every reference against the new
-///   directory.
-///
-/// The third rule is **prime only from a run of the SAME DOCUMENT**,
+/// The other rule is **prime only from a run of the SAME DOCUMENT**,
 /// and its home is the KERNEL, not here (DI3): `evaluate` drops a
 /// prior whose document id is not the one being evaluated, before it
 /// builds the schedule, and reports the drop as
@@ -318,26 +278,12 @@ fn run_once(
     prior: &mut Option<PriorRun>,
     cancel: &CancelToken,
 ) -> Arc<Evaluation<f64>> {
-    // A seed is held to the seam's two priming rules like its own run:
-    // the same resolver (a caller's error otherwise, so asserted) and a
-    // completed run.
-    if let Some(seed) = &request.seed {
-        assert!(
-            same_resolver(seed.resolver(), &request.resolver),
-            "a seed evaluated under another resolver than its request's"
-        );
-    }
     let seeded = request
         .seed
         .as_ref()
         .map(|seed| seed.evaluation().as_ref())
         .filter(|seed| seed.outcome == EvalOutcome::Completed);
-    let prime = seeded.or_else(|| {
-        prior
-            .as_ref()
-            .filter(|p| same_resolver(&p.resolver, &request.resolver))
-            .map(|p| p.evaluation.as_ref())
-    });
+    let prime = seeded.or_else(|| prior.as_ref().map(|p| p.evaluation.as_ref()));
     let evaluation = Arc::new(evaluate::<f64>(
         &request.doc,
         prime,
@@ -356,7 +302,6 @@ fn run_once(
     }
     if evaluation.outcome == EvalOutcome::Completed {
         *prior = Some(PriorRun {
-            resolver: request.resolver.clone(),
             evaluation: Arc::clone(&evaluation),
         });
     }

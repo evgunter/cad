@@ -339,7 +339,7 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     );
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("body-less-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
@@ -395,7 +395,7 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
     let asm = common::placed(&asm, extrude, tol).0;
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("refused-gather-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));

@@ -375,7 +375,9 @@ impl RunStanding {
             run.order
                 .iter()
                 .copied()
-                .filter(|&node| run.usable(node).is_err())
+                // A family evaluated once per member built, as its members
+                // did: it lacks no value a reader reads.
+                .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
     }
@@ -986,7 +988,7 @@ pub fn source_to_place(
 }
 
 /// **What a Place of `body` asks the person first** (VARIABLES VR4; the
-/// placement editor's [`crate::matetool::PlaceAsk`]): a name where the one
+/// placement editor's [`crate::placement::PlaceAsk`]): a name where the one
 /// source it shares is anonymous and read already (VR2); a choice where
 /// several sources read the body; nothing otherwise.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -80,8 +80,20 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
     if let Some(err) = eval.node_error(node) {
         return format!("ERROR {:?}", err.kind);
     }
-    if let Some(editor_core::NodeResult::Members(_)) = eval.result(node) {
-        return "Family".into();
+    if let Some(editor_core::NodeResult::Members(family)) = eval.result(node) {
+        if !family.of_bodies() {
+            return "Family".into();
+        }
+        return format!(
+            "Family of bodies [{}]",
+            crate::fixture::gathered(eval, node)
+                .iter()
+                .map(|m| m
+                    .as_ref()
+                    .map_or("empty".into(), |b| format!("{:.3e}", vol(b, tol))))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
     let Some(value) = eval.value(node) else {
         return "no value".into();
@@ -92,16 +104,6 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
             format!("Boolean {:.3e}", vol(body, tol))
         }
         ValuePayload::Boolean(BooleanValue::Empty) => "Boolean Empty".into(),
-        ValuePayload::Instances(members) => format!(
-            "Instances [{}]",
-            members
-                .iter()
-                .map(|m| m
-                    .as_ref()
-                    .map_or("empty".into(), |b| format!("{:.3e}", vol(b, tol))))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
         ValuePayload::Split { .. } => "Split".into(),
         ValuePayload::Assertion(v) => format!("Assertion {v:?}").chars().take(80).collect(),
         other => format!("{:?}", std::mem::discriminant(other)),

@@ -95,8 +95,9 @@
 //! A save file holds the document's STATE (GQ3,
 //! `crates/viewer/GUI-DESIGN.md`): the document id, nodes, parameters,
 //! expressions, witness bytes (hex, bit-exact), the appearance store
-//! (records incl. D7 metadata), node labels and recorded ε. Undo is
-//! session state, and no edit history is written.
+//! (records incl. D7 metadata), node labels and recorded ε. No edit
+//! history is in it: the folder's store keeps the document's history
+//! apart from its file (`crates/editor-core/ASSEMBLY.md` AQ1).
 //! Deliberately NOT persisted: evaluations, name tables,
 //! memo/content/naming keys, arena anything — and the profile
 //! programs' REPLAYED SEGMENTS (vertices/bulges/joints are replay
@@ -643,6 +644,29 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     check::validate_document(&doc)?;
     reconcile_epsilon(doc.epsilon())?;
     Ok(doc)
+}
+
+/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
+/// document `id`: the bytes leave the id out, so whoever holds them
+/// says whose version they are. The same door sequence as [`load`],
+/// over the save text those bytes and that id spell.
+///
+/// The bytes are not checked against any pin here: a store that names
+/// a version by its pin checks that itself.
+///
+/// # Errors
+///
+/// [`load`]'s; bytes that are not a JSON object refuse as the body
+/// they spell does.
+pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
+    let text = String::from_utf8_lossy(bytes);
+    // Canonical bytes are a compact object with its keys sorted and the
+    // `id` key removed; key order is no part of what a reader takes.
+    let fields = text.strip_prefix('{').unwrap_or(&text);
+    load(
+        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
+        tol,
+    )
 }
 
 /// The snapshot `text` spells, parsed and NOT validated — the test

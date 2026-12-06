@@ -1103,7 +1103,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
     }
 }
 
-/// **`NonpositiveSize` advises "supply a positive radius or setback",
+/// **`Size` advises "supply a positive radius or setback",
 /// and the request it names builds.**
 ///
 /// The recourse TABLE routes this variant to `Recourse::None`, and the
@@ -1115,7 +1115,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
 ///
 /// Reached through the CHAMFER door. The check is no longer only
 /// there — FILLET-E1 put the shared size gate in `build.rs`, so the
-/// fillet door answers `NonpositiveSize` too — and this row stays on
+/// fillet door answers `Size` too — and this row stays on
 /// the chamfer because that is where the SETBACK half of the sentence
 /// ("a positive radius or setback") is followable. The fillet door's
 /// own row is E1's.
@@ -1126,7 +1126,7 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
     for size in [0.0, -0.1] {
         let err = refusal(&body, &edges, size, "a nonpositive setback", true);
         assert!(
-            matches!(err, BlendError::NonpositiveSize { .. }),
+            matches!(err, BlendError::Size { .. }),
             "a nonpositive size is refused at the door, got {err:?}"
         );
         carries_no_named_recourse(&err, "a nonpositive setback");

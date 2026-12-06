@@ -101,9 +101,7 @@ pub enum TubeError {
     /// thickness itself: under this door's `T: Decide` bound there is
     /// no f64 door out of a `T` (that is `Bounds`, and the
     /// compound-`Bounds` seam rule keeps it out of this file), so the
-    /// arm reports the number it CAN state exactly. The chamfer's
-    /// `NonpositiveSize` reports the caller's value because its file
-    /// is an allowlisted seam.
+    /// arm reports the number it CAN state exactly.
     NonpositiveWall {
         /// The run's coincidence threshold, meters: a thickness at or
         /// under this is not a wall.

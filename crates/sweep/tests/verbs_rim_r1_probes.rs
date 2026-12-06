@@ -185,7 +185,7 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: 0.1 * l,
+            size: geom_core::Size::fixture(0.1 * l),
         };
         let verdict = run_battery(&req, band())
             .unwrap_or_else(|e| panic!("a box passes the battery, got {e:?}; {}", fuzz::replay()));
@@ -232,7 +232,7 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
             let req = BlendRequest {
                 body: &body,
                 edges: vec![rim],
-                size: 0.05 * r,
+                size: geom_core::Size::fixture(0.05 * r),
             };
             let verdict = run_battery(&req, band()).unwrap_or_else(|e| {
                 panic!(
@@ -366,7 +366,7 @@ fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
     let req = BlendRequest {
         body: &body,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the dome rim resolves");
     assert_eq!(verdict.chains.len(), 1);

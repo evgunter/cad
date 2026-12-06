@@ -505,6 +505,7 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Const("OVAL_IN_BAND"),
         NameCarrier::Const("OVAL_SIDE"),
         NameCarrier::Call("spread_readings"),
+        NameCarrier::Call("rounded_readings"),
         NameCarrier::Call("harmonic_roots_as"),
         NameCarrier::Call("constant_residual_as"),
         NameCarrier::Call("plane_conic_offset_as"),

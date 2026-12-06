@@ -2,12 +2,12 @@
 id: document-seam-no-in-session-change-detection
 kind: issue
 title: The document seam has no in-session change detection - a store edit is invisible until reopen (plus two adjacent edges)
-status: parked
+status: closed
+closed: 2026-12-04
 opened: 2026-08-31
 refs: [1376]
 priority: P1
 cost: M
-blocked_on: [the-store-keeps-every-version-and-history-undoes-without-destroying]
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
 ---
 
@@ -90,3 +90,17 @@ Once there is one read, `the-part-chooser-keeps-its-snapshot-across-a-document-s
 ## 2026-11-23 — moved to VERSIONS
 
 Ev ruled on PR 7462 that the store question gets its own program, with one X row: work out how, then do it. This row moved there by `git mv`, id unchanged, and is parked on that row, which carries its design. It closes when the build makes a store change visible in session. (VSEAM orchestrator)
+
+## 2026-12-04 — §2's premise changed with the store (VERSIONS unit 2, PR 8184)
+
+A save into another folder now carries every version the document pins
+into that folder's store, copied from the session's folder, before the
+head is written; a version neither store holds refuses the save
+`NotHeld`, and nothing is written. So the save-as of §2 no longer leaves
+instances failing at the next evaluation: it lands with its parts, or
+does not land. §2's own text above describes the store before this
+unit. §1 is untouched by it.
+
+## Closed
+
+2026-12-04, by PRs 8173 and 8184. §1: the session holds one read of its folder and `Reevaluate` (and the chooser, and a contradicting landing) re-takes it, so an outside save shows as a reference's standing while the instance stays drawn at its pin; and a version once held stays held, so an edited, moved or deleted part file no longer breaks a pin. §2: every save carries the closure of what it pins into the target folder's store, so a Save As into a folder without the parts resolves. §3 (the chooser's part-vs-assembly vocabulary) is not addressed and is filed as `the-part-chooser-does-not-say-which-entries-are-assemblies`.

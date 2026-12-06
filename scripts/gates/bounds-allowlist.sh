@@ -562,7 +562,7 @@ BOUNDS_ALLOWLIST=(
   #   `finish_fallback`, the fallback sites that hand it a result;
   # - ∖'s reading of its operand's coincident edges through
   #   `census::collinear_overlaps`: `coincident_wedges_disjoint` (the
-  #   seamed result's lines) and `no_unjoined_line` (the fallbacks').
+  #   seamed result's lines) and `no_unjoined_coincidence` (the fallbacks').
   # Most of these forward and read no bracket of their own; without
   # `Bounds` their calls do not compile. `section_cert.rs` itself, the
   # classifier and the per-pair rule, reads no box and carries no

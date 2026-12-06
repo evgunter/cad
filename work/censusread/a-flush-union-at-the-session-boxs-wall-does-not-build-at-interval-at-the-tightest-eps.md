@@ -40,3 +40,27 @@ covers.
 `a_flush_union_at_the_session_boxs_wall_holds`: at ε = 1e-12 the row
 prints `SKIPPED` for its `Interval` half, tied to this predicate, and
 asserts the `f64` body. It asserts both everywhere else.
+
+## Red at 1e-12 since PR 7609 (ONEROUND's system-libm lane, 2026-12-05)
+
+On main at `b7db460e6` (the merge of PR 7609, `onehome/skin-turn`) the
+`Interval` union refuses at ε = 1e-12 at a different predicate, which
+the row's skip does not name, so the row is red there:
+
+```
+Err(CrossingInsertion { operand: A, edge: EdgeKey(11v1), source:
+DescriptionUncertified { edge: Keyed(EdgeKey(11v1)), error: Escalated {
+check: EndpointEnd, sample: 8, cause: Indeterminate { margin:
+MarginDiag(Enclosure { lo: 0.0, hi: 1.3642420526593924e-12, .. }),
+band: Band { zero: 1e-12, escalate: 1e-11 }, predicate:
+Some("carrier_endpoint_end") } } } })
+```
+
+Measured locally (CI's build shape: libraries at opt-level 1, tests at
+0), one test, `CAD_TOLERANCE_EPS=1e-12`: `d196c12ea` (PR 7609's first
+parent) builds; `b7db460e6` refuses as above; PR 8258's hosted kernel
+job on a merge with `494f18f0b` refuses with the same bytes. PR 8258
+itself moves nothing here: on its branch (merge base `d196c12ea`) the
+row passes locally and on hosted `probe.yml` (run 47454104174), and
+reverting its respellings in `geom-brep`, `geom`'s `about_middle` or
+topo's `aim_turn` leaves the reading unchanged.
