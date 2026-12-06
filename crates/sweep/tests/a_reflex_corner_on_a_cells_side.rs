@@ -290,7 +290,7 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     eprintln!("TMPWHAT {what}");
     let of = topo::geometric(body, tol())
         .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
-    topo::clearance::embedded(
+    let v = topo::clearance::embedded(
         &of,
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).unwrap(),
@@ -299,7 +299,9 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
             max_cell_pairs: BUDGET,
         },
     )
-    .verdict
+    .verdict;
+    eprintln!("TMPV {what} => {}", if v == Embedding::Embedded { "Embedded".to_string() } else { format!("{v:?}") });
+    v
 }
 
 /// The kinds of a pair's two faces, in order of name.
@@ -348,6 +350,15 @@ fn embedded_in_every_pose<T: Scalar>(
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
+            if let Ok(only) = std::env::var("PROBE_WHAT")
+                && !what.contains(&only)
+            {
+                continue;
+            }
+            if std::env::var_os("PROBE_NOASSERT").is_some() {
+                let _ = verdict(&what, &body);
+                continue;
+            }
             match pinned(op, pose) {
                 Some(kinds) => refuses(&what, &body, kinds),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
