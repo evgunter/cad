@@ -101,16 +101,37 @@ Still owed:
   contradicted contact (this row's *What*);
 - the carry's own refusal where it lands such a record.
 
-## 2026-12-06 — the op's refusal names the missing cusp edges (`heldrecords/crescent`)
+## 2026-12-06 — closed by the census's confirm (`heldrecords/crescent`); moved from `work/tang/`
 
-The boolean's result gate now withholds a face–face record whose
-crescent the result makes material, read on the census's own lane
-(`boolean::ops::material_crescents`), and refuses `ResultInvalid` with
-`CuspEdgesMissing` on the pair, beside the finish's other findings.
-That covers a glued tangency and a record an operand carried in alike
-(`face_face_touch::a_cut_reads_the_records_its_tools_solids_hold`:
-`big ∖ tool`, the bridged rod's void crescent turned material, the
-mould's shape through the n-ary cut). The census's confirm of such a
-record handed to a finish by any other door still answers
-`ContactContradicted`; a crescent across a divided wall still refuses
-`CarryRefused` first.
+The census's confirm of a face–face record (`census::confirm_face_pair`)
+now reads a record of two faces of one solid whose tangent ruling the
+body's sides make a defect as that defect, through the arm the
+same-solid sweep reads an unrecorded pair with (`census::sides_defect`):
+`Overlap` is `CuspEdgesMissing`, `SensesAligned` or mixed sides
+`MaterialOnBothSides`. Between two solids the ruling still contradicts
+the record. So every op that lands such a record refuses at its finish
+`ResultInvalid { CuspEdgesMissing }`, glued and carried alike, and so
+does every other door that hands one to a finish (shell, blend surgery,
+the editor's carries): the census is the one home, and no door reads
+the crescent itself.
+
+*Owed*'s "at its glue decision" is reconciled with C7's home ("a result
+form no arm builds refuses typed where it is met"): the glue decides a
+tangency under a claim that says nothing of the crescent, and is the
+same for every op; the crescent is material or void only under the
+result's sides, which exist first on the result, so the op meets the
+form at its finish, where the census reads every record it hands. The
+named-arm pattern (`RimCuspArmUnbuilt`) is not taken: the defect is the
+body's missing edges, and `CuspEdgesMissing` names exactly that.
+
+Pins: `face_face_touch::a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges`,
+`the_void_and_material_pinches_read_alike_at_every_pose` (the bore at
+every scale and pose), `a_cut_reads_the_records_its_tools_solids_hold`
+(`big ∖ tool`, the mould's shape: the tool's void crescent turned
+material), the nested-disc rows, and the coaxial circle's nested
+difference (`a_coaxial_kiss_along_a_circle`). A crescent across a
+divided wall still refuses `CarryRefused { Unread }` first: the carry
+cannot place the record, a typed limit of its own that goes when the
+line form builds
+(`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+Nothing of this row is left.

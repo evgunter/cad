@@ -67,21 +67,23 @@ cut mints the two cusp edges, or ships the crescent unrecorded, the
 united body exists again.
 
 
-## 2026-12-06 — the gate withholds the record and refuses the missing cusp edges (`heldrecords/crescent`)
+## 2026-12-06 — the census's confirm names the missing cusp edges (`heldrecords/crescent`)
 
-The record was written by the boolean's result gate
-(`boolean::ops::gate`), which handed the finish every face–face
-record the carry landed: the glue's tangency
-(`verify_distinct`, the `Tangency` claim, nothing of the crescent),
-pushed as a row by `boolean_reduce_declared_strategy` and landed by
-lineage, unread. The gate now reads each face–face record of one
-solid on two carriers along its tangent locus under the result's
-sides (`boolean::ops::material_crescents`, on the lane the census confirms on)
-and withholds one whose crescent is material from the finish; the cut
-refuses `ResultInvalid` with `CuspEdgesMissing` on the pair beside the
-finish's own findings. D1 tier 3 and C7 decide the form (two cusp
-edges, no record) and that a form no arm builds refuses typed where it
-is met; building the edges is
+The record is the glue's tangency (`verify_distinct`, the `Tangency`
+claim, nothing of the crescent), pushed as a row by
+`boolean_reduce_declared_strategy`, landed by lineage, unread, and
+handed to the finish by the boolean's result gate. Its one reading is
+the census's confirm (`census::confirm_face_pair`), which now reads a
+face–face record of one solid whose tangent ruling the body's sides
+make a defect as that defect (`census::sides_defect`, shared with the
+same-solid sweep): `Overlap` is `CuspEdgesMissing`, `SensesAligned` or
+mixed sides `MaterialOnBothSides`. So the cut refuses `ResultInvalid`
+with `CuspEdgesMissing` on the pair, as does every door that hands
+such a record to a finish. The body is handed its records, so it is
+read at tier 3′; a body handed none is finished at tier 3 and does not
+reach this reading. D1 tier 3 and C7 decide the form (two cusp edges,
+no record) and that a form no arm builds refuses typed where it is
+met; building the edges is
 `work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`.
 `a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges` and
 `the_void_and_material_pinches_read_alike_at_every_pose` pin the

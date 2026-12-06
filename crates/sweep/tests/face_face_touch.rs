@@ -1057,10 +1057,10 @@ fn a_bridged_rod_standing_off_the_plate_discovers_nothing() {
 /// The plate minus a rod tangent to its y = 2 face from inside: one
 /// solid pinched along x = 0 with its material in the crescents beside
 /// the line, which owe two cusp edges and no record (D1 tier 3). No op
-/// builds them, so the cut refuses at its gate on its missing cusp
-/// edges, the plate's face and the bore's wall, and writes no tangent
-/// record of the pair. Red where the cut hands the pair to its finish
-/// as a contact (`ContactContradicted`), or ships it.
+/// builds them, so the cut refuses at its gate: the finish confirms the
+/// pair's record and reads the plate's face and the bore's wall missing
+/// their cusp edges. Red where the record is read as a contradicted
+/// contact (`ContactContradicted`), or the cut ships.
 #[test]
 fn a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges() {
     let plate = finished(
@@ -1123,9 +1123,12 @@ fn bore_refusal(
 /// cavity, no edge on the line), and a cube resting on the plate's top
 /// face away from the bore. With no record the census reports the
 /// plate's missing cusp edges and the cube's unrecorded rest; with the
-/// rest recorded, the cusp edges alone. Red where a cusp finding stops
-/// the census before the pair of solids, or where the pinch goes
-/// unread. A cube in the bore is no fixture: the census cannot yet
+/// rest recorded, the cusp edges alone; with a record of the cube's top
+/// and the plate's bottom, which do not touch, the cusp edges, the rest
+/// and the record refuted. Red where the pinch goes unread, and where a
+/// cusp finding stops the census before its record confirmations, the
+/// pass that reads the solids' pair after the same-solid sweep (the
+/// rest is found before it). A cube in the bore is no fixture: the census cannot yet
 /// read a planar face against the curved wall within its reach
 /// (`CensusUndecidable { MayOverlap }`).
 #[test]
@@ -1207,6 +1210,35 @@ fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
         (cusp(&held), held.len()),
         (vec![(SurfaceKind::Plane, SurfaceKind::Cylinder)], 1),
         "the rest recorded: the cusp edges alone: {held:?}"
+    );
+    // A record of the cube's top and the plate's bottom, which do not
+    // touch: its confirmation is the census's last pass, after the
+    // same-solid sweep that finds the cusp edges.
+    let face_at = |z: f64| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| kind(f) == SurfaceKind::Plane && at_z(f, z) && f != x && f != y)
+            .unwrap_or_else(|| panic!("a plane face at z = {z}"))
+    };
+    let (lid, base) = (face_at(1.5), face_at(0.0));
+    let stale = topo::ContactRecords::from_iter(vec![topo::Cited::new(
+        topo::Contact::new(&body, topo::Cell::Face(lid), topo::Cell::Face(base)).unwrap(),
+        topo::Cites::decided(0),
+    )]);
+    let last = read(&stale);
+    let refuted: Vec<_> = last
+        .iter()
+        .filter_map(|e| match e {
+            topo::ValidationError::ContactContradicted { record, .. } => Some([record.a, record.b]),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        cusp(&last) == [(SurfaceKind::Plane, SurfaceKind::Cylinder)]
+            && (refuted == [[lid, base]] || refuted == [[base, lid]])
+            && last.len() == 3,
+        "a record of two faces apart: the cusp edges, the unrecorded rest and the record \
+         refuted by its confirm: {last:?}"
     );
 }
 

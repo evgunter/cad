@@ -680,8 +680,8 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
 /// less a unit disc about `(1, 0)` over the same height, its caps
 /// coplanar. Neither has a vertex on the ruling, and nothing divides the
 /// inner wall, so the walls' face–face record lands. At rest and turned,
-/// each difference refuses `ResultInvalid` on that pair alone: the gate
-/// reads the crescent material, withholds the record and finds the line
+/// each difference refuses `ResultInvalid` on that pair alone: the
+/// finish's confirm of the record reads the crescent material, the line
 /// missing the two coincident cusp edges it owes, which no arm builds
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 #[test]
