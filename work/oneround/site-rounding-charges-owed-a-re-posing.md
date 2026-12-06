@@ -266,3 +266,5 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 "graze decided at the band" is superseded; the pick decides no graze
 (a ray meets a face at every slope, at a point of its triangle), and
 the gate rows are gone all the same.
+
+- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.

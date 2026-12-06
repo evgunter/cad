@@ -180,6 +180,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/boolean/mod.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "PoisonedDatum": ("argued", "non-carriage with its falsifier, beside the "
+                      "declaration in crates/topo/src/boolean/mod.rs; the carry "
+                      "is the facade crate's row and owes the CUR3 property "
+                      "row plus a Python word"),
     "SetAsideWhy": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/topo/src/side_reader.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -376,9 +380,6 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "EntityKind": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
                              "crates/pncad/src/select.rs; the general rule is at the "
                              "payload-rule header of crates/pncad/src/document.rs"),
-    "SplitHalf": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
-                            "crates/pncad/src/select.rs; the general rule is at the "
-                            "payload-rule header of crates/pncad/src/document.rs"),
     # Where a name door reads a table (NAMES N1): a node at its one output or
     # a read. `SitedRef<At>` meets it through a type parameter of the same
     # name, which the sweep reads by name.
@@ -432,6 +433,12 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "SlotId": ("argued", "the recipe vocabulary is `document`'s and is spelled once, "
                          "beside `Node`; the general rule is at the payload-rule "
                          "header of crates/pncad/src/document.rs"),
+    # `ResolvedProgram::loops` is the path layer's `profile::Step`, which the
+    # profile list carries; blind spot (h) resolves the bare identifier to
+    # `editor_core::range::Step`, the one `Step` its carrier's crate declares.
+    "Step": ("argued", "the step vocabulary is the path layer's and is spelled once, "
+                       "on crates/pncad/src/profile.rs; the general rule is at the "
+                       "payload-rule header of crates/pncad/src/document.rs"),
 }
 
 

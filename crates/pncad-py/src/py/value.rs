@@ -594,27 +594,27 @@ impl Settle {
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct MassMeasurement {
-    /// The volume and area enclosures.
-    #[pyo3(get)]
-    enclosure: MassProperties,
-    stop: topo::Stop,
+    measured: topo::MassMeasurement<f64>,
 }
 
 impl From<topo::MassMeasurement<f64>> for MassMeasurement {
     fn from(measured: topo::MassMeasurement<f64>) -> Self {
-        Self {
-            enclosure: measured.enclosure.into(),
-            stop: measured.stop,
-        }
+        Self { measured }
     }
 }
 
 #[pymethods]
 impl MassMeasurement {
+    /// The volume and area enclosures.
+    #[getter]
+    fn enclosure(&self) -> MassProperties {
+        self.measured.enclosure.into()
+    }
+
     /// Why the measurement stopped, as `topo::Stop::word` spells it.
     #[getter]
     fn stop(&self) -> &'static str {
-        self.stop.word()
+        self.measured.stop.word()
     }
 
     /// What a deciding predicate decided, a `SettleVerdict` spelled as
@@ -623,17 +623,15 @@ impl MassMeasurement {
     /// `None` where none settled.
     #[getter]
     fn verdict(&self, py: Python<'_>) -> Py<PyAny> {
-        match self.stop {
-            topo::Stop::Settled(topo::SettleVerdict::Sign(role)) => {
+        match self.measured.verdict() {
+            Some(topo::SettleVerdict::Sign(role)) => {
                 PyString::new(py, role.word()).unbind().into_any()
             }
-            topo::Stop::Settled(topo::SettleVerdict::Holds(holds)) => {
-                pyo3::types::PyBool::new(py, holds)
-                    .to_owned()
-                    .unbind()
-                    .into_any()
-            }
-            _ => py.None(),
+            Some(topo::SettleVerdict::Holds(holds)) => pyo3::types::PyBool::new(py, holds)
+                .to_owned()
+                .unbind()
+                .into_any(),
+            None => py.None(),
         }
     }
 
@@ -645,27 +643,29 @@ impl MassMeasurement {
     /// `ValidationError` with `measure_refusal == "unmet"` and `stop`,
     /// the stop the measurement reached instead.
     fn met(&self, py: Python<'_>) -> PyResult<MassProperties> {
-        if self.stop == topo::Stop::Met {
-            return Ok(self.enclosure);
-        }
         let word = |w: &str| PyString::new(py, w).unbind().into_any();
-        Err(typed_err(
-            py,
-            ErrorClass::Validation(ValidationRefusal::MassProperties),
-            topo::Unmet { stop: self.stop }.to_string(),
-            &[
-                ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
-                ("stop", word(self.stop.word())),
-            ],
-        ))
+        self.measured
+            .met()
+            .map(MassProperties::from)
+            .map_err(|unmet| {
+                typed_err(
+                    py,
+                    ErrorClass::Validation(ValidationRefusal::MassProperties),
+                    unmet.to_string(),
+                    &[
+                        ("measure_refusal", word(crate::tags::MEASUREMENT_UNMET)),
+                        ("stop", word(unmet.stop.word())),
+                    ],
+                )
+            })
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MassMeasurement(stop={}, volume={} ± {} m^3)",
-            self.stop.word(),
-            self.enclosure.volume,
-            self.enclosure.volume_pad
+            self.measured.stop.word(),
+            self.measured.enclosure.volume,
+            self.measured.enclosure.volume_pad
         )
     }
 }
@@ -1731,10 +1731,11 @@ impl Evaluation {
     }
 
     /// **The coincidences `node` decided from values** (D10), in
-    /// decision order, each with what the coincidence door decided
-    /// about it. A node with no value raises as [`Self::value`] does;
-    /// a door the run's `cancel=` token stopped raises `ChecksError`
-    /// `canceled`, as `run_checks` does.
+    /// decision order, a `⊔`'s census's rows between its members among
+    /// them, each with what the coincidence door decided about it. A
+    /// node with no value raises as [`Self::value`] does; a door the
+    /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
+    /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
         let Some(value) = self.inner.value(node.0) else {

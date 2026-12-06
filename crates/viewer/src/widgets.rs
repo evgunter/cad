@@ -158,7 +158,7 @@ pub(crate) fn commit_row(
 /// still be broken where epaint's own rule breaks it.
 ///
 /// A message that reaches the floor is a finding about the layout that
-/// put it there; `crate::pane::features`'s `nested_indent` is one this
+/// put it there; `crate::pane::status`'s `nested_indent` is one this
 /// chrome answered. The toolbar's status line is another: the panel it
 /// is in does not scroll, so the line has a row of its own that does
 /// (`crate::app`'s `toolbar_ui`).
@@ -213,8 +213,8 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 ///
 /// The wrap stays [`message`]'s and the voice stays
 /// [`crate::app::toned`]'s, which is the chrome's one tone-to-colour
-/// mapping and the same one the toolbar's badges and the feature
-/// tree's row badges read. A call site that spelled `.weak()` itself
+/// mapping and the same one the toolbar's badges and the node
+/// rows' badges read. A call site that spelled `.weak()` itself
 /// would be a third answer to what `Advisory` looks like.
 ///
 /// [`frame::Tone`]: crate::frame::Tone
@@ -2425,9 +2425,9 @@ mod roster_tests {
             [
                 "app.rs",
                 "pane/create.rs",
-                "pane/features.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
+                "pane/status.rs",
                 "pane/view.rs"
             ],
             "the README's `widgets` table row and its *Where a MESSAGE wraps* \

@@ -405,7 +405,7 @@ fn a_pattern_of_a_copy_whose_source_becomes_a_family() {
 /// reads the member through its own source.
 #[test]
 fn a_member_placements_on_side_in_its_member_source() {
-    use crate::fixture::{flip, floor, fname, mate, plane, squared};
+    use crate::fixture::{floor, fname, opposed, plane, squared};
     let doc = ProfileDoc::empty_derived("rc-member-on", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, _, row) = crate::fixture::row(doc, b, ("k", 3), editor_core::TargetAxis::X, 2.0);
@@ -428,7 +428,7 @@ fn a_member_placements_on_side_in_its_member_source() {
     );
     let bottom = fname(b, RoleSeg::Cap(CapEnd::Start));
     let on = Operand::select(name("u"), vec![bottom]);
-    let placed_by = squared(&doc, mate(plane(on), flip(ground)), &[]);
+    let placed_by = squared(&doc, opposed(plane(on), ground), &[]);
     let written = doc
         .apply(
             &DocEdit::SetConstraints {

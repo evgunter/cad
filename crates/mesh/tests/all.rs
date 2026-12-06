@@ -124,6 +124,8 @@ mod mesh11_arc_branch;
 mod mesh11r1_probes;
 #[path = "mesh11r2_probes.rs"]
 mod mesh11r2_probes;
+#[path = "mesh12_rim_row_reach.rs"]
+mod mesh12_rim_row_reach;
 #[path = "mesh7r1_probes.rs"]
 mod mesh7r1_probes;
 #[path = "mesh8r1_probes.rs"]

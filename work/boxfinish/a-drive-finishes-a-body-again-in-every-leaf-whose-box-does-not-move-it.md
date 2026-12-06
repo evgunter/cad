@@ -2,11 +2,11 @@
 id: a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it
 kind: issue
 title: A drive builds and finishes a body again in every leaf, though the leaf's box moves none of its inputs: a third of the tour's leaf time
-status: parked
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [a-drive-keeps-no-node-result-from-one-leaf-to-the-next]
+closed: 2026-12-06
 ---
 
 
@@ -231,3 +231,27 @@ four units, this row parked on them: the split rule
 the key (`a-nodes-content-key-at-the-symbolic-scalar-hashes-the-number-and-not-the-expression`),
 the session's state (`a-nodes-result-at-the-symbolic-scalar-reads-per-replay-session-state`)
 and the store (`a-drive-keeps-no-node-result-from-one-leaf-to-the-next`).
+
+## Un-parked (2026-12-05): the node store landed (PR 7850)
+
+A drive now serves a node result an earlier leaf holds: on the tour's
+512-leaf study 2,496 of 11,253 node runs are built and the drive takes
+8.0 s against 48.9 s. With the store, the weighed design of fork-log
+row 302 is built whole. What this row owes before it closes is its own
+measurement taken again on main: what a drive still pays per leaf, and
+whether any of it is a finish repeated where the box does not move the
+body.
+
+## M24a (2026-12-06): with the node store on main, no finish is repeated where the box does not move the body
+
+Probe lane 4 (`probe/M24-REPORT.md` on `boxfinish/probe-4` at `7ad15666a3`; the message is `probe/briefs/M24a-report.md` on `boxfinish/briefs`), on main `c3b07ca163`, CI's opt-1 build, four cores, nothing else running; every number measured.
+
+- **The tour's first drive** (the two-hole plate study): 1,023 replays, 512 leaves, 211 certified and 301 refused (`Budget`), 0.949069, the same with the store on or off and with the box arm on or off. Wall on four threads, main as it is: **8.07 s with the store, 29.56 s without**; with the box arm off 17.90 s against 73.54 s (M10, before the store and the changes since: 328 s). Node runs: 11,253 asked, 8,100 served, 3,153 built.
+- **Store on against off**: certified and refused box sets, accounting and totals identical on all five tour drives and on all 90 (arm on) and 87 (arm off) drives of the suites.
+- **This row's question.** Of the runs still built, none is under a key the drive already holds. None of the finishes still run is a repeat: every finish measured is under a distinct key with a distinct body (the holes' Extrudes, 368 builds, are 44.3 s of 68.0 s leaf time with the arm off, and each hole's radius moves). **The defect this row names is gone with the store.**
+- **What still repeats** is not a finish: the tour's Measure of the hole walls' axis distance is built 1,023 times for 19 distinct results (its key takes the hole bodies' content and the radii's brackets, and the axis distance reads no radius): 2.80 s of 27.6 s leaf time on main (10 %), 3.37 s with the arm off (5 %). An Assertion likewise (657 builds, 0.16 s). Filed as `a-measure-is-built-again-in-every-leaf-that-moves-a-body-though-what-it-reads-of-the-body-does-not-move`. In `docm9`'s directed search a Union refuses in all 51 leaves with `Naming(Escalated name_frag_on_member_edge)` at a width equal to the leaf's: the body differs per leaf and only the refusal repeats; that is the search's cost, not a repeated finish.
+- **The store's own cost**: 7.9 µs a lookup (89 ms over the tour drive's 11,253), 3,153 entries at the drive's end with no eviction (held by `a-drives-node-store-holds-every-result-to-the-drives-end`); peak RSS of the whole command 886 MB with the store against 892 MB without.
+
+## Closed (2026-12-06)
+
+By PR 7850 (the node store) and the units under it (`a-drive-keeps-no-node-result-from-one-leaf-to-the-next` and its key rows), measured by M24a above. What remains of a leaf's cost is held by `tier-3-at-every-box-replay-leaf-multiplies-the-decisions` (M24b re-takes its table) and by the Measure row named above.
