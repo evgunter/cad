@@ -249,10 +249,10 @@ walls"):
   resolves the corner. Its role is on that step's list, and its member is
   the one that step was drawn at. Nothing a step leaves pending for whatever
   comes next, and no geometric reading, decides which piece a segment is.
-  The replay carries this as a value, not as state it reads: every emission
-  and every refusal is handed its owner, built only from the owning step's
-  own handle, and a fillet's pending record holds an owner that can emit
-  only that fillet's own roles.
+  The replay carries this as an argument, not as state it reads: every
+  emission and every refusal is handed its owning step explicitly, with no
+  default, and a fillet's pending record holds the fillet's own step for
+  its run in and arc.
 - **The locator.** `ProfileEdgeRef::Piece { step, role, member }` names the
   piece that role of that step drew, as the member `member` of the blocks
   enclosing the step drew it. `member` is keyed as a family's
