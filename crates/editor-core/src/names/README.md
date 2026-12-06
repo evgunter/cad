@@ -223,11 +223,14 @@ walls"):
   - a verb that only binds a point, a direction or a junction (`at`,
     `angle`, `toward`, `tangent`, `cusp`, `turn`) draws nothing and has no
     role;
-  - a fillet has three roles, `RunIn`, `Arc` and `RunOut`: the run into it,
-    its arc, and the run out of it. The fused verbs have the same three,
-    and their authored arc carriers are their runs: `arc_fillet`'s incoming
-    arc is its `RunIn`, `fillet_arc`'s arrival arc its `RunOut`, and
-    `arc_fillet_arc` has both;
+  - a fillet has two roles, `RunIn` and `Arc`: the run into it, where no
+    leg draws that run, and its arc. It trims the legs it meets and takes
+    no segment a leg draws: the straight segment after it is the `Leg` of
+    the step that draws it. The fused verbs add `RunOut`, and their
+    authored arc carriers are their runs: `arc_fillet`'s incoming arc is
+    its `RunIn`, `fillet_arc`'s arrival arc its `RunOut`, and
+    `arc_fillet_arc` has both. A side that only binders bound, between
+    two fillets, is the `RunIn` of the fillet it runs into;
   - a `circle_split` has `Piece(k)` for each `k < n` (the `n` is
     structural). `Piece(k)` is the arc from the split's vertex `k`, at
     `phase + 2πk/n`, to vertex `k + 1`. The phase is a value, so a phase
@@ -267,27 +270,20 @@ walls"):
   - A role the current values do not draw has no piece. An example is a run
     that a `Zero` fit suppresses. A locator on it resolves `Vanished` until
     the values draw it again.
-  - Two pieces on one carrier can be drawn as a single segment. That segment
-    answers to the earlier piece in authored order, and the later piece's
-    locator resolves `Vanished`. A fillet's run and an authored leg on the
-    same carrier are such a pair. A leg into a fillet is authored before
-    it, so the leg keeps the segment and the fillet's `RunIn` vanishes. The
-    fillet is authored before the leg that follows it, so its `RunOut`
-    keeps the segment and that leg's `Leg` vanishes. In the chain `at`,
-    `toward(+x)`, `fillet(r)`, `toward(+y)`, `to (2, 2)`, `line_to(0, 2)`,
-    `line_to(Start)`, the right wall is `{fillet, RunOut}`, and the far-end
-    step's `Leg` denotes nothing. At a radius whose run out fits `Zero`
-    the right wall is not drawn, and `{fillet, RunOut}` resolves `Vanished`
-    until a radius draws it again.
+  - A segment is named by the step that draws it, with that step's own
+    role and member, and by nothing an earlier step left pending. Which
+    step names a segment is read off the step order alone, never off a
+    value. In the chain `at`, `toward(+x)`, `fillet(r)`, `toward(+y)`,
+    `to (2, 2)`, `line_to(0, 2)`, `line_to(Start)`, the bottom wall is
+    `{fillet, RunIn}` (no leg draws it) and the right wall is the far-end
+    step's `Leg`. At a radius whose run fits `Zero` the bottom wall is not
+    drawn, and `{fillet, RunIn}` resolves `Vanished` until a radius draws
+    it again.
   - A step that `SetProgram` drops takes its id with it. A name on that step
     keeps its spelling and resolves `Vanished`, and DM7's report names it.
     Because the id is never minted again, no later program can draw it.
-  - A `SetProgram` that keeps a step can still leave one of its pieces
-    undrawn, when a piece it adds or moves earlier on the same carrier
-    takes the segment: a fillet inserted before a leg takes the leg's.
-    A name on that piece keeps its spelling and resolves `Vanished`, and
-    DM7's report names it, as it does for a dropped step. It comes back
-    only when a later program draws it again.
+  - A `SetProgram` that keeps a step keeps the segments it draws: a
+    fillet inserted between two legs trims both and renames neither.
 - **The canonical numbering is not a name.** It is still the order in which
   the emitters, the loft's correspondence and the viewer's per-segment marks
   iterate (V3, DM8). When a profile's value is built, the naming anchor
