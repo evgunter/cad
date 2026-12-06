@@ -493,20 +493,22 @@ pub(crate) fn settle(run: Option<&PairRun>, margins: &[RunMargin], band: Band) -
 
 #[cfg(test)]
 impl PairRun {
-    /// Each side's low end's bracket, its far run, its high end and its
-    /// cuts: a row's reading.
-    pub(crate) fn ends(&self) -> Vec<((f64, f64), f64, Option<f64>, u32)> {
+    /// Each side's bracket's whole state, `None` for a side with none.
+    pub(crate) fn states(&self) -> Vec<Option<geom_brep::NearRunState>> {
         self.sides
             .iter()
-            .map(|side| {
-                let low = side.low().length();
-                let (high, cuts) = side.near.as_ref().map_or((None, 0), |held| {
-                    let held = held.borrow();
-                    (held.run.high().map(|(h, _)| h.hi()), held.run.cuts())
-                });
-                ((low.lo(), low.hi()), side.far.length().lo(), high, cuts)
-            })
+            .map(|side| side.near.as_ref().map(|held| held.borrow().run.state()))
             .collect()
+    }
+
+    /// Every side's bracket cut on to `n` cuts, or as far as it goes.
+    pub(crate) fn cut_to(&self, n: u32) {
+        for side in &self.sides {
+            if let Some(held) = &side.near {
+                let mut held = held.borrow_mut();
+                while held.run.cuts() < n && held.run.step() {}
+            }
+        }
     }
 
     /// **The run read to its end**: refined until its low end is within

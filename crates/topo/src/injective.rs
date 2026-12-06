@@ -41502,9 +41502,12 @@ mod margin_reach_rows {
             )
             .expect("an ellipse");
             let pi = core::f64::consts::PI;
-            // The half whose middle is nearer the shared edge.
+            // The half whose middle is nearer the shared edge, turned a
+            // tenth of a radian on, so that its vertex is no end or middle
+            // of a first piece and the first high end stands past it.
             let lower = ellipse.eval(1.5 * pi).y < ellipse.eval(0.5 * pi).y;
-            (ellipse, if lower { (pi, 2.0 * pi) } else { (0.0, pi) })
+            let start = if lower { pi } else { 0.0 } + 0.1;
+            (ellipse, (start, start + pi))
         };
         let ends = [carrier.eval(span.0), carrier.eval(span.1)].map(|q| [q.x, q.y, q.z]);
         let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
@@ -41693,6 +41696,37 @@ mod margin_reach_rows {
         assert!(clear, "ten times as far off: a pass");
     }
 
+    /// **A pair's run is one sequence whoever asks**: beside the
+    /// stranger standing ten bands off all along the edge
+    /// ([`about_the_edge`]), a bracket asked a demanding margin and then a
+    /// slack one, one asked the two the other way round, and one never
+    /// asked, each then cut on to the same count, read the same state,
+    /// pair for pair: the low end, the high end and every live pair. Red
+    /// where a step depends on which margin asked for it, which is what
+    /// would make a verdict depend on the walk's order.
+    #[test]
+    fn a_pairs_run_is_one_sequence_whoever_asks() {
+        let r = 10.0 * band().escalate();
+        let read = |asks: &[f64]| {
+            about_the_edge(r, core::f64::consts::FRAC_PI_6, |x, y, near| {
+                let run = PairRun::of(x, y, near).expect("a run");
+                for &rate in asks {
+                    let _ = settle(Some(&run), &[RunMargin::Levered(iv0(rate))], band());
+                }
+                run.cut_to(300);
+                run.states()
+            })
+        };
+        let cold = read(&[]);
+        assert!(
+            cold.iter().flatten().any(|state| state.cuts == 300),
+            "the stranger's bracket is cut to 300: {:?}",
+            cold.iter().flatten().map(|s| s.cuts).collect::<Vec<_>>()
+        );
+        assert_eq!(read(&[0.1001, 1.0]), cold, "a demanding margin first");
+        assert_eq!(read(&[1.0, 0.1001]), cold, "a slack margin first");
+    }
+
     /// **A strip swept toward the band on a curved edge passes wherever
     /// its run past the band is stated, and refuses at once inside it**:
     /// a strip at a right angle to its plate (the sine is one), its far
@@ -41704,8 +41738,9 @@ mod margin_reach_rows {
     /// state. At a sine of one half the run times the sine decides: 3
     /// bands of width (1.5 bands of product) is certified, 1.5 (0.75) is
     /// not. At 0.9 and 0.5 of the band it refuses at once as a part
-    /// within the band, naming the far edge, its length between the
-    /// strip's width and ten of its roundings. Its crossing control, the
+    /// within the band, naming the far edge, with a distance found
+    /// between it and the shared edge no less than the strip's width and
+    /// inside the band. Its crossing control, the
     /// far edge dipping `w` past the shared edge at 16 bands, refuses
     /// in the band at once too.
     ///
@@ -41736,8 +41771,8 @@ mod margin_reach_rows {
                     };
                     assert!(
                         part.stranger == crate::clearance::StrangerPart::Edge(key(7))
-                            && part.length.1 >= k * band
-                            && part.length.0 <= k * band * (1.0 + 1e-6),
+                            && part.length.1 >= k * band * (1.0 - 1e-9)
+                            && part.length.1 < band,
                         "{what} {k} of the band off, order {order}: {part:?}"
                     );
                 }

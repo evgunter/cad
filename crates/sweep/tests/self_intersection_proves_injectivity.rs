@@ -11175,7 +11175,15 @@ fn tilted_band<T: Scalar + geom_core::Certifies>(w: f64) -> topo::AtRestBody<T> 
 }
 
 /// **A band cut across a rod's seam is embedded in every pose**, at both
-/// scalars and both widths. Each wall face meets each cut at a ruling of
+/// scalars and both widths, and the near run beside its seam is read in
+/// the cuts measured: the most one bracket makes is 122 at the width
+/// 0.002 and 278 at 0.0005, held to a quarter either side and none at
+/// its constant. A strip between two ellipse arcs whose pieces bulge
+/// wider than it at the first state cannot raise its low end until every
+/// pair along it is cut, so the counts read how the search prunes
+/// (with no prune the pair list grows with every cut).
+///
+/// Each wall face meets each cut at a ruling of
 /// the seam a rounding long, between two corners: the corner readings
 /// read it from both ends, each ellipse leaving its end into the face
 /// (`injective.rs`'s `far_corner`). Red if they do not: the pair of wall
@@ -11195,14 +11203,24 @@ fn a_band_across_a_rods_seam_is_embedded_in_every_pose() {
                 .map(|&pose| (pose, in_named_pose(band.clone(), pose)))
                 .chain([("non-dyadic", off)]);
             for (pose, body) in posed {
+                let _ = topo::test_support::take_run_tally();
                 let report = embedding_of_finished(&body);
+                let tally = topo::test_support::take_run_tally();
                 println!(
-                    "[short-shared-edge] the band of width {w}, {pose}, at {scalar}: {report:?}"
+                    "[short-shared-edge] the band of width {w}, {pose}, at {scalar}: {report:?} {tally:?}"
                 );
                 if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
                     wrong.push(format!(
                         "width {w}, {pose}, at {scalar}: {:?}",
                         report.verdict
+                    ));
+                }
+                // The most cuts one near run's bracket made: 122 and 278,
+                // measured; a quarter either side.
+                let (least, most) = if w > 0.001 { (92, 153) } else { (209, 348) };
+                if !(least..=most).contains(&tally.most) || tally.capped > 0 {
+                    wrong.push(format!(
+                        "width {w}, {pose}, at {scalar}: cuts {tally:?}, not {least}..={most}"
                     ));
                 }
             }

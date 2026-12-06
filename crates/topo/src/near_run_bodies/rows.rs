@@ -752,3 +752,37 @@ fn the_controls_are_embedded_whole() {
         &the_revolved_notch(clear(), [100.0, -100.0, 100.0]),
     );
 }
+
+/// **The start of a near run's bracket is a structure constant**: with
+/// every curved edge first cut in two, four or eight pieces
+/// ([`geom_brep::with_near_run_start`]) the L and the revolved notch
+/// read as [`the_pair_answers`] says, and the L's hanging wall refuses
+/// in the band at 0.8 of it and holds at 1.5, as built. The revolved
+/// notch's arcs are the curved edges a start changes.
+#[test]
+fn the_verdicts_are_the_same_from_two_four_and_eight_pieces() {
+    let band = band();
+    let width = |hang: f64| hang / slope(0.0).0;
+    for halvings in [1, 2, 3] {
+        geom_brep::with_near_run_start(halvings, || {
+            let what = format!("from {} pieces", 1 << halvings);
+            the_pair_answers(&format!("the L, {what}"), &|a| the_l(a, POSES[0]));
+            the_pair_answers(&format!("the revolved notch, {what}"), &|a| {
+                the_revolved_notch(a, [0.0; 3])
+            });
+            let (low, _) = read_pair(&what, &the_l(width(0.8 * band), POSES[0]), ["T", "end0"]);
+            assert!(
+                matches!(
+                    low,
+                    Embedding::Refused(EngineRefusal::Sliver { near: Some(_), .. })
+                ),
+                "{what}: the wall hanging 0.8 of the band: {low:?}"
+            );
+            let (clear, _) = read_pair(&what, &the_l(width(1.5 * band), POSES[0]), ["T", "end0"]);
+            assert!(
+                matches!(clear, Embedding::Embedded),
+                "{what}: the wall hanging 1.5 bands: {clear:?}"
+            );
+        });
+    }
+}
