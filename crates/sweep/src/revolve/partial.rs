@@ -14,7 +14,7 @@
 //! phase builds the loops with their runs collapsed ([`Collapsed`]), so
 //! a station inside a run has no entity.
 
-use geom_core::{Band, Decide, Point2, Point3, Real, Sign};
+use geom_core::{ArcSweep, Band, Decide, Point2, Point3, Real};
 use profile::SegmentKind;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MevSite};
@@ -45,12 +45,8 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     let far = Placing::turned(frame.motion, frame.origin3, frame.axis, theta)
         .map_err(RevolveError::Turn)?;
-    // The θ sign of the latitude carriers' axis ([`crate::swept::turn_negates`]'s).
-    let axis_c = if reverse {
-        Sign::Positive
-    } else {
-        Sign::Negative
-    };
+    // The θ sense of the latitude carriers' axis.
+    let axis_c = if reverse { ArcSweep::Ccw } else { ArcSweep::Cw };
 
     // Each loop with its runs collapsed: a station inside a run has no
     // entity, so a cap carries a run as one meridian edge.
@@ -661,7 +657,7 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     rq: &[Point3<T>],
     frame: &AxisFrame<T>,
     theta: T,
-    axis_c: Sign,
+    axis_c: ArcSweep,
     far: Placing<T>,
     band: Band,
     tol: Tol,
