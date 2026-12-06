@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
-branch: embed/straight-corner
+branch: embed/corner-order-up
 refs: [8624]
 ---
 
