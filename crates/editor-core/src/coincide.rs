@@ -1055,18 +1055,21 @@ fn swept_tangent(
     let Some(on) = &program.on else {
         return Traced::No;
     };
+    let (_, written) = program.walk();
     run.pieces()
         .iter()
         .map(|piece| {
-            let Some((place, traced)) = leaves_along_a_trace(program, piece).and_then(|place| {
-                let select = doc
-                    .selection(*on.faces.get(place)?)
-                    .filter(|s| !s.body.is_indexed())?;
-                let [name] = select.names.as_slice() else {
-                    return None;
-                };
-                Some((place, construction(doc, select.body.read, name, tol).ok()?))
-            }) else {
+            let Some((place, traced)) =
+                leaves_along_a_trace(program, &written, piece).and_then(|place| {
+                    let select = doc
+                        .selection(*on.faces.get(place)?)
+                        .filter(|s| !s.body.is_indexed())?;
+                    let [name] = select.names.as_slice() else {
+                        return None;
+                    };
+                    Some((place, construction(doc, select.body.read, name, tol).ok()?))
+                })
+            else {
                 return Traced::No;
             };
             let read_here = Construction {
@@ -1102,6 +1105,7 @@ fn swept_tangent(
 /// for any other piece.
 fn leaves_along_a_trace(
     program: &crate::ProfileProgram,
+    written: &crate::WrittenAt,
     piece: &crate::names::ProfileEdgeRef,
 ) -> Option<usize> {
     use crate::{LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
@@ -1120,7 +1124,18 @@ fn leaves_along_a_trace(
     let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
         return None;
     };
-    let [reach, ProgramStep::AlongTrace { .. }] = steps.get(at.checked_sub(2)?..at)? else {
+    // The two steps drawn before it, read where the kernel draws them
+    // (`written`, the program's `walk`).
+    let (loop_, at) = (
+        crate::program::program_index(loop_),
+        crate::program::program_index(at),
+    );
+    let (reach, along) = written.kernel_loops(loop_).find_map(|(_, drawn)| {
+        let k = drawn.kernel_steps(at).next()?;
+        let before = |back: usize| Some(&steps[drawn.step(k.checked_sub(back)?)? as usize]);
+        Some((before(2)?, before(1)?))
+    })?;
+    let ProgramStep::AlongTrace { .. } = along else {
         return None;
     };
     let face = match reach {
