@@ -790,12 +790,17 @@ pub struct Replay<T: Real> {
     /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
     /// decides between ([`AtRestPolicy::take`]), and the solids grafted
     /// from a finished arrival ([`Assembled`]'s, carried whole).
-    assembled: Option<(
-        Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-        u32,
-        std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
-    )>,
+    assembled: Option<HeldGraft>,
 }
+
+/// A box scalar's `⊔` leaf's graft, as [`Replay`] holds it: which
+/// arrival each solid came by, the first row the census numbers, and the
+/// solids carried whole.
+type HeldGraft = (
+    Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+    u32,
+    std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
+);
 
 impl<T: Real> fmt::Debug for Replay<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
