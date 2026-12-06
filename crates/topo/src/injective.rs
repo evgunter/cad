@@ -19116,8 +19116,8 @@ mod presentation_rows {
     }
 
     /// **The carrier arm over a two-piece corner certifies only where
-    /// each piece is signed and parts by its own rate, and holds each
-    /// piece along a crease to that crease's turn** ([`departure`]).
+    /// each piece is signed, and holds each piece along a crease to that
+    /// crease's turn** ([`departure`]).
     /// [`folded_off_a_sector`], the shared rim the second piece's and
     /// then the first's, each pair order:
     /// - half a radian, the crease's own turn (convex about `+x`,
@@ -19127,13 +19127,14 @@ mod presentation_rows {
     ///   the crease;
     /// - a seam: the carrier arm is barred, and nothing else signs a
     ///   face with no zero side: split;
-    /// - a fold at which the shared rim's piece parts (twice the band at
-    ///   the extent) and the other does not (`sin 10°` of that): not
-    ///   certified, whichever piece is first.
+    /// - a fold at which the shared rim's piece stands twice the band off
+    ///   the carrier at the extent and the other `sin 10°` of that, inside
+    ///   the band: certified, each piece on its side; no length gates the
+    ///   certificate (`docs/DESIGN.md` `[topology.tiers]`).
     ///
-    /// Red if one signed piece certifies the face, if one piece's rate is
-    /// read for both, if the turn is checked on the first piece alone, or
-    /// if the carrier arm runs across a seam for a corner in two pieces.
+    /// Red if the turn is checked on the first piece alone, if the carrier
+    /// arm runs across a seam for a corner in two pieces, or if a length
+    /// gates a piece.
     #[test]
     fn the_carrier_arm_reads_each_piece_of_a_two_piece_corner() {
         use crate::EdgeClass as C;
@@ -19174,7 +19175,7 @@ mod presentation_rows {
                 for class in [None, held] {
                     let got = at(shallow, class);
                     assert!(
-                        matches!(got, Outcome::Split { .. }),
+                        matches!(got, Outcome::Certified { .. }),
                         "{what}, {class:?}, one piece inside the band: {got:?}"
                     );
                 }
@@ -19586,9 +19587,16 @@ mod presentation_rows {
     /// as its side would read a plane through that edge as zero along a
     /// side it does not have, and sign the crossing away. Red if the
     /// off-edge piece takes a side whenever either corner edge is shared.
+    ///
+    /// A face to exactly 180° is not among them: its `-x` edge is stored
+    /// a rounding above the line (`sin π` in `f64`), so the half-plane
+    /// meets it nowhere but the vertex and the pair is parted on the
+    /// sides alone. That edge's far vertex stands within the band of the
+    /// half-plane, which is the asks' reading of a part
+    /// (`clearance::part_distance`), not the certificate's.
     #[test]
     fn a_partner_on_one_edge_crossing_the_other_piece_is_never_parted() {
-        for end in [180.0, 180.0001, 200.0, 300.0, 350.0] {
+        for end in [180.0001, 200.0, 300.0, 350.0] {
             let f = sector_at_vertex_1(PZ, PX, heading(end), (1, 2));
             let above = sector_at_vertex_1(MY, PX, MX, (1, 80));
             let below = sector_at_vertex_1(PY, PX, MX, (1, 81));
@@ -19601,18 +19609,15 @@ mod presentation_rows {
         }
     }
 
-    /// **The least dihedral certified across a shared edge of a convex
-    /// corner, pinned as measured.** A quadrant of `z = 0` and a quadrant
-    /// tilted up from it by `δ` about their common `+x` edge: a wedge
-    /// `δ` thin. The piece on the shared edge departs the partner's plane
-    /// along the ray, so the sine it is read at is `sin δ · sin(θ/2)`
-    /// where the one quadrant this replaces read `sin δ · sin θ` along
-    /// the other edge: at a right corner, rims 4 long, the least certified
-    /// `δ` is 3.2e-9 here (the review measured the rise against the
-    /// quadrant at 1.16 to 1.41 across corner angles). The head refuses
-    /// more, never less
-    /// (`work/embedcorner/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`).
-    /// Red if the threshold moves either way.
+    /// **A thin wedge across a shared edge of a convex corner is
+    /// certified on its sides, however thin.** A quadrant of `z = 0` and a
+    /// quadrant tilted up from it by `δ` about their common `+x` edge: a
+    /// wedge `δ` thin. The piece on the shared edge departs the partner's
+    /// plane along the ray at the sine `sin δ · sin(θ/2)`, decided one
+    /// strict sign; at a third of the band's escalation and past it the
+    /// pair certifies. No length gates the certificate (`docs/DESIGN.md`
+    /// `[topology.tiers]`); a wedge within the band is the asks'
+    /// (`clearance::part_distance`). Red if a length gates it again.
     #[test]
     fn a_thin_wedge_on_a_convex_corners_edge_is_certified_from_the_rays_sine() {
         let certified = |delta: f64| {
@@ -19621,11 +19626,10 @@ mod presentation_rows {
             let h = sector_at_vertex_1(n, PX, [0.0, delta.cos(), delta.sin()], (2, 21));
             parted_at_vertex_1(&f, &h, &[(1, 1)])
         };
-        // The threshold is a sine at the band: 0.32 of its escalation
-        // width at these rims (3.2e-9 at the default ε).
         let escalate = band().escalate();
-        assert!(!certified(0.28 * escalate), "below the threshold");
-        assert!(certified(0.36 * escalate), "above it");
+        for times in [0.28, 0.36] {
+            assert!(certified(times * escalate), "δ at {times} of the escalation");
+        }
     }
 
     /// **A spike or a slit is not cut.** At a spike (the two edges an
@@ -41320,20 +41324,17 @@ mod margin_reach_rows {
         );
     }
 
-    /// **A fold between two faces certifies by its sine times the
-    /// narrower face's run, and not by any other length.** The floor's
-    /// square beside its edge on the `x` axis, against a face folded up
-    /// about that axis by `φ`. The floor runs 1.5 from that edge's line
-    /// (its second edge, at `y = 1.5`) and the folded face 3 (its far
-    /// vertex), so the extent is 1.5.
-    /// - `sin φ` times 1.5 at 1.2 times the band: certified;
-    /// - at 0.7 times the band: not certified.
-    ///
-    /// Which length reaches the decision (the narrower face's, and not
-    /// the farther's) is pinned where it is read:
-    /// `the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near`.
+    /// **A fold between two faces certifies by its side alone, at any
+    /// opening.** The floor's square beside its edge on the `x` axis,
+    /// against a face folded up about that axis by `φ`. The floor runs
+    /// 1.5 from that edge's line (its second edge, at `y = 1.5`) and the
+    /// folded face 3 (its far vertex), so tier 3's extent is 1.5; `sin φ`
+    /// times it at 1.2, 0.7 and a thousandth of the band all certify. No
+    /// length gates the certificate (`docs/DESIGN.md` `[topology.tiers]`):
+    /// whether a face stands within the band of the other is the two
+    /// asks' (`clearance::part_distance`). Red if the run gates it again.
     #[test]
-    fn a_fold_certifies_by_its_sine_at_the_narrower_faces_run() {
+    fn a_fold_certifies_by_its_side_at_any_opening() {
         let least = 1.5;
         let certified = |times: f64| {
             let phi = (times * band().escalate() / least).asin();
@@ -41393,8 +41394,9 @@ mod margin_reach_rows {
             );
             matches!(got, Outcome::Certified { .. })
         };
-        assert!(certified(1.2), "above the band at the narrower run");
-        assert!(!certified(0.7), "inside the band at the narrower run");
+        for times in [1.2, 0.7, 1e-3] {
+            assert!(certified(times), "{times} times the band at the run");
+        }
     }
 
     /// A second crease in the pair's reach, for [`fold_read`].
@@ -41516,17 +41518,15 @@ mod margin_reach_rows {
     /// a metre from the edge's line, reads an extent of one metre and
     /// is certified.
     ///
-    /// **Pinned as it reads.** The run is the supremum over the face of
-    /// its distance from the shared edge's whole line, which the ear
-    /// attains, where no point of the strip beside the edge is more than
-    /// its width from the other face.
-    ///
-    /// The reading pinned is the one this unit was built to: each face's
-    /// run the farthest it stands from what the pair shares, the two
-    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
-    /// ruled, reads the narrower face's run to where it first ends, times
-    /// the sine of the angle between the faces; unit `embed/near-run`
-    /// turns this row over.
+    /// **An eared strip in the band: the run tier 3 keeps is its ear's,
+    /// and the certificate reads neither.** The kept run is the supremum
+    /// over the face of its distance from the shared edge's whole line,
+    /// which the ear attains (1), where the strip alone reads its width.
+    /// Both pairs certify on their sides alone: no length gates the
+    /// certificate (`docs/DESIGN.md` `[topology.tiers]`), and the strip's
+    /// far edge within the band of the other face is the asks'
+    /// (`clearance::part_distance`). Red if a run gates the certificate,
+    /// or the kept run stops reaching the ear.
     #[test]
     fn an_eared_strip_in_band_reads_its_ears_run() {
         let (width, sine) = (1e-7_f64, 5e-5_f64);
@@ -41581,7 +41581,7 @@ mod margin_reach_rows {
         };
         let (plain, eared) = (read(false), read(true));
         assert!(
-            plain.0.is_some_and(|e| e < 2e-7) && !plain.1,
+            plain.0.is_some_and(|e| e < 2e-7) && plain.1,
             "the strip alone: {plain:?}"
         );
         assert!(
@@ -41905,15 +41905,15 @@ mod margin_reach_rows {
 
     /// **A crease read under the carrier arm and under the bisecting
     /// plane decides alike.** The fold at `sin φ` 1.2 and 0.7 times the
-    /// band over the extent 1: under a crease the other face's carrier
-    /// reads the wedge's sine; under a seam class that arm is barred and
-    /// the plane bisecting the faces reads each at half the wedge, the
-    /// two summed. Both certify the first and neither the second, in
-    /// both pair orders.
+    /// band over the extent 1, and at a thousandth of it: under a crease
+    /// the other face's carrier signs the folded face; under a seam class
+    /// that arm is barred and the plane bisecting the faces signs each.
+    /// Both certify every fold, in both pair orders: each reads the
+    /// faces' sides alone, and no length gates the certificate
+    /// (`docs/DESIGN.md` `[topology.tiers]`).
     ///
-    /// Red if the plane's two sines are each banded alone (1.2 then
-    /// reads 0.6 twice and fails), or if the carrier arm runs under a
-    /// seam.
+    /// Red if a length gates either arm (the fold inside the band then
+    /// splits), or if the carrier arm runs under a seam.
     #[test]
     fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike() {
         a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row();
@@ -41930,17 +41930,13 @@ mod margin_reach_rows {
             Some(C::Crease(geom_brep::Convexity::Concave)),
             Some(C::Seam),
         ] {
-            for got in fold_classed(phi(1.2), class) {
-                assert!(
-                    matches!(got, Outcome::Certified { .. }),
-                    "{class:?} above the band: {got:?}"
-                );
-            }
-            for got in fold_classed(phi(0.7), class) {
-                assert!(
-                    matches!(got, Outcome::Split { .. }),
-                    "{class:?} inside the band: {got:?}"
-                );
+            for times in [1.2, 0.7, 1e-3] {
+                for got in fold_classed(phi(times), class) {
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{class:?} at {times} times the band: {got:?}"
+                    );
+                }
             }
         }
     }
@@ -42043,27 +42039,20 @@ mod margin_reach_rows {
         );
     }
 
-    /// **A flat strip inside the band of the plate it is folded off
-    /// refuses.** A strip `1e-7` wide folded off a metre plate at a sine
-    /// of `5e-5`: its far edge stands `5e-12` from the plate, inside the
-    /// band everywhere. The extent is the strip's width, and the sine
-    /// times it is far inside the band, so no cell is signed and the
-    /// pair splits (to its budget, in a walk). Levered at the plate's
-    /// metre the same sine is five thousand times the band.
-    ///
-    /// Tier 3's check 4 levers at the farther face's run and reads this
-    /// edge a crease, so the question refuses a body check 4 passed
-    /// (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`).
-    /// Red if the extent is the plate's.
-    ///
-    /// The reading pinned is the one this unit was built to: each face's
-    /// run the farthest it stands from what the pair shares, the two
-    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
-    /// ruled, reads the narrower face's run to where it first ends, times
-    /// the sine of the angle between the faces; unit `embed/near-run`
-    /// turns this row over.
+    /// **A flat strip inside the band of the plate it is folded off is
+    /// certified as a pair of cells, on its side alone.** A strip `1e-7`
+    /// wide folded off a metre plate at a sine of `5e-5`: its far edge
+    /// stands `5e-12` from the plate, inside the band everywhere. A
+    /// certified pair of cells is proved to meet only on what the cells
+    /// share, and no length gates that proof (`docs/DESIGN.md`
+    /// `[topology.tiers]`): the strip lies strictly on one side of the
+    /// plate's carrier off the shared edge, so the pair certifies. What
+    /// refuses such a body is the asks' reading of the strip's far edge,
+    /// a part within the band of the plate (`clearance::part_distance`;
+    /// the narrow arms of `near_run_bodies`). Red if the strip's width
+    /// gates the certificate again.
     #[test]
-    fn a_flat_strip_inside_the_band_of_its_plate_refuses() {
+    fn a_flat_strip_inside_the_band_of_its_plate_is_certified_on_its_side() {
         // The ruling's strip at the default ε, `1e-7` wide; a hundred ε
         // at any other, so that it stands in the band as that one does.
         let (width, sine) = (100.0 * geom_core::Tol::witness().eps(), 5e-5_f64);
@@ -42118,19 +42107,7 @@ mod margin_reach_rows {
             &near,
             band(),
         );
-        assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
-        assert!(
-            parts(
-                [iv0(sine)],
-                &Psi::Linear {
-                    n: va([0.0, 0.0, 1.0]),
-                    q: pa([0.0; 3]),
-                },
-                Some(fixture_lever(iv0(1.0))),
-                band()
-            ),
-            "the same sine parts at the plate's metre"
-        );
+        assert!(matches!(got, Outcome::Certified { .. }), "{got:?}");
     }
 
     /// **A curling sliver inside the band of its plate refuses.** A
