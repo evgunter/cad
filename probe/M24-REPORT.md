@@ -128,7 +128,7 @@ The refusals, as printed (each failing finish's error, `BOXFINISH_P4_FAILED`):
   finishes, and `.. Enclosure .., "props_meridian_on_surface" }, check: Exact` in 10 (M10's refusal). Test text: "the box
   should certify SOMETHING: Receipt { certified: 0, refused: 16, splits: 15 }" / "a band must not stop certification: ..".
   **Held:** `the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number` (parked on the read door,
-  `[ev]` PR 7852). The 27 s → 6 s is the store and the closed foot-gap row, not a fix of the refusal.
+  `[ev]` PR 7852). The 27 s → 6 s is not the store (6.00 s of leaf time store on, 5.98 s off); what made it cheaper was not measured.
 - **The width row** now settles at 0.468896 (1 − lo = 0.531); the refusal past it is `OrientationUndecided { solid 1v1,
   reading: Volume { Indeterminate { Enclosure .., "positive_volume_exact" }, aimed: 6, set_aside: [..] } }` (31 finishes),
   besides the zero-depth side's `ExtrusionEscalated "extrusion_normal_component"` (25; that side fails on the switch too,
