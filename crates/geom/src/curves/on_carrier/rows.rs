@@ -544,17 +544,18 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
-            9,
+            10,
             "the held-end row reads that the foot over the span stopped exactly at an \
              end, and the far-foot rows that it stopped at a stationary point inside the \
              span: each the premise of the place it pins",
         ),
         (
             "topo/src/boolean/edge_join.rs",
-            1,
-            "`read_far` inverts a periodic cubic's far end by its whole-carrier foot, \
-             named in the turn nearest the parameter walked from: the foot's parameter \
-             taken as the end's, which no reading certifies (filed with fork 275 step 3b)",
+            2,
+            "`walk` seeds each sample's foot from the last one's, in the turn nearest it \
+             on a closed carrier, and its last is the far end's parameter on the kept \
+             carrier: the foot's parameter taken as the end's, which no reading certifies \
+             (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
@@ -566,6 +567,36 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             "geom-brep/src/ssi/exhaust.rs",
             2,
             "a cell's own `seed()`, not a foot's",
+        ),
+        (
+            "viewer/src/placement.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/props.rs",
+            2,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/scene.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/test_support.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/widgets.rs",
+            2,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
         ),
         (
             "viewer/src/session/range.rs",

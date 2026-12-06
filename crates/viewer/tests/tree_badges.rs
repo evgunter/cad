@@ -1020,8 +1020,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
 #[test]
 fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     use pncad::document::{
-        BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, RecipeNodeId, SplitSide,
-        TargetAxis, ValuePayload,
+        BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, SplitSide, TargetAxis, ValuePayload,
     };
     use pncad::select::SplitHalf;
     use viewer::tree::{Emptiness, Readout};
@@ -1087,7 +1086,8 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         "a body's `Ok` says everything its value does"
     );
 
-    // A consumer of the empty value: `EmptyOperand`.
+    // A shell of the empty value reads its faces, which ∅ has none of:
+    // `EmptyOperand`.
     let shell_of = |doc: &Doc<ProfileProgram>, input: pncad::document::Operand| {
         common::inserted(doc, Node::shell(input, common::len(0.001), Vec::new()), tol)
     };
@@ -1095,7 +1095,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
 
     // A tool plane above the block, read off its own geometry: the
     // split's above side is empty, and a shell reading it refuses
-    // `EmptyHalf`.
+    // `EmptyOperand`, naming the split.
     let tool =
         editor_core::test_support::plane_on(&doc, near, [0.0, 0.0, 0.05], [0.0, 0.0, 1.0], tol);
     let (doc, split) = common::inserted(
@@ -1161,22 +1161,6 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         Emptiness::Half(SplitHalf::Below).to_string(),
         "below half empty"
     );
-    // The readout's half word is the kernel's, as `EmptyHalf` says it.
-    for half in SplitHalf::ALL {
-        let phrase = Emptiness::Half(half).to_string();
-        let word = phrase
-            .strip_suffix(" half empty")
-            .expect("the readout ends in its suffix");
-        let kernel = NodeErrorKind::EmptyHalf {
-            input: RecipeNodeId::new(0, 0),
-            half,
-        }
-        .to_string();
-        assert!(
-            kernel.contains(&format!("the split's {word} half")),
-            "{half:?}: the readout says {phrase:?}, the kernel {kernel:?}"
-        );
-    }
     assert_eq!(
         common::row_of(&rows, apart).readout,
         Some(Readout::Empty(Emptiness::Whole)),
@@ -1219,20 +1203,19 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
 
     // The arm each row raised, among the three under test.
     let raised = |id| match ev.node_error(id).map(|error| &error.kind) {
-        Some(NodeErrorKind::EmptyOperand { .. }) => Some("EmptyOperand"),
-        Some(NodeErrorKind::EmptyHalf { .. }) => Some("EmptyHalf"),
-        Some(NodeErrorKind::MemberOutOfRange { .. }) => Some("MemberOutOfRange"),
+        Some(NodeErrorKind::EmptyOperand { input }) => Some(("EmptyOperand", *input)),
+        Some(NodeErrorKind::MemberOutOfRange { input, .. }) => Some(("MemberOutOfRange", *input)),
         _ => None,
     };
     let arms = [
-        (moved, "EmptyOperand"),
-        (above, "EmptyHalf"),
-        (past, "MemberOutOfRange"),
+        (moved, ("EmptyOperand", apart)),
+        (above, ("EmptyOperand", split)),
+        (past, ("MemberOutOfRange", pattern)),
     ];
-    for (id, arm) in arms {
+    for (id, (arm, input)) in arms {
         assert_eq!(
             raised(id),
-            Some(arm),
+            Some((arm, input)),
             "the fixture raises {arm}: {:?}",
             ev.result(id)
         );
