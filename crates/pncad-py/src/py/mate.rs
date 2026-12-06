@@ -101,7 +101,7 @@ impl Mate {
         Self(d::Mate {
             on: on.read(),
             to: to.read(),
-            orient: orient.map_or(d::Orientation::IDENTITY, |o| o.0),
+            orient: orient.map(|o| o.0).unwrap_or_default(),
         })
     }
 
@@ -357,12 +357,6 @@ pub(crate) fn target_axis(axis: &str) -> PyResult<d::TargetAxis> {
 #[derive(Clone)]
 pub(crate) struct MateValue(pub(crate) d::Value<d::Formula>);
 
-/// The id a bundle written whole holds its entry at `at` under until
-/// its write mints one.
-fn placeholder(at: u32) -> d::ConstraintId {
-    d::ConstraintId::placeholder(at.saturating_add(1))
-}
-
 /// **One entry of a bundle as Python writes it**: a mate, or a value.
 #[derive(FromPyObject, Clone)]
 pub(crate) enum ConstraintArg {
@@ -388,13 +382,12 @@ pub(crate) enum BundleArg {
 pub(crate) fn bundle(entries: BundleArg) -> Vec<d::Constraint<d::Formula>> {
     match entries {
         BundleArg::Placed(placed) => placed.0.bundle(),
-        BundleArg::Entries(entries) => (0..)
-            .zip(entries)
-            .map(|(at, entry)| match entry {
-                ConstraintArg::Mate(mate) => d::Constraint::of_mate(placeholder(at), mate.0),
-                ConstraintArg::Value(value) => d::Constraint::of_value(placeholder(at), value.0),
-            })
-            .collect(),
+        BundleArg::Entries(entries) => {
+            d::Constraint::numbered(entries.into_iter().map(|entry| match entry {
+                ConstraintArg::Mate(mate) => d::ConstraintKind::Mate(mate.0),
+                ConstraintArg::Value(value) => d::ConstraintKind::Value(value.0),
+            }))
+        }
     }
 }
 
@@ -1102,6 +1095,9 @@ impl Maintenance {
             | d::Maintenance::StrandedSpace { node, .. }
             | d::Maintenance::ValueDropped {
                 placement: node, ..
+            }
+            | d::Maintenance::BoundDropped {
+                assertion: node, ..
             } => Some(NodeId(node.id())),
             d::Maintenance::StrandedSelection { readers, .. } => {
                 readers.first().map(|reader| NodeId(reader.id()))
@@ -1135,7 +1131,8 @@ impl Maintenance {
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::ValueDropped { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
-            | d::Maintenance::YieldRemoved { .. } => Ok(None),
+            | d::Maintenance::YieldRemoved { .. }
+            | d::Maintenance::BoundDropped { .. } => Ok(None),
         }
     }
 

@@ -244,6 +244,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_tube_ending_on_a_ball;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
+#[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
+mod a_validated_arcs_turn_is_its_sweeps_sign;
 #[path = "a_vertex_on_a_grazing_plane.rs"]
 mod a_vertex_on_a_grazing_plane;
 #[path = "a_vertex_piercing_a_lens_wall.rs"]
