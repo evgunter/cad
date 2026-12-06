@@ -31,11 +31,14 @@ witness at a subtree's root.
 |---|---|---|
 | `self_intersection_proves_injectivity::the_carvetail_fold_reads_violated_at_its_middle_station` | `Violated` on walls 0 and 1, witness at `v ≈ ½` | `Refused(Uncertified { Departure })` on the two walls at their seam |
 | `self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded` (tipped by −0.05 and −0.01) | `Violated`, the wall against the base | `Refused(Uncertified { Departure })` on the base and the wall at a rim vertex, 17 886 splits |
-
 | `self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds` | `Violated`, the flap against the wall at `u = 5` (1 split) | `Refused(Uncertified { Departure })` on the wall and the flap at their strut (11 183 splits) |
 
 The three `a_flap_through_…` rows (faces that share a vertex only)
-are unrouted and keep `Crosses`. Cost of the two rows in the PR body
+are unrouted and keep `Crosses`. A valid body main convicted is now
+refused too, by the same routing: the flat cone of
+`self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses`,
+told `Violated` (cone against disc) on main in two of four turns at
+both scalars. Cost of the rows in the PR body
 of `embed/wedge-clears` (opt 1, the gate's env).
 
 ## The design question
