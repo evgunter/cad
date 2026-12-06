@@ -2021,3 +2021,17 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - A (germ plane) — `session_01BJC3B4wdifcW75dfHDeEG7`, `splice/germ-plane-since-7920`;
   - B (torus composite and the ring rows) — `session_01BJC3B1BrdG96vYbr5VqoUm`, `splice/torus-composite-about-the-core`;
   - C (teapot joined pot) — `session_01BJC3B2Fg5t7rWFH9mZgWWD`, `splice/teapot-joined-pot`.
+- 2026-12-06 12:35Z — **PR 8520 fix pass accepted** on the orchestrator's read (head `4e74d347`, CI 47647009462: `gate ok` green; probe 47643732307 at 1e-12, 460/461, its one move re-pinned tighter).
+  - **The closed forms are kept**, gated by an exact census per placement and scalar. P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points` is filed as their new retirement gate.
+  - **One home:** `geom_core::spline::compose::TorusPose::of`. The k anchor comes from the f64 net, and no `chosen_point` caller is added.
+  - **The choice is pinned:** `each_torus_piece_is_posed_the_narrower_way` goes red under either fixed pose.
+  - **R2's probe is now a row:** `a_crossings_reach_holds_every_point_that_reads_on` at f64 and Interval, red under a reach 1% short.
+  - **The sweep:** `curved.rs` is re-posed; the other sites are on their owners' rows.
+  - **Widened, disclosed:** one Interval thin-torus row now accepts an `Unsettled::Tangency` end window beside `Reach`. It is still a refusal near an end.
+- 2026-12-06 12:35Z — **State sync for PR 8520.** It closes:
+  - `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (claimed from SHELL);
+  - `the-ring-composites-reach-is-metered-through-the-forms-divisor`;
+  - `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`;
+  - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+
+  Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
