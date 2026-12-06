@@ -12056,8 +12056,17 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let reading = Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi()));
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
-        let placed = (past.within(reading) && past.leaves(n[column.index()]))
-            || (past.leaves(step) && past.short_of(reading));
+        // MEASUREMENT ONLY: TMP_SRP_OFF reads main's rule (the exact zero).
+        let placed = if std::env::var_os("TMP_SRP_OFF").is_some() {
+            if step.lo() == 0.0 && step.hi() == 0.0 {
+                past.within(reading)
+            } else {
+                past.leaves(step) && past.short_of(reading)
+            }
+        } else {
+            (past.within(reading) && past.leaves(n[column.index()]))
+                || (past.leaves(step) && past.short_of(reading))
+        };
         placed && (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
     } else {
         let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
@@ -12817,6 +12826,10 @@ impl Psi {
             Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => {
+                // MEASUREMENT ONLY: TMP_SRP_OFF reads main's norm.
+                if std::env::var_os("TMP_SRP_OFF").is_some() {
+                    return (m - t * slope).norm();
+                }
                 let (a, c) = (m.dot(t), t.dot(t));
                 (m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2)).sqrt()
             }
