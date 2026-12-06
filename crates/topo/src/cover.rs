@@ -562,7 +562,7 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
         Surface::Cone { frame, .. } => vec![frame.origin()],
         _ => axes
             .into_iter()
-            .flat_map(|e| carrier_critical_points(&surface, e).unwrap_or_default())
+            .flat_map(|e| carrier_critical_points(surface, e).unwrap_or_default())
             .collect(),
     };
     candidates
