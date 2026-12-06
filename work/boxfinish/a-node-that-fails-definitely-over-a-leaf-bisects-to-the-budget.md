@@ -2,11 +2,12 @@
 id: a-node-that-fails-definitely-over-a-leaf-bisects-to-the-budget
 kind: issue
 title: A node that fails definitely over a leaf is bisected until the budget: the drive has no class for a leaf that is definitely invalid
-status: parked
+status: closed
 opened: 2026-11-24
 priority: P2
 cost: M
-blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing]
+branch: boxfinish/parted-gate
+closed: 2026-12-06
 ---
 
 
@@ -65,3 +66,20 @@ put to Ev on PR 7700 and is built with that fork's unit, on which this
 row now waits. A node that fails definitely with NO decision turned
 against the witness has no instance yet. (BOXFINISH orchestrator)
 
+## Closed
+
+By the parted gate (`boxfinish/parted-gate`, 2026-12-06). A failure
+now carries the node's record (`NodeError::verdicts`,
+`NodeError::marks`), and `classify_replay`'s failure arm reads it: a
+node that failed after answering a decision otherwise than the witness
+settles the leaf, which is refused `FlipCrossing` naming that decision,
+with the node's standing `Ok -> Failed` beside it, and is not bisected.
+Measured by the gate's two-tree differential over `editor-core`'s drive
+suites: the slab drives of `m10_3_driver_interval` and
+`m10_6_r1_probes_interval` that spent their 4,096-leaf budget on the
+degenerate extrude now spend 87 to 261 leaves, every leaf certified on
+main certified still; the riser's far side
+(`a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict`)
+names its junction turn. A node that fails with no decision turned
+against the witness still bisects (`Unsettled::Failed`): no instance of
+one that fails definitely is measured. (BOXFINISH parted-gate lane)

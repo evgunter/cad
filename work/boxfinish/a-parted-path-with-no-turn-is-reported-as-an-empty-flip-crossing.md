@@ -2,10 +2,12 @@
 id: a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing
 kind: issue
 title: A leaf whose path parts from its witness with no sign turned is reported as a flip crossing that names no predicate
-status: spec
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: boxfinish/parted-gate
+closed: 2026-12-06
 ---
 
 
@@ -219,3 +221,24 @@ change is narrow). The reader door is the second unit
 (`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`),
 the remaining readers the third, the conversion the fourth.
 (BOXFINISH orchestrator)
+
+## Closed
+
+`boxfinish/parted-gate` (2026-12-06). A turn is `FlipCrossing` and
+names its decision: `FlipEvidence` holds a first `Turn` by type, read
+along the whole record (every decision and every candidate handed on)
+and then along the choices; a node that fails after answering a
+decision otherwise is read along the record it carries
+(`NodeError::verdicts`, `NodeError::marks`) and settles the leaf as a
+flip. Any other difference is `RefusalReason::Parted { node, step }`,
+refused at once. `FlipEvidence::is_empty`, the unnamed flip and
+`Unproven::FlipUnfounded` are gone. The third state (a check answered
+otherwise) is a named flip, `role: Check`. The lane-parity rule is held
+by `the_lanes_record_alike_at_the_nominal_interval` (the corpus, one
+test per document, eight listed with their rows) and the tour's
+`lanes_at_the_nominal`. A parting at zero width is pinned at the leaf
+protocol (`drive::tests`); no drive replays a zero-width box, and
+`boss_union`, which parts there, bisects at every positive width it
+was driven at. The two-tree differential: every leaf certified on main
+is certified on the head; two budget-bound drives certify more, on
+ground main refused for its budget. (BOXFINISH parted-gate lane)
