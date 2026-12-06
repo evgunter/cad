@@ -18,12 +18,23 @@
 //!   escalation `e` either side. The pair's offset there is the second
 //!   line's distance from the overlap's middle point on the first, or the
 //!   line's height above the conic's plane at that point. **The parallel
-//!   argument runs first, whatever the tilt reads**: where the offset less
-//!   its most variation over the overlap and `e` either side,
-//!   `rate·(L/2 + e)`, decides positive (`curve_pair_pose_parallel`), the
-//!   pair is [`Pose::Parallel`], `rate` being `s/c` for two lines (`s`
-//!   the sine between them, `c = |û₁·û₂|`) and `|d̂·n̂|` for a line and a
-//!   plane. **Why that proves no meeting anywhere on either span:** a
+//!   argument runs first, whatever the tilt reads**: the offset moves at
+//!   most `rate = rise/run` metres per metre along the first line, `s/c`
+//!   for two lines (`s` the sine between them, `c = |û₁·û₂|`) and
+//!   `|d̂·n̂|/1` for a line and a plane, and where the offset less its most
+//!   variation over the overlap and `2e` either side, read multiplied
+//!   through by `run` as `run·offset − rise·(L/2 + 2e)`, decides positive
+//!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`]. That
+//!   margin is metres (a cosine times a length, less a sine levered by
+//!   one), a positive multiple of the offset's least value over the
+//!   window less `rise·e`, so it is never read through a quotient: two
+//!   lines at right angles (`c` zero) read `−s·(L/2 + 2e)`, which says
+//!   nothing, as the argument has nothing to say where the rate is
+//!   unbounded. The pad is `2e`, where the proof needs `e`, so that where
+//!   the pair meets (offset and overlap zero) the margin, `−2·rise·e`, is
+//!   past the band for every pair steeper than `rise = ½`, square corners
+//!   included, rather than on its escalation edge.
+//!   **Why that proves no meeting anywhere on either span:** a
 //!   meeting is two points, one per span, within the band's zero `z` of
 //!   each other, so their projections on the first line lie within `z`
 //!   of each other, each inside its own span's projection (for a conic,
@@ -31,7 +42,9 @@
 //!   overlap, even where the overlap is empty (the projections then part
 //!   by less than `z`) or shorter than the band. Over that interval the
 //!   offset moves at most `rate` per metre from its value at the
-//!   overlap's middle, so it stays past the band's escalation and no
+//!   overlap's middle; a margin past the escalation `E` with `run ≤ 1`
+//!   leaves the offset less that variation past `E/run ≥ E`, and a `run`
+//!   of zero never reads positive. So it stays past the escalation and no
 //!   point of one lies within `z` of the other. The parts of either span
 //!   outside that interval lie farther than `z` from the other by their
 //!   projections alone. **Split invariance follows by construction**: a
@@ -1407,15 +1420,16 @@ enum Route {
 }
 
 /// **The router** of two lines, or of a line and a conic's plane (module
-/// docs, "The router"): `tilt` the sine of the pair's angle, `rate` the
-/// most metres the offset moves per metre along the first line, `offset`
+/// docs, "The router"): `tilt` the sine of the pair's angle, `rise/run`
+/// the most metres the offset moves per metre along the first line
+/// (`run ≥ 0`, never divided by), `offset`
 /// the second's distance (or the plane's height) at the overlap's middle,
 /// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
 /// the farther span's reach from the overlap's middle from below and
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
-/// The parallel argument runs first: where the offset less its most
-/// variation over the overlap and the escalation either side decides
+/// The parallel argument runs first: where `run` times the offset, less
+/// `rise` times the overlap's half and twice the escalation, decides
 /// positive (`curve_pair_pose_parallel`), no point meets, whatever the
 /// tilt reads. Then the gap: where the projections are disjoint and
 /// their gap decides positive (`curve_pair_pose_gap`), no point meets.
@@ -1438,7 +1452,7 @@ enum Route {
 /// offset, and the Meter refusal above.
 fn route<T: Decide>(
     tilt: T,
-    rate: T,
+    (rise, run): (T, T),
     (offset, offset_is): (T, Offset),
     at: OnOneLine<T>,
     (lever, over): (Lever<T>, Lever<T>),
@@ -1446,8 +1460,8 @@ fn route<T: Decide>(
 ) -> Result<Route, MeetFault> {
     let length = at.extent().max(T::zero());
     let e = band.escalate_width().at::<T>();
-    let half = length * T::from_f64(0.5) + e;
-    let parallel = Margin::of(offset - rate * half);
+    let half = length * T::from_f64(0.5) + e * T::from_f64(2.0);
+    let parallel = Margin::of(run * offset - rise * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
     }
@@ -1564,7 +1578,7 @@ fn line_line<T: Decide>(
     };
     match route(
         s,
-        s / u1.get().dot(u2.get()).abs(),
+        (s, u1.get().dot(u2.get()).abs()),
         (off, Offset::Distance),
         at,
         (arm, over),
@@ -1619,7 +1633,7 @@ fn line_conic<T: Decide>(
     let (arm, over) = span_reaches(a, b, mid);
     match route(
         den,
-        den.abs(),
+        (den.abs(), T::one()),
         (height.abs(), Offset::Height),
         at,
         (arm, over),
