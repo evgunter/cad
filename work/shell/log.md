@@ -1594,3 +1594,9 @@ Ev said go.
 - 22:02Z: PR 8639 (`shell/cone-cylinder-coaxial`, option C, stacked on 8611) is frozen at 414785ed with CI green. Single FULL review: `session_01BJC3B4fEk6t38JQtAE6aFB`, reviewing the diff from dad5d0ad only.
   - The lane's own admission call (the closed form's station reach, not the region's ball) is a named claim for the reviewer to falsify, because the join now gets Closed circles.
   - Whether the Coincidence record is missing waits on the review.
+- 22:53Z: PR 8639's review returned **APPROVE-WITH-FIXES**, with no wrong end-to-end answer: 126/126 offset and import calls equal the deleted bypass, and the countersink booleans are bit-identical.
+  - MINOR-1: coaxial circles are admitted by station reach, not by the region, which is a second admission rule beside the siblings'. The reviewer confirmed the cause: the offset lane passes the OLD edge's ball.
+    - Ruling: the offset lane is at fault. A new SHELL P1 is filed for it, and its done-when returns the value to the sibling rule.
+    - This PR corrects the three contradicting texts and pins today's rule.
+  - MINOR-2: the Coincidence gap is recorded now if contained, otherwise filed P2.
+  - Also taken: a countersink end-to-end row against closed-form volumes (it must catch a dropped nappe), a re-pin of the apex row so it can go red, doc renames, and a check that the dev-profile cylinder×sphere red exists on main.
