@@ -700,6 +700,85 @@ fn a_box_edge_piercing_a_one_face_torus_builds_its_true_body() {
     }
 }
 
+/// The embedding door's verdict on `faces` of `body`, at the document
+/// door's budgets.
+fn embedding(body: &topo::Body<f64>, faces: Vec<topo::FaceKey>) -> topo::clearance::Embedding {
+    let tol = Tol::witness();
+    let of = topo::geometric(body, tol).unwrap_or_else(|e| panic!("tier 3 passes it: {e:?}"));
+    topo::clearance::embedded(
+        &of,
+        faces,
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict
+}
+
+/// **Every body the box edge piercing the one-face torus builds is
+/// embedded** ([`a_box_edge_piercing_a_one_face_torus_builds_its_true_body`]),
+/// by the torus's carrier across the meridian arcs the box's face
+/// `x = 0` shares with it: that face lies in the meridian's plane, so
+/// every separator through the arc vanishes along the torus's chart line
+/// past it, and the torus's own carrier is the one function that is not
+/// zero on the plane beside the arc
+/// (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`).
+/// Red if any of the eighteen bodies refuses, or either pair the census
+/// door refused without the torus's carrier does: the torus `7v3`
+/// against the plane `10v1` across the arc `17v1` in `T ∪ P`, and
+/// `10v7` against `11v3` across `25v1` in `P ∪ T` and `P ∖ T`, at each
+/// `h`.
+#[test]
+fn the_box_edge_piercing_a_one_face_torus_is_embedded_by_the_torus_carrier() {
+    let (big_r, r) = (2.0, 0.5);
+    for h in [-0.1, -0.3, -0.45] {
+        let t = one_face_torus(big_r, r, PI);
+        let p = bar((0.0, 6.0), (h, h + 12.0), (-6.0, 6.0));
+        for (label, built) in six(&t, &p) {
+            let what = format!("x ≥ 0 ∧ y ≥ {h}, {label}");
+            let b = built.unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+            let b = topo::test_support::finished(
+                "b",
+                topo::Body::clone(&b.body().unwrap_or_else(|| panic!("{what}: empty")).body),
+                Tol::witness(),
+            );
+            let body: &topo::Body<f64> = &b;
+            let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+            let named = |name: &str| {
+                *faces
+                    .iter()
+                    .find(|k| format!("{k:?}") == format!("FaceKey({name})"))
+                    .unwrap_or_else(|| panic!("{what}: no face {name}"))
+            };
+            let pair = match label {
+                "T ∪ P" => Some(("7v3", "10v1")),
+                "P ∪ T" | "P ∖ T" => Some(("10v7", "11v3")),
+                _ => None,
+            };
+            if let Some((torus, plane)) = pair {
+                let (t, p) = (named(torus), named(plane));
+                assert!(
+                    matches!(body.face_surface(t), Ok(geom::Surface::Torus { .. }))
+                        && matches!(body.face_surface(p), Ok(geom::Surface::Plane { .. })),
+                    "{what}: {torus} is the torus and {plane} the plane"
+                );
+                assert_eq!(
+                    embedding(body, vec![t, p]),
+                    topo::clearance::Embedding::Embedded,
+                    "{what}: the pair {torus}, {plane}"
+                );
+            }
+            assert_eq!(
+                embedding(body, faces),
+                topo::clearance::Embedding::Embedded,
+                "{what}"
+            );
+        }
+    }
+}
+
 /// **A bar whose face holds the donut's axis homes the ring its edge
 /// pierces**, in all six ops: `[−3, 3] × [0.2, 1.2] × [0, 3]`, whose
 /// edges `y = 0.2, z = 0` pierce the tube in point rings on the

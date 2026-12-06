@@ -51,3 +51,16 @@ the bodies otherwise.
 
 **Debt.** The fix is owed by the lane that landed PR 8450. PRs that
 edit the test file carry this red until then, annotated with this row.
+
+## Evidence from `embed/torus-carrier` (2026-12-06)
+
+Read on that branch's head (main `9adeb96810` merged; gate env, `test`
+profile at opt-level 1, `--ignore-default-filter`) at the default ε,
+1e-6 and 1e-12: `a_four_arc_barrel_holds_at_both_scalars_in_every_pose`,
+`the_rounded_octagon_holds_at_both_scalars_in_every_pose` and
+`a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints`
+still fail, each refusing `Uncertified`, `Departure`, a plane against a
+torus across an edge, as on main. The torus carrier does not clear
+this row. Why, read off the code and not traced: the carrier arm runs
+only where every edge the pair shares is a crease (`departure`'s
+`creased`), and a fillet's plane and torus meet at a tangent joint.
