@@ -9,7 +9,7 @@
 //! One shape per tool here, on the shared seat machinery
 //! [`crate::seats`] carries: single-select stays ruled (GQ7), so
 //! each tool holds its picks in tool state and consumes the ordinary
-//! selection stream — a tree click is a node pick directly, a viewport
+//! selection stream — a graph click is a node pick directly, a viewport
 //! face or edge pick reaches the node whose DRAWN body the ray met
 //! (`Selection::seat_node`). Everything before the commit is tool
 //! state; the document transition is one [`SessionOp`], committed
@@ -252,7 +252,7 @@ impl BooleanTool {
 
     /// [`Self::pick`] of the output `body` a viewport pick hit: a
     /// split's half is read by its port and a family's member by its
-    /// index values. A split picked in the tree waits for its half
+    /// index values. A split picked in the graph waits for its half
     /// ([`Self::choose_half`]); a family picked there is read whole
     /// until one member is chosen ([`Self::choose_member`]). A
     /// subtraction's pick fills the body kept while it is open, and
@@ -434,7 +434,7 @@ impl BooleanTool {
 /// plane. A face pick fills only what is empty while no body is held,
 /// so a face picked after a variable seats the body and keeps the
 /// variable; once a body is held, a face pick re-picks the plane
-/// alone. A tree pick re-picks the body.
+/// alone. A graph pick re-picks the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaneSeats {
     seats: Seats,
@@ -1542,13 +1542,13 @@ impl AssertionMeasure {
 }
 
 /// **One seat of an assertion, as the tool holds it**: a
-/// body (all of its faces), picked in the tree, or a face, picked in
+/// body (all of its faces), picked in the graph, or a face, picked in
 /// the picture.
 ///
 /// **Held where it is drawn, not where it is built.** A requirement
 /// between two parts is about the parts as they stand, so a seat is
 /// read where it is drawn, as every seated tool reads a pick
-/// ([`Seats::pick`]); the commit door also reads a tree pick of a
+/// ([`Seats::pick`]); the commit door also reads a graph pick of a
 /// construction on its world copy (`DocSession`'s `AddAssertion` arm).
 ///
 /// That redirect is why the seat is not a [`Seats`]: for a construction
@@ -1576,7 +1576,7 @@ enum AssertedPick {
 /// A pick fills the first open seat; with both full it replaces the
 /// second, the seats' pick rule ([`Seats::pick`]). A face picked in the
 /// picture seats that face, on the body the picture draws it on; a node
-/// picked in the tree seats its body.
+/// picked in the graph seats its body.
 ///
 /// **The tool inserts at least** ([`Self::relation`]): how the claim
 /// bounds is the assertion's own row once it is inserted, and only a
@@ -1873,7 +1873,7 @@ pub enum AssertionEvent {
         /// The resolution machinery's own verdict.
         resolution: Box<pncad::select::Resolution>,
     },
-    /// A tree pick of a body the world draws more than once: the pick
+    /// A graph pick of a body the world draws more than once: the pick
     /// names no one copy, so the tool took nothing.
     SeveralCopies {
         /// The body picked.
@@ -2300,14 +2300,14 @@ pub enum StepClearFault {
     Stale,
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
-    /// feature tree draws it ([`crate::tree::standing_as_drawn`]), says
+    /// rows draw it ([`crate::tree::standing_as_drawn`]), says
     /// why and where the repair is.
     ///
     /// Its `through` may be a mate, which is not the DAG ancestor
     /// `NodeStanding` documents
     /// (`work/wire/kernel-standing-names-a-cluster-refused-node-as-its-own-failure`).
     NoValue {
-        /// The input's standing, as the tree draws it.
+        /// The input's standing, as its row draws it.
         standing: NodeStanding,
         /// The nodes `standing` names, as the landed document held them
         /// ([`held_by`]).

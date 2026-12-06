@@ -1592,8 +1592,8 @@ fn the_profiles_badge_counts_what_it_could_not_draw() {
 }
 
 /// The tone split is the actionable-or-not rule, stated by a value
-/// rather than picked at four call sites — the rule `pane::features`
-/// argues explicitly for poisoned rows and that nothing used to say.
+/// rather than picked at four call sites — the rule the rows' tone
+/// states for poisoned rows and that nothing used to say.
 #[test]
 fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     let certified = frame::at_rest_badge(Some(&AtRestBadge {

@@ -756,6 +756,19 @@ pub fn row_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> &viewer::tree
         .unwrap_or_else(|| panic!("node {id:?} has a row"))
 }
 
+/// **A placement's constraints as the Properties pane lists them**
+/// ([`viewer::tree::constraint_rows`]), off the committed document.
+pub fn constraints_of(
+    session: &viewer::session::DocSession,
+    id: RecipeNodeId,
+) -> Vec<viewer::tree::ConstraintRow> {
+    let doc = session.committed_doc();
+    let node = doc
+        .node(id)
+        .unwrap_or_else(|| panic!("node {id:?} is in the document"));
+    viewer::tree::constraint_rows(id, node)
+}
+
 /// One node's row status out of a tree render ([`row_of`]).
 pub fn status_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> viewer::tree::RowStatus {
     row_of(rows, id).status.clone()
@@ -1209,7 +1222,7 @@ pub fn proposed(
         .proposal(doc, ev, session.tol())
 }
 
-/// **The Place tool opened by a tree pick on `node`**, nothing open
+/// **The Place tool opened by a graph pick on `node`**, nothing open
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
@@ -1261,7 +1274,7 @@ pub fn half_picked(
 }
 
 /// **The Place tool, through the doors a person's clicks take**: the
-/// placement editor opened on `node` by a tree pick
+/// placement editor opened on `node` by a graph pick
 /// ([`viewer::placement::PlacementEditor::pick_node`]), a split's half
 /// chosen where `body` names one — on a body picked as
 /// itself, its Place performed and the editor opened on the placement
