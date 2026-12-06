@@ -11182,7 +11182,7 @@ impl Bar {
 /// finish at the taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
-    body: Body<T>,
+    body: std::sync::Arc<Body<T>>,
     records: crate::boolean::ContactRecords,
     bar: Bar,
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
@@ -11208,7 +11208,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
-        let crate::finish::Built { body, records } = built;
+        let crate::finish::Built {
+            body,
+            records,
+            operands,
+        } = built;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
@@ -11229,15 +11233,16 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
+        let band = linear_band(tol)?;
         let finished = Self {
-            body,
+            body: std::sync::Arc::new(body),
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
         };
-        finished.embedded(linear_band(tol)?)?;
+        finished.embedded(band, &operands, &std::collections::BTreeSet::new())?;
         Ok(finished)
     }
 
@@ -11254,18 +11259,29 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// question has no reading of such a place yet
     /// (`[open.self-contact]`).
     ///
+    /// **It asks only what it does not carry** ([`crate::FinishedOperand`]): the
+    /// face pairs of each solid that no operand holds unchanged, and
+    /// nothing of a solid in `whole`, a finished arrival's image under a
+    /// motion. The budget counts what it asks.
+    ///
     /// # Errors
     ///
     /// One finding per solid that does not certify:
     /// [`ValidationError::SelfContactUnread`],
     /// [`ValidationError::BoundaryMeetsItself`] for a verified crossing,
     /// or [`ValidationError::EmbeddingUncertified`] for an engine refusal.
-    fn embedded(&self, band: Band) -> Result<(), Vec<ValidationError>>
+    fn embedded(
+        &self,
+        band: Band,
+        operands: &[crate::FinishedOperand<T>],
+        whole: &std::collections::BTreeSet<SolidKey>,
+    ) -> Result<(), Vec<ValidationError>>
     where
         T: geom_core::Certifies + geom_brep::ScalarLanes,
     {
         let geometric = self.geometric();
         let body = &self.body;
+        let carry = crate::carry::Carry::new(body, &self.facts, operands);
         let findings: Vec<ValidationError> = body
             .solids()
             .filter_map(|(solid, _)| {
@@ -11279,8 +11295,12 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                         cells: record.record.cells(),
                     });
                 }
+                if whole.contains(&solid) {
+                    return None;
+                }
                 let faces = body.faces_of_solid(solid).unwrap_or_default();
-                solid_embedding_finding(&geometric, faces, band)
+                let asked = carry.asked(&faces);
+                solid_embedding_finding(&geometric, faces, asked, band)
             })
             .collect();
         if findings.is_empty() {
@@ -11310,6 +11330,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             carried,
             arrivals,
             first_row,
+            whole,
         } = assembled;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
@@ -11345,14 +11366,14 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let mut records = carried;
         records.extend(recorded.records.rows().iter().cloned());
         let finished = Self {
-            body,
+            body: std::sync::Arc::new(body),
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
         };
-        finished.embedded(band)?;
+        finished.embedded(band, &[], &whole)?;
         Ok(crate::finish::Censused {
             body: finished,
             rows: recorded.rows,
@@ -11473,7 +11494,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
         Ok(Self {
-            body,
+            body: std::sync::Arc::new(body),
             records: self.records.clone(),
             bar: self.bar,
             sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
@@ -11509,7 +11530,17 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// The body, the verdict given up.
     #[must_use]
     pub fn into_body(self) -> Body<T> {
-        self.body
+        std::sync::Arc::unwrap_or_clone(self.body)
+    }
+
+    /// **This body as an operand of a later finish**
+    /// ([`crate::Built::built_from`]).
+    #[must_use]
+    pub fn operand(&self) -> crate::FinishedOperand<T> {
+        crate::FinishedOperand::of(
+            std::sync::Arc::clone(&self.body),
+            std::sync::Arc::clone(&self.facts),
+        )
     }
 
     /// **The body measured under `question` through its finish's
@@ -11682,6 +11713,7 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 fn solid_embedding_finding<T>(
     of: &crate::Geometric<'_, T>,
     faces: Vec<FaceKey>,
+    asked: crate::clearance::Asked,
     band: Band,
 ) -> Option<ValidationError>
 where
@@ -11692,13 +11724,13 @@ where
 {
     use crate::clearance::{
         BlockingWidth, Embedding, EngineRefusal, GATE_BUDGETS, SELF_INTERSECTION_GAP,
-        blocking_width, embedded,
+        blocking_width, embedded_asking,
     };
     if faces.is_empty() {
         return None;
     }
     let body = of.body();
-    let crossing = match embedded(of, faces, band, GATE_BUDGETS).verdict {
+    let crossing = match embedded_asking(of, faces, asked, band, GATE_BUDGETS).verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             return Some(ValidationError::EmbeddingUncertified {

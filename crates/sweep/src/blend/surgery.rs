@@ -1047,8 +1047,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             T::region_lane(),
         )
         .map_err(|refusal| BlendError::Carry { refusal })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+    let body = T::finish(
+        topo::Built::of(body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,

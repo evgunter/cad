@@ -148,6 +148,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+mod carry;
 pub(crate) mod carve;
 pub mod cell_region;
 pub(crate) mod census;
@@ -401,6 +402,68 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Lever<f64>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
+    /// **Each face pair of a finished body asked alone agrees with the
+    /// whole ask** (`[topology.tiers]`'s per-pair certificate): for each
+    /// solid, the at-rest gate's question over all its faces, then over
+    /// each pair of them (a face against itself too) alone. Every lone
+    /// verdict holds where the whole holds, and the lone receipts sum to
+    /// the whole's. `Ok` is how many pairs were asked.
+    ///
+    /// # Errors
+    ///
+    /// The first solid whose whole ask does not hold, a lone verdict that
+    /// does not hold, or receipts that do not sum, in words.
+    pub fn lone_pairs_agree(
+        finished: &crate::AtRestBody<f64>,
+        tol: geom_core::Tol,
+    ) -> Result<usize, String> {
+        use crate::clearance::{
+            Asked, CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking,
+        };
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        let geometric = finished.geometric();
+        let body: &Body<f64> = finished;
+        let mut asked = 0;
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            let whole = embedded(&geometric, faces.clone(), band, GATE_BUDGETS);
+            if !matches!(whole.verdict, Embedding::Embedded) {
+                return Err(format!(
+                    "solid {solid:?} does not hold whole: {:?}",
+                    whole.verdict
+                ));
+            }
+            let mut sum = CellReceipt::default();
+            for (i, &a) in faces.iter().enumerate() {
+                for &b in &faces[i..] {
+                    let lone = embedded_asking(
+                        &geometric,
+                        faces.clone(),
+                        Asked::These([(a, b)].into_iter().collect()),
+                        band,
+                        GATE_BUDGETS,
+                    );
+                    if !matches!(lone.verdict, Embedding::Embedded) {
+                        return Err(format!(
+                            "solid {solid:?}: the pair {a:?}, {b:?} holds in the whole ask and \
+                             alone reads {:?}",
+                            lone.verdict
+                        ));
+                    }
+                    sum = sum.plus(lone.receipt);
+                    asked += 1;
+                }
+            }
+            if sum != whole.receipt {
+                return Err(format!(
+                    "solid {solid:?}: the lone receipts sum to {sum:?}, the whole is {:?}",
+                    whole.receipt
+                ));
+            }
+        }
+        Ok(asked)
     }
 
     /// The at-rest window's reasons for an incidence refusal, one per
@@ -1861,19 +1924,20 @@ pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.
+pub use carry::FinishedOperand;
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-#[cfg(debug_assertions)]
-pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
     FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
     finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
+pub use finish::{finishes_on_this_thread, pairs_asked_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
