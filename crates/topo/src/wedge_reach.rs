@@ -667,6 +667,30 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
             EntityId::Edge(edge),
             link,
         );
+        if let Some(l) = body.half_edges.get(he).and_then(|h| body.loops.get(h.parent_loop)) {
+            if let Some(f) = body.faces.get(l.face) {
+                let parent = body.half_edges[he].parent_loop;
+                if !f.holds_loop(parent) {
+                    if let Ok(path) = std::env::var("CAD_PROBE_LOG") {
+                        use std::io::Write as _;
+                        let bt = std::backtrace::Backtrace::force_capture();
+                        let mut file = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)
+                            .expect("probe log");
+                        let name = std::thread::current().name().map(str::to_owned);
+                        let _ = writeln!(
+                            file,
+                            "HOLDS_LOOP_MISS at {} thread {:?}\n{bt}\n----",
+                            std::panic::Location::caller(),
+                            name
+                        );
+                    }
+                    return l.face;
+                }
+            }
+        }
         body.face_of_linked(he)
     })
 }
