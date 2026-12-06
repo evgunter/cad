@@ -21,8 +21,9 @@ use crate::fixture::{self, ang, insert, len, len2};
 /// The body's volume against `expected`: the measured value within its
 /// own quadrature pad and a rounding allowance.
 fn assert_volume(label: &str, body: &topo::Body<f64>, expected: f64) {
+    let body = topo::test_support::finished(label, body.clone(), Tol::witness());
     let m = topo::mass_properties(
-        body,
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -82,13 +83,14 @@ fn the_corpus_l_and_s_build_along_their_paths() {
     assert_volume("the L", &l, 4.0 + FRAC_PI_2 * 3.0);
     assert_volume("the S", &s, 2.0 + PI * 3.0);
     let corners = |x: [i64; 2], y: [i64; 2], z: [i64; 2]| {
-        let mut all: Vec<[i64; 3]> = x
-            .iter()
-            .flat_map(|&x| {
-                y.iter()
-                    .flat_map(move |&y| z.iter().map(move |&z| [x, y, z]))
-            })
-            .collect();
+        let mut all = Vec::new();
+        for x in x {
+            for y in y {
+                for z in z {
+                    all.push([x, y, z]);
+                }
+            }
+        }
         all.sort_unstable();
         all.dedup();
         all
