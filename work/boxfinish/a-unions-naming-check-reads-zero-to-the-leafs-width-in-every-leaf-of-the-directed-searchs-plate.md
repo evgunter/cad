@@ -2,10 +2,11 @@
 id: a-unions-naming-check-reads-zero-to-the-leafs-width-in-every-leaf-of-the-directed-searchs-plate
 kind: issue
 title: A Union's naming check reads [0, w] at every leaf of the directed search's plate, so its level drive certifies nothing and the row takes 70 s
-status: open
+status: parked
 opened: 2026-12-06
-priority: P2
+priority: P1
 cost: M
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -29,6 +30,16 @@ An enclosure `[0, c·w]` that shrinks with the leaf and never leaves zero is the
 
 ## Price
 
-P2 M until M24c says which it is (a wrong refusal over a box is P1 by this track's other rows). Not parked on the read door until then, though it is likely one of the sites that row re-judges.
+P1 M, parked on the read door (M24c below: a wrong refusal over a box, which the door answers). Filed at P2 until M24c said which it was.
+
+## M24c (2026-12-06): an identity read twice, and the read door decides it
+
+`probe/briefs/M24c-report.md` on `boxfinish/briefs`.
+
+- The margin is `emit_union`'s `|p - q|`, a union vertex against a member edge's end. `f64` reads exactly 0.0 at the nominal and at all six corner members taken: it is zero at every member, not a quantity ranging over `[0, w]`.
+- Its form is `1/4·sqrt(1 + 8x + 8x·sin(-atan2(y, 0)) + 16x² + 16x²·sin(-atan2(y, 0)) + sin(-atan2(y, 0)))·sqrt(2)` with `y = 1/16 + x/2 + x²` and x the axis. It is identically zero once `atan2(y > 0, 0)` folds to π/2, and the tier does not fold it: asked, it climbs, proves nothing and leaves the decision undecided. A sibling decision with the same enclosure has form 0 and is proved.
+- On the read door's branch (`b23c54871c`) the decision is `Zero`, the level drive certifies its one leaf in 0.89 s, and the test then fails its own premise ("the level drive certified 1 of 1 leaves under the cap, so the cap separates nothing").
+
+So the refusal is wrong over a box (P1), the read door is what answers it, and the row is parked there. The door's PR re-cuts the test onto a plate the level drive really cannot certify, or says what the directed search is for once this one certifies; the lane was told. Not filed on its own: the tier's missing fold of `atan2(y, 0)` at a proved-positive y, and a direction that reaches a naming check through an angle and its sine (both read in this one form only).
 
 Signed: (BOXFINISH orchestrator)
