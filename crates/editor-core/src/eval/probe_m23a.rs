@@ -411,7 +411,7 @@ pub(crate) fn q6_document(
     let stored_f64: usize = ev_f
         .nodes
         .values()
-        .map(|r| format!("{r:?}").len())
+        .map(|r| float_literals(&format!("{r:?}")))
         .sum();
     drop(ev_f);
     let t = std::time::Instant::now();
@@ -435,7 +435,7 @@ pub(crate) fn q6_document(
     lines.insert(
         0,
         format!(
-            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_debug_len={stored_f64}\tus_f64={us_f64}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
+            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_float_literals={stored_f64}\tus_f64={us_f64}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
             test_name(),
             doc.id(),
             ev_p.nodes.len(),
@@ -446,4 +446,34 @@ pub(crate) fn q6_document(
     let mut s = lines.join("\n");
     s.push('\n');
     f.write_all(s.as_bytes()).expect("q6 write");
+}
+
+/// Float literals in a Debug string (digits with a `.` or an exponent,
+/// `NaN`, `inf`): the stored f64 numbers it printed.
+fn float_literals(s: &str) -> usize {
+    let b = s.as_bytes();
+    let mut n = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        let starts = (c.is_ascii_digit() || c == b'-')
+            && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'));
+        if starts {
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'.' || b[j] == b'-' || b[j] == b'+') {
+                j += 1;
+            }
+            let tok = &s[i..j];
+            if tok.contains('.') || tok.contains('e') || tok.ends_with("inf") {
+                n += 1;
+            }
+            i = j;
+        } else {
+            if s[i..].starts_with("NaN") {
+                n += 1;
+            }
+            i += 1;
+        }
+    }
+    n
 }
