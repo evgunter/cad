@@ -44,13 +44,12 @@ use std::rc::Rc;
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
 use geom_brep::{ExtentBall, ReachBounds, ReadAbove};
-use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Point3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::BoundaryMember;
-use crate::validate::decide;
 
 /// The reach of the wedge between `faces` along the edge on `carrier`
 /// over `(t0, t1)`, from the carrier's middle (module docs): from below

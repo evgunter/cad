@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Site, Uncovered};
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -3720,10 +3720,6 @@ mod tests {
 
     fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
         Vec3::new(x, y, z)
-    }
-
-    fn band() -> geom_core::Band {
-        geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
     }
 
     /// A circle of radius `r` about the origin in the `xy` plane.

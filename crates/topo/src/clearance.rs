@@ -9585,7 +9585,7 @@ mod lens_pencil_rows {
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
-        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let windows = Side::windows_of(&of, faces, Which::First).unwrap();
         let node = Point3::new(r, 0.0, 0.0);
         let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let p = w.surface.point_eval(u, v);
