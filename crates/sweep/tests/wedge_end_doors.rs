@@ -1397,3 +1397,81 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
     );
     assert!(read >= 20, "the ties read: {read}");
 }
+
+/// REVIEW-A PROBE (not for merge): the plate ∪ cutter body under more
+/// poses and variants; prints verdict, receipt and time per leg.
+#[test]
+fn review_a_probe_plane_tangent_variants() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH};
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
+    let ask = |what: &str, b: &topo::AtRestBody<f64>| {
+        let t = std::time::Instant::now();
+        let r = topo::clearance::embedded(
+            &b.geometric(),
+            b.faces().map(|(f, _)| f).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        eprintln!("PROBE {what}: {:?} {:?} {:?}", r.verdict, r.receipt, t.elapsed());
+    };
+    let plate_at = |loops| extruded(loops, 0.0, 1.0).body.into_body();
+    let variants: Vec<(&str, Body<f64>, (f64, f64))> = vec![
+        ("base", plate_with_hole(), (1.0, 4.0)),
+        ("cutter on -x side", plate_with_hole(), (-4.0, -1.0)),
+        (
+            "small hole tangent at (1, 0.3)",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.5, 0.3, 0.5)]),
+            (1.0, 4.0),
+        ),
+        (
+            "off-grid hole tangent at x=0.7",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.1, 0.2, 0.6)]),
+            (0.7, 4.0),
+        ),
+    ];
+    for (name, plate_b, xs) in variants {
+        let plate = finished("plate", plate_b, tol());
+        let cutter = finished("cutter", brick::<f64>(xs, (-4.0, 4.0), (-1.0, 2.0), tol()), tol());
+        let u = match topo::union(&plate, &cutter, tol()) {
+            Ok(topo::BooleanResult::Body(b)) => finished(name, b.body, tol()),
+            other => {
+                eprintln!("PROBE {name}: union {other:?}");
+                continue;
+            }
+        };
+        for (pose, m) in [
+            ("as built", Affine3::identity()),
+            ("z quarter", Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2)),
+            ("x 0.3", Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 0.3)),
+            ("y 2.1", Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 2.1)),
+            ("gen 1.3", Affine3::rotation_about_axis(Point3::new(0.3, 0.1, -0.7), Vec3::new(3.0, -2.0, 6.0) * (1.0 / 7.0), 1.3)),
+            ("tiny 1e-15", Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0), 1e-15)),
+        ] {
+            match u.moved(&rigid(m), tol()) {
+                Ok(b) => ask(&format!("{name} / {pose}"), &b),
+                Err(e) => eprintln!("PROBE {name} / {pose}: move {e:?}"),
+            }
+        }
+    }
+    // A cutter tilted off z by tiny angles about the shared line.
+    for ang in [1e-16, 2.2e-16, 1e-12, 1e-9] {
+        let plate = finished("plate", plate_with_hole(), tol());
+        let c = finished("cutter", brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()), tol());
+        let c = match c.moved(&rigid(Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0), ang)), tol()) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("PROBE tilt {ang}: move {e:?}");
+                continue;
+            }
+        };
+        match topo::union(&plate, &c, tol()) {
+            Ok(topo::BooleanResult::Body(b)) => ask(&format!("tilt {ang}"), &finished("t", b.body, tol())),
+            other => eprintln!("PROBE tilt {ang}: union {other:?}"),
+        }
+    }
+}
