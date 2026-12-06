@@ -2053,8 +2053,8 @@ impl DocSession {
     }
 
     /// **Every node's row for the shown document**, in evaluation
-    /// order: the rows the recipe graph's boxes wear
-    /// ([`Self::recipe_graph`]), the space definers' included.
+    /// order, the spaces it schedules nowhere after: the rows the
+    /// recipe graph's boxes wear ([`Self::recipe_graph`]).
     pub fn tree_rows(&self) -> Vec<TreeRow> {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);

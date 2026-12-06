@@ -1137,6 +1137,40 @@ mod tests {
         assert!(!ops.iter().any(|(what, _)| *what == "select"), "{ops:?}");
     }
 
+    /// **A space nothing reads is a box the pane reaches**: on the
+    /// startup plate beside a `new_space()`, the count says every node
+    /// but the world, a click on the space's box picks it, and the find
+    /// field answers it by name.
+    ///
+    /// *Breaks if* a space is drawn as no box, the count is not of what
+    /// is drawn, or the space's box cannot be picked or found.
+    #[test]
+    fn an_orphan_space_is_a_box_picked_and_found() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, space) = crate::test_support::inserted(&doc, Node::Space, tol);
+        let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
+        let held = graph.node_box(space).expect("the space is a box");
+        let drawn = painted(&graph, 1, &Selection::None);
+        at(&drawn, &format!("{} nodes", doc.ids().len() - 1));
+        let name = label(&held.row);
+        let mut view = GraphView::default();
+        let ops = ops_after_clicking_at(at(&drawn, &name), |ui| {
+            named(draw_graph(
+                ui,
+                &graph,
+                &mut view,
+                &Selection::None,
+                &super::around(&graph, &Selection::None, |_| Vec::new()),
+                &Theme::DEFAULT,
+                Notation::DEFAULT,
+                RATE,
+            ))
+        });
+        assert!(ops.contains(&("select", space)), "{name}: {ops:?}");
+        assert_eq!(super::find_box(&graph, &name, None), Some(space), "{name}");
+    }
+
     /// One frame of the graph in a `size` window on `ctx`, fed
     /// `events`, with `selection` the session's.
     fn sized(

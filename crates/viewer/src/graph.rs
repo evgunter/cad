@@ -1,12 +1,12 @@
 //! **The recipe graph** (`crates/viewer/GUI-DESIGN.md` G6): the
 //! document as boxes and arrows, before anything is drawn of it.
 //!
-//! A box is one recipe node evaluation schedules, wearing its node's
-//! row ([`crate::tree::row`]): its name, its status and the row
-//! a failure sends the eye to ([`crate::tree::cause_row`]), its readout
-//! and its placed badge, and whether nothing uses it
-//! ([`Doc::unused`]). The world and the space definers are no boxes:
-//! a space is read by name, and no operation's value depends on one.
+//! A box is one recipe node, wearing its node's row
+//! ([`crate::tree::row`]): its name, its status and the row a failure
+//! sends the eye to ([`crate::tree::cause_row`]), its readout and its
+//! placed badge, and whether nothing uses it ([`Doc::unused`]). Every
+//! node with a row is a box ([`tree::has_row`]): every node but the
+//! world, a `new_space()` included.
 //!
 //! An arrow is one read, from the node read to its reader: one per
 //! node an operand seat reaches ([`Doc::operand_reads`]), with the seat
@@ -14,12 +14,14 @@
 //! [`Doc::upstream`] schedules the reader after that no seat reaches,
 //! classed [`ArrowClass::Observed`]: the reader's expressions read a
 //! measure's value, directly or through definitions. A seat reading a
-//! space draws no arrow, since the scheduler has no edge for it, so the
-//! arrows' endpoint pairs are exactly the scheduler's edges: the graph
-//! cannot draw an edge evaluation does not have.
+//! space ([`Doc::spaces_read`]) draws its arrow from a `new_space()`'s
+//! box, through the seat's own class, a reference; a read of the
+//! world's space or of a construction's own draws none. So the arrows'
+//! endpoint pairs are the scheduler's edges and the reads of the
+//! `new_space()` boxes. A `new_space()` reads nothing, so its arrows
+//! leave a source and close no cycle the scheduler's edges do not.
 //!
-//! The cones are transitive closures over the arrows, where
-//! [`Doc::upstream`] is one step: what a node reads
+//! The cones are transitive closures over the arrows: what a node reads
 //! ([`RecipeGraph::upstream_cone`]) and what reads it
 //! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
 //! recomputes. That is not what deleting it takes with it, which
@@ -30,7 +32,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
@@ -194,7 +196,7 @@ impl RecipeGraph {
         let mut boxes = Vec::new();
         let mut reads = Vec::new();
         for id in doc.ids() {
-            let Some(node) = doc.node(id).filter(|node| is_box(node)) else {
+            let Some(node) = doc.node(id).filter(|node| tree::has_row(node)) else {
                 continue;
             };
             boxes.push(GraphBox {
@@ -275,8 +277,8 @@ impl RecipeGraph {
     /// # Panics
     ///
     /// On an arrow from a node that is no box, which [`Self::of`] never
-    /// builds: every arrow's source is a node the scheduler orders, and
-    /// the world and the space definers are no operation's read.
+    /// builds: every arrow's source is a node the scheduler orders or a
+    /// `new_space()`, and the world draws no arrow.
     #[must_use]
     pub fn layout_input(&self) -> LayoutInput {
         let mut arrows = Vec::new();
@@ -439,19 +441,13 @@ impl Around {
     }
 }
 
-/// **Whether `node` is a box**: every node but the world and a space's
-/// definer, which hold no value an operation reads.
-fn is_box(node: &Node<ProfileProgram>) -> bool {
-    !matches!(node, Node::World | Node::Space)
-}
-
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
 /// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
 /// pane's tests hold each of these to it.
 pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
 
 /// **What kind of node a box is, at a glance**, by what it makes: a
-/// profile, a datum, a body built from a shape, a combination of
+/// profile, a datum or a space, a body built from a shape, a combination of
 /// bodies, an assembly, a body split or mirrored, a finished body, a
 /// placed copy, an observation. The box's name says which kind exactly.
 #[must_use]
@@ -486,28 +482,31 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
 }
 
 /// **The arrows into `id`**: one per node each of its operand seats
-/// reaches but a space's, in field order, then one per node
-/// [`Doc::upstream`] has that no seat reaches, observed.
+/// reaches, in field order, a space seat's only from a `new_space()`,
+/// then one per node [`Doc::upstream`] has that no seat reaches,
+/// observed.
 fn arrows_into(
     doc: &Doc<ProfileProgram>,
     id: RecipeNodeId,
     node: &Node<ProfileProgram>,
 ) -> Vec<Arrow> {
-    let spaces: BTreeSet<_> = doc
-        .spaces_read(node)
-        .into_iter()
-        .map(|(slot, _)| slot)
-        .collect();
+    let spaces: BTreeMap<_, _> = doc.spaces_read(node).into_iter().collect();
     let mut arrows: Vec<Arrow> = doc
         .operand_reads(id)
         .into_iter()
-        .filter(|read| !spaces.contains(&read.seat))
         .flat_map(|read| {
             let read_at = ArrowRead::Seat {
                 seat: Seat::of(node, read.seat),
                 class: seatclass::class(read.seat),
             };
-            read.reaches.into_iter().map(move |from| Arrow {
+            let reaches = match spaces.get(&read.seat) {
+                Some(&definer) => matches!(doc.node(definer), Some(Node::Space))
+                    .then_some(definer)
+                    .into_iter()
+                    .collect(),
+                None => read.reaches,
+            };
+            reaches.into_iter().map(move |from| Arrow {
                 from,
                 to: id,
                 read: read_at,

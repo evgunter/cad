@@ -1,6 +1,6 @@
 //! The recipe graph's structure over the corpus (`viewer::graph`): its
-//! arrows are the scheduler's edges, and its cones are their
-//! transitive closures.
+//! arrows are the scheduler's edges and the reads of the `new_space()`
+//! boxes, and its cones are their transitive closures.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,11 +20,29 @@ fn corpus() -> impl Iterator<Item = crate::corpus::CorpusDoc> {
         .chain(crate::corpus::stage6_beside_the_registry())
 }
 
-/// `Doc::upstream`'s edges, as `(read, reader)`, over every node.
-fn scheduled(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
+/// **The edges the graph draws**, as `(read, reader)`, over every node:
+/// `Doc::upstream`'s, the scheduler's, and each read of a `new_space()`
+/// that `Doc::spaces_read` names, which the scheduler has no edge for.
+fn graph_edges(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
     doc.ids()
         .into_iter()
         .flat_map(|id| doc.upstream(id).into_iter().map(move |at| (at, id)))
+        .chain(space_reads(doc))
+        .collect()
+}
+
+/// **Each read of a `new_space()`**, as `(space, reader)`: the pairs
+/// `Doc::spaces_read` names whose definer is a `Node::Space`.
+fn space_reads(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
+    doc.ids()
+        .into_iter()
+        .filter_map(|id| Some((id, doc.node(id)?)))
+        .flat_map(|(id, node)| {
+            doc.spaces_read(node)
+                .into_iter()
+                .map(move |(_, space)| (space, id))
+        })
+        .filter(|&(space, _)| matches!(doc.node(space), Some(Node::Space)))
         .collect()
 }
 
@@ -38,7 +56,7 @@ fn scheduled(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
 fn the_graph_is_the_schedulers_dag_on_the_measured_web() {
     let d = crate::corpus::measured_web::document();
     let graph = RecipeGraph::of(&d.doc, None, &PartFiles::default());
-    let edges = scheduled(&d.doc);
+    let edges = graph_edges(&d.doc);
     let mut bad: Vec<String> = arrows_disagree(&d.doc, &graph, &edges).collect();
     bad.extend(cones_disagree(&graph, &edges).0);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
@@ -107,8 +125,10 @@ fn a_run_dresses_the_boxes_and_moves_no_structure() {
     assert_eq!(unused, vec![tip], "the tip alone is used by nothing");
 }
 
-/// **The graph is the scheduler's DAG**, over the corpus, one graph
-/// per document read both ways ([`arrows_disagree`], [`cones_disagree`]).
+/// **The graph is the scheduler's DAG and the space reads**, over the
+/// corpus, one graph per document read both ways ([`arrows_disagree`],
+/// [`cones_disagree`]). No corpus document places into a `new_space()`;
+/// [`a_space_is_a_box_its_placements_read`] draws one.
 /// A parameter edit (each document's `bump`) leaves the structure as
 /// it was, since the graph reads no value. Each of the four arrow
 /// classes is drawn somewhere in the corpus, and some box has a
@@ -121,7 +141,7 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
     for d in corpus() {
         let files = PartFiles::default();
         let graph = RecipeGraph::of(&d.doc, None, &files);
-        let edges = scheduled(&d.doc);
+        let edges = graph_edges(&d.doc);
         for arrow in graph.arrows() {
             *classes.entry(arrow.class()).or_default() += 1;
         }
@@ -151,6 +171,89 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
         );
     }
     assert!(downstream_seen > 0, "the corpus has readers to walk");
+}
+
+/// **A space is a box, and its placements' reads of it are arrows**:
+/// on the parametric plate with a `new_space()` the extrude is placed
+/// into and a second nothing reads, both spaces are boxes, the orphan
+/// one marked unused; each space box's readers are exactly the nodes
+/// `Doc::spaces_read` names it for, through a reference; the cones run
+/// through the space; and the graph still lays out, a DAG.
+///
+/// *Breaks if* a space is no box (an orphan space reachable from no
+/// surface), its arrows disagree with `Doc::spaces_read`, or a space
+/// read draws as anything but a reference.
+#[test]
+fn a_space_is_a_box_its_placements_read() {
+    use pncad::document::{BodyRead, Operand, stand};
+    let tol = Tol::witness();
+    let (doc, _, extrude) = crate::common::parametric_plate(tol);
+    let (doc, room) = inserted(&doc, Node::Space, tol);
+    let (doc, orphan) = inserted(&doc, Node::Space, tol);
+    let room_space = doc.output(room, 0).expect("a new space defines its space");
+    let (doc, placed) = inserted(
+        &doc,
+        Node::place(
+            BodyRead::plain(Operand::Node(extrude)),
+            Operand::Var(room_space),
+            stand().bundle(),
+        ),
+        tol,
+    );
+    let graph = RecipeGraph::of(&doc, None, &PartFiles::default());
+    let edges = graph_edges(&doc);
+    let mut bad: Vec<String> = arrows_disagree(&doc, &graph, &edges).collect();
+    bad.extend(cones_disagree(&graph, &edges).0);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+
+    for space in [room, orphan] {
+        let named: BTreeSet<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| {
+                doc.node(id).is_some_and(|node| {
+                    doc.spaces_read(node).iter().any(|&(_, read)| read == space)
+                })
+            })
+            .collect();
+        let readers: BTreeSet<RecipeNodeId> = graph.readers_of(space).iter().copied().collect();
+        assert_eq!(readers, named, "{space:?}'s readers are its spaces_read");
+        assert!(graph.reads_of(space).is_empty(), "a space reads nothing");
+    }
+    assert_eq!(
+        graph.readers_of(room),
+        [placed],
+        "the placement reads the room"
+    );
+    let into: Vec<ArrowClass> = graph
+        .reads_of(placed)
+        .iter()
+        .filter(|arrow| arrow.from == room)
+        .map(Arrow::class)
+        .collect();
+    assert_eq!(
+        into,
+        [ArrowClass::Seat(SeatClass::Reference)],
+        "one reference arrow from the room"
+    );
+    let unused = |id| graph.node_box(id).map(|held| held.unused);
+    assert_eq!(
+        unused(orphan),
+        Some(true),
+        "the orphan space is a box, unused"
+    );
+    assert_eq!(unused(room), Some(false), "the room is a box, used");
+    assert!(graph.downstream_cone(room).contains(&placed));
+    assert!(graph.upstream_cone(placed).contains(&room));
+    let layout = graph.layout_input().layout();
+    let layer = |id| {
+        let at = graph.boxes().iter().position(|held| held.id() == id);
+        layout.layers[at.expect("a box")]
+    };
+    assert!(
+        layer(room) < layer(placed),
+        "the room is laid out above what reads it"
+    );
 }
 
 /// **A value edit moves no box**: the measured web evaluated, and again
@@ -209,16 +312,18 @@ fn structure(graph: &RecipeGraph) -> (Vec<RecipeNodeId>, Vec<Arrow>) {
     )
 }
 
-/// **The graph draws exactly the scheduler's edges**: its arrows'
-/// endpoint pairs are `edges` (`Doc::upstream`'s), every arrow joins
-/// two boxes, the boxes are every node but the world and the space
-/// definers, and an observed arrow comes from a measure.
+/// **The graph draws exactly the scheduler's edges and the space
+/// reads**: its arrows' endpoint pairs are `edges` ([`scheduled`]),
+/// every arrow joins two boxes, the boxes are every node but the world,
+/// an observed arrow comes from a measure, and an arrow from a
+/// `new_space()` is a reference.
 ///
-/// *Breaks if* a seat draws an arrow the scheduler has no edge for (a
-/// space read, an instance's read of its own copy), if a scheduled edge
-/// is drawn by no arrow, or if a seat's reach is dropped and the
-/// scheduler's edge resurfaces as an observed arrow from a node that is
-/// no measure.
+/// *Breaks if* a seat draws an arrow the scheduler has no edge for and
+/// no `new_space()` read accounts for (an instance's read of its own
+/// copy, a read of a construction's own space), if an edge is drawn by
+/// no arrow, if a space is no box, or if a seat's reach is dropped and
+/// the scheduler's edge resurfaces as an observed arrow from a node
+/// that is no measure.
 fn arrows_disagree(
     doc: &Doc,
     graph: &RecipeGraph,
@@ -229,7 +334,7 @@ fn arrows_disagree(
     let nodes: Vec<RecipeNodeId> = doc
         .ids()
         .into_iter()
-        .filter(|&id| !matches!(doc.node(id), Some(Node::World | Node::Space)))
+        .filter(|&id| !matches!(doc.node(id), Some(Node::World)))
         .collect();
     if boxes != nodes {
         bad.push(format!("boxes {boxes:?}, nodes {nodes:?}"));
@@ -238,12 +343,12 @@ fn arrows_disagree(
     bad.extend(
         drawn
             .difference(edges)
-            .map(|e| format!("drawn, not scheduled {e:?}")),
+            .map(|e| format!("drawn, not an edge {e:?}")),
     );
     bad.extend(
         edges
             .difference(&drawn)
-            .map(|e| format!("scheduled, not drawn {e:?}")),
+            .map(|e| format!("an edge, not drawn {e:?}")),
     );
     for arrow in graph.arrows() {
         if graph.node_box(arrow.from).is_none() || graph.node_box(arrow.to).is_none() {
@@ -253,6 +358,11 @@ fn arrows_disagree(
             && !matches!(doc.node(arrow.from), Some(Node::Measure { .. }))
         {
             bad.push(format!("observed from no measure {arrow:?}"));
+        }
+        if matches!(doc.node(arrow.from), Some(Node::Space))
+            && arrow.class() != ArrowClass::Seat(SeatClass::Reference)
+        {
+            bad.push(format!("a space read that is no reference {arrow:?}"));
         }
     }
     bad.into_iter()
@@ -275,15 +385,15 @@ fn closure(
     seen
 }
 
-/// **The cones are the scheduler's transitive closures**: a box's
-/// upstream cone is what its scheduled reads reach, and its downstream
+/// **The cones are the edges' transitive closures**: a box's
+/// upstream cone is what its reads reach, and its downstream
 /// cone what reaches it, read off `edges` inverted here rather than the
 /// document's read index. Answers the disagreements and how many
 /// readers the downstream cones held.
 ///
 /// *Breaks if* the downstream walk drops the readers the read index
 /// does not hold (an observed read) or keeps one it holds that the
-/// scheduler does not (a space read).
+/// graph draws no arrow for (a read of the world's space).
 fn cones_disagree(
     graph: &RecipeGraph,
     edges: &BTreeSet<(RecipeNodeId, RecipeNodeId)>,
@@ -414,14 +524,17 @@ fn no_shown_words_send_the_reader_to_a_tree() {
     assert!(hits.is_empty(), "shown words that say \"tree\": {hits:#?}");
 }
 
-/// **A node's row read alone is its row in the list**: for every node
-/// of a measured plate, `node_row` answers what `tree_rows` holds for
-/// it (the world, which has no row, answering `None` in both), before
-/// a run lands and after.
+/// **A node's row read alone is its row in the list, and the list is
+/// the graph's boxes**: for every node of a measured plate beside a
+/// `new_space()` nothing reads, `node_row` answers what `tree_rows`
+/// holds for it (the world, which has no row, answering `None` in
+/// both), the rows are the recipe graph's boxes, and once a run lands
+/// the space, which the run schedules nowhere, is `Ok`; before a run
+/// lands and after.
 ///
-/// *Breaks if* the status read of one node and the rows the graph's
-/// boxes wear stop agreeing on which nodes have a row, or dress them
-/// differently.
+/// *Breaks if* the status read of one node, the rows and the graph's
+/// boxes stop agreeing on which nodes have a row (a run's rows dropping
+/// the space it does not schedule), or dress them differently.
 #[test]
 #[allow(clippy::expect_used)]
 fn a_nodes_row_read_alone_is_its_row_in_the_list() {
@@ -454,6 +567,7 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
         }),
         tol,
     );
+    let orphan = crate::common::insert_into(&mut doc, Node::Space, tol);
     let ids = doc.ids();
     let mut session = DocSession::inline(doc, tol);
     let agree = |session: &DocSession, when: &str| {
@@ -462,8 +576,25 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
             let listed = rows.iter().find(|row| row.id == id);
             assert_eq!(session.node_row(id).as_ref(), listed, "{when}: {id:?}");
         }
+        let boxes: BTreeSet<RecipeNodeId> = session
+            .recipe_graph()
+            .boxes()
+            .iter()
+            .map(GraphBox::id)
+            .collect();
+        let listed: BTreeSet<RecipeNodeId> = rows.iter().map(|row| row.id).collect();
+        assert_eq!(boxes, listed, "{when}: the rows are the boxes");
+        assert!(
+            listed.contains(&orphan),
+            "{when}: the orphan space has a row"
+        );
     };
     agree(&session, "before a run lands");
     session.pump();
     agree(&session, "landed");
+    assert_eq!(
+        session.node_row(orphan).map(|row| row.status),
+        Some(viewer::tree::RowStatus::Ok),
+        "a landed run is over the space it schedules nowhere"
+    );
 }

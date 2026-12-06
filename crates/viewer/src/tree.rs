@@ -1427,6 +1427,11 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
+    // A space holds nothing to compute and nothing refuses it: a run is
+    // over it as soon as there is one.
+    if evaluation.is_some() && doc.node(id).is_some_and(Node::is_space) {
+        return RowStatus::Ok;
+    }
     match standing(id, evaluation) {
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
@@ -1451,21 +1456,28 @@ fn status_of(
 /// **Whether `node` has a row**: every node but the world, which is no
 /// feature — it is in every document, is never deleted, and only a
 /// placement's target reads it. The one spelling of the rows'
-/// membership, which [`row_nodes`] and `DocSession::node_row` read.
+/// membership, which [`row_nodes`], `DocSession::node_row` and the
+/// recipe graph's boxes ([`crate::graph`]) read.
 #[must_use]
 pub fn has_row(node: &Node<ProfileProgram>) -> bool {
     !matches!(node, Node::World)
 }
 
 /// **The nodes that have a row** ([`has_row`]), in the rows' order:
-/// the run's order where there is a run, the document's where there is
-/// none.
+/// the run's order where there is a run, then the nodes it schedules
+/// nowhere (a `new_space()`) in the document's; the document's where
+/// there is none.
 fn row_nodes<'d>(
     doc: &'d Doc<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
 ) -> impl Iterator<Item = (RecipeNodeId, &'d Node<ProfileProgram>)> {
     let order: Vec<RecipeNodeId> = match evaluation {
-        Some(ev) => ev.order.clone(),
+        Some(ev) => {
+            let ordered: std::collections::BTreeSet<RecipeNodeId> =
+                ev.order.iter().copied().collect();
+            let unordered = doc.ids().into_iter().filter(|id| !ordered.contains(id));
+            ev.order.iter().copied().chain(unordered).collect()
+        }
         None => doc.ids().to_vec(),
     };
     order.into_iter().filter_map(|id| {

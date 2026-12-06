@@ -141,8 +141,10 @@ the end of the session (the badge paragraph above).
 
 The viewer shows a document as its recipe graph; there is no feature
 tree. A box is one recipe node and an arrow is one read: the arrows
-are exactly the edges evaluation schedules by, and the result DAG
-(GQ2) is this graph with each box wearing its node's result. The
+are exactly the edges evaluation schedules by and the reads of a
+`new_space()`, which a placement into it reads by name and evaluation
+schedules nothing by, and the result DAG (GQ2) is this graph with
+each box wearing its node's result. The
 layout is a pure function of the recipe's structure, never of values
 or results, and is never stored. A box says which node it is, by its
 name and, where its value has a shape, by a picture of it, and wears
