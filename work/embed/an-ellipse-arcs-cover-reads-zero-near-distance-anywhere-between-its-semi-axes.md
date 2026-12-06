@@ -2,12 +2,13 @@
 id: an-ellipse-arcs-cover-reads-zero-near-distance-anywhere-between-its-semi-axes
 kind: issue
 title: a centre-held ellipse arc's cover reads its near distance about its mean circle less half its axes' difference, so every reader of a near distance from an ellipse reads zero anywhere between its semi-axes
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 branch: embed/cover-gauge
 pr: 8493
+closed: 2026-12-06
 ---
 
 
@@ -193,3 +194,16 @@ one gate red (the bare-rounding census, fixed first). Taken:
 - Filed: `a-cones-surface-is-covered-as-its-solid-frustum-so-a-point-inside-reads-zero-near-distance`
   (P2) and `injectives-monotone-reads-a-least-eigenvalue-as-the-mean-less-the-root`
   (P4), both on EMBED.
+
+## Closed (2026-12-06 21:29Z)
+
+Landed as PR 8493 (merge `a78d27a41e`, head `ee092ecc33`). An ellipse
+arc's cover reads its near distance from a point as the greater of its
+own reading and the ellipse's gauge (`geom::cover::EllipseGauge`,
+centre-held from the centre, arc-held from the window's middle point
+with the stored axis vectors); the least semi-axis has one reading,
+`|x × y|` over the greatest. `geom_brep::extent::Gauge` is deleted.
+Residue, each its own file: `a-cones-surface-is-covered-as-its-solid-frustum-so-a-point-inside-reads-zero-near-distance`
+(EMBED, P2), `injectives-monotone-reads-a-least-eigenvalue-as-the-mean-less-the-root`
+(EMBED, P4), BAND's `piece-distance-reads-an-ellipses-near-distance-as-zero-inside-its-major-axis-ball`,
+GERM's `ring-paths-coplanar-apart-reads-an-ellipse-as-its-annulus`.
