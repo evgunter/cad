@@ -772,11 +772,6 @@ mod tests {
         }
     }
 
-    /// What `painted` says, in paint order.
-    fn texts(painted: &[crate::pane::headless::Landed]) -> Vec<&str> {
-        painted.iter().map(|landed| landed.text.as_str()).collect()
-    }
-
     /// The verdict `id` landed, from the evaluation itself.
     fn verdict_of(
         fixture: &MeasureFixture,

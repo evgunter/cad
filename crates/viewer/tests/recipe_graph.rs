@@ -318,6 +318,7 @@ fn cones_disagree(
 /// Red if the graph blanks a value while a run is outstanding, or keeps
 /// the old one once the new run has landed.
 #[test]
+#[allow(clippy::expect_used)]
 fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
     use pncad::document::{Dimension, MeasurePrimitive, Node, SitedRef};
     use pncad::prelude::StableName;
