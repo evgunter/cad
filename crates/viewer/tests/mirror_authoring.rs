@@ -800,7 +800,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
                 )))]
             )
             .is_empty(),
-        "a tree pick of the drawn copy seats the body"
+        "a graph pick of the drawn copy seats the body"
     );
     match tools.mirror().expect("open").op() {
         Err(error @ SeatError::NoPlane { role }) => {
@@ -845,7 +845,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
     let rows = session.tree_rows();
     assert!(
         matches!(common::status_of(&rows, image), RowStatus::Failed { .. }),
-        "and the tree badges the mirror itself"
+        "and the status badges the mirror itself"
     );
 }
 
@@ -944,7 +944,7 @@ fn a_deleted_copy_drops_the_plane_in_the_words_the_line_said() {
 /// **A plane read in another space is refused, however it is reached**:
 /// a face of a second block's IMAGE (its own space's, since an image is
 /// in its source's), a face clicked on the second block's drawn copy,
-/// and a tree click that moves the body to the second block while the
+/// and a graph click that moves the body to the second block while the
 /// plane stays on the first. Each refuses at the insert door naming the
 /// two spaces, and nothing lands.
 #[test]

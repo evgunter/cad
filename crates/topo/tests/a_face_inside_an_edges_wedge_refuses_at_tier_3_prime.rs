@@ -30,8 +30,8 @@ use common::meeting::Pose;
 use geom_core::Tol;
 use topo::readback::{face_pose, vertex_point};
 use topo::{
-    AtRestBody, Body, BooleanInputs, BooleanOp, BooleanResult, Cell, CensusContact, Cited, Cites,
-    Contact, ContactRecords, ValidationError, subtract, union, validate_pseudomanifold,
+    AtRestBody, Body, BooleanOp, BooleanResult, Cell, CensusContact, Cited, Cites, Contact,
+    ContactRecords, ValidationError, subtract, union, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -225,10 +225,6 @@ fn a_glued_tip_subtracted_with_its_records_passes_tier_3_prime() {
         Ok(()),
         "the tip's keel lies on the slab's top from outside its wedge"
     );
-    let inputs = BooleanInputs {
-        records_b: tool.contacts().carried(),
-        ..BooleanInputs::default()
-    };
     for (what, from, to) in [
         ("a slab", (-1.0, -2.0, 0.0), (5.0, 4.0, 1.5)),
         ("a box round the tool", (-1.0, -2.0, -1.0), (5.0, 4.0, 4.0)),
@@ -250,7 +246,6 @@ fn a_glued_tip_subtracted_with_its_records_passes_tier_3_prime() {
                 BooleanOp::Subtract,
                 &a,
                 &tool.body,
-                &inputs,
                 topo::SweepStrategy::Realized,
                 tol,
             ),

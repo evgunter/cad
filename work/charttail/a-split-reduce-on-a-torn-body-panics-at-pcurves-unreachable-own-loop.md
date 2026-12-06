@@ -107,3 +107,5 @@ naming no row-four premise. Replayed on `origin/main`
 is main's, not that diff's.
 
 - 2026-11-25 — **another seed, from HELDRECORDS' PR 7783** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`; the head before it passed the same job): the job drew `0xd5aca4396ebbcbc1` and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:395`. Not replayed on main by this lane.
+
+- 2026-12-06 — **another seed, from HELDRECORDS' PR 8490** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xeeaccf8d1be60e69` (run 47619945301) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on main (`b4d0615bb`) with the command above and that seed.

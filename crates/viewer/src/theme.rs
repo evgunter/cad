@@ -234,15 +234,19 @@ pub struct ConeMarks {
     pub downstream: Rgba8,
     /// A box reading the selected variable.
     pub reader: Rgba8,
+    /// A box in the selected `new_space()`, or the `new_space()` the
+    /// selected box is in.
+    pub space: Rgba8,
 }
 
 impl ConeMarks {
-    /// The three, each named as a refusal names it.
-    pub fn named(&self) -> [(&'static str, Rgba8); 3] {
+    /// The four, each named as a refusal names it.
+    pub fn named(&self) -> [(&'static str, Rgba8); 4] {
         [
             ("upstream", self.upstream),
             ("downstream", self.downstream),
             ("reader", self.reader),
+            ("space", self.space),
         ]
     }
 }
@@ -380,9 +384,9 @@ pub struct Theme {
     /// reads as a kept piece hides what the step trimmed.
     pub construction: Rgba8,
     /// **The selection's neighbourhood on the recipe graph**: the
-    /// colours its cones' boxes and arrows are drawn in
-    /// (`crate::graph::Around`). Chrome only, like
-    /// [`Theme::actionable`]; `tests/theme.rs` holds the three apart
+    /// colours its cones' boxes and arrows, and its space's members,
+    /// are drawn in (`crate::graph::Around`). Chrome only, like
+    /// [`Theme::actionable`]; `tests/theme.rs` holds the four apart
     /// from each other and from what the graph draws beside them.
     pub cones: ConeMarks,
     /// This palette's legibility claim.
@@ -461,29 +465,32 @@ const NEUTRAL_SITE: Mark = Mark {
 };
 
 /// **The dark palette's cones**: a teal upstream, a magenta
-/// downstream and a lime reader, away from the selection amber, the
+/// downstream, a lime reader and a violet space, away from the selection amber, the
 /// hover blue and the actionable red, and light on the dark canvas.
 const DARK_CONES: ConeMarks = ConeMarks {
     upstream: Rgba8::opaque(64, 200, 170),
     downstream: Rgba8::opaque(230, 110, 230),
     reader: Rgba8::opaque(150, 220, 70),
+    space: Rgba8::opaque(110, 60, 240),
 };
 
 /// **The light palette's cones**: the dark palette's hues, deep enough
-/// to stand on the pale canvas.
+/// to stand on the pale canvas, and a blue space.
 const LIGHT_CONES: ConeMarks = ConeMarks {
     upstream: Rgba8::opaque(0, 120, 130),
     downstream: Rgba8::opaque(170, 40, 160),
     reader: Rgba8::opaque(90, 110, 0),
+    space: Rgba8::opaque(0, 60, 220),
 };
 
 /// **The colourblind-safe palette's cones**, on a lightness ladder as
 /// its marks are: a light sky blue upstream, a vivid magenta
-/// downstream and a near-black reader.
+/// downstream, a near-black reader and an amber space.
 const CB_CONES: ConeMarks = ConeMarks {
     upstream: Rgba8::opaque(96, 208, 255),
     downstream: Rgba8::opaque(240, 0, 255),
     reader: Rgba8::opaque(40, 30, 60),
+    space: Rgba8::opaque(224, 160, 0),
 };
 
 /// The palette this viewer has always drawn, re-expressed in sRGB.

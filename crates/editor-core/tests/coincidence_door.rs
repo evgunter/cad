@@ -1466,12 +1466,14 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     match ev.node_error(id).map(|e| &e.kind) {
         Some(editor_core::NodeErrorKind::ProfileReplay {
             loop_: 0,
+            member,
             error:
                 error @ profile::ReplayError {
                     kind: profile::ReplayErrorKind::Path(e),
                     ..
                 },
-        }) if error.step() == 2
+        }) if member.is_empty()
+            && error.step() == 2
             && e.kind() == profile::PathErrorKind::JunctionTurnWithinTolerance => {}
         other => panic!("the junction refuses as tangent at step 2, got {other:?}"),
     }
@@ -3348,7 +3350,9 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
-/// the floor's top are one plane by their stored carriers.
+/// the floor's top are one plane by their stored carriers. That row is
+/// the `⊔`'s own, listed on its value after the union's, and its
+/// at-rest row.
 ///
 /// Red if either scene's rows change in kind, site or proof, or a row
 /// is proven in one order of the union's members and not in the other.
@@ -3358,6 +3362,8 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let (_, lines) = door_lines(&cd);
     let flush = "SameOriented PlaneLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
+    // The world `⊔`'s census row, on its value, read off the copies.
+    let census = "SameOpposite CensusAtRest CarrierVerdict";
     assert_eq!(
         lines,
         [
@@ -3370,6 +3376,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             on,
             on,
+            census,
         ]
     );
     let ev = run(&cd.doc);
@@ -3400,6 +3407,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             on,
             on,
+            census,
         ],
         "the members exchanged: the abutting pair's recorded residual fits the budget"
     );
@@ -3414,11 +3422,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             )
         })
         .collect();
-    assert_eq!(
-        at_rest,
-        ["SameOpposite CensusAtRest CarrierVerdict"],
-        "the union rests on the floor"
-    );
+    assert_eq!(at_rest, [census], "the union rests on the floor");
 }
 
 /// **Two revolves reading one pair of axis variables glue unproven, one
@@ -3671,7 +3675,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     ));
     r.constrain(
         instance,
-        crate::fixture::mate(
+        crate::fixture::same(
             crate::fixture::axis(Operand::select(Operand::output(instance, 0), vec![wall])),
             housing.axis(),
         ),
@@ -3876,7 +3880,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
         let quarter = || Formula::turn_over(4).expect("a quarter turn");
         let shaft_placed = if shaft_mated {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(shaft.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(shaft.axis(), housing.axis())],
                 values: vec![
                     (
                         Coord::slide(TargetAxis::Y),
@@ -3894,7 +3898,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
             by_values(-1.0, none())
         } else {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(collar.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(collar.axis(), housing.axis())],
                 values: vec![
                     (Coord::slide(TargetAxis::Y), len(-1.0)),
                     (Coord::SPIN, none()),
@@ -4085,7 +4089,7 @@ fn a_refused_bundle_states_nothing() {
             &housing.body(),
             ghost.body(),
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(
+                mates: vec![crate::fixture::same(
                     crate::fixture::axis(Operand::select(ghost.body(), vec![wall])),
                     to,
                 )],
@@ -4405,7 +4409,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
         &housing.body(),
         shaft.body(),
         editor_core::Placed {
-            mates: vec![crate::fixture::mate(
+            mates: vec![crate::fixture::same(
                 shaft.axis(),
                 crate::fixture::axis(Operand::select(
                     Operand::output(housing_copy, 0),

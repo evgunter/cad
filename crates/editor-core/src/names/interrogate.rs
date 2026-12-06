@@ -811,6 +811,7 @@ pub(crate) fn output_body<T: topo::AtRestPolicy + Decide>(
         // family word, so this arm cannot drift from the vocabulary
         // `ValuePayload::kind_name` speaks.
         ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         | ValuePayload::Measure { .. }
         | ValuePayload::Assertion(_)
         | ValuePayload::Datum(_) => none(payload.kind_name()),

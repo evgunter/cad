@@ -614,8 +614,8 @@ pyo3::create_exception!(
      handle's index and shape — a handle is valid for the program it \
      was authored for, and across `set_program` a step is held by its \
      `StepId`. `role_not_drawn`: the step's verb never draws that role. \
-     `member_not_one`: a block repeats the stated loop, so the handle \
-     names no one piece of it."
+     `repeated_loop`: a block repeats the stated loop, once per value \
+     of its index, so the handle names no one piece of it."
 );
 
 /// Raise the exception class [`ErrorClass`] names, with `fields`

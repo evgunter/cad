@@ -51,7 +51,7 @@ crate-visible              10  boolean/fate.rs
 crate-visible               5  boolean/glue.rs
 crate-visible               5  boolean/holdings.rs
 crate-visible               2  boolean/insert.rs
-crate-visible             140  boolean/mod.rs
+crate-visible             139  boolean/mod.rs
 crate-visible               3  boolean/nary.rs
 crate-visible              21  boolean/ops.rs
 crate-visible               1  boolean/overlap.rs
@@ -85,7 +85,7 @@ names-boolean               1  census/finding_solids.rs  # work/onecopy/contact-
 names-boolean               1  census/in_plane.rs
 names-boolean               1  census/pierce_fuzz.rs
 names-boolean               1  census/point.rs
-names-boolean              40  census/self_touch.rs
+names-boolean              39  census/self_touch.rs
 names-boolean               3  cert_m3r1_probes.rs
 names-boolean              14  coincidence.rs
 names-boolean              10  construction.rs
@@ -111,7 +111,7 @@ names-boolean               6  separation.rs
 names-boolean              36  shell.rs
 names-boolean               1  solid_contain/curved_edges.rs  # work/onecopy/the-containment-move-leaves-two-names-in-boolean
 names-boolean               2  surgery.rs
-names-boolean              28  test_support_holdings.rs
+names-boolean              25  test_support_holdings.rs
 names-boolean               6  test_support_samples.rs
 names-boolean              26  test_support_volume.rs
 names-boolean              33  tier3_tests.rs

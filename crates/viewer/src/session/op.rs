@@ -45,7 +45,7 @@ pub enum SaveAct {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionOp {
     /// Move the selection: a pick in the viewport or a click on a
-    /// feature-tree row, which an open tool also takes as its pick
+    /// recipe graph box, which an open tool also takes as its pick
     /// (`tools::Tools::feed`).
     Select(Selection),
     /// **Move the selection to what a followed link names**: a mention
@@ -474,7 +474,7 @@ pub enum SessionOp {
     /// draws, on or off (G3): a DISPLAY operation over what the toggle
     /// reads now — off drops what draws it, on draws a body the picture
     /// leaves out; the
-    /// document and the feature tree keep it either way, and nothing is
+    /// document and the recipe graph keep it either way, and nothing is
     /// persisted ([`crate::display::DisplayState::set_body_on`]).
     SetBodyOn {
         /// The node building the body.
@@ -1270,7 +1270,7 @@ pub enum SessionOp {
     },
     /// **Add to the product** (D10 `[operations]`): the one door a body
     /// reaches the product through, offered on the body under a viewport
-    /// pick, on a drawn body's tree row, and as the action of the
+    /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
     /// its placement re-targeted into the world, a `new_space()` it
@@ -1283,10 +1283,10 @@ pub enum SessionOp {
     /// ([`super::Refusal::InTheProduct`]).
     AddToProduct {
         /// The node whose body is added: a pick's drawn node
-        /// ([`super::Selection::seat_node`]) or a tree row's.
+        /// ([`super::Selection::seat_node`]) or a graph box's.
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
-        /// outputs (a split's halves); `None` for a tree row.
+        /// outputs (a split's halves); `None` for a graph box.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353

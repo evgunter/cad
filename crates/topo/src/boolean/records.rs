@@ -519,6 +519,19 @@ impl ContactRecords {
         used
     }
 
+    /// **The last row a record cites past `rows`**: the greatest
+    /// [`Backing::Decided`]`(k)` with `k >= rows`, where the door that
+    /// holds these records returns `rows` rows beside them; `None` where
+    /// every citation names one of them. A citation names a row its
+    /// door returns, or nothing a reader can resolve.
+    #[must_use]
+    pub fn cites_past(&self, rows: usize) -> Option<u32> {
+        self.decided()
+            .last()
+            .copied()
+            .filter(|&k| usize::try_from(k).map_or(true, |k| k >= rows))
+    }
+
     /// These records with every [`Backing::Decided`] citation renumbered
     /// through `row`, the citation dropped where `row` answers `None`;
     /// carried citations stay.

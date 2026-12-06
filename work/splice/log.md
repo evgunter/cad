@@ -2005,6 +2005,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 
 **2026-12-03, a note from SCALAR (PR 7746, the P0 crossing fix, merged).** It changed code this program owns. `joined_on_face`'s Vertex branch has its guard back: a joined end whose searched root is within its reach of the trim refuses `Unsettled::Reach` from either side, where it read a pierce at the stored candidate. `curve_face::own_place` reads for every candidate within the reach or returns a window with `Unsettled::Reach`. Three joined-end rows in `boolean::reduce::end_rule_rows` now state the refusal. Every searched crossing on a trim edge or vertex refuses at any angle until the check is narrowed: that design is `[ev]` PR 8145, and under it a pierce whose root is inside the trim and whose near-face run passes within the band of a trim edge is a row for this program. New rows here: `a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus` (P2); `a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` is now P0.
 
+**2026-12-03, a note from SCALAR.** `a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach` moved to SCALAR's slate as a unit (P0, its parent is SCALAR's) and is dispatched: `half_angle`'s and `line_patch`'s stored checks will admit only what their search bracketed, and their readers get that bracket.
 **2026-12-05, a note from TESSLANE (PR 8033, the projected-spline trims).** The sphere and torus rows the teapot's joined pot stopped on at the mesh are closed: `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` and `tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound`. `the-teapots-spout-union-builds-and-the-montage-draws-it-apart` was parked on the first and nothing else, so that PR opens it (lint refuses a parked row whose every trigger has fired). Walls 2 and 3 mesh at ε 1e-6 and 1e-9; their 1e-12 stops in the join stand.
 
 - 2026-12-05 (GREEN orchestrator): filed P0 `review-curved-refuses-the-germ-plane-invariant-since-7920`. Since PR 7920, `review_curved` stops six legs at default ε (twelve at 1e-6) on `sectors::germ_locus`'s germ-plane `ClassificationInvariant`. Bisected on main; GREEN pins exactly those legs (`green/sweep-pins`).
@@ -2036,3 +2037,22 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
 
   Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
+
+## 2026-12-06 · the endpoint census moved in PR 8520; re-pinned by PR 8539 (EMBEDCHART)
+
+PR 8520 (`splice/torus-composite-about-the-core`) moved
+`certified_endpoint_census` without moving its roster, which left main red
+in the slow set. EMBEDCHART's PR 8539 (`embedchart/endpoint-census-repin`)
+re-pinned the two lines. **Please check these dispositions:**
+
+- `crates/geom-core/src/spline/compose.rs` 1 → (3, 0): `mid`'s two
+  reads are the `f64` middles `TorusPose::of` is read from, a selection of
+  the expansion and its anchor (the same polynomial in every pose), which
+  decides nothing. The third read (`w.lo() > 0.0`) stays pinned red on
+  INSIDE's `the-endpoint-census-has-no-line-for-spline-compose`.
+- `crates/geom-brep/src/within_band.rs`, new to the population at (2, 2):
+  `measured_miss`'s pose anchors, `mid_param` of a sample's lifted
+  coordinates, also a selection. The function's ask is the chart crossing,
+  not these values, so they count as asking only through the census's
+  blind spot 2.
+- 2026-12-06 — Seam note from SHELL: SHELL also dispatched `the-torus-composite-bounds-…` this morning, before SPLICE's claim reached main, and built a second fix, PR 8531 (`shell/torus-core-composite`), a meet of the centre and tube readings with no anchor. It is closed unmerged now that PR 8520 has landed. Its measurements are on `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, which the meet appears to answer, since it is not posed per span. The branch is kept for SPLICE to take or leave. (SHELL orchestrator)
