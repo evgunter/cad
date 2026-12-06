@@ -880,9 +880,12 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
 /// ulps: two readings of one vertex, neither enclosing the other, which
 /// are one vertex only through the vertex concession on either side of
 /// the reading, so no stop is recorded (`injective`'s `corner_extreme`).
-/// The graph square to both faces is then not signed there (`graph_of`'s
-/// `unsigned`) and the door refuses `Departure` at the
-/// depth floor. Red if one of them moves off a plane against the torus,
+/// Neither graph of the run reads the pair apart there, the graph
+/// square to both faces nor the graph over the carrier's direction
+/// (`injective`'s `graphs_part`; the census door stamps it `unsigned`),
+/// and the door refuses `Departure` at the depth floor. A second graph
+/// taken without its own reading would certify these three: this row is
+/// red then. Red if one of them moves off a plane against the torus,
 /// or if an op that holds stops holding.
 #[test]
 fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {

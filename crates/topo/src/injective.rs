@@ -13728,7 +13728,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
-/// 3. the shared edge's graph ([`graphs_of`]);
+/// 3. the shared edge's graphs ([`graphs_of`], each read for its own
+///    signs, [`graphs_part`]);
 /// 4. the plane through the pair's one shared vertex, with shared edges
 ///    near, each face presented against that vertex alone
 ///    ([`one_shared_vertex`]; the argument is at its site below);
@@ -14056,19 +14057,8 @@ fn first_order(
             refine,
         };
     };
-    // A plane or the graph holds the faces of a wedge `θ` and of
-    // `2π − θ` apart alike, so it carries no turn and none is checked.
-    let apart = |qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On)| match (
-        sign_on(&psi, Some(&on), qx, Some(qy), band),
-        sign_on(&psi, Some(&on), qy, Some(qx), band),
-    ) {
-        (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
-            // One face is more than the band off the separator and the
-            // other on its far side.
-            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
-        },
-        _ => false,
+    let apart = |qx: &Presented<'_>, qy: &Presented<'_>, sep: (Psi, On)| {
+        read_apart(qx, qy, sep, extent, band)
     };
     // Every piece of one face against every piece of the other, each
     // pair under a separator of its own. A separator through a shared
@@ -14079,9 +14069,7 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graphs_of(x, y, near, qx, qy)
-                .into_iter()
-                .any(|sep| apart(qx, qy, sep))
+            || graphs_part(x, y, near, qx, qy, extent, band)
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
@@ -14189,6 +14177,51 @@ fn first_order(
         shared,
         refine,
     }
+}
+
+/// **Two pieces read apart under one separator** ([`first_order`]):
+/// each signed off it ([`sign_on`]), on opposite sides, and either one
+/// more than the band off it or the two parted at the band over the
+/// pair's `extent` ([`parts`]). A plane or the graph holds the faces of
+/// a wedge `θ` and of `2π − θ` apart alike, so it carries no turn and
+/// none is checked.
+fn read_apart(
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    (psi, on): (Psi, On),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    match (
+        sign_on(&psi, Some(&on), qx, Some(qy), band),
+        sign_on(&psi, Some(&on), qy, Some(qx), band),
+    ) {
+        (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
+            // One face is more than the band off the separator and the
+            // other on its far side.
+            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
+            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
+        },
+        _ => false,
+    }
+}
+
+/// **Two pieces read apart under one of the shared edge's graphs**
+/// ([`graphs_of`], [`read_apart`]): each graph is read for its own
+/// signs, and one that does not part the pair certifies nothing. The
+/// graphs are built as they are read, so the graph over the carrier's
+/// direction is built only where the graph square to both does not
+/// part the pair.
+fn graphs_part(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    graphs_of(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, extent, band))
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
@@ -15587,8 +15620,8 @@ fn graphs_of<'a>(
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
-) -> Vec<(Psi, On)> {
-    graph_pieces(x, y, near, px, py).unwrap_or_default()
+) -> impl Iterator<Item = (Psi, On)> {
+    graph_pieces(x, y, near, px, py).into_iter().flatten()
 }
 
 /// **The first graph [`graphs_of`] offers**: the one the rows read.
@@ -15600,17 +15633,19 @@ fn graph_of<'a>(
     px: &Presented<'_>,
     py: &Presented<'_>,
 ) -> Option<(Psi, On)> {
-    graphs_of(x, y, near, px, py).into_iter().next()
+    graphs_of(x, y, near, px, py).next()
 }
 
-/// [`graphs_of`], `None` where the shared edge reads no graph at all.
+/// [`graphs_of`], `None` where the shared edge reads no graph at all:
+/// what every graph shares is read here once, and each graph is built
+/// only when the iterator reaches it.
 fn graph_pieces<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
-) -> Option<Vec<(Psi, On)>> {
+) -> Option<impl Iterator<Item = (Psi, On)>> {
     let alone = vertex_alone(&near.edges, &near.vertices);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
         // Across a shared edge no end is listed: the piece is not argued
@@ -15702,7 +15737,7 @@ fn graph_pieces<'a>(
     // is, the edge's advance along it over the piece is decided here, the
     // run's in [`graph_run`], and every sign is read against it by
     // [`sign_on`].
-    let over = |t: Vec3<f64>| {
+    let over = move |t: Vec3<f64>| {
         let m = bisector(hx, hy, t)?;
         let (t, m) = (lift(t), lift(m));
         let slope = graph_slope(t.dot(d), m.dot(d))?;
@@ -15734,9 +15769,7 @@ fn graph_pieces<'a>(
     };
     Some(
         over_each(square, unit(vmid(carrier.deriv(middle))), over)
-            .into_iter()
-            .map(|psi| (psi, on.clone()))
-            .collect(),
+            .map(move |psi| (psi, on.clone())),
     )
 }
 
@@ -15744,17 +15777,15 @@ fn graph_pieces<'a>(
 /// where there is one and the graph over it builds, then `then`'s
 /// ([`graphs_of`]: square to both faces, then the carrier's direction).
 /// A graph that builds over `first` does not withdraw `then`'s: which
-/// one parts a pair is read by the departure, not here.
+/// one parts a pair is read by the departure, not here. Lazy: `then`'s
+/// graph is built only when the reader asks past `first`'s
+/// ([`graphs_part`] stops at the first that parts the pair).
 fn over_each<T>(
     first: Option<Vec3<f64>>,
     then: Option<Vec3<f64>>,
     over: impl Fn(Vec3<f64>) -> Option<T>,
-) -> Vec<T> {
-    [first, then]
-        .into_iter()
-        .flatten()
-        .filter_map(over)
-        .collect()
+) -> impl Iterator<Item = T> {
+    [first, then].into_iter().flatten().filter_map(over)
 }
 
 /// **A direction square to both faces' leaving directions** at a run
@@ -38313,26 +38344,121 @@ mod presentation_rows {
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let over = |t: Vec3<f64>| (t.y > 0.5).then_some(t.y);
         assert_eq!(
-            over_each(Some(x), Some(y), over),
+            over_each(Some(x), Some(y), over).collect::<Vec<_>>(),
             [1.0],
             "refused, then the carrier's"
         );
         assert_eq!(
-            over_each(Some(y), Some(x), over),
+            over_each(Some(y), Some(x), over).collect::<Vec<_>>(),
             [1.0],
             "read over the first"
         );
         let both = |t: Vec3<f64>| Some(t.x);
         assert_eq!(
-            over_each(Some(x), Some(y), both),
+            over_each(Some(x), Some(y), both).collect::<Vec<_>>(),
             [1.0, 0.0],
             "each, in order"
         );
-        assert_eq!(over_each(None, Some(y), over), [1.0], "none first");
         assert_eq!(
-            over_each(Some(x), Some(x), over),
+            over_each(None, Some(y), over).collect::<Vec<_>>(),
+            [1.0],
+            "none first"
+        );
+        assert_eq!(
+            over_each(Some(x), Some(x), over).collect::<Vec<_>>(),
             [] as [f64; 0],
             "both refused"
+        );
+        let lazy = |t: Vec3<f64>| {
+            assert!(t.x < 0.5, "the second graph is built before it is asked");
+            Some(t.y)
+        };
+        assert_eq!(over_each(Some(y), Some(x), lazy).next(), Some(1.0), "lazy");
+    }
+
+    /// **Each graph at a run is read for its own signs** ([`graphs_part`]):
+    /// the unit circle's arc from 30° to 90° on the floor, its face inside
+    /// the circle, run on at its 30° vertex along a line continuing its
+    /// tangent, against a cylinder wall's side over the arc. Both graphs
+    /// build there (square to both faces, and the arc's direction), and
+    /// under each the floor and the wall sign on opposite sides, each at a
+    /// sine. With a lever arm over the pair they are parted; with none,
+    /// [`parts`] reads no sine as a parting, and neither graph parts the
+    /// pair. Red if a graph is taken without its own reading: a second
+    /// graph read as parting unsigned would part the pair with no lever.
+    #[test]
+    fn each_graph_at_a_run_is_read_for_its_own_signs() {
+        let a = core::f64::consts::FRAC_PI_6;
+        let (vx, vy) = (a.cos(), a.sin());
+        let back = (vx + 0.5 * vy, vy - 0.5 * vx);
+        let mut b = quarter(segment(20, [3, 1], back, (vx, vy)), Vec::new());
+        let (carrier, _) = b.edges[0].arc.clone().expect("the arc");
+        b.edges[0].arc = Some((carrier, (iv0(a), iv0(core::f64::consts::FRAC_PI_2))));
+        b.vertices
+            .insert(vertex(1), Point3::new(iv0(vx), iv0(vy), iv0(0.0)));
+        let s = floor();
+        let local = both_arcs();
+        let x = Piece {
+            u: (vx - 0.02, vx + 0.02),
+            v: (vy - 0.02, vy + 0.02),
+            ..piece_on(&s, &b, &local, 1)
+        };
+        let presented = present_plane(&x, &[0], &[], band());
+        let Ok(Presentation::Of(p)) = presented else {
+            panic!("the tangent joint is not presented: {:?}", read(presented));
+        };
+        let Zero::Curve(_, c) = &p.zero else {
+            panic!("not a curve: {:?}", p.zero);
+        };
+        assert!(c.run.is_some(), "the joint is one run");
+        let cyl = cylinder();
+        let wall = Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: (a, a + 0.02),
+            y: (0.0, 0.02),
+            zero: Zero::Side(
+                Side::YLo,
+                Along {
+                    edges: vec![edge(10)],
+                    vertex: None,
+                    whole: true,
+                    params: Some(Params {
+                        t: (a, a + 0.02),
+                        periodic: true,
+                    }),
+                    on_edges: true,
+                    stops: Vec::new(),
+                    open: false,
+                },
+            ),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let graphs: Vec<_> = graphs_of(&x, &x, &near, &p, &wall).collect();
+        assert_eq!(graphs.len(), 2, "both graphs build: {graphs:?}");
+        for (psi, on) in &graphs {
+            let (sx, sy) = (
+                sign_on(psi, Some(on), &p, Some(&wall), band()),
+                sign_on(psi, Some(on), &wall, Some(&p), band()),
+            );
+            assert!(
+                matches!((sx, sy), (Some(Departs::At(f, _)), Some(Departs::At(w, _))) if f == flip(w)),
+                "each graph signs both faces apart, at a sine: {sx:?} {sy:?}"
+            );
+        }
+        let lever = Some(geom_core::test_support::fixture_lever(at(1e-3)));
+        assert!(
+            graphs_part(&x, &x, &near, &p, &wall, lever, band()),
+            "parted over a lever arm"
+        );
+        assert!(
+            !graphs_part(&x, &x, &near, &p, &wall, None, band()),
+            "with no lever arm neither graph parts the pair"
         );
     }
 

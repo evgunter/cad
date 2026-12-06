@@ -34,6 +34,13 @@ its edges, a structural match, not a heuristic choice); the carrier arm's
 loop (`continue`s past a carrier that does not sign); `planes_through`'s
 list and the graphs (read with `.any`).
 
+**Telling them apart needs a trace.** An unread turn at `:13978` and a
+graph that does not part the pair both end in the same
+`Uncertified { arm: Departure }`, naming the same shared cell, so a
+refusal at the door does not say which one it was (review A on PR 8636).
+A witness for the first sibling is found only by tracing its refusing
+cell to the site.
+
 **Done when** each is traced on a witness or argued to have none: a
 body whose pair refuses at that site while the separator left unread
 would part it.
