@@ -2085,7 +2085,8 @@ impl core::fmt::Display for PathSweepRefusal {
                  side to turn toward there. Recourse: turn the path by a corner or an arc \
                  instead"
             ),
-            Self::Build(e) => f.write_str(&e.render(geom_brep::recourse::Reading::Build)),
+            // The payload alone: the node's sentence reads it at the build.
+            Self::Build(e) => write!(f, "{e}"),
         }
     }
 }
@@ -2971,6 +2972,11 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            ),
+            Self::PathSweep(PathSweepRefusal::Build(e)) => write!(
+                f,
+                "the path sweep refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::PathSweep(e) => write!(f, "the path sweep refused: {e}"),
