@@ -2220,3 +2220,8 @@ re-pinned the two lines. **Please check these dispositions:**
     - P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran`;
     - P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
   - Lane C is archived.
+- 2026-12-06 21:18Z — **Dispatched lane D** (`session_01BJC3B4DYecQ6zc9PiV4GG8`, Opus) on the new P0 `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`.
+  - Branch `splice/keys-only-mint-on-the-spouted-fold`.
+  - Its plan: localise the door first and report if it needs a design choice; then the band-taking door, an order-independence fixture, the teapot re-spelled and wall 4 retired.
+  - Its tier is a single FULL review.
+  - The P1 fold-cost row is held until D localises, because both touch the union fold.
