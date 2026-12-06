@@ -23,3 +23,12 @@ Row 0: hold the decided side as a two-valued type
 (`geom_core::NonzeroSign`), converted once at the `DegenerateFace`
 refusal, so a `Zero` side cannot be written and no reader has to
 answer one. Local to `curved.rs`.
+
+**A second site in the same file** (PR 8365's review, a `Sign` as a
+tuple-variant payload, which the field sweep above did not match):
+`MaterialSign::Encoded(Sign)` (`curved.rs`, enum `MaterialSign`,
+line 84) is documented "Definite (`Positive`/`Negative`) by
+construction: every factor is a definite `classify` outcome — the
+`Zero` arms refuse typed before a sign is minted". The same row-0
+answer holds: a two-valued payload (`geom_core::NonzeroSign`) minted at
+those refusals.
