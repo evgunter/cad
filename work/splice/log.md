@@ -2123,3 +2123,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 
   Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
 - 2026-12-06 12:40Z — **PR 8520 merged** (`ef79a10e`, head `b65bb508`; the state sync is its last commit). The implementer and both reviewer sessions are archived.
+- 2026-12-06 13:30Z — **Fork 2 decided: the two designers converged after one reconciliation round.**
+  - **First reports.**
+    - A: the germ along a bound IS the edge (its On code; the existing fold and `germ_locus` readers place it). The defect is `interior_side`'s across-face substitution, which misreads where the across face is near-tangent (a chord plane 1e-5 rad off the cylinder). A recommended reading the bound's own square wall, or a crease gate.
+    - B: germs read no curve. Membership comes from the bound codes by `topo::star`'s ratified cut rule, and `germ_section` is deleted. Measured on prototype `D2B_R`: the crescent rows pass and the mirror is unchanged.
+  - **Round 1** (each shown the other's report): A moved to B's point 1; B adopted A's wall reading for the readers that keep `interior_side`.
+  - **Both agree:**
+    - `a_boss_over_a_hole_by_pose` is a separate fork, the same-sense coplanar crescent;
+    - the tilted-sphere typed refusal is right under the ratified C5 end rule (a run in the gray zone is decided neither way).
+  - **No ratified text changes, so no `[ev]` PR.** Lane A is told to build it. The tilted-sphere refusal and the same-sense fork are reported to Ev in the PR body and in chat.
