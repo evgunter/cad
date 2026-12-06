@@ -104,6 +104,8 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "each_member.rs"]
+mod each_member;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -193,6 +195,8 @@ mod product_door;
 mod profile_draw;
 #[path = "profile_edit.rs"]
 mod profile_edit;
+#[path = "recipe_graph.rs"]
+mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
 #[path = "review_6302.rs"]

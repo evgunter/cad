@@ -1,0 +1,14 @@
+# Layered under .config/nextest.toml by the nightly's full-suite legs alone
+# (`--tool-config-file nightly:<this file>`), so the `ci` profile keeps its
+# filter, overrides and junit path. nextest 0.9.140's `inherits` does not
+# carry a profile's overrides, so a separate nightly profile would lose them.
+#
+# A test still running after 30 minutes is ended and reported TIMEOUT, so a
+# runaway row is a named red rather than a leg spent waiting on it. Before
+# 2026-11-26 no row came near this: the whole 1e-12 row ran in three shards
+# of 30-42 minutes (2026-11-15). It is the nightly's alone because the PR
+# gate builds its test crates at opt-level 0, where slow-set rows have run
+# 2,190-7,641 s (work/ciw/a-pr-whose-diff-edits-the-cylinder-sphere-frame-rows-runs-its-slow-set-step-for-hours.md),
+# and probe.yml, the mesh budget job and the attribution re-runs share `ci`.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 30 }

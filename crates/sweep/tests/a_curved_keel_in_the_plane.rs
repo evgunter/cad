@@ -141,7 +141,7 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
 /// refuses at its finish.** Split by the keel's plane, the side that
 /// carries the keel holds it as two arcs of one circle, its slit's two
 /// lips, which leave each of their shared ends along one ray and curve
-/// alike: tier 3 refuses the tie `TiedVertexUnread { HigherOrder }` and
+/// alike: tier 3 refuses the tie `TiedVertexUnread { CurveAlike }` and
 /// the split refuses `ResultNotAtRest` with it, nothing else
 /// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`
 /// owes the slit its records). The poses: the V turned −20°, 160°, −160°,
@@ -197,7 +197,7 @@ fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
                     })) if findings.as_slice().iter().all(|e| matches!(
                         e,
                         ValidationError::TiedVertexUnread {
-                            cause: topo::TieRefused::HigherOrder,
+                            cause: topo::TieRefused::CurveAlike,
                             ..
                         }
                     ))

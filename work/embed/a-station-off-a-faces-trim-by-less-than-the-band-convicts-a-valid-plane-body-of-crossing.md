@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-06
 priority: P0
 cost: H
+refs: [the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous]
 ---
 
 ## Finding
