@@ -871,10 +871,33 @@ pub fn p6_dag(root: SymId) -> Option<String> {
                 None => *ops.entry("unrecorded".to_owned()).or_default() += 1,
             }
         }
-        // occurrences with multiplicity, memoised bottom-up
+        // occurrences with multiplicity, memoised bottom-up over a
+        // true post-order (every kid before its parent)
+        let mut post: Vec<SymId> = Vec::new();
+        {
+            let mut done: HashMap<SymId, ()> = HashMap::new();
+            let mut st: Vec<(SymId, bool)> = vec![(root, false)];
+            while let Some((id, expanded)) = st.pop() {
+                if expanded {
+                    post.push(id);
+                    continue;
+                }
+                if done.insert(id, ()).is_some() {
+                    continue;
+                }
+                st.push((id, true));
+                if let Some(node) = sess.node_of(id) {
+                    for k in node.kids() {
+                        if !done.contains_key(k) {
+                            st.push((*k, false));
+                        }
+                    }
+                }
+            }
+        }
         let mut occ: HashMap<SymId, BTreeMap<u64, u128>> = HashMap::new();
         let mut opq: HashMap<SymId, u128> = HashMap::new();
-        for id in order.iter().rev() {
+        for id in &post {
             let mut m: BTreeMap<u64, u128> = BTreeMap::new();
             let mut o: u128 = 0;
             if let Some(node) = sess.node_of(*id) {
