@@ -964,17 +964,17 @@ tiers".
   door, never a refusal. A `⊔`'s own census records or reports,
   and nothing it finds refuses ([assertions]).
 
-  **The embedding question** is asked inside the gate once tier 3 has
-  passed. It reads tier 3's facts from its verdict and never decides
-  one again over a cell. At every scalar it decides with the band
+  **The embedding question** is that injectivity question. It is
+  asked inside the gate once tier 3 has passed. It reads tier 3's
+  facts from its verdict and never decides one again over a cell. At every scalar it decides with the band
   every verdict decides with, K·ε ([tolerance.recourse]).
 
   **Pieces that do not meet.** Pieces of a solid's boundary that do
   not meet (no shared edge, vertex or recorded contact) are more than
   K·ε apart.
 
-  **Faces that meet.** Where faces do meet, or a face is read against
-  itself, the question reads from the verdict what tier 3 decided
+  **Faces that meet, and a face read against itself.** Where faces do
+  meet, or a face is read against itself, the question reads from the verdict what tier 3 decided
   there (an edge's class and turn, an end, a tied vertex, a pole or
   apex vertex) and decides none of it. Beside what two faces share
   they are within the band of each other whatever their angle
@@ -985,16 +985,18 @@ tiers".
     boundary that does not meet what they share (an edge with no
     vertex on it, a vertex off it) is more than the band from the
     other face.
-  - **The rest of an edge that meets it.** An unshared edge that does
-    meet what they share is followed from each of its ends there to
-    where it first leaves the band of the other face. The rest of the
-    edge, past that point, is more than the band from that face. An
-    edge that never leaves the band refuses.
-  - **Neither face inside the other's band.** Neither face lies
-    wholly within the band of the other. One point of a face decided
-    more than the band from the other face shows that, and a part or
-    a rest that cleared is such a point. A face refuses as within the
-    band only where every point of it is decided so.
+  - **The rest of an edge that meets what they share.** An unshared
+    edge that does meet what they share is followed from each of its
+    ends on what they share to where it first leaves the band of the
+    other face. The rest of the edge, past where it first leaves, is
+    more than the band from that face. An edge that never leaves the
+    band refuses.
+  - **Neither face wholly inside the other's band.** Neither face
+    lies wholly within the band of the other. A face is shown not to
+    lie wholly within it by one point of the face decided more than
+    the band from the other face, and a part or a rest that cleared
+    is such a point. A face refuses as within the band only where
+    every point of it is decided so.
 
   **How those distances are read.**
   - Each is a distance to the other face itself, never to the surface
@@ -1003,9 +1005,9 @@ tiers".
     other face as trimmed, read on its own pieces. That distance is
     bounded from below over the face's surface less what is decided
     outside its trim, and from above by points decided on the face. So
-    nothing asks where on the face the least is attained.
-  - More than the band clears it. A reading inside the band refuses,
-    naming the part, the face and the gap.
+    nothing asks where on the face the least is attained. More than
+    the band clears the part or the rest. A reading inside the band
+    refuses, naming the part, the face and the gap.
   - A part's or a rest's distance is one between pieces that do not
     meet, and it may refuse. Between cells of the two faces themselves
     a distance only clears.
@@ -1023,26 +1025,30 @@ tiers".
     beside what the cells share, and past the band where it stands a
     piece clear of a separator.
 
-  **A tangent contact** is where the two faces leave what they share
-  along one tangent ray. Along an edge that is an edge's end (a cusp
-  or a knife slit). At a vertex it is two faces' corners sharing a
-  ray, or one face's two edges leaving the vertex along one. The angle
-  between the faces there is zero, so the parting is read one order
-  up, by two readings over each cell:
+  Where the two leave what they share along one tangent ray, the
+  angle between them is zero and the parting is read one order up.
+  The two leave along one ray in these places:
+  - an edge's end, a cusp or a knife slit;
+  - at a vertex, two faces' corners sharing a ray;
+  - at a vertex, one face's two edges leaving it along one ray.
+
+  There the parting is read by two readings over each cell:
   - Their relative curvature across the contact is decided one sign,
     as the first order decides each face's side.
   - How deep the two could cross beside the contact, for the angle the
     first order leaves there, is bounded as a distance and decided
     within ε. That crossing the proof concedes.
 
+  A cell where either reading does not resolve is split. Where no
+  smaller cell can resolve it the question refuses, naming the
+  contact; its recourse is the relative curvature's reciprocal
+  ([tolerance.epsilon]).
+
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
   tied vertex). How far the faces part is asked by the distances
-  above. A cell where either reading does not resolve is split. Where
-  no smaller cell can resolve it the question refuses, naming the
-  contact; its recourse is the relative curvature's reciprocal
-  ([tolerance.epsilon]). Where tier 3 holds no fact, these readings
-  are the only ones.
+  between faces that meet, listed above. Where tier 3 holds no fact,
+  the two readings are the only ones.
 
   A cell holds none of a face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
