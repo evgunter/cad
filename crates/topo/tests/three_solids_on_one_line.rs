@@ -1851,3 +1851,84 @@ fn pierces_of_one_point_build_one_body_in_every_member_order() {
         }
     }
 }
+
+/// Review probes (records-on-operand), head spelling.
+mod review_records_on_operand_probes {
+    use super::*;
+    use topo::{NaryEnd, NaryMember, NaryOp, SweepStrategy, nary_boolean};
+
+    fn u(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> topo::BooleanBody<f64> {
+        match union(a, b, t()) {
+            Ok(BooleanResult::Body(r)) => r,
+            other => panic!("union: {other:?}"),
+        }
+    }
+
+    fn members() -> Vec<AtRestBody<f64>> {
+        let p: Vec<_> = four().iter().map(Prism::body).collect();
+        let plate = finished("the plate", common::brick::<f64>(PLATE[0], PLATE[1], PLATE[2], t()), t());
+        vec![u(&p[0], &p[1]).body, u(&p[2], &p[3]).body, plate]
+    }
+
+    fn run(members: &[AtRestBody<f64>], order: &[usize]) -> String {
+        let m: Vec<NaryMember<'_, f64>> = order
+            .iter()
+            .map(|&i| NaryMember { body: &members[i], rank: u32::try_from(i).unwrap() })
+            .collect();
+        let run = nary_boolean(NaryOp::Union, &m, SweepStrategy::Realized, t());
+        match run.end {
+            NaryEnd::Built => {}
+            other => return format!("order {order:?}: {other:?}"),
+        }
+        let r = run.result().unwrap();
+        format!(
+            "order {order:?}: bar {:?} records {} e-e {} 3' {:?}\n{:#?}",
+            r.body.bar(),
+            r.contacts().rows().len(),
+            r.contacts().edge_edge().count(),
+            validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
+            r.contacts()
+        )
+    }
+
+    /// Claim 2: a 3-member n-ary fold whose members hold records.
+    #[test]
+    fn review_probe_nary_fold_of_record_holding_members() {
+        let ms = members();
+        for (i, m) in ms.iter().enumerate() {
+            println!("member {i}: bar {:?} records {}", m.bar(), topo::FinishedBody::records(m).rows().len());
+        }
+        let mut out = String::new();
+        for order in orders(3) {
+            out += &run(&ms, &order);
+            out += "\n";
+        }
+        std::fs::write(std::env::var("PROBE_OUT").unwrap_or("/tmp/claude-0/s/845285275884/scratchpad/probes/nary_head.txt".into()), &out).unwrap();
+        println!("{out}");
+    }
+
+    /// Claim 1: a body finished again holding none, then an op.
+    #[test]
+    fn review_probe_stripped_operand() {
+        let ms = members();
+        let a = &ms[0];
+        let stripped = topo::finish(topo::Built::of(a.clone().into_body()), t()).unwrap();
+        println!("held: bar {:?} records {}", a.bar(), topo::FinishedBody::records(a).rows().len());
+        println!("stripped: bar {:?} records {}", stripped.bar(), topo::FinishedBody::records(&stripped).rows().len());
+        println!("stripped at 3' on none: {:?}", validate_pseudomanifold(&stripped, topo::FinishedBody::records(&stripped), t()).err().map(|e| format!("{e:?}").chars().take(300).collect::<String>()));
+        for (what, x) in [("held", a), ("stripped", &stripped)] {
+            for (opn, op) in [("union", topo::BooleanOp::Union), ("subtract", topo::BooleanOp::Subtract)] {
+                let got = topo::boolean_op_with(op, x, &ms[2], SweepStrategy::Realized, t());
+                match got {
+                    Ok(BooleanResult::Body(r)) => println!(
+                        "{what} {opn} plate: built bar {:?} records {} 3' {:?}",
+                        r.body.bar(),
+                        r.contacts().rows().len(),
+                        validate_pseudomanifold(&r.body, r.contacts(), t()).err().map(|e| format!("{e:?}").chars().take(300).collect::<String>())
+                    ),
+                    other => println!("{what} {opn} plate: {:?}", other.map(|_| ()).map_err(|e| format!("{e:?}").chars().take(300).collect::<String>())),
+                }
+            }
+        }
+    }
+}

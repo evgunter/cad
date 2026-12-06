@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index fc7958a5b..f54f0b1c8 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -888,7 +888,11 @@ where
+         b: taken(b, super::Operand::B)?,
+     };
+     let (a, b) = (&*read.a, &*read.b);
+-    let inputs = &BooleanInputs::of(a, b);
++    let mut inputs = BooleanInputs::of(a, b);
++    if matches!(op, BooleanOp::Subtract) {
++        inputs.records_a = OperandRecords::default(); // REVIEW MUTANT
++    }
++    let inputs = &inputs;
+     let result = match op {
+         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
+             .map_err(PlacedBooleanError::Boolean)?,

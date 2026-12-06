@@ -745,3 +745,52 @@ fn a_placed_operand_past_the_box_refuses_naming_it() {
         refused.as_ref().map(|_| ())
     );
 }
+
+/// Review probe (records-on-operand, claim 6): a union of two bodies
+/// that hold records, then a subtract, the natural way through the
+/// verbs and through topo's public doors.
+#[test]
+fn review_probe_union_then_subtract_reads_naturally() {
+    let tol = tol();
+    // Two cubes touching along the edge x = y = 1, each first joined to
+    // a cube touching it along an edge so each holds a record.
+    let a = unit_cube();
+    let b = shifted_cube(Vec3::new(1.0, 1.0, 0.0));
+    let c = shifted_cube(Vec3::new(-1.0, 1.0, 0.0));
+    let d = shifted_cube(Vec3::new(2.0, 0.0, 0.0));
+    let tool = shifted_cube(Vec3::new(-0.5, -0.5, 0.5));
+    let n = |x: &AtRestBody<f64>| topo::FinishedBody::records(x).rows().len();
+
+    // Through topo: union, union, union, subtract.
+    let u = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match topo::union(x, y, tol) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("union: {other:?}"),
+    };
+    let left = u(&a, &c);
+    let right = u(&b, &d);
+    let both = u(&left, &right);
+    let cut = match topo::subtract(&both, &tool, tol) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("subtract: {other:?}"),
+    };
+    println!(
+        "topo: left {} right {} both {} cut {} (bar {:?})",
+        n(&left), n(&right), n(&both), n(&cut), cut.bar()
+    );
+
+    // Through the verbs.
+    let run = |op, x: &AtRestBody<f64>, y: &AtRestBody<f64>| -> AtRestBody<f64> {
+        match (Boolean { op }).run_pair(x, y, SweepStrategy::Realized, tol) {
+            Ok(verbs::PlacedPairOut { out: PairOut::Out(o), .. }) => o.body,
+            Ok(_) => panic!("{op:?}: empty"),
+            Err(e) => panic!("{op:?}: {e:?}"),
+        }
+    };
+    let left_v = run(BooleanOp::Union, &a, &c);
+    let right_v = run(BooleanOp::Union, &b, &d);
+    let both_v = run(BooleanOp::Union, &left_v, &right_v);
+    let cut_v = run(BooleanOp::Subtract, &both_v, &tool);
+    println!("verbs: both {} cut {}", n(&both_v), n(&cut_v));
+    assert_eq!(n(&cut), n(&cut_v));
+    assert!(n(&both) > 0, "the touches are recorded");
+}
