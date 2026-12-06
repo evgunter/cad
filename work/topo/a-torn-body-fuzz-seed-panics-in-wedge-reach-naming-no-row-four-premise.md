@@ -2,10 +2,11 @@
 id: a-torn-body-fuzz-seed-panics-in-wedge-reach-naming-no-row-four-premise
 kind: issue
 title: review_d18's torn-body fuzz at seed 0x74818d5bf00d4475 panics in wedge_reach naming no row-4 premise
-status: open
+status: dispatched
 opened: 2026-11-17
 priority: P1
 cost: M
+branch: topo/wedge-reach-torn-half
 ---
 
 
