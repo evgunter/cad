@@ -64,13 +64,29 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             },
         ),
         (
-            "spindle",
+            "apple",
             Surface::Spindle {
                 frame,
                 sheet: SpindleSheet::fixture(0.5, 0.8, tol),
             },
         ),
+        (
+            "lemon",
+            Surface::Spindle {
+                frame,
+                sheet: SpindleSheet::fixture(-0.5, 0.8, tol),
+            },
+        ),
     ]
+}
+
+/// **The rounding a fixture's support may differ by**: 256 ulps of the
+/// fixture's reach, the largest distance of a point of its rectangles
+/// from the world's origin (here under 4: an origin and a move each
+/// under 1, the torus's `R + r` 2.4).
+fn rounding() -> f64 {
+    const REACH: f64 = 4.0;
+    256.0 * f64::EPSILON * REACH
 }
 
 /// The range of `⟨x, n⟩` over the rectangle's cover, as one enclosure.
@@ -141,13 +157,13 @@ fn mirror(w: P) -> P {
 /// across a generic plane and moved by `t` (its image chart reverses
 /// `u` on a revolved kind and `v` on a plane, so the image cell is
 /// reversed with it): each posed support less `⟨t, n'⟩` agrees with
-/// the one as built at both ends within `1e-13`. Red if a partial is
+/// the one as built at both ends within [`rounding`]. Red if a partial is
 /// enclosed in world coordinates before it meets the direction: the
 /// posed cell's terms no longer cancel, and the support widens by
 /// about `r·Δu²`.
 #[test]
 fn a_rectangles_support_along_a_direction_is_the_same_in_every_pose() {
-    const ROUNDING: f64 = 1e-13;
+    let rounding = rounding();
     let o: P = [0.3, -0.2, 0.1];
     let t: P = [0.4, 0.25, -0.6];
     let cell = |what: &str| match what {
@@ -177,7 +193,7 @@ fn a_rectangles_support_along_a_direction_is_the_same_in_every_pose() {
                 let shift = dot(t, n_posed);
                 let (lo, hi) = (moved.lo() - shift, moved.hi() - shift);
                 assert!(
-                    (lo - built.lo()).abs() <= ROUNDING && (hi - built.hi()).abs() <= ROUNDING,
+                    (lo - built.lo()).abs() <= rounding && (hi - built.hi()).abs() <= rounding,
                     "{what} {pose} along {n:?}: as built {built:?}, posed less ⟨t, n'⟩ \
                      [{lo:e}, {hi:e}], apart by {:e} and {:e}",
                     lo - built.lo(),
@@ -192,11 +208,12 @@ fn a_rectangles_support_along_a_direction_is_the_same_in_every_pose() {
 /// per cent of their true range, at every width.** Each analytic
 /// carrier, posed generically, over cells from a full turn down to
 /// `1e-6` wide, the sphere's cells at and across its pole, the
-/// cone's at and across its apex and the spindle sheet's across its
-/// apex (where the coefficient of `g` changes sign), along the cell's centre normal (where there
+/// cone's at and across its apex, an apple's and a lemon's across
+/// the sheet's apex (where the coefficient of `g` changes sign), the
+/// torus's across its tube's inner half and over the tube's whole turn, along the cell's centre normal (where there
 /// is one) and two other directions: every point of a 17 × 17 grid
 /// of the cell meets the support, and the support is no wider than
-/// `1.05` times the grid's range plus `1e-13` (the grid's range is
+/// `1.05` times the grid's range plus [`rounding`] (the grid's range is
 /// at most the true range, so this bounds the support against the
 /// true one). Along a direction box `1e-3` wide about a third
 /// direction, every other grid point at each of the box's corners meets
@@ -207,7 +224,7 @@ fn a_rectangles_support_along_a_direction_is_the_same_in_every_pose() {
 #[test]
 fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() {
     const SLACK: f64 = 1.05;
-    const ROUNDING: f64 = 1e-13;
+    let rounding = rounding();
     const GRID: u32 = 16;
     let axis = turn([0.0, 0.0, 1.0]);
     let u_ref = turn([1.0, 0.0, 0.0]);
@@ -234,12 +251,20 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
                 cells.push(((0.0, TAU), (FRAC_PI_2 - 0.2, FRAC_PI_2)));
                 cells.push(((0.4, 0.5), (FRAC_PI_2 - 0.1, FRAC_PI_2 + 0.1)));
             }
-            "spindle" => {
+            "apple" | "lemon" => {
                 // `R + r·cos v` changes sign at the sheet's apex.
-                let apex = (-0.5f64 / 0.8).acos();
+                let major = if what == "apple" { 0.5 } else { -0.5 };
+                let apex = (-major / 0.8f64).acos();
                 for w in [0.3, 1e-6] {
                     cells.push(((0.4, 0.5), (apex - w, apex + w)));
                 }
+            }
+            "torus" => {
+                // The tube's inner half, about `v = π`, and its whole turn.
+                for w in [0.6, 1e-6] {
+                    cells.push(((0.4, 0.5), (PI - w / 2.0, PI + w / 2.0)));
+                }
+                cells.push(((0.4, 0.5), (0.0, TAU)));
             }
             "cone" => {
                 for w in [0.1, 1e-6] {
@@ -274,7 +299,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
                 }
                 let (width, range) = (support.hi() - support.lo(), high - low);
                 assert!(
-                    width <= SLACK * range + ROUNDING,
+                    width <= SLACK * range + rounding,
                     "{what} {u:?} × {v:?} along {n:?}: the support {support:?} is {width:e} \
                      wide against a range of at least {range:e}"
                 );
@@ -309,7 +334,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
 /// `40π + 0.3`; `(p, q)` points, boxes straddling zero, and zero.
 /// Every grid point of `x` at every corner of `(p, q)` meets the
 /// enclosure; at a point `(p, q)` it is no wider than `1.01` times
-/// the grid's range plus `1e-13`. Red if the extent is read at the
+/// the grid's range plus [`rounding`]. Red if the extent is read at the
 /// window's ends only (an interior crest is missed), or if a crest the
 /// window holds is read as outside it.
 #[test]
@@ -351,7 +376,7 @@ fn an_arc_windows_extent_is_held_at_every_width_and_phase() {
                 if p.0 == p.1 && q.0 == q.1 {
                     let width = range.hi() - range.lo();
                     assert!(
-                        width <= 1.01 * (high - low) + 1e-13,
+                        width <= 1.01 * (high - low) + rounding(),
                         "p {p:?}, q {q:?} over {x:?}: {range:?} is {width:e} wide against \
                          a range of at least {:e}",
                         high - low
