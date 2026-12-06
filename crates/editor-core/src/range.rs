@@ -1362,7 +1362,12 @@ impl RangeSearch {
         let witness_vector = certifying_vector(&derived.doc, &witness);
         let memo = DriveMemos::new(
             &derived.doc,
-            budget.memo,
+            match std::env::var("BOXFINISH_STORE").as_deref() {
+                Ok("off") => crate::drive::MemoDial::Off,
+                Ok("table") => crate::drive::MemoDial::Table,
+                Ok("nodes") => crate::drive::MemoDial::Nodes,
+                _ => budget.memo,
+            },
             budget.symbolic,
             &crate::drive::leaf_options(resolver.as_ref(), stop),
         );
@@ -1446,7 +1451,23 @@ impl RangeSearch {
         let mut axes = self.root.axes().clone();
         axes.insert(self.derived.axis, axis);
         let box_ = ParamBox::from_axes_in(axes, self.root.order());
-        let (verdict, _, _) = classify(
+        // PROBE (M24c): one search's replays, as a drive's leaves.
+        let p4_tag = format!(
+            "{}|r{:x}|p{}",
+            crate::drive::p4_label(),
+            (core::ptr::from_ref(self) as usize) & 0xff_ffff,
+            self.steps
+        );
+        if geom_core::p4::on() {
+            *crate::eval::P4_LEAF
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = p4_tag.clone();
+            geom_core::p4::set_tag(&p4_tag);
+            geom_core::p4::IN_LEAF.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let p4_t = std::time::Instant::now();
+        let p4_take = geom_core::p4::TAKES.load(std::sync::atomic::Ordering::Relaxed);
+        let classified = classify(
             &self.derived.doc,
             &box_,
             &self.witness,
@@ -1457,7 +1478,25 @@ impl RangeSearch {
             self.resolver.as_ref(),
             stop,
             self.tol,
-        )?;
+        );
+        geom_core::p4::IN_LEAF.store(false, std::sync::atomic::Ordering::Relaxed);
+        if geom_core::p4::on() {
+            geom_core::p4::line(&format!(
+                "RPROBE\t{p4_tag}\t{}\t[{lo:e},{hi:e}]\t{}\tentries={}\ttakes={}",
+                p4_t.elapsed().as_nanos(),
+                match &classified {
+                    Ok((LeafVerdict::Certified(_), _, _)) => "certified".to_owned(),
+                    Ok((LeafVerdict::Refused(r), _, _)) => format!("refused:{:?}", r.class()),
+                    Ok((LeafVerdict::Bisect { deciding, .. }, _, _)) =>
+                        format!("bisect:{deciding:?}"),
+                    Err(_) => "stopped".to_owned(),
+                },
+                self.memo.size().entries,
+                geom_core::p4::TAKES.load(std::sync::atomic::Ordering::Relaxed) - p4_take,
+            ));
+            geom_core::p4::dump(&p4_tag);
+        }
+        let (verdict, _, _) = classified?;
         Ok(match verdict {
             LeafVerdict::Certified(_) => Ground::Proven,
             LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) => flip(cell, flipped),

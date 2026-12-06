@@ -316,7 +316,16 @@ fn a_full_revolves_latitudes_over_a_width_box_are_exact() {
 /// rounding over a box on the circle's centre.
 #[test]
 fn a_revolved_circles_latitude_over_a_centre_box_is_exact() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let p4_all = std::time::Instant::now();
+    let p4_inside = std::cell::Cell::new(0u64);
     in_session(|| {
+        let p4_in = std::time::Instant::now();
+        let p4_f0 = geom_core::p4::FINISH_NS.load(Relaxed);
+        let p4_d0 = geom_core::p4::DECIDE_NS.load(Relaxed);
+        let p4_l0 = geom_core::p4::LADDER_NS.load(Relaxed);
+        let p4_n0 = geom_core::p4::DECISIONS.load(Relaxed);
+        geom_core::p4::set_node("profile");
         let c = about(0x2e3, 2.0);
         let circle: ProfileLoop<S> = RawLoop::new([(
             Point2::new(c + lit(0.5), lit(0.0)),
@@ -329,6 +338,9 @@ fn a_revolved_circles_latitude_over_a_centre_box_is_exact() {
         let profile = Profile::new(SketchPlane::<S>::xy(), vec![circle])
             .validate(tol())
             .unwrap();
+        let p4_prof = p4_in.elapsed().as_nanos();
+        geom_core::p4::set_node("revolve");
+        let p4_r = std::time::Instant::now();
         let revolved = revolve(
             &profile,
             y_axis(),
@@ -336,8 +348,33 @@ fn a_revolved_circles_latitude_over_a_centre_box_is_exact() {
             tol(),
         )
         .expect("the boxed circle revolves a quarter turn");
+        let p4_rev = p4_r.elapsed().as_nanos();
+        let p4_rf = geom_core::p4::FINISH_NS.load(Relaxed) - p4_f0;
+        geom_core::p4::set_node("assert");
+        let p4_a = std::time::Instant::now();
         assert_latitudes_exact("revolved circle", &revolved.body, &revolved.rims);
+        let p4_as = p4_a.elapsed().as_nanos();
+        geom_core::p4::set_node("drop");
+        let p4_dr = std::time::Instant::now();
+        drop(revolved);
+        drop(profile);
+        let p4_drop = p4_dr.elapsed().as_nanos();
+        geom_core::p4::set_node("-");
+        p4_inside.set(p4_in.elapsed().as_nanos() as u64);
+        geom_core::p4::line(&format!(
+            "REVOLVED\tprofile_ns={p4_prof}\trevolve_ns={p4_rev}\tfinish_in_revolve_ns={p4_rf}\tassert_ns={p4_as}\tdrop_ns={p4_drop}\tfinish_total_ns={}\tdecide_ns={}\tladder_ns={}\tdecisions={}",
+            geom_core::p4::FINISH_NS.load(Relaxed) - p4_f0,
+            geom_core::p4::DECIDE_NS.load(Relaxed) - p4_d0,
+            geom_core::p4::LADDER_NS.load(Relaxed) - p4_l0,
+            geom_core::p4::DECISIONS.load(Relaxed) - p4_n0,
+        ));
     });
+    geom_core::p4::line(&format!(
+        "REVOLVED_TOTAL\ttest_ns={}\tinside_session_ns={}",
+        p4_all.elapsed().as_nanos(),
+        p4_inside.get()
+    ));
+    geom_core::p4::dump("revolved_circle");
 }
 
 fn assert_latitudes_exact(what: &str, body: &Body<S>, rims: &[Vec<Option<topo::EdgeKey>>]) {

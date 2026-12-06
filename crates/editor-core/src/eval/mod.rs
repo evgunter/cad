@@ -6467,7 +6467,12 @@ fn p4_close<T: topo::AtRestPolicy + Decide>(
     {
         let text = format!("{:?} | escalations {:?}", e.kind, e.escalations);
         let cut: String = text.chars().take(2500).collect();
-        geom_core::p4::line(&format!("FAILED\t{}\t{:?}\t{}\t{cut}", p4_leaf_tag(), p4.id, p4.kind));
+        geom_core::p4::line(&format!(
+            "FAILED\t{}\t{:?}\t{}\t{cut}",
+            p4_leaf_tag(),
+            p4.id,
+            p4.kind
+        ));
     }
     if !step.reused
         && let Ok(want) = std::env::var("BOXFINISH_P4_PAYLOAD")

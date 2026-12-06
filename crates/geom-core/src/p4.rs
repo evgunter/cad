@@ -90,7 +90,7 @@ static TOP: Mutex<Vec<(u64, &'static str, &'static str, &'static str, &'static s
     Mutex::new(Vec::new());
 
 pub fn decided(pred: &'static str, total: u64, numeric: u64, ladder: u64, outcome: &'static str) {
-    if !(on() && IN_LEAF.load(Ordering::Relaxed)) {
+    if !recording() {
         return;
     }
     DECIDE_NS.fetch_add(total, Ordering::Relaxed);
@@ -151,4 +151,106 @@ pub fn fingerprint(v: &dyn core::fmt::Debug) -> u64 {
     let mut w = W(std::hash::DefaultHasher::new());
     let _ = core::fmt::write(&mut w, format_args!("{v:?}"));
     w.0.finish()
+}
+
+// ---- M24c ----
+static TAG: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_tag(s: &str) {
+    *TAG.lock().unwrap() = s.to_owned();
+}
+
+pub fn tag() -> String {
+    TAG.lock().unwrap().clone()
+}
+
+fn env_on(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
+/// `BOXFINISH_P4_ALL`: record decisions outside drive leaves too.
+pub fn all() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| env_on("BOXFINISH_P4_ALL"))
+}
+
+pub fn recording() -> bool {
+    on() && (IN_LEAF.load(Ordering::Relaxed) || all())
+}
+
+/// `BOXFINISH_P4_DECLOG`: one line per decision.
+pub fn declog() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| env_on("BOXFINISH_P4_DECLOG"))
+}
+
+/// `BOXFINISH_P4_FORM=<predicate>`: that predicate's form and every
+/// scalar's outcome.
+pub fn form_pred() -> Option<&'static str> {
+    static P: OnceLock<Option<String>> = OnceLock::new();
+    P.get_or_init(|| std::env::var("BOXFINISH_P4_FORM").ok())
+        .as_deref()
+}
+
+pub fn phase() -> &'static str {
+    if FINISH_DEPTH.load(Ordering::Relaxed) > 0 {
+        "finish"
+    } else {
+        "build"
+    }
+}
+
+pub fn node_kind() -> &'static str {
+    node()
+}
+
+/// `BOXFINISH_P4_BT`: the calling frames of the kernel crates, outermost last.
+pub fn bt() -> String {
+    if !env_on("BOXFINISH_P4_BT") {
+        return String::new();
+    }
+    let text = std::backtrace::Backtrace::force_capture().to_string();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let l = line.trim();
+        let Some((_, name)) = l.split_once(": ") else {
+            continue;
+        };
+        if !(name.starts_with("topo::")
+            || name.starts_with("geom_brep::")
+            || name.starts_with("geom::")
+            || name.starts_with("sweep::")
+            || name.starts_with("editor_core::")
+            || name.starts_with("verbs::")
+            || name.starts_with("<topo")
+            || name.starts_with("<geom")
+            || name.starts_with("<sweep"))
+        {
+            continue;
+        }
+        if name.contains("k_stats") || name.contains("p4::") {
+            continue;
+        }
+        // strip hashes and generics
+        let mut n = String::new();
+        let mut depth = 0;
+        for ch in name.chars() {
+            match ch {
+                '<' => depth += 1,
+                '>' => depth -= 1,
+                _ if depth == 0 => n.push(ch),
+                _ => {}
+            }
+        }
+        let n = n
+            .trim_end_matches(|c: char| c.is_ascii_hexdigit() || c == ':' || c == 'h')
+            .to_owned();
+        if out.last() != Some(&n) {
+            out.push(n);
+        }
+        if out.len() >= 14 {
+            break;
+        }
+    }
+    out.join(" < ")
 }

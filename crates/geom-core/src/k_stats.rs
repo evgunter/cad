@@ -503,6 +503,15 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
+    if crate::p4::on() && crate::p4::form_pred() == Some(name) {
+        crate::p4::line(&format!(
+            "FLOG\t{}\t{}\t{}\t{}\t{outcome:?}",
+            crate::p4::tag(),
+            core::any::type_name::<T>(),
+            crate::p4::phase(),
+            crate::p4::node_kind(),
+        ));
+    }
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole

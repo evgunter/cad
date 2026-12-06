@@ -1515,7 +1515,7 @@ pub fn drive(
 }
 
 /// PROBE (probe-4): the test's or run's label.
-fn p4_label() -> String {
+pub(crate) fn p4_label() -> String {
     std::env::var("BOXFINISH_P4_LABEL")
         .ok()
         .or_else(|| std::thread::current().name().map(str::to_owned))
@@ -1611,7 +1611,9 @@ pub(crate) fn drive_scheduled(
     );
     geom_core::p4::dump("pre");
 
+    geom_core::p4::set_tag(&format!("{}|d{p4_drive}|witness", p4_label()));
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
+    geom_core::p4::set_tag("");
     let p4_witness_ns = p4_t0.elapsed().as_nanos();
     let witness_vector = Arc::new(certifying_vector(doc, &witness));
     let witness_key = witness_vector.key();
@@ -1684,6 +1686,7 @@ pub(crate) fn drive_scheduled(
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner) =
                     format!("{}|d{p4_drive}|l{p4_i}", p4_label());
+                geom_core::p4::set_tag(&format!("{}|d{p4_drive}|l{p4_i}", p4_label()));
                 geom_core::p4::IN_LEAF.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             let p4_t = std::time::Instant::now();
@@ -1868,6 +1871,59 @@ pub(crate) fn drive_scheduled(
             decisions,
         ));
         geom_core::p4::dump(&format!("{}|d{p4_drive}", p4_label()));
+    }
+    // PROBE (M24c): the document at f64 at the corners of the first refused
+    // leaves and of the root box.
+    if geom_core::p4::on() && std::env::var_os("BOXFINISH_P4_CORNERS").is_some() {
+        let boxes: Vec<ParamBox> = refused
+            .iter()
+            .take(2)
+            .map(|r| r.box_.clone())
+            .chain(core::iter::once(root.clone()))
+            .collect();
+        for (bi, b) in boxes.iter().enumerate() {
+            for hi_side in [false, true] {
+                let axes = b
+                    .axes()
+                    .iter()
+                    .map(|(&id, axis)| {
+                        let at = match axis {
+                            crate::analysis::BoxAxis::Varying { lo, hi } => {
+                                let m = if hi_side { *hi } else { *lo };
+                                crate::analysis::BoxAxis::Varying { lo: m, hi: m }
+                            }
+                            crate::analysis::BoxAxis::Fixed => *axis,
+                        };
+                        (id, at)
+                    })
+                    .collect();
+                let member = ParamBox::from_axes_in(axes, b.order());
+                geom_core::p4::set_tag(&format!(
+                    "{}|d{p4_drive}|corner b{bi} {} {:?}",
+                    p4_label(),
+                    if hi_side { "hi" } else { "lo" },
+                    b
+                ));
+                let opts = EvalOptions {
+                    param_box: Some(Arc::new(member)),
+                    ..EvalOptions::default()
+                };
+                let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
+                geom_core::p4::line(&format!(
+                    "CORNER\t{}\t{:?}",
+                    geom_core::p4::tag(),
+                    ev.order
+                        .iter()
+                        .map(|id| match ev.result(*id) {
+                            Some(NodeResult::Ok(_)) => "ok",
+                            Some(NodeResult::Failed(_)) => "fail",
+                            _ => "skip",
+                        })
+                        .collect::<Vec<_>>()
+                ));
+            }
+        }
+        geom_core::p4::set_tag("");
     }
     Ok(ParamBoxVerdict {
         certified,

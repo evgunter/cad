@@ -5969,6 +5969,28 @@ impl<T: Decide> Decide for Sym<T> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = revalue::note(self.node, self.value);
         let p4_t0 = crate::p4::on().then(std::time::Instant::now);
+        let p4_log = crate::p4::recording()
+            && (crate::p4::declog()
+                || crate::p4::form_pred() == Some(crate::k_stats::current_predicate()));
+        let p4_id = self.node;
+        let p4_val = if p4_log {
+            format!("{:?}", self.value.enclosure_probe())
+        } else {
+            String::new()
+        };
+        let p4_form =
+            if p4_log && crate::p4::form_pred() == Some(crate::k_stats::current_predicate()) {
+                report::render_node(self.node).map(|r| {
+                    let plain: String = r.plain.chars().take(1500).collect();
+                    format!(
+                        "sizes {:?} plain {plain} early {:?}",
+                        r.sizes,
+                        r.early.map(|e| e.chars().take(600).collect::<String>())
+                    )
+                })
+            } else {
+                None
+            };
         let decided = self.decide_sign(band);
         if let Some(t) = p4_t0 {
             let (numeric, ladder, outcome) = P4_PARTS.with(std::cell::Cell::take);
@@ -5979,13 +6001,30 @@ impl<T: Decide> Decide for Sym<T> {
                 ("numeric", false) => "numeric-undecided",
                 (o, _) => o,
             };
+            let ns = t.elapsed().as_nanos() as u64;
             crate::p4::decided(
                 crate::k_stats::current_predicate(),
-                t.elapsed().as_nanos() as u64,
+                ns,
                 numeric,
                 ladder,
                 outcome,
             );
+            if p4_log {
+                crate::p4::line(&format!(
+                    "DLOG\t{}\t{}\t{}\t{}\t{:032x}\t{p4_val}\t{outcome}\t{}\t{ns}\t{}\t{}",
+                    crate::p4::tag(),
+                    crate::p4::phase(),
+                    crate::p4::node_kind(),
+                    crate::k_stats::current_predicate(),
+                    p4_id.bits(),
+                    match &decided {
+                        Ok(d) => format!("{:?}", d.sign),
+                        Err(_) => "undecided".to_owned(),
+                    },
+                    crate::p4::bt(),
+                    p4_form.unwrap_or_default(),
+                ));
+            }
         }
         #[cfg(feature = "sym-revalue-testing")]
         revalue::settle(noted, &decided);
