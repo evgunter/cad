@@ -3671,9 +3671,7 @@ impl<T: Real> ConstructedLoop<T> {
     /// is a subdivision of the one carrier the form constructs, so
     /// every joint is constructed, and tangent.
     pub(in crate::path) fn carrier(chain: super::ConstructedChain<T>) -> Self {
-        let n = chain.len();
-        // A full turn's one vertex joins the carrier to itself: no joint.
-        let joints = if n < 2 { Vec::new() } else { (0..n).collect() };
+        let joints = (0..chain.len()).collect();
         Self::from_chain(chain, joints)
     }
 
