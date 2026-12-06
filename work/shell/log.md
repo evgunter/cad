@@ -1591,3 +1591,6 @@ Ev said go.
   - Also taken: `every_other_pair_is_read_elsewhere` asserts every door; the PR body's 9→8 attribution is corrected; `DoorReach::about` and route_pose's `extent` become one spelling, or the closure points at the C item; stale docs are fixed.
   - Not taken: join.rs `conic_section_frame_at` stays filed on SECTCONE.
   - The fix pass goes to the lane, which pauses the cone×cylinder unit.
+- 22:02Z: PR 8639 (`shell/cone-cylinder-coaxial`, option C, stacked on 8611) is frozen at 414785ed with CI green. Single FULL review: `session_01BJC3B4fEk6t38JQtAE6aFB`, reviewing the diff from dad5d0ad only.
+  - The lane's own admission call (the closed form's station reach, not the region's ball) is a named claim for the reviewer to falsify, because the join now gets Closed circles.
+  - Whether the Coincidence record is missing waits on the review.
