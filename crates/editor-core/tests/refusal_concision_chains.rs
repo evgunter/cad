@@ -79,6 +79,8 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/NestingContradiction",
     "Split/Finish/SlitUnplaced",
     "Split/Finish/ResultInvalid",
+    "Split/Finish/CellOffItsSide(Verdict)",
+    "Split/Finish/CellOffItsSide(Point)",
     "NotFinished/ScaffoldingEmptyLoop",
     "NotFinished/ScaffoldingStrutVertex",
     "Blend/BodyNotIntact/Unresolved",
@@ -1001,7 +1003,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            ResultInvalid,
+            CellOffItsSide, ResultInvalid,
             ResultNotAtRest, Carry, EdgeJoin, Merge,
         ];
     }
@@ -3194,6 +3196,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::Merge {
                 side: topo::PlaneSide::Above,
                 error: topo::MergeCoplanarError::PeriodClosure { edge },
+            },
+        ),
+        (
+            "CellOffItsSide(Verdict)",
+            F::CellOffItsSide {
+                side: topo::PlaneSide::Above,
+                cell: EntityId::Vertex(vertex),
+                reading: topo::HalfSpaceReading::Verdict(topo::PlaneSide::Below),
+            },
+        ),
+        (
+            "CellOffItsSide(Point)",
+            F::CellOffItsSide {
+                side: topo::PlaneSide::Below,
+                cell: EntityId::Edge(edge),
+                reading: topo::HalfSpaceReading::Point(Err(diag())),
             },
         ),
         (

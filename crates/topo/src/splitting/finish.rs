@@ -1560,11 +1560,9 @@ impl SplitFinishError {
                         HalfSpaceReading::Unrecorded => {
                             "the plane's classification never placed".to_owned()
                         }
-                        HalfSpaceReading::Point(Ok(margin)) => {
-                            format!("reaches across the plane ({margin:?})")
-                        }
-                        HalfSpaceReading::Point(Err(diag)) => {
-                            format!("reads within the plane's band of it ({diag:?})")
+                        HalfSpaceReading::Point(Ok(_)) => "reaches across the plane".to_owned(),
+                        HalfSpaceReading::Point(Err(_)) => {
+                            "reads within the plane's band of it".to_owned()
                         }
                         HalfSpaceReading::Reach => {
                             "is not read clear of the plane on that side".to_owned()
