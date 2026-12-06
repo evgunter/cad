@@ -248,8 +248,12 @@ impl<T: SpanLocate> Pcurve<T> {
     /// `NoClosedForm` for a spiric, a focal section, a projected, general
     /// or fitted image; `NoSubArc` for an arc rim with none or with a
     /// sub-arc not decidedly under a half turn; `ThroughJoint` for an arc
-    /// rim's span not decidedly inside its arc, or meeting a joint between
-    /// sub-arcs of unequal end weights, where the first derivative jumps.
+    /// rim's span not decidedly inside its arc (a span starting on the
+    /// stored arc start itself is inside at that end; its far end, a sum,
+    /// is inside only decidedly, since an edge's span may run past it
+    /// inside the band, where the map is clamped), or meeting a joint
+    /// between sub-arcs of unequal end weights, where the first derivative
+    /// jumps.
     pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
         match (t0.structure_bracket(), t1.structure_bracket()) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
@@ -365,7 +369,17 @@ fn iso_arc_second_rate_box<T: SpanLocate>(
     if spans == 0 || !positive(angle) || !(ends.is_empty() || ends.len() == spans + 1) {
         return Err(NoSecondRate::NoSubArc);
     }
-    if !super::iso_arc_inside((t0, t1), start, angle) {
+    // The start end is the stored `t0` itself where the piece starts on
+    // it, one point the two share; the far end, `t0 + angle`, is computed and an edge's span may
+    // run past it inside the band, so it must be decidedly inside.
+    let point = |x: T| x.structure_bracket().filter(|(a, b)| a == b);
+    let from_start = point(t0).is_some()
+        && point(t0) == point(start)
+        && matches!(
+            (t1.structure_bracket(), (start + angle).structure_bracket()),
+            (Some((_, b)), Some((s1, _))) if b <= s1
+        );
+    if !(from_start || super::iso_arc_inside((t0, t1), start, angle)) {
         return Err(NoSecondRate::ThroughJoint);
     }
     let m = T::count(spans);

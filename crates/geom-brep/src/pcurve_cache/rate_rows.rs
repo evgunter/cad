@@ -1062,6 +1062,36 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
         even.second_rate_box(1.0, 0.5).unwrap_err(),
         NoSecondRate::NotASpan
     );
+    // The arc's ends, at both scalars: a piece starting on the stored
+    // start reads one box; one starting a hair before it, or ending on the
+    // far end (a sum the span may run past inside the band), reads none.
+    let even_wide = &second_forms::<Interval>()[forms.len() - 2].1;
+    let i = Interval::from_f64;
+    let (start, end) = (0.1, 0.1 + PI);
+    for (what, a, b, reads) in [
+        ("from the stored start", start, start + 0.1, true),
+        (
+            "from a hair before the start",
+            start - 1e-9,
+            start + 0.1,
+            false,
+        ),
+        ("onto the far end", end - 0.1, end, false),
+    ] {
+        for (scalar, answer) in [
+            ("f64", even.second_rate_box(a, b).map(|_| ())),
+            (
+                "Interval",
+                even_wide.second_rate_box(i(a), i(b)).map(|_| ()),
+            ),
+        ] {
+            if reads {
+                assert!(answer.is_ok(), "{what}, {scalar}: {answer:?}");
+            } else if scalar == "Interval" || what.contains("before") {
+                assert_eq!(answer, Err(NoSecondRate::ThroughJoint), "{what}, {scalar}");
+            }
+        }
+    }
 }
 
 /// **Whether the rate box is isotone**: whether a piece's box holds the
