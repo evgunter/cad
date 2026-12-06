@@ -44,6 +44,14 @@ bounds alone:
   `geom_core::spline::weights::Weights::constant` (~95), over
   `plain_constant`.
 
+Nor are the held value and the rate asked: `coordinate_line` reads
+the constant channel's `c` and the moving channel's rate as they stand,
+so an image whose held `c` is `0.75 + [0, 0]` uncertified holds a line,
+the uncertified enclosure its value (probe
+`review_probe_a_dual_zero_with_an_uncertified_derivative`, geom-brep
+`tests/an_iso_image_holds_its_line.rs`, on
+`embed/joint-lift-review-a83f5a` @ `159e9fe0f4`).
+
 At `Dual<Interval>` `plain_constant` reads the derivative's zero, then
 the value's, each by its bounds (`crates/geom-core/src/dual.rs`), so an
 uncertified `[0, 0]` in either part passes. `Sym`'s answer is pinned by

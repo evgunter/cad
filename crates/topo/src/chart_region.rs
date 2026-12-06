@@ -2687,7 +2687,9 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// its joints, and its entry is the joint the loop's lift reads there
 /// (`joint`, [`crate::pcurves::Lift::joint_point`]: a corner's meet where
 /// a row meets a column), or, for an image read outside a lift, its own
-/// value where it enters.
+/// value where it enters. The joint replaces the image's own end: that
+/// end may stand off the joint by more than a rounding, and nothing
+/// here or in the lift bounds how far.
 fn pcurve_entry<T: Decide + Bounds>(
     pcurve: &geom_brep::Pcurve<T>,
     (t0, t1): (T, T),

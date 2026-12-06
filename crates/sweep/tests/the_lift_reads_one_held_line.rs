@@ -166,18 +166,6 @@ fn curved_lifts<T: Scalar>(body: &Body<T>) -> Vec<(FaceKey, &'static str, Lift<T
 /// **A harmonic row meeting a harmonic column has the meet as its joint
 /// point**, on a cylinder and a torus face (the three-arc disc in four
 /// poses) and a sphere face (the octant), at `f64` and at `Interval`.
-/// Every face kind has corners. At every corner the joint point is the
-/// column's held value and the row's, bit for bit, as read off the two
-/// images' lines (`Pcurve::coordinate_line`), and each image's held
-/// coordinate where the chain enters it is its line's value bit for bit,
-/// so the meet lies on both images' lines exactly. The runs break exactly
-/// where the kinds say a run does not go on.
-///
-/// Red under `Pcurve::coordinate_line` reading iso images alone ("no
-
-/// **A harmonic row meeting a harmonic column has the meet as its joint
-/// point**, on a cylinder and a torus face (the three-arc disc in four
-/// poses) and a sphere face (the octant), at `f64` and at `Interval`.
 /// Every face kind has corners: joints where the images on either side
 /// hold a coordinate line each, one a row and one a column. At every
 /// corner the joint point is the column's held value and the row's, bit

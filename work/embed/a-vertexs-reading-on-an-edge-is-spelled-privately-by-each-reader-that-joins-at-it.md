@@ -271,3 +271,22 @@ Owed before it lands:
 - The surface is cloned on every call.
 - Its mutant a1 is wider than its name.
 - `runs` and `trim_rectangle` disagree on a side that doubles back.
+
+A problem this row's reader meets, found by tracing where the
+quadrature lane's band comes from: a reader that decides a joint's
+incidence at its own band can disagree with the mint's decision of the
+same joint, since a body stores no band (there is no `Body::band`;
+`Lift::read` takes none). Each door that mints a joint element decides
+it (`singular_turn`, `singular_at`) at its own `Band::linear(tol)` when
+the body is built; `Lift::joints` decides it again at the band its
+caller hands it (in `props`, `Band::linear` of the `tol` passed to
+`topo::mass_properties`). The two bands differ:
+
+1. when a document is measured at its own tol, not the one the body was
+   built at;
+2. when a body built at one ε is read at another;
+3. when the body is imported or at rest, so the band it was minted at
+   is not known to the reader.
+
+So "the same band by construction" is not available; the certificate's
+reader states which decision it reads.

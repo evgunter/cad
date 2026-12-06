@@ -20,11 +20,12 @@ measured; the symbolic-scalar case below is measured.
 There is one structural reading of a coordinate line:
 `geom_brep::Pcurve::coordinate_line` (`crates/geom-brep/src/pcurve_cache.rs`)
 holds a harmonic image's channel where it is an angle of no windings or
-a free channel whose `a` and `b` are each zero by structure (the
+a free channel whose `a`, `b` and `l` are each zero by structure (the
 plain constant zero, read off an `Interval`'s bounds: what it does not
 ask is filed on SCALAR,
 `work/scalar/a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked.md`),
-beside a channel that moves linearly. The lift's corners and runs (`topo::pcurves::Lift`) and
+beside a channel that moves linearly (an angle, or a free channel
+whose `a` and `b` are zero by structure). The lift's corners and runs (`topo::pcurves::Lift`) and
 the embedding certificate's lines (`topo::clearance::iso_of`) read it.
 
 `geom_brep::description::harmonic_row` (`crates/geom-brep/src/description.rs`)
