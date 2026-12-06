@@ -2682,7 +2682,7 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// endpoint this is; `Err(what)` names the violated inventory clause.
 ///
 /// An image that holds a line and runs one way along it
-/// ([`geom_brep::Pcurve::held_line`] with a rate: an iso image, or a
+/// ([`geom_brep::Pcurve::coordinate_line`] with a rate: an iso image, or a
 /// harmonic one with a constant channel) is the straight segment between
 /// its joints, and its entry is the joint the loop's lift reads there
 /// (`joint`, [`crate::pcurves::Lift::joint_point`]: a corner's meet where
@@ -2695,7 +2695,10 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
-    if pcurve.held_line().is_some_and(|held| held.rate.is_some()) {
+    if pcurve
+        .coordinate_line()
+        .is_some_and(|held| held.rate.is_some())
+    {
         return Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
     }
     match pcurve {

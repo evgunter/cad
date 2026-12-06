@@ -104,7 +104,6 @@ use topo::{Body, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
 
-use crate::measure::MeasurePrimitive;
 use crate::names::{EntityKey, EntityRef};
 
 /// A carrier pair this unit has no closed form for, named by the pair
@@ -540,16 +539,16 @@ pub(crate) enum PrimitiveRefusal {
 
 /// **The v1 primitive evaluator.** One closed form per row of the
 /// module's table; every other pair refuses.
-pub(crate) fn primitive<T: geom_brep::ScalarLanes, R>(
-    prim: &MeasurePrimitive<R>,
+pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
+    measure: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
-    match prim {
-        MeasurePrimitive::Distance { .. } => distance(a, b, band),
-        MeasurePrimitive::Angle { .. } => angle(a, b),
-        MeasurePrimitive::Gap { .. } => gap(a, b, band),
+    match measure {
+        crate::measure::PairMeasure::Distance => distance(a, b, band),
+        crate::measure::PairMeasure::Angle => angle(a, b),
+        crate::measure::PairMeasure::Gap => gap(a, b, band),
     }
 }
 
@@ -1161,15 +1160,15 @@ pub(crate) fn gap_value<T: geom_brep::ScalarLanes>(
 /// it** (finite, or refused): what the quieting rule asks whether a
 /// holding `= 0` over a row could exist over.
 pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
-    verb: crate::measure::MeasureVerb,
+    verb: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
     match verb {
-        crate::measure::MeasureVerb::Gap => gap_value(a, b, band),
-        crate::measure::MeasureVerb::Distance => distance(a, b, band).and_then(finite),
-        crate::measure::MeasureVerb::Angle => {
+        crate::measure::PairMeasure::Gap => gap_value(a, b, band),
+        crate::measure::PairMeasure::Distance => distance(a, b, band).and_then(finite),
+        crate::measure::PairMeasure::Angle => {
             unreachable!("the quieting rule asks a Gap or a Distance")
         }
     }
@@ -1408,7 +1407,14 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     use std::collections::BTreeSet;
     let outputs = doc.observed_outputs(var);
     if outputs.is_empty() {
-        return crate::expr::eval_var(var, dim, env).map_err(ObservedRefusal::Expr);
+        // A count (an assertion's bound over a count of solids) is read
+        // exactly, then promoted as `count_to_scalar` promotes it.
+        return if dim == crate::Dimension::Count {
+            crate::expr::eval_var_count(var, env).and_then(crate::expr::count_to_scalar)
+        } else {
+            crate::expr::eval_var(var, dim, env)
+        }
+        .map_err(ObservedRefusal::Expr);
     }
     // A measure's output read directly is the value the measure
     // computed, which passed the non-finite door at the measure.

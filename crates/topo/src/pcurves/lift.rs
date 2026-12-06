@@ -205,7 +205,8 @@ pub struct LiftedRow<T: Real> {
     /// so no caller pairs an image with another image's span.
     params: (T, T),
     /// The line the half-edge's STORED image holds, before `lift` moved
-    /// it; `None` for an image that is no iso image. What a corner on
+    /// it ([`Pcurve::coordinate_line`]); `None` for an image on no
+    /// coordinate line. What a corner on
     /// the stored branch is read from ([`Lift::stored_corners`]): the
     /// stored value is the one a mint placed, where the moved one is a
     /// sum for every move but one step off a domain's end.
@@ -215,23 +216,6 @@ pub struct LiftedRow<T: Real> {
 }
 
 impl<T: Real> LiftedRow<T> {
-    /// A row a suite states: `pcurve` over `(t0, t1)`, traversed forward
-    /// where `plus`. What it lets a suite state that no body can: a row on
-    /// no half-edge of any body (`HalfEdgeKey::default()`), unmoved by any
-    /// joint element, whose image no certificate has read against a
-    /// carrier, so its ends sit wherever the suite puts them.
-    #[cfg(test)]
-    pub(crate) fn stated_for_tests(pcurve: Pcurve<T>, (t0, t1): (T, T), plus: bool) -> Self {
-        Self {
-            half_edge: HalfEdgeKey::default(),
-            lift: Deck::IDENTITY,
-            stored: pcurve.held_line().map(|held| held.line),
-            pcurve,
-            params: (t0, t1),
-            plus,
-        }
-    }
-
     /// This row as the lift `deck` moved it, its image unmoved: a row a
     /// suite states on a closed chart's lift (the image itself is the
     /// suite's to state where the move would put it; the stored line
@@ -278,22 +262,39 @@ impl<T: Real> LiftedRow<T> {
         let (t0, t1) = self.params;
         entry_exit(self.plus, t0, t1)
     }
+}
+
+impl<T: Decide> LiftedRow<T> {
+    /// A row a suite states: `pcurve` over `(t0, t1)`, traversed forward
+    /// where `plus`. What it lets a suite state that no body can: a row on
+    /// no half-edge of any body (`HalfEdgeKey::default()`), unmoved by any
+    /// joint element, whose image no certificate has read against a
+    /// carrier, so its ends sit wherever the suite puts them.
+    #[cfg(test)]
+    pub(crate) fn stated_for_tests(pcurve: Pcurve<T>, (t0, t1): (T, T), plus: bool) -> Self {
+        Self {
+            half_edge: HalfEdgeKey::default(),
+            lift: Deck::IDENTITY,
+            stored: pcurve.coordinate_line().map(|held| held.line),
+            pcurve,
+            params: (t0, t1),
+            plus,
+        }
+    }
 
     /// **The chart line the image lies on, as the chain runs it**: the
-    /// image's own held line ([`Pcurve::held_line`], the one reading of a
-    /// coordinate line), its rate negated where the chain traverses the
-    /// image backward, so the rate's sign is the way the chain runs along
-    /// the line. `None` where the image holds no line.
-    pub fn held_line(&self) -> Option<HeldLine<T>> {
-        let line = self.pcurve.held_line()?;
+    /// image's coordinate line ([`Pcurve::coordinate_line`]), its rate
+    /// negated where the chain traverses the image backward, so the
+    /// rate's sign is the way the chain runs along the line. `None` where
+    /// the image lies on no coordinate line.
+    pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
+        let line = self.pcurve.coordinate_line()?;
         Some(HeldLine {
             rate: line.rate.map(|rate| if self.plus { rate } else { -rate }),
             ..line
         })
     }
-}
 
-impl<T: Decide> LiftedRow<T> {
     /// The chart points the chain enters and leaves the image at, read
     /// through its map ([`Pcurve::eval`]).
     #[must_use]
@@ -306,7 +307,7 @@ impl<T: Decide> LiftedRow<T> {
 /// **A maximal run of the chain's images along one line, one way**
 /// ([`Lift::runs`]): consecutive rows each joined to the one before it
 /// [`JointKind::InRun`], each with the line it was read on
-/// ([`LiftedRow::held_line`]: the rate in chain order), in chain order.
+/// ([`LiftedRow::coordinate_line`]: the rate in chain order), in chain order.
 /// Two consecutive images holding one axis meet on one line only off the
 /// chart's singular set: two meridians meeting at a pole or an apex hold
 /// one axis at two values, and are two runs. Two images of one line that
@@ -325,7 +326,7 @@ pub struct HeldRun<T> {
 }
 
 /// Why the chain has no runs ([`Lift::runs`]): the first row, in chain
-/// order, whose image lies on no held line ([`Pcurve::held_line`]).
+/// order, whose image lies on no coordinate line ([`Pcurve::coordinate_line`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotHeld {
     /// The row's index in [`Lift::rows`].
@@ -549,7 +550,7 @@ impl<T: Decide> Lift<T> {
     pub fn runs(&self, singular: &SingularJoints) -> Result<Vec<HeldRun<T>>, NotHeld> {
         let mut runs: Vec<HeldRun<T>> = Vec::new();
         for (row, lifted) in self.rows.iter().enumerate() {
-            let line = lifted.held_line().ok_or(NotHeld { row })?;
+            let line = lifted.coordinate_line().ok_or(NotHeld { row })?;
             let joined = row > 0 && self.kind(row, singular) == JointKind::InRun;
             match runs.last_mut() {
                 Some(run) if joined => run.members.push((row, line)),
@@ -614,7 +615,10 @@ impl<T: Decide> Lift<T> {
         if singular.on(i) {
             return JointKind::Singular;
         }
-        let (Some(a), Some(b)) = (self.rows[before].held_line(), self.rows[i].held_line()) else {
+        let (Some(a), Some(b)) = (
+            self.rows[before].coordinate_line(),
+            self.rows[i].coordinate_line(),
+        ) else {
             return JointKind::Unheld;
         };
         if a.line.axis != b.line.axis {
@@ -693,21 +697,22 @@ impl<T: Decide> Lift<T> {
     ///   point is an enclosure, and a reader that measures the arriving
     ///   image's exit against it measures that enclosure's own width.
     ///
-    /// An image stores no ends, so this is where every reader of a corner
-    /// reads it: the rectangle certificate (`props::quad_lane`), the loop
-    /// polygon (`chart_region`), the spline trim's chain (`spline_trim`),
-    /// the corners two spline walls share (`boolean::spline_known`) and
-    /// an offset's extracted row (`replace_face`). A held line is
-    /// [`Pcurve::held_line`]'s, an iso image's or a harmonic's constant
-    /// channel, the one reading `clearance::iso_of` reads too. The meet
-    /// of two held lines has one spelling ([`Lift::corner`]), which this,
-    /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read; a
-    /// reader that wants the joint whole, with both images' own values
-    /// and its kind, reads [`Lift::joint`]. A face's chart extent
-    /// (`clearance::extent_of`) meets a corner of its own: a held line
-    /// against any row moving monotonically on it, as the overlap of the
-    /// two rows' end enclosures, which this meet does not reach, since
-    /// its mover is in general no held line.
+    /// A held line is an image's coordinate line
+    /// ([`Pcurve::coordinate_line`]: an iso image's, or a harmonic's with
+    /// a constant channel). An image stores no ends, so this is where
+    /// every reader of a corner reads it: the rectangle certificate
+    /// (`props::quad_lane`), the loop polygon (`chart_region`), the spline
+    /// trim's chain (`spline_trim`), the corners two spline walls share
+    /// (`boolean::spline_known`), an offset's extracted row
+    /// (`replace_face`) and the injectivity certificate's image ends
+    /// (`clearance::boundary_of`). The meet of two held lines has one
+    /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
+    /// [`Lift::stored_corners`] each read; a reader that wants the joint
+    /// whole, with both images' own values and its kind, reads
+    /// [`Lift::joint`]. A face's chart extent
+    /// (`clearance::extent_of`) meets a corner of its own, where a held
+    /// line meets any row moving monotonically on it: the overlap of the
+    /// two rows' end enclosures.
     ///
     /// # Panics
     ///
@@ -752,7 +757,7 @@ impl<T: Decide> Lift<T> {
     /// `None` at an end:
     /// - where there is no corner: the neighbour there holds no line
     ///   across the row's (a cut between two images on one line, an image
-    ///   that holds no line), or there is no neighbour (an open run's
+    ///   on no coordinate line), or there is no neighbour (an open run's
     ///   end, the closure joint of a loop that winds a period);
     /// - where either row sits on the twin sheet (`lift.twin`): the twin
     ///   map is no whole-period move, and a stored branch across it is
@@ -774,7 +779,7 @@ impl<T: Decide> Lift<T> {
     /// [`Period::moved`]: geom_brep::Period::moved
     pub(crate) fn stored_corners(&self, i: usize, periods: ChartPeriods<T>) -> [Option<T>; 2] {
         let row = &self.rows[i];
-        let Some(own) = row.held_line() else {
+        let Some(own) = row.coordinate_line() else {
             return [None, None];
         };
         // The corner's coordinate along row `i`'s line is the channel the
@@ -815,14 +820,21 @@ impl<T: Decide> Lift<T> {
     /// the other a column, with the neighbour's index. The one spelling
     /// of [`Lift::joint_point`]'s meet. `None` where there is no
     /// neighbour, or the two do not hold a row and a column.
+    ///
+    /// A row on the twin sheet (`lift.twin`) is read as any other: both
+    /// rows' images, and so their held values, are already the lift's
+    /// maps of the stored ones, twin map included, so the meet is read in
+    /// the lift's one frame. [`Lift::stored_corners`] refuses the twin
+    /// sheet because it moves a STORED value by whole periods, which the
+    /// twin map is not; nothing here moves a value.
     fn corner(&self, i: usize, end: End) -> Option<(Point2<T>, usize)> {
         let neighbour = match end {
             End::Entry => self.before(i)?,
             End::Exit => self.after(i)?,
         };
         let (a, b) = (
-            self.rows[i].held_line()?.line,
-            self.rows[neighbour].held_line()?.line,
+            self.rows[i].coordinate_line()?.line,
+            self.rows[neighbour].coordinate_line()?.line,
         );
         match (a.axis, b.axis) {
             (ChartAxis::U, ChartAxis::V) => Some((Point2::new(a.value, b.value), neighbour)),
@@ -994,7 +1006,7 @@ impl<T: Decide> Lift<T> {
                 Ok(LiftedRow {
                     half_edge,
                     lift,
-                    stored: row.pcurve().held_line().map(|held| held.line),
+                    stored: row.pcurve().coordinate_line().map(|held| held.line),
                     pcurve,
                     params: row.params(),
                     plus: is_plus(body, half_edge),
@@ -1108,7 +1120,7 @@ impl<T: Decide> Lift<T> {
             rows.push(LiftedRow {
                 half_edge,
                 lift,
-                stored: image.pcurve().held_line().map(|held| held.line),
+                stored: image.pcurve().coordinate_line().map(|held| held.line),
                 pcurve,
                 params,
                 plus: is_plus(body, half_edge),

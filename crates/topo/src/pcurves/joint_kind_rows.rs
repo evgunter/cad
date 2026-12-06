@@ -221,7 +221,7 @@ fn a_loop_that_winds_joins_no_run_at_its_closure() {
 /// an angle of no windings, `v` sliding), over a span whose ends are
 /// computed, so no image's own end is the meet's bits.
 ///
-/// Red under `Pcurve::held_line` reading iso images alone ("a corner").
+/// Red under `Pcurve::coordinate_line` reading iso images alone ("a corner").
 #[test]
 fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
     fn at<T: Decide + Bounds>(scalar: &str) {

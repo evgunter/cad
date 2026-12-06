@@ -2,7 +2,7 @@
 //! ends, and gives each joint whole** (`topo::pcurves::Lift`), on built
 //! bodies: a stored row on a cylinder, torus or sphere face is a harmonic
 //! image, and one whose channel is constant is a coordinate line
-//! (`geom_brep::Pcurve::held_line`), so a row meeting a column there has
+//! (`geom_brep::Pcurve::coordinate_line`), so a row meeting a column there has
 //! the meet of their held values as its joint point; the octant's two
 //! meridians meet at its pole and are two runs; the three-arc disc's foot
 //! parallel, three arcs on one line, is one run in four poses; and the
@@ -182,7 +182,7 @@ fn curved_lifts<T: Scalar>(body: &Body<T>) -> Vec<(FaceKey, &'static str, Lift<T
 /// `joint_defect` read them by hand; and the runs break exactly where the
 /// kinds say a run does not go on.
 ///
-/// Red under `Pcurve::held_line` reading iso images alone (no corner on a
+/// Red under `Pcurve::coordinate_line` reading iso images alone (no corner on a
 /// curved face: "no corner on a cylinder") and under a joint whose arriving
 /// value is the entering one ("arriving").
 #[test]
@@ -226,8 +226,8 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                         *corners.entry(kind).or_default() += 1;
                         let before = (i + n - 1) % n;
                         let (a, b) = (
-                            lift.rows()[before].held_line().unwrap().line,
-                            row.held_line().unwrap().line,
+                            lift.rows()[before].coordinate_line().unwrap().line,
+                            row.coordinate_line().unwrap().line,
                         );
                         let (column, row_line) = match a.axis {
                             geom_brep::ChartAxis::U => (a, b),
@@ -239,11 +239,11 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                             "{scalar} {what} {fk:?} joint {i}: a corner is the meet"
                         );
                         let entry = row.entry_exit_points().0;
-                        let held = match row.held_line().unwrap().line.axis {
+                        let held = match row.coordinate_line().unwrap().line.axis {
                             geom_brep::ChartAxis::U => entry.x,
                             geom_brep::ChartAxis::V => entry.y,
                         };
-                        let value = row.held_line().unwrap().line.value;
+                        let value = row.coordinate_line().unwrap().line.value;
                         assert_eq!(
                             [held.lo(), held.hi()].map(f64::to_bits),
                             [value.lo(), value.hi()].map(f64::to_bits),
@@ -332,7 +332,7 @@ fn the_octants_meridians_are_two_runs_at_its_pole() {
 /// band's loop has a run of exactly those three rows. At `f64`, where
 /// every pose builds.
 ///
-/// Red under `Pcurve::held_line` reading iso images alone (the band's
+/// Red under `Pcurve::coordinate_line` reading iso images alone (the band's
 /// rows hold no line: `NotHeld`) and under a reversal break that breaks
 /// where the way is the same.
 #[test]

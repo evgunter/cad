@@ -3,8 +3,8 @@ id: two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of
 kind: issue
 title: Lift's corner reads a coordinate line only off an iso image, clearance::iso_of also off a harmonic with a constant channel: two definitions of one fact
 status: closed
-closed: 2026-12-06
-pr: 8362
+closed: 2026-12-05
+pr: 8328
 opened: 2026-12-05
 priority: P3
 cost: M
@@ -77,26 +77,46 @@ parameter, `1.5e-14` short of the row's enclosure: the lift's corner
 then not even comparable. `extent_of` now leaves such a joint unmet. A
 reading of the corner through the lift's own meet would close both.
 
-## 2026-12-06: one definition (`embed/joint-lift`)
+## Closed (EMBEDCHART, 2026-12-05)
 
-`geom_brep::Pcurve::held_line` is the one reading: an iso image's stated
-line, or a harmonic image's constant channel (an angle of no windings, or
-a free channel whose `a`, `b` and `l` are each a certified exact zero,
-`geom_core::is_certified_exact_zero`), its rate a separate reading that is
-`None` for a trig-moving channel. `clearance::iso_of` is a call on it, and
-`Lift::corner` reads it through `LiftedRow::held_line`, so a harmonic row
-meeting a harmonic column has the meet as its joint point. Caught by
-`topo` `pcurves::joint_kind_rows::a_harmonic_row_meets_a_harmonic_column_at_the_meet`
-and `sweep` `the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines`
-(the three-arc disc's cylinder and torus faces in four poses, the
-octant's sphere face, both scalars); the first goes red with the
-harmonic arm removed (the second was not run under that mutant). `extent_of`'s own corner meet stays its own: its mover is in
-general no held line. `chart_region`'s polygon reads the joint for a
-harmonic image that holds a line one way, as it did for an iso image;
-its vertices move by at most 8.9e-16, and the face of
+`embedchart/clip-end-k`: one definition, `geom_brep::Pcurve::coordinate_line`,
+an iso image's stored line or a harmonic one of whose channels is
+constant by structure while the other moves linearly. `LiftedRow::held_line`
+(so `Lift::corner`, `runs`, `stored_corners`, `joint_point`,
+`exit_point`) and `clearance::iso_of` both read it; `Pcurve::held_line`
+stays the iso variants' stored line, which it filters. `iso_of` no longer
+admits a constant channel beside a sinusoidal one, which no mint makes.
+The callers, traced: `quad_lane`, `spline_trim` and `boolean::spline_known`
+read lifts of spline charts, which hold no harmonic image, so nothing
+moves for them; `chart_region`'s harmonic arm reads its own exact
+straight form, not the joint; `replace_face`'s row is an `IsoLine` and
+its neighbours on a spline chart are iso images too. The new reader is
+`clearance::boundary_of`'s image ends, which read the lift's joint
+points. `extent_of`'s overlap meet stays its own: its mover is in
+general no coordinate line.
+
+## 2026-12-06: the line without a rate, a certified zero, and the region reader (`embed/joint-lift`)
+
+On the EMBED orchestrator's ruling for the joint-lift unit: lying on the
+coordinate line and running one way along it are two facts.
+`Pcurve::coordinate_line` states the line from the constant channel
+alone, so `iso_of`'s admitted set is again what it was before
+`clip-end-k` (a constant channel beside a sinusoidal one is a line), and
+`HeldLine::rate` is `None` where the moving channel has a `cos` or `sin`
+term; a run breaks there (`JointKind::Reverses`). A structural zero is
+also certified (`Real::is_uncertified`): an `Interval` `[0, 0]` whose
+decoration is below `Def` holds no line. Rows:
+`geom-brep` `an_iso_image_holds_its_line::a_harmonic_image_with_a_constant_channel_holds_its_line`,
+`topo` `pcurves::joint_kind_rows::a_harmonic_row_meets_a_harmonic_column_at_the_meet`,
+`sweep` `the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines`.
+
+`chart_region`'s polygon now reads the joint for a harmonic image that
+lies on a line one way, as it does for an iso image: its vertices move
+by at most 8.9e-16, and the face of
 `pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`
 6 periods below, which refused `TouchingBoundary` where its stated end
 `π − 6τ` rounded its seat's corner 4 ulp off `π` (the row's own measured
 doc), now reads as its twin does: the corner is the meet of two held
 values, `π` exactly, and with the arm reverted the row reads the refusal
-again.
+again. This closes `chart_region`'s half of
+`work/charttail/two-readers-of-a-loops-corners-read-a-harmonic-lines-joint-through-its-map.md`.

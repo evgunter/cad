@@ -2125,6 +2125,19 @@ pub fn eval_var<T: Decide>(var: VarId, dim: Dimension, params: &VarEnv<T>) -> Re
     eval(&Expr::var(var, dim), params)
 }
 
+/// **A count promoted to a scalar**, as `count_to_scalar` promotes it
+/// (spec D4): exactly, for every count an `i32` holds.
+///
+/// # Errors
+///
+/// [`EvalError::CountToScalarOutOfRange`] for a count past `i32`.
+pub(crate) fn count_to_scalar<T: geom_core::Real>(n: i64) -> Result<T, EvalError> {
+    // i32::try_from is total on i64 (no abs, no panic — i64::MIN is a
+    // typed refusal); f64::from(i32) is exact.
+    let small = i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
+    Ok(T::count(small))
+}
+
 /// **A structural slot's variable evaluated**: [`eval_count`] of a lone
 /// `Count` reader of `var`.
 ///
@@ -2220,14 +2233,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                     }
                 },
                 K::Leaf(own) => Visit::Value(own.value(expr.dim)?),
-                K::CountToScalar(a) => {
-                    let n = eval_count(a, params)?;
-                    // i32::try_from is total on i64 (no abs, no panic —
-                    // i64::MIN is a typed refusal); f64::from(i32) is exact.
-                    let small =
-                        i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
-                    Visit::Value(T::count(small))
-                }
+                K::CountToScalar(a) => Visit::Value(count_to_scalar(eval_count(a, params)?)?),
                 binary_kind!(a, b) => Visit::Two(a, b),
                 K::Neg(a) | K::Sin(a) | K::Cos(a) | K::Tan(a) => Visit::One(a),
             })
