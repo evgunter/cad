@@ -1326,6 +1326,7 @@ EDIT_ATTRS = (
     "value_path",
     "pin",
     "fault",
+    "path_fault",
 )
 
 

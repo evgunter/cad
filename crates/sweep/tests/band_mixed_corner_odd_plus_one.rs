@@ -92,7 +92,7 @@ fn builds<T: Scalar + topo::CertifiedPolicy>(
         pad < 1e-9 && (dv - truth).abs() < 1e-12 + pad,
         "{what}: ΔV {dv} ± {pad} vs the closed form {truth}"
     );
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     assert_eq!(
         (rec.mitres.len(), rec.turn_feet.len(), rec.host_feet.len()),
         (corners, corners, 0),
