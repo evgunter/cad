@@ -2122,3 +2122,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
 
   Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).
+- 2026-12-06 12:40Z — **PR 8520 merged** (`ef79a10e`, head `b65bb508`; the state sync is its last commit). The implementer and both reviewer sessions are archived.
