@@ -584,6 +584,48 @@ class TestPersistence(unittest.TestCase):
         self.assertIn("no_such_field", refusal.detail)
         self.assertIsNone(refusal.found)
 
+    PERSIST_ATTRIBUTES = (
+        "inner_variant", "site", "node", "name", "unit", "declared",
+        "detail", "found", "header", "snapshot", "line", "column",
+        "process", "document",
+    )
+
+    def assert_carries_only(self, refusal, carried):
+        for absent in set(self.PERSIST_ATTRIBUTES) - set(carried):
+            self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_a_body_the_json_reader_rejects_is_a_typed_refusal(self):
+        """Bytes that are not JSON at all: the reader's position and its
+        own words, on the attributes the unreadable arm uses for them."""
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(f"id: {'0' * 32}\n\n\n{{")
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "parse")
+        # The body starts after the header line: two blank lines put the
+        # truncated object on its third, so `line` and `column` differ.
+        self.assertEqual(refusal.line, 3)
+        self.assertGreater(refusal.column, 0)
+        self.assertIsInstance(refusal.detail, str)
+        self.assertGreater(len(refusal.detail), 0)
+        self.assert_carries_only(refusal, ("line", "column", "detail"))
+
+    def test_a_document_recorded_at_another_epsilon_names_both(self):
+        """One process holds one ε (D4): a file recorded at another
+        refuses, and says which ε is the process's and which the file's."""
+        doc = Doc()
+        unit_box(doc, 1 * m, 1 * m, 1 * m)
+        ambient = doc.epsilon
+        # Commits the process ε, or confirms it is this document's.
+        load(doc.save())
+        doc.apply(DocEdit.set_tolerance(ambient * 2))
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(doc.save())
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "tolerance_conflict")
+        self.assertEqual(refusal.process, ambient)
+        self.assertEqual(refusal.document, ambient * 2)
+        self.assert_carries_only(refusal, ("process", "document"))
+
     def test_a_saved_expression_the_dimension_checker_refuses_crosses_whole(self):
         """The load door's half of the never-strings contract.
 

@@ -82,3 +82,11 @@ Territory: `crates/pncad-py/*` is LIB's fence and CENSUS's `keep_out`
 announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## 2026-12-05 — a fifth payload module
+
+`bind/persist-err-named-fields` added `crates/pncad-py/src/persist_payload.rs`
+(`PersistPayload::presence`), whose 14 rows each pair a word with the
+identically named field; `persist_err` in `crates/pncad-py/src/py/doc.rs`
+spells the same 14 words a second time as the keys of its raise. Same
+shape as the four modules above, same fix.
