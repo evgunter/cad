@@ -621,20 +621,24 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
             walls.contains(&f) && walls.contains(&g) && f != g
         })
         .expect("the two walls share the seam");
-    // The angle reading's arm is the seam's class: a crease's departure,
-    // or at a coarse ε, where tier 3 reads the seam an end, second order.
+    // The angle reading's arm is the seam's class: at ε = 1e-6 tier 3
+    // reads the seam an end, which only the second-order arm reads; at
+    // 1e-9 and 1e-12 a crease, read at its departure.
+    let arm = if tol().eps() >= 1e-7 {
+        CertificateArm::SecondOrder
+    } else {
+        CertificateArm::Departure
+    };
     let BoundVerdict::Refused(EngineRefusal::Uncertified {
         a,
         b,
         shared: SharedCell::Edge(at),
-        arm: CertificateArm::Departure | CertificateArm::SecondOrder,
+        arm: read,
     }) = report.verdict
     else {
-        panic!(
-            "the fold is refused by the angle reading: {:?}",
-            report.verdict
-        )
+        panic!("the fold is refused by the angle reading: {:?}", report.verdict)
     };
+    assert_eq!(read, arm, "the fold's refusal at ε = {:e} is its seam class's arm", tol().eps());
     assert!(
         walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
         "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
