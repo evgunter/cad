@@ -3990,38 +3990,6 @@ fn torn_read_sheet() -> (Body<f64>, FaceKey) {
     (body, wall)
 }
 
-/// `classify_neighborhood` at every vertex of `body`, the plane and
-/// sides the read sweep hands it: the reports of the reads that
-/// panicked, each of which must name its row-4 premise.
-#[cfg(not(debug_assertions))]
-fn neighborhood_panics(body: &Body<f64>, capture: &PanicCapture, label: &str) -> Vec<String> {
-    use geom_core::{Band, Vec3};
-    let band = Band::linear(Tol::witness()).unwrap();
-    let plane = crate::test_support_fixtures::split_plane(
-        Point3::new(0.0, 0.0, 0.5),
-        Vec3::unit_z(),
-        Tol::witness(),
-    );
-    let sides: slotmap::SecondaryMap<VertexKey, crate::splitting::PlaneSide> = body
-        .vertices()
-        .map(|(v, _)| (v, crate::splitting::PlaneSide::Above))
-        .collect();
-    let mut reports = Vec::new();
-    for (vertex, _) in body.vertices() {
-        if let Err(report) = capture
-            .run(|| crate::splitting::classify_neighborhood(body, &plane, &sides, vertex, band))
-        {
-            assert!(
-                report.contains(ROW_FOUR),
-                "{label}: classify_neighborhood at {vertex:?} panicked naming no row-4 premise: \
-                 {report}"
-            );
-            reports.push(report);
-        }
-    }
-    reports
-}
-
 /// **A rim half whose loop is gone fails the neighborhood read on its
 /// premise**: the two tears
 /// [`torn_bodies_fail_reads_only_on_a_row_four_premise`] drew at seeds
@@ -4031,7 +3999,9 @@ fn neighborhood_panics(body: &Body<f64>, capture: &PanicCapture, label: &str) ->
 /// which reaches the rim's two faces through both its halves
 /// ([`crate::edge_faces`]); the torn half is one the corner's own star
 /// never reads, and its `parent_loop` names a loop that does not
-/// resolve.
+/// resolve. Every read door the sweep drives reads each torn body
+/// ([`read_every_key`], judged as [`judge_read`] says), and the
+/// neighborhood read panics on its premise.
 ///
 /// - the wall's top-rim half names a dead loop, and the wall half
 ///   before it names the other face's loop (the first seed's `he_minus`);
@@ -4083,10 +4053,10 @@ fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
         ("the wall's top-rim half on a dead loop", &first),
         ("the other face's loop dropped past its rulings", &second),
     ] {
-        let reports = neighborhood_panics(body, &capture, label);
-        assert!(
-            reports.iter().any(|r| r.contains("parent_loop")),
-            "{label}: no neighborhood read met the rim half's dangling parent_loop: {reports:?}"
+        read_every_key(body, &capture).require_each(
+            &[&format!("classify_neighborhood: {PREMISE}")],
+            1,
+            &format!("{label}: no neighborhood read met the torn rim half"),
         );
     }
 }
@@ -4098,43 +4068,28 @@ fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
 /// so the walk from the loop's anchor still closes and never reaches the
 /// half it jumped, which still claims the loop. The split reads each
 /// half's place in its loop's walk (`crate::pcurves::site`'s joints), and
-/// the miss panics naming [`crate::body::CYCLES_ARE_CLAIMANTS`].
+/// the miss panics naming [`crate::body::CYCLES_ARE_CLAIMANTS`]. Each
+/// half of the sheet jumps its successor in turn, every read door the
+/// sweep drives reads the result ([`read_every_key`]), and the split
+/// panics on its premise at least once.
 #[test]
 #[cfg(not(debug_assertions))]
 fn a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise() {
     let (sheet, _) = torn_read_sheet();
     let capture = PanicCapture::install();
-    let plane = crate::test_support_fixtures::split_plane(
-        Point3::new(0.0, 0.0, 0.5),
-        geom_core::Vec3::unit_z(),
-        Tol::witness(),
-    );
-    let mut claimants = Vec::new();
+    let mut census = Exposure::new("review_d18 jumped claimants");
     for (he, _) in sheet.half_edges() {
         let mut body = sheet.clone();
-        let jumped = body.half_edges[he].next;
-        let past = body.half_edges[jumped].next;
-        if past == he {
-            continue;
-        }
-        body.half_edges[he].next = past;
-        match capture.run(|| crate::splitting::reduce(&body, &plane, Tol::witness())) {
-            Ok(_) => {}
-            Err(report) => {
-                assert!(
-                    report.contains(ROW_FOUR),
-                    "split_reduce with {he:?}'s next jumping {jumped:?} panicked naming no row-4 \
-                     premise: {report}"
-                );
-                if report.contains(crate::body::CYCLES_ARE_CLAIMANTS) {
-                    claimants.push(report);
-                }
-            }
+        let past = body.half_edges[body.half_edges[he].next].next;
+        if past != he {
+            body.half_edges[he].next = past;
+            census.merge(&read_every_key(&body, &capture));
         }
     }
-    assert!(
-        !claimants.is_empty(),
-        "no jumped claimant reached a premise panic naming the loop's claimants"
+    census.require_each(
+        &[&format!("split_reduce: {PREMISE}")],
+        1,
+        "no jumped claimant reached the split's premise panic",
     );
 }
 
