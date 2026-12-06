@@ -147,6 +147,7 @@ const OTHER_DOORS: &[(&str, &str)] = &[
     ("sweep_path_turn", PATH),
     ("sweep_station_roll", PATH),
     ("sweep_station_still", PATH),
+    ("path_sweep_coaxial_turns", CHAIN),
     ("side_cylinders_cosurface", COSURFACE),
     ("side_planes_cosurface", COSURFACE),
     ("wall_arcs_cosurface", COSURFACE),
@@ -162,6 +163,8 @@ const REVOLVE: &str = "the revolve window's classifications, typed on `RevolveEr
 const EXTRUDE: &str = "the extrusion direction's classifications, typed on `ExtrudeError`";
 const LOFT: &str = "the loft's section stacking, typed on `LoftError`";
 const PATH: &str = "the path sweep's station tangents, chords and turns, typed on `SkinError`";
+const CHAIN: &str = "the chain sweep's merge of consecutive turns about one axis into one slab, \
+                     typed on `PathSweepError`";
 const COSURFACE: &str = "the swept traversal's cosurface decision, one row name per calling \
                          verb; the escalation is typed on that verb's error";
 

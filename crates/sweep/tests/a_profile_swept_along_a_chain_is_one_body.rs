@@ -268,9 +268,10 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 /// quarters of a turn of radius 1 bring the path back across its own
 /// first leg, and the last leg runs through it.
 ///
-/// Pinned red at what main produces, a body that finishes: the finish
-/// does not read the crossing, work/pydoor/a-path-sweep-whose-legs-meet-finishes-unrefused.md.
-/// The pin goes red the day the finish refuses.
+/// Pinned red at what main produces, a body that finishes: no tier reads
+/// a solid crossing itself yet,
+/// work/lathe/self-overlapping-spines-build-and-validate.md. The pin goes
+/// red the day the finish refuses.
 #[test]
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
     test_utils::pinned_red::row(
