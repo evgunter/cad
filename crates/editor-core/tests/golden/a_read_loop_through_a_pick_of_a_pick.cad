@@ -1,0 +1,1610 @@
+id: a13104ced36aad09c079f00693a770bd
+{
+  "snapshot": {
+    "id": "a13104ced36aad09c079f00693a770bd",
+    "mint": {
+      "chain": "6b2f4d8301c998898f5405781b69446da224142d8c5edc1261fab6637ac47c16",
+      "log": [
+        {
+          "var": "1:e2382e0f27e19466"
+        },
+        {
+          "var": "2:5c1db02f7111e774"
+        },
+        {
+          "var": "3:25c9f4bf06ec6e48"
+        },
+        {
+          "var": "4:203e0da6d77159a4"
+        },
+        {
+          "var": "5:c41f8005ff89c502"
+        },
+        {
+          "var": "6:6dcd998666e67375"
+        },
+        {
+          "var": "7:bdae2452e96fdc1d"
+        },
+        {
+          "var": "8:44ebd93a2b45d5ce"
+        },
+        {
+          "var": "9:3bdf1e60b747838e"
+        },
+        {
+          "node": "10:9001a352a730576a"
+        },
+        {
+          "step": "11:264735ef246c9be9"
+        },
+        {
+          "step": "12:6bf80120c1f2e0fa"
+        },
+        {
+          "step": "13:8ad7f1f7f22ee109"
+        },
+        {
+          "step": "14:6afe3bfff4b12e1f"
+        },
+        {
+          "step": "15:6bb95bad24c22c7f"
+        },
+        {
+          "var": "16:b29aed2c103464c1"
+        },
+        {
+          "node": "17:ff2efcb465a2805e"
+        },
+        {
+          "var": "18:dfe06f9f4f7eb4f2"
+        },
+        {
+          "var": "19:5b07cd8f01e000d2"
+        },
+        {
+          "var": "20:fcc5090df578e2d6"
+        },
+        {
+          "var": "21:9c8e9dc6067c9338"
+        },
+        {
+          "var": "22:b64fef3b34473aa0"
+        },
+        {
+          "var": "23:0b7abf62bc93a659"
+        },
+        {
+          "var": "24:df665e52bfb5b3ab"
+        },
+        {
+          "var": "25:e91038c5e9eda73b"
+        },
+        {
+          "var": "26:5227834a65f28f18"
+        },
+        {
+          "var": "27:beddc81d95f1f633"
+        },
+        {
+          "node": "28:cfd47d4a42cba14e"
+        },
+        {
+          "step": "29:f13892f4bb64a4c9"
+        },
+        {
+          "step": "30:787d53883540ca97"
+        },
+        {
+          "step": "31:82b01c1a0a530bb7"
+        },
+        {
+          "step": "32:df2f4d9e32033712"
+        },
+        {
+          "step": "33:51d85a0129330bd2"
+        },
+        {
+          "var": "34:76b8b326cb06355a"
+        },
+        {
+          "var": "35:4becfb455222cffc"
+        },
+        {
+          "node": "36:4081d2611ba99515"
+        },
+        {
+          "var": "37:a6ee9a20c2c2481d"
+        },
+        {
+          "var": "38:a49b4e9a5e76726b"
+        },
+        {
+          "var": "39:95a1e1cabbfa45d2"
+        },
+        {
+          "var": "40:1775d342c595f1aa"
+        },
+        {
+          "var": "41:5603c5f1ffe927fe"
+        },
+        {
+          "var": "42:a1eb8806732ff6e5"
+        },
+        {
+          "var": "43:a018039b6ade4be0"
+        },
+        {
+          "var": "44:ead9f0b61d51ab5f"
+        },
+        {
+          "var": "45:8014da890bcb4519"
+        },
+        {
+          "var": "46:d4813c48d3365813"
+        },
+        {
+          "node": "47:30f29a85f081c123"
+        },
+        {
+          "var": "48:9684ce923cf5d329"
+        },
+        {
+          "constraint": "49:093cd7652b565e2a"
+        },
+        {
+          "constraint": "50:b82e20f5e0b4423f"
+        },
+        {
+          "constraint": "51:eb44683d3fc8d6ba"
+        },
+        {
+          "constraint": "52:2b9899a2d7f6495f"
+        },
+        {
+          "node": "53:13ff48575de64cf6"
+        },
+        {
+          "var": "54:c75f13ad70131629"
+        },
+        {
+          "var": "55:c85ccf839aa9879d"
+        },
+        {
+          "var": "56:033354d9093843b7"
+        },
+        {
+          "var": "57:9c6af0298035c6d3"
+        },
+        {
+          "var": "58:2b633b3802594544"
+        },
+        {
+          "var": "59:260e4c33de4cd548"
+        },
+        {
+          "var": "60:aee8d6ec437f26a8"
+        },
+        {
+          "var": "61:2dbae371936dce57"
+        },
+        {
+          "var": "62:02dc6a5cf39c8923"
+        },
+        {
+          "node": "63:4dff147d307b64ad"
+        },
+        {
+          "step": "64:2682036b5afa2904"
+        },
+        {
+          "step": "65:5651db9f1523cf7e"
+        },
+        {
+          "step": "66:9e89674732b1b8a4"
+        },
+        {
+          "step": "67:d2f3a4afb4a6bdfd"
+        },
+        {
+          "step": "68:f5eb600300893703"
+        },
+        {
+          "var": "69:d0ee40660fe3bd2a"
+        },
+        {
+          "var": "70:230fb9ccbd9df680"
+        },
+        {
+          "node": "71:ceef1a5edfa0ef51"
+        },
+        {
+          "var": "72:228f2cd0dc3f391f"
+        },
+        {
+          "var": "73:61738d4ef18a491c"
+        },
+        {
+          "var": "74:1f9a915d4e52e115"
+        },
+        {
+          "var": "75:e1fd6b1fefee4338"
+        },
+        {
+          "var": "76:2d87ddb0c12f1933"
+        },
+        {
+          "var": "77:17a5f36473b65494"
+        },
+        {
+          "var": "78:9d50d6853eb16d6c"
+        },
+        {
+          "var": "79:cfaa5f02a02546c8"
+        },
+        {
+          "var": "80:fbf36e9c019cd682"
+        },
+        {
+          "var": "81:966eeac96c1568ed"
+        },
+        {
+          "node": "82:166005627be48e8b"
+        },
+        {
+          "var": "83:ae4cd0ea79968a38"
+        },
+        {
+          "constraint": "84:cf4e94e8830133d7"
+        },
+        {
+          "constraint": "85:45126e4605939f84"
+        },
+        {
+          "constraint": "86:ae21f973ee2b0443"
+        },
+        {
+          "constraint": "87:28557dce313280ff"
+        },
+        {
+          "node": "88:a90ed5e4535aa44f"
+        },
+        {
+          "var": "89:737d24c2c4c27113"
+        },
+        {
+          "var": "90:c537154f8fc156be"
+        },
+        {
+          "var": "91:52dacd610b90ff9e"
+        },
+        {
+          "var": "92:9009c5384654a89f"
+        },
+        {
+          "var": "93:c7d0cad15136bbac"
+        },
+        {
+          "var": "94:fff5306b3a34619c"
+        },
+        {
+          "var": "95:9f840fc4c871a8bd"
+        },
+        {
+          "var": "96:192481b6489b95ea"
+        },
+        {
+          "node": "97:29c6a8976cb2182a"
+        },
+        {
+          "var": "98:8871bd254ea83c94"
+        },
+        {
+          "constraint": "99:19cf067d13e244b0"
+        },
+        {
+          "constraint": "100:25b76ef690a2bb05"
+        },
+        {
+          "constraint": "101:bd1f3860d3d0df8e"
+        },
+        {
+          "constraint": "102:ea5a06fe53c74a20"
+        },
+        {
+          "constraint": "103:670a3a16f61dfc63"
+        },
+        {
+          "constraint": "104:b43749d66901869a"
+        },
+        {
+          "var": "105:ae5149fdc1e19439"
+        },
+        {
+          "var": "106:2cbde43ed08afe57"
+        },
+        {
+          "var": "107:3c4fa6c1c41fdeb1"
+        },
+        {
+          "var": "108:4ea903103a3fd875"
+        },
+        {
+          "var": "109:796fda49f17dd273"
+        },
+        {
+          "var": "110:e9969c52f881ee3f"
+        },
+        {
+          "var": "111:3824775431609fed"
+        },
+        {
+          "var": "112:9069d13cd1a9f53b"
+        },
+        {
+          "var": "113:a50e59a857adb7a6"
+        },
+        {
+          "node": "114:6388bdecbfa16d52"
+        },
+        {
+          "var": "115:4c68173bd0e7fa95"
+        },
+        {
+          "constraint": "116:d5a41a8053ac52db"
+        },
+        {
+          "constraint": "117:dc888870e8ad1e86"
+        },
+        {
+          "constraint": "118:5ab864ae37ef22c5"
+        },
+        {
+          "constraint": "119:81dafb6aba2f17a4"
+        },
+        {
+          "constraint": "120:3f63616976b45062"
+        },
+        {
+          "constraint": "121:6b2f4d8301c99889"
+        }
+      ]
+    },
+    "nodes": {
+      "10:9001a352a730576a": {
+        "Profile": {
+          "loops": [
+            {
+              "Chain": [
+                {
+                  "At": [
+                    "2:5c1db02f7111e774",
+                    "3:25c9f4bf06ec6e48"
+                  ]
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "4:203e0da6d77159a4",
+                      "5:c41f8005ff89c502"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "6:6dcd998666e67375",
+                      "7:bdae2452e96fdc1d"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "8:44ebd93a2b45d5ce",
+                      "9:3bdf1e60b747838e"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": "Start"
+                }
+              ]
+            }
+          ],
+          "ids": [
+            [
+              "11:264735ef246c9be9",
+              "12:6bf80120c1f2e0fa",
+              "13:8ad7f1f7f22ee109",
+              "14:6afe3bfff4b12e1f",
+              "15:6bb95bad24c22c7f"
+            ]
+          ]
+        }
+      },
+      "17:ff2efcb465a2805e": {
+        "Extrude": {
+          "profile": "16:b29aed2c103464c1",
+          "distance": "1:e2382e0f27e19466"
+        }
+      },
+      "28:cfd47d4a42cba14e": {
+        "Profile": {
+          "loops": [
+            {
+              "Chain": [
+                {
+                  "At": [
+                    "20:fcc5090df578e2d6",
+                    "21:9c8e9dc6067c9338"
+                  ]
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "22:b64fef3b34473aa0",
+                      "23:0b7abf62bc93a659"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "24:df665e52bfb5b3ab",
+                      "25:e91038c5e9eda73b"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "26:5227834a65f28f18",
+                      "27:beddc81d95f1f633"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": "Start"
+                }
+              ]
+            }
+          ],
+          "ids": [
+            [
+              "29:f13892f4bb64a4c9",
+              "30:787d53883540ca97",
+              "31:82b01c1a0a530bb7",
+              "32:df2f4d9e32033712",
+              "33:51d85a0129330bd2"
+            ]
+          ]
+        }
+      },
+      "36:4081d2611ba99515": {
+        "Extrude": {
+          "profile": "34:76b8b326cb06355a",
+          "distance": "35:4becfb455222cffc"
+        }
+      },
+      "47:30f29a85f081c123": {
+        "Place": {
+          "source": "39:95a1e1cabbfa45d2",
+          "target": "19:5b07cd8f01e000d2",
+          "constraints": [
+            {
+              "id": "49:093cd7652b565e2a",
+              "kind": {
+                "mate": {
+                  "on": "41:5603c5f1ffe927fe",
+                  "to": "43:a018039b6ade4be0",
+                  "orient": {
+                    "x": "+x",
+                    "z": "+z"
+                  }
+                }
+              }
+            },
+            {
+              "id": "50:b82e20f5e0b4423f",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "x"
+                  },
+                  "by": "44:ead9f0b61d51ab5f"
+                }
+              }
+            },
+            {
+              "id": "51:eb44683d3fc8d6ba",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "y"
+                  },
+                  "by": "45:8014da890bcb4519"
+                }
+              }
+            },
+            {
+              "id": "52:2b9899a2d7f6495f",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": null
+                  },
+                  "by": "46:d4813c48d3365813"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "53:13ff48575de64cf6": {
+        "Assemble": {
+          "members": {
+            "Spelled": [
+              "18:dfe06f9f4f7eb4f2",
+              "48:9684ce923cf5d329"
+            ]
+          }
+        }
+      },
+      "63:4dff147d307b64ad": {
+        "Profile": {
+          "loops": [
+            {
+              "Chain": [
+                {
+                  "At": [
+                    "55:c85ccf839aa9879d",
+                    "56:033354d9093843b7"
+                  ]
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "57:9c6af0298035c6d3",
+                      "58:2b633b3802594544"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "59:260e4c33de4cd548",
+                      "60:aee8d6ec437f26a8"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": {
+                    "Point": [
+                      "61:2dbae371936dce57",
+                      "62:02dc6a5cf39c8923"
+                    ]
+                  }
+                },
+                {
+                  "LineTo": "Start"
+                }
+              ]
+            }
+          ],
+          "ids": [
+            [
+              "64:2682036b5afa2904",
+              "65:5651db9f1523cf7e",
+              "66:9e89674732b1b8a4",
+              "67:d2f3a4afb4a6bdfd",
+              "68:f5eb600300893703"
+            ]
+          ]
+        }
+      },
+      "71:ceef1a5edfa0ef51": {
+        "Extrude": {
+          "profile": "69:d0ee40660fe3bd2a",
+          "distance": "70:230fb9ccbd9df680"
+        }
+      },
+      "82:166005627be48e8b": {
+        "Place": {
+          "source": "74:1f9a915d4e52e115",
+          "target": "19:5b07cd8f01e000d2",
+          "constraints": [
+            {
+              "id": "84:cf4e94e8830133d7",
+              "kind": {
+                "mate": {
+                  "on": "76:2d87ddb0c12f1933",
+                  "to": "78:9d50d6853eb16d6c",
+                  "orient": {
+                    "x": "+x",
+                    "z": "+z"
+                  }
+                }
+              }
+            },
+            {
+              "id": "85:45126e4605939f84",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "x"
+                  },
+                  "by": "79:cfaa5f02a02546c8"
+                }
+              }
+            },
+            {
+              "id": "86:ae21f973ee2b0443",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "y"
+                  },
+                  "by": "80:fbf36e9c019cd682"
+                }
+              }
+            },
+            {
+              "id": "87:28557dce313280ff",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": null
+                  },
+                  "by": "81:966eeac96c1568ed"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "88:a90ed5e4535aa44f": {
+        "Assemble": {
+          "members": {
+            "Spelled": [
+              "54:c75f13ad70131629",
+              "83:ae4cd0ea79968a38",
+              "115:4c68173bd0e7fa95"
+            ]
+          }
+        }
+      },
+      "97:29c6a8976cb2182a": {
+        "Place": {
+          "source": "90:c537154f8fc156be",
+          "target": "0:0000000000000000",
+          "constraints": [
+            {
+              "id": "99:19cf067d13e244b0",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "x"
+                  },
+                  "by": "91:52dacd610b90ff9e"
+                }
+              }
+            },
+            {
+              "id": "100:25b76ef690a2bb05",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "y"
+                  },
+                  "by": "92:9009c5384654a89f"
+                }
+              }
+            },
+            {
+              "id": "101:bd1f3860d3d0df8e",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "z"
+                  },
+                  "by": "93:c7d0cad15136bbac"
+                }
+              }
+            },
+            {
+              "id": "102:ea5a06fe53c74a20",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "x"
+                  },
+                  "by": "94:fff5306b3a34619c"
+                }
+              }
+            },
+            {
+              "id": "103:670a3a16f61dfc63",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "y"
+                  },
+                  "by": "95:9f840fc4c871a8bd"
+                }
+              }
+            },
+            {
+              "id": "104:b43749d66901869a",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "z"
+                  },
+                  "by": "96:192481b6489b95ea"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "114:6388bdecbfa16d52": {
+        "Place": {
+          "source": "107:3c4fa6c1c41fdeb1",
+          "target": "19:5b07cd8f01e000d2",
+          "constraints": [
+            {
+              "id": "116:d5a41a8053ac52db",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "x"
+                  },
+                  "by": "108:4ea903103a3fd875"
+                }
+              }
+            },
+            {
+              "id": "117:dc888870e8ad1e86",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "y"
+                  },
+                  "by": "109:796fda49f17dd273"
+                }
+              }
+            },
+            {
+              "id": "118:5ab864ae37ef22c5",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "slide": "z"
+                  },
+                  "by": "110:e9969c52f881ee3f"
+                }
+              }
+            },
+            {
+              "id": "119:81dafb6aba2f17a4",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "x"
+                  },
+                  "by": "111:3824775431609fed"
+                }
+              }
+            },
+            {
+              "id": "120:3f63616976b45062",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "y"
+                  },
+                  "by": "112:9069d13cd1a9f53b"
+                }
+              }
+            },
+            {
+              "id": "121:6b2f4d8301c99889",
+              "kind": {
+                "value": {
+                  "coord": {
+                    "spin": "z"
+                  },
+                  "by": "113:a50e59a857adb7a6"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "vars": {
+      "1:e2382e0f27e19466": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 1.0,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "2:5c1db02f7111e774": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "3:25c9f4bf06ec6e48": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "4:203e0da6d77159a4": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "5:c41f8005ff89c502": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "6:6dcd998666e67375": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "7:bdae2452e96fdc1d": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "8:44ebd93a2b45d5ce": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "9:3bdf1e60b747838e": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.2,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "16:b29aed2c103464c1": {
+        "kind": "Profile",
+        "def": {
+          "Output": {
+            "node": "10:9001a352a730576a",
+            "port": 0
+          }
+        }
+      },
+      "18:dfe06f9f4f7eb4f2": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "17:ff2efcb465a2805e",
+            "port": 0
+          }
+        }
+      },
+      "19:5b07cd8f01e000d2": {
+        "kind": "Space",
+        "def": {
+          "Output": {
+            "node": "17:ff2efcb465a2805e",
+            "port": 1
+          }
+        }
+      },
+      "20:fcc5090df578e2d6": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "21:9c8e9dc6067c9338": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "22:b64fef3b34473aa0": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "23:0b7abf62bc93a659": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "24:df665e52bfb5b3ab": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "25:e91038c5e9eda73b": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "26:5227834a65f28f18": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "27:beddc81d95f1f633": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "34:76b8b326cb06355a": {
+        "kind": "Profile",
+        "def": {
+          "Output": {
+            "node": "28:cfd47d4a42cba14e",
+            "port": 0
+          }
+        }
+      },
+      "35:4becfb455222cffc": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.25,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "37:a6ee9a20c2c2481d": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "36:4081d2611ba99515",
+            "port": 0
+          }
+        }
+      },
+      "38:a49b4e9a5e76726b": {
+        "kind": "Space",
+        "def": {
+          "Output": {
+            "node": "36:4081d2611ba99515",
+            "port": 1
+          }
+        }
+      },
+      "39:95a1e1cabbfa45d2": {
+        "kind": "Body",
+        "def": {
+          "Source": "37:a6ee9a20c2c2481d"
+        }
+      },
+      "40:1775d342c595f1aa": {
+        "kind": "Face",
+        "def": {
+          "Select": {
+            "body": "37:a6ee9a20c2c2481d",
+            "names": [
+              {
+                "kind": "Face",
+                "node": "36:4081d2611ba99515",
+                "path": [
+                  {
+                    "Cap": "Start"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "41:5603c5f1ffe927fe": {
+        "kind": "Plane",
+        "def": {
+          "Pose": {
+            "Plane": {
+              "face": "40:1775d342c595f1aa"
+            }
+          }
+        }
+      },
+      "42:a1eb8806732ff6e5": {
+        "kind": "Face",
+        "def": {
+          "Select": {
+            "body": "18:dfe06f9f4f7eb4f2",
+            "names": [
+              {
+                "kind": "Face",
+                "node": "17:ff2efcb465a2805e",
+                "path": [
+                  {
+                    "Cap": "Start"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "43:a018039b6ade4be0": {
+        "kind": "Plane",
+        "def": {
+          "Pose": {
+            "Plane": {
+              "face": "42:a1eb8806732ff6e5"
+            }
+          }
+        }
+      },
+      "44:ead9f0b61d51ab5f": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 2.0,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "45:8014da890bcb4519": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "46:d4813c48d3365813": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "48:9684ce923cf5d329": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "47:30f29a85f081c123",
+            "port": 0
+          }
+        }
+      },
+      "54:c75f13ad70131629": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "53:13ff48575de64cf6",
+            "port": 0
+          }
+        }
+      },
+      "55:c85ccf839aa9879d": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "56:033354d9093843b7": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "57:9c6af0298035c6d3": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "58:2b633b3802594544": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "59:260e4c33de4cd548": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "60:aee8d6ec437f26a8": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "61:2dbae371936dce57": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "62:02dc6a5cf39c8923": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.1,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "69:d0ee40660fe3bd2a": {
+        "kind": "Profile",
+        "def": {
+          "Output": {
+            "node": "63:4dff147d307b64ad",
+            "port": 0
+          }
+        }
+      },
+      "70:230fb9ccbd9df680": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": 0.5,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "72:228f2cd0dc3f391f": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "71:ceef1a5edfa0ef51",
+            "port": 0
+          }
+        }
+      },
+      "73:61738d4ef18a491c": {
+        "kind": "Space",
+        "def": {
+          "Output": {
+            "node": "71:ceef1a5edfa0ef51",
+            "port": 1
+          }
+        }
+      },
+      "74:1f9a915d4e52e115": {
+        "kind": "Body",
+        "def": {
+          "Source": "72:228f2cd0dc3f391f"
+        }
+      },
+      "75:e1fd6b1fefee4338": {
+        "kind": "Face",
+        "def": {
+          "Select": {
+            "body": "72:228f2cd0dc3f391f",
+            "names": [
+              {
+                "kind": "Face",
+                "node": "71:ceef1a5edfa0ef51",
+                "path": [
+                  {
+                    "Cap": "Start"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "76:2d87ddb0c12f1933": {
+        "kind": "Plane",
+        "def": {
+          "Pose": {
+            "Plane": {
+              "face": "75:e1fd6b1fefee4338"
+            }
+          }
+        }
+      },
+      "77:17a5f36473b65494": {
+        "kind": "Face",
+        "def": {
+          "Select": {
+            "body": "18:dfe06f9f4f7eb4f2",
+            "names": [
+              {
+                "kind": "Face",
+                "node": "17:ff2efcb465a2805e",
+                "path": [
+                  {
+                    "Cap": "Start"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "78:9d50d6853eb16d6c": {
+        "kind": "Plane",
+        "def": {
+          "Pose": {
+            "Plane": {
+              "face": "77:17a5f36473b65494"
+            }
+          }
+        }
+      },
+      "79:cfaa5f02a02546c8": {
+        "kind": "Length",
+        "def": {
+          "Free": {
+            "Continuous": {
+              "dim": "Length",
+              "value": -2.0,
+              "display_unit": "m"
+            }
+          }
+        }
+      },
+      "80:fbf36e9c019cd682": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "81:966eeac96c1568ed": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "83:ae4cd0ea79968a38": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "82:166005627be48e8b",
+            "port": 0
+          }
+        }
+      },
+      "89:737d24c2c4c27113": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "88:a90ed5e4535aa44f",
+            "port": 0
+          }
+        }
+      },
+      "90:c537154f8fc156be": {
+        "kind": "Body",
+        "def": {
+          "Source": "89:737d24c2c4c27113"
+        }
+      },
+      "91:52dacd610b90ff9e": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "92:9009c5384654a89f": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "93:c7d0cad15136bbac": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "94:fff5306b3a34619c": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "95:9f840fc4c871a8bd": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "96:192481b6489b95ea": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "98:8871bd254ea83c94": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "97:29c6a8976cb2182a",
+            "port": 0
+          }
+        }
+      },
+      "105:ae5149fdc1e19439": {
+        "kind": "Body",
+        "def": {
+          "Pick": {
+            "placement": "98:8871bd254ea83c94",
+            "of": [
+              "54:c75f13ad70131629"
+            ]
+          }
+        }
+      },
+      "106:2cbde43ed08afe57": {
+        "kind": "Body",
+        "def": {
+          "Pick": {
+            "placement": "105:ae5149fdc1e19439",
+            "of": [
+              "18:dfe06f9f4f7eb4f2"
+            ]
+          }
+        }
+      },
+      "107:3c4fa6c1c41fdeb1": {
+        "kind": "Body",
+        "def": {
+          "Source": "106:2cbde43ed08afe57"
+        }
+      },
+      "108:4ea903103a3fd875": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "109:796fda49f17dd273": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "110:e9969c52f881ee3f": {
+        "kind": "Length",
+        "def": {
+          "Defined": {
+            "Zero": "Length"
+          }
+        }
+      },
+      "111:3824775431609fed": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "112:9069d13cd1a9f53b": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "113:a50e59a857adb7a6": {
+        "kind": "Angle",
+        "def": {
+          "Defined": {
+            "Zero": "Angle"
+          }
+        }
+      },
+      "115:4c68173bd0e7fa95": {
+        "kind": "Body",
+        "def": {
+          "Output": {
+            "node": "114:6388bdecbfa16d52",
+            "port": 0
+          }
+        }
+      }
+    },
+    "var_names": {
+      "1:e2382e0f27e19466": "h"
+    },
+    "epsilon": 1e-9,
+    "witnesses": {},
+    "metadata": {},
+    "appearance": [],
+    "product": "98:8871bd254ea83c94"
+  }
+}

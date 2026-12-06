@@ -476,22 +476,22 @@ impl Saying {
         evaluation: &'e Evaluation<T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
+        let whole = crate::eval::View::of_evaluation(evaluation);
         for (i, cell) in self.cells.iter().enumerate() {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at =
-                crate::eval::resolve_name(doc, &evaluation.nodes, slot, *read, name, |error| {
-                    crate::eval::NodeErrorKind::SelectResolve {
-                        slot,
-                        var: *read,
-                        reference: 0,
-                        error,
-                    }
-                })
-                .ok()?;
-            let body = crate::eval::reference_body(doc, &evaluation.nodes, slot, *read, at).ok()?;
+            let at = crate::eval::resolve_name(doc, &whole, slot, *read, name, |error| {
+                crate::eval::NodeErrorKind::SelectResolve {
+                    slot,
+                    var: *read,
+                    reference: 0,
+                    error,
+                }
+            })
+            .ok()?;
+            let body = crate::eval::reference_body_in(doc, evaluation, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -597,9 +597,14 @@ impl Saying {
                 read: tool,
                 role: self.tool_role,
             };
-            let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &evaluation.nodes, roled, env, tol)
-                    .ok()?;
+            let plane = crate::eval::read_pose(
+                P::evaluable(doc)?,
+                &crate::eval::View::of_evaluation(evaluation),
+                roled,
+                env,
+                tol,
+            )
+            .ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,

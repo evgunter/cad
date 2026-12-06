@@ -854,3 +854,125 @@ fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
         assert_eq!(off.decisions(), mixed.decisions(), "seed {seed}: the total");
     }
 }
+
+/// A cylinder of radius `r`, fixed, and a boss drawn on its base
+/// tracing its wall (`intent_s6_c_trace`'s), extruded `h` deep, `h`
+/// over a box: `(doc, footprint, boss)`.
+fn a_traced_boss_over_its_depth() -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
+    use crate::intent_s6_c_trace as s6;
+    use editor_core::{
+        Dimension, Distribution, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand,
+        ProfileProgram, UnitSym, VarDecl, VarName,
+    };
+    let (doc, cylinder) = s6::cylinder(s6::RADIUS, None);
+    let (doc, _) = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::new("h").expect("a name"),
+            def: VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: s6::BOSS_H,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                // Narrow enough that every decision the boss's validation
+                // makes across it lands inside the band, as the trace's
+                // own box row has it.
+                distribution: Some(Distribution::Uniform {
+                    lo: -Tol::witness().eps() / 4096.0,
+                    hi: Tol::witness().eps() / 4096.0,
+                }),
+            }),
+        },
+    );
+    let wall = s6::face(&s6::eval(&doc), cylinder, geom::SurfaceKind::Cylinder);
+    let frame = editor_core::test_support::frame_on(
+        &doc,
+        &Operand::output(cylinder, 0),
+        &editor_core::Frame::IDENTITY,
+        Tol::witness(),
+    );
+    let (doc, footprint) = crate::fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(s6::boss_steps())],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame,
+                faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
+            }),
+        }),
+    );
+    let (doc, boss) = crate::fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: footprint.into(),
+            distance: Formula::named(VarName::new("h").expect("a name"), Dimension::Length),
+        },
+    );
+    (doc, footprint, boss)
+}
+
+/// **A profile drawn on a face is served to a leaf that moves nothing
+/// it traces**: a boss traced on a cylinder's wall, over a box on its
+/// extrude's depth alone, run over the root box and then its half
+/// through one store. The second leaf is served the footprint, which
+/// reads no `h`, and its value and log are a fresh run's of that leaf;
+/// the boss, which reads `h`, is built again.
+///
+/// Mutant: the profile's traced faces dropped from its list of reads
+/// (`seen_reads` skipping `OperandSlot::Traced`) leaves the view its
+/// trace reads without the cylinder: the footprint refuses a missing
+/// input and the boss does not build.
+#[test]
+fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
+    let tol = Tol::witness();
+    let (doc, footprint, boss) = a_traced_boss_over_its_depth();
+    let (root, half, var) = root_and_half(&doc);
+    assert_eq!(
+        doc.var_named("h"),
+        Some(var),
+        "premise: the box varies the depth alone"
+    );
+    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
+    let first = store.serve(&doc, &root, tol);
+    let second = store.serve(&doc, &half, tol);
+    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    for (label, ev) in [("first", &first), ("second", &second), ("fresh", &fresh)] {
+        assert!(
+            ev.node_error(footprint).is_none() && ev.node_error(boss).is_none(),
+            "{label}: the boss builds: {:?} {:?}",
+            ev.node_error(footprint).map(|e| e.kind.to_string()),
+            ev.node_error(boss).map(|e| e.kind.to_string()),
+        );
+    }
+    assert!(
+        Arc::ptr_eq(
+            &first.value(footprint).expect("built").verdicts,
+            &second.value(footprint).expect("built").verdicts
+        ),
+        "premise: the second leaf was served the first's footprint, which reads no h"
+    );
+    let held = |ev: &Evaluation<Interval>, id| {
+        let v = ev.value(id).expect("built");
+        (
+            v.content_key,
+            v.naming_key,
+            v.verdicts.clone(),
+            v.escalations.clone(),
+            v.marks.clone(),
+        )
+    };
+    assert_eq!(
+        held(&second, footprint),
+        held(&fresh, footprint),
+        "the footprint, served leaf against fresh"
+    );
+    assert_eq!(
+        held(&second, boss),
+        held(&fresh, boss),
+        "the boss, built in the served leaf against fresh"
+    );
+}

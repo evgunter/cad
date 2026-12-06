@@ -886,6 +886,13 @@ fn c5_every_tracked_document_loads_on_this_wire_and_re_saves_identically() {
                 );
                 continue;
             }
+            // A read loop an older edit door wrote, kept as evidence of
+            // the load door's refusal
+            // (`a_read_through_a_pick_reaches_its_copy_however_spelled`):
+            // this tree's door writes none.
+            Err(PersistError::Snapshot(editor_core::SnapshotError::ReadCycle { .. })) => {
+                continue;
+            }
             Err(e) => panic!("{}: loads with no store: {e}", path.display()),
         };
         // Every mate the file spells — the snapshot's and any the edit

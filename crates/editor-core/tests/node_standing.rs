@@ -542,7 +542,9 @@ const READERS: [(&str, &str); 28] = [
     ),
     (
         "crates/editor-core/src/eval/mod.rs",
-        "the home: the evaluator writes every result, and `usable_in` is the one ladder; \
+        "the home: the evaluator writes every result, and `usable_in` is the one ladder, \
+         `stand_in` over it answering a value or a family for a node's reads and a finished \
+         evaluation's view (`Evaluation::stand`); \
          `eval_node` writes what a node left in the symbolic session onto the result it made; \
          `chains_of` reads each node's reach (`Reach::node`), no result; the \
          test-support hand-built evaluation takes its result map whole; the solve reads each \
@@ -558,14 +560,10 @@ const READERS: [(&str, &str); 28] = [
     ),
     (
         "crates/editor-core/src/eval/wire.rs",
-        "the op wiring holds the result map as it is written, and reads it through `usable_in`; \
-         a read of a split's port or a family's member copies the standing entries and writes \
-         the value it resolves to (`reads_projected`), every read still through `value_of`; a \
-         placement's solve fault reads whether its placer FAILED, a standing and not a value \
-         (`placement_fault`); a placement's fold holds its copy before placement as a scratch \
-         result, and reads a target's motion off the target's written value; a datum's chart \
-         asks only whether its copy's placement stands as a family, which carries no one \
-         motion (`placed_family`)",
+        "an op reads no result map: it reads a view of its node's reads (`wire::reads`), \
+         built from what stands as `stand_in` reads it; the clearance's verifier reads the \
+         `f64` rebuild's own map (`Witnessing`), a seat's content key off its result \
+         (`Witnessing::read`) and its body through `stand_in`",
     ),
     (
         "crates/editor-core/src/eval/measure.rs",

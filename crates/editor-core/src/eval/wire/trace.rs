@@ -5,7 +5,7 @@
 //!
 //! The profile's first pass resolves at `f64` over the nominal, where
 //! its structure is chosen, so it reads its traces off the nominal
-//! document's bodies ([`super::LaneEnv::nominal_results`]); the lane's
+//! document's bodies (its node's reads of the nominal's results); the lane's
 //! own pass reads them off this run's and replays guided by the first.
 
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom::Surface;
 use geom_core::{Decide, RigidMotion, Tol};
 
-use super::{Results, read_body, select_one};
+use super::{Seats, read_body, select_one};
 use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::names;
@@ -143,12 +143,12 @@ pub(crate) struct Drawn<T: geom_core::Real> {
 /// pole refused over the session box.
 pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    seats: &Seats<'_, T>,
     program: &ProfileProgram,
     env: &VarEnv<T>,
     tol: Tol,
 ) -> Result<Option<Drawn<T>>, NodeErrorKind> {
-    drawn_in(doc, results, program, None, env, tol)
+    drawn_in(doc, seats, program, None, env, tol)
 }
 
 /// [`drawn`], its faces read through `decided`, the frame the profile's
@@ -160,7 +160,7 @@ pub(crate) fn drawn<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// As [`drawn`].
 pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
-    results: &Results<T>,
+    seats: &Seats<'_, T>,
     program: &ProfileProgram,
     decided: Option<&DrawnFrame<T>>,
     env: &VarEnv<T>,
@@ -171,7 +171,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     };
     let frame = match decided {
         Some(decided) => OnFrame::Drawn(decided.clone()),
-        None => super::pose::on_frame(doc, results, on.frame, env, tol)?,
+        None => super::pose::on_frame(doc, &seats.view(OperandSlot::Frame), on.frame, env, tol)?,
     };
     let band = super::band(tol)?;
     if on.faces.is_empty() {
@@ -196,8 +196,9 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         .enumerate()
         .map(|(at, &var)| {
             let slot = OperandSlot::Traced(at);
-            let projected = super::project_selection(doc, slot, var, results, env)?;
-            let results = projected.as_ref().unwrap_or(results);
+            let view = seats.view(slot);
+            let projected = super::project_selection(doc, slot, var, &view, env)?;
+            let results = projected.as_ref().unwrap_or(&view);
             let (node, ent) = select_one(doc, results, slot, var, env)?;
             let framed = read_body(results, node)?;
             let Some(face) = names::EntityKey::face(ent.key) else {

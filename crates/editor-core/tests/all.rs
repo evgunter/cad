@@ -784,6 +784,8 @@ mod m10_9_r1_probes_interval;
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+#[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
+mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
 
@@ -995,6 +997,8 @@ mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]
 mod vessel_cavity_interval;
 
+#[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
+mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
