@@ -1530,179 +1530,6 @@ pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
 /// [`within_reaching`]'s two readings of `dir` against `s`'s bounds:
 /// which side of `start`, then of `end`, it lies on, `Positive` toward
 /// the other.
-/// **[`within_reaching`] for a direction with a curve behind it**: an
-/// edge or a divider's section of its face (`edge`), read against each of
-/// `s`'s bounds by where it goes past the vertex in `s`'s plane
-/// ([`curve_side`]) wherever that reads, else as [`within_reaching`]
-/// reads its direction.
-pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
-    s: &BoolSector<T>,
-    (dir, own, edge): (Vec3<T>, Option<Lever<T>>, Option<&EdgeSpan<T>>),
-    strict: bool,
-    read: DeclarationRead,
-    band: Band,
-) -> Result<bool, BooleanError> {
-    let (mut t1, mut t2) = within_signs(s, (dir, own), read, band)?;
-    if let (Some(edge), Some(carried), StarFace::Tangent(n)) =
-        (edge, s.carried.as_deref(), s.at_vertex)
-    {
-        let side = |bound: Option<&EdgeSpan<T>>| match bound {
-            Some(bound) => curve_side(edge, bound, n.vec(), carried.at, read, band),
-            None => Ok(None),
-        };
-        if let Some(sign) = side(carried.start.as_ref())? {
-            t1 = sign;
-        }
-        if let Some(sign) = side(carried.end.as_ref())? {
-            t2 = match sign {
-                Sign::Positive => Sign::Negative,
-                Sign::Negative => Sign::Positive,
-                Sign::Zero => Sign::Zero,
-            };
-        }
-    }
-    Ok(if strict {
-        t1 == Sign::Positive && t2 == Sign::Positive
-    } else {
-        t1 != Sign::Negative && t2 != Sign::Negative
-    })
-}
-
-/// **Which side of the curve `bound` the curve `edge` leaves the vertex
-/// `at` to, in the plane with normal `n` that holds both**: the curve ×
-/// curve departure. Their meetings are read by
-/// [`geom_brep::curve_pair::meet`], end rule included; past `edge`'s
-/// meeting at the vertex, to its next, no meeting lies, so a point of
-/// that stretch decided off `bound` gives the side: its far end where
-/// that is no meeting, else its middle. The side is `bound`'s left about
-/// `n` (`Positive`): a line's by its signed distance along `n × t`, a
-/// circle's by the point's distance from its axis, inside or out as the
-/// left lies. `None` where both are lines (the directions' reading is
-/// then exact), `bound` is neither a line nor a circle, or `meet` reads
-/// no answer.
-fn curve_side<T: geom_brep::ScalarLanes>(
-    edge: &EdgeSpan<T>,
-    bound: &EdgeSpan<T>,
-    n: Vec3<T>,
-    at: Point3<T>,
-    read: DeclarationRead,
-    band: Band,
-) -> Result<Option<Sign>, BooleanError> {
-    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
-    let line = |c: &geom::Curve3<T>| matches!(c, geom::Curve3::Line(_));
-    if line(&edge.carrier) && line(&bound.carrier) {
-        return Ok(None);
-    }
-    if !matches!(
-        bound.carrier,
-        geom::Curve3::Line(_) | geom::Curve3::Circle(_)
-    ) {
-        return Ok(None);
-    }
-    // The bound's side is its carrier's: meetings past the bound's own
-    // span part the stretch too. A circle's whole turn; a line out past
-    // every point of the edge's span.
-    let far = [
-        edge.params.0,
-        geom::mid_param(edge.params.0, edge.params.1),
-        edge.params.1,
-    ]
-    .into_iter()
-    .map(|t| (edge.carrier.eval(t) - at).norm())
-    .fold(T::zero(), |x, y| x.max(y));
-    let whole = match &bound.carrier {
-        geom::Curve3::Circle(_) => {
-            let t = match bound.from {
-                SpanEnd::Start => bound.params.0,
-                SpanEnd::Stop => bound.params.1,
-            };
-            (
-                t - T::from_f64(core::f64::consts::PI),
-                t + T::from_f64(core::f64::consts::PI),
-            )
-        }
-        _ => {
-            let t = match bound.from {
-                SpanEnd::Start => bound.params.0,
-                SpanEnd::Stop => bound.params.1,
-            };
-            let reach = far * T::from_f64(4.0);
-            (t - reach, t + reach)
-        }
-    };
-    let (e, b) = (
-        Span::new(&edge.carrier, edge.params),
-        Span::new(&bound.carrier, whole),
-    );
-    let Ok(met) = meet(&e, &b, band) else {
-        return Ok(None);
-    };
-    let forward = edge.from == SpanEnd::Start;
-    let (end, other) = if forward {
-        edge.params
-    } else {
-        (edge.params.1, edge.params.0)
-    };
-    // The nearest meeting inside the edge's span, walking from the vertex.
-    let next = met
-        .points
-        .iter()
-        .filter_map(|m| match m.on_a {
-            Hit::On { t, .. } => Some(t),
-            Hit::End(_) => None,
-        })
-        .reduce(|x, y| if forward { x.min(y) } else { x.max(y) });
-    let stop = next.unwrap_or(other);
-    let tangent = |s: &EdgeSpan<T>| match s.from {
-        SpanEnd::Start => s.carrier.deriv(s.params.0),
-        SpanEnd::Stop => -s.carrier.deriv(s.params.1),
-    };
-    let left = n.cross(tangent(bound));
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, read, diag);
-    let side_of = |q: Point3<T>| -> Result<T, BooleanError> {
-        Ok(match &bound.carrier {
-            geom::Curve3::Circle(c) => {
-                let centre = c.frame().origin();
-                let w = q - centre;
-                let rho = (w - n * w.dot(n)).norm();
-                let inside = c.radius() - rho;
-                match decide(
-                    "bool_sector_within",
-                    Margin::of((centre - at).dot(left)),
-                    band,
-                )
-                .map_err(escalate)?
-                {
-                    Sign::Positive => inside,
-                    _ => -inside,
-                }
-            }
-            _ => (q - at).dot(left.normalize()),
-        })
-    };
-    let mut samples = Vec::with_capacity(2);
-    if next.is_none() {
-        samples.push(stop);
-    }
-    samples.push(geom::mid_param(end, stop));
-    let mut in_band = None;
-    for t in samples {
-        match decide(
-            "bool_sector_within",
-            Margin::of(side_of(edge.carrier.eval(t))?),
-            band,
-        ) {
-            Ok(Sign::Zero) => {}
-            Ok(sign) => return Ok(Some(sign)),
-            Err(diag) => in_band = in_band.or(Some(diag)),
-        }
-    }
-    match in_band {
-        Some(diag) => Err(escalate(diag)),
-        None => Ok(Some(Sign::Zero)),
-    }
-}
-
 fn within_signs<T: Decide>(
     s: &BoolSector<T>,
     (dir, own): (Vec3<T>, Option<Lever<T>>),
@@ -1741,7 +1568,7 @@ fn within_signs<T: Decide>(
 /// reads its tangent. The unit line would divide the whole by
 /// `|m| = sin φ`, so a far end within the zero of both planes would read
 /// off their line wherever the two faces are near parallel.
-pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
+pub(super) fn rays_within<T: Decide>(
     line: Leaned<T>,
     sectors: &[&BoolSector<T>],
     read: DeclarationRead,
@@ -1751,18 +1578,10 @@ pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
     // answers `false`, whatever an earlier sector read ([`climb`],
     // [`Answering::Any`]); a sector in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other holds.
-    // A ray running along a bound of another of the sectors that lies in
-    // this one's face runs along that bound's curve: it is read by where
-    // the curve goes ([`within_curve`]).
     let holds = |d| -> Result<bool, BooleanError> {
         let outside = climb(Answering::Any, sectors, |s| {
             Rung::holds(
-                germ_curve_along(d, s, sectors, band)
-                    .and_then(|curve| match &curve {
-                        Some(edge) => within_curve(s, (d, None, Some(edge)), false, read, band),
-                        None => within(s, d, false, read, band),
-                    })
-                    .map(|w| !w),
+                within(s, d, false, read, band).map(|w| !w),
                 (),
                 BooleanError::refusal,
             )
@@ -1775,40 +1594,6 @@ pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
     };
     let m = line.line();
     Ok((holds(m)?, holds(-m)?))
-}
-
-/// **The curve a germ ray runs along, read against `s`**: the curve of a
-/// bound of another of `sectors` that the ray runs along
-/// (`bool_bound_parallel`, at the bound's reach) and that lies in `s`'s
-/// face, its departure from it `On` ([`departure_side`]); `None` where no
-/// bound with a curve holds the ray.
-fn germ_curve_along<T: geom_brep::ScalarLanes>(
-    d: Vec3<T>,
-    s: &BoolSector<T>,
-    sectors: &[&BoolSector<T>],
-    band: Band,
-) -> Result<Option<EdgeSpan<T>>, BooleanError> {
-    for &o in sectors {
-        if core::ptr::eq(o, s) {
-            continue;
-        }
-        let Some(carried) = o.carried.as_deref() else {
-            continue;
-        };
-        for (which, dir, reach, span) in [
-            (Which::Start, o.start, o.start_reach, carried.start.as_ref()),
-            (Which::End, o.end, o.end_reach, carried.end.as_ref()),
-        ] {
-            let Some(span) = span else { continue };
-            if !parallel_same_as(d, dir, reach.lever(), BOUNDS_PARALLEL, band)? {
-                continue;
-            }
-            if departure_side(o, which, s, band)? == Some(SideCode::On) {
-                return Ok(Some(span.clone()));
-            }
-        }
-    }
-    Ok(None)
 }
 
 /// The sector's bounds that are edges of its face, with their unit
@@ -2610,7 +2395,7 @@ pub(super) fn direction_sense<T: Decide>(
 /// overlap beside the crescent, and a one-segment rim's section does
 /// not yet join with it read
 /// (`a-crescent-between-aligned-faces-is-read-as-a-touch`).
-fn sector_overlap<T: geom_brep::ScalarLanes>(
+fn sector_overlap<T: Decide>(
     a: Corner<'_, T>,
     b: Corner<'_, T>,
     contacts: &super::ReductionContacts,
@@ -2632,26 +2417,20 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
 
 /// `sectoroverlap` — coplanar sectors overlap test at first order
 /// (module docs).
-fn first_order_overlap<T: geom_brep::ScalarLanes>(
+fn first_order_overlap<T: Decide>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let span = |s: &BoolSector<T>, which: Which| {
-        s.carried.as_deref().and_then(|c| match which {
-            Which::Start => c.start.clone(),
-            Which::End => c.end.clone(),
-        })
-    };
-    for (s, dir, reach, edge) in [
-        (a, b.start, b.start_reach, span(b, Which::Start)),
-        (a, b.end, b.end_reach, span(b, Which::End)),
-        (b, a.start, a.start_reach, span(a, Which::Start)),
-        (b, a.end, a.end_reach, span(a, Which::End)),
+    for (s, dir, reach) in [
+        (a, b.start, b.start_reach),
+        (a, b.end, b.end_reach),
+        (b, a.start, a.start_reach),
+        (b, a.end, a.end_reach),
     ] {
-        if within_curve(
+        if within_reaching(
             s,
-            (dir, Some(reach.lever()), edge.as_ref()),
+            (dir, Some(reach.lever())),
             true,
             DeclarationRead::Moot,
             band,
