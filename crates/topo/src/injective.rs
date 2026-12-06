@@ -12209,6 +12209,20 @@ fn stops_at_vertex(
 /// cuts. This is the certificate of [`sides_are_the_faces`]' convex
 /// corner, and adds no tolerance.
 ///
+/// **A line within the reading, placed by its side**
+/// ([`PastVertex::places_line`]). `vc` is the vertex's own column
+/// reading. A plane's line whose two ends read within it lies, end to
+/// end, within that reading's width of the vertex's column: a segment is
+/// the hull of its ends. So it reaches nowhere past the reading toward
+/// the strip, whatever the rounding of its direction there, and no
+/// second reading of the vertex is compared with `vc`. The vertex
+/// concession, which joins two such readings, is not asked. What is
+/// left is the side, and that is read from `O`'s own normal toward its
+/// face. Certified pointing away from the strip, it puts the strip's
+/// points beside `O` on its side the face is not on, as the argument
+/// above needs. An exact-zero direction gives the same side through (b)
+/// and (c), so this reads what the exact zero read and no more.
+///
 /// Held by the callers, not here: the curve's other lifts and `O`'s
 /// other copies by whole turns miss `R` ([`apart`], [`no_other_copy`]
 /// through [`leaving`]), and `O` leaves onto the curve's face side.
@@ -13012,9 +13026,13 @@ impl Psi {
     /// `nappe·sin` times that axis), `|n|` for a plane and a linear
     /// separator, and the graph's `|m − t·γ′|` over its slope, as
     /// `√(|m|² − a²/c + c·(γ′ − a/c)²)`, `a = m·t` and `c = |t|²`, the
-    /// slope named once: read per component, its hull lands in every
-    /// component `t` has, each may straddle zero, and the norm reads
-    /// zero though it is at least `m`'s part square to `t`. A reader of
+    /// slope named once, its square's lower end taken at `0` at the least,
+    /// met with the per-component `|m − t·slope|`: both hold the norm, so
+    /// their meet does, and it is never wider than either. Read per
+    /// component alone, the slope's hull lands in every component `t`
+    /// has, each may straddle zero, and the norm reads zero though it is
+    /// at least `m`'s part square to `t`. Where either does not certify,
+    /// the per-component one is the reading. A reader of
     /// the angle between `∇ψ` and a direction divides [`Self::rate`] by
     /// this and the direction's norm: a vector gradient read over a box
     /// would bring back the slop `rate` keeps out.
@@ -13024,8 +13042,20 @@ impl Psi {
             Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => {
+                let per_component = (m - t * slope).norm();
                 let (a, c) = (m.dot(t), t.dot(t));
-                (m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2)).sqrt()
+                let square = m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2);
+                if !(per_component.is_certified() && square.is_certified())
+                    || square.lo().is_nan()
+                    || square.hi().is_nan()
+                {
+                    return per_component;
+                }
+                let once = Interval::from_bounds(square.lo().max(0.0), square.hi()).sqrt();
+                Interval::from_bounds(
+                    per_component.lo().max(once.lo()),
+                    per_component.hi().min(once.hi()),
+                )
             }
         }
     }
@@ -40266,8 +40296,11 @@ mod rate_rows {
     /// norm is read at least `|m|` less roundings, where read per
     /// component every component straddles zero and it reads `0`; at a
     /// `60°` to each other it holds `|m − t·γ′|` at every sampled slope
-    /// and reads it no lower than `m`'s part square to `t`. Red where the
-    /// norm is read per component, or a term of the square is dropped.
+    /// and reads it no lower than `m`'s part square to `t`. Along `t`,
+    /// where the square's lower end may round below zero, it still holds
+    /// the norm, certified, and is no wider than the per-component one.
+    /// Red where the norm is read per component, or a term of the square
+    /// is dropped.
     #[test]
     fn the_graphs_gradient_norm_names_its_slope_once() {
         let t = geom_core::UnitVec3::chord(Vec3::new(0.3, 0.5, -0.4).map(iv0))
@@ -40301,6 +40334,20 @@ mod rate_rows {
             );
         }
         assert!(norm.lo() > k - 1e-12, "at 60 degrees: {norm:?}");
+        let along = graph(t * at(0.7)).gradient_norm();
+        for i in 0..=20 {
+            let g = -5.0 + 0.5 * f64::from(i);
+            let exact = (0.7 - g).abs();
+            assert!(
+                along.is_certified() && along.lo() - 1e-12 <= exact && exact <= along.hi() + 1e-12,
+                "m along t, slope {g}: {exact} against {along:?}"
+            );
+        }
+        let per_component = (t * at(0.7) - t * slope).norm();
+        assert!(
+            along.lo() >= per_component.lo() && along.hi() <= per_component.hi(),
+            "m along t: never wider than per component: {along:?} against {per_component:?}"
+        );
     }
 
     /// **`|∇ψ|` holds each arm's gradient norm**: a central difference
