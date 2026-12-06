@@ -189,6 +189,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         predicate: "clearance_margin",
         a: k,
         b: k,
+        near: None,
     };
     assert_eq!(
         sliver.to_string(),

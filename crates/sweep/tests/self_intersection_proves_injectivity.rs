@@ -8151,7 +8151,13 @@ fn two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask() {
     topo::instance::graft_disjoint(&mut body, &tiny(0.5 + s + 3.0 * e, 0.5 + 0.3 * s))
         .expect("the bricks are disjoint");
     let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
-    let Embedding::Refused(EngineRefusal::Sliver { predicate, a, b }) = report.verdict else {
+    let Embedding::Refused(EngineRefusal::Sliver {
+        predicate,
+        a,
+        b,
+        near: None,
+    }) = report.verdict
+    else {
         panic!("the gap refuses as a sliver: {:?}", report.verdict)
     };
     assert_eq!(predicate, SELF_INTERSECTION_GAP);
@@ -11361,4 +11367,63 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **The shallow arch**, at `T`: the lune of a 1 mm chord and an arc of
+/// sagitta `h` over it, extruded 10 mm. The chord sweeps a flat strip
+/// `A`, the arc a circular-cylinder patch `B` (radius about
+/// `1e-6 / (8 h)`) over it, sharing `A`'s two long edges; the two ends
+/// are plane lunes whose edges end on what `A` and `B` share. Neither
+/// `A` nor `B` (nor a lune against either) has a boundary part that does
+/// not meet what the pair shares, so each pair is asked for a point of
+/// one face more than the band from the other: `B`'s crown, `h` from
+/// `A`.
+fn the_arch<T: Scalar>(h: f64) -> Body<T> {
+    let w = 1e-3;
+    let profile = validated::<T>(&[profile::test_support::bulge_loop(vec![
+        (Point2::new(0.0, 0.0), 0.0),
+        (Point2::new(w, 0.0), 2.0 * h / w),
+    ])]);
+    Body::clone(
+        &extrude(&profile, to_offset(1e-2), tol())
+            .expect("the arch extrudes")
+            .body,
+    )
+}
+
+/// **A face wholly within the band of the other is refused by the
+/// wholeness ask** (`docs/DESIGN.md` `[topology.tiers]`: where a face has
+/// no boundary part that does not meet what two faces share, one point
+/// of it certified more than the band from the other face). The shallow
+/// arch ([`the_arch`]) at a sagitta of 0.7 band is refused at both
+/// scalars by a budget on run cuts (no point of `B` found more than the
+/// band from `A`: today the wholeness refusal is typed as that budget);
+/// at five bands it holds. Red where wholeness is skipped (the pair is
+/// left to the walk) or asked of a face that has a part.
+#[test]
+fn a_shallow_arch_is_refused_whole_in_the_band_and_holds_at_five_bands() {
+    let eps = band().escalate();
+    for (scalar, verdict) in [
+        ("f64", injective(&the_arch::<f64>(0.7 * eps), None, BUDGET).verdict),
+        (
+            "Interval",
+            injective(&the_arch::<Interval>(0.7 * eps), None, BUDGET).verdict,
+        ),
+    ] {
+        assert!(
+            matches!(
+                verdict,
+                BoundVerdict::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::RunCuts { .. },
+                    ..
+                })
+            ),
+            "the arch at 0.7 band, {scalar}: {verdict:?}"
+        );
+    }
+    holds_at_both(
+        "the arch at five bands",
+        the_arch::<f64>(5.0 * eps),
+        the_arch::<Interval>(5.0 * eps),
+    );
 }
