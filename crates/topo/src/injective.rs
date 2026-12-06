@@ -11944,6 +11944,9 @@ impl PastVertex {
     /// meet it where the column axis is `periodic`. A reading that does
     /// not certify places nothing.
     fn off_strip(self, x: Interval, periodic: bool) -> bool {
+        if !x.is_certified() {
+            eprintln!("TMPREPINFIRE site=off_strip x=({:e},{:e})", x.lo(), x.hi());
+        }
         if !x.is_certified() && std::env::var_os("TMP_REPIN_OFF").is_none() {
             return false;
         }
@@ -11962,6 +11965,9 @@ impl PastVertex {
     /// its ends nowhere past the reading. A step or an end that does not
     /// certify places nothing.
     fn places_line(self, step: Interval, (p, q): (Interval, Interval)) -> bool {
+        if !(step.is_certified() && p.is_certified() && q.is_certified()) {
+            eprintln!("TMPREPINFIRE site=places_line step={} p={} q={}", step.is_certified(), p.is_certified(), q.is_certified());
+        }
         if !(step.is_certified() && p.is_certified() && q.is_certified())
             && std::env::var_os("TMP_REPIN_OFF").is_none()
         {
@@ -12121,7 +12127,12 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
     } else {
         let Some(iso) = u
             .iso
-            .filter(|i| i.held == column && !i.full && (i.at.is_certified() || std::env::var_os("TMP_REPIN_OFF").is_some()))
+            .filter(|i| {
+                if i.held == column && !i.full && !i.at.is_certified() {
+                    eprintln!("TMPREPINFIRE site=iso_at");
+                }
+                i.held == column && !i.full && (i.at.is_certified() || std::env::var_os("TMP_REPIN_OFF").is_some())
+            })
         else {
             return false;
         };
@@ -12203,6 +12214,9 @@ fn plane_reading(
     };
     let o = (frame.origin() - Point3::origin()).dot(reference);
     let (lo, hi) = cover.range_along(reference);
+    if bounds(lo - o, hi - o).is_none() {
+        eprintln!("TMPREPINFIRE site=plane_reading lo_c={} hi_c={} ({:e},{:e})", (lo - o).is_certified(), (hi - o).is_certified(), (lo - o).lo(), (hi - o).hi());
+    }
     if std::env::var_os("TMP_REPIN_OFF").is_some() {
         return Some(Interval::from_bounds((lo - o).lo(), (hi - o).hi()));
     }
