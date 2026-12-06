@@ -116,7 +116,8 @@ fn unplaced(pose: PoseValue<f64>, at: &Affine3<f64>, tol: Tol) -> Option<PoseVal
 }
 
 /// One mate's two poses read where the copy stands, `on` in the copy's
-/// own coordinates, and whether its `to` reads the opposite sense.
+/// own coordinates and `to` as the mate equates it, and whether that
+/// runs against the target's own direction ([`super::value::against`]).
 type BoundMate = (PoseValue<f64>, PoseValue<f64>, bool);
 
 /// **Where a copy stands seated on its mates** ([`seat`]): its relative
@@ -130,7 +131,8 @@ pub struct Seat {
     /// The orientation the gesture writes for the chart's mate
     /// ([`seated`]).
     pub orient: Option<Orientation>,
-    /// The chart's mate: its two poses and its `to`'s sense.
+    /// The chart's mate: its two poses, `to` as the mate equates it, and
+    /// whether that runs against the target's own direction.
     chart: Option<BoundMate>,
     /// The copy's mated direction, in its own coordinates, and how many
     /// slides the bundle leaves: what [`Self::along`] reads.
@@ -166,10 +168,10 @@ impl Seat {
         let Ok(band) = Band::linear(tol) else {
             return vec![None; coords.len()];
         };
-        let chart = self.chart.as_ref().map(|(on, to, to_flipped)| Charted {
+        let chart = self.chart.as_ref().map(|(on, to, against)| Charted {
             on,
             to,
-            to_flipped: *to_flipped,
+            against: *against,
             orient: orient.or(self.orient).unwrap_or(Orientation::IDENTITY),
         });
         read_back(chart, &self.at, coords, band, tol)
@@ -184,12 +186,12 @@ impl Seat {
         orient: Option<Orientation>,
         chain: &[Coord<R>],
     ) -> Option<ChainTurn> {
-        let (on, to, to_flipped) = self.chart.as_ref()?;
+        let (on, to, against) = self.chart.as_ref()?;
         spin_as_chain_turn(
             Charted {
                 on,
                 to,
-                to_flipped: *to_flipped,
+                against: *against,
                 orient: orient.or(self.orient)?,
             },
             chain,
@@ -200,8 +202,9 @@ impl Seat {
 /// **A mate's two poses, bound against `ev`** where the placement's
 /// bundle in `doc` holds it as `id`: `on` in the copy's own coordinates
 /// (an instance's or a datum's reads its own output, which stands where
-/// the copy stood at `at`, so it is carried back), and whether `to` reads
-/// the opposite sense.
+/// the copy stood at `at`, so it is carried back), `to` as the mate
+/// equates it ([`super::Sense::mated`]), and whether that runs against the
+/// target's own direction.
 fn bound(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
@@ -226,7 +229,11 @@ fn bound(
     let on = bind(MateSide::On, mate.on)?;
     let on = if instance { unplaced(on, at, tol)? } else { on };
     let to = bind(MateSide::To, mate.to)?;
-    Some((on, to, super::flipped(doc, mate.to)))
+    let to = match mate.sense() {
+        Some(sense) => sense.mated(to),
+        None => to,
+    };
+    Some((on, to, super::value::against(doc, mate)))
 }
 
 /// **The loaded chart's spin as a link of the new chain `chain`**: the
@@ -246,13 +253,13 @@ pub fn loaded_chain_turn<R>(
     let instance = reads_its_own_output(node);
     let m = node.bundle()?.iter().find(|c| c.id == id)?.mate()?;
     let at = crate::SolvedPoses::of(doc, ev).relative_map(placement)?;
-    let (on, to, to_flipped) = bound(doc, ev, (id, m), instance, &at, tol)?;
+    let (on, to, against) = bound(doc, ev, (id, m), instance, &at, tol)?;
     spin_as_chain_turn(
         Charted {
             on: &on,
             to: &to,
-            to_flipped,
-            orient: m.orient,
+            against,
+            orient: m.orient(),
         },
         chain,
     )
@@ -327,9 +334,9 @@ pub fn seat_after(
     let (r0, t0) = (at.linear, at.translation);
     // The chart's mate ([`super::pin::chart_mate`]), the bundle holding
     // the mates in the order written.
-    let Some((on, to, to_flipped, mated)) = super::pin::chart_mate(doc, mates)
+    let Some((on, to, against, mated)) = super::pin::chart_mate(doc, mates)
         .and_then(|k| read.get(k))
-        .and_then(|(on, to, flipped)| Some((on, to, *flipped, mated_direction(on, to)?)))
+        .and_then(|(on, to, against)| Some((on, to, *against, mated_direction(on, to)?)))
     else {
         // No mate fixes a direction: a point mate carries the copy's
         // point onto the target's, and nothing turns it.
@@ -367,7 +374,7 @@ pub fn seat_after(
     Some(Seat {
         at: Affine3::from_parts(turned, t),
         orient: Some(orient),
-        chart: Some((on.clone(), to.clone(), to_flipped)),
+        chart: Some((on.clone(), to.clone(), against)),
         leaves: Some((copy_dir, slides)),
     })
 }

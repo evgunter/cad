@@ -884,6 +884,22 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(&F::NotOnTheCopy { mate: m(1) }, &["mate"]);
     carries(&F::NotTheDatumsOwn { mate: m(1) }, &["mate"]);
     carries(
+        &F::Unoriented {
+            mate: m(1),
+            kind: VarKind::Point,
+        },
+        &["mate", "on_kind"],
+    );
+    carries(
+        &F::Reversed {
+            mate: m(1),
+            side: MateSide::To,
+            var: pncad::document::VarId::new(0, 6),
+            write: pncad::document::Sense::Opposed,
+        },
+        &["mate", "side", "sense"],
+    );
+    carries(
         &F::KindsDiffer {
             mate: m(1),
             on: VarKind::Plane,
@@ -2337,6 +2353,7 @@ fn node_error_tags_are_the_published_words() {
         MateNoChart => "mate_no_chart",
         MateBackwards => "mate_backwards",
         MateUnoriented => "mate_unoriented",
+        MateReversed => "mate_reversed",
         CrossingUnverified => "crossing_unverified",
         SpaceMismatch => "space_mismatch",
         MeasureRefUnreadable => "measure_ref_unreadable",
@@ -5532,6 +5549,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "mate_not_the_datums_own",
             "mate_overconstrained",
             "mate_poses_of_another_document",
+            "mate_reversed",
             "mate_side_unevaluated",
             "mate_unleverable",
             "mate_unoriented",

@@ -613,15 +613,13 @@ pub fn placed_against_in(
             by: len(along),
         }))
     };
-    let flipped = m.dot(d) < 0.0;
-    let on = plane(body, copy_face);
-    let on = if flipped {
-        crate::Operand::Pose(Box::new(PoseDef::Flip {
-            pose: RoleRead::plain(on),
-        }))
+    // The two faces facing each other rest opposed; laid one way, flush.
+    let sense = if m.dot(d) < 0.0 {
+        crate::mate::Sense::Opposed
     } else {
-        on
+        crate::mate::Sense::Same
     };
+    let on = plane(body, copy_face);
     // The orientation nearest where `at` turns the copy, which puts its
     // face's normal on the target's: the least turn is the identity, the
     // slides are the target's own coordinates across the normal, and the
@@ -663,7 +661,7 @@ pub fn placed_against_in(
         mates: vec![crate::Mate {
             on: on.into(),
             to: to.into(),
-            orient,
+            sensed: Some(crate::mate::Sensed { sense, orient }),
         }],
         values: vec![
             (Coord::slide(across[0]), slide(coordinate(across[0]))),

@@ -67,23 +67,28 @@ impl MateSide {
 /// there: a mate reads only geometry, never the world's frame. The
 /// kind is the primitive: plane to plane rests, axis to axis is
 /// coaxial, frame to frame coincides, point to point is a ball, and
-/// direction to direction is parallel. A plain plane mate equates
-/// outward normals; a flip (`PoseDef.flip`) on either side turns one
-/// round, so two faces resting against each other are a plane mate
-/// with one side flipped, either side, the one contact. A mate holds no
-/// number: what
-/// it leaves free is set by a `MateValue`, and a standoff is a slide of the
-/// target plane along its own normal. A mate declares no contact: where
-/// the copies it places touch is the at-rest census's to record.
+/// direction to direction is parallel. A mate holds no number: what
+/// it leaves free is set by a `MateValue`, and a standoff is a slide of
+/// the target plane along its own normal. A mate declares no contact:
+/// where the copies it places touch is the at-rest census's to record.
 ///
-/// `orient` is the mate's `Orientation`, where the copy's
-/// axes lie along the target space's, read only beside a mate fixing a
-/// direction (a plane, an axis, a direction) — a point or a frame mate
-/// written with any other refuses `mate_unoriented`. Unwritten
-/// (`None`), the gestures `Doc.constrain` and `Doc.place_mated` write
-/// the one nearest where the copy stands, turned toward the mated
-/// direction; every other door (`Doc.place`, `Placed.of`,
-/// `DocEdit.add_constraint`) reads no geometry and writes the identity.
+/// `sense` is the contact's `Sense`, held by a plane, an axis or a
+/// direction mate and by no other: `Sense.Opposed` for two faces
+/// resting against each other, `Sense.Same` for two laid flush, or two
+/// axes or directions running one way. It has no default: a plane, axis
+/// or direction mate written without one, or a point or frame mate
+/// written with one, refuses `mate_unoriented`. A frame turned over is a
+/// flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+/// its plane, axis or direction reversed by an odd count of flips refuses
+/// `mate_reversed`, naming the sense to write: the mate holds the sense.
+///
+/// `orient` is the mate's `Orientation`, where the copy's axes lie along
+/// the target space's, held beside the sense, so written only with one
+/// (`ValueError` otherwise). Unwritten (`None`), the gestures
+/// `Doc.constrain` and `Doc.place_mated` write the one nearest where the
+/// copy stands, turned toward the mated direction; every other door
+/// (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`) reads no
+/// geometry and writes the identity.
 ///
 /// Where it is added, the door refuses an `on` that does not read the
 /// copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -105,17 +110,25 @@ impl Mate {
 #[pymethods]
 impl Mate {
     #[new]
-    #[pyo3(signature = (on, to, *, orient=None))]
+    #[pyo3(signature = (on, to, *, sense=None, orient=None))]
     fn new(
         on: super::pose::PoseArg,
         to: super::pose::PoseArg,
+        sense: Option<Sense>,
         orient: Option<Orientation>,
-    ) -> Self {
-        Self(d::Mating {
+    ) -> PyResult<Self> {
+        if sense.is_none() && orient.is_some() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "a mate holds its orientation beside its sense: a plane, an axis or a \
+                 direction mate writes both, and a point or a frame mate neither",
+            ));
+        }
+        Ok(Self(d::Mating {
             on: on.read(),
             to: to.read(),
+            sense: sense.map(Sense::kernel),
             orient: orient.map(|o| o.0),
-        })
+        }))
     }
 
     /// The copy's pose, as written: a `PoseDef`, or a `RoleRead` where
@@ -132,27 +145,73 @@ impl Mate {
         super::pose::side_object(py, &self.0.to)
     }
 
+    /// The sense, as written: `None` where none is.
+    #[getter]
+    fn sense(&self) -> Option<Sense> {
+        self.0.sense.map(Sense::from_kernel)
+    }
+
     /// The orientation, as written: `None` where none is.
     #[getter]
     fn orient(&self) -> Option<Orientation> {
         self.0.orient.map(Orientation)
     }
 
-    /// BIT-exact equality: the same poses, the same orientation, both
-    /// unwritten or both written alike.
+    /// BIT-exact equality: the same poses, the same sense and the same
+    /// orientation, each unwritten or written alike.
     fn __eq__(&self, other: &Self) -> bool {
         self.0 == other.0
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "Mate(on={}, to={}, orient={})",
+            "Mate(on={}, to={}, sense={}, orient={})",
             super::pose::side_repr(&self.0.on),
             super::pose::side_repr(&self.0.to),
+            self.0
+                .sense
+                .map_or_else(|| "None".to_owned(), |s| Sense::from_kernel(s).repr()),
             self.0
                 .orient
                 .map_or_else(|| "None".to_owned(), |o| Orientation(o).__repr__())
         )
+    }
+}
+
+/// **A mate's sense**: `Same`, the copy's plane, axis or direction the
+/// target's way, or `Opposed`, against it — two faces resting on each
+/// other are a plane mate `Opposed`.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `editor_core::Sense` variant of the same name"
+)]
+pub(crate) enum Sense {
+    Same,
+    Opposed,
+}
+
+impl Sense {
+    pub(crate) fn from_kernel(sense: d::Sense) -> Self {
+        match sense {
+            d::Sense::Same => Self::Same,
+            d::Sense::Opposed => Self::Opposed,
+        }
+    }
+
+    pub(crate) fn kernel(self) -> d::Sense {
+        match self {
+            Self::Same => d::Sense::Same,
+            Self::Opposed => d::Sense::Opposed,
+        }
+    }
+
+    fn repr(self) -> String {
+        match self {
+            Self::Same => "Sense.Same".to_owned(),
+            Self::Opposed => "Sense.Opposed".to_owned(),
+        }
     }
 }
 
@@ -652,7 +711,7 @@ impl MateRef {
 /// arm does not carry it: `mate`, `side`, `error`, `instance`,
 /// `shape`, `placement`, `constraints`, `free`, `what`,
 /// `expected_document`, `found_document`, `inner_variant`, `on_kind`,
-/// `to_kind`, `value_ref`, `why`, `cause`. The human
+/// `to_kind`, `value_ref`, `why`, `sense`, `cause`. The human
 /// message is the kernel's own prose, available as `str(fault)`; the
 /// refusal it carries and does not quote is `cause`.
 ///
@@ -786,7 +845,8 @@ impl MateFault {
     }
 
     /// The kind of pose the mate's `on` reads, where the two kinds
-    /// differ (`mate_kinds_differ`).
+    /// differ (`mate_kinds_differ`), or where it holds a sense its kind
+    /// does not, or none where its kind does (`mate_unoriented`).
     #[getter]
     fn on_kind(&self) -> Option<&'static str> {
         self.payload().on_kind.map(crate::errors::var_kind_tag)
@@ -836,6 +896,14 @@ impl MateFault {
     #[getter]
     fn write(&self) -> Option<Orientation> {
         self.payload().write.map(Orientation)
+    }
+
+    /// The sense to write, where a side of the mate reads its plane,
+    /// axis or direction reversed (`mate_reversed`): the side read
+    /// unflipped, the mate holds this one.
+    #[getter]
+    fn sense(&self) -> Option<Sense> {
+        self.payload().sense.map(Sense::from_kernel)
     }
 
     /// What a lever's unbounded face is, in its own words.
@@ -1168,6 +1236,7 @@ impl Maintenance {
 /// Register the mate surface on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MateSide>()?;
+    m.add_class::<Sense>()?;
     m.add_class::<Coord>()?;
     m.add_class::<MateValue>()?;
     m.add_class::<Orientation>()?;

@@ -3,15 +3,16 @@
 //!
 //! A value names no mate. Where a mate fixes a direction, its chart
 //! ([`Chart`]) is read once from that mate's two poses and its
-//! orientation `O`: the mated direction `d` (the target's, its `Flip`
-//! the contact's sense), the copy's mated direction `d_c` in its own
+//! orientation `O`: the mated direction `d` (the target's, reversed
+//! where the mate's sense is opposed), the copy's mated direction `d_c` in its own
 //! coordinates, and the **least turn** `S` carrying `n = O·d_c` onto
 //! `d`. The copy's turn is `rot(a, θ)·S·O`, where `θ`, the one spin, is
 //! the angle about the target's own direction `a` (its outward normal
-//! for a plane: `d` with every flip on the target's side undone,
-//! [`flipped`]), whatever the contact's sense, left after the least
-//! turn. So no reference axis is chosen on either side, and a flip
-//! written on either side of a rest turns its spin the same way. A
+//! for a plane: the target's direction with every flip along its
+//! definition undone, carried or not, [`flipped`]), whatever the
+//! contact's sense, left after the least turn. So no reference axis is
+//! chosen on either side, and a rest turns its spin the same way
+//! whatever its sense. A
 //! slide runs along a direction it names ([`Chart::slide_direction`]):
 //! the mated direction, a target axis as `S` carries it, or a direction
 //! read off a body in the target space. Each is a function of the
@@ -63,12 +64,12 @@ use crate::pose::PoseValue;
 /// space.**
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Chart<T: geom_core::Real> {
-    /// The mated direction: the target's, its `Flip` the contact's
-    /// sense.
+    /// The mated direction: the target's, reversed where the mate's
+    /// sense is opposed.
     d: UnitVec3<T>,
     /// **The direction the one spin turns about**: the target's own,
-    /// `d` with every flip along the target's pose undone, so the spin's
-    /// sense is the target's whichever side of the mate spells the
+    /// `d` with the mate's sense and every flip along the target's pose
+    /// undone, so the spin's sense is the target's whatever the
     /// contact's.
     about: UnitVec3<T>,
     /// The least turn `S`, minted as the turn it is: its axes are the
@@ -116,11 +117,42 @@ enum Seat<T: geom_core::Real> {
 
 /// **Whether `pose` reads the opposite sense of its own direction**: an
 /// odd count of flips along the poses it keeps, read plainly or through
-/// a role that keeps a sense (a plane's normal, an axis's direction).
-/// The one spin turns about the target's own direction, so a flip on
-/// either side of a mate moves no spin.
+/// a role that keeps a sense (a plane's normal, an axis's direction),
+/// carried poses walked through. The one spin turns about the target's
+/// own direction, every flip along its definition undone, carried or
+/// not.
 #[must_use]
 pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::pose::RoleRead<crate::VarId>) -> bool {
+    odd_flips(doc, pose, true)
+}
+
+/// **Whether the direction a mate equates the copy's with runs against
+/// the target's own**, about which its one spin turns: its sense opposed,
+/// or an odd count of flips along the target's definition, carried or
+/// not ([`flipped`]), and not both.
+#[must_use]
+pub fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
+    flipped(doc, mate.to) != (mate.sense() == Some(super::Sense::Opposed))
+}
+
+/// **Whether a sensed mate's side reads its own sense reversed** (D10
+/// `[placement.mates]`): an odd count of flips along its definition in
+/// this document, walked as [`flipped`] walks it up to a copy's carried
+/// pose and no further; a flip inside a carried pose is that pose's own.
+pub(crate) fn reversed_here<P>(
+    doc: &crate::doc::Doc<P>,
+    pose: crate::pose::RoleRead<crate::VarId>,
+) -> bool {
+    odd_flips(doc, pose, false)
+}
+
+/// The flips along `pose`'s kept poses, odd: [`flipped`] where
+/// `through_carried`, [`reversed_here`] where not.
+fn odd_flips<P>(
+    doc: &crate::doc::Doc<P>,
+    pose: crate::pose::RoleRead<crate::VarId>,
+    through_carried: bool,
+) -> bool {
     use crate::pose::PoseDef;
     let mut odd = false;
     if !pose.keeps_sense() {
@@ -128,6 +160,9 @@ pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::pose::RoleRead<crate::V
     }
     let mut at = pose.read;
     while let Some(def) = doc.var(at).and_then(|v| v.def().pose()) {
+        if !through_carried && matches!(def, PoseDef::Carried { .. }) {
+            break;
+        }
         odd ^= matches!(def, PoseDef::Flip { .. });
         match def.kept() {
             Some(kept) if kept.keeps_sense() => at = kept.read,
@@ -185,11 +220,7 @@ pub fn spin_as_chain_turn<R>(charted: Charted<'_>, chain: &[Coord<R>]) -> Option
         return None;
     }
     let (d, copy_d, _) = Chart::<f64>::sides(charted.on, charted.to)?;
-    let about = if charted.to_flipped {
-        -d.get()
-    } else {
-        d.get()
-    };
+    let about = if charted.against { -d.get() } else { d.get() };
     if super::turn::aligned(about) != Some(TargetAxis::Z.index()) {
         return None;
     }
@@ -250,29 +281,6 @@ pub fn spin_as_chain_turn<R>(charted: Charted<'_>, chain: &[Coord<R>]) -> Option
         sign,
         quarters: [alpha, 0, gamma],
     })
-}
-
-/// **Whether a mate's side, as authored, reads the opposite sense of its
-/// own direction**: [`flipped`] over an operand — a pose variable read
-/// as [`flipped`] reads it, a pose definition walked the same way.
-#[must_use]
-pub fn side_flipped<P>(
-    doc: &crate::doc::Doc<P>,
-    side: &crate::pose::RoleRead<crate::Operand>,
-) -> bool {
-    use crate::pose::PoseDef;
-    if !side.keeps_sense() {
-        return false;
-    }
-    match &side.read {
-        crate::Operand::Var(var) => flipped(doc, crate::pose::RoleRead::plain(*var)),
-        crate::Operand::Pose(def) => {
-            let here = matches!(**def, PoseDef::Flip { .. });
-            let kept = def.kept().is_some_and(|read| side_flipped(doc, read));
-            here != kept
-        }
-        _ => false,
-    }
 }
 
 /// **How a chart's least turn is minted** ([`Chart::charted`]): decided
@@ -411,13 +419,13 @@ impl<T: SolveScalar> Chart<T> {
         mate: MateRef,
         on: &PoseValue<T>,
         to: &PoseValue<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         arm: Arm,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Self>, NodeErrorKind> {
-        Self::read(on, to, to_flipped, orient, arm, band, tol)
+        Self::read(on, to, against, orient, arm, band, tol)
             .map_err(|fault| fault.of_mate(mate, orient))
     }
 
@@ -433,13 +441,13 @@ impl<T: SolveScalar> Chart<T> {
         mate: MateRef,
         on: &PoseValue<T>,
         to: &PoseValue<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         arm: Arm,
         band: Band,
         site: &'static str,
     ) -> Result<Option<Self>, NodeErrorKind> {
-        Self::read_as(on, to, to_flipped, orient, arm, band, Mint::Selection(site))
+        Self::read_as(on, to, against, orient, arm, band, Mint::Selection(site))
             .map_err(|fault| fault.of_mate(mate, orient))
     }
 
@@ -457,13 +465,13 @@ impl<T: SolveScalar> Chart<T> {
     pub(crate) fn read(
         on: &PoseValue<T>,
         to: &PoseValue<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         arm: Arm,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Self>, ChartFault> {
-        Self::read_as(on, to, to_flipped, orient, arm, band, Mint::Decided(tol))
+        Self::read_as(on, to, against, orient, arm, band, Mint::Decided(tol))
     }
 
     /// **[`Self::read`] as a selection**: its least turn's pole verdict
@@ -495,7 +503,7 @@ impl<T: SolveScalar> Chart<T> {
     fn read_as(
         on: &PoseValue<T>,
         to: &PoseValue<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         arm: Arm,
         band: Band,
@@ -512,7 +520,7 @@ impl<T: SolveScalar> Chart<T> {
         // read spells. The least turn levers its pole and its conditioning at an arm
         // in `T`.
         let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
-        Self::charted(d, copy_d, seat, to_flipped, orient, lever, band, tol)
+        Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
                 ChartRefusal::Pole => ChartFault::Backwards {
@@ -555,7 +563,7 @@ impl<T: SolveScalar> Chart<T> {
         d: UnitVec3<T>,
         copy_d: UnitVec3<T>,
         seat: Seat<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         lever: geom_core::Lever<T>,
         band: Band,
@@ -621,7 +629,7 @@ impl<T: SolveScalar> Chart<T> {
         };
         Ok(Self {
             d,
-            about: if to_flipped { -d } else { d },
+            about: if against { -d } else { d },
             turn,
             n,
             aligned,
@@ -1058,16 +1066,18 @@ pub fn mated_direction<T: geom_core::Real>(
 }
 
 /// **A mate fixing a direction, as the chart reads it** ([`read_back`]):
-/// the mate, its two poses read in the target space, whether its `to`
-/// reads the opposite sense ([`flipped`]) and its orientation.
+/// its two poses, `to` as the mate equates it (its sense applied,
+/// [`super::Sense::mated`]), whether that runs against the target's own
+/// direction ([`against`]), and its orientation.
 #[derive(Debug, Clone, Copy)]
 pub struct Charted<'a> {
     /// The copy's pose, in its own coordinates.
     pub on: &'a PoseValue<f64>,
-    /// The target's pose, in the target space.
+    /// The target's pose as the mate equates it, in the target space.
     pub to: &'a PoseValue<f64>,
-    /// Whether `to` reads the opposite sense of its own direction.
-    pub to_flipped: bool,
+    /// Whether `to` runs against the target's own direction
+    /// ([`against`]).
+    pub against: bool,
     /// The mate's orientation.
     pub orient: Orientation,
 }
@@ -1131,7 +1141,7 @@ pub fn read_back<R>(
             d,
             copy_d,
             seat,
-            charted.to_flipped,
+            charted.against,
             charted.orient,
             geom_core::Lever::session_box(),
             band,
@@ -1927,7 +1937,7 @@ pub(crate) struct DatumChart<T: geom_core::Real> {
     mate: MateRef,
     on: PoseValue<T>,
     to: PoseValue<T>,
-    to_flipped: bool,
+    against: bool,
     orient: Orientation,
     values: Vec<ReadValue<T>>,
 }
@@ -1938,7 +1948,7 @@ impl<T: SolveScalar> DatumChart<T> {
     pub(crate) fn new(
         mate: MateRef,
         (on, to): (PoseValue<T>, PoseValue<T>),
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         values: Vec<ReadValue<T>>,
     ) -> Self {
@@ -1946,7 +1956,7 @@ impl<T: SolveScalar> DatumChart<T> {
             mate,
             on,
             to,
-            to_flipped,
+            against,
             orient,
             values,
         }
@@ -1996,7 +2006,7 @@ impl<T: SolveScalar> DatumChart<T> {
             self.mate,
             &self.on,
             &self.to,
-            self.to_flipped,
+            self.against,
             self.orient,
             arm,
             band,

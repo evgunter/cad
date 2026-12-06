@@ -111,6 +111,7 @@ all_classes! {
     MateNoChart,
     MateBackwards,
     MateUnoriented,
+    MateReversed,
     SpaceMismatch,
     CrossingUnverified,
     MeasureRefUnreadable,
@@ -491,7 +492,16 @@ fn witness(class: C, tol: Tol) -> K {
             write: crate::Orientation::new(crate::SignedAxis::PlusX, crate::SignedAxis::MinusZ)
                 .expect("x and z lie along two axes"),
         }),
-        C::MateUnoriented => mate(crate::MateFault::Unoriented { mate: m(9) }),
+        C::MateUnoriented => mate(crate::MateFault::Unoriented {
+            mate: m(9),
+            kind: crate::VarKind::Point,
+        }),
+        C::MateReversed => mate(crate::MateFault::Reversed {
+            mate: m(9),
+            side: crate::MateSide::To,
+            var: crate::VarId::new(0, 6),
+            write: crate::mate::Sense::Opposed,
+        }),
         C::SpaceMismatch => K::SpaceMismatch {
             a: crate::VarId::WORLD,
             b: crate::VarId::new(0, 6),

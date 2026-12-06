@@ -1161,6 +1161,10 @@ BOUND_AS = {
     # A mate as a gesture takes it, its orientation unwritten where
     # `Mate(on, to)` is given no `orient=`: `Mate` is it.
     "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.

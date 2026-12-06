@@ -567,7 +567,8 @@ impl<R> RoleRead<R> {
     /// axis's direction), so a flip of the pose flips what is read. A
     /// frame's axis or coordinate plane is a pose of its own, whose sense
     /// no flip beneath it reaches. The one rule [`crate::mate::flipped`],
-    /// [`crate::mate::side_flipped`] and the mate's equated poses read.
+    /// a sensed mate's side ([`crate::mate::reversed_side`]) and the
+    /// mate's equated poses read.
     #[must_use]
     pub fn keeps_sense(&self) -> bool {
         matches!(

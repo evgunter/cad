@@ -9334,13 +9334,13 @@ fn rebundle<P: Clone + crate::ProfilePayload>(
 }
 
 /// **A held mate as written**: each side's variable read as an
-/// operand, its orientation kept. The one spelling [`rebundled`] keeps a
+/// operand, its sense and orientation kept. The one spelling [`rebundled`] keeps a
 /// held mate by and a gesture reads the held bundle's mates by.
 fn written_mate(m: &crate::mate::Mate) -> crate::mate::Mate<Formula> {
     crate::mate::Mate {
         on: m.on.map(|&v| crate::Operand::Var(v)),
         to: m.to.map(|&v| crate::Operand::Var(v)),
-        orient: m.orient,
+        sensed: m.sensed,
     }
 }
 
@@ -9667,8 +9667,10 @@ fn add_constraints<P: Clone + crate::ProfilePayload>(
 
 /// **The admission of a constraint an edit just wrote** (A11 rule 1),
 /// asked of the document it now stands in: what the recipe decides of
-/// a mate alone ([`crate::mate::solve::admit_mate`]) — its `on` reads
-/// the copy, and its two poses are of one kind. The
+/// a mate alone ([`crate::mate::solve::admit_mate`],
+/// [`crate::mate::solve::admit_sides`]) — its `on` reads the copy, its
+/// two poses are of one kind, it holds a sense as its kind does, and no
+/// side of a sensed mate reads its own sense reversed. The
 /// bundle as a whole, every value's freedom included, is
 /// [`admit_bundle_make_up`]'s. The one call every edit that writes a
 /// constraint (`DocEdit::writes_a_mates_datum`, a test roster) makes.
@@ -9693,6 +9695,7 @@ fn admit_written_constraint<P: Clone + crate::ProfilePayload>(
     let at = crate::mate::MateRef::new(placement, constraint);
     match &added.kind {
         crate::mate::ConstraintKind::Mate(mate) => crate::mate::solve::admit_mate(new, at, mate)
+            .and_then(|()| crate::mate::solve::admit_sides(new, at, mate))
             .map_err(|fault| EditError::MateRefused {
                 node: new.spoken(placement),
                 held: crate::spoken::held_by(&*fault, new),
@@ -11225,7 +11228,7 @@ mod tests {
         let mate = crate::mate::Mate {
             on: plane(crate::node::RecipeNodeId::new(0, 3)).into(),
             to: plane(crate::node::RecipeNodeId::new(0, 2)).into(),
-            orient: crate::Orientation::IDENTITY,
+            sensed: Some(crate::mate::Sensed::new(crate::mate::Sense::Same)),
         };
         let constraint = crate::node::ConstraintId(crate::MintId::new(0, 4));
         let writing: [DocEdit<ProfileProgram>; 3] = [

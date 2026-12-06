@@ -127,14 +127,16 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use editor_core::mate::holds_sense;
 use editor_core::mate::pin::chart_mate;
 use editor_core::mate::seat::{self, written_constant};
 use pncad::document::pose::RoleRead;
 use pncad::document::say;
 use pncad::document::{
     Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
-    MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said, Say,
-    SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind, member_of, pose,
+    MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said, Say, Sense,
+    Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind, member_of,
+    pose,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -315,9 +317,7 @@ impl From<VertexSelection> for MatePick {
 /// definition its one read sits in, and the role a direction is read
 /// through. A plane, an axis and a point are the pose itself; a
 /// direction is a face's plane read through its normal, or a round
-/// face's or an edge's axis read through its direction — the kernel's own spelling of a
-/// direction mate's side, the flip of the role read, so both sides of
-/// a direction carry one flip.
+/// face's or an edge's axis read through its direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MateReading {
     /// The pose the pick is read as.
@@ -422,17 +422,12 @@ impl MateReading {
         }
     }
 
-    /// **`read` as this reading's side**, turned round where `flip`: the
-    /// pose itself (its flip where flipped), or a direction read through
-    /// its role, its sense turned by flipping the pose it is read off.
-    fn side(self, read: Operand, flip: bool) -> Operand {
-        let pose = Operand::Pose(Box::new(self.def(read)));
-        let pose = if flip { turned(pose) } else { pose };
-        match self.role {
-            None => pose,
-            Some(role) => Operand::Pose(Box::new(pose::PoseDef::Flip {
-                pose: pose::RoleRead::through(pose, role),
-            })),
+    /// **`read` as this reading's side**: the pose itself, or a
+    /// direction read through its role.
+    fn side(self, read: Operand) -> RoleRead<Operand> {
+        RoleRead {
+            read: Operand::Pose(Box::new(self.def(read))),
+            role: self.role,
         }
     }
 }
@@ -444,8 +439,9 @@ fn turned(pose: Operand) -> Operand {
     }))
 }
 
-/// **`side` with its sense turned the other way**: a plain flip taken
-/// off, or one put on.
+/// **A frame's side turned over the other way** (DESIGN
+/// `[placement.mates]`: a frame turned over is a `Flip` on its side): a
+/// plain flip taken off, or one put on.
 fn toggled(side: Operand) -> Operand {
     match side {
         Operand::Pose(def) => match *def {
@@ -496,21 +492,12 @@ fn datum_side_said(kind: VarKind) -> String {
     }
 }
 
-/// [`toggled`] of a side read through a role: the pose read through it,
-/// flipped, and a flip of one taken off. A point read through its role
-/// (a frame's origin) has no sense to turn, so it is kept as it is:
-/// a flip of a point is no pose.
-fn toggled_read(side: RoleRead<Operand>) -> RoleRead<Operand> {
-    match side.role {
-        Some(role) if role.kind() == VarKind::Point => side,
-        Some(_) => RoleRead::plain(Operand::Pose(Box::new(pose::PoseDef::Flip { pose: side }))),
-        None => match side.read {
-            Operand::Pose(def) => match *def {
-                pose::PoseDef::Flip { pose } if pose.role.is_some() => pose,
-                other => RoleRead::plain(toggled(Operand::Pose(Box::new(other)))),
-            },
-            other => RoleRead::plain(toggled(other)),
-        },
+/// [`toggled`] of a frame's side, as a mate holds it: a frame is read
+/// through no role.
+fn turned_over(side: RoleRead<Operand>) -> RoleRead<Operand> {
+    RoleRead {
+        read: toggled(side.read),
+        role: side.role,
     }
 }
 
@@ -558,10 +545,9 @@ pub fn offset_side(side: Operand, role: pose::PoseRole, by: Formula) -> Operand 
 /// **[`offset_side`] of a side read through a role**: a plain side as
 /// [`offset_side`] stands it off; a frame's coordinate plane slid along
 /// the frame's own axis normal to it ([`pose::PoseRole::normal_axis`]),
-/// whatever sense it is read in, as a face stands off along its outward
-/// normal — so a flip of one is taken off, the plane slid, and the flip
-/// put back; any other role is kept, since no slide along it is an
-/// offset. The inverse is [`read_offset`].
+/// as a face stands off along its outward normal; any other role is
+/// kept, since no slide along it is an offset. The inverse is
+/// [`read_offset`].
 fn offset_read(side: RoleRead<Operand>, role: pose::PoseRole, by: Formula) -> RoleRead<Operand> {
     match side.role {
         Some(plane) => match plane.normal_axis() {
@@ -572,22 +558,14 @@ fn offset_read(side: RoleRead<Operand>, role: pose::PoseRole, by: Formula) -> Ro
             }))),
             None => side,
         },
-        None => match side.read {
-            Operand::Pose(def) => match *def {
-                pose::PoseDef::Flip { pose } if pose.role.is_some() => {
-                    toggled_read(offset_read(pose, role, by))
-                }
-                other => RoleRead::plain(offset_side(Operand::Pose(Box::new(other)), role, by)),
-            },
-            other => RoleRead::plain(offset_side(other, role, by)),
-        },
+        None => RoleRead::plain(offset_side(side.read, role, by)),
     }
 }
 
 /// **`side` with the editor's offset taken off, and the offset**: the
 /// inverse of [`offset_read`]. A frame's coordinate plane slid along its
-/// own normal axis, under a plain flip or none, is the editor's; any
-/// other side is read by [`side_offset`]. `side` is read as written.
+/// own normal axis is the editor's; any other side is read by
+/// [`side_offset`]. `side` is read as written.
 #[must_use]
 pub fn read_offset(
     side: &RoleRead<Operand>,
@@ -596,16 +574,7 @@ pub fn read_offset(
     if side.role.is_some() {
         return (side.clone(), None);
     }
-    let (flipped, inner) = match &side.read {
-        Operand::Pose(def) => match &**def {
-            pose::PoseDef::Flip {
-                pose: pose::RoleRead { read, role: None },
-            } => (true, read),
-            _ => (false, &side.read),
-        },
-        other => (false, other),
-    };
-    if let Operand::Pose(def) = inner
+    if let Operand::Pose(def) = &side.read
         && let pose::PoseDef::Slide {
             pose:
                 plane @ pose::RoleRead {
@@ -623,9 +592,7 @@ pub fn read_offset(
         && of.normal_axis() == Some(*axis)
         && along == frame
     {
-        let plane = plane.clone();
-        let plane = if flipped { toggled_read(plane) } else { plane };
-        return (plane, Some(by.clone()));
+        return (plane.clone(), Some(by.clone()));
     }
     let (unslid, by) = side_offset(&side.read, role);
     (RoleRead::plain(unslid), by)
@@ -729,16 +696,18 @@ pub fn reads(kind: VarKind) -> Vec<EntityKind> {
         .collect()
 }
 
-/// **The two senses a mate of `kind` may be read in**, the default
-/// first, each with whether it turns `to` round; `None` for a kind with
-/// no sense (a point, [`pose::PoseAdmits::Sensed`]).
+/// **The two senses a mate of `kind` may be read in**, as the editor
+/// words them, the default first, each with whether it turns `to` round:
+/// a plane, an axis or a direction mate's sense
+/// ([`editor_core::Sense::Opposed`] where turned), and a frame turned
+/// over, a flip on its `to` (DESIGN `[placement.mates]`); `None` for a
+/// kind with no sense (a point, [`pose::PoseAdmits::Sensed`]).
 ///
-/// A plane opens `opposed`: a plain plane mate equates outward normals,
-/// so two faces resting together carry the flip, and `flush` lays them
-/// level, normals the same way. An axis and a direction open `same`,
-/// the two running one way, and a frame opens `same`, its axes on the
-/// target's: turned, an edge mated to an edge would stand its copy
-/// upside down.
+/// A plane opens `opposed`, two faces resting together, and `flush`
+/// lays them level, normals the same way. An axis and a direction open
+/// `same`, the two running one way, and a frame opens `same`, its axes
+/// on the target's: turned, an edge mated to an edge would stand its
+/// copy upside down.
 #[must_use]
 pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
@@ -1008,16 +977,29 @@ impl MateRow {
     }
 
     /// **A row holding `mate` as written**, read in `doc`: its kind its
-    /// `on`'s, its sense whether its `to` reads the opposite sense of
-    /// its `on`.
+    /// `on`'s, its sense the mate's, and a frame turned over where its
+    /// `to` is a plain flip as written.
     fn written(
         doc: &Doc<ProfileProgram>,
         loaded: Option<ConstraintId>,
         mate: &Mate<Formula>,
     ) -> Self {
         let read = editor_core::mate::pin::side_kind(doc, &mate.on);
-        let flip = editor_core::mate::side_flipped(doc, &mate.to)
-            != editor_core::mate::side_flipped(doc, &mate.on);
+        let flip = match mate.sense() {
+            Some(sense) => sense == Sense::Opposed,
+            None => {
+                mate.to.role.is_none()
+                    && matches!(
+                        written_side(doc, &mate.to.read),
+                        Operand::Pose(def) if matches!(
+                            *def,
+                            pose::PoseDef::Flip {
+                                pose: RoleRead { role: None, .. }
+                            }
+                        )
+                    )
+            }
+        };
         let written = |side: &RoleRead<Operand>| MateSideDraft::Written {
             read: side.clone(),
             unslid: None,
@@ -1046,7 +1028,7 @@ impl MateRow {
             struck: false,
             loaded: loaded.map(|id| LoadedMate {
                 id,
-                orient: mate.orient,
+                orient: mate.orient(),
                 flip,
             }),
         }
@@ -3706,8 +3688,14 @@ impl PlacementEditor {
                     (true, Some(by), Some(role)) => offset_read(written, role, by.clone()),
                     _ => written,
                 };
+                // A frame turned over is a flip on its side; any other
+                // kind's sense is the mate's.
                 let read = match (side, row.loaded) {
-                    (MateSide::To, Some(loaded)) if loaded.flip != row.flip => toggled_read(read),
+                    (MateSide::To, Some(loaded))
+                        if loaded.flip != row.flip && row.kind == VarKind::Frame =>
+                    {
+                        turned_over(read)
+                    }
                     _ => read,
                 };
                 return Ok((read, Vec::new()));
@@ -3726,14 +3714,14 @@ impl PlacementEditor {
                 let read =
                     datum_side(datum, row.kind).ok_or(PlacementError::DatumKind { row: at })?;
                 // The offset first, along the datum's own normal axis,
-                // then the sense: the offset runs out of the datum
-                // whatever sense the row reads it in.
+                // then a frame turned over: the offset runs out of the
+                // datum whatever sense the row reads it in.
                 let read = match (side, &row.offset, offset_role(row.kind)) {
                     (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
                     _ => read,
                 };
-                let read = if side == MateSide::To && row.flip {
-                    toggled_read(read)
+                let read = if side == MateSide::To && row.flip && row.kind == VarKind::Frame {
+                    turned_over(read)
                 } else {
                     read
                 };
@@ -3744,7 +3732,7 @@ impl PlacementEditor {
                     .map(|own| (own, Vec::new()))
                     .ok_or(PlacementError::DatumKind { row: at });
             }
-            let flip = side == MateSide::To && row.flip;
+            let flip = side == MateSide::To && row.flip && row.kind == VarKind::Frame;
             let mut reads = Vec::new();
             let mut sites = Vec::new();
             for &seat in MateSeat::of(row.kind) {
@@ -3782,32 +3770,40 @@ impl PlacementEditor {
                 sites.push(site);
                 reads.push((reading, read));
             }
-            let pose = match reads.as_slice() {
+            let read = match reads.as_slice() {
                 [(axis, of_axis), (point, of_point)] => {
                     let through = Operand::Pose(Box::new(pose::PoseDef::Through {
-                        axis: pose::RoleRead::plain(axis.side(of_axis.clone(), false)),
-                        point: pose::RoleRead::plain(point.side(of_point.clone(), false)),
+                        axis: axis.side(of_axis.clone()),
+                        point: point.side(of_point.clone()),
                     }));
-                    if flip { turned(through) } else { through }
+                    RoleRead::plain(if flip { turned(through) } else { through })
                 }
-                [(one, read)] => one.side(read.clone(), flip),
+                [(one, read)] => one.side(read.clone()),
                 _ => unreachable!("a side reads one pick a seat, of one or two seats"),
             };
-            let pose = match (side, &row.offset, offset_role(row.kind)) {
-                (MateSide::To, Some(by), Some(role)) => offset_side(pose, role, by.clone()),
-                _ => pose,
+            let read = match (side, &row.offset, offset_role(row.kind)) {
+                (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
+                _ => read,
             };
-            Ok((RoleRead::plain(pose), sites))
+            Ok((read, sites))
         };
         let (on, on_sites) = sided(MateSide::On)?;
         let (to, to_sites) = sided(MateSide::To)?;
+        let sense = if row.flip {
+            Sense::Opposed
+        } else {
+            Sense::Same
+        };
         Ok(ProposedMate {
             mate: Mate {
                 on,
                 to,
-                orient: row
-                    .loaded
-                    .map_or(Orientation::IDENTITY, |loaded| loaded.orient),
+                sensed: holds_sense(row.kind).then(|| Sensed {
+                    sense,
+                    orient: row
+                        .loaded
+                        .map_or(Orientation::IDENTITY, |loaded| loaded.orient),
+                }),
             },
             on: on_sites,
             to: to_sites,
@@ -3910,7 +3906,9 @@ impl PlacementEditor {
         if let (Some(k), Some(orient)) = (chart, seated.as_ref().and_then(|s| s.orient))
             && !chart_kept
         {
-            mates[k].mate.orient = orient;
+            if let Some(sensed) = &mut mates[k].mate.sensed {
+                sensed.orient = orient;
+            }
         }
         let written: Vec<Mate<Formula>> = mates.iter().map(|m| m.mate.clone()).collect();
         let loaded_slides = || {
@@ -3924,7 +3922,7 @@ impl PlacementEditor {
         } else {
             seated
                 .as_ref()
-                .and_then(|s| s.along(chart.map(|k| written[k].orient)))
+                .and_then(|s| s.along(chart.map(|k| written[k].orient())))
         };
         // A loaded freedom that names its direction stays itself while
         // the mates leave it ([`Placed::freedoms_keeping`]).
@@ -3935,7 +3933,7 @@ impl PlacementEditor {
         let coords = Placed::freedoms_keeping(doc, &written, along, &loaded_coords);
         let measured = seated.as_ref().map_or_else(
             || vec![None; coords.len()],
-            |seated| seated.read(chart.map(|k| written[k].orient), &coords, tol),
+            |seated| seated.read(chart.map(|k| written[k].orient()), &coords, tol),
         );
         // Every value the draft held, typed or loaded: each lands on a
         // freedom the mates leave, or is said dropped.
@@ -4000,7 +3998,7 @@ impl PlacementEditor {
                 seated.as_ref(),
                 placement,
                 base_chart,
-                chart.map(|k| written[k].orient),
+                chart.map(|k| written[k].orient()),
             )
             .transpose()?
             {
@@ -4095,7 +4093,7 @@ impl PlacementEditor {
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
-mod toggled_read_tests {
+mod side_tests {
     use super::*;
 
     fn own() -> Operand {
@@ -4105,12 +4103,22 @@ mod toggled_read_tests {
         }
     }
 
-    /// A datum's origin has no sense: toggling it keeps it, rather than
-    /// writing a flip of a point.
+    /// A direction picked on a face is the face's plane read through its
+    /// normal, with no flip: the mate holds the sense, so a side carries
+    /// none.
     #[test]
-    fn a_points_role_read_is_not_flipped() {
-        let origin = RoleRead::through(own(), pose::PoseRole::Origin);
-        assert_eq!(toggled_read(origin.clone()), origin);
+    fn a_directions_side_is_its_role_read() {
+        let reading = MateReading {
+            pose: ReadPose::Plane,
+            role: Some(pose::PoseRole::Normal),
+        };
+        assert_eq!(
+            reading.side(own()),
+            RoleRead::through(
+                Operand::Pose(Box::new(pose::PoseDef::Plane { face: own() })),
+                pose::PoseRole::Normal
+            )
+        );
     }
 
     use crate::test_support::len;
@@ -4165,35 +4173,13 @@ mod toggled_read_tests {
         );
     }
 
-    /// A datum's xy plane, flipped and offset, reads back as the flipped
-    /// plane and its offset; the slide is along the datum's own `z`.
+    /// A datum's xy plane offset reads back as the plane and its
+    /// offset; the slide is along the datum's own `z`.
     #[test]
-    fn a_flipped_datum_planes_offset_reads_back() {
+    fn a_datum_planes_offset_reads_back() {
         let xy = RoleRead::through(own(), pose::PoseRole::Xy);
         let role = offset_role(VarKind::Plane).expect("a plane takes an offset");
-        let offset = toggled_read(offset_read(xy.clone(), role, len(0.005)));
-        assert_eq!(
-            read_offset(&offset, role),
-            (toggled_read(xy), Some(len(0.005)))
-        );
-        let flipped_first = offset_read(
-            toggled_read(RoleRead::through(own(), pose::PoseRole::Xy)),
-            role,
-            len(0.005),
-        );
-        assert_eq!(
-            flipped_first, offset,
-            "flipped then offset is offset then flipped"
-        );
-    }
-
-    /// A plane read through its role is flipped, and toggled back is the
-    /// read it was.
-    #[test]
-    fn a_planes_role_read_toggles_and_back() {
-        let xy = RoleRead::through(own(), pose::PoseRole::Xy);
-        let flipped = toggled_read(xy.clone());
-        assert_ne!(flipped, xy);
-        assert_eq!(toggled_read(flipped), xy);
+        let offset = offset_read(xy.clone(), role, len(0.005));
+        assert_eq!(read_offset(&offset, role), (xy, Some(len(0.005))));
     }
 }
