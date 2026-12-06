@@ -864,8 +864,11 @@ pub enum NodeResult<T: topo::AtRestPolicy + Decide> {
     /// `[repetition]`): a node inside a binder, whatever its members are.
     /// It holds its members and nothing whole. A reader of one member
     /// reads that member; a reader of a yield of bodies gathers the
-    /// family of bodies its port yields ([`FamilyResult::bodies`]).
-    Members(FamilyResult<T>),
+    /// family of bodies its port yields ([`FamilyResult::bodies`]). One
+    /// family is shared by every view of it (a member's
+    /// [`NodeValue::family`], a projected read's
+    /// [`NodeValue::projected_from`]) and never copied.
+    Members(Arc<FamilyResult<T>>),
     /// The node itself failed — the typed root cause.
     Failed(NodeError),
     /// An ancestor failed; this node never ran (GQ2: descendants
@@ -899,7 +902,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
 
     /// The family of members, if the node is no one value
     /// ([`Self::Members`]).
-    pub fn family(&self) -> Option<&FamilyResult<T>> {
+    pub fn family(&self) -> Option<&Arc<FamilyResult<T>>> {
         match self {
             Self::Members(family) => Some(family),
             Self::Ok(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
@@ -1065,7 +1068,7 @@ impl OutputNames {
 /// A reader of one member reads that member (`xs[i]`); a reader of the
 /// family of bodies one of its ports yields gathers them through
 /// [`Self::bodies`], the one door.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     /// The node evaluated once per member.
     pub node: RecipeNodeId,
@@ -1088,29 +1091,23 @@ pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     /// What its scope registered and decided, its members' with it
     /// ([`NodeValue::sym`]).
     pub sym: Arc<geom_core::sym::NodeRecord>,
-    /// The family of bodies each port gathers, once ([`Self::bodies`]):
-    /// shared by every clone, so every reader of one run gathers it once.
+    /// The family of bodies each port gathers, once ([`Self::bodies`]).
+    /// A family is shared, never cloned ([`NodeResult::Members`]), so
+    /// every reader of one run gathers it once.
     pub(crate) gathered: Gathered<T>,
 }
 
 /// **A family's gather memo** ([`FamilyResult::bodies`]): each port's
-/// family of bodies, gathered at most once and shared by every clone.
-/// A cache, not a part of the result: its `Debug` says nothing of what
-/// it holds, so a result reads the same whether or not a reader has
-/// gathered it yet.
+/// family of bodies, gathered at most once. A cache, not a part of the
+/// result: its `Debug` says nothing of what it holds, so a result reads
+/// the same whether or not a reader has gathered it yet.
 pub(crate) struct Gathered<T: topo::AtRestPolicy + Decide>(
-    Arc<[std::sync::OnceLock<FamilyBodies<T>>; 2]>,
+    [std::sync::OnceLock<FamilyBodies<T>>; 2],
 );
 
 impl<T: topo::AtRestPolicy + Decide> Default for Gathered<T> {
     fn default() -> Self {
-        Self(Arc::default())
-    }
-}
-
-impl<T: topo::AtRestPolicy + Decide> Clone for Gathered<T> {
-    fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
+        Self(Default::default())
     }
 }
 
@@ -6122,7 +6119,7 @@ where
             let mut family = family?;
             match &mut family.result {
                 NodeResult::Ok(value) => value.sym = Arc::new(record),
-                NodeResult::Members(members) => members.sym = Arc::new(record),
+                NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
                 NodeResult::Failed(error) => error.sym = Arc::new(record),
                 NodeResult::Poisoned { .. } => {}
             }
@@ -6300,6 +6297,15 @@ where
     step
 }
 
+/// **A family its run has just built**, to write its record on: nothing
+/// shares it before the run hands it on.
+fn fresh<T: topo::AtRestPolicy + Decide>(
+    family: &mut Arc<FamilyResult<T>>,
+) -> &mut FamilyResult<T> {
+    Arc::get_mut(family)
+        .unwrap_or_else(|| unreachable!("a family is shared only once its run has handed it on"))
+}
+
 /// `step` with what its scope left in the symbolic session written on
 /// the result it made. A served result keeps the record of the run that
 /// made it, which is what its scope closed with (`geom_core::sym::serve`).
@@ -6312,7 +6318,7 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
     }
     match &mut step.result {
         NodeResult::Ok(value) => value.sym = Arc::new(record),
-        NodeResult::Members(family) => family.sym = Arc::new(record),
+        NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
         NodeResult::Poisoned { .. } => {}
     }

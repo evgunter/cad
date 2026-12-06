@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners, tier-3-at-every-box-replay-leaf-multiplies-the-decisions, the-aimed-faces-advance-is-zero-only-through-its-first-edges-incidence, a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide, a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box, the-gathers-finish-re-derives-certificates-its-moved-members-carry, the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number, a-moved-leaf-is-finished-again-at-the-box-scalar-and-the-tours-pin-refuses-at-export]
+blocked_on: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners, the-aimed-faces-advance-is-zero-only-through-its-first-edges-incidence, a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide, a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box, the-gathers-finish-re-derives-certificates-its-moved-members-carry, the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number]
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 ---
 
@@ -170,3 +170,17 @@ tour drive's 274 to 285 s of leaf time with the box arm off, so it no
 longer stands between this row and the switch's deletion. What the
 climbs are is held on SYM's slate (the hull row named in that row's
 Closed section).
+
+## 2026-12-06: the cost row closed; what the deletion re-cuts from it
+
+`tier-3-at-every-box-replay-leaf-multiplies-the-decisions` closed on M24c and is off this row's blockers. With the arm off the `m10_8` plain pin reads 788 symbolic / 1007 numeric decisions against the pinned 440 / 496 (the finish's own decisions, each named on that row), and the `docm9` search rows take 4.3 to 5.3 times as long (a finish per probe, 17 to 26 ms). Both are re-cut in the deletion's PR and said there.
+
+## 2026-12-06: the moved leaf's re-finish goes in this deletion (M31)
+
+`a-moved-leaf-is-finished-again-at-the-box-scalar-and-the-tours-pin-refuses-at-export` closed as traced and is off this row's blockers; what it asked for is this row's work. `LeafBody::moved_by` at an `AtRestBody` finishes the image again from its moved values, and over a box that turns the image that finish reads a wide `dihedral_sign` and refuses. With the leaf finished at its door, the move is `FinishedBody::moved` (carry, ask the session box).
+
+- **Acceptance added to this row:** `demo-tour certified` passes its pins' export (`certified_pin_boxes`) at `Sym<Interval>` with one decision a pin; a row that a leaf's move at the box scalar makes no tier-3 decision.
+- **Red with the arm off on main `13a8c849fd` + PR 7723 (16 rows, none through a leaf's move):** `m10_3` ×3, `m10_8`'s plain pin, `m10_bulge` ×3, `m10_9_pins` ×2, `m10_10_pins` ×3, `decide_3`, `m10_sym_profile` ×2, `sym_9`'s retry row. Against M10's 21: gone are `sym11`'s past-the-ceiling pair and far placement, the plains ledger, the flagged census, the lofted arc wall's row, the two frames rows and the growth guard; new are `m10_sym_profile` ×2 and one more `m10_9_pins` row. With the arm on, the same tree (measured, `boxfinish/probe-6` at `f0f65e15e3`): 15 of the 16 pass, so they are the arm's and are re-cut or explained in the deletion's PR; the sixteenth, `sym_9`'s ladder receipt, is red either way (1492 against its pin of 1436) and is `work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md`.
+- **With the read door merged on top** (the probe's local tree), the pin's `dihedral_sign` decides by its expression, at 38 s a move against 0.15 s. That is the read door's cost to answer, not a route for this row: the carry is one decision.
+
+(BOXFINISH orchestrator)

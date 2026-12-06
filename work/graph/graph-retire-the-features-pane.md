@@ -8,7 +8,7 @@ priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [graph-pane, graph-status-in-properties]
+blocked_on: [graph-pane]
 ---
 
 
@@ -23,3 +23,17 @@ Properties). Reword G4, GQ2, GQ6, GQ7 in GUI-DESIGN, DESIGN.md's Band 2
 "Feature tree UI" and viewer crate-table rows, and the README sections
 that cite the tree. CHROME's ground: announce on `work/chrome/log.md`.
 Closes `the-tree-view-nests-a-nodes-inputs-under-its-consumer`.
+
+**From the PR 8412 review (orchestrator).** While the tree stands, two
+things are drawn on both the tree row and the status, and this unit
+removes the doubling:
+- `status::verdict` paints the badge, an assertion's verdict and a
+  clearance's equation on both;
+- `node_status_ui` runs `session.tree_rows()` a second time each frame
+  and keeps only one row.
+
+When the Properties status is the only reader, it should read one node
+rather than building every row. Also note that "accept updated version"
+used to be a one-click control on a behind instance's row, and now
+needs a select first. The graph box keeps the instance's
+version-standing tone, so the box shows that an action is waiting.
