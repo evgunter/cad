@@ -1112,11 +1112,12 @@ impl ProfilePartition {
             // piece after the start vertex.
             run.sort_unstable();
             self.walls.extend(crate::PieceRun::new(
-                run.into_iter().map(|k| drawn[k].0).collect(),
+                run.into_iter().map(|k| drawn[k].0.clone()).collect(),
             ));
             self.corners.insert(drawn[first].0.start());
         }
-        self.pieces.extend(drawn.iter().map(|&(piece, _)| piece));
+        self.pieces
+            .extend(drawn.iter().map(|(piece, _)| piece.clone()));
     }
 
     /// Whether this partition holds what `referent` denotes.
@@ -3017,6 +3018,7 @@ impl ProfileProgram {
                     .map(|p| crate::ProfileEdgeRef::Piece {
                         step: ids[at.written_step(p.step) as usize],
                         role: p.role,
+                        member: at.member.clone(),
                     })
                     .zip(shape.continues)
                     .collect()
@@ -4520,5 +4522,52 @@ impl LoopProgram<Formula> {
             width: len_lit(width)?,
             height: len_lit(height)?,
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod partition_tests {
+    use super::{ProfilePayload, ProfileProgram};
+    use crate::names::{ProfileEdgeRef, Referent};
+
+    /// **A partition holds a piece only with its member**: the piece a
+    /// structure draws outside any block, given a member, is another
+    /// piece, and neither it nor its start is one the partition holds.
+    #[test]
+    fn a_partition_holds_a_piece_only_with_its_member() {
+        let mut doc = crate::ProfileDoc::empty_derived("partition", geom_core::Tol::witness());
+        let rectangle = super::LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).expect("a rectangle");
+        let mut program = ProfileProgram {
+            loops: vec![crate::test_support::stored_loop(&mut doc, &rectangle)],
+            ids: Vec::new(),
+            on: None,
+        };
+        program
+            .mint_step_ids(&mut crate::Mint::empty())
+            .expect("a fresh program mints");
+        let partition = program.partition().expect("a rectangle draws");
+        let Some(ProfileEdgeRef::Piece { step, role, member }) =
+            partition.pieces().iter().next().cloned()
+        else {
+            unreachable!("a rectangle draws authored pieces")
+        };
+        assert!(member.is_empty(), "outside any block, no member");
+        let drawn = ProfileEdgeRef::Piece { step, role, member };
+        assert!(partition.denotes(&Referent::Piece(drawn.clone())));
+        assert!(partition.denotes(&Referent::Corner(drawn.start())));
+        let other = ProfileEdgeRef::Piece {
+            step,
+            role,
+            member: vec![(crate::VarId::new(1, 9), 0)],
+        };
+        assert!(
+            !partition.denotes(&Referent::Piece(other.clone())),
+            "a member's piece is not the piece outside the block"
+        );
+        assert!(
+            !partition.denotes(&Referent::Corner(other.start())),
+            "nor its start the corner"
+        );
     }
 }

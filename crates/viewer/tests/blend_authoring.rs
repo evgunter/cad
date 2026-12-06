@@ -962,6 +962,17 @@ fn the_blend_tool_takes_its_place_among_the_modal_tools() {
     assert_eq!(tools.pick_kinds(), PickKinds::EdgesOnly);
     for kind in ToolKind::ALL {
         tools.open(kind);
+        if kind == ToolKind::Repick {
+            // The re-pick tool opens aimed at a node's slot
+            // (`Tools::open_repick`); opened by kind it is nothing, and
+            // still closes whatever was open.
+            assert_eq!(
+                tools.open_kind(),
+                None,
+                "a re-pick with no slot opens nothing"
+            );
+            continue;
+        }
         assert_eq!(tools.open_kind(), Some(kind), "one tool open, and it is it");
         assert!(
             ToolKind::ALL
@@ -1533,4 +1544,83 @@ fn a_click_on_a_revolves_rim_blends_the_whole_rim() {
         filleted < solid && filleted > 0.95 * solid,
         "a 1 mm fillet round one cap takes a little off the cylinder: {filleted} of {solid}"
     );
+}
+
+/// **A live fillet's edges re-pick on its input as it stood, after the
+/// insert, and land**: a cube with all twelve edges filleted. At the
+/// document's end the cube is not drawn — the fillet took it over — so
+/// no edge a person can click is the cube's. With the re-pick tool open
+/// on the fillet's selection the picture stands before the fillet
+/// (`SessionOp::ShowBefore`), the cube is drawn, and four of its edges
+/// picked there are the fillet's selection from then on: one
+/// `SetParam`, the solid with more of its corners left square, and the
+/// document saves and reloads bit for bit.
+///
+/// *Breaks if* the picture does not stand before the fillet while the
+/// tool is open, or the re-pick writes anything but the selection.
+#[test]
+fn a_live_fillets_edges_re_pick_on_its_input_as_it_stood() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let target = common::xy_box_in(&mut session, [SIDE; 3]);
+    session.pump();
+    let mut tools = picked_all(&session, target);
+    let op = blend(&tools).fillet_op(len(BLEND)).expect("commits");
+    let fillet = commit(&mut session, &mut tools, op);
+    let all = plain_body_volume(&mut session, fillet, tol);
+    assert!(
+        !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), target),
+        "the fillet took the cube over"
+    );
+
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            fillet,
+            pncad::document::OperandSlot::Selection,
+            session.tol(),
+        )
+        .expect("a fillet's edges re-pick"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let edges = drawn_edges(&session, target);
+    assert_eq!(
+        edges.len(),
+        BOX_EDGES,
+        "standing before the fillet, the cube is drawn"
+    );
+    let index = plate_index(&session);
+    for edge in &edges[..4] {
+        assert!(
+            pick_on(&mut tools, session.committed_doc(), &index, edge).is_empty(),
+            "the edge is held"
+        );
+    }
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("edges are held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: SlotId::Operand(pncad::document::OperandSlot::Selection),
+                ..
+            }] if *node == fillet
+        ),
+        "one write of the fillet's selection: {:?}",
+        outcome.committed
+    );
+    let four = plain_body_volume(&mut session, fillet, tol);
+    assert!(
+        four > all,
+        "four edges rounded leave more material than twelve: {four} vs {all}"
+    );
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
+    common::saves_and_reloads_bit_for_bit(&mut session, "repick-fillet");
 }

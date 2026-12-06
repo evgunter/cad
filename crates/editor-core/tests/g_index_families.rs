@@ -928,9 +928,11 @@ fn a_members_own_values_decide_which_pieces_it_names() {
             .any(|(name, _)| match name.path.as_slice() {
                 [RoleSeg::Member { at, of }] if at.as_slice() == [(k, member)] => {
                     match of.path.as_slice() {
-                        [RoleSeg::Lateral(run)] => run
-                            .pieces()
-                            .contains(&ProfileEdgeRef::Piece { step: fillet, role }),
+                        [RoleSeg::Lateral(run)] => run.pieces().contains(&ProfileEdgeRef::Piece {
+                            step: fillet,
+                            role,
+                            member: Vec::new(),
+                        }),
                         _ => false,
                     }
                 }

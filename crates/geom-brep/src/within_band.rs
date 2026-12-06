@@ -308,9 +308,14 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     shares.into_iter().find_map(|k| {
         let t = t0 + (t1 - t0) * k;
         let q = lift(carrier.eval(t));
-        let (num, den) = chart
+        let at = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let pose = chart
             .form
-            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()])?;
+            .pose([&[at(q.x)], &[at(q.y)], &[at(q.z)]], &[1.0], at);
+        let (num, den) =
+            chart
+                .form
+                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
         let value = *num.first()? / *den.first()?;
         let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
         match decide_reported(

@@ -1113,6 +1113,7 @@ fn leaves_along_a_trace(
     let crate::names::ProfileEdgeRef::Piece {
         step,
         role: profile::PieceRole::Leg,
+        ..
     } = piece
     else {
         return None;
@@ -1180,7 +1181,7 @@ fn constructions<P: crate::ProfilePayload>(
                 tol,
             )),
             NamedCell::Piece { profile, piece } => Ok(Construction {
-                origin: Origin::Piece(*profile, *piece),
+                origin: Origin::Piece(*profile, piece.clone()),
                 maps: Vec::new(),
             }),
         })
@@ -1785,7 +1786,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     for (loop_index, lp) in validated.loops().iter().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
-            let Some(&piece) = pieces
+            let Some(piece) = pieces
                 .edges
                 .get(loop_index)
                 .and_then(|edges| edges.get(segment))
@@ -1796,7 +1797,10 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
                      are built from one program by one pass"
                 )
             };
-            NamedCell::Piece { profile, piece }
+            NamedCell::Piece {
+                profile,
+                piece: piece.clone(),
+            }
         };
         for decided in lp.decided_joints() {
             let joint = decided.joint;

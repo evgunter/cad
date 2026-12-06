@@ -4487,6 +4487,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
                             ProfileEdgeRef::Piece {
                                 step,
                                 role: PieceRole::Piece(k),
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -4563,6 +4564,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
                     ProfileEdgeRef::Piece {
                         step,
                         role: PieceRole::Piece(k),
+                        member: Vec::new(),
                     }
                     .into(),
                 )],
