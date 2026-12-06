@@ -376,17 +376,12 @@ impl<'a, T: topo::AtRestPolicy + Decide> Got<'a, T> {
 /// ([`View::of_evaluation`]).
 pub(crate) struct View<'r, T: topo::AtRestPolicy + Decide> {
     entries: BTreeMap<RecipeNodeId, Entry<'r, T>>,
-    /// Whether this is a finished evaluation's whole results, where an
-    /// operation absent is one with no value; in an op's view it is a
-    /// read past the list.
-    finished: bool,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Clone for View<'_, T> {
     fn clone(&self) -> Self {
         Self {
             entries: self.entries.clone(),
-            finished: self.finished,
         }
     }
 }
@@ -418,7 +413,6 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
                 .into_iter()
                 .map(|(at, (entry, _))| (at, entry))
                 .collect(),
-            finished: false,
         }
     }
 
@@ -436,7 +430,6 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
                     bound: None,
                 }),
             )]),
-            finished: false,
         }
     }
 
@@ -467,10 +460,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
                 Some((at, Entry::Held(held)))
             })
             .collect();
-        Self {
-            entries,
-            finished: true,
-        }
+        Self { entries }
     }
 
     fn held(&self, at: RecipeNodeId) -> Option<&Held<'r, T>> {
@@ -479,16 +469,14 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
             Some(Entry::Clash) => unreachable!(
                 "two reads in one view see {at:?} apart: the op reads them read by read"
             ),
-            None if self.finished => None,
-            None => unreachable!(
-                "an op read {at:?}, which no read of its node's list reaches: its keys do not \
-                 hash it"
-            ),
+            // An operation no read reaches holds no value the op can
+            // read: refused as a read of a result that is not there.
+            None => None,
         }
     }
 
-    /// **The operation `at`, as the read sees it**: `None` only for an
-    /// operation a finished evaluation holds no value of.
+    /// **The operation `at`, as the read sees it**: `None` for one the
+    /// view does not hold, which a reader refuses as a missing input.
     pub(crate) fn get(&self, at: RecipeNodeId) -> Option<Got<'_, T>> {
         let held = self.held(at)?;
         Some(match (&held.value, held.whole) {
@@ -530,10 +518,9 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
         match self.held(at).and_then(|held| held.members.as_ref()) {
             Some((family, None)) => Ok(family),
             Some((family, Some(picked))) if picked == values => Ok(family),
-            Some((_, Some(picked))) => unreachable!(
-                "an op read member {values:?} of {at:?}, whose read picks member {picked:?}: its \
-                 keys do not hash it"
-            ),
+            // Another member than the one its read picks is no value the
+            // view holds.
+            Some((_, Some(_))) => Err(NodeErrorKind::MissingInput { input: at }),
             None => Err(match value_as(self, at, crate::eval::family::FAMILY) {
                 Ok(value) => wrong_operand(value, at, crate::eval::family::FAMILY),
                 Err(refusal) => refusal,
