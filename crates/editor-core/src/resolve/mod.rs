@@ -2740,6 +2740,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }
         | DocEdit::SetLabel { .. }
+        | DocEdit::SetBoundShape { .. }
         | DocEdit::SetProduct { .. }
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
