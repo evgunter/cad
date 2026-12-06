@@ -579,7 +579,10 @@ pub fn route_pose<T: Decide>(
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     let verdict = match (ka, kb) {
-        (Plane, Plane) => plane_plane_section(a, b, reach.ball().lever(), band).map(drop),
+        (Plane, Plane) => {
+            let ball = reach.ball();
+            plane_plane_section(a, b, ball.lever(), ball.center(), band).map(drop)
+        }
         (Plane, Cylinder) => plane_cylinder_section(a, b, reach, band).map(drop),
         (Cylinder, Plane) => plane_cylinder_section(b, a, reach, band).map(drop),
         (Plane, Sphere) => plane_sphere_section(a, b, band).map(drop),
@@ -1443,7 +1446,7 @@ impl<T: Real> SectionPlane<T> for PlaneSite<T> {
 #[derive(Clone, Debug)]
 pub enum PlanePlaneSection<T: Real> {
     /// The normals definitely apart: the line both planes hold, through
-    /// the point of it nearest the first plane's origin, along `n₁ × n₂`.
+    /// the point of it nearest the caller's `at`, along `n₁ × n₂`.
     Line(Curve3<T>),
     /// The normals decided parallel: no line. Whether the two planes are
     /// one is the coincidence reading's question, not this one's.
@@ -1457,7 +1460,10 @@ pub enum PlanePlaneSection<T: Real> {
 /// of two planes' parallelism). Zero ⇒ [`PlanePlaneSection::Parallel`];
 /// definite ⇒ [`PlanePlaneSection::Line`]. `arm` is the extent the
 /// section is consumed over: a crossing is claimed on the definite sign,
-/// so a caller that acts on the line reads it from below.
+/// so a caller that acts on the line reads it from below. The line is
+/// placed at its point nearest `at`, solved from the three planes (the
+/// two given and the one across the line through `at`), so a point read
+/// near `at` carries no lever from a far origin.
 ///
 /// # Errors
 ///
@@ -1466,6 +1472,7 @@ pub fn plane_plane_section<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     arm: geom_core::Lever<T>,
+    at: Point3<T>,
     band: Band,
 ) -> Result<PlanePlaneSection<T>, SectionError> {
     let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
@@ -1487,11 +1494,9 @@ pub fn plane_plane_section<T: Decide>(
         return Ok(PlanePlaneSection::Parallel);
     }
     let dir = UnitVec3::squared(n1.cross(n2));
-    // The three planes: the two given, and the one across `dir` through
-    // the first plane's origin.
     let o = Point3::origin();
     let d = dir.get();
-    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(q1 - o));
+    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(at - o));
     let det = n1.dot(n2.cross(d));
     let x = (n2.cross(d) * d1 + d.cross(n1) * d2 + n1.cross(n2) * d3) / det;
     Ok(PlanePlaneSection::Line(Curve3::line(o + x, dir)))
@@ -4381,8 +4386,7 @@ mod frame_seam_rows {
 }
 
 /// **The plane × plane door and the gate's sphere and plane arms read
-/// the pose**: the line two planes hold, placed at the first plane's
-/// origin's foot, two parallel planes holding none, a tilt in band
+/// the pose**: the line two planes hold, placed at a given point's foot, two parallel planes holding none, a tilt in band
 /// escalating; and `route_pose` asking the closed forms rather than
 /// answering every pose served.
 #[cfg(test)]
@@ -4426,19 +4430,19 @@ mod plane_pair_rows {
         (band().zero() * band().escalate()).sqrt()
     }
 
-    /// **Two planes cut in their line, placed at the first plane's
-    /// origin's foot; parallel planes hold none; a tilt in band
-    /// escalates.** The floor `z = 0` (origin `(2, 3, 0)`) against the
-    /// wall `x = 1`: the line along `y` through `(1, 3, 0)`. Red where the
-    /// line leaves either plane, is placed elsewhere, or a parallel or
-    /// in-band pair mints one.
+    /// **Two planes cut in their line, placed at a given point's foot;
+    /// parallel planes hold none; a tilt in band escalates.** The floor
+    /// `z = 0` against the wall `x = 1`, placed at `(2, 3, 7)`: the line
+    /// along `y` through `(1, 3, 0)`. Red where the line leaves either
+    /// plane, is placed elsewhere, or a parallel or in-band pair mints
+    /// one.
     #[test]
     fn two_planes_cut_in_their_line_or_hold_none() {
         let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
         let floor = plane(Point3::new(2.0, 3.0, 0.0), Vec3::unit_z());
         let wall = plane(Point3::new(1.0, -4.0, 5.0), Vec3::unit_x());
         let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
-            plane_plane_section(&floor, &wall, arm, band())
+            plane_plane_section(&floor, &wall, arm, Point3::new(2.0, 3.0, 7.0), band())
         else {
             panic!("two crossing planes hold a line")
         };
@@ -4455,14 +4459,14 @@ mod plane_pair_rows {
         let lifted = plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z());
         assert!(
             matches!(
-                plane_plane_section(&floor, &lifted, arm, band()),
+                plane_plane_section(&floor, &lifted, arm, Point3::origin(), band()),
                 Ok(PlanePlaneSection::Parallel)
             ),
             "parallel planes hold no line"
         );
         let t = in_band_tilt();
         let tilted = plane(Point3::origin(), Vec3::new(t, 0.0, 1.0).normalize());
-        let got = plane_plane_section(&floor, &tilted, arm, band());
+        let got = plane_plane_section(&floor, &tilted, arm, Point3::origin(), band());
         assert!(
             matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
                 == Some(crate::carrier_pose::POSE_PLANES_PARALLEL)),

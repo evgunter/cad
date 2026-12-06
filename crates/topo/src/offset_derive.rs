@@ -794,7 +794,10 @@ fn nearest<T: Decide>(
 /// The plane × cylinder pair reads its closed form
 /// ([`geom_brep::plane_cylinder_section`], the door the value's arm reads)
 /// over `region` itself rather than its ball: its tilt is acted on
-/// definite, which a lever past the consumed region would grant.
+/// definite, which a lever past the consumed region would grant. A cone
+/// against a cylinder reads the coaxial closed form `route_pose` reads
+/// ([`geom_brep::cone_cylinder_section`]). A line is placed at the foot
+/// of the old carrier's middle.
 ///
 /// `extent` is the old edge's extent from below
 /// ([`geom_brep::edge_extent_inf`]), which the plane pair's parallelism
@@ -826,7 +829,19 @@ pub(crate) fn section_closed<T: Decide>(
         Ok(c) => c,
         Err(v) => return Ok(Err(v)),
     };
-    running_with(chosen, old, span, band)
+    // A line is the door's wherever its origin stands; it is read from
+    // the foot of the old carrier's middle, where the edge is.
+    Ok(running_with(chosen, old, span, band)?.map(|c| match c {
+        Curve3::Line(line) => {
+            let mid = old.mid_point(span.0, span.1);
+            let dir = line.dir.get();
+            Curve3::Line(geom::Line {
+                origin: line.origin + dir * dir.dot(mid - line.origin),
+                dir: line.dir,
+            })
+        }
+        c => c,
+    }))
 }
 
 /// The closed-form carriers [`section_closed`] picks among, or the
@@ -866,6 +881,20 @@ fn closed_candidates<T: Decide>(
             },
         );
     }
+    // A cone against a cylinder reads the coaxial closed form, as
+    // `route_pose` does: the value builds every pose of that pair.
+    let cone_with = |cone, other| {
+        let between = geom_brep::LeverBounds::Between {
+            below: extent,
+            above: geom_brep::edge_extent_sup(old, span.0, span.1),
+        };
+        coaxial_with_cone(cone, other, between, band)
+    };
+    match (new, held) {
+        (Surface::Cone { .. }, Surface::Cylinder { .. }) => return cone_with(new, held),
+        (Surface::Cylinder { .. }, Surface::Cone { .. }) => return cone_with(held, new),
+        _ => {}
+    }
     let read = geom_brep::pair_section_held(
         new,
         held,
@@ -892,14 +921,14 @@ fn closed_candidates<T: Decide>(
     // its `route` arm names; a pair `route` does not implement refuses in
     // that arm's words.
     match (new, held) {
-        (Surface::Plane { .. }, Surface::Plane { .. }) => {
-            Ok(match c5::plane_plane_section(new, held, extent, band)? {
+        (Surface::Plane { .. }, Surface::Plane { .. }) => Ok(
+            match c5::plane_plane_section(new, held, extent, old.mid_point(span.0, span.1), band)? {
                 c5::PlanePlaneSection::Line(line) => Ok(vec![line]),
                 c5::PlanePlaneSection::Parallel => Err(SectionVerdict::Unsupported {
                     what: "the two planes are parallel",
                 }),
-            })
-        }
+            },
+        ),
         (Surface::Plane { .. }, Surface::Cone { .. })
         | (Surface::Cone { .. }, Surface::Plane { .. }) => {
             let (plane, cone) = if plane_first(new) {
@@ -926,16 +955,11 @@ fn closed_candidates<T: Decide>(
             Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. },
             Surface::Cone { .. },
         ) => {
-            let (cone, other) = if matches!(new, Surface::Cone { .. }) {
-                (new, held)
+            if matches!(new, Surface::Cone { .. }) {
+                cone_with(new, held)
             } else {
-                (held, new)
-            };
-            let between = geom_brep::LeverBounds::Between {
-                below: extent,
-                above: geom_brep::edge_extent_sup(old, span.0, span.1),
-            };
-            coaxial_with_cone(cone, other, between, band)
+                cone_with(held, new)
+            }
         }
         _ => Ok(Err(SectionVerdict::Unsupported { what: route.note })),
     }
