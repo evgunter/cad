@@ -102,25 +102,43 @@ signed over that superset is signed over the face's part. `R` at most
 doubles along the axis and narrows with the cell.
 
 Rows (`injective::presentation_rows`):
-`a_line_corner_is_its_quadrant_from_a_cell_past_either_axis` (each
-convex corner of the ruling and the parallel; a cell whose side is the
-ruling, the `y` axis, and one short of the parallel's level, the
-leaning `x` axis) and
-`two_cylinder_corners_certify_from_a_cell_whose_side_is_the_ruling`.
-With the hull kept, all eight presentations are `Local`, at both leans
-(`present_quadrant` returns the last rung's refusal), and the pair is
-not certified.
+- `a_line_corner_is_its_quadrant_from_a_cell_past_either_axis`: each
+  convex corner of the ruling and the parallel, from a cell whose side
+  is the ruling (mirrored on `y`) and one short of the parallel's level
+  (mirrored on the leaning `x`); the presented rectangle's mirrored
+  extent is the cell's reach past the line, derived in the row;
+- `two_cylinder_corners_certify_from_a_cell_whose_side_is_the_ruling`;
+- `past_line_mirrors_the_cells_reach_and_keeps_any_other_hull`;
+- `a_node_sector_cell_reaching_its_quadrant_by_a_rounding_certifies`:
+  through `quadrant`'s own presentation, a cell reaching `Q` by the
+  node's rounding (`5.2e-16`) keeps its thin hull, and its pair against
+  the opposite sector certifies (`sign_on` departs a `Zero::Point` at
+  its arm). So the mirror is needed at the exact line only, which is
+  where the cut puts a side.
 
-A cell that reaches `Q` by only a rounding needs nothing: the node
-sectors' cell cornered at the node reads `R ∩ Q` `5.2e-16` wide, and its
-pair against the opposite sector certifies all the same, since
-`sign_on` levers a `Zero::Point` at its arm
-(`a_quadrant_of_no_width_departs_at_its_arm`). The cut's exact line is
-the case.
+Mutants of the mirror arm, each red in the rows named:
+- the hull kept, `(lo, hi)`: the line-corner, pair and `past_line`
+  rows; all eight presentations are `Local` at both leans
+  (`present_quadrant` returns the last rung's refusal);
+- `(0, −lo)` and `(lo/2, −lo)`, `R` no longer holding the cell: the
+  `past_line` row (the reviews' wall probe refused under them too, so no
+  body row separates them);
+- `(lo, −3lo)`, `(lo, −lo·10⁻³)`, `(lo, −lo/4)`: the `past_line` and
+  line-corner rows;
+- a width gate refusing a rectangle under `10⁻¹²`: the node-sector row.
 
-The alternative, declined for now: answer that the cell holds the face
-only on its side, so the cell across that side covers those points. It
-changes what `Vacuous` means at the walk level.
+**(B), the alternative**: answer `Vacuous` where the cell reaches `Q`
+no further than `V`'s line, the face's part of it lying on its side or
+nowhere, and the cell across the side holding those points. The planar
+readings already answer this shape so: `present_plane`'s line edge and
+its triangle corner (`y.hi() <= 0` or `x.hi() <= 0` → `Vacuous`), its
+cone pieces, and `vacuous` for a cell touched along a side by a line
+that is not the face's. So (B) was no change to what `Vacuous` means,
+and the reason first logged for declining it was wrong. (A) was taken on
+the ruling: it keeps the cell's points in its own presentation, read by
+the argument `quadrant` already makes, rather than resting on the cell
+across the side. The same shape is now answered `Vacuous` on a plane and
+by the mirrored `R` on a curved chart.
 
 Measured at the fix's head `4fc335b74f` (dev, opt-level 1):
 - the brick's file (`band_planar_oblique_fillet`, 11 tests), the three
