@@ -1107,8 +1107,8 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
-/// **The read door** (ERROR-DESIGN E12): what a margin over a box
-/// reads where its value leaves its sign unsettled.
+// The read door (ERROR-DESIGN E12): what a margin over a box reads
+// where its value leaves its sign unsettled. Its docs are its own.
 mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
