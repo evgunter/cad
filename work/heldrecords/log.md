@@ -496,3 +496,8 @@
   - closed-rider refusal reasons move `Shared`→`EndOnBoundary`, which is not a flip against main;
   - disc_loop levers at `ReachBounds.above(band)`.
   Evidence and `gate ok` are next; then the review. (HELDRECORDS orchestrator)
+- 2026-12-06 — **The census-rows lane is done: PR 8490 at 60584e997** (`gate ok` green, python included). PR 8530's nested numbering is re-expressed under the ruling. A nested cut runs `distribute::assembled` recursively, and the inner value's list carries its rows. `Census::span`/`within` and the hand-kept numbering go. "The census at this door" has one spelling, `Carry::census_at`. Verdict diff against e5ba8f997 (hosted, slow set):
+  - refused→built: none;
+  - built→refused: only the square-search fuzz seed, which replays red on the base and is recorded on GREEN's row;
+  - otherwise the same 20 inherited reds.
+  **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)
