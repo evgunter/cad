@@ -1,0 +1,189 @@
+COUNT a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep 5 4
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 2 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 586 base 738 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 3 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 318 base 382 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 4 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 282 base 290 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 5 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 276 base 284 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 6 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 280 base 288 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 7 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 294 base 302 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 8 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 318 base 326 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_boss_never_runs_out_of_room 9 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 386 base 394 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 2 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 886 base 1038 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 3 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 514 base 578 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 4 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 386 base 394 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 5 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 471 base 479 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 6 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 427 base 467 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 7 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 409 base 417 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 8 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 489 base 497 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_ball_outside_a_dimple_never_runs_out_of_room 9 f64 {"Ok(Cy": 1, "Ok(Pl": 2, "Ok(Sp": 1, "Ok(To": 1} head 629 base 637 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere 8 f64 {"Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 1394 base 1588 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere 9 f64 {"Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 730 base 828 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere 10 f64 {"Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 314 base 324 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere 11 f64 {"Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 214 base 216 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere 12 f64 {"Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 182 base 184 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_pockets_floor_rim_refuses_its_ball_past_half_the_pocket 2 f64 {"Ok(Cy": 2, "Ok(Pl": 3, "Ok(Sp": 1, "Ok(To": 1} head 1746 base 2084 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_pockets_floor_rim_refuses_its_ball_past_half_the_pocket 3 f64 {"Ok(Cy": 2, "Ok(Pl": 3, "Ok(Sp": 1, "Ok(To": 1} head 822 base 856 Embedded
+RECEIPT a_ball_with_no_room_at_its_rim_refuses_typed::a_pockets_floor_rim_refuses_its_ball_past_half_the_pocket 4 f64 {"Ok(Cy": 2, "Ok(Pl": 3, "Ok(Sp": 1, "Ok(To": 1} head 314 base 316 Embedded
+VERDICT a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds 32 f64 {"Ok(Co": 1, "Ok(Pl": 8} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(9v1), shared: Edge(EdgeKey(9v1)), arm: Departure })
+VERDICT a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds 34 f64 {"Ok(Co": 1, "Ok(Pl": 3} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v5), b: FaceKey(4v5), shared: Edge(EdgeKey(9v1)), arm: Departure })
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 12 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 57 base 80 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 13 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 57 base 80 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 16 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 73 base 53 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 17 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 73 base 53 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 21 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 141 base 169 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 22 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 141 base 169 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 23 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 163 base 145 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 24 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 163 base 145 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 25 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 144 base 160 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 26 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 144 base 160 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 39 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 61 base 71 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 40 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 61 base 71 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 41 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 70 base 65 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 42 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 70 base 65 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 43 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 65 base 97 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 44 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 65 base 97 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 48 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 174 base 178 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 49 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 174 base 178 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 50 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 182 base 156 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 51 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 182 base 156 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 52 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 153 base 144 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 53 f64 {"Ok(Pl": 2, "Ok(Sp": 1} head 153 base 144 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 57 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 110 base 36 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 58 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 110 base 36 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 59 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 98 base 64 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 60 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 98 base 64 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 61 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 91 base 88 Embedded
+RECEIPT a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume 62 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 91 base 88 Embedded
+RECEIPT a_knife_edge_fillet_builds_where_its_ball_is_defined::a_sphere_cone_cusp_rim_loses_its_ring 0 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 709 base 825 Embedded
+RECEIPT a_knife_edge_fillet_builds_where_its_ball_is_defined::a_sphere_cone_cusp_rim_loses_its_ring 1 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 4876 base 4892 Embedded
+RECEIPT a_knife_edge_fillet_builds_where_its_ball_is_defined::a_sphere_cone_cusp_rim_loses_its_ring 2 f64 {"Ok(Co": 1, "Ok(Pl": 1, "Ok(Sp": 1, "Ok(To": 1} head 1150 base 1478 Embedded
+COUNT a_ring_on_a_sphere_face::an_island_holding_the_far_caps_pole_winds 222 227
+VERDICT a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64 0 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+COUNT a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64 45 1
+VERDICT a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval 0 Interval {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+COUNT a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval 21 1
+COUNT cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside 4 6
+COUNT reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed 46 48
+COUNT reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces 529 594
+RECEIPT shell_curved_mouth::a_cap_of_two_branches_opens_to_a_seamed_band 0 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 0 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 1 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 2 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 3 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 4 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 5 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 6 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 7 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 8 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 9 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(3v1), shared: Edge(EdgeKey(4v1)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 10 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+VERDICT shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root 11 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} 
+   head: Embedded 
+   base: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(5v5), shared: Edge(EdgeKey(7v3)), arm: Departure })
+RECEIPT shell_curved_mouth::a_spherical_cap_opens_to_a_seamed_band 0 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT shell_curved_mouth::a_spherical_cap_opens_to_a_seamed_band 1 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT shell_curved_mouth::a_spherical_cap_opens_to_a_seamed_band 2 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 63 base 69 Embedded
+RECEIPT shell_curved_mouth::a_spherical_cap_opens_to_a_seamed_band 3 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 63 base 69 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 0 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 1 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 2 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 3 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 4 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 498 base 502 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 5 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 67 base 69 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 6 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 498 base 502 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 7 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 67 base 69 Embedded
+RECEIPT shell_curved_mouth::a_voids_cap_opens_to_a_seamed_band_of_its_twin 8 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 4 f64 {"Ok(Sp": 2} head 901 base 1146 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 5 f64 {"Ok(Sp": 2} head 851 base 798 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 6 f64 {"Ok(Sp": 2} head 983 base 998 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 11 f64 {"Ok(Sp": 2} head 568 base 549 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 12 f64 {"Ok(Sp": 2} head 891 base 608 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 13 f64 {"Ok(Sp": 2} head 1222 base 726 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 18 f64 {"Ok(Sp": 2} head 306 base 1356 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 19 f64 {"Ok(Sp": 2} head 474 base 861 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 20 f64 {"Ok(Sp": 2} head 417 base 740 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 25 f64 {"Ok(Sp": 2} head 571 base 604 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 26 f64 {"Ok(Sp": 2} head 585 base 853 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 27 f64 {"Ok(Sp": 2} head 1788 base 956 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 32 f64 {"Ok(Sp": 2} head 1914 base 1990 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 33 f64 {"Ok(Sp": 2} head 908 base 969 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 34 f64 {"Ok(Sp": 2} head 1640 base 1586 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 39 f64 {"Ok(Sp": 2} head 820 base 1660 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 40 f64 {"Ok(Sp": 2} head 1280 base 1680 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 41 f64 {"Ok(Sp": 2} head 1935 base 2173 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 46 f64 {"Ok(Sp": 2} head 381 base 591 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 47 f64 {"Ok(Sp": 2} head 439 base 812 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 48 f64 {"Ok(Sp": 2} head 670 base 701 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 53 f64 {"Ok(Sp": 2} head 1218 base 635 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 54 f64 {"Ok(Sp": 2} head 889 base 428 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 55 f64 {"Ok(Sp": 2} head 1347 base 401 Embedded
+RECEIPT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 60 f64 {"Ok(Sp": 2} head 660 base 1197 Embedded
+COUNT sphere_face_flips_are_refused::every_sphere_face_flip_is_refused_and_named 61 105
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 4 f64 {"Ok(Sp": 2} head 100 base 256 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 7 f64 {"Ok(Sp": 4} head 2608 base 2713 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 8 f64 {"Ok(Sp": 4} head 2634 base 2739 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 9 f64 {"Ok(Sp": 3} head 1756 base 1885 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 14 f64 {"Ok(Sp": 4} head 2608 base 2713 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 16 f64 {"Ok(Sp": 4} head 2608 base 2713 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 18 f64 {"Ok(Sp": 4} head 2634 base 2739 Embedded
+RECEIPT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 20 f64 {"Ok(Sp": 4} head 2634 base 2739 Embedded
+COUNT spheres_crossing_off_every_edge::a_ball_crossing_both_faces_of_a_lens_builds 22 40
+COUNT spheres_crossing_off_every_edge::a_ball_near_tangency_builds_at_the_default_band 124 182
+COUNT spheres_crossing_off_every_edge::a_ball_on_the_centre_line_builds_at_every_radius_and_depth 248 388
+COUNT spheres_crossing_off_every_edge::a_circle_beside_a_pole_builds_though_the_mesher_refuses_it 25 45
+COUNT spheres_crossing_off_every_edge::a_trimmed_face_cut_beside_its_pole_builds 22 50
+COUNT split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal 69 81
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 7 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 10 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 11 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 12 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 42 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 43 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 63 base 69 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 44 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 45 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 63 base 69 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 52 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 53 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 498 base 502 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 54 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 67 base 69 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 55 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 56 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 498 base 502 Embedded
+RECEIPT verbs_shell::the_record_is_a_function_of_the_construction 57 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 67 base 69 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 7 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 10 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 11 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 12 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 28 f64 {"Ok(Cy": 1, "Ok(Pl": 1, "Ok(Sp": 1} head 44 base 46 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 29 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 63 base 69 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 33 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 109 base 113 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 34 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 2} head 498 base 502 Embedded
+RECEIPT verbs_shell::the_record_reads_against_the_body_on_every_arm 35 f64 {"Ok(Cy": 2, "Ok(Pl": 2, "Ok(Sp": 1} head 67 base 69 Embedded
+tests both 633 only head 0 only base 0
+same 11990 verdict moved 16 receipt moved 125
