@@ -2,8 +2,8 @@
 id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
 kind: issue
 title: A torus run turning square at its vertex is signed square to both faces in every pose but a hundred units out, where the corner's line reaches past the vertex's reading by design; the bar less the ring refuses in every pose, untraced
-status: dispatched
-branch: embedchart/square-run-poses
+status: parked
+blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
 opened: 2026-12-06
 priority: P2
 ---
@@ -81,3 +81,13 @@ carrier, is `[0.29999999999998295, 0.30000000000001137]` against `vc`
 it, and it needs the vertex concession, which the design keeps refused.
 **Left on this row**: the bar less the ring, refusing in every pose,
 untraced.
+
+## Landed (2026-12-06, PR 8575); residue parked
+
+PR 8575 had a dual Opus review and merged at 7d37af602. The ring less the bar now holds turned and mirrored, at f64 and at Interval, through two changes:
+- `places_line` places a line within the vertex's reading by its face side;
+- `gradient_norm`'s graph arm names the slope once, clamped at 0 and met with the per-component reading.
+
+The hundred-out pose stays refused by design: the strip-side miss.
+
+Residue: the bar less the ring refuses in every pose, untraced. Under designer A's torus-carrier probe (`PROBE_TORUS`, embedchart/design-interval-reflex-A), "the bar less the ring as built at f64" reads Embedded (logged on work/embed/log.md 18:27Z). So this row is parked on EMBED's torus-carrier row: re-measure the bar's poses when it lands, then trace what is left or close the row.
