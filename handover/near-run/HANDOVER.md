@@ -228,15 +228,34 @@ are no rows, and docs are notes.
   cell is a point; each pair is (the point, a stranger piece or
   vertex); low and high read the same way; the shared side is never
   cut.
-- **The near side reads the edge's own span, not its whole carrier.**
-  The text measures "from the shared cell's own span". The cylinder
-  shows it matters: a line about 1 m long starts at
-  (−0.41615, 0.99989, −0.90930); a circle's arc ends at
-  (−0.41615, 1.00000, −0.90930); they are strangers by key, 1.08e-4
-  apart, joined by one short edge. The line meets the arc's WHOLE
-  circle elsewhere, so a whole-carrier reading is honestly zero. A
-  whole carrier is right only for a reading exact about it (the
-  concentric rim).
+- **Which locus the near side reads FROM (the edge's own span, or its
+  whole carrier) is OPEN**, not ruled (orchestrator's correction, 6
+  Dec; the design question is the row filed on `embed/spline-locus`:
+  the lever's inequality is about the curve the two surfaces meet
+  along, so the span is the permissive distance, and the whole carrier
+  may refuse a valid body where the other face is not there). The
+  receiving lane takes the FROM locus as an explicit argument. What the
+  branch reads today is the span. I gave "the span" as my answer to the
+  orchestrator; read that as an opinion. What was measured on the
+  cylinder, and no more:
+  - a line edge about 1 m long starts at (−0.41615, 0.99989, −0.90930)
+    and a circle's arc ends at (−0.41615, 1.00000, −0.90930); they share
+    no vertex, and the sampled distance between those two ends is
+    1.08e-4;
+  - with the line as the shared edge (read FROM its own span, one
+    piece: the segment) and the arc as the stranger, two readings were
+    zero: the segment about the stranger's WHOLE circle
+    (`Chord::below_circle` with the clamped foot: the trace printed
+    `whole=Some(0.0)`), and the segment against the arc's pieces (chord
+    less a bulge of 3.0e-4 at 16 pieces);
+  - `below_circle` reading zero is a bound being zero: the segment's
+    least distance from the circle's axis is no more than the radius,
+    its greatest no less, and its heights straddle the circle's plane.
+    I did NOT check whether the segment meets the whole circle;
+  - no reading of the shared line's WHOLE CARRIER was taken at any
+    point: every measurement in this document reads the shared edge
+    from its own span. So nothing here says what a whole-carrier FROM
+    locus would read on this body.
 - **The walk is serial.** Neither `clearance.rs` nor `injective.rs`
   uses a parallel iterator or a scope. Order-independence is still to
   be pinned: a pass is monotone under refinement.
