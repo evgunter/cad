@@ -748,3 +748,45 @@ fn fold_class_spread() {
         );
     }
 }
+
+/// Every member order of the lever and tilt scenes, n-ary only.
+#[test]
+#[ignore = "probe"]
+fn fold_order_perms() {
+    use topo::test_support::finished;
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let report = |name: &str, blocks: &[topo::AtRestBody<f64>]| {
+        for p in perms {
+            let b: Vec<_> = p.iter().map(|&i| blocks[i].clone()).collect();
+            let run = nary3(&b, tol);
+            let end = match &run.end {
+                topo::NaryEnd::Built => {
+                    let body = run.result().unwrap();
+                    format!("Built, {} faces", body.body.faces().count())
+                }
+                topo::NaryEnd::Refused(r) => {
+                    let s = format!("{r:?}");
+                    format!("Refused {}", &s[..s.len().min(160)])
+                }
+                other => format!("{other:?}"),
+            };
+            eprintln!("PERM [{name}] {p:?}: {end}");
+        }
+    };
+    for &(len, s_eps) in &[(3.0f64, -0.4f64), (100.0, -0.4)] {
+        let s = s_eps * eps;
+        let z = |x: f64| if x <= 1.0 { 1.0 } else { 1.0 - s * (x - 1.0) };
+        let slab = |x0: f64, x1: f64| {
+            let prof = [(x0, 0.0), (x1, 0.0), (x1, z(x1)), (x0, z(x0))];
+            finished(
+                "slab",
+                topo::test_support::prism_z::<f64>(&prof, 0.0, 1.0, tol).body,
+                tol,
+            )
+        };
+        let blocks = [slab(0.0, 1.0), slab(1.0, 2.0), slab(2.0, 2.0 + len)];
+        report(&format!("lever len={len}"), &blocks);
+    }
+}
