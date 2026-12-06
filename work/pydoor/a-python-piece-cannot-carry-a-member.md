@@ -29,6 +29,8 @@ No row schedules the read side, which needs:
   that is REPEAT's
   `a-selection-cannot-name-a-repeated-piece-by-an-index-expression`.
 
-Until a block exists, none of this can be reached. PR 8505's test of the
-refusal (`py/step.rs` `tests::a_piece_with_a_member_is_refused`) builds
-the member by hand.
+Until a block exists, none of this can be reached, and the
+`ValueError` arm of `of_edge` has no test. Python cannot build a piece
+with a member yet. A Rust test in `py/` would compile only under the
+`python` feature, which CI only clippies (`ci.yml`) and never runs, so
+the first test belongs with the first block.
