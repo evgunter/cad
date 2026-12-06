@@ -9,6 +9,9 @@
 
 use super::*;
 
+/// A fixture of [`super`], built at a width in a pose.
+type Build = fn(f64, Pose) -> Built;
+
 /// Whether `verdict` refuses a part of one face within the band of the
 /// other, by name.
 fn names_a_part(verdict: &Embedding) -> bool {
@@ -33,7 +36,7 @@ fn names_a_part(verdict: &Embedding) -> bool {
 /// departure, naming no part.
 #[test]
 fn a_narrow_arm_in_the_band_is_refused_by_the_asks_by_name() {
-    let arms: [(&str, fn(f64, Pose) -> Built); 2] = [("the L", the_l), ("the notch", the_notch)];
+    let arms: [(&str, Build); 2] = [("the L", the_l), ("the notch", the_notch)];
     for pose in poses() {
         for (shape, build) in arms {
             refused_by_name(&format!("{shape}, {}", pose.name), &build(in_band(), pose));
