@@ -2225,3 +2225,10 @@ re-pinned the two lines. **Please check these dispositions:**
   - Its plan: localise the door first and report if it needs a design choice; then the band-taking door, an order-independence fixture, the teapot re-spelled and wall 4 retired.
   - Its tier is a single FULL review.
   - The P1 fold-cost row is held until D localises, because both touch the union fold.
+- 2026-12-06 21:30Z — **PR 8579 R2 returned APPROVE-WITH-FIXES.**
+  - **MAJOR:** `wall_side`'s Zero bend names a side. The circle wall over a rim on a cylinder or a great circle on a sphere reads Below on both sides (probe), and the rim's-plane wall the fork-2 decision named is absent from `wall()`. No wrong body was shown end to end.
+  - **MAJOR (unsure):** `Unsettled::Contradicted` is retired globally in `reads_given`, including for the non-departure given sides (`sheet_side`, `Sheet::Held`).
+  - **MINOR:** the debug asserts still check germs by `rays_within`; stale premise prose; the (On, On) arm falls to `cut_above` silently; the flip can occur without On.
+  - **NIT:** the PR body's coarse-band list is incomplete.
+  - **Style:** copies in `vtxfac` and `pair_search`'s control flow; no direct rows for `wall_side` / `departure_from_curve`.
+  - Waiting for R1.
