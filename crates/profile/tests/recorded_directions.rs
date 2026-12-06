@@ -2110,7 +2110,10 @@ fn a_line_line_fillets_radials_are_its_legs_directors_turned() {
 
 /// A swept leg of radius `r` through `angle` to the left, departing
 /// at `DEPARTURE`, then home.
-fn swept_leg<T: profile::ArcCarrierScalar>(r: T, angle: T) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
+fn swept_leg<T: profile::ArcCarrierScalar>(
+    r: T,
+    angle: T,
+) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
     let t = tol();
     let z = T::from_f64(0.0);
     Ok(Open
