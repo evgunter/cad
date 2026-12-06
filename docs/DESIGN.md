@@ -1456,9 +1456,9 @@ suits the slot.
   chain of line and arc legs whose numbers are read only against each
   other, written in the PATHS steps with no closing step. A path sweep
   places the path's own start frame on the profile: its start at the
-  profile's origin, its start tangent along the profile's +z, and the
-  side it bends toward along the direction `heading` names in the
-  profile's plane. The body is the exact swept solid: the section
+  profile's origin, its start tangent along the profile's +z, and its
+  left (the side a counterclockwise turn bends toward) along the
+  direction `heading` names in the profile's plane. The body is the exact swept solid: the section
   carried rigidly along the path without turning about it, so a line
   leg is an extrude along the section's normal and an arc leg a
   revolve about the axis through its centre along the path's plane

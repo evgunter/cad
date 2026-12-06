@@ -2068,6 +2068,111 @@ impl StoodBy {
     }
 }
 
+/// **Where along its path a path sweep refused**: a leg the path
+/// draws, or a corner between two of them. Drawn legs count from zero
+/// in the order the path draws them, corners not counted, and are
+/// spelled from one; the chain sweep's own count makes each corner a
+/// leg of its own (a turn of radius zero), as the sweep's names do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathPlace {
+    /// Drawn leg `leg`.
+    Leg {
+        /// The drawn leg, from zero.
+        leg: usize,
+    },
+    /// The corner where drawn leg `after` ends and the next begins.
+    CornerAfter {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+    },
+}
+
+impl PathPlace {
+    /// This place spelled in the author's count, with the sweep's own
+    /// leg `sweep` (from zero) beside it where corners before it make
+    /// the two counts differ: the sweep's names number its legs that
+    /// way ([`crate::RoleSeg::Leg`]).
+    fn spelled(self, sweep: usize) -> String {
+        match self {
+            Self::Leg { leg } if leg == sweep => format!("leg {}", leg + 1),
+            Self::Leg { leg } => format!("leg {} (the sweep's leg {})", leg + 1, sweep + 1),
+            Self::CornerAfter { after } => format!(
+                "the corner after leg {} (the sweep's leg {})",
+                after + 1,
+                sweep + 1
+            ),
+        }
+    }
+}
+
+/// **A path sweep's refusal** ([`NodeErrorKind::PathSweep`]). A leg is
+/// spelled in the author's count, from one, corners not counted
+/// ([`PathPlace`]).
+#[derive(Debug, Clone)]
+pub enum PathSweepRefusal {
+    /// The path doubles back on itself at a cusp, where it has no side
+    /// for the section to pivot toward.
+    Cusp {
+        /// The drawn leg the path doubles back into, from zero.
+        leg: usize,
+    },
+    /// The section is not wholly outside a corner's bend: the corner
+    /// pivots the section about the axis through the path there, and
+    /// the section reaches across it, touches it, or lies wholly inside
+    /// the bend. A fillet of a radius past the section's reach inside
+    /// the bend turns it clear (DESIGN `[variables.kinds]`, a path
+    /// sweep).
+    Corner {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+        /// The chain sweep's refusal at the corner's turn.
+        source: Arc<sweep::PathSweepError>,
+    },
+    /// The kernel's chain sweep refused ([`sweep::path_sweep()`]), at
+    /// `place` where its refusal names a leg.
+    Build {
+        /// Where along the path, if the refusal names a leg.
+        place: Option<PathPlace>,
+        /// The chain sweep's refusal.
+        source: Arc<sweep::PathSweepError>,
+    },
+}
+
+impl PathSweepRefusal {
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Cusp { leg } => write!(
+                f,
+                "the path turns back on itself into leg {}, a cusp, so the section has no \
+                 side to turn toward there. Recourse: turn the path by a corner or an arc \
+                 instead",
+                leg + 1
+            ),
+            Self::Corner { after, source } => write!(
+                f,
+                "the section is not wholly outside the bend of {}: a corner pivots the \
+                 section about the axis through the path there, and the section reaches to \
+                 or across it. Recourse: round the corner with fillet(r), r greater than the \
+                 section's reach inside the bend",
+                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after))
+            ),
+            Self::Build { place, source } => match place {
+                Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
+                None => match at {
+                    Some(at) => f.write_str(&source.render(at)),
+                    None => write!(f, "{source}"),
+                },
+            },
+        }
+    }
+}
+
+geom_brep::ended_by_write!(PathSweepRefusal);
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2197,15 +2302,8 @@ pub enum NodeErrorKind {
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
     Loft(sweep::LoftError),
-    /// A curved-solid NODE whose build is not wired yet, named
-    /// precisely: the path sweep's (`eval::wire::SWEEP_FRONTIER`),
-    /// whose operands and slots are read before it refuses.
-    ///
-    /// A named sub-frontier, never a laundered catch-all.
-    CurvedSolidFrontier {
-        /// The precise missing door.
-        what: &'static str,
-    },
+    /// The path sweep refused ([`PathSweepRefusal`]).
+    PathSweep(PathSweepRefusal),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
     MissingInput {
@@ -2958,7 +3056,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the loft assembly refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::CurvedSolidFrontier { what } => write!(f, "not yet buildable: {what}"),
+            Self::PathSweep(e) => write!(
+                f,
+                "the path sweep refused: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            ),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
@@ -8933,6 +9035,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
+        S::Leg => 63,
+        S::LegJoint => 64,
         S::Band => 7,
         S::BandRim => 8,
         S::Meridian => 11,
@@ -9131,7 +9235,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
-        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) => {
+        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }
         RoleSeg::Band(r) => {
