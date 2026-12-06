@@ -365,7 +365,7 @@ impl<'a, T: Real> Carry<'a, T> {
     /// **The face pairs of one solid's `faces` this finish asks**: each
     /// pair, a face against itself too, that no operand holds unchanged.
     pub(crate) fn asked(&self, faces: &[FaceKey]) -> Asked {
-        if true {
+        if self.operands.is_empty() {
             return Asked::Every;
         }
         let here: Vec<Option<Boundary>> =
