@@ -228,11 +228,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition, ProfilePayload,
-    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
-    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
-    StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    BlockMembers, DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition,
+    ProfilePayload, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
+    SlotPayload, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
+    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

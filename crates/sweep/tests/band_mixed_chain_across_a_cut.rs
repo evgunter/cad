@@ -451,7 +451,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
         assert_naming_totality(&body, &out, &w.edges, &what);
-        let rec = out.naming.as_ref().expect("the carve's birth records");
+        let rec = &out.naming;
         let [(band, covered)] = &rec.bands[..] else {
             panic!("{what}: one band face across the cut, got {:?}", rec.bands);
         };

@@ -352,8 +352,8 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
              less the n - 1 joins of the host trimlines"
         );
         assert_eq!(
-            out.naming.as_ref().map(|r| r.edge_joins.len()),
-            Some(n - 1),
+            out.naming.edge_joins.len(),
+            n - 1,
             "{name}: every host rim foot but the slit's is joined"
         );
         let p1 = topo::mass_properties(
