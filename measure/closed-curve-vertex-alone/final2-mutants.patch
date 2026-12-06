@@ -96,16 +96,30 @@
          Arms::Through((lo, place), (place, hi))
      } else {
          Arms::Corner(c.t)
-@@ -2087,7 +2112,7 @@
+@@ -2086,21 +2111,8 @@
+ /// projected square to the tie's ray and made unit, against the parting
  /// made unit — the cosine of the angle between them in that plane
  /// ([`TiedSide::lean`]).
+-///
+-/// **The projection is what the argument reads.** Along a line of the
+-/// face, place over depth is `(f·â)/(f·n̂)`, `h`'s cotangent, and the lean
+-/// orders it ([`tied_parted`]). The raw cosine `(f·â)/|f|` is `h`'s lean
+-/// times `|h|/|f| = √(1 − η²)`, less by at most `η²/2`, with `η` the
+-/// face's `|f·r̂|/|f|`. Read raw, a crossing would certify only where that
+-/// gap carries a projected excess of at most the fold past the band's
+-/// threshold at the arm, `K·zero/arm`. Under the guard `η ≤ zero/reach`,
+-/// so that needs `zero·arm ≥ 2K·reach²`: a cell shorter than
+-/// `√(zero·arm/2K)`, a few micrometres at a metre's arm. Elsewhere the raw
+-/// cosine moves only band-edge reads
+-/// (`a_lean_at_the_bands_threshold_is_read_square_to_the_ray`,
+-/// `a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray`).
  fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
 -    let h = square_to(tie.ray, f);
 +    let h = if tmp_mut("mraw") { f } else { square_to(tie.ray, f) };
      h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
  }
  
-@@ -6736,7 +6761,7 @@
+@@ -6749,7 +6761,7 @@
              }
              geom::mid_param(lo, hi)
          };
@@ -114,7 +128,7 @@
      }
  }
  
-@@ -8872,10 +8897,13 @@
+@@ -8885,10 +8897,13 @@
      near_vertices: &[VertexKey],
      band: Band,
  ) -> Option<Corner> {
@@ -130,7 +144,7 @@
          vertex: v,
          read: ei,
          other: ei,
-@@ -8897,6 +8925,9 @@
+@@ -8910,6 +8925,9 @@
  /// The closed form continued past its end then runs on as its start
  /// does, which [`join_of`]'s reading reads it as.
  fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
@@ -140,7 +154,7 @@
      let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
          return false;
      };
-@@ -8915,7 +8946,7 @@
+@@ -8928,7 +8946,7 @@
      let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
      let chord = (half - p0).norm();
      let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
@@ -149,7 +163,7 @@
          && matches!(
              decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
              Ok(Sign::Zero)
-@@ -46568,3 +46599,7 @@
+@@ -46642,3 +46660,7 @@
          );
      }
  }
