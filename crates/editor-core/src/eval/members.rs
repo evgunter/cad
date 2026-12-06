@@ -261,7 +261,7 @@ fn overlay<T: topo::AtRestPolicy + Decide>(
             let member = match result {
                 NodeResult::Members(family) => {
                     family.members.bound_at(bound).map(|member| NodeValue {
-                        family: Some(Arc::new(family.clone())),
+                        family: Some(Arc::clone(family)),
                         ..member.clone()
                     })
                 }
@@ -275,7 +275,7 @@ fn overlay<T: topo::AtRestPolicy + Decide>(
                 // A family over indices this member does not bind all of
                 // is read as it stands, which the yield rules confine to
                 // a read of it whole.
-                (None, NodeResult::Members(family)) => NodeResult::Members(family.clone()),
+                (None, NodeResult::Members(family)) => NodeResult::Members(Arc::clone(family)),
                 (None, NodeResult::Failed(_)) => NodeResult::Poisoned { through: id },
                 (None, NodeResult::Poisoned { through }) => {
                     NodeResult::Poisoned { through: *through }
@@ -513,7 +513,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     for &port in family.ports() {
         family.bodies(port)?;
     }
-    Ok(NodeResult::Members(family))
+    Ok(NodeResult::Members(Arc::new(family)))
 }
 
 #[cfg(test)]
@@ -637,5 +637,46 @@ mod tests {
         };
         assert_eq!(evaluated, 5, "one evaluation per member");
         assert_eq!(family.members.members.len(), 5, "five members held");
+    }
+
+    /// **Every view of a family is the family it was read from**: each
+    /// member's view points back at the one `Arc` the results hold, as
+    /// does the family read as it stands where a member binds none of
+    /// its indices. Red if the overlay copies the family into a view.
+    #[test]
+    fn every_view_of_a_family_shares_its_family() {
+        let (doc, k) = indexed(3);
+        let (step, _) = family(&doc, k, &CancelToken::new(), |_| {});
+        let Ok(NodeStep {
+            result: NodeResult::Members(held),
+            ..
+        }) = step
+        else {
+            panic!("a family of three evaluates");
+        };
+        let id = held.node;
+        let results = BTreeMap::from([(id, NodeResult::Members(Arc::clone(&held)))]);
+        for at in 0..3 {
+            let over = overlay(&results, &BTreeMap::from([(k, at)]));
+            let Some(NodeResult::Ok(view)) = over.get(&id) else {
+                panic!("member {at} stands as one value");
+            };
+            let back = view
+                .family
+                .as_ref()
+                .expect("a member's view keeps its family");
+            assert!(
+                Arc::ptr_eq(back, &held),
+                "member {at}'s view points at the family the results hold"
+            );
+        }
+        let Some(NodeResult::Members(unbound)) = overlay(&results, &BTreeMap::new()).remove(&id)
+        else {
+            panic!("a family whose indices are not bound stands as a family");
+        };
+        assert!(
+            Arc::ptr_eq(&unbound, &held),
+            "a family read as it stands is the family the results hold"
+        );
     }
 }

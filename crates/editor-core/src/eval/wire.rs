@@ -3047,7 +3047,7 @@ fn wire_clearance<'r, T>(
 where
     T: Decide + topo::AtRestPolicy,
 {
-    use crate::clearance::{ClearanceRefusal, ClearanceReport};
+    use crate::clearance::{ClearanceRefusal, ClearanceReport, RebuildHold};
     let answer = |report: ClearanceReport| {
         Ok(OpOut::plain(
             ValuePayload::Assertion(crate::measure::AssertionVerdict::Clearance(Box::new(
@@ -3134,9 +3134,10 @@ where
         (Err(r), _) | (_, Err(r)) => return answer(ClearanceReport::refused(refused(r))),
     };
     // The `f64` bodies the verifier reads, in the same frame.
-    let rebuilt = witness
+    let bodies = witness
         .ok_or_else(|| "no f64 rebuild stands beside this evaluation".to_owned())
         .and_then(|w| w.bodies([sides[0], sides[1]]));
+    let verified = std::cell::Cell::new(false);
     let sweep = topo::clearance::Sweep {
         bound: bounds.sweep_bound(),
         band: b,
@@ -3144,7 +3145,8 @@ where
     };
     let report = lane.sweep(&sweep, &wa, &wb, sa.same_body(&sb), |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
-        let [bx, by] = rebuilt.as_ref().map_err(Clone::clone)?;
+        verified.set(true);
+        let [bx, by] = bodies.as_ref().map_err(Clone::clone)?;
         crate::clearance::closest_pair(
             (*bx, *by),
             faces,
@@ -3177,7 +3179,12 @@ where
         );
     }
     let verdict = crate::clearance::verdict_of(report.verdict.clone(), param, sides, refused);
-    answer(ClearanceReport::of(verdict, &report))
+    let read = verified.get().then(|| {
+        witness
+            .and_then(|w| w.read(sides))
+            .map_or(RebuildHold::Unkeyed, RebuildHold::Stood)
+    });
+    answer(ClearanceReport::of(verdict, &report).having_read(read))
 }
 
 /// **The `f64` rebuild a clearance's verifier reads**, and the parameter
@@ -3194,6 +3201,26 @@ pub(crate) struct Witnessing<'a> {
 }
 
 impl Witnessing<'_> {
+    /// **What a verifier reading `sides` of this rebuild stands on**
+    /// ([`crate::clearance::RebuildRead`]): its point, and the rebuild's
+    /// content key at each side. `None` where a side has no key: the
+    /// verifier reads no body there.
+    pub(crate) fn read(
+        &self,
+        sides: [(RecipeNodeId, u32); 2],
+    ) -> Option<crate::clearance::RebuildRead> {
+        let key = |(at, _): (RecipeNodeId, u32)| {
+            self.results
+                .get(&at)
+                .and_then(super::NodeResult::content_key)
+        };
+        Some(crate::clearance::RebuildRead {
+            param: self.param.clone(),
+            sides,
+            keys: [key(sides[0])?, key(sides[1])?],
+        })
+    }
+
     /// The two seats' bodies in the rebuild — output `index` of node
     /// `at`, each — read into the frame the lane's pair is decided in.
     ///
@@ -3751,7 +3778,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
 /// holds** ([`reads::member_projected`], `xs[i]`): for the test support only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &super::FamilyResult<T>,
+    family: &Arc<super::FamilyResult<T>>,
     port: u8,
     at: &[i64],
 ) -> Result<Arc<NameTable>, NodeErrorKind> {
