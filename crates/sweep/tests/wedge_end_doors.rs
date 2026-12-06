@@ -814,7 +814,11 @@ fn a_plane_tangent_to_a_hole_answers_every_op() {
             "{name}: tier 3"
         );
         // The wall touches the hole at one vertex, tangent: read at
-        // second order under the plane of the tie's ray and parting.
+        // second order under the plane of the tie's ray and parting. In
+        // ∪ the cutter's wall meets the plate's top there along two
+        // collinear shared lines: its clips read them as one side, which
+        // the top's carrier signs, though the top is read by nothing at
+        // that vertex.
         crate::band_open_mixed_chain::embedded_in_every_pose(name, finished(name, body, tol()));
     }
 }

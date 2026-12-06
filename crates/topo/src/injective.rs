@@ -13693,7 +13693,9 @@ fn stuck(
 /// run holding both is signed by no carrier ([`sign_on`]): the locus is
 /// true at every depth, and [`stuck_together`] refuses what exhaustion
 /// would. A conic read on through the vertex is signed, so it is not
-/// stuck.
+/// stuck. Nor is a corner of two walls straight in the chart: no curve
+/// reads it ([`curved_walls`]), the chart's clips do, and their zero is
+/// a side on the shared cell, which the carrier signs.
 fn unsigned_against(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -13713,6 +13715,9 @@ fn unsigned_against(
             let (near_at_v, shared_v) = near_at(b, near_edges, near_vertices, v);
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
+                    && [c.read, c.other]
+                        .iter()
+                        .any(|&i| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r)))
                     && !matches!(
                         reading_in(piece.surface, b, piece.whole, c, band),
                         Some(Reading::Conic)
@@ -24509,6 +24514,81 @@ mod presentation_rows {
             )),
             Read::Structural,
             "a corner of 135° of two shared arcs"
+        );
+    }
+
+    /// **Two shared lines through a vertex are not stuck against an
+    /// unpresented partner** ([`unsigned_against`]): about `(1, 0)` a
+    /// plane face along the line `x = 1`, two edges meeting at the vertex
+    /// at a straight angle, both shared, is read by the chart's clips as
+    /// one side, which the partner's carrier signs, so no locus is typed
+    /// there; two shared circles making a corner of 135° at the same
+    /// vertex, read by no carrier, still are. Red if a corner of two
+    /// lines is typed stuck, or if the guard stops typing the arcs'.
+    #[test]
+    fn two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner() {
+        let s = floor();
+        let local = both_arcs();
+        let line = |key: u64, ends: [u64; 2], from: f64| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((
+                Curve3::line(
+                    Point3::new(iv0(1.0), iv0(from), iv0(0.0)),
+                    geom_core::UnitVec3::checked(Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0))),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: false,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let p = |y: f64| Point3::new(iv0(1.0), iv0(y), iv0(0.0));
+        let straight = Boundary {
+            unmet: None,
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![line(10, [3, 1], -1.0), line(11, [1, 4], 0.0)],
+            vertices: BTreeMap::from([
+                (vertex(1), p(0.0)),
+                (vertex(3), p(-1.0)),
+                (vertex(4), p(1.0)),
+            ]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let stuck_at = |b: &Boundary| {
+            unsigned_against(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                &[vertex(1)],
+                band(),
+            )
+        };
+        assert_eq!(
+            stuck_at(&straight),
+            None,
+            "two shared lines at a straight angle"
+        );
+        let r = core::f64::consts::SQRT_2;
+        let lens = Curve3::circle(
+            Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(r)),
+            Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
+        );
+        let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
+        assert_eq!(
+            stuck_at(&tip),
+            Some(Stuck::Vertices(vec![vertex(1)])),
+            "two shared circles at 135°"
         );
     }
 
