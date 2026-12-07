@@ -1925,3 +1925,6 @@ pub use validate::{
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+
+/// MEASUREMENT ONLY.
+pub use clearance::tmp_ask;
