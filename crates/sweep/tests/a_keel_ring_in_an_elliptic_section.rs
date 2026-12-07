@@ -10,13 +10,13 @@
 //! clear of an ellipse by the whole ellipse lying to one side of it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::bores::halves_at_rest;
+use crate::common::bores::finished_halves;
 use core::f64::consts::PI;
 use geom_core::RigidMotion;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::test_support::{finished, prism_at, prism_on, sketch_from_axes};
-use topo::{Body, BooleanResult, ContactRecords, LoopBoundary, subtract, union};
+use topo::{Body, BooleanResult, LoopBoundary, subtract, union};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -112,7 +112,7 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
             Vec3::new(0.0, 0.0, up),
             tol(),
         );
-        let [below, above] = halves_at_rest(&what, &body, &plane);
+        let [below, above] = finished_halves(&what, &body, &plane);
         let (walls, floor) = if up > 0.0 {
             (above, below)
         } else {
@@ -122,7 +122,7 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
             let what = format!("{what}, the {side} side");
             assert_eq!(topo::validate_closed(b), Ok(()), "{what}: tier 2");
             assert_eq!(
-                topo::validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+                topo::validate_pseudomanifold(b, b.records(), tol()),
                 Ok(()),
                 "{what}: tier 3′"
             );
@@ -214,14 +214,14 @@ fn a_keel_ring_on_an_island_in_a_hole_nests_on_the_island() {
                 Vec3::new(0.0, 0.0, up),
                 tol(),
             );
-            for (side, half) in halves_at_rest(&what, &posted, &plane).iter().enumerate() {
+            for (side, half) in finished_halves(&what, &posted, &plane).iter().enumerate() {
                 assert_eq!(
-                    topo::validate_pseudomanifold(half, &ContactRecords::default(), tol()),
+                    topo::validate_pseudomanifold(half, half.records(), tol()),
                     Ok(()),
                     "{what}, no trench, side {side}: tier 3′"
                 );
             }
-            let [below, above] = halves_at_rest(&what, &body, &plane);
+            let [below, above] = finished_halves(&what, &body, &plane);
             let (walls, floor) = if up > 0.0 {
                 (above, below)
             } else {
@@ -234,7 +234,7 @@ fn a_keel_ring_on_an_island_in_a_hole_nests_on_the_island() {
                 let what = format!("{what}, the {side} side");
                 assert_eq!(topo::validate_closed(b), Ok(()), "{what}: tier 2");
                 assert_eq!(
-                    topo::validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+                    topo::validate_pseudomanifold(b, b.records(), tol()),
                     Ok(()),
                     "{what}: tier 3′"
                 );
