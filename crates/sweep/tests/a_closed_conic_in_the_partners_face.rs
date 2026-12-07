@@ -781,10 +781,13 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// it opposed: the hole's rim leaves the touch inside the boss's wall
 /// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
 /// form in one shell, in both forms. ∩ is the crescent prism pinched
-/// along the ruling through the touch, each wall's seam on it: `SOUND`,
-/// while the mesher welds the two seams into one edge four triangles
-/// use. D1 tier 3 owes two coincident cusp edges there
-/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+/// along the ruling through the touch, in the form main builds for a
+/// nested internal kiss: each wall's own π seam on the ruling and an
+/// edge–edge record of the two, `SOUND`, while the mesher welds the two
+/// seams into one edge four triangles use. Its crescents are material,
+/// so D1 tier 3 owes two coincident cusp edges there; the cells are
+/// pinned as they stand and turn when that row's typed refusal lands
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
     for pose in poses() {
@@ -806,7 +809,8 @@ fn a_boss_over_a_hole_by_pose() {
             "aligned, two arcs"
         };
         // ∩ is the crescent prism, pinched along the ruling through the
-        // touch: each wall's seam lies on it, and the mesher welds the two.
+        // touch: each wall's own seam lies on it, and the mesher welds the
+        // two (TANG's nested internal kiss row; pinned as it stands).
         let pinched = if form {
             [1, 4, 0, 6, 2]
         } else {

@@ -221,7 +221,12 @@ fn grid() -> Vec<Point3<f64>> {
 /// pair glues `Tangent`, and at the line's end vertices the caps' sectors
 /// overlap in the crescent between the disc's rim and the bore's
 /// (`boolean::sectors` `bounds_overlap`). Every op answers at its closed
-/// form; `A ∩ B` is the disc less the bore, pinched along the line.
+/// form. `A ∩ B` is the disc less the bore, pinched along the line in
+/// the form main builds for a nested internal kiss, each operand's own
+/// edge on the line and an edge–edge record of the two, though its
+/// crescents are material: pinned as it stands, it turns when that row's
+/// typed refusal lands
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 /// The same pair with a taller disc answers every op too
 /// ([`p1_a_bore_inside_a_tall_disc_touching_its_wall`]).
 #[test]
