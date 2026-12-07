@@ -7,7 +7,7 @@ closed: 2026-12-07
 opened: 2026-12-07
 priority: P2
 cost: E
-pr: 8693
+pr: 8717
 ---
 
 
@@ -51,7 +51,7 @@ The gate's doc says a face is read inside the crate through a resolved
 view, or the gate's list names `sectors.rs` with the reason it reports
 its own miss. Which is SPLICE's call; this row only records the red.
 
-## Closed by PR 8693
+## Closed by PR 8717
 
 `boolean::sectors` (`BoolSector::of_star` and its divider `section`)
 reads a star face's surface through its resolved `FaceView`
