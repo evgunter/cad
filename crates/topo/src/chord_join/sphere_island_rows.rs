@@ -804,7 +804,11 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
     let (mut body, face, key) = sheet(s, true);
     let p = |az: f64, z: f64| s.at(az, z);
     let ring = empty_ring(&mut body, face, p(-0.1, 0.3));
-    let e = spec(&mut body, key, &arc3(s, p(-0.1, 0.3), p(0.0, 0.3), p(0.1, 0.3)));
+    let e = spec(
+        &mut body,
+        key,
+        &arc3(s, p(-0.1, 0.3), p(0.0, 0.3), p(0.1, 0.3)),
+    );
     let strut = body
         .mev(MevSite::Lone { r#loop: ring }, p(0.1, 0.3), e, tol())
         .unwrap();
@@ -813,7 +817,11 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
     let rring = empty_ring(&mut body, face, corners[0]);
     let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
     for k in 0..3 {
-        let e = spec(&mut body, key, &arc3(s, corners[k], vias[k], corners[k + 1]));
+        let e = spec(
+            &mut body,
+            key,
+            &arc3(s, corners[k], vias[k], corners[k + 1]),
+        );
         let site = match halves.last() {
             None => MevSite::Lone { r#loop: rring },
             Some(h) => MevSite::Fan {
