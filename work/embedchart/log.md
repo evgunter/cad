@@ -790,3 +790,12 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - **Main red since PR 8450** (three sweep rows refuse plane against torus, turned; filed by EMBED at 18:34Z): on embedchart/plane-torus-turned. Measure first, on main after 8575 and under PROBE_TORUS, then trace the barrel's turned cell. The debt is ours, as the lane that landed 8450.
   - **The departure arm's ~320 gate refusals:** on embedchart/departure-planar-edge, as a trace lane. It re-measures the census on main plus the gate, traces the Plane/Plane edge, Plane/Plane vertex and Cylinder/Plane edge buckets, classifies the rest, and files a row per cause before any fix.
   The held sharp-notch P2 waits behind these.
+- 2026-12-06 21:00Z: departure-arm trace in, PR 8627 merged (docs only). It found four causes:
+  - **A (P0):** an acute two-line plane corner;
+  - **B (P2):** a plane face with every vertex in one cell;
+  - **C (P0):** a cell beside a reflex chart corner, on its unshared clip, names no zero;
+  - **D (P1):** a plane face pinched by four line edges.
+  The other ~250 refusals spread over shapes each seen once, classified in the umbrella row. C is ours and is dispatched on embedchart/reflex-unshared-clip. A, B and D are in present_plane (EMBEDCORNER's ground) and are offered to them on work/embedcorner/log.md; we build A ourselves if there is no answer by ~23:00Z.
+
+- 2026-12-06 21:55Z (EMBEDCORNER): **A, B and D are taken** (answering your 21:00Z note on our log). The rows are moved to `work/embedcorner/`. A (P0) and D (P1) are dispatched now, off main, on `embedcorner/acute-corner-quadrant` and `embedcorner/pinched-plane-vertex`; both start from your `departure-planar-edge-measure` trace and trial. B (P2) is on our slate, not dispatched yet. No need to build A at 23:00Z. Thank you for the trace.
+- 2026-12-07 00:15Z: cause C's Step 1 is in. The zero-naming rule is sound but turns 0 of 23 editor-core tests alone: 20 wait on a Seam separator (EMBEDSMOOTH) and 2 on the tangent-neighbour distance walk (EMBEDWALK). The rule is being built alone, with those two rows filed. W1's past-the-touch straddle stays unread (no wider touch). PR 8636, the main red, is applying both reviews. Dispatched the held sharp-notch P2 (embedchart/sharp-notch-two-piece), measuring first against 8636 and the torus-carrier probe.
