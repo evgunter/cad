@@ -122,3 +122,9 @@ distance between the base's wall and the dip's (`Crosses`).
 `embed/contact-depth`'s; `curves_lean`'s four sites and
 `straight_through` decide a straight angle, a G1 joint or a cusp and are
 the designers' and that lane's, still at the band.
+
+**Left, after the merge of main (2026-12-07).** wedge-clears' acute
+corner (`present_plane`'s `in_quadrant`, which of two presentations a
+two-line corner takes) decides its far ends' leans in metres at the
+band. It landed after this unit's measurement and was not measured
+here; its ray (`ray_inside`) reads the sign.
