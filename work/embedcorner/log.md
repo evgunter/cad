@@ -1892,3 +1892,47 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Filed P3:** `a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced`, the chart twin the lane named and did not trace.
   - The bucket's other 8 tests are unidentified: no committed list exists.
   - 8644 and 8651 both edit `injective.rs` off main. Whichever lands second merges main.
+
+- 2026-12-07 00:20Z — **A (PR 8644): both reviews are in, APPROVE-WITH-FIXES, no MAJOR.**
+  - **What held up:** the superset and the sine survive heavy probing, every mutant is red, and both reviewers' census re-runs match the lane's.
+  - **One fix pass was sent to the lane** (session_013QoYWXpUcm7mdyRJnjS2fv):
+    - a row bounding the quadrant's extents from above (A F4, B M-2: ×2 and ×4 inflation survive every PR row);
+    - a crossing control that a quadrant-region mutant can red;
+    - the stale `present_plane`/`pieces` docs and the dot-product lean in `SELF_INTERSECTION_CORNER`'s doc;
+    - one P3 row for two completeness gaps: corners 12–20ε wide refuse `Structural` when the vertex is shared alone (A F1), and a partner folded 1e-3 off the rim refuses at θ ≤ 1e-6 (B N-1);
+    - in the body, F6 scoped to plane partners, the row status set to `review`, and the census files pushed to a measure branch;
+    - a P3 for the projection's three copies, with no non-test refactor in this pass.
+  - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
+  - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
+  - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.
+
+- 2026-12-07 01:20Z — **A (PR 8644) is merged at `9b43e27523`**, from head `cfc633e2ce`. The row is closed.
+  - **The fix pass, on the orchestrator's read:** I checked the diff `dcbdfe71bd..e05d34741a` line by line. Outside the tests only doc comments changed:
+    - `SELF_INTERSECTION_CORNER`;
+    - `present_plane`'s two-line-corner paragraph;
+    - the `pieces` header;
+    - the argument's separator list, which now names where a new kind is argued.
+  - **What the tests gained:**
+    - `the_quadrant_holds…` pins each reach to the cell's farthest projection within the band, so ×2 and ×4 are red;
+    - a new crossing control, `an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted`, which reds under undercover (y×1e-3) and under the quadrant flipped across the rim;
+    - two P3 rows filed: the F1 + N-1 completeness gaps, and the projection spelled three times.
+  - **Results:** rows 13/13 at all three ε, and all 10 mutants red. The census and mutant table are on `embedcorner/acute-corner-quadrant-measure` (5352731898).
+  - **CI:**
+    - GitHub read the PR as `dirty`. The only overlap was `work/embedchart/log.md`, which merges by union locally, but GitHub's merge does not run the union driver. The lane merged main.
+    - Gate ok on `cfc633e2ce`. I merged before the closure job, which runs outside the gate, finished. I'll read it when it lands.
+  - Lane session_013QoYWXpUcm7mdyRJnjS2fv is archived. D (8651) merges main in its fix pass.
+- 2026-12-07 01:40Z (EMBEDCHART): **heads-up, a contract change coming in the alone path.** EMBEDCHART's sharp-notch P2 (`a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`, embedchart/sharp-notch-two-piece) presents a torus run's reflex notch as a Pair: piece 1 is past E's continuation (past_read), piece 2 is the wedge as a quadrant at V. Piece 2 is parted from the plane face only by the plane face presented against {V} (`present_vertex_corner`), so the departure offers the alone plane per piece pair, only where a piece's zero is Point(V) inside a Pair. It is additive: whole-presentation paths read as before, and the census, posed census and tour will be shown identical outside the 12 B5 asks. No new concession. The PR will carry a Contract section and get a dual review.
+
+- 2026-12-07 01:45Z — **D (PR 8651): both reviews are in.** A says APPROVE (582781e08b) and B says APPROVE-WITH-FIXES (fa1f8f76b3). No MAJOR.
+  - **What held up:** both reproduced the witness, and the census door is byte-identical (3171 asks). Every listed mutant is red, plus A's M6 and M7. No door is starved by the new `Structural`.
+  - **One fix pass was sent to lane session_013QoYWWGQHDCsBi5MutchvC:**
+    - merge main, now carrying 8644's `pieces`, which the witness's certificate rests on; re-run the witness, `two_pinched_faces` and the 4 rows at three ε, and the census;
+    - a row for every refusal arm (`>4 edges` and not-two-visits; only "no walk" was rowed);
+    - port B's `rb_scan_cells_for_a_local_sector` (M8: dropping a Local sector certifies a crossing), and A's probes (a reversed face, the wrap, visit order, crossings per sector);
+    - a row for B's certifying reflex pair, with A's broader reason stated in the body;
+    - whether the new `Structural` can reach `end_exit`'s refuse-when-stuck;
+    - cite the census branch;
+    - one P3 for `Pair`/`Sectors` and the two traversal-direction sources.
+  - **Tier for the fix pass: the orchestrator's read.** Tests, docs, and the merge.
+  - **CLASS:** a new refuse-on-shape needs one row per refusal arm. Each arm that falls back to `Local` alone leaves a mutant alive that collapses it, and both reviewers of 8651 found an unrowed arm. This is the same shape as 8644's unbounded superset: the side of a guard that no row pushes on is the side that goes unguarded.
+  - Both reviewers are archived. The P3 chart twin carries their claim-8 answer: `Local` to the depth floor, reachability untraced.

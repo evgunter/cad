@@ -922,7 +922,7 @@ mod kernel {
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
-            FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet,
+            FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
@@ -4658,6 +4658,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "ArcLegOnOpenFillet",
             P::ArcLegOnOpenFillet { site: "line_to" },
         ),
+        ("ArcLegOnBoundArrival", P::ArcLegOnBoundArrival),
         ("SeamRetrimsArcFirstSide", P::SeamRetrimsArcFirstSide),
         ("NonpositiveLeg", P::NonpositiveLeg { length: gl(-0.1) }),
         (
