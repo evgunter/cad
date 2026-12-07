@@ -25646,18 +25646,21 @@ mod presentation_rows {
         }
     }
 
-    /// **A line tangent to the arc at its end is read with it as one
-    /// run** ([`present_corner`]): it leaves `(1, 0)` along the circle's
-    /// tangent, against the arc's run, so it stands outside the circle,
-    /// by second order, and the face beside it is inside the line — not
-    /// the circle. The cell is presented by the arc up to the vertex and
-    /// the line from it, from either edge: the curve's parameters stop
-    /// at the vertex's, the part on the shared cell is the shared edge's,
-    /// and the side runs on along the other. Red if the corner is read
-    /// through by the circle continued (no run), or the curve's
-    /// parameters run past the vertex.
+    /// **A line tangent to the arc at the corner is read by the line,
+    /// where the arc bends onto the line's face side** ([`leaves_line`]
+    /// at order two): the line `x = 1` runs up to `(1, 0)` and the unit
+    /// circle's arc leaves it there along the line's continuation, bending
+    /// toward lower `u`, the face's side. With the line shared, the cell
+    /// about the vertex is presented by the line's face side, continued
+    /// past the vertex. With the arc shared, the line leaves the circle
+    /// continued bending outside it, off the face's side, and the two are
+    /// one run: the curve's parameters stop at the vertex's, its shared
+    /// part is the arc's, and the side runs on along the line. Red if the
+    /// line-shared corner is read as a run (the order-two reading dropped
+    /// or its side flipped), or the arc-shared one is read through by the
+    /// circle continued.
     #[test]
-    fn a_line_tangent_to_the_arc_at_the_corner_is_read_with_it_as_one_run() {
+    fn a_line_tangent_to_the_arc_at_the_corner_is_read_by_the_line_the_arc_bends_onto() {
         let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
         let cell = ((0.98, 1.02), (-0.02, 0.02));
         let (side, t, along, past, run) =
@@ -25674,9 +25677,32 @@ mod presentation_rows {
             },
             "along the line, from the arc's start"
         );
+        let zero = line_shared_zero(&b, cell);
+        assert!(
+            matches!(&zero, Some(Zero::Side(_, a)) if a.edges == [edge(20)]
+                && a.params.is_some_and(|p| p.t.1 > 1.0)),
+            "the line shared: its face side, continued past the vertex: {zero:?}"
+        );
+    }
+
+    /// **The bend-away twin: a line tangent to the arc is one run with it,
+    /// where the arc bends off the line's face side**: the same edges
+    /// bounding the face across them (the loop's sense flipped), so the
+    /// face is at higher `u`. With the line shared, the arc bends off its
+    /// face side and the cell is presented by the one run, from the
+    /// line's end along the arc. With the arc shared, the line bends onto
+    /// the circle's face side, outside it, and the corner is read by the
+    /// circle alone, with no run ([`leaving`] at order two). Red if the
+    /// run is not read where the bend is away, or if the arc-shared corner
+    /// is read as a run.
+    #[test]
+    fn a_line_tangent_to_the_arc_is_one_run_with_it_where_the_arc_bends_off_its_side() {
+        let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        b.sense = false;
+        let cell = ((0.98, 1.02), (-0.02, 0.02));
         let (side, t, along, past, run) =
             run_about(&b, 1, cell.0, cell.1).expect("a run, the line shared");
-        assert_eq!(side, Side::XHi, "the same side, the line shared");
+        assert_eq!(side, Side::XLo, "the face is at higher u than the run");
         assert!(t.0 == 0.0 && t.1 > 0.0, "the arc from the vertex on: {t:?}");
         assert_eq!(along, [edge(20)], "its shared part is the line's");
         assert_eq!(past, Some(vertex(1)), "it runs on through the vertex");
@@ -25688,6 +25714,37 @@ mod presentation_rows {
             },
             "along the arc, from the line's end"
         );
+        let s = floor();
+        let local = both_arcs();
+        let piece = Piece {
+            u: cell.0,
+            v: cell.1,
+            ..piece_on(&s, &b, &local, 1)
+        };
+        let got = present_plane(&piece, &[0], &[], band());
+        assert!(
+            matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                Zero::Curve(Side::XLo, c) if c.run.is_none() && c.past.is_none()
+                    && c.along.edges == [edge(10)])),
+            "the arc shared: the circle alone, no run: {:?}",
+            read(got)
+        );
+    }
+
+    /// The zero of [`run_about`]'s presentation with the line (edge 1)
+    /// shared, in `cell`.
+    fn line_shared_zero(b: &Boundary, cell: ((f64, f64), (f64, f64))) -> Option<Zero> {
+        let s = floor();
+        let local = both_arcs();
+        let piece = Piece {
+            u: cell.0,
+            v: cell.1,
+            ..piece_on(&s, b, &local, 1)
+        };
+        match present_plane(&piece, &[1], &[vertex(1)], band()) {
+            Ok(Presentation::Of(q)) => Some(q.zero.clone()),
+            _ => None,
+        }
     }
 
     /// **A reflex corner whose line runs on across the columns is one
@@ -25965,9 +26022,11 @@ mod presentation_rows {
     /// no run over `v` and graphed over `u` in no cell, which no
     /// presentation reads and the cell cannot type stuck
     /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`]);
-    /// where
-    /// it runs along the arc's tangent, the arc's departure is second
-    /// order, and the two are one run, not the line's face side.
+    /// where it runs along the arc's tangent, the arc's departure is
+    /// second order and bends onto the line's face side, so the line's face
+    /// side is presented there too ([`leaves_line`] at order two); its
+    /// bend-away twin is
+    /// [`a_planes_line_edge_tangent_to_an_arc_bending_off_its_side_is_one_run`].
     #[test]
     fn a_planes_line_edge_is_read_through_its_corner_with_an_arc() {
         let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
@@ -25992,6 +26051,26 @@ mod presentation_rows {
             "the reflex corner at (1, 0)"
         );
         let tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        assert!(
+            matches!(
+                on_floor_by_line(&tangent, (0.98, 1.02), (-0.02, 0.02)),
+                Read::Of(..)
+            ) && run_about(&tangent, 1, (0.98, 1.02), (-0.02, 0.02)).is_none(),
+            "the tangent join at (1, 0), the arc bending onto the line's face side, is \
+             read by the line: {:?}",
+            on_floor_by_line(&tangent, (0.98, 1.02), (-0.02, 0.02))
+        );
+    }
+
+    /// **The bend-away twin: a plane's line edge tangent to an arc that
+    /// bends off its face side is one run with it**: the tangent join of
+    /// [`a_planes_line_edge_is_read_through_its_corner_with_an_arc`], the
+    /// face across the two edges (the loop's sense flipped). Red if the
+    /// line reads it, or no run does.
+    #[test]
+    fn a_planes_line_edge_tangent_to_an_arc_bending_off_its_side_is_one_run() {
+        let mut tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        tangent.sense = false;
         assert!(
             run_about(&tangent, 1, (0.98, 1.02), (-0.02, 0.02)).is_some(),
             "the tangent join at (1, 0) is one run: {:?}",
@@ -38635,11 +38714,31 @@ mod presentation_rows {
         }
     }
 
+    /// **The floor beside an arc bending onto the line's side is read by
+    /// the line** ([`leaves_line`] at order two): the floor inside the line
+    /// `x = 1` that runs up to `(1, 0)` and on, tangent there, into the unit
+    /// circle's arc, which bends toward lower `u`, the floor's side; a cell
+    /// below the vertex, on the line's side, holding it at its corner. The
+    /// floor is presented by the line's face side, continued past the
+    /// vertex, and not by the run. Red if the order-two reading is dropped.
+    #[test]
+    fn the_floor_beside_an_arc_bending_onto_the_lines_side_is_read_by_the_line() {
+        let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        let zero = line_shared_zero(&b, ((0.98, 1.0), (-0.02, 0.0)));
+        assert!(
+            matches!(&zero, Some(Zero::Side(_, a)) if a.edges == [edge(20)]),
+            "the floor is read by the line: {zero:?}"
+        );
+    }
+
     /// **The graph runs on along an arc the cell reaches at the vertex
-    /// alone.** The floor inside the line `x = 1` that runs up to `(1, 0)`
-    /// and on, tangent there, into the unit circle's arc; a cell below the
-    /// vertex, on the line's side, holding it at its corner; the line
-    /// shared with a wall below the floor. The floor is presented by the
+    /// alone.** The floor outside the line `x = 1` that runs up to `(1, 0)`
+    /// and on, tangent there, into the unit circle's arc, which bends off
+    /// the floor's side (the loop's sense flipped; where it bends onto it
+    /// the floor is read by the line,
+    /// [`the_floor_beside_an_arc_bending_onto_the_lines_side_is_read_by_the_line`]);
+    /// a cell below the vertex, on the floor's side, holding it at its
+    /// corner; the line shared with a wall below the floor. The floor is presented by the
     /// one run, the line shared and run on along the arc, which leaves the
     /// cell at once: its reach is the vertex to rounding. The graph over
     /// the line runs on along it, the arc's advance read for its sign,
@@ -38648,11 +38747,12 @@ mod presentation_rows {
     /// about the vertex, shorter than a band at `ε = 1e-6`.
     #[test]
     fn the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone() {
-        let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        b.sense = false;
         let s = floor();
         let local = both_arcs();
         let x = Piece {
-            u: (0.98, 1.0),
+            u: (1.0, 1.02),
             v: (-0.02, 0.0),
             ..piece_on(&s, &b, &local, 1)
         };
