@@ -107,3 +107,12 @@
   - MINOR: three mutants survive (another piece's sub-span, forward piece order, whole-edge images), so the per-piece data is unpinned. No false Ok came of it.
   - NOTEs: `Cut.at` is the vertex's point, not the foot; the 64-cap failure names nothing about the cut; "line edge" is spelled twice.
   - Awaiting B.
+- 2026-12-07 (orchestrator): PR 8729 reviewer B: merge, nothing blocking.
+  - Probes: crossings on either piece, a vertex just off the edge, feet near the ends, k = 2 and 3 (one wrong-sided), and three more wrong-sided shapes. The census or the question refuses each that should be refused.
+  - Same surviving mutants as A: sort, piece images, piece row. Plus the strict-inside check, which is redundant behind confirm.
+  - MINOR: spec pins 4.1 and 4.2 are unmet and not disclosed as deviations.
+- 2026-12-07 (orchestrator): fix pass sent to the lane.
+  - Pin or remove each surviving mutant's code.
+  - Disclose 4.1, and add a tie-plus-crossing pin for 4.2.
+  - Small items: name the cut in the piece_key refusal, one spelling of "line edge", the `cuts` name clash, a doc wrap.
+  - The two reviewers' sessions are archived.
