@@ -661,7 +661,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("boolean/sectors.rs: coincident_run: a.dir", CARRIER_CALL),
     ("boolean/sectors.rs: crescent: da", CARRIER_CALL),
-    ("boolean/sectors.rs: first_order_overlap: u", CARRIER_CALL),
+    ("boolean/sectors.rs: bounds_overlap: u", CARRIER_CALL),
     (
         "boolean/sectors.rs: parallel_same_as: reading.predicate",
         FORWARDS,

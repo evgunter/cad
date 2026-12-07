@@ -800,10 +800,18 @@ fn a_boss_over_a_hole_by_pose() {
             extruded(vec![square(), rim(form, 0.2, 0.1, 0.0)], 0.0, 0.5),
         );
         let v = (PI * 0.09, (4.0 - PI * 0.01) * 0.5, PI * 0.04);
-        let what = if form { "aligned, one segment" } else { "aligned, two arcs" };
+        let what = if form {
+            "aligned, one segment"
+        } else {
+            "aligned, two arcs"
+        };
         // ∩ is the crescent prism, pinched along the ruling through the
         // touch: each wall's seam lies on it, and the mesher welds the two.
-        let pinched = if form { [1, 4, 0, 6, 2] } else { [1, 6, 0, 12, 6] };
+        let pinched = if form {
+            [1, 4, 0, 6, 2]
+        } else {
+            [1, 6, 0, 12, 6]
+        };
         for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
             let row = format!("{what}: {op}");
             if !op.contains('∩') {
