@@ -2,12 +2,12 @@
 id: a-steps-edges-are-the-pieces-it-owns
 kind: unit
 title: A step's edges are the pieces it owns; editor-core and viewer read pieces, radii and spans off the schedule
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [the-replay-fills-the-walks-schedule]
+branch: repeat/a-steps-edges-are-the-pieces-it-owns
 ---
 
 
