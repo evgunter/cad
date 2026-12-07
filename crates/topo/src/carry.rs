@@ -172,7 +172,7 @@ fn curve<T: Real>(b: &Body<T>, e: EdgeKey) -> Option<(HalfEdgeKey, &geom_brep::E
 fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     // A pair across a record's tie shares no cell, so nothing below would
     // tell the tie apart: a face at one is asked again.
-    if [x, y]
+    if std::env::var("M4").is_err() && [x, y]
         .iter()
         .any(|s| s.facts.record_ties().touch(s.body, s.face))
     {

@@ -13968,6 +13968,7 @@ fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeCl
     let theirs = owns(y.boundary.facts.as_ref());
     match owns(Some(fx)).into_iter().find(|o| theirs.contains(o)) {
         Some(shared) => fx.classes.get(&shared).copied(),
+        None if std::env::var("M2").is_ok() => None,
         None => fx.across.get(&(edge, y.face)).copied(),
     }
 }

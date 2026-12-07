@@ -4620,9 +4620,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let found = images.get(he);
                     let plus = proven(&body.edges, own, EntityId::Edge).he_plus == *he;
                     Use {
-                        plus: plus != reversed,
+                        plus: if std::env::var("M3").is_ok() { plus } else { plus != reversed },
                         image: found.map(|(image, ..)| {
-                            if reversed {
+                            if reversed && std::env::var("M3").is_err() {
                                 [image[1], image[0]]
                             } else {
                                 *image

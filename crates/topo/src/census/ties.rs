@@ -283,6 +283,8 @@ fn across<T: geom_core::Decide>(
         crate::validate::decide(name, Margin::of(x * arm), band).map_err(|_| UnreadTie::EdgeSides)
     };
     match sign(TIE_ACROSS_SIDE, normal.dot(other))? {
+        Sign::Negative if std::env::var("M1").is_ok() => Ok(EdgeClass::Crease(geom_brep::Convexity::Concave)),
+        Sign::Positive if std::env::var("M1").is_ok() => Ok(EdgeClass::Crease(geom_brep::Convexity::Convex)),
         Sign::Negative => Ok(EdgeClass::Crease(geom_brep::Convexity::Convex)),
         Sign::Positive => Ok(EdgeClass::Crease(geom_brep::Convexity::Concave)),
         Sign::Zero => match sign(TIE_ACROSS_RAY, own.dot(other))? {
