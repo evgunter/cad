@@ -210,20 +210,7 @@ fn place<T: geom_brep::ScalarLanes>(
             let normal = frame.axis();
             contfp(body, face, normal, station, band).ok()
         }
-        _ => match {
-            let r = curved_face_placement(body, face, station, band);
-            eprintln!(
-                "TRACE     place {face:?} at {:?}: {:?}",
-                station,
-                r.as_ref().map(|p| match p {
-                    CurvedPlacement::Trim(at) => format!("Trim({at:?})"),
-                    CurvedPlacement::OffCarrier => "OffCarrier".to_string(),
-                })
-            );
-            r
-        }
-        .ok()?
-        {
+        _ => match curved_face_placement(body, face, station, band).ok()? {
             CurvedPlacement::Trim(at) => at,
             // A spline chart's station is read by the spline region's own
             // search (hull cells and feet), and `Held::check` does not

@@ -1557,20 +1557,6 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
         }
         let mut a = admitted(&mut *self.region, false, self.ia, self.x, self.ca);
         let mut b = admitted(&mut *self.region, true, self.ib, self.y, self.cb);
-        if matches!(self.ask, Ask::Below { strict: true, .. }) {
-            let c = coincidence(self.x, self.ca, &a, self.y, self.cb, &b);
-            let placed = c.map(|(p, q)| {
-                (
-                    Self::placed(&mut *self.region, false, self.ia, self.x, p),
-                    Self::placed(&mut *self.region, true, self.ib, self.y, q),
-                )
-            });
-            eprintln!(
-                "TRACE   lattice {} x {} coincidence {c:?} placed {placed:?}",
-                a.len(),
-                b.len()
-            );
-        }
         if matches!(self.ask, Ask::Below { strict: true, .. })
             && let Some((p, q)) = coincidence(self.x, self.ca, &a, self.y, self.cb, &b)
             && Self::placed(&mut *self.region, false, self.ia, self.x, p)
@@ -2056,57 +2042,7 @@ fn walk<T: Real, Q: Question<T>>(
         next: Vec::new(),
     };
     let mut deepest = 0;
-    for w in wa {
-        eprintln!(
-            "TRACE window {:?} region {:?} u {:?} v {:?}",
-            w.face, w.region, w.u, w.v
-        );
-    }
     while !frontier.is_empty() {
-        {
-            let mut by: BTreeMap<(FaceKey, FaceKey), (usize, [f64; 8])> = BTreeMap::new();
-            for t in &frontier {
-                let (fa, fb) = (wa[t.i].face, wb[t.j].face);
-                let e = by.entry((fa, fb)).or_insert((
-                    0,
-                    [
-                        f64::INFINITY,
-                        f64::NEG_INFINITY,
-                        f64::INFINITY,
-                        f64::NEG_INFINITY,
-                        f64::INFINITY,
-                        f64::NEG_INFINITY,
-                        f64::INFINITY,
-                        f64::NEG_INFINITY,
-                    ],
-                ));
-                e.0 += 1;
-                let c = [t.pair.a.u, t.pair.a.v, t.pair.b.u, t.pair.b.v];
-                for (n, r) in c.iter().enumerate() {
-                    e.1[2 * n] = e.1[2 * n].min(r.0);
-                    e.1[2 * n + 1] = e.1[2 * n + 1].max(r.1);
-                }
-            }
-            let r = &w.receipt;
-            eprintln!(
-                "TRACE level depth {} frontier {} discharged {} outside {} splits {} refused {}",
-                frontier.first().map_or(0, |t| t.pair.depth),
-                frontier.len(),
-                r.discharged,
-                r.outside,
-                r.splits,
-                r.refused
-            );
-            for ((fa, fb), (n, h)) in &by {
-                eprintln!(
-                    "TRACE   {fa:?} x {fb:?}: {n} hull a.u {:?} a.v {:?} b.u {:?} b.v {:?}",
-                    (h[0], h[1]),
-                    (h[2], h[3]),
-                    (h[4], h[5]),
-                    (h[6], h[7])
-                );
-            }
-        }
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
         // is started.
@@ -2718,20 +2654,6 @@ where
             above: false,
         };
         if let Some(Reading::Undecided(source)) = &r.below {
-            if probe_here {
-                eprintln!(
-                    "TRACE offer depth {} fresh {} {:?} x {:?} a {:?} {:?} b {:?} {:?} sep {:?}",
-                    pair.depth,
-                    pair.fresh,
-                    x.face,
-                    y.face,
-                    pair.a.u,
-                    pair.a.v,
-                    pair.b.u,
-                    pair.b.v,
-                    separation(&pair.a.enc, &pair.b.enc)
-                );
-            }
             if probe_here && let Ok(w) = self.offer(&at, self.below()) {
                 walk.receipt.violated += 1;
                 self.violation = Some(w);
@@ -5964,10 +5886,6 @@ pub fn embedded<
             }
         }
         let (stations, distance) = best.ok_or("no station of either cell is on its face")?;
-        eprintln!(
-            "TRACE   best {stations:?} distance {distance:?} confirms {:?}",
-            ask.confirms(distance, band)
-        );
         ask.confirms(distance, band).map(|()| Crossing {
             faces,
             stations,

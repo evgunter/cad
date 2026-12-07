@@ -11362,22 +11362,3 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
-
-#[test]
-fn trace_footballs_apex_tmp() {
-    let h = |big: f64| ((1.0 - big) * (1.0 + big)).sqrt();
-    let by = (h(-0.9) + h(-0.5)) * (1.0 - 1e-5);
-    let body = footballs_through::<f64>(-0.9, -0.5, by);
-    for pairs in [1024] {
-        eprintln!("TRACE ===== eps {} pairs {pairs}", Tol::witness().eps());
-        let report = embedding_within(
-            &body,
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: pairs,
-            },
-        );
-        eprintln!("TRACE ===== {report:?}");
-    }
-    panic!("trace only");
-}
