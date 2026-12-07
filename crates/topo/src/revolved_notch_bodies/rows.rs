@@ -548,12 +548,17 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
                 ),
             }
         }
+        // The whole walk ends at its first finding: a pinned pair's own
+        // refusal, or the pair count, which names the first open pair of
+        // the level that does not fit, whichever pinned pair leads it.
         let whole = ask(body, faces, &[]);
         assert!(
             if pins.is_empty() {
                 matches!(whole, Embedding::Embedded)
             } else {
-                pins.iter().any(|&pin| refuses(&whole, faces, pin))
+                pins.iter().any(|&(depth, pair)| {
+                    refuses(&whole, faces, (depth, pair)) || refuses(&whole, faces, (false, pair))
+                })
             },
             "{what}, every pair: {whole:?}"
         );

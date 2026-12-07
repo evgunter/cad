@@ -1631,3 +1631,8 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
   - `leaned_axes` is now the one home of the quadrant axes.
   - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 (EMBEDCHART, PR 8720): filed `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (P1/H) on this slate.
+  - It holds the 11 pinned-corner, hinge and lune loft tests at the gate, which now refuse `CollapsedChart` instead of a false `Crosses`.
+  - The row carries a candidate blow-up certificate and review A's five flaws in it.
+  - Before building it, note EMBEDCHART's `a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle` (P1). It is a possible false certificate on two-face pairs that the walk never reaches today, and the certificate would let it reach them. It is being traced now.

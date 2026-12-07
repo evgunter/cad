@@ -182,3 +182,7 @@ shared bound is the cap's circle edge, met at an edge-edge site, which
 the junction's fix (an edge-sector key, a line-edge chord) does not reach.
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Re-titled and `design` dropped: the glue class the old title asked for was decided and built in PR 4831; the two refusals in the last section are what remains.
+
+## 2026-12-07 — the bore inside a disc answers (SPLICE, `splice/sense-free-coplanar-overlap`)
+
+With coplanar sectors read overlapping off their rims' walls whatever the faces' senses (`boolean::sectors::bounds_overlap`, no `direction_sense` guard), the caps' sectors at the ruling's end vertices read the crescent between the disc's rim and the bore's as an overlap, and `review_4831_probes::p1_a_bore_inside_a_disc_touching_its_wall` answers every op at its closed form (36, π, 36 − 4π, 3π) at the default ε; it is re-pinned to answer. The second fixture is no longer this row's; `the_untilted_dip`'s `Corner(Straight)` is what remains.
