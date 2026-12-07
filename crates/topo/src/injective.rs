@@ -3549,7 +3549,8 @@ fn on_nappe(
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
 /// bound of the face on the canonical sheet the cells are read on.
 /// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]).
+/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
+/// singular latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool {
     let (low, high) = match surface {
         Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
@@ -3560,6 +3561,9 @@ fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool
         }
         _ => return true,
     };
+    if !(low.is_certified() && high.is_certified()) {
+        return false;
+    }
     let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
     low.lo() - slack <= lo && hi <= high.hi() + slack
 }
@@ -7483,7 +7487,8 @@ fn unread_corners(
 /// gives anyway.
 ///
 /// Two longitudes are apart where their difference is decided off the
-/// whole number of half turns nearest it, whatever their range.
+/// whole number of half turns nearest it, whatever their range; a
+/// difference that does not certify decides nothing.
 fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
     let meridians: Vec<Interval> = walls
         .iter()
@@ -7497,7 +7502,7 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
         let d = x - y;
         let k = (0.5 * (d.lo() + d.hi()) / (0.5 * TURN)).round();
         let off = d - half_turn * at(k);
-        off.lo() > 0.0 || off.hi() < 0.0
+        off.is_certified() && (off.lo() > 0.0 || off.hi() < 0.0)
     };
     meridians
         .iter()
@@ -43869,6 +43874,41 @@ mod posed_rows {
                 );
             }
         }
+    }
+
+    /// **Meridians whose longitudes do not certify are not decided apart**
+    /// ([`at_its_pole`]): the cap circle's pose of the exact pie holds its
+    /// two walls as meridians a generic angle apart, so they meet at its
+    /// pole; the same walls with each held longitude crossed under `Trv`,
+    /// its endpoints intact, decide nothing. Red if `apart` reads the
+    /// difference's ends without asking it to certify.
+    #[test]
+    fn meridians_that_do_not_certify_are_not_decided_apart() {
+        let b = pie_turned(1.1, 0.3, 0.0);
+        let face_poses = FacePoses::default();
+        let pose = face_poses
+            .get(&sphere(), &b, band())
+            .iter()
+            .find(|p| p.edges.contains(&0))
+            .map(|p| p.boundary.clone())
+            .expect("the cap circle's pose");
+        assert!(
+            at_its_pole(&pose, &[1, 2]),
+            "the certified meridians meet at the pose's pole"
+        );
+        let mut refused = pose;
+        for i in [1, 2] {
+            for u in &mut refused.edges[i].uses {
+                if let Some(iso) = u.iso.as_mut() {
+                    iso.at = iso.at + Interval::from_bounds(-1.0, 0.0).sqrt();
+                    assert!(!iso.at.is_certified(), "wall {i}'s longitude is refused");
+                }
+            }
+        }
+        assert!(
+            !at_its_pole(&refused, &[1, 2]),
+            "meridians whose longitudes do not certify are not decided apart"
+        );
     }
 
     /// **The pie with perpendicular walls is read at its apex**: each wall
