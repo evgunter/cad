@@ -2,8 +2,9 @@
 id: a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero
 kind: issue
 title: A spline wall against itself at a collapsed side tier 3 placed with no null edge read as crossing at distance 0, its two chart points of the one vertex left to the distance test
-status: review
-branch: embedchart/pinned-corner-loft-walls
+status: closed
+closed: 2026-12-07
+pr: 8720
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -43,3 +44,12 @@ shares with itself, and the pair refuses `CollapsedChart`. Through the
 gate, the 11 tests now refuse `EmbeddingUncertified { CollapsedChart }`.
 The certificate that would build these bodies is
 `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`.
+
+## Closed (2026-12-07, PR 8720)
+
+`Boundary::collapsed` names tier 3's placed singular vertices, and `self_vertices` names `collapsed`. A spline wall's self-pair at its collapsed side now refuses `CollapsedChart` instead of reading a false `Crosses` at distance 0.
+- No new concession. Census +0, and the tour is identical.
+- Dual Opus review, both APPROVE-WITH-FIXES, with all fixes applied.
+- The 11 gate tests now refuse by name, and wait on EMBED's `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (P1/H).
+- The re-pin coupling is on EMBEDGATE's log.
+- Review found a possible pre-existing false certificate: `a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle` (P1/M). It must be traced before EMBED's certificate lands.

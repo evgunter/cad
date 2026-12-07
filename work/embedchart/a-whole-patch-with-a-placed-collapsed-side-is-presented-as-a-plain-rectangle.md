@@ -2,7 +2,8 @@
 id: a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle
 kind: issue
 title: A whole spline patch whose collapsed side has no null edge is presented to the departure as a plain rectangle, a possible false certificate no run has read
-status: open
+status: dispatched
+branch: embedchart/collapsed-patch-rectangle
 opened: 2026-12-07
 priority: P1
 cost: M
