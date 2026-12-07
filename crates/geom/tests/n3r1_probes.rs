@@ -579,3 +579,30 @@ fn n3r1_c24_timing() {
         );
     }
 }
+
+/// Review probe (PR 8716): a test CAN mint a `SpindleSheet<Interval>`
+/// with wide datums through the public mint; `v*` still certifies on
+/// every decided sheet, apple, lemon and horn, so `on_canonical_sheet`'s
+/// uncertified branch stays unreachable for a reason other than sealing.
+#[test]
+fn review_8716_wide_interval_sheets_mint_and_their_apex_certifies() {
+    use geom_core::{Band, Interval, Real, Tol};
+    let band = Band::linear(Tol::witness()).expect("linear band");
+    let iv = |a: f64, b: f64| Interval::from_bounds(a, b);
+    for (major, minor) in [
+        (iv(0.4, 0.6), iv(1.0, 1.0)),
+        (iv(-0.6, -0.4), iv(0.9, 1.1)),
+        (iv(1.0, 1.0), iv(1.0, 1.0)),
+        (iv(0.999_999_999_9, 1.000_000_000_1), iv(1.0, 1.0)),
+    ] {
+        let sheet = geom::SpindleSheet::<Interval>::given(major, minor, band);
+        let Ok(sheet) = sheet else {
+            println!("REFUSED {major:?} {minor:?}: {sheet:?}");
+            continue;
+        };
+        let (r_major, r_minor) = sheet.radii();
+        let v = geom::sheet_apex(r_major, r_minor).v;
+        println!("MINTED {major:?} {minor:?} -> v* {v:?}");
+        assert!(v.is_certified(), "v* of a minted sheet certifies: {v:?}");
+    }
+}

@@ -1459,3 +1459,36 @@ fn importers(root: &std::path::Path) -> Vec<String> {
     out.sort();
     out
 }
+
+#[test]
+#[ignore]
+fn probe_injective_reads_by_fn() {
+    let root = repo_root();
+    for (rel, code) in production_sources(&root) {
+        if rel != "crates/topo/src/injective.rs" {
+            continue;
+        }
+        let lines = production(&code);
+        let text = lines.join("\n");
+        let items = source::fn_items(&text).expect("walk");
+        let mut tally: std::collections::BTreeMap<String, (usize, bool)> = Default::default();
+        for (at, asks) in endpoint_reads(&lines).expect("reads") {
+            let body = items
+                .iter()
+                .filter(|(_, body)| body.contains(&at))
+                .min_by_key(|(_, body)| body.len())
+                .map(|(_, b)| b.clone());
+            let name = body.map_or("<none>".to_string(), |b| {
+                let head = &text[..b.start];
+                let i = head.rfind("fn ").unwrap_or(0);
+                head[i..].split(|c: char| c == '(' || c == '<').next().unwrap_or("").to_string()
+            });
+            let e = tally.entry(name).or_insert((0, asks));
+            e.0 += 1;
+            assert_eq!(e.1, asks);
+        }
+        for (k, (n, a)) in &tally {
+            println!("PROBE\t{k}\t{n}\t{a}");
+        }
+    }
+}
