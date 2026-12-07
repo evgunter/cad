@@ -4985,6 +4985,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "decision_site_tag",
         values: &[
+            "arc_on_face",
             "battery_joint",
             "battery_support_axis",
             "battery_turn",
@@ -4995,6 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
+            "line_on_curved_face",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -5798,6 +5800,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "path_error_tag",
         values: &[
             "arc_center_not_equidistant",
+            "arc_leg_on_bound_arrival",
             "arc_leg_on_open_fillet",
             "arc_miss_below_scene_resolution",
             "arc_misses_authored_point",

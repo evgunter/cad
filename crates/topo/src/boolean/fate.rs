@@ -784,7 +784,7 @@ fn tip_wraps<T: Decide>(
     } else {
         T::zero() - turn.length()
     };
-    let shares = T::count(halves) * turn.half() * T::from_f64(0.5);
+    let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
     let count = Period::new(turn.half())
         .decide(
             "bool_fate_corner",
@@ -2497,6 +2497,7 @@ mod bisector_rows {
     fn sector(delta: f64) -> BoolSector<f64> {
         let (near, far) = (fixture_lever(0.01), fixture_lever(0.1));
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::new(1.0, 0.0, 0.0),
             end: Vec3::new(-delta.cos(), delta.sin(), 0.0),
