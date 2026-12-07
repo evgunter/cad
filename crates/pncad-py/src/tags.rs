@@ -221,6 +221,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::Band => "band",
         PathErrorKind::UnderdeterminedLeg => "underdetermined_leg",
         PathErrorKind::OverdeterminedJunction => "overdetermined_junction",
+        PathErrorKind::ScheduleDisagrees => "schedule_disagrees",
     }
 }
 

@@ -327,6 +327,10 @@ enum Compared {
     Drawn([usize; KINDS], usize),
     /// Both refused the step order, at one step in one class.
     Order,
+    /// The replay filed a fillet's refusal against its owner from a
+    /// later step, inside the window the schedule gives it
+    /// ([`window_holds`]).
+    Window,
     /// Both refused on the lattice (`true` where the chain merely ended
     /// open, so it may grow).
     Lattice(bool),
@@ -463,6 +467,27 @@ fn joint_agrees(
     }
 }
 
+/// **The schedule's pieces are the record's**: each piece the record
+/// holds, in order, is the schedule's next, filled at the step whose
+/// span holds its segment; and the record leaves out exactly the pieces
+/// the fits leave undrawn:
+///
+/// - a fillet's run in at a `Zero` fit, except where its item trails a
+///   bound arrival ([`profile::Scheduled::trails`]) and the fillet
+///   before it fits its run out `Positive`: that run trails the
+///   anchor, and the run in is drawn to it;
+/// - a fused verb's authored arrival arc where the fillet's arc fills
+///   the arrival side (its run out fits `Zero`);
+/// - a far-end `to`'s leg where the fillet it resolves fits its
+///   arrival `Zero`.
+///
+/// A fillet's decision is the record's in resolution order, which is
+/// the order of the schedule's run ins. Each fill's window runs from a
+/// step at or before its owner through the step that fills it. A fill
+/// trails a bound arrival exactly where the fill before it is another
+/// step's fillet arc filled at a binder ([`binder`]; a fused verb's run
+/// out is its own arc's side, not a fill after it): read off the program,
+/// not the schedule's own `trails`, which it checks.
 /// Whether `steps[step]` is a binder: a step that fixes a fillet's
 /// arrival by binding its anchor or its direction, and draws nothing.
 fn binder(steps: &[Step<f64>], step: usize) -> bool {
@@ -472,22 +497,6 @@ fn binder(steps: &[Step<f64>], step: usize) -> bool {
     )
 }
 
-/// **The schedule's pieces are the record's**: each piece the record
-/// holds, in order, is the schedule's next, filled at the step whose
-/// span holds its segment; and the record leaves out exactly the pieces
-/// the fits leave undrawn:
-///
-/// - a fillet's run in at a `Zero` fit, except where the fillet before
-///   it was resolved by a binder and its run out fits `Positive`: that
-///   run trails the anchor, and the run in is drawn to it;
-/// - a fused verb's authored arrival arc where the fillet's arc fills
-///   the arrival side (its run out fits `Zero`);
-/// - a far-end `to`'s leg where the fillet it resolves fits its
-///   arrival `Zero`.
-///
-/// A fillet's decision is the record's in resolution order, which is
-/// the order of the schedule's run ins. Each fill's window runs from a
-/// step at or before its owner through the step that fills it.
 pub(crate) fn filled(
     steps: &[Step<f64>],
     shape: &profile::ChainShape,
@@ -505,10 +514,17 @@ pub(crate) fn filled(
             ));
         }
     }
-    let fills: Vec<(usize, profile::Piece)> = shape.schedule.fills().collect();
+    let fills: Vec<(usize, profile::Piece, bool)> = shape
+        .schedule
+        .items()
+        .filter_map(|(at, item)| match item.settles {
+            profile::Settles::Fill(piece) => Some((at, piece, item.trails)),
+            _ => None,
+        })
+        .collect();
     let mut fillet: Option<usize> = None;
     let (mut next, mut left) = (0, 0);
-    for (n, &(at, piece)) in fills.iter().enumerate() {
+    for (n, &(at, piece, trails)) in fills.iter().enumerate() {
         if piece.role == R::RunIn {
             fillet = Some(fillet.map_or(0, |f| f + 1));
         }
@@ -517,17 +533,24 @@ pub(crate) fn filled(
                 .map(|d| (d.fit_in, d.fit_out))
         };
         let before = n.checked_sub(1).map(|b| fills[b]);
+        let bound = before.is_some_and(|(b_at, b, _)| {
+            b.role == R::Arc && binder(steps, b_at) && b.step != piece.step
+        });
+        if trails != bound {
+            return Err(format!(
+                "the schedule's {piece}, filled at step {at}, trails a bound arrival: {trails}, \
+                 and the program says {bound}: schedule {fills:?}"
+            ));
+        }
         let undrawn = match piece.role {
             R::RunIn => {
-                let trails =
-                    before.is_some_and(|(b_at, b)| b.role == R::Arc && binder(steps, b_at));
                 let prior = fillet.and_then(|f| f.checked_sub(1));
                 fit(fillet).is_some_and(|(fit_in, _)| fit_in == Sign::Zero)
                     && !(trails && fit(prior).is_some_and(|(_, out)| out == Sign::Positive))
             }
             R::RunOut => fit(fillet).is_some_and(|(_, out)| out == Sign::Zero),
             R::Leg if matches!(steps[piece.step].form(), StepForm::FarEndTo) => {
-                before.is_some_and(|(b_at, b)| b.role == R::Arc && b_at == at)
+                before.is_some_and(|(b_at, b, _)| b.role == R::Arc && b_at == at)
                     && fit(fillet).is_some_and(|(_, out)| out == Sign::Zero)
             }
             _ => false,
@@ -571,6 +594,83 @@ pub(crate) fn filled(
         ));
     }
     Ok(left)
+}
+
+/// **A retrim the schedule settles is the replay's**: the close that
+/// settles it drew that step's fillet arc as the closing segment and
+/// constructed the seam on it. The converse, a retrim with none
+/// scheduled, the replay refuses itself.
+fn retrims_agree(
+    shape: &profile::ChainShape,
+    record: &profile::ReplayStructure,
+    lp: &profile::ConstructedLoop<f64>,
+) -> Result<(), String> {
+    for (at, item) in shape.schedule.items() {
+        if !matches!(item.settles, profile::Settles::Retrim(_)) {
+            continue;
+        }
+        let closing = shape
+            .schedule
+            .step(at)
+            .iter()
+            .rev()
+            .find_map(|item| match item.settles {
+                profile::Settles::Fill(piece) => Some(piece),
+                _ => None,
+            });
+        let seam = lp.constructed_joints().binary_search(&0).is_ok();
+        // Vertex 0 is where the retrim moved it, the fillet arc's end:
+        // on the closing arc's circle.
+        let retrimmed = match lp.segments().last() {
+            Some(Segment::Arc(a)) => {
+                (lp.vertices()[0].distance(a.centre) - a.radius).abs() <= 1e-9 * (1.0 + a.radius)
+            }
+            _ => false,
+        };
+        if !(closing.is_some_and(|arc| arc.role == profile::PieceRole::Arc)
+            && record.pieces.last() == closing.as_ref()
+            && seam
+            && retrimmed)
+        {
+            return Err(format!(
+                "step {at} retrims the first piece, and the replay's closing segment is {:?} \
+                 (the step's last fill {closing:?}), its seam constructed {seam}, vertex 0 on \
+                 its arc {retrimmed}",
+                record.pieces.last()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// **A fillet's deferred refusal is filed across its item's window**:
+/// where the replay refuses a fillet's resolution against its owner,
+/// some item the raising step settles has that owner in its window.
+/// `Ok(true)` where it checked one.
+fn window_holds(shape: &profile::ChainShape, e: &profile::PathError<f64>) -> Result<bool, String> {
+    let profile::PathError::Deferred {
+        step,
+        raised_at,
+        deferral: profile::Deferral::FilletResolution | profile::Deferral::FilletResolvedAtClose,
+        ..
+    } = e
+    else {
+        return Ok(false);
+    };
+    let windows: Vec<&Vec<usize>> = shape
+        .schedule
+        .step(*raised_at)
+        .iter()
+        .map(|item| &item.window)
+        .collect();
+    if windows.iter().any(|w| w.contains(step)) {
+        Ok(true)
+    } else {
+        Err(format!(
+            "step {raised_at} refuses step {step}'s fillet, and no item it settles has that \
+             step in its window: {windows:?}"
+        ))
+    }
 }
 
 /// **Joint `k` of a generic path against the replay's**, its legs
@@ -644,6 +744,11 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
                 Ok(left) => left,
                 Err(what) => return say(&what),
             };
+            if let Ok(lp) = drawn
+                && let Err(what) = retrims_agree(shape, record, lp)
+            {
+                return say(&what);
+            }
             let continues = shape.continues();
             let mut disagrees = || {
                 (0..continues.len()).find(|&k| match drawn {
@@ -666,6 +771,9 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
                 }
             }
             Ok(Compared::Drawn(kinds, left))
+        }
+        (_, Err((_, ReplayErrorKind::Path(e)))) if e.kind() == PathErrorKind::ScheduleDisagrees => {
+            say("the replay disagrees with the walk's schedule")
         }
         (_, Err((step, ReplayErrorKind::Transition { state, verb }))) => match shape {
             Err(ShapeFault {
@@ -724,6 +832,11 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
             }),
             Ok(_),
         ) => say("the shape refuses a chain that the replay draws"),
+        (Ok(shape), Err((_, ReplayErrorKind::Path(e)))) => match window_holds(shape, e) {
+            Ok(true) => Ok(Compared::Window),
+            Ok(false) => Ok(Compared::Geometry),
+            Err(what) => say(&what),
+        },
         // A geometry refusal: nothing to compare.
         _ => Ok(Compared::Geometry),
     }
@@ -734,6 +847,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
     let mut r = test_utils::fuzz::start("chain-shape-random");
     let chains = test_utils::fuzz::scaled(4_000);
     let (mut closed, mut orders, mut open, mut open_orders, mut undrawn) = (0, 0, 0, 0, 0);
+    let mut windows = 0;
     let mut continuing_joints = [0; KINDS];
     for _ in 0..chains {
         let mut steps: Vec<Step<f64>> = Vec::new();
@@ -759,6 +873,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
                     undrawn += left;
                 }
                 Ok(Compared::Order) => open_orders += 1,
+                Ok(Compared::Window) => windows += 1,
                 Ok(Compared::Lattice(_) | Compared::Geometry) => {}
                 Err(what) => panic!("{what}\n{}", test_utils::fuzz::replay()),
             }
@@ -771,6 +886,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
                     }
                 }
                 Ok(Compared::Order) => orders += 1,
+                Ok(Compared::Window) => windows += 1,
                 Ok(Compared::Lattice(_) | Compared::Geometry) => {}
                 Err(what) => panic!("{what}\n{}", test_utils::fuzz::replay()),
             }
@@ -789,15 +905,22 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         }
     }
     // Effort 1 compares about 1,400 closed chains and order refusals,
-    // and 500 open ones, over 4,000 chains.
+    // 500 open ones, and 1,000 fillet refusals filed in their window,
+    // over 4,000 chains.
     assert!(
         closed >= chains / 4 && orders >= chains / 4 && open >= chains / 20,
         "the run compared {closed} closed chains, {open} open ones and {orders} order refusals \
          over {chains} chains: the generator no longer reaches them"
     );
+    assert!(
+        windows >= chains / 20,
+        "the run held {windows} deferred fillet refusals against their windows over {chains} \
+         chains: the generator no longer reaches them"
+    );
     eprintln!(
         "[chain-shape-random] continuing joints held, by construction: {continuing_joints:?}; \
-         scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}"
+         scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}; \
+         fillet refusals filed in their window: {windows}"
     );
 }
 
