@@ -219,6 +219,35 @@ impl Regions<'_> {
     }
 }
 
+/// **The two asks of the pair `faces` of `body`, alone** (test support):
+/// the pair's windows, what they share, and [`part_distance::ask`] over a
+/// fresh region memo at `band`, with no walk. `Err` where a window is not
+/// built.
+#[cfg(test)]
+pub(crate) fn asks_of<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    faces: [FaceKey; 2],
+    band: Band,
+) -> Result<Option<EngineRefusal>, EngineRefusal> {
+    let x = window_of(body, faces[0], Which::First, None)?;
+    let y = window_of(body, faces[1], Which::Second, None)?;
+    let sh = Shared::of(&x.boundary, &y.boundary, false);
+    let mut memo = RegionMemo::at(band);
+    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+        let w = if of.side_b { &y } else { &x };
+        match ask {
+            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
+            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
+        }
+    };
+    Ok(part_distance::ask(
+        (&x.read_as(false), &y.read_as(true)),
+        &sh,
+        &mut Regions { read: &mut read },
+        band,
+    ))
+}
+
 impl<'w, T: Real> Window<'w, T> {
     /// This window as the part reading reads it, on side `side_b`.
     fn read_as(&self, side_b: bool) -> FaceRead<'_> {

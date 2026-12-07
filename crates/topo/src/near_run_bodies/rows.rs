@@ -1331,3 +1331,71 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
         "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"
     );
 }
+
+/// **A box whose top is split in one plane**: `A`, the top `[0,1]²` less
+/// the triangle `B`, `(0,0)`, `(1,0)`, `(½, h)`, which `A` holds by both
+/// of its inner edges. `A` and `B` share those two edges and all three of
+/// `B`'s vertices, so `B` has no boundary part beside `A`, and only the
+/// wholeness ask reads it.
+fn the_split_top(h: f64) -> Built {
+    polyhedron(
+        &[
+            ("L0", [0.0, 0.0, -1.0]),
+            ("L1", [1.0, 0.0, -1.0]),
+            ("L2", [1.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("P0", [0.0, 0.0, 0.0]),
+            ("P1", [1.0, 0.0, 0.0]),
+            ("P2", [1.0, 1.0, 0.0]),
+            ("P3", [0.0, 1.0, 0.0]),
+            ("X", [0.5, h, 0.0]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "P1", "P0"]),
+            ("right", &["L1", "L2", "P2", "P1"]),
+            ("back", &["L2", "L3", "P3", "P2"]),
+            ("left", &["L3", "L0", "P0", "P3"]),
+            ("B", &["P0", "P1", "X"]),
+            ("A", &["P0", "X", "P1", "P2", "P3"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **A face wholly within the band of the other is refused by the
+/// wholeness ask, and one with a point past the band is not**
+/// (`docs/DESIGN.md` `[topology.tiers]`: where a face has no part beside
+/// what two faces share, one point of it certified more than the band
+/// from the other). The split top ([`the_split_top`]), read by the two
+/// asks alone ([`crate::clearance::asks_of`], no walk: the two faces lie
+/// in one plane, which tier 3 and the walk read as faces to merge): at
+/// `h` half a band no point of `B` stands more than the band from `A`,
+/// and the asks refuse on the run-cut budget (the wholeness refusal's
+/// type today); at `h = 0.3` a point of `B` clears and the asks pass. Red
+/// where wholeness is skipped or asked only of a face that has a part.
+#[test]
+fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
+    let band_ = Band::linear(tol()).unwrap();
+    let ask = |h: f64| {
+        let built = the_split_top(h);
+        crate::clearance::asks_of(&built.body, [built.faces["A"], built.faces["B"]], band_)
+            .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"))
+    };
+    let thin = ask(0.5 * band());
+    assert!(
+        matches!(
+            thin,
+            Some(EngineRefusal::Budget {
+                stop: crate::clearance::CellBudget::RunCuts { .. },
+                ..
+            })
+        ),
+        "the split top half a band thin at {SCALAR}: {thin:?}"
+    );
+    let open = ask(0.3);
+    assert!(
+        open.is_none(),
+        "the split top 0.3 open at {SCALAR}: {open:?}"
+    );
+}
