@@ -1795,7 +1795,10 @@ pub(crate) mod tests {
             )
             .unwrap()
             .unwrap();
-            let per_level = 4.0 * (core::f64::consts::FRAC_PI_2 / lattice.steps.0).ceil();
+            #[allow(clippy::cast_precision_loss)]
+            let per_level = 4.0
+                * crate::sizing::turn_count(core::f64::consts::FRAC_PI_2, lattice.steps.0).unwrap()
+                    as f64;
             assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             counts.push((d, schedule.count(), per_level));
         }

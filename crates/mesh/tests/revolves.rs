@@ -74,15 +74,13 @@ fn cone_tessellates_with_apex_fan() {
 /// `NonManifoldEdge { edge: (1, 68), count: 4 }` over 63 bad edges.
 ///
 /// The rows are chosen for what each one PINS, because `nu == 2` is
-/// reached from two directions and one of them is a float knife edge.
+/// reached from two directions: the angular cap's step and the theorem's.
 ///
-/// - The issue's authored bodies (`theta = pi/2`) are kept as the
-///   historical reproducer and NOT relied on: `uspan` is
-///   `1.57079632679489656` against `hu = 7.85398163397448279e-1`, a
-///   ratio of exactly 2.0, so one ulp of drift in `walk`'s azimuth
-///   would flip them to `nu = 3` and they would go green without the
-///   fix. That knife edge is the PR's own "not fixed here" item; a row
-///   standing on it is evidence about placement, not about the defect.
+/// - The issue's authored bodies (`theta = pi/2`) are the historical
+///   reproducer: their cone radius is under δ, so the step is the
+///   angular cap's (`mesh::sizing::MAX_ANGULAR_STEP`, 9π/32) and
+///   `uspan/hu` is 16/9, inside `(1, 2]`: `nu == 2` before the lift, at
+///   every δ the cap rules.
 /// - The two ordinary-aspect rows pin the ANGLE variable, which is the
 ///   one the issue's "slender wedge" framing missed: base radius =
 ///   height = 1, and `uspan/hu` lands at ~1.75 (`pi/4`) and ~1.17
@@ -93,8 +91,8 @@ fn cone_tessellates_with_apex_fan() {
 ///   to contain an edge), so a sizing tweak moving `nv` 4 -> 3 would
 ///   turn them green while the defect stayed live at finer delta. The
 ///   `theta = pi/3` row is the monotone-the-right-way one: `hu`
-///   saturates at the `pi/4` cap on a sub-delta cone radius, so
-///   `uspan/hu` is `4/3` at EVERY delta, and `nv` is in the hundreds.
+///   is the angular cap's on a sub-delta cone radius, so `uspan/hu` is
+///   `32/27` at EVERY delta, and `nv` is in the hundreds.
 ///   Measured on a reverted `pole_columns`, it is dirty at delta =
 ///   0.05, 0.025 AND 0.01 — unlike `cone_wedge(1, pi/6)`, which goes
 ///   clean at delta = 0.01 because `nu` reaches 3 on its own.
@@ -105,7 +103,7 @@ fn apex_wedges_never_size_to_a_single_azimuth_column() {
     let pi = core::f64::consts::PI;
     // The issue's shape: a slender wedge, dirty at every δ tested
     // because the sagitta cap already rules on a sub-δ cone radius.
-    // Knife-edge rows (`uspan/hu == 2.0` exactly) — see the doc above.
+    // The authored bodies, at 16/9 of the cap — see the doc above.
     for s in [0.01, 0.001] {
         check_mesh_acceptance(&cone_wedge(s, pi / 2.0), 0.01, None);
     }
@@ -115,7 +113,7 @@ fn apex_wedges_never_size_to_a_single_azimuth_column() {
     for (theta, delta) in [(pi / 4.0, 0.05), (pi / 6.0, 0.05)] {
         check_mesh_acceptance(&cone_wedge(1.0, theta), delta, None);
     }
-    // Far from BOTH boundaries: ratio 4/3 at every δ, `nv` in the
+    // Far from BOTH boundaries: ratio 32/27 at every δ, `nv` in the
     // hundreds.
     check_mesh_acceptance(&cone_wedge(0.01, pi / 3.0), 0.01, None);
 }

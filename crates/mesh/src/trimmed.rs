@@ -4896,24 +4896,21 @@ pub(super) mod tests {
                             .unwrap()
                             .carrier();
                         let target = delta;
-                        let own = match *carrier {
+                        let step = match *carrier {
                             geom::Curve3::Spiric { ring, offset, .. } => {
-                                let major_radius = ring.major_radius();
-                                let minor_radius = ring.minor_radius();
-                                (span
-                                    / crate::sizing::spiric_step(
-                                        target,
-                                        major_radius,
-                                        minor_radius,
-                                        offset,
-                                    ))
-                                .ceil()
+                                crate::sizing::spiric_step(
+                                    target,
+                                    ring.major_radius(),
+                                    ring.minor_radius(),
+                                    offset,
+                                )
                             }
-                            geom::Curve3::Ellipse(ref e) => {
-                                (span / crate::sizing::ellipse_step(target, e)).ceil()
-                            }
+                            geom::Curve3::Ellipse(ref e) => crate::sizing::ellipse_step(target, e),
                             _ => f64::NAN,
                         };
+                        #[allow(clippy::cast_precision_loss)]
+                        let own =
+                            crate::sizing::turn_count(span, step).map_or(f64::NAN, |n| n as f64);
                         let mut curvature = 0.0f64;
                         #[allow(clippy::cast_precision_loss)]
                         let c = |k: usize| carrier.eval(t0 + span * (k as f64 / samples as f64));
