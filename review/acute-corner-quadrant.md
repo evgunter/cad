@@ -1,168 +1,130 @@
 # Review B: the acute plane corner (PR 8644, frozen head `dcbdfe71bd`)
 
-**Verdict: APPROVE-WITH-FIXES.** No MAJOR. Two MINOR fixes, both text or rows: the function doc that
-now contradicts the code (M-1), and a row that pins the quadrant's extents (M-2).
+**Verdict: APPROVE-WITH-FIXES.** No MAJOR. Two MINOR fixes, both text or rows:
+- **M-1:** the function doc contradicts the code.
+- **M-2:** no row pins the quadrant's extents from above.
 
-Probes are on this branch, never to merge. `crates/topo/src/injective.rs` carries the `REVIEW_MUT`
-mutant switch in `pieces` and the rows `review_b_*` in `presentation_rows`. Evidence is in
-`review/acute-corner-quadrant-b/`. The gate-on runs merged `origin/embedchart/departure-planar-edge-measure`
-(1396c29519) into the head, taking the head's side of `pieces` in the four conflicts (the trial's
-`TMP_RAY`/`TMP_QUAD` hunks). Dev profile, private target directories.
+**Setup.**
+- The probes are on this branch and are never to merge. `injective.rs` gets a `REVIEW_MUT`
+  switch in `pieces` and `review_b_*` rows; the evidence is in `review/acute-corner-quadrant-b/`.
+- The gate-on runs merge EMBEDCHART's harness (1396c29519) into the head, taking the head's
+  `pieces` in all four conflicts.
+- Dev profile, private targets.
 
 ## Claims
 
-1. **Superset. HOLDS (sure).** By inspection: a decided acute convex corner puts `to2` in the open
-   quadrant `(e, n)`, so the sector lies in `[0,∞)²`. `x` and `y` are `d·e/|e|²` and `d·n/|e|²` over the
-   cell, which are interval enclosures of the cell's orthogonal projections. By execution:
-   `review_b_superset_rotated_charts` covers 16 angles (1e-8, 1e-6, 1e-4, 1e-2, 0.5, 1.2, π/2 ± 1e-6,
-   π/2 ± 1e-12, π/2, 2, π ± 1e-9, 4, 2π − 1e-4) at 4 chart rotations of the edges (0°, 37°, 135°, 250°,
-   with the frame ref off both rims), mirrored, both senses, and 6 cells. The cells are: about the
-   vertex; straddling each rim's line at 0.5 m; on the bisector at 3 m; at 9 m along rim 1; and off
-   the vertex. Each case runs with near `[0]`, `[1]`, `[]` and `[0,1]`. In every case each sampled
-   sector point in the cell lies in some piece. Every quadrant's `x.hi` and `y.hi` equal the cell's
-   corner projections to 1e-12 (1304 quadrants checked).
-2. **Points off the face. HOLDS (likely).** Every arm of `sign_on` reads the rectangle as a whole:
-   - `Zero::Side` reads `departs`, `psi.rate(p.whole(), leaving)`, over the whole rectangle;
-   - `Zero::None` reads `centred` over `p.x × p.y`;
-   - `curving` reads the second derivative over the rectangle.
+1. **Superset: HOLDS (sure).**
+   - **By inspection.** At a decided acute convex corner, `to2` lies in the open quadrant `(e, n)`.
+     So the sector lies in `[0,∞)²`, and `d·e/|e|²` and `d·n/|e|²` enclose the cell's projections.
+   - **By execution** (`review_b_superset_rotated_charts`):
+     - 16 angles, from 1e-8 through π/2 ± 1e-12 and π ± 1e-9 to 2π − 1e-4;
+     - edges rotated 0°/37°/135°/250° off the frame ref;
+     - mirrored, both senses;
+     - 6 cells: about the vertex, straddling either rim, on the bisector, at 9 m, and off the
+       vertex;
+     - near `[0]`, `[1]`, `[]` and `[0,1]`.
 
-   A larger rectangle only widens these enclosures. `tied_side` matches only `Zero::Point` and
-   `Zero::Through` (injective.rs:1876, :1887). `through_read` and `past_read` gate `Zero::Through` and
-   `Zero::Past`, which the quadrant never carries. `planes_through` and `wedges_apart` only choose a
-   direction, and that direction is then signed.
-
-   Constructing the probe: a partner that shares exactly one edge with the needle (the only case
-   that presents the quadrant) meets the needle's plane, if planar, only on that line unless
-   coplanar. If coplanar, it overlaps the needle at the edge, or lies on the edge's other side
-   (`y < 0`, outside the quadrant). So no planar pair reaches the off-face part alone. A curved
-   partner ruled on the edge could, and it would cost splits, not soundness. Built in
-   `review_b_one_edge_shared_partners`:
-   - a coplanar partner inside the needle is refused at every angle;
-   - a flat continuation across the shared rim is certified at every angle, correctly (no crossing).
-3. **Shared edge only. HOLDS (sure).** `shared` is `Some` only for `(true,false)`/`(false,true)`.
-   - In the tally, every acute corner with near `[]` or `[0,1]` reads `Pair`.
-   - Gate on, the control `a_near_coincident_pair_at_a_corner_refuses_typed` is green unmutated. Its
-     test file is untouched by the diff. Under M1 (the quadrant at a vertex shared alone) it goes red
-     (`control ∩`, Departure), as the body says.
-   - Probe: one rim shared, the partner folded off it by φ = 1e-3 or 1e-6 and so near-coincident on
-     its other rim. Certified both ways at 1e-2 for both φ, and at 1e-4 for φ = 1e-3. Refused from
-     there down. The pair truly does not cross, so this is completeness only (NOTE N-1).
-4. **The decide. HOLDS (sure).** Each of the four leans is `positive(…, SELF_INTERSECTION_CORNER)`,
-   decided past the band.
-   - In band near 0, the corner falls to the normals' guard, whose quantity is at most half the
-     decide's. It refuses `Structural`/`Local` (rows and the tally).
-   - Near π/2 (± 1e-12, π/2) it reads the sector.
-   - Straight and reflex corners read the sector.
-
-   The superset probe passes at all of them. The second `in_quadrant` is implied by a consistently
-   oriented loop (Style S3).
-5. **Three cancellations. HOLDS (sure).**
-   - `u1 + u2` remains only on the not-decided-acute path (injective.rs `pieces`, the `else` arm of
-     `ray`).
-   - The oblique `coords` remains only there.
-   - The sine, from `review_b_sine_every_angle`: θ ∈ {1e-2, 1e-4, 1e-6, 1e-7, 1e-8, 0.3, 1.2}, φ ∈
-     {±0.5, ±1e-3}, shared rim either one, mirrored. `|sine|` equals `|sin φ|` within 1e-14 relative
-     in all 112 cases. Rotated folds (37°, 135°, 250°) certify exactly where `acute_lean_clears`.
-6. **The moved row. HOLDS (sure).**
-   - At 1e-12 the five-band spike leg is decided acute: its lean is 10× the escalation, past the
-     band. Cutting it is right.
-   - The old leg pinned the normals' cancellation, not a sound refusal: the half-band legs still pin
-     the refusal at every ε.
-   - The new assertion (`Pair`) is stronger than the old (`Structural`). The slit keeps `Structural`.
-   - Rows pass at 1e-6, 1e-9 and 1e-12 (365/365 with my probes, `presentation_rows` + `margin_rows`).
-7. **Rows and mutants. HOLDS, with one gap (M-2).** At default ε (`mutants-default.txt`), every
-   listed mutant goes red: M1 7 rows, M2 2, M3 2, M4 11, M5 14, M6 6.
-   - The new mutants also go red. M7 (zero on the wrong side) reds `the_quadrant_holds…`. M8 (extents
-     from the oblique `(e, to2)` hull) reds it too.
-   - Pairs (M2+M3, M6+M7, M1+M2, M7+M8, M3+M9) red the union.
-   - **M9 (the quadrant's `x`, `y` doubled) is red only by my probe.** No PR row asserts the
-     quadrant's extents from above. The sector's are asserted (`…bounded_by_the_cells_projections`).
-8. **Nothing certifies that should not. HOLDS (sure).** The census door was re-run, not re-read: the
-   lane's files are not pushed. It is base 2970819785 against head dcbdfe71bd, `TMP_GATE`, opt-level
-   1, 90 tests, both 90/90.
-   - The tally is 2923 / 97 / 84 / 43 / 24 on both sides.
-   - Crosses is byte-identical, and no verdict moves.
-   - 8 lines differ, all Embedded → Embedded with fewer splits: `the_foot_inside_a_face…` 1298 → 1099,
-     and `the_turn_recourse…` −1 on 7 asks.
-
-   This matches the body exactly. Gate on: 5 witnesses are green. `a_pierce_reads…` and
-   `a_vertex_pair_reads…` refuse `split Depth 40`, Departure, `Edge(17v1)`, faces 1v1/8v5 and 1v3/8v3,
-   the P2 shape. `contact9_side_codes` + `sliver_shell_role` are otherwise 16/16, and
-   `winding_rows` is 4/4.
-9. **P3 rows. HOLDS (likely).**
-   - The near-slit row is a real gap with a pinned witness (the slit leg at 1e-12), cold-lane ready.
-   - The strip's-end row is a real shape (oblique `coords` in `corner`/`capped`, and a zero side left
-     along `to2`) and cites its sites. It has no witness and no measured body.
-   - Neither hides a case this unit's scope (the two-line corner) should close (S9).
-10. **The texts. FALSIFIED in part (M-1).** The argument at the site is findable and says what the
-    code does. `present_plane`'s own doc (injective.rs:6085–6093, unchanged) now contradicts it.
-11. **CI. HOLDS (sure).** Every check-run on dcbdfe71bd succeeded or was skipped by path filter.
+     Every sampled sector point in the cell is in a piece. All 1304 quadrants' `x.hi` and `y.hi`
+     equal the projections to 1e-12.
+2. **Off-face points: HOLDS (likely).**
+   - **Every `sign_on` arm reads the rectangle whole.** `Zero::Side` reads
+     `psi.rate(p.whole(), …)`, `Zero::None` reads `centred` over `p.x × p.y`, and `curving` reads
+     over the rectangle. A larger rectangle only widens these.
+   - **The rest.** `tied_side` takes `Point` and `Through` only (:1876, :1887). `past_read` and
+     `through_read` gate kinds the quadrant never carries. `planes_through` and `wedges_apart` pick
+     a direction that is then signed.
+   - **The requested pair cannot be built from planes.** A planar partner on the one shared edge
+     meets the plane only on that line, or is coplanar and overlaps at the edge or lies at `y < 0`.
+     A curved partner ruled on the edge could reach the off-face part, which costs splits only
+     (N-1).
+   - **Probe** (`review_b_one_edge_shared_partners`, every angle): a coplanar partner inside the
+     needle is refused. A flat continuation across the rim is certified, which is correct.
+3. **Shared edge only: HOLDS (sure).**
+   - `shared` is `Some` for exactly one near edge. Every acute `[]` or `[0,1]` case reads `Pair`.
+   - The control's file is untouched. With the gate on it is green, and red under M1.
+   - **Near-coincident probe:** one rim shared, the partner folded off it by φ = 1e-3 or 1e-6.
+     It certifies at θ = 1e-2, and at θ = 1e-4 for φ = 1e-3, and refuses below. The pair does not
+     cross (N-1).
+4. **Decide: HOLDS (sure).** All four leans are `positive(…, SELF_INTERSECTION_CORNER)`.
+   - **In band near 0:** the corner reaches the normals' guard, which refuses `Structural`/`Local`.
+     Its quantity is at most half the decide's.
+   - **At or near π/2, straight, and reflex:** these read the sector, and the probe passes.
+5. **Cancellations: HOLDS (sure).**
+   - `u1 + u2` and the oblique `coords` remain only off the decided-acute path.
+   - **The sine** (`review_b_sine_every_angle`, 112 cases): θ in 1e-2…1e-8, 0.3 and 1.2; φ = ±0.5 and
+     ±1e-3; either rim; mirrored. `|sine| = |sin φ|` to 1e-14 relative.
+   - Rotated folds certify exactly where `acute_lean_clears`.
+6. **Moved row: HOLDS (sure).**
+   - At 1e-12 the spike's lean is 10 escalations, so it is decided and cutting it is right.
+   - The old leg pinned the cancellation. The half-band legs still pin the refusal.
+   - `Pair` is stronger than `Structural`, and the slit keeps `Structural`.
+   - 365/365 pass at ε 1e-6, 1e-9 and 1e-12.
+7. **Mutants: HOLDS, with the gap M-2.**
+   - The PR's six are each red: M1 on 7 rows, M2 on 2, M3 on 2, M4 on 11, M5 on 14, M6 on 6.
+   - **M7** (zero flipped) and **M8** (extents from the oblique hull) red `the_quadrant_holds…`.
+   - **M9** (the quadrant's `x` and `y` doubled) is red only by my probe.
+   - **Pairs** (M2+M3, M6+M7, M1+M2, M7+M8, M3+M9) red the union of their singles.
+8. **Nothing certifies: HOLDS (sure).** The lane's files are unpushed, so I re-ran the door: base
+   2970819785 against the head, 90/90 on both sides.
+   - **Tallies:** 2923/97/84/43/24 on both sides. Crosses is byte-identical, and no verdict moves.
+   - **Moves:** 8 lines go from Embedded to Embedded with fewer splits. `the_foot_inside_a_face…`
+     goes 1298 → 1099, and `the_turn_recourse…` loses 1 on each of 7 asks. This matches the body.
+   - **Witnesses (gate on):** 5 are green. `a_pierce_reads…` and `a_vertex_pair_reads…` refuse with
+     `split Depth 40` on the Departure arm at `Edge(17v1)`: the P2 shape.
+   - **Rows:** `contact9`/`sliver` 16/16 otherwise, `winding_rows` 4/4.
+9. **P3 rows: HOLDS (likely).** The slit row is real and has a witness. The strip's-end row is a real
+   shape with its sites cited but no witness. Neither hides a two-line case (S9).
+10. **Texts: FALSIFIED in part (M-1).** The argument at the site is true; the function doc is not.
+11. **CI: HOLDS (sure).** On dcbdfe71bd every check succeeded or was path-skipped.
 
 ## Findings
 
-- **M-1 (MINOR, DEMONSTRATED by reading).** injective.rs:6085–6093, the doc of `present_plane`, says:
+- **M-1 (MINOR, DEMONSTRATED by reading).** `present_plane`'s doc (injective.rs:6085–6093) still
+  says:
   - "A two-line corner is two pieces";
-  - the ray is "the sum of the two edges' unit toward-face normals";
-  - "Which side of straight the corner lies on is never asked".
+  - the ray is the normals' sum;
+  - "Which side of straight … is never asked".
 
-  At a decided acute corner with one shared edge it is now one piece, the ray is `t1 + t2`, and
-  convexity is asked. The `pieces` header (injective.rs:6429, "two convex pieces, whatever its
-  angle") is stale the same way. This is doc rot (the code is right), and it is the module's front
-  door.
-- **M-2 (MINOR, DEMONSTRATED).** No PR row bounds the quadrant's `x`/`y` from above: mutant M9
-  (both doubled) survives all PR rows. A wide `x` past 1 would also let the zero side's `Along`,
-  passed `on_edges = true` unconditionally, claim parameters past the edge's far end. Today
-  `short_of_the_far_end` guards that, upstream.
-- **N-1 (NOTE, completeness).** The quadrant covers a quarter turn where a needle covers θ. A
-  partner touching the plane near the needle but off it costs splits there. A partner folded off the
-  shared rim by 1e-3 refuses at θ ≤ 1e-6 (probe). Not measured on a body; the census shows only
-  fewer splits.
+  At an acute corner with one shared edge, all three are false. `pieces`' header at :6429 is stale
+  the same way. The doc rotted; the code is right.
+- **M-2 (MINOR, DEMONSTRATED).** No PR row bounds the quadrant's `x`/`y` from above, and M9 survives.
+  A wide `x` would let the side's `Along` (passed `on_edges = true` unconditionally) claim
+  parameters past the edge's far end. Only `short_of_the_far_end`, upstream, guards that.
+- **N-1 (NOTE, completeness).** The quadrant spans a quarter turn where the needle spans θ. A partner
+  near the plane costs splits: the 1e-3 fold refuses at θ ≤ 1e-6. The census shows no case.
 
 ## Style
 
-Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. Q8 only for `present_plane` end to end (≈600 lines),
-not the 45k-line file.
+Exercised Q1–Q7. Q8 only for `present_plane` end to end (~600 lines), not the 45k-line file.
 
-- **S1 (Q1, sure).** injective.rs:6542–6585 (the quadrant) vs :6252–6290 (`along`) are almost the same
-  reading. Both use the frame `(e, toward_face(e))`, `d·e/len2` and `d·n/len2`, and a `Zero::Side`
-  on `YLo` via `Along::over(…, true, …)`. They differ in `x.lo` vs 0 and their vacuity rules. Two
-  presentations of "one edge as `y = 0`" now drift independently. The class is worth sweeping:
-  `corner` is the third frame-on-an-edge.
-- **S2 (Q1, likely).** "Short of the far end" has four spellings, each with its own `Along::over`
-  flag. `short_of_the_far_end` in metres (quadrant, then `true`), `(at(1)−x)·l` in `cone` (`true`),
-  `(at(1)−x)·la` in `corner` (`hi <= 1.0`), and `along`'s `inside`. Elsewhere `x` is the side's own
-  extent; in the quadrant it is checked once before `x` exists.
-- **S3 (Q1, likely).** The convexity lean `lean(n1, bv)` is decided in `corner` (:6368) and again in
-  `pieces`' `in_quadrant` (:6466), with different companions. `in_quadrant(bv, n2, a)` repeats
-  `lean(n1, bv)`'s sign for any consistently oriented loop (`lean(n2,a)` is `|a|sin θ` to its
-  `|bv|sin θ`). It is harmless, but it is a second spelling of one decide.
-- **S4 (Q1, unsure).** `cone`'s `onto` divides by `length(w)*length(w)` (a sqrt squared) where the
-  quadrant and `along` divide by `w·w`: two spellings of `|w|²`, the first enclosed wider.
-- **S5 (Q3, sure).** The quadrant's extents are pinned from below only (containment), M-2's shape:
-  an enclosure that degrades wider stays green. `…bounded_by_the_cells_projections` covers the
-  sector only.
-- **S6 (Q3, likely).** Every PR row builds the sector with `sector_of_reach`, whose chart frame ref is
-  `d1`, so rim 1 always lies on the chart's `+x`. The decide's cross and dot products then never sum
-  two O(1) terms to an O(θ) one. My rotated probes (37°, 135°, 250°) pass, but no PR row would red a
-  decide that cancels off-axis.
-- **S7 (Q2, likely).** The argument above `let shared` (~45 lines over ~35 of code) carries a
-  hand-written list of separator kinds (`sign_on`, `curving`, `planes_through`, `partial_zero`,
-  `through_read`, `tied_side`). It asserts "None reads the face's boundary inside the rectangle", an
-  invariant nothing enforces, and a new separator kind will not update the list. The load-bearing
-  sentence is the superset plus "each reads the whole rectangle". Its PR-body twin phrases the
-  last bullet confusingly ("read zeros this piece never carries" while the piece carries
-  `Zero::Side`).
-- **S8 (Q4, likely).** The doc of `a_spike_or_a_slit_within_the_band_is_not_cut` (injective.rs:20834)
-  still opens with "the two normals are opposed and the ray has no direction" as the spike's
-  refusal. An in-band spike now refuses because the acute decide fails first and the normals' guard
-  then refuses. "With the guard off" no longer says which of the two guards.
-- **S9 (Q6, unsure).** The strip's-end row is filed P3 "not measured", yet it is cancellation 3's
-  exact shape (a zero side left `θ` off its edge) at the same acute corners. A priority set by the
-  absence of a witness rather than by the shape is worth a second look when P2 lands, since the row
-  itself says P2's reading may land in this arm.
-- **S10 (Q7, unsure).** The quadrant is an early `return` from the middle of `pieces`, and it hoists
-  `zero` above it. A sibling closure (like `corner`) called from `pieces` would keep `pieces` the
-  sector's. This is a matter of taste.
-- **S11 (Q2, unsure).** `acute_lean_clears` (rows) re-derives the decide's threshold as
-  `10·sin θ ≥ 4Kε`. `the_quadrant_holds…` re-derives it again inline, with `&& θ < π/2`: a third
-  spelling of the decide, held in step by hand.
+- **S1 (Q1, sure).** The quadrant (:6542–6585) is nearly `along` (:6252–6290). They share the frame
+  `(e, toward_face(e))`, the projections over `len2`, and `Zero::Side(YLo, Along::over(…, true, …))`.
+  Only `x.lo` and vacuity differ, so two readings of "an edge as `y = 0`" will drift. `corner` is a
+  third; sweep the class.
+- **S2 (Q1, likely).** "Short of the far end" is spelled four ways, each with its own
+  `Along::over` flag: `short_of_the_far_end`, `cone`'s `(1−x)·l`, `corner`'s `(1−x)·la` (flag
+  `hi <= 1`), and `along`'s `inside`.
+- **S3 (Q1, likely).** `lean(n1, bv)` is decided in `corner` (:6368) and again in `in_quadrant`
+  (:6466). `in_quadrant(bv, n2, a)` repeats its sign on any consistently oriented loop.
+- **S4 (Q1, unsure).** `cone`'s `onto` divides by `length(w)*length(w)`, a squared square root and so
+  wider. Elsewhere the code divides by `w·w`.
+- **S5 (Q3, sure).** The quadrant's extents are pinned from below only. A wider, degraded enclosure
+  stays green (M-2).
+- **S6 (Q3, likely).** Every PR row uses `sector_of_reach`, whose frame ref is `d1`, so rim 1 is
+  always on `+x` and the decide never cancels two O(1) terms there. My rotated probes pass, but no
+  PR row would red an off-axis cancellation.
+- **S7 (Q2, likely).** The argument above `let shared` runs ~45 lines over ~35 of code. It keeps a
+  hand-written list of separator kinds and asserts "None reads the face's boundary inside the
+  rectangle", which nothing enforces, so a new separator will not update it. The body's "read
+  zeros this piece never carries" is confusing beside the piece's `Zero::Side`.
+- **S8 (Q4, likely).** The spike row's doc (:20834) still blames the opposed normals for the spike's
+  refusal. An in-band spike now fails the acute decide first, and "with the guard off" no longer
+  says which guard.
+- **S9 (Q6, unsure).** The strip's-end row is P3 for want of a witness, yet it has cancellation 3's
+  exact shape at the same corners. It says P2's reading may land there, so revisit its priority when
+  P2 lands.
+- **S10 (Q7, unsure).** The quadrant is an early `return` in the middle of `pieces`, and `zero` is
+  hoisted above it. A sibling closure, like `corner`, would keep `pieces` the sector's. This is
+  taste.
+- **S11 (Q2, unsure).** The decide's threshold is held three times by hand: in the code, in
+  `acute_lean_clears` (`10·sin θ ≥ 4Kε`), and inline in `the_quadrant_holds…` (with `θ < π/2`).
