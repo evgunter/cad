@@ -2513,6 +2513,17 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if injective::tmp::on() {
+                            eprintln!(
+                                "TMPREFUSE direct {r:?} depth={} a=u{:?} v{:?} b=u{:?} v{:?}\n  {}",
+                                pair.depth,
+                                pair.a.u,
+                                pair.a.v,
+                                pair.b.u,
+                                pair.b.v,
+                                injective::tmp::take().join("\n  ")
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Cusp { .. } => {
@@ -2542,6 +2553,19 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if injective::tmp::on() {
+                                eprintln!(
+                                    "TMPREFUSE split {stop:?} {:?}/{:?} {shared:?} {arm:?} depth={} a=u{:?} v{:?} b=u{:?} v{:?}\n  {}",
+                                    x.face,
+                                    y.face,
+                                    pair.depth,
+                                    pair.a.u,
+                                    pair.a.v,
+                                    pair.b.u,
+                                    pair.b.v,
+                                    injective::tmp::take().join("\n  ")
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -9896,5 +9920,56 @@ mod loop_hull_rows {
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
+    }
+}
+
+/// MEASUREMENT ONLY (embedcone/apex-remeasure-measure): the verdict door
+/// asked of every solid of a body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    band: Band,
+) {
+    let body = of.body();
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let mut c = BTreeMap::<String, usize>::new();
+        for f in &faces {
+            if let Some(face) = body.face(*f) {
+                let k: String = format!("{:?}", face.surface())
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric())
+                    .collect();
+                *c.entry(k).or_default() += 1;
+            }
+        }
+        let _ = injective::tmp::zl_take();
+        let n = faces.len();
+        let t0 = std::time::Instant::now();
+        let r = embedded(
+            of,
+            faces,
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        );
+        let zl = injective::tmp::zl_take();
+        let v = format!("{:?}", r.verdict);
+        eprintln!(
+            "TMPGATE {scalar} faces={n} {c:?} zl={zl:?} secs={:.2} verdict={} receipt={:?}",
+            t0.elapsed().as_secs_f64(),
+            v.chars().take(300).collect::<String>(),
+            r.receipt
+        );
     }
 }
