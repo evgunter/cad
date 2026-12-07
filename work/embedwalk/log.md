@@ -81,3 +81,13 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - Fix pass sent to the thin-torus lane (CI-only): margin on the threshold, ε-aware fixture, claims and stale docs, P0 kept open and re-scoped to the turned pose and uneven seams, rod-slab pin turned into a ceiling, narrow-sector row raised to P1 as a refusal.
   - The reviewer also saw main reds outside this PR: the two-tipped cone row (filed by EMBED), the square_search fuzz seed, and six pinned rows passing at 1e-12. Not acted on here.
 - 2026-12-07 — PR 8703 (`departure-budget`) merges. First review (single FULL, Fable 5.2) NOT-MERGEABLE-AS-IS on two DEMONSTRATED MAJORs (a run row typed unsigned where a smaller cell signs it; the pinned row red at 1e-12); the fix pass took both and the minors; the same reviewer's confirm review APPROVEd, with mutants on the run filter, the sphere guard and the held-vertex filter each going red, and n1 (the edge-end check) pinned after it (mutant probe 47863223680 red, head 47863238990 green). Gate 47863042550 on `cc8cb5407f` red only on the main red `the_filed_turn_escalates_its_first_order_at_the_default_band` (filed, `work/green/`). Closes the P0 for the drum's shape; the Cylinder/Sphere rows go to `a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor` (P0). Filed: `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck` (P2), `work/green/main-red-the-microradian-drum-union-refuses-its-sector-side-at-1e-12`. The cone-wall timing re-measure (runs 47855130067 head, 47855147010 main) is still running at merge.
+
+- 2026-12-07 — The PR 8722 fix pass returned at head af54f66250, with the gate green (run 47942023724). All six MUSTs are addressed:
+  - the thin radii are 1000·ε;
+  - `TURN_FLOOR` is 0.9 × a quarter turn, and readings are identical when it is scaled by ±1e-9 and ±3%;
+  - the claims are narrowed;
+  - the P0 is kept open, re-scoped to the turned pose and uneven seams. The turned rod's refusal traces to `one_line` needing point-valued directions, and the directions it gets are one ulp wide;
+  - the rod-slab pin is a floor ≥10. The orchestrator had asked for a ceiling; the lane argued for a floor, to match the sibling row. Accepted provisionally, pending the re-review;
+  - the narrow-sector row is raised to P1.
+  
+  Follow-up review dispatched: Fable 5.2, scoped to the fix delta, CI-only.
