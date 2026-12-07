@@ -136,6 +136,10 @@ pub(crate) struct SingularPoint {
     pub v: f64,
     /// Where the row sits in the chart's `v` domain.
     pub end: RowEnd,
+    /// Whether the surface has an outward normal at the point: a
+    /// sphere's pole does; a cone's apex and a spindle sheet's apexes,
+    /// where the implicit form's gradient vanishes, do not.
+    pub normal: bool,
 }
 
 impl SingularPoint {
@@ -273,12 +277,14 @@ impl<'a> AnalyticRow<'a> {
         let chart = topo::chart::Chart::of(surface).ok_or(TessellateError::MissingEntity {
             what: "an analytic surface's chart",
         })?;
+        let normal = matches!(surface, Surface::Sphere { .. });
         let singular = chart
             .poles()
             .into_iter()
             .map(|(point, v)| SingularPoint {
                 point,
                 v,
+                normal,
                 end: if v > 0.0 {
                     RowEnd::Top
                 } else if v < 0.0 {
@@ -610,8 +616,11 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// Whether a triangle with `normal` and corners `tri` is folded
-    /// against its face on this chart under `sense`, `singular` marking
-    /// the corners on a singular point ([`crate::validate::folded`]).
+    /// against its face on this chart under `sense`
+    /// ([`crate::validate::folded`]), `singular` marking the corners the
+    /// lane decided are on a singular point: such a corner is not read
+    /// where its row has no normal ([`SingularPoint::normal`]), the row
+    /// being the singular point nearest it.
     pub(crate) fn folded(
         &self,
         sense: bool,
@@ -619,7 +628,19 @@ impl<'a> AnalyticRow<'a> {
         tri: [Point3<f64>; 3],
         singular: [bool; 3],
     ) -> bool {
-        crate::validate::folded(self.surface, sense, normal, tri, singular)
+        let no_normal = core::array::from_fn(|k| {
+            singular[k]
+                && self
+                    .singular
+                    .iter()
+                    .min_by(|a, b| {
+                        (a.point - tri[k])
+                            .norm()
+                            .total_cmp(&(b.point - tri[k]).norm())
+                    })
+                    .is_some_and(|row| !row.normal)
+        });
+        crate::validate::folded(self.surface, sense, normal, tri, no_normal)
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary

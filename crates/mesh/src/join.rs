@@ -1213,7 +1213,7 @@ mod tests {
     }
 
     /// **A piece that folds refuses its face, through `split`.** A torus
-    /// face, two triangles on a side across most of its tube, both wound
+    /// face, two triangles on a side across 1.73 rad of its tube, both wound
     /// with the face: the side's foot lies where one piece turns over, and
     /// `split` refuses the face `FoldedTriangle`. With the fold unread, it
     /// would mesh.

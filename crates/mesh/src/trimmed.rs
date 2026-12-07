@@ -1055,10 +1055,12 @@ impl TrimmedFace<'_> {
         )
     }
 
-    /// Whether a triangle with `normal` and corners at chart points `uv`
-    /// is folded against the face ([`crate::validate::folded`]), on an
-    /// analytic arm; never on the NURBS arm, whose winding the census
-    /// does not read.
+    /// Whether a triangle with `normal` and corners `tri` is folded
+    /// against the face ([`crate::validate::folded`]), on an analytic arm.
+    /// On the spline arm `false` means not read: a spline face's
+    /// triangles take their winding from the trim polygon's orientation
+    /// (`trim_orientation`), and `validate::resolved_normal` holds each one
+    /// resolved.
     fn folded(
         &self,
         normal: geom_core::Vec3<f64>,
@@ -4990,10 +4992,14 @@ pub(super) mod tests {
             "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
             crate::correction::MAX_CORRECTION_ROUNDS
         );
-        let (own_budget, _) = run(1.25, None, Some(0), 1e-2);
+        let (own_budget, rounds) = run(1.25, None, Some(0), 1e-2);
         sound(
             &own_budget.expect("the correction counts against its own budget alone"),
-            "steps doubled, no fold or shared-side rebuild allowed",
+            "steps a quarter coarse, no fold or shared-side rebuild allowed",
+        );
+        assert_eq!(
+            rounds, 1,
+            "steps a quarter coarse, no fold or shared-side rebuild allowed: one correction round"
         );
 
         let (sized, rounds) = run(1.0, None, None, 1e-2);
@@ -5009,50 +5015,67 @@ pub(super) mod tests {
     }
 
     /// **A pole's fan triangle through the axis is a fold, and the fold
-    /// cure meshes the face that lays it.** A pole and two corners exactly
-    /// π apart in azimuth span a meridian plane, so the triangle's normal
-    /// is square to the face's outward normal at all three corners: every
-    /// dot is exactly zero, and it points no way with its face, a fold under
-    /// either sense (`crate::validate::folded`). The tilted pair of balls
-    /// at `δ = 10⁻²` with the sphere arm's steps doubled
-    /// (`correction::tests::forced`) lays it: its lattice columns land on
-    /// `±π/2`. With no fold rebuild (`LAST_ATTEMPT` at zero) the face
-    /// refuses `FoldedTriangle`; with the shipped budgets the cure meshes
-    /// the body, closed, at 1656 triangles.
+    /// cure meshes the face that lays it.** A pole and two corners π apart
+    /// in azimuth span a meridian plane, so the triangle's normal is square
+    /// to the face's outward normal at all three corners: every dot is
+    /// zero but for the rounding of the corners, within the rounding of
+    /// the normal itself, and the triangle is a fold
+    /// (`crate::validate::folded`), wound either way. On the tilted pair
+    /// of balls the dots are exactly zero on the ball at `x = 1.4`, and on
+    /// the ball at the origin `cos(π/2)` rounds the corners off the
+    /// meridian plane, to `±2.5·10⁻¹⁷`: one winding is outward by rounding
+    /// alone, and reads folded. At `δ = 10⁻²` with the sphere arm's steps
+    /// doubled (`correction::tests::forced`) the lattice lays it, its
+    /// columns on `±π/2`. With no fold rebuild (`LAST_ATTEMPT` at zero) the
+    /// face refuses `FoldedTriangle`; with the shipped budgets the cure
+    /// meshes the body closed, every sphere triangle facing its face at
+    /// each corner past the rounding of its normal, and none through an
+    /// axis.
     #[test]
     fn a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes() {
+        use core::f64::consts::FRAC_PI_2;
         use geom::Surface;
-        use geom_core::{Point3, Tol, Vec3};
-        let lat = 1.178_272_400_451_276_8f64;
-        let (c, s) = (lat.cos(), lat.sin());
-        let tri = [
-            Point3::new(0.0, c, s),
-            Point3::new(0.0, -c, s),
-            Point3::new(0.0, 0.0, 1.0),
-        ];
-        let sphere = Surface::Sphere {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            radius: geom::Radius::fixture(1.0, Tol::witness()),
-        };
-        let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-        for corner in tri {
-            let n = geom_brep::implicit_outward_normal(&sphere, true, corner).vec();
-            assert!(
-                normal.dot(n) == 0.0,
-                "the dot at {corner:?} is exactly zero"
-            );
-        }
-        for sense in [true, false] {
-            assert!(
-                crate::validate::folded(&sphere, sense, normal, tri, [false, false, true]),
-                "through the axis: folded under sense {sense}"
-            );
-        }
+        use geom_core::Tol;
         let body = tilted_sphere_pair();
+        let lat = 1.178_272_400_451_276_8f64;
+        let faces: Vec<(FaceKey, &Surface<f64>, bool)> = body
+            .faces()
+            .filter_map(|(fk, face)| {
+                let surface = body.face_surface(fk).ok()?;
+                matches!(surface, Surface::Sphere { .. }).then_some((fk, surface, face.sense))
+            })
+            .collect();
+        let mut origins: Vec<geom_core::Point3<f64>> = Vec::new();
+        for &(_, surface, sense) in &faces {
+            let Surface::Sphere { frame, .. } = surface else {
+                unreachable!("filtered to spheres")
+            };
+            if origins.iter().any(|o| (*o - frame.origin()).norm() < 1e-9) {
+                continue;
+            }
+            origins.push(frame.origin());
+            let (a, b, pole) = (
+                surface.eval(-FRAC_PI_2, lat),
+                surface.eval(FRAC_PI_2, lat),
+                surface.eval(0.0, FRAC_PI_2),
+            );
+            let row = crate::chart_table::AnalyticRow::new(surface, 1.0).expect("a sphere's row");
+            for tri in [[a, b, pole], [b, a, pole]] {
+                let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                let (allowance, longest) = crate::validate::normal_rounding(tri);
+                let dots = tri.map(|c| {
+                    normal.dot(geom_brep::implicit_outward_normal(surface, sense, c).vec())
+                });
+                assert!(
+                    row.folded(sense, normal, tri, [false, false, true]),
+                    "the ball at {:?}: through the axis, dots {dots:?} within the bound {:e}, \
+                     folded either way it is wound",
+                    frame.origin(),
+                    allowance * longest
+                );
+            }
+        }
+        assert_eq!(origins.len(), 2, "both balls read");
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
@@ -5072,9 +5095,37 @@ pub(super) mod tests {
             "no fold rebuild: the face refuses FoldedTriangle"
         );
         let mesh = run(None).expect("the shipped budgets: the cure meshes the body");
-        crate::validate::check_mesh(&mesh).expect("and the mesh checks");
-        let count: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
-        assert_eq!(count, 1656, "the body's triangles");
+        crate::validate::check_mesh(&mesh).expect("and the mesh is closed");
+        for patch in &mesh.patches {
+            let Some(&(_, surface, sense)) = faces.iter().find(|f| f.0 == patch.face) else {
+                continue;
+            };
+            let Surface::Sphere { frame, .. } = surface else {
+                unreachable!("filtered to spheres")
+            };
+            for t in &patch.triangles {
+                let tri = t.map(|i| mesh.positions[i as usize]);
+                let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                let (allowance, longest) = crate::validate::normal_rounding(tri);
+                for c in tri {
+                    let dot =
+                        normal.dot(geom_brep::implicit_outward_normal(surface, sense, c).vec());
+                    assert!(
+                        dot > allowance * longest,
+                        "face {:?}, triangle {tri:?}: dot {dot:e} at {c:?} within the bound {:e}",
+                        patch.face,
+                        allowance * longest
+                    );
+                }
+                let n = normal.normalize();
+                assert!(
+                    !(n.dot(frame.axis()).abs() <= 1e-9
+                        && n.dot(tri[0] - frame.origin()).abs() <= 1e-9),
+                    "face {:?}, triangle {tri:?}: through the axis",
+                    patch.face
+                );
+            }
+        }
     }
 
     /// **A face that takes both cures takes the fold first, on two
@@ -6300,15 +6351,23 @@ pub(super) mod tests {
             delta,
             clearance,
         )
+        .into_iter()
+        .map(|(fk, answer)| (fk, answer.map(|triangles| triangles.len())))
+        .collect()
     }
 
-    /// [`lane_answers`] on the faces `routes` hands the lane.
+    /// [`lane_answers`] on the faces `routes` hands the lane, each answer
+    /// its triangles' corners.
+    #[allow(clippy::type_complexity)]
     fn lane_answers_on(
         body: &topo::Body<f64>,
         routes: crate::tessellate::Routes,
         delta: f64,
         clearance: f64,
-    ) -> Vec<(FaceKey, Result<usize, TessellateError>)> {
+    ) -> Vec<(
+        FaceKey,
+        Result<Vec<[geom_core::Point3<f64>; 3]>, TessellateError>,
+    )> {
         use std::collections::HashMap;
         let witness = geom_core::Tol::witness();
         let mut positions = Vec::new();
@@ -6338,7 +6397,16 @@ pub(super) mod tests {
                         body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,
                         false,
                     );
-                    (fk, answer.map(|patch| patch.triangles.len()))
+                    (
+                        fk,
+                        answer.map(|patch| {
+                            patch
+                                .triangles
+                                .iter()
+                                .map(|t| t.map(|c| c.position(&positions, &patch.interior)))
+                                .collect()
+                        }),
+                    )
                 })
             })
             .collect()
@@ -6396,8 +6464,11 @@ pub(super) mod tests {
     /// face handed to this lane: at every δ below the chords sag past the
     /// tube, so a lattice triangle's flat centroid lies past the core
     /// circle and a read at its foot on the carrier answers the far side
-    /// of the tube. Read on the triangle's own patch, both faces mesh at
-    /// the rectangle lane's count.
+    /// of the tube. Read at its corners, both faces mesh at the rectangle
+    /// lane's count, every triangle facing its face at each corner past
+    /// the rounding of its normal. That the meshes are closed is the
+    /// public-door row's (`review_m2_pr6_errors`), which meshes the tube
+    /// cut by a brick through `tessellate`.
     #[test]
     fn a_tube_thinner_than_its_sag_meshes_on_the_chart_lane() {
         use geom_core::{Point2, Tol, Vec2};
@@ -6423,7 +6494,14 @@ pub(super) mod tests {
             .filter(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Torus { .. })))
             .collect();
         assert_eq!(tori.len(), 2, "two half-tube faces");
-        for (delta, count) in [(3.0, 64), (1.4, 72), (0.7, 104), (0.35, 144), (0.18, 200)] {
+        for (delta, count) in [
+            (3.0, 64),
+            (1.4, 72),
+            (0.7, 104),
+            (0.35, 144),
+            (0.18, 200),
+            (0.09, 280),
+        ] {
             let routes = tori
                 .iter()
                 .fold(crate::tessellate::Routes::witness(&body), |r, &fk| {
@@ -6432,11 +6510,26 @@ pub(super) mod tests {
             let answers = lane_answers_on(&body, routes, delta, super::BOUNDARY_CLEARANCE);
             assert_eq!(answers.len(), 2, "δ {delta}: the lane takes both faces");
             for (fk, answer) in answers {
-                assert!(
-                    matches!(answer, Ok(n) if n == count),
-                    "δ {delta}, face {fk:?}: {count} triangles, the rectangle lane's count, \
-                     answered {answer:?}"
+                let triangles = answer.unwrap_or_else(|e| panic!("δ {delta}, face {fk:?}: {e:?}"));
+                assert_eq!(
+                    triangles.len(),
+                    count,
+                    "δ {delta}, face {fk:?}: the rectangle lane's count"
                 );
+                let surface = body.face_surface(fk).unwrap();
+                let sense = body.get_face(fk).unwrap().sense;
+                for tri in triangles {
+                    let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                    let (allowance, longest) = crate::validate::normal_rounding(tri);
+                    for c in tri {
+                        let dot =
+                            normal.dot(geom_brep::implicit_outward_normal(surface, sense, c).vec());
+                        assert!(
+                            dot > allowance * longest,
+                            "δ {delta}, face {fk:?}, triangle {tri:?}: dot {dot:e} at {c:?}"
+                        );
+                    }
+                }
             }
         }
     }
@@ -6472,11 +6565,13 @@ pub(super) mod tests {
                     point: geom_core::Point3::new(0.0, 0.0, 1.0),
                     v: half_pi,
                     end: crate::chart_table::RowEnd::Top,
+                    normal: true,
                 },
                 SingularPoint {
                     point: geom_core::Point3::new(0.0, 0.0, -1.0),
                     v: -half_pi,
                     end: crate::chart_table::RowEnd::Bottom,
+                    normal: true,
                 },
             ];
             let trim = super::TrimPolygon::new((poly.to_vec(), edges));
@@ -7238,6 +7333,7 @@ pub(super) mod tests {
                 point: Point3::new(0.0, 0.0, 0.0),
                 v: 0.0,
                 end: RowEnd::Inside,
+                normal: false,
             }];
             let singular: HashSet<u32> = [1].into_iter().collect();
             let edges: Vec<topo::EdgeKey> = super::twelve_edge_keys();

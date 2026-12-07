@@ -172,12 +172,12 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///   rows meshing such bodies here are about their creases;
 /// - on every analytic curved face, each triangle:
 ///   - **winds outward**: its normal, as the mesh winds it, has a
-///     positive dot with the face's outward normal at the foot of its
-///     centroid, read here from the surface's own closed form
-///     ([`outward`]), not from the kernel's normal the lane's winding
+///     positive dot with the face's outward normal at each of its corners
+///     where the surface has one, read here from the surface's own closed
+///     form ([`outward`]), not from the kernel's normal the lane's winding
 ///     census reads. A face meshed as its complement, or wound inward,
 ///     misses the volume by a face's worth; a triangle folded over a
-///     chord beside it points into the surface;
+///     chord beside it faces away from the surface at a corner;
 ///   - **lies within δ of the surface**: its true distance, sampled on a
 ///     barycentric grid ([`distance`]), is at most `δ`. That reds a mesh
 ///     that is truly past δ, not a certificate that under-reports: a
@@ -252,14 +252,20 @@ fn geometry_reading(
                     x * a.z + y * b.z + z * c.z,
                 )
             };
-            let centroid = at(1.0 / 3.0, 1.0 / 3.0);
             let kind = surface.kind();
-            let outward = outward(surface, sense, centroid).expect("an analytic face");
-            // A zero dot, or NaN where the foot is not one point, is not
-            // outward.
-            if normal.dot(outward).partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+            // At each corner with a normal (a cone's apex and a spindle
+            // sheet's have none: the closed form is not finite there), a
+            // zero dot is not outward.
+            let dots: Vec<f64> = [a, b, c]
+                .into_iter()
+                .map(|p| outward(surface, sense, p).expect("an analytic face"))
+                .filter(|n| n.x.is_finite() && n.y.is_finite() && n.z.is_finite())
+                .map(|n| normal.dot(n))
+                .collect();
+            if dots.is_empty() || dots.iter().any(|&d| d <= 0.0) {
                 return Err(format!(
-                    "a {kind:?} face's triangle {t:?} winds against the face"
+                    "a {kind:?} face's triangle {t:?} winds against the face at a corner, \
+                     dots {dots:?}"
                 ));
             }
             const N: usize = 6;
