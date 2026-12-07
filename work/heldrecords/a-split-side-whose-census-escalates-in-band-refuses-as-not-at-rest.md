@@ -2,10 +2,11 @@
 id: a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest
 kind: issue
 title: A split side whose census escalates in band would refuse as the kernel's ResultNotAtRest, not as an escalation
-status: open
+status: closed
 opened: 2026-10-28
 priority: P1
 cost: E
+closed: 2026-12-07
 ---
 
 
