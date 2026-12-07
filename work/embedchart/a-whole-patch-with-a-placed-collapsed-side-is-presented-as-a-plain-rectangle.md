@@ -2,9 +2,10 @@
 id: a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle
 kind: issue
 title: A whole spline patch whose collapsed side has no null edge is presented to the departure as a plain rectangle, a possible false certificate no run has read
-status: review
-branch: embedchart/collapsed-patch-rectangle
+status: closed
 opened: 2026-12-07
+closed: 2026-12-07
+pr: 8731
 priority: P3
 cost: M
 refs: [a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate]
@@ -143,3 +144,12 @@ main's. The pin is
 Its fixture is a state production does not reach today: a whole patch
 whose collapsed side carries no edge. It is a guard that holds if
 `iso_bounded_domain` or the lift ever admits one.
+
+## Closed (2026-12-07, PR 8731)
+
+No false certificate was found. A whole patch with a placed collapsed side is unreachable: `iso_bounded_domain` grants Whole only to a loop whose iso images pass every side. The guard in `present_chart_in` now reads `collapsed()` against the cell's own reach (`piece.holds`), and its comment says it is defensive. The row pins it with no shared vertex, so the M1-M4 mutants each go red.
+
+Review: APPROVE-WITH-FIXES. Both MINORs landed.
+
+Not taken: three spellings of "at a collapse" remain, at `certify_self`, at the guard, and in `Along::collapsed`. The "null edge" wording in `Boundary::collapsed`'s doc is fixture-only now, and there is no assertion at the `Region::Whole` grant. All three are logged for EMBED.
+
