@@ -64,3 +64,11 @@ wall images (`walls_run`: their reach on either axis is under a turn),
 which is the periodic gate lifted for wall images; whether the both-shared
 arm may take it at a straight angle is not checked.
 
+
+## A reading parked on this row (2026-12-07)
+
+`a-planes-four-walls-at-one-vertex-are-read-by-no-presentation` is parked
+on this row. Its reading (`embedchart/plane-four-walls` at `fee65f4046`)
+presents the cap of `a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold`
+at `Interval`, but the pair still refuses while the wall's corner here is
+unread. Once this row lands, the two must be re-measured together.
