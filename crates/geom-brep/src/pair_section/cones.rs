@@ -3,19 +3,22 @@
 //! over the operation's region (a sphere's pair over the sphere's own
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
-//! region.
+//! region, save a coaxial cylinder's circles, which the closed form
+//! admits by their station's reach from the apex whether or not the
+//! region holds them (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
 //! positive); for two cones, whether their apexes are one point (their
 //! section is their shared rulings, which the value does not build: read
 //! where it was read before) and whether their axes are parallel with one
-//! aperture (the plane conic, likewise); for a cylinder, whether a
-//! generator runs along its axis (refused, [`SectionError::Pinched`]:
-//! the clearance has no divisor there) and whether it shares the cone's
-//! axis (the coaxial circles, [`crate::cone_cylinder_section`]'s, read
-//! at the region's far side from the apex and listed in closed form,
-//! [`ClassCarrier::Closed`]); for a sphere, its radius positive
+//! aperture (the plane conic, likewise); for a cylinder, whether it
+//! shares the cone's axis (the coaxial circles,
+//! [`crate::cone_cylinder_section`]'s, read at the region's far side from
+//! the apex and listed in closed form, [`ClassCarrier::Closed`]), then
+//! whether a generator runs along its axis (refused,
+//! [`SectionError::Pinched`]: the clearance has no divisor there); for a
+//! sphere, its radius positive
 //! and whether its centre lies on the cone's axis (the coaxial circles,
 //! [`crate::cone_sphere_section`]'s, read where they were read before);
 //! then the **apex margin**, the partner's residual at the ruled cone's
@@ -57,13 +60,14 @@
 //! A loop the region holds whole claims its winding about both carriers:
 //! about the ruled cone where it is one sheet over the whole turn, and
 //! about the partner's axis as the sweep reads it, walking the loop's own
-//! cells ([`ruling::sweep_about`]).
+//! cells ([`ruling::sweep_about`]). A coaxial cylinder's circle claims
+//! both, whether or not the region holds it whole.
 //!
 //! Every component is the general rung's ([`ClassCarrier::General`]),
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
-//! lists and a coaxial cylinder's circles. A crossing tangency is a node (C5), its arcs ending at it, one
-//! node-joined set; the apex on the partner is another. The ℝ³ march
+//! lists and a coaxial cylinder's circles. A crossing tangency is a node
+//! (C5), its arcs ending at it, one node-joined set; the apex on the partner is another. The ℝ³ march
 //! ends no branch at a node, so a section that lists a node is
 //! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
 
@@ -200,7 +204,7 @@ pub struct ConeRuledPose<T: Real> {
     tangent: Option<SphereTangency<T>>,
     /// A cylinder partner on the cone's axis: the circles it admits, the
     /// one on the cone's `v > 0` nappe first ([`Self::coaxial_wall`]).
-    coaxial: Option<Vec<geom::Curve3<T>>>,
+    wall_circles: Option<Vec<geom::Curve3<T>>>,
     /// Each whole loop whose winding about the partner did not settle,
     /// by the margin that failed ([`Self::unclaimed_windings`]).
     unclaimed: Vec<&'static str>,
@@ -380,7 +384,7 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
-        let coaxial = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
+        let sphere_door = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
         let mut tangent = None;
         let mut circles = None;
         let mut sphere = |cone, s: &Surface<T>| -> Result<_, SectionError> {
@@ -395,11 +399,11 @@ impl<T: Decide> ConeRuledPose<T> {
         let (ruled_first, (ruled, apex)) = match (one, two) {
             (Some(cone), None) if matches!(b, Surface::Sphere { .. }) => match sphere(cone, b)? {
                 Some(read) => (true, read),
-                None => return Ok(coaxial(super::PairSide::First)),
+                None => return Ok(sphere_door(super::PairSide::First)),
             },
             (None, Some(cone)) if matches!(a, Surface::Sphere { .. }) => match sphere(cone, a)? {
                 Some(read) => (false, read),
-                None => return Ok(coaxial(super::PairSide::Second)),
+                None => return Ok(sphere_door(super::PairSide::Second)),
             },
             (Some(cone), None) => {
                 circles = Self::coaxial_wall((a, cone.apex), b, region, band)?;
@@ -433,7 +437,7 @@ impl<T: Decide> ConeRuledPose<T> {
             apex,
             stance,
             tangent,
-            coaxial: circles,
+            wall_circles: circles,
             unclaimed: Vec::new(),
         }))
     }
@@ -444,6 +448,15 @@ impl<T: Decide> ConeRuledPose<T> {
     /// inside that reach, none where it decides it coaxial and the station
     /// past it, and `None` where it routes the pose to the sweep. In band,
     /// its rows escalate.
+    ///
+    /// The circles are admitted by that station reach, the closed form's
+    /// own admission, and **not by the region**: a circle the region's
+    /// ball does not hold is listed, whole and uncut, where the sibling
+    /// closed forms (plane × cylinder's loops, the cylinder pair's) drop
+    /// it or cut it. The offset lane asks the value over the old edge's
+    /// ball, which a large move leaves the moved circles outside, so the
+    /// region rule would refuse sections the lane builds today
+    /// (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
     fn coaxial_wall(
         (cone, apex): (&Surface<T>, Point3<T>),
         wall: &Surface<T>,
@@ -905,7 +918,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let unclaimed;
     let (arcs, found) = match pose.stance {
         // The coaxial circles, winding about both axes.
-        ConeStance::Sheets if let Some(circles) = &pose.coaxial => {
+        ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
                 listed.push(SectionComponent::closed_form(
                     ComponentShape::Loop,

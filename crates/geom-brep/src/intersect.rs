@@ -289,7 +289,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    read over the operation's region at the apex: a cylinder sharing the \
                    cone's axis cuts each nappe in a closed-form Circle of the CYLINDER's \
                    own radius, at ±R·cot α from the apex (cone_cylinder_section's rows), \
-                   each listed where the region holds it — no tangency sub-case exists, a \
+                   each listed where its station is inside the region's reach from the \
+                   apex, whether or not the region holds it — no tangency sub-case exists, a \
                    coaxial cylinder always cuts transversally; a tilted cylinder and a \
                    parallel-but-OFFSET one both cut a QUARTIC, classified on the sweep \
                    along the cone's rulings \

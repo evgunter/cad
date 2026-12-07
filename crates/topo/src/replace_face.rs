@@ -5894,8 +5894,13 @@ mod pose_reach_rows {
     /// cylinder offset by `1000·sin θ`. The closed form refuses both with
     /// one ground (a tilt levered from the stored origin would read the
     /// first as tilted instead), and the gate reads both on the section
-    /// value, which builds the quartic: served, in both orders. Red where
-    /// the gate reads the coaxial closed form instead of the value.
+    /// value, which builds the quartic: served, in both orders. The same
+    /// tilt through the apex, its origin stored 1000 m up its own axis, is
+    /// coaxial at the apex: the value the gate reads lists its two circles
+    /// in closed form. Red where the gate reads the coaxial closed form
+    /// instead of the value, or where the value levers the pose from the
+    /// cylinder's stored origin (it reads that cylinder tilted and sweeps
+    /// a quartic).
     #[test]
     fn a_cone_cylinder_pose_is_read_at_the_apex() {
         let theta: f64 = 0.5 * band().zero() / 1.5;
@@ -5939,6 +5944,28 @@ mod pose_reach_rows {
             assert!(
                 matches!(got, Ok(ref r) if r.implemented),
                 "({label}): the value builds the pose, served, got {got:?}"
+            );
+        }
+        let axis = Vec3::new(theta.sin(), 0.0, theta.cos());
+        let through = cylinder(Point3::origin() + axis * 1000.0, axis);
+        let ball = span(&edge, (0.0, 0.1)).ball();
+        for (label, a, b) in [
+            ("cone, through", &cone, &through),
+            ("through, cone", &through, &cone),
+        ] {
+            let got = geom_brep::pair_section(a, b, Some(ball), None::<geom_core::NoLane>, band());
+            let circles = match &got {
+                Ok(geom_brep::SectionRead::Built(s)) => s.counted().map(|c| {
+                    c.iter()
+                        .filter(|c| matches!(c.carrier, geom_brep::ClassCarrier::Closed(_)))
+                        .count()
+                }),
+                _ => None,
+            };
+            assert_eq!(
+                circles,
+                Some(2),
+                "({label}): coaxial at the apex, two closed circles, got {got:?}"
             );
         }
     }

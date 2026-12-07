@@ -868,7 +868,7 @@ fn a_wall_through_the_apex_crossing_it_is_a_node() {
 /// coaxial cone from `(0, 0, 1)` of `α = 0.3`, two circles swept. A
 /// reading that loses a nappe: red.
 #[test]
-fn the_coaxial_and_parallel_poses_fall_out_of_the_sweep() {
+fn the_coaxial_and_parallel_poses_read_two_loops() {
     let loops = Shapes {
         loops: 2,
         ..Shapes::default()
@@ -933,6 +933,46 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
             stations(&short).is_empty(),
             "({label}) a reach short of the station admits no circle"
         );
+    }
+}
+
+/// **A coaxial wall's circles are admitted by their station, not by the
+/// region**: the unit cone and a radius-1 wall about its axis, read over
+/// a ball about `(0, 0, 1)` of radius ½, which holds neither circle (the
+/// upper's ball reaches it, the circle itself does not), and over a ball
+/// about `(1, 0, 1)` of radius 0.3, which straddles the upper circle. Both
+/// balls reach farther from the apex than the station `1`, so each lists
+/// both circles, whole and uncut. This pins today's rule; the sibling
+/// closed forms drop a loop outside the region and cut one that straddles
+/// it, and `work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`
+/// re-pins this row to that rule.
+#[test]
+fn a_coaxial_walls_circles_are_admitted_by_their_station_not_the_region() {
+    let cone = unit_cone();
+    let wall = cylinder(Point3::origin(), Vec3::unit_z(), 1.0);
+    for (what, ball) in [
+        (
+            "a ball holding no circle",
+            ExtentBall::fixture(p(0.0, 0.0, 1.0), 0.5),
+        ),
+        (
+            "a ball straddling the upper circle",
+            ExtentBall::fixture(p(1.0, 0.0, 1.0), 0.3),
+        ),
+    ] {
+        for (a, b) in [(&cone, &wall), (&wall, &cone)] {
+            let section = built(a, b, ball);
+            let listed = section.counted().expect("counted");
+            assert_eq!(listed.len(), 2, "{what}: both circles: {listed:?}");
+            for c in listed {
+                assert!(
+                    matches!(c.shape, ComponentShape::Loop)
+                        && matches!(c.carrier, ClassCarrier::Closed(_))
+                        && c.cut_ends.is_none(),
+                    "{what}: a whole closed loop, uncut: {c:?}"
+                );
+            }
+        }
     }
 }
 

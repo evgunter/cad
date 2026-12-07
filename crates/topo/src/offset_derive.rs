@@ -814,8 +814,10 @@ fn nearest<T: Decide>(
 ///
 /// `extent` is the old edge's extent from below
 /// ([`geom_brep::edge_extent_inf`]), read where a Positive is acted on
-/// (the plane pair's crossing); the cone's coaxial readings take both
-/// bounds ([`geom_brep::LeverBounds`]) and act only where they agree.
+/// (the plane pair's crossing); the coaxial cone × sphere and cone ×
+/// torus doors take both bounds ([`geom_brep::LeverBounds`]) and act only
+/// where they agree. A coaxial cone × cylinder's circles are the value's,
+/// its pose read at `region`'s ball from the apex.
 pub(crate) fn section_closed<T: Decide>(
     new: &Surface<T>,
     held: &Surface<T>,

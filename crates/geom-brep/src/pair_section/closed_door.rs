@@ -106,8 +106,8 @@ impl<'r, T: Real> DoorReach<'r, T> {
     }
 }
 
-/// **The lever a pose read at an anchor takes across `region`**: the
-/// region's far side from the farther anchor of `a` and `b` (a cone's
+/// **The lever a pose read at an anchor takes across `reach`**: the
+/// reach's far side from the farther anchor of `a` and `b` (a cone's
 /// apex, a sphere's, torus's or spindle sheet's centre). A plane, a
 /// cylinder and a spline have none.
 ///
@@ -116,7 +116,7 @@ impl<'r, T: Real> DoorReach<'r, T> {
 /// Where neither surface has an anchor: its callers read a pair with a
 /// cone side.
 pub(crate) fn at_the_farther_anchor<T: Real>(
-    region: &Reach<T>,
+    reach: &Reach<T>,
     a: &Surface<T>,
     b: &Surface<T>,
 ) -> Lever<T> {
@@ -126,7 +126,7 @@ pub(crate) fn at_the_farther_anchor<T: Real>(
             Surface::Cone { frame, .. }
             | Surface::Sphere { frame, .. }
             | Surface::Torus { frame, .. }
-            | Surface::Spindle { frame, .. } => Some(region.lever_from(frame.origin())),
+            | Surface::Spindle { frame, .. } => Some(reach.lever_from(frame.origin())),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Nurbs(_)
