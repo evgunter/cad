@@ -779,3 +779,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Probe 47874496405 (main, pole-graze row, ε 1e-6): green. Row verified on main at default, 1e-6, 1e-12.
 - Lane RUNNING at 17:21Z (updated 17:12Z); has the final list (17:06Z) + two additions (17:08Z). Both reviewers idle, nothing owed.
 - No comment from Ev on any of the five PRs.
+
+## 17:50Z 12-07 — check-in
+- Render 47850759796 completed green 17:36Z (2 h 26 m); five [skip ci] render commits on the branch, head 0e65247d099 (uv, wild, kernel, freecad, gui). My own pixel diff of the 17 non-montage PNGs against 97479a89588: all ≤ 0.8 % of pixels moved except torusvessel 3.6 % (looked at both: same body, the walked cylinder's zig-zag differs, nothing torn or missing); vase 0. The lane's frames report is still owed.
+- Lane RUNNING (task summary 17:44Z: "E1 code in; attribution runs 82/110 main, 62/110 head").
+- main 42cd6a4d232, cap 7ab2b94411f, ev branches unchanged; disk 7.2 GB; no comment from Ev on the five PRs.
