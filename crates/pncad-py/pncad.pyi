@@ -1974,8 +1974,9 @@ class AuthoredStep:
     loop's shape up to it, values erased.
 
     Its role accessors are its verb's role list, generated from the
-    kernel's one list: `.leg` on a leg; `.run_in`, `.arc` and `.run_out`
-    on a fillet or a fused verb; `.piece(k)` on a carrier form, `k`
+    kernel's one list: `.leg` on a leg; `.run_in` and `.arc` on a
+    fillet, and `.run_out` too on a fused verb that authors its arrival
+    arc (`fillet_arc`, `arc_fillet_arc`); `.piece(k)` on a carrier form, `k`
     checked against its count; none on a binder. An accessor the step's
     verb does not draw raises `AttributeError`.
 

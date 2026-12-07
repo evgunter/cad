@@ -253,15 +253,13 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, &meta, pending.run())?;
+        core.emit_fillet_in(&trims, &meta, pending.run(), pending.side().anchor)?;
         // The carrier run to the anchor follows the fillet arc
         // tangentially by construction, so the arc's outgoing joint is
         // declared exactly when that run exists; on an exact fit the
         // fillet arc ends the side at the anchor itself and the
         // outgoing direction stays free.
-        let follows =
-            (trims.fit_out == Sign::Positive).then_some(super::ArrivalCarrier::AuthoredArc);
-        core.emit_fillet_arc(&trims, follows, meta.bound_at, tol)?;
+        core.emit_fillet_arc(&trims, trims.fit_out == Sign::Positive, meta.bound_at)?;
         Ok(trims)
     })?;
     let tip = if trims.fit_out == Sign::Positive {
@@ -359,7 +357,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, &meta, pending.run())?;
+        core.emit_fillet_in(&trims, &meta, pending.run(), pending.side().anchor)?;
         Ok(trims)
     })?;
     let radius = (start_pos - centre).norm_squared().sqrt();
@@ -367,12 +365,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         // The arrival still has carrier run left: the fillet arc is an
         // interior segment and the run itself closes the loop.
         core.resolving(meta.bound_at, true, |core| {
-            core.emit_fillet_arc(
-                &trims,
-                Some(super::ArrivalCarrier::AuthoredArc),
-                meta.bound_at,
-                tol,
-            )
+            core.emit_fillet_arc(&trims, true, meta.bound_at)
         })?;
         let head = core.head()?;
         let arc = super::side_arc(
@@ -1486,6 +1479,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         radius: T,
         tol: Tol,
     ) -> Result<(), PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         open_arc(
@@ -1513,6 +1507,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         spec: S,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         // A leg emits on its OWN step, which the row recorded before

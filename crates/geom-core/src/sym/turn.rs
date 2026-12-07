@@ -209,19 +209,6 @@ fn sixth() -> Option<u128> {
     })
 }
 
-/// `num / den`, or poison where `den` is the zero polynomial: a
-/// denominator the rewrite or the fold shows to vanish is a real zero,
-/// and the form has no value. The walk settles a reciprocal's argument
-/// where it is made, so no document is known to reach this zero; it is
-/// the backstop behind that settle.
-fn over(num: Poly, den: Poly) -> Form {
-    if den.is_zero() {
-        Form::poison()
-    } else {
-        Form::quotient(num, den)
-    }
-}
-
 /// `p` with `sin(π/6)` read as `1/2`.
 fn settle_poly(p: &Poly, id: u128) -> Option<Poly> {
     let mut out = Poly::zero();
@@ -239,7 +226,7 @@ fn settle_poly(p: &Poly, id: u128) -> Option<Poly> {
 }
 
 /// **The fold rule H defers** (module docs): `f` with `sin(π/6)` read
-/// as its value `1/2` ([`over`]), `None` where `f` does not carry it
+/// as its value `1/2`, `None` where `f` does not carry it
 /// or the fold does not fit the ring, and `f` stands.
 pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
     let id = sixth()?;
@@ -250,7 +237,11 @@ pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
     if !carries(&f.num) && !carries(&f.den) {
         return None;
     }
-    Some(over(settle_poly(&f.num, id)?, settle_poly(&f.den, id)?))
+    // A denominator the fold shows to vanish is a real zero, and the
+    // form has no value: `Form::quotient` answers poison. The walk
+    // settles a reciprocal's argument where it is made, so no document
+    // is known to reach it; this is the backstop behind that settle.
+    Form::quotient(settle_poly(&f.num, id)?, settle_poly(&f.den, id)?)
 }
 
 /// `sin`/`cos` of a symbolic angle `ω` (no rational-turn part), its
@@ -448,7 +439,7 @@ fn linear_poly(
 }
 
 /// **The product rewrite over one form** (module docs): `Some` of the
-/// rewritten form ([`over`]), the form itself where no term has a
+/// rewritten form, the form itself where no term has a
 /// pair, `None` where the rewrite does not fit and the caller keeps the
 /// form.
 pub(super) fn linearise(f: &Form, sess: &mut Session) -> Option<Form> {
@@ -463,5 +454,5 @@ pub(super) fn linearise(f: &Form, sess: &mut Session) -> Option<Form> {
     let mut steps = 0;
     let num = linear_poly(&f.num, sess, &mut memo, &mut steps)?;
     let den = linear_poly(&f.den, sess, &mut memo, &mut steps)?;
-    Some(over(num, den))
+    Form::quotient(num, den)
 }

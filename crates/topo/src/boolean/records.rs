@@ -1183,6 +1183,10 @@ pub(crate) fn decided_edge_pair<T: Real>(
 /// Whether `cell`, an image `body` holds, reaches the cut by a decision
 /// the op made: it is, or is bounded by, a vertex of the op's ON set
 /// ([`crate::Lineage::on_the_cut`]). Never, for an op with no cut.
+///
+/// Consuming a parted record on this is sound because each side of a
+/// split holds only cells in its own closed half-space, which the split
+/// checks before its gate (`splitting::finish::held_in_half_spaces`).
 fn reaches_the_cut<T: Real>(lineage: &crate::Lineage, body: &Body<T>, cell: Cell) -> bool {
     let Some(on) = lineage.on_the_cut() else {
         return false;

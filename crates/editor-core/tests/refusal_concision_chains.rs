@@ -79,6 +79,8 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/NestingContradiction",
     "Split/Finish/SlitUnplaced",
     "Split/Finish/ResultInvalid",
+    "Split/Finish/CellOffItsSide(Verdict)",
+    "Split/Finish/CellOffItsSide(Point)",
     "NotFinished/ScaffoldingEmptyLoop",
     "NotFinished/ScaffoldingStrutVertex",
     "Blend/BodyNotIntact/Unresolved",
@@ -922,7 +924,7 @@ mod kernel {
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
-            FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet,
+            FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
@@ -1001,7 +1003,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            ResultInvalid,
+            CellOffItsSide, ResultInvalid,
             ResultNotAtRest, Carry, EdgeJoin, Merge,
         ];
     }
@@ -3197,6 +3199,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "CellOffItsSide(Verdict)",
+            F::CellOffItsSide {
+                side: topo::PlaneSide::Above,
+                cell: EntityId::Vertex(vertex),
+                reading: topo::HalfSpaceReading::Verdict(topo::PlaneSide::Below),
+            },
+        ),
+        (
+            "CellOffItsSide(Point)",
+            F::CellOffItsSide {
+                side: topo::PlaneSide::Below,
+                cell: EntityId::Edge(edge),
+                reading: topo::HalfSpaceReading::Point(diag().margin),
+            },
+        ),
+        (
             "ResultInvalid",
             F::ResultInvalid {
                 side: topo::PlaneSide::Below,
@@ -4658,6 +4676,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             "ArcLegOnOpenFillet",
             P::ArcLegOnOpenFillet { site: "line_to" },
         ),
+        ("ArcLegOnBoundArrival", P::ArcLegOnBoundArrival),
         ("SeamRetrimsArcFirstSide", P::SeamRetrimsArcFirstSide),
         ("NonpositiveLeg", P::NonpositiveLeg { length: gl(-0.1) }),
         (
