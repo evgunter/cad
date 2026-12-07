@@ -500,11 +500,11 @@ impl core::fmt::Display for Piece {
 pub struct ReplayStructure {
     /// The fillet resolutions, in resolution order.
     pub fillets: Vec<FilletDecision>,
-    /// Per authored step, in program order, the segments it drew: the
-    /// pieces it owns that this pass drew ([`StepSpan`]), read off
-    /// `pieces`. A step that owns no drawn piece has an empty span,
-    /// placed where the walk fills its first piece or would have.
-    pub steps: Vec<StepSpan>,
+    /// How many authored steps the record covers: the length of the
+    /// program it was recorded from. Which segments each step drew is
+    /// read off `pieces` ([`ReplayStructure::owned`],
+    /// [`ReplayStructure::spans`]).
+    pub step_count: usize,
     /// Every arc an authored radius drew, in segment order: each drawn
     /// piece some radius argument of its owner draws ([`radius_role`]).
     /// An arc no radius argument authored (a bulge, a through-point, a
@@ -520,6 +520,48 @@ pub struct ReplayStructure {
 }
 
 impl ReplayStructure {
+    /// **The segments step `step` drew**: those whose piece it owns
+    /// (names README N1, "The edges a step drew are the pieces it
+    /// owns"), ascending. None for a step that owns no drawn piece.
+    pub fn owned(&self, step: usize) -> impl Iterator<Item = usize> + '_ {
+        self.pieces
+            .iter()
+            .enumerate()
+            .filter(move |(_, piece)| piece.step == step)
+            .map(|(segment, _)| segment)
+    }
+
+    /// **Per authored step, the span of segments it owns**, read off
+    /// `pieces` in one pass. A step that owns no drawn piece has an
+    /// empty span where the step before it ended.
+    ///
+    /// `None` where `pieces` names a step past `step_count`, or lays one
+    /// step's pieces apart. A replay records neither: the walk fills an
+    /// owner's pieces together, at one step.
+    #[must_use]
+    pub fn spans(&self) -> Option<Vec<StepSpan>> {
+        let mut owned: Vec<Option<StepSpan>> = vec![None; self.step_count];
+        for (segment, piece) in self.pieces.iter().enumerate() {
+            let span = owned.get_mut(piece.step)?;
+            *span = Some(match *span {
+                None => StepSpan::new(segment, segment + 1),
+                Some(run) if run.end() == segment => StepSpan::new(run.start(), segment + 1),
+                Some(_) => return None,
+            });
+        }
+        let mut end = 0;
+        Some(
+            owned
+                .into_iter()
+                .map(|span| {
+                    let span = span.unwrap_or(StepSpan::new(end, end));
+                    end = span.end();
+                    span
+                })
+                .collect(),
+        )
+    }
+
     /// **Every piece this record names is on its step's role list**
     /// ([`RoleList`]) in `program`, the steps it was recorded from.
     ///
@@ -566,10 +608,10 @@ impl ReplayStructure {
         segments: usize,
     ) -> Result<Self, crate::PathError<T>> {
         let schedule = carrier_schedule(form)?;
-        let Filled { steps, pieces, .. } = read_off::<T>(&schedule, &vec![true; segments], &[])?;
+        let Filled { pieces, .. } = read_off::<T>(&schedule, &vec![true; segments], &[])?;
         Ok(Self {
             fillets: Vec::new(),
-            steps,
+            step_count: schedule.len(),
             radii: Vec::new(),
             pieces,
         })
@@ -593,95 +635,50 @@ pub(crate) fn carrier_schedule<T: Real>(
         })
 }
 
-/// **What a replay filled**: per step the span of segments it owns, every
-/// arc an authored radius drew, and the piece each segment is
-/// ([`ReplayStructure`]'s fields of the same names).
+/// **What a replay filled**: every arc an authored radius drew, and the
+/// piece each segment is ([`ReplayStructure`]'s fields of the same
+/// names).
 pub(crate) struct Filled {
-    pub(crate) steps: Vec<StepSpan>,
     pub(crate) radii: Vec<RadiusEmission>,
     pub(crate) pieces: Vec<Piece>,
 }
 
 /// **What a replay filled, read off the walk's schedule** and, per
-/// piece in its order, whether the replay `drawn` it: each step's span
-/// is the drawn pieces it owns, each radius emission a drawn piece one
-/// of whose owner's radius arguments drew it ([`radius_role`], `program`
-/// holding the owners).
+/// piece in its order, whether the replay `drawn` it: each radius
+/// emission a drawn piece one of whose owner's radius arguments drew it
+/// ([`radius_role`], `program` holding the owners).
 ///
 /// # Errors
 ///
 /// [`crate::PathError::ScheduleDisagrees`] where `drawn` does not hold
-/// one flag per piece the schedule names, or where the drawn pieces one
-/// step owns lie apart, which a schedule the walk made never puts them.
+/// one flag per piece the schedule names.
 pub(crate) fn read_off<T: Real>(
     schedule: &crate::Schedule,
     drawn: &[bool],
     program: &[crate::Step<T>],
 ) -> Result<Filled, crate::PathError<T>> {
-    let fills: Vec<(usize, Piece)> = schedule.fills().collect();
+    let fills: Vec<Piece> = schedule.pieces();
     if fills.len() != drawn.len() {
         return Err(crate::PathError::ScheduleDisagrees {
             site: "a replay left a piece its schedule names unfilled",
             walk: None,
         });
     }
-    // Where each step's fills start among the drawn pieces: the place
-    // of an empty span.
-    let mut filled_from = vec![0; schedule.len()];
     let (mut radii, mut pieces) = (Vec::new(), Vec::new());
-    let mut fills = fills.into_iter().zip(drawn).peekable();
-    for (step, from) in filled_from.iter_mut().enumerate() {
-        *from = pieces.len();
-        while let Some(((_, piece), &drawn)) = fills.next_if(|((at, _), _)| *at == step) {
-            if !drawn {
-                continue;
-            }
-            if let Some(role) = program
-                .get(piece.step)
-                .and_then(|owner| radius_role(owner, piece.role))
-            {
-                radii.push(RadiusEmission {
-                    step: piece.step,
-                    role,
-                    segment: pieces.len(),
-                });
-            }
-            pieces.push(piece);
+    for (piece, _) in fills.into_iter().zip(drawn).filter(|(_, drawn)| **drawn) {
+        if let Some(role) = program
+            .get(piece.step)
+            .and_then(|owner| radius_role(owner, piece.role))
+        {
+            radii.push(RadiusEmission {
+                step: piece.step,
+                role,
+                segment: pieces.len(),
+            });
         }
+        pieces.push(piece);
     }
-    let steps = filled_from
-        .iter()
-        .enumerate()
-        .map(|(step, &from)| match owned_span(&pieces, step) {
-            Some(span) => span.ok_or(crate::PathError::ScheduleDisagrees {
-                site: "a schedule that fills one step's pieces apart",
-                walk: None,
-            }),
-            None => Ok(StepSpan::new(from, from)),
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(Filled {
-        steps,
-        radii,
-        pieces,
-    })
-}
-
-/// **The span of `pieces` that `step` owns**: `None` where it owns
-/// none, `Some(None)` where its pieces are not contiguous.
-fn owned_span(pieces: &[Piece], step: usize) -> Option<Option<StepSpan>> {
-    let start = pieces.iter().position(|p| p.step == step)?;
-    let end = start
-        + pieces[start..]
-            .iter()
-            .take_while(|p| p.step == step)
-            .count();
-    Some(
-        pieces[end..]
-            .iter()
-            .all(|p| p.step != step)
-            .then(|| StepSpan::new(start, end)),
-    )
+    Ok(Filled { radii, pieces })
 }
 
 /// A segment's structural shape — the part of a classification that is
@@ -1312,20 +1309,21 @@ impl<T: Real> Guide<T> {
     /// program with fewer resolutions than the record describes is
     /// visible to the caller as the shorter record it produced.
     ///
-    /// `spans`, `radii` and `pieces` are what THIS pass emitted, whichever arm it
-    /// ran under: a guided pass reports the spans and the radius
-    /// emissions it reproduced rather than the ones it was handed,
+    /// `step_count`, `radii` and `pieces` are what THIS pass emitted,
+    /// whichever arm it ran under: a guided pass reports the pieces and
+    /// the radius emissions it reproduced rather than the ones it was
+    /// handed,
     /// because the caller's comparison is only worth making against a
     /// value the pass actually produced.
     pub(crate) fn into_record(
         self,
-        spans: Vec<StepSpan>,
+        step_count: usize,
         radii: Vec<RadiusEmission>,
         pieces: Vec<Piece>,
     ) -> ReplayStructure {
         match self {
             Self::Recording(mut s, _) => {
-                s.steps = spans;
+                s.step_count = step_count;
                 s.radii = radii;
                 s.pieces = pieces;
                 s
@@ -1334,7 +1332,7 @@ impl<T: Real> Guide<T> {
                 mut record, next, ..
             } => {
                 record.fillets.truncate(next);
-                record.steps = spans;
+                record.step_count = step_count;
                 record.radii = radii;
                 record.pieces = pieces;
                 record

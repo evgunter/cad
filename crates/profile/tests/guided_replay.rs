@@ -486,6 +486,10 @@ fn a_lying_piece_refuses_typed_naming_the_segment() {
     ] {
         assert!(rendered.contains(&want), "{rendered:?} is missing {want:?}");
     }
+    assert!(
+        !rendered.contains("Piece {"),
+        "the Debug spelling leaked into the sentence: {rendered}"
+    );
 }
 
 /// **A lying piece count on a `circle_split` record refuses typed** —
@@ -507,8 +511,8 @@ fn a_lying_piece_count_on_a_carrier_form_refuses_typed() {
     let (loop_, structure) = replay_recording(&program, tol()).expect("the carrier replays");
     let loop_ = loop_.into_loop();
     assert_eq!(
-        structure.steps,
-        vec![profile::StepSpan::new(0, loop_.vertices().len())],
+        structure.spans(),
+        Some(vec![profile::StepSpan::new(0, loop_.vertices().len())]),
         "the carrier's one step owns every segment"
     );
     let mut lie = structure.clone();

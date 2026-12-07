@@ -209,7 +209,7 @@ impl ProfilePieces {
                 refs.push(ProfileEdgeRef::Piece {
                     step,
                     role: p.role,
-                    member: at.member_at(p.step).clone(),
+                    member: at.member_of_step(p.step).clone(),
                 });
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
@@ -680,6 +680,7 @@ mod tests {
         )
         .expect("every kernel step names a written step of its loop");
         let record = |n: usize| ReplayStructure {
+            step_count: n,
             pieces: (0..n)
                 .map(|step| Piece {
                     step,

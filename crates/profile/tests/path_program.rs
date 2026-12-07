@@ -25,7 +25,7 @@
 
 use crate::common;
 
-use common::{coverage_corpus, pinned, pinned_constructed};
+use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
@@ -1233,16 +1233,16 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         "each radius names the segment its own arc drew"
     );
     for (step, arc) in [(3, 2), (7, 7)] {
-        let span = walk.structure.steps[step];
+        let span = owned_spans(&walk)[step];
         assert!(
             span.start() <= arc && arc < span.end(),
             "step {step} owns the arc its radius drew, segment {arc}: its span is {span}"
         );
     }
     assert!(
-        walk.structure.steps[5].is_empty(),
+        owned_spans(&walk)[5].is_empty(),
         "and the binder step 5 that filled segment 2 owns none of it: {}",
-        walk.structure.steps[5]
+        owned_spans(&walk)[5]
     );
 }
 
@@ -1300,7 +1300,7 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         ],
         "one step, three radius arguments, three segments — each on its own"
     );
-    let owner = three.structure.steps[4];
+    let owner = owned_spans(&three)[4];
     assert_eq!(
         (owner.start(), owner.end()),
         (1, 4),
@@ -1308,10 +1308,10 @@ fn a_fused_step_records_one_emission_per_radius_role() {
          radius drew which"
     );
     assert!(
-        three.structure.steps[6].is_empty(),
+        owned_spans(&three)[6].is_empty(),
         "and the director binding step 6, which filled them (a `Radius` arrival binds \
          its anchor and its director on later steps), owns none: {}",
-        three.structure.steps[6]
+        owned_spans(&three)[6]
     );
 }
 
@@ -1438,10 +1438,7 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
         "the exact fit's one emission is the fillet's, on the CLOSING segment"
     );
     assert_eq!(
-        (
-            exact.structure.steps[3].start(),
-            exact.structure.steps[3].end()
-        ),
+        (owned_spans(&exact)[3].start(), owned_spans(&exact)[3].end()),
         (1, last + 1),
         "the fused step owns the trimmed incoming run and the closing arc"
     );
@@ -1509,8 +1506,7 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap();
     assert_eq!(
-        closed.structure.steps.len(),
-        5,
+        closed.structure.step_count, 5,
         "the director binding is a step of its own"
     );
     let [(step, role, segment)] = radii(&closed)[..] else {
@@ -1523,11 +1519,11 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
          director binding that emitted the arcs and holds none"
     );
     assert!(
-        closed.structure.steps[3].len() > 1 && closed.structure.steps[4].is_empty(),
+        owned_spans(&closed)[3].len() > 1 && owned_spans(&closed)[4].is_empty(),
         "step 3 owns the fillet arc AND the Via arc ({}), and step 4, which filled \
          them, owns none ({})",
-        closed.structure.steps[3],
-        closed.structure.steps[4]
+        owned_spans(&closed)[3],
+        owned_spans(&closed)[4]
     );
     let got = stored_radius(&closed, segment).expect("the named segment is an arc");
     assert!(

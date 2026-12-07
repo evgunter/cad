@@ -704,6 +704,20 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
     }
 }
 
+/// Per authored step of `closed`, the span of segments it owns
+/// (`ReplayStructure::spans`).
+///
+/// # Panics
+///
+/// Where the record lays one step's pieces apart, which no replay
+/// records.
+pub fn owned_spans(closed: &ClosedLoop<f64>) -> Vec<profile::StepSpan> {
+    closed
+        .structure
+        .spans()
+        .unwrap_or_else(|| panic!("each step's pieces lie together: {:?}", closed.structure))
+}
+
 /// **The per-step segment span partitions the loop**: one span per
 /// authored step, the non-empty ones in program order, meeting
 /// end-to-start and covering every segment exactly once.
@@ -726,7 +740,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
 /// re-pairing that broke the partition would land here on the whole
 /// corpus rather than on whichever suite noticed.
 pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
-    let spans = &closed.structure.steps;
+    let spans = owned_spans(closed);
     assert_eq!(
         spans.len(),
         closed.program.len(),

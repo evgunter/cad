@@ -3360,13 +3360,11 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
     }
-    // A record of another step count is not this program's. Each
-    // step's span is read off the pieces, which are checked below, so it
-    // is not a decision of its own.
-    if structure.steps.len() != found.steps.len() {
+    // A record of another step count is not this program's.
+    if structure.step_count != found.step_count {
         return Err(refuse(StructureRefusal::shape(
-            structure.steps.len(),
-            found.steps.len(),
+            structure.step_count,
+            found.step_count,
         )));
     }
     // The radius emissions, checked here rather than inside the guide

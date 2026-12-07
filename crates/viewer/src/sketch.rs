@@ -1992,7 +1992,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 /// `prefix` replayed under the provisional close, when the close
 /// fills nothing but its own leg and drew it — read off the walk's
 /// schedule of the closed chain and the replay's record of the pieces
-/// each step owns, so what counts as "completing something pending" is
+/// the close owns, so what counts as "completing something pending" is
 /// the namer's answer and not this module's. A close that resolves a
 /// pending fillet fills that fillet's pieces beside its leg, and one
 /// that closes on a seam fillet retrims the first piece.
@@ -2004,7 +2004,16 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
     } = replay_provisionally_closed(prefix, tol).ok()?;
     let close = prefix.len();
     let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
-    let schedule = chain_shape(&forms).ok()?.schedule;
+    // The replay walked these steps and lowered them, so the walk
+    // admits them.
+    let schedule = chain_shape(&forms)
+        .unwrap_or_else(|fault| {
+            unreachable!(
+                "the walk refuses a provisionally closed chain its replay drew ({fault:?}): \
+                 the replay fills the walk's schedule"
+            )
+        })
+        .schedule;
     let its_leg = Piece {
         step: close,
         role: PieceRole::Leg,
@@ -2014,7 +2023,7 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
         Settles::Joint { .. } => true,
         Settles::Retrim(_) => false,
     });
-    let drew_it = structure.steps.get(close)?.len() == 1;
+    let drew_it = structure.owned(close).count() == 1;
     (fills_only_its_leg && drew_it).then_some(replayed)
 }
 

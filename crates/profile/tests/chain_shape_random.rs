@@ -574,7 +574,10 @@ pub(crate) fn filled(
             ));
         }
         if drawn {
-            let span = record.steps.get(piece.step).map(|s| s.start()..s.end());
+            let span = record
+                .spans()
+                .and_then(|spans| spans.get(piece.step).copied())
+                .map(|s| s.start()..s.end());
             if !span.as_ref().is_some_and(|s| s.contains(&next)) {
                 return Err(format!(
                     "{piece} is segment {next}, which step {at} fills in the schedule, and the \

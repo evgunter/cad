@@ -100,6 +100,22 @@ read `k`."
      its written step. Inside a run, copy 0's predecessors differ from
      copy k's; once a piece's name carries its member, read that
      member's position instead.
+5. **Readers that name a kernel loop's one member where a kernel step
+   is known** (found by the review of PR 8680). Inside a run, a kernel
+   loop holds several members, so each of these has to key the member
+   per kernel step, as `ProfilePieces::publish` and
+   `ProfileProgram::drawn` already do through
+   `LoopWrittenAt::member_of_step`, which today answers the loop's one
+   member:
+   - `eval/wire.rs` ~1981: `NodeErrorKind::ProfileReplay`'s `member`
+     is `at.member()`, beside an `error` that holds the kernel step;
+   - `eval/wire.rs` ~2177: `NodeErrorKind::ProfileLaneReplay`'s
+     `member` is `at.member()`, beside `step: at.written_point(...)`;
+   - `eval/wire.rs` ~2034: the per-kernel-loop `(kernel, loop_,
+     member)` triple read off `at.member()`;
+   - `eval/mod.rs` ~7970: the content key hashes each kernel loop's
+     `member()` once, and has to hash each step's member once a loop
+     holds several.
 
 ## Ordering with the smooth-continuation build (PR 7251)
 
