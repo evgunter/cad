@@ -627,8 +627,11 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// Whether a triangle with `normal` and corners `tri` is folded
-    /// against its face on this chart under `sense`, `singular` marking
-    /// the corners on a singular point ([`crate::validate::folded`]).
+    /// against its face on this chart under `sense`
+    /// ([`crate::validate::folded`]), `singular` marking the corners the
+    /// lane decided are on a singular point: such a corner is not read
+    /// where the chart has no normal at its singular points
+    /// ([`Self::normal_at_singular_points`]).
     pub(crate) fn folded(
         &self,
         sense: bool,
@@ -636,7 +639,17 @@ impl<'a> AnalyticRow<'a> {
         tri: [Point3<f64>; 3],
         singular: [bool; 3],
     ) -> bool {
-        crate::validate::folded(self.surface, sense, normal, tri, singular)
+        let none = !self.normal_at_singular_points();
+        let no_normal = singular.map(|s| s && none);
+        crate::validate::folded(self.surface, sense, normal, tri, no_normal)
+    }
+
+    /// **Whether the surface has an outward normal at its chart's singular
+    /// points**, one fact for every singular point of a chart: a sphere's
+    /// poles have one; a cone's apex and a spindle sheet's apexes, where
+    /// the implicit form's gradient vanishes, do not.
+    pub(crate) fn normal_at_singular_points(&self) -> bool {
+        matches!(self.surface, Surface::Sphere { .. })
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary

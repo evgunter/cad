@@ -311,8 +311,7 @@ pub struct Unresolved {
 pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unresolved> {
     let [a, b, c] = tri;
     let normal = (b - a).cross(c - a);
-    let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
-    let allowance = cert::rounding_allowance(cert::coordinate_scale(tri));
+    let (allowance, longest) = normal_rounding(tri);
     if normal.norm() > allowance * longest {
         Ok(normal)
     } else {
@@ -324,51 +323,69 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
     }
 }
 
+/// **The rounding of a triangle's normal**, as its two factors:
+/// [`cert::rounding_allowance`] at its coordinate scale
+/// ([`cert::coordinate_scale`]), and its longest side. Their product
+/// bounds how far the cross product of its stored corners moves when each
+/// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
+/// length above it, and [`folded`] each dot with its face's normal.
+fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
+    let [a, b, c] = tri;
+    let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
+    (
+        cert::rounding_allowance(cert::coordinate_scale(tri)),
+        longest,
+    )
+}
+
+/// [`normal_rounding`]'s bound: its two factors' product.
+pub(crate) fn normal_bound(tri: [Point3<f64>; 3]) -> f64 {
+    let (allowance, longest) = normal_rounding(tri);
+    allowance * longest
+}
+
 /// **Whether a triangle with `normal` is folded against its face**, the
-/// face on `surface` under `sense`: folded where the normal does not face
-/// the way the face does at one of its corners, read at the corner's
-/// stored position `tri` (`geom_brep::implicit_outward_normal`, whose
-/// foot is the corner itself, a point of the carrier). A zero dot, or a
-/// NaN at a corner read, is a fold. A corner the lane has decided is a
-/// cone's apex or a spindle sheet's axis point (`singular`, on those
-/// carriers) has no normal and is not read; a sphere's pole has one and
-/// is. A triangle with no corner read is folded: nothing attests it. The
-/// one reading of a fold every lane and the join's split make.
+/// face on `surface` under `sense`: folded at a corner where the normal's
+/// dot with the face's outward unit normal there
+/// (`geom_brep::implicit_outward_normal` at the corner's stored position
+/// `tri`, a point of the carrier, so its foot is itself) does not exceed
+/// the rounding of the normal itself ([`normal_bound`], the bound
+/// [`resolved_normal`] holds its length to): a winding against the face
+/// that its corners' rounding decides is a fold, and so is a NaN. The
+/// bound is the triangle normal's rounding, which the dot inherits; it
+/// does not carry the outward normal's own rounding, about `|n|·ε·s/ρ` at
+/// coordinate scale `s` and local radius of curvature `ρ`, which exceeds
+/// it only where the triangle's height is more than `8ρ`. No tie has been
+/// built there; that is a stated limit, not a proof. A corner
+/// with no normal (`no_normal`, a cone's apex or a spindle sheet's,
+/// `crate::chart_table::AnalyticRow::folded`) is not read, and a triangle
+/// with no corner read is folded: nothing attests it. A sphere's pole has
+/// a normal, and on a sphere a triangle's three corner dots are one number
+/// (its plane's signed distance from the centre). The one reading of a
+/// fold every lane and the join's split make.
 ///
-/// It is a condition at the vertices, each triangle facing outward at
-/// each of its corners, and holds nothing between them. It does not
-/// bound the normal over the triangle's chart patch: a sliver beside a
-/// sphere's pole within one step of the lattice (`u` 3.410, 3.222, 2.974
-/// at `v` −1.461, −1.392, −0.771) is outward at its corners, and the
-/// image of its chart patch turns past square to it, by a dot of −0.008.
-/// So the chart patch is not read at all: its centroid's image misread
-/// both ways, an apex labelled with a far ruling's `u` and a pole's fan
-/// wider than π read outward, and slivers beside a pole wound with their
-/// face (on a sphere a triangle's three corner dots are one number) read
-/// folded.
+/// It is a condition at the vertices and bounds nothing between them: a
+/// sliver beside a sphere's pole within one step of the lattice (`u`
+/// 3.410, 3.222, 2.974 at `v` −1.461, −1.392, −0.771) faces outward at its
+/// corners while the image of its chart patch turns past square to it, by
+/// a dot of −0.008.
 pub(crate) fn folded(
     surface: &Surface<f64>,
     sense: bool,
     normal: Vec3<f64>,
     tri: [Point3<f64>; 3],
-    singular: [bool; 3],
+    no_normal: [bool; 3],
 ) -> bool {
-    let no_normal = matches!(surface, Surface::Cone { .. } | Surface::Spindle { .. });
-    let read: Vec<usize> = (0..3).filter(|&k| !(no_normal && singular[k])).collect();
-    read.is_empty()
-        || read.into_iter().any(|k| {
-            wound_against(
-                normal,
-                geom_brep::implicit_outward_normal(surface, sense, tri[k]).vec(),
-            )
-        })
-}
-
-/// **Whether a triangle with `normal` is folded against `outward`**, its
-/// face's outward normal at a point of its patch ([`folded`]): a zero
-/// dot, or a NaN where either is poison, is a fold.
-fn wound_against(normal: Vec3<f64>, outward: Vec3<f64>) -> bool {
-    normal.dot(outward).partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+    let bound = normal_bound(tri);
+    let mut read = false;
+    for k in (0..3).filter(|&k| !no_normal[k]) {
+        read = true;
+        let outward = geom_brep::implicit_outward_normal(surface, sense, tri[k]).vec();
+        if normal.dot(outward).partial_cmp(&bound) != Some(core::cmp::Ordering::Greater) {
+            return true;
+        }
+    }
+    !read
 }
 
 /// The first of `triangles`, indices into `positions`, whose winding is
@@ -535,8 +552,10 @@ mod tests {
     /// its normal does not face the way the face does there, read in
     /// closed form: away from the axis's foot (a cylinder, a cone), from
     /// the centre (a sphere), from the core circle at the corner's azimuth
-    /// (a torus, a spindle sheet). A cone's apex and a spindle sheet's
-    /// apexes are not read; a sphere's pole is.
+    /// (a torus, a spindle sheet). A corner with no normal, where the
+    /// implicit form's gradient vanishes (a cone's apex, a spindle sheet's),
+    /// is not read: the row's own reading of its singular points
+    /// (`AnalyticRow::folded`), checked here against the gradient.
     ///
     /// The triangles: one inside the chart; one with a corner at each pole
     /// or apex, and the same with that corner labelled by a copy of its
@@ -663,6 +682,23 @@ mod tests {
                 ],
             ),
             (
+                "needle cone",
+                Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(0.02f64.atan()),
+                },
+                Box::new(foot),
+                vec![(
+                    "beside the apex, facing away at one corner",
+                    [
+                        [1.262_527, 0.998_326],
+                        [1.890_834, 1.002_151],
+                        [0.0, 0.994_05],
+                    ],
+                    none,
+                )],
+            ),
+            (
                 "spindle",
                 Surface::Spindle {
                     frame,
@@ -681,9 +717,7 @@ mod tests {
                 ],
             ),
         ];
-        let no_normal =
-            |s: &Surface<f64>| matches!(s, Surface::Cone { .. } | Surface::Spindle { .. });
-        let mut flat_misreads = 0;
+        let (mut flat_misreads, mut mixed) = (0, false);
         for (name, surface, centre, triangles) in &cases {
             for (which, uv, singular) in triangles {
                 for (uv, singular) in [
@@ -695,16 +729,24 @@ mod tests {
                 ] {
                     let tri = uv.map(|[u, v]| surface.eval(u, v));
                     let normal = resolved_normal(tri).expect("a resolved triangle");
+                    // A flagged corner has a normal where the implicit
+                    // form's gradient there does not vanish.
                     let dots: Vec<f64> = (0..3)
-                        .filter(|&k| !(no_normal(surface) && singular[k]))
+                        .filter(|&k| {
+                            !singular[k]
+                                || geom_brep::implicit_gradient(surface, tri[k]).norm() > 1e-12
+                        })
                         .map(|k| normal.dot(tri[k] - centre(tri[k])))
                         .collect();
+                    mixed |= dots.iter().any(|&d| d > 0.0) && dots.iter().any(|&d| d < 0.0);
+                    let row = crate::chart_table::AnalyticRow::new(surface, 1.0)
+                        .expect("an analytic row");
                     for sense in [true, false] {
                         let against = dots
                             .iter()
                             .any(|&d| if sense { d <= 0.0 } else { d >= 0.0 });
                         assert_eq!(
-                            folded(surface, sense, normal, tri, singular),
+                            row.folded(sense, normal, tri, singular),
                             against,
                             "{name}, {which}, sense {sense}, chart corners {uv:?}: folded exactly \
                              when wound against the face at a corner read"
@@ -721,6 +763,11 @@ mod tests {
                 }
             }
         }
+        assert!(
+            mixed,
+            "some triangle faces the face's way at one corner and away at another, so a fold \
+             at any corner is told apart from a fold at every corner"
+        );
         assert_eq!(
             flat_misreads, 2,
             "the thin torus's two triangles, each in its outward winding, and no other, are ones \
@@ -799,11 +846,12 @@ mod tests {
             ),
         ];
         for (name, surface, uv, singular, verdicts) in cases {
+            let row = crate::chart_table::AnalyticRow::new(surface, 1.0).expect("an analytic row");
             let tri = uv.map(|[u, v]| surface.eval(u, v));
             let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
             for (sense, verdict) in [true, false].into_iter().zip(verdicts) {
                 assert_eq!(
-                    folded(surface, sense, normal, tri, singular),
+                    row.folded(sense, normal, tri, singular),
                     verdict,
                     "{name}, sense {sense}"
                 );
@@ -838,11 +886,12 @@ mod tests {
             let tri = uv.map(|[u, v]| cone.eval(u, v));
             (tri, (tri[1] - tri[0]).cross(tri[2] - tri[0]))
         };
+        let row = crate::chart_table::AnalyticRow::new(&cone, 1.0).expect("an analytic row");
         let (narrow, n) = at(fan(PI - 0.5));
-        let sense = !folded(&cone, true, n, narrow, apex);
+        let sense = !row.folded(true, n, narrow, apex);
         assert_ne!(
-            folded(&cone, true, n, narrow, apex),
-            folded(&cone, false, n, narrow, apex),
+            row.folded(true, n, narrow, apex),
+            row.folded(false, n, narrow, apex),
             "below π: wound with the face under exactly one sense"
         );
         assert!(
@@ -851,7 +900,7 @@ mod tests {
         );
         let (wide, n) = at(fan(PI + 0.5));
         assert!(
-            folded(&cone, sense, n, wide, apex),
+            row.folded(sense, n, wide, apex),
             "past π, wound alike: folded at its rim corners"
         );
     }

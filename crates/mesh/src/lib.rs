@@ -135,8 +135,8 @@
 //! would double-count the reversal. The bit is read where the traversal
 //! cannot answer: `trimmed` checks an analytic arm's polygon against
 //! `PolygonOrientation::of_face` and refuses one wound against its face,
-//! and reads each triangle against the face's outward normal on its own
-//! patch (`validate::folded`).
+//! and reads each triangle against the face's outward normal at its
+//! corners (`validate::folded`).
 //!
 //! Seams and poles are read from the stored lift: each half-edge's image
 //! is the chart curve the lift places it on, so a seam's two traversals
