@@ -66,10 +66,14 @@
 //! (`n_a × n_b` ≈ 0) go to `sector_overlap` — the unprinted procedure,
 //! designed here: overlap iff some bound of one lies strictly within
 //! the other, or the two sectors' bounds are pairwise parallel (the
-//! identical / identical-reversed region cases); touch-only sharing of
-//! a single bound is NOT overlap. Where the shared bound is a conic, the
-//! two can overlap one order down, in a crescent from the vertex, which
-//! [`sector_overlap`] reads as an overlap.
+//! identical / identical-reversed region cases). A curved bound is read
+//! against each curved bound of the other by the bound's wall, where it
+//! has one, so two sectors sharing a bound direction overlap where one
+//! curve leaves the vertex inside the other's corner, in a crescent from
+//! the vertex; two sharing a straight bound, or two curves leaving along
+//! each other, only touch. A crescent between bounds with no wall is
+//! read one order down ([`sector_overlap`]). The faces' senses play no
+//! part.
 
 use geom_brep::LeverBounds;
 #[cfg(test)]
@@ -1510,9 +1514,21 @@ pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
 /// ([`within_signs`]). `reach` is the direction's own.
 pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
+    bound: (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
 ) -> Result<bool, BooleanError> {
+    let (t1, t2) = within_curve_signs(s, bound, band)?;
+    Ok(t1 != Sign::Negative && t2 != Sign::Negative)
+}
+
+/// [`within_curve`]'s two readings: which side of `start`, then of
+/// `end`, the direction or its curve lies on, `Positive` toward the
+/// other ([`within_signs`]).
+fn within_curve_signs<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
+    band: Band,
+) -> Result<(Sign, Sign), BooleanError> {
     let (mut t1, mut t2) =
         within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
     if let (Some(curve), Some(carried), StarFace::Tangent(n)) =
@@ -1536,7 +1552,7 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
             };
         }
     }
-    Ok(t1 != Sign::Negative && t2 != Sign::Negative)
+    Ok((t1, t2))
 }
 
 /// **Which side of `bound` a curve leaving the vertex `at` in the plane
@@ -2536,59 +2552,49 @@ pub(super) fn direction_sense<T: Decide>(
     })
 }
 
-/// **Whether two coplanar sectors, one of each operand, overlap**: at
-/// first order ([`first_order_overlap`]), or, where that reads them only
-/// touching, one order down. Two plane faces lying on each other with
-/// opposed normals whose sectors share one bound direction from
-/// opposite sides of it overlap in a region of the plane narrowing to
-/// the vertex between two curves tangent there ([`crescent`]); that
-/// crescent is an overlap like any other, so the sector passes
-/// reclassify it and the crossing pairs beside it keep their germs.
-///
-/// Faces aligned are not read one order down: there the operands
-/// overlap beside the crescent, and a one-segment rim's section does
-/// not yet join with it read
-/// (`a-crescent-between-aligned-faces-is-read-as-a-touch`).
-fn sector_overlap<T: Decide>(
+/// **Whether two coplanar sectors, one of each operand, overlap**: by
+/// their bounds ([`bounds_overlap`]), or, where those read them only
+/// touching, one order down. Two plane faces lying on each other whose
+/// sectors share one bound direction from opposite sides of it overlap
+/// in a region of the plane narrowing to the vertex between two curves
+/// tangent there ([`crescent`]); a bound with a wall reads that region
+/// itself, so the crescent is left to the bounds with none. The faces'
+/// senses play no part: an overlap is the regions'.
+fn sector_overlap<T: geom_brep::ScalarLanes>(
     a: Corner<'_, T>,
     b: Corner<'_, T>,
     contacts: &super::ReductionContacts,
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    if first_order_overlap(sa, sb, band)? {
+    if bounds_overlap(sa, sb, band)? {
         return Ok(true);
     }
     if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane {
         return Ok(false);
     }
-    let arm = sa.arm.min(sb.arm);
-    Ok(
-        !direction_sense(sa.tangent().vec(), sb.tangent().vec(), arm, band)?
-            && crescent(a, b, contacts, band)?,
-    )
+    crescent(a, b, contacts, band)
 }
 
-/// `sectoroverlap` — coplanar sectors overlap test at first order
-/// (module docs).
-fn first_order_overlap<T: Decide>(
+/// `sectoroverlap` — whether some bound of one sector lies strictly
+/// within the other ([`within_curve_signs`]: a curved bound by its
+/// curve, against the wall of each curved bound it is read against or
+/// else by its charged direction; a straight pair by direction), or the
+/// two sectors' bounds are pairwise parallel (module docs).
+fn bounds_overlap<T: geom_brep::ScalarLanes>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    for (s, dir, reach) in [
-        (a, b.start, b.start_reach),
-        (a, b.end, b.end_reach),
-        (b, a.start, a.start_reach),
-        (b, a.end, a.end_reach),
+    let ([a_start_curve, a_end_curve], [b_start_curve, b_end_curve]) =
+        (bound_curves(a), bound_curves(b));
+    for (s, bound) in [
+        (a, (b.start, b.start_reach, b_start_curve)),
+        (a, (b.end, b.end_reach, b_end_curve)),
+        (b, (a.start, a.start_reach, a_start_curve)),
+        (b, (a.end, a.end_reach, a_end_curve)),
     ] {
-        if within_reaching(
-            s,
-            (dir, Some(reach.lever())),
-            true,
-            DeclarationRead::Moot,
-            band,
-        )? {
+        if within_curve_signs(s, bound, band)? == (Sign::Positive, Sign::Positive) {
             return Ok(true);
         }
     }
@@ -2602,6 +2608,16 @@ fn first_order_overlap<T: Decide>(
     let straight = along(a_start, b_start)? && along(a_end, b_end)?;
     let crossed = along(a_start, b_end)? && along(a_end, b_start)?;
     Ok(straight || crossed)
+}
+
+/// The curves behind `s`'s `start` and `end` bounds, where it carries
+/// them.
+fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T>>; 2] {
+    let carried = s.carried.as_deref();
+    [
+        carried.and_then(|c| c.start.as_ref()),
+        carried.and_then(|c| c.end.as_ref()),
+    ]
 }
 
 /// A bound's curvature vector at the base vertex and its reach, where
@@ -2636,7 +2652,7 @@ fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> 
 /// no crescent. Equal bends (one circle bounding both) read none.
 ///
 /// The shared direction is read at the sector arm, no longer than the
-/// bounds' own reaches [`first_order_overlap`] read the pair touching at. Two
+/// bounds' own reaches [`bounds_overlap`] read the pair touching at. Two
 /// bounds that part at their own reach leave the site at an angle the
 /// arm is too short to resolve; where the corners' other edges run on
 /// together from the site
@@ -4412,10 +4428,10 @@ mod tests {
         let b = band();
         let s1 = sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
         let deep = sector([0.5, 0.5, 0.0], [-0.5, 0.5, 0.0], [0.0, 0.0, 1.0]);
-        assert!(first_order_overlap(&s1, &deep, b).unwrap());
-        assert!(first_order_overlap(&s1, &s1.clone(), b).unwrap());
+        assert!(bounds_overlap(&s1, &deep, b).unwrap());
+        assert!(bounds_overlap(&s1, &s1.clone(), b).unwrap());
         let touch = sector([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
-        assert!(!first_order_overlap(&s1, &touch, b).unwrap());
+        assert!(!bounds_overlap(&s1, &touch, b).unwrap());
     }
 
     /// **The curvature charge, on the R1 review's witness.** A HOLE

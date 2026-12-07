@@ -2,11 +2,11 @@
 id: the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions
 kind: issue
 title: first_order_overlap reads a coplanar pair's bounds by their directions, so a same-sense crescent's overlap is read on the jet; read it against each curved bound's wall
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
-design: true
+branch: splice/sense-free-coplanar-overlap
 ---
 
 
