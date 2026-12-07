@@ -44,6 +44,14 @@
 //! one, so such a shell is a kernel defect, refused loudly
 //! ([`SplitFinishError::DegenerateSide`]).
 //!
+//! # Each side's half-space
+//!
+//! Before either side is gated, each is read against the plane
+//! (`held_in_half_spaces`): every cell a side holds lies in that side's
+//! closed half-space, the postcondition the carry's parted-record rule
+//! leans on. A side that fails it refuses
+//! ([`SplitFinishError::CellOffItsSide`]).
+//!
 //! # Slit traces
 //!
 //! A slit trace ([`super::join::SectionKind::Slit`]) is a tree of edges
@@ -1177,8 +1185,8 @@ pub enum SplitFinishError {
     },
     /// A cell of a side is not read in that side's closed half-space
     /// ([`held_in_half_spaces`]): the side holds material decided across
-    /// the plane, a vertex the plane's classification never placed, or a
-    /// curved face whose reach is not read clear (a kernel bug: the
+    /// the plane, or a cell no reading vouches for ([`HalfSpaceReading`])
+    /// (a kernel bug: the
     /// sides are sorted by the reduce's verdicts, which put every cell
     /// of a shell on one side). `side` is the side that holds it.
     CellOffItsSide {
@@ -1245,6 +1253,11 @@ pub enum HalfSpaceReading {
     /// A curved edge's mid-parameter point, its offset decided across
     /// the plane.
     Point(geom_core::MarginDiag),
+    /// A curved edge with both ends ON whose carrier is not a conic, so
+    /// no reading at its midpoint decides its span.
+    NotConic,
+    /// An edge with no certified carrier to read.
+    Uncertified,
     /// A face whose surface is neither a plane, a cylinder nor a cone,
     /// whose reach along the normal is not read clear of the plane on
     /// the side's side, or which has no surface to read.
@@ -1562,6 +1575,12 @@ impl SplitFinishError {
                             "the plane's classification never placed".to_owned()
                         }
                         HalfSpaceReading::Point(_) => "reaches across the plane".to_owned(),
+                        HalfSpaceReading::NotConic => {
+                            "runs off the plane between two ends on it, along a curve no \
+                             reading here places"
+                                .to_owned()
+                        }
+                        HalfSpaceReading::Uncertified => "has no certified curve".to_owned(),
                         HalfSpaceReading::Reach => {
                             "is not read clear of the plane on that side".to_owned()
                         }
@@ -2505,17 +2524,13 @@ fn shell_side<T: Decide>(
                 Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
                 Some(PlaneSide::On) | None => Rung::Passes,
             },
-            Reading::Edge(edge, carrier, (t0, t1)) => {
-                let mid = carrier.eval(geom::bracket_mid((t0, t1)));
-                let offset = geom::plane_offset(plane.origin, plane.normal.get(), mid);
-                Rung::decide(
-                    "split_edge_side",
-                    geom_core::Margin::of(offset),
-                    band,
-                    |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
-                )
-                .map_kept(|diag| (edge, diag))
-            }
+            Reading::Edge(edge, carrier, span) => Rung::decide(
+                SPLIT_EDGE_SIDE,
+                geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
+                band,
+                |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
+            )
+            .map_kept(|diag| (edge, diag)),
         },
     ) {
         Climb::Answered { answer, .. } => Ok(Some(answer)),
@@ -2568,40 +2583,61 @@ fn section_sense<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// K name: an interior point of a finished side's curved edge, its
-/// signed distance from the split plane (metres).
-const SPLIT_SIDE_EDGE_POINT: &str = "split_side_edge_point";
+/// K name: a curved edge's mid-parameter point, its signed distance
+/// from the split plane (metres) ([`edge_mid_offset`]).
+const SPLIT_EDGE_SIDE: &str = "split_edge_side";
+
+/// The signed offset from `plane` of `carrier`'s point at the middle of
+/// `span`: the one reading of a curved edge's side, by [`shell_side`]
+/// and by [`held_in_half_space`].
+fn edge_mid_offset<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    plane: &super::SplitPlane<T>,
+) -> T {
+    let mid = carrier.eval(geom::bracket_mid(span));
+    geom::plane_offset(plane.origin, plane.normal.get(), mid)
+}
 
 /// **Each side holds only cells in its own closed half-space**, read
 /// before its gate: the postcondition the carry's parted-record rule
 /// leans on (a record whose cells reach the cut by an ON vertex is
 /// consumed as a meeting across it, which is sound only where no cell
 /// lies across). The sides were sorted by the reduce's cached vertex
-/// verdicts; this reads every cell of each side again.
+/// verdicts. This reads each side's vertices against those verdicts
+/// again, which catches a shell binned on the wrong side but not a wrong
+/// verdict, and measures its curved edges and its unarmed faces against
+/// the plane.
 ///
 /// - **A vertex** holds the reduce's verdict ([`SplitReduction::sides`]):
 ///   ON, or the side's own. Every vertex the finish holds has one: the
 ///   operand's, the crossings and the null-edge copies.
-/// - **An edge**: a line's offset from the plane is affine along it, so
-///   it lies between its ends'. A curved edge's open span holds no
-///   meeting with the plane (the reduce split every edge at each meeting
-///   the curve × plane reading found, and the section's own edges lie
-///   in the plane), so its offset keeps one sign there, which its
-///   mid-parameter point reads at the run's band; a point read in band
-///   refuses nothing, since material within the band of the plane is not
-///   decided across it.
-/// - **A face**: on a plane, cylinder or cone, the offset is affine along
+/// - **An edge** ([`edge_held`]): a line's offset from the plane is
+///   affine along it, so its ends bound it. A curved edge's
+///   mid-parameter point is read at the run's band, and a sign decided
+///   across refuses. Where both its ends are ON, that point decides the
+///   whole span: only a conic gets there, and a conic's offset in its
+///   angle, `a·cos t + b·sin t + c`, equal at the span's two ends, is
+///   symmetric about the span's middle, so the middle is its extreme
+///   (a closed conic's one vertex is a tangency, since the reduce cut it
+///   at any other meeting). A point read in band then holds the span
+///   within the band, which is not across. A curved edge of any other
+///   carrier with both ends ON refuses (`NotConic`): the carrier gate
+///   keeps a spline clear of the plane, and admits a spiric whole, so
+///   no reading here vouches for one's midpoint. An edge with no
+///   certified carrier refuses (`Uncertified`).
+/// - **A face**: a face of a kind the split cuts
+///   ([`super::classify::armed`]) is ruled: its offset is affine along
 ///   each ruling, and every ruling segment of a face ends on its
-///   boundary, so the face's extremes lie on its edges. A face of any
-///   other kind passed the carrier gate only clear of the plane, and its
-///   reach along the normal ([`crate::census::face_reach_toward`], an
-///   enclosure at the body's scalar) is read clear on the side's side.
+///   boundary, so its edges bound it. A face of any other kind passed
+///   the carrier gate only clear of the plane, and its reach along the
+///   normal ([`crate::census::face_reach_toward`], an enclosure at the
+///   body's scalar) is read clear on the side's side.
 ///
 /// Each reading is a decision at the run's band on a value the scalar
 /// encloses: an `f64` offset carries its own rounding into the margin,
-/// and a certifying scalar's interval does the same, so a refusal is a
-/// cell decided across, a vertex with no verdict, or a curved face whose
-/// reach is not read clear.
+/// and a certifying scalar's interval does the same. A refusal is a cell
+/// decided across, or one no reading here vouches for.
 ///
 /// # Errors
 ///
@@ -2637,7 +2673,6 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<(), (EntityId, HalfSpaceReading)> {
-    let across = |sign: geom_core::Sign| PlaneSide::of_sign(sign) == side.opposite();
     for (vertex, _) in body.vertex_points() {
         match sides.get(vertex) {
             Some(&verdict) if verdict == side.opposite() => {
@@ -2648,25 +2683,17 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         }
     }
     for edge in body.edge_views() {
-        let Some(curve) = edge.certified() else {
-            continue;
-        };
-        if !curve.carrier().is_curved() {
-            continue;
-        }
-        let mid = curve.carrier().eval(geom::bracket_mid(curve.params()));
-        let offset = geom::plane_offset(plane.origin, plane.normal.get(), mid);
         let cell = EntityId::Edge(edge.key());
-        // A point read in band is no evidence of material across: only
-        // a decided sign refuses.
-        if let Ok(d) = crate::validate::decide_reported(
-            SPLIT_SIDE_EDGE_POINT,
-            geom_core::Margin::of(offset),
-            band,
-        ) && across(d.sign)
-        {
-            return Err((cell, HalfSpaceReading::Point(d.margin)));
-        }
+        let curve = edge
+            .certified()
+            .ok_or((cell, HalfSpaceReading::Uncertified))?;
+        let ends_on = body.edge_vertices(edge.key()).is_some_and(|(a, b)| {
+            [a, b]
+                .into_iter()
+                .all(|v| sides.get(v) == Some(&PlaneSide::On))
+        });
+        edge_held(curve.carrier(), curve.params(), ends_on, side, plane, band)
+            .map_err(|reading| (cell, reading))?;
     }
     for face in body.face_views() {
         let key = face.key();
@@ -2674,10 +2701,7 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             .surface()
             .map_err(|crate::Pending| (EntityId::Face(key), HalfSpaceReading::Reach))?
             .kind();
-        if matches!(
-            kind,
-            geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone
-        ) {
+        if super::classify::armed(kind) {
             continue;
         }
         let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
@@ -2686,6 +2710,41 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
+/// `span`, both of whose ends are ON where `ends_on`, holds on `side`.
+fn edge_held<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    ends_on: bool,
+    side: PlaneSide,
+    plane: &super::SplitPlane<T>,
+    band: geom_core::Band,
+) -> Result<(), HalfSpaceReading> {
+    if !carrier.is_curved() {
+        return Ok(());
+    }
+    if ends_on
+        && !matches!(
+            carrier,
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+        )
+    {
+        return Err(HalfSpaceReading::NotConic);
+    }
+    // A point read in band is no evidence of material across: only a
+    // decided sign refuses.
+    match crate::validate::decide_reported(
+        SPLIT_EDGE_SIDE,
+        geom_core::Margin::of(edge_mid_offset(carrier, span, plane)),
+        band,
+    ) {
+        Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => {
+            Err(HalfSpaceReading::Point(d.margin))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Classifies one component shell (module docs): section-face seeds,
@@ -3814,10 +3873,10 @@ mod parted_on_the_cut {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod half_space_rows {
-    use geom_core::{Point3, Tol, Vec3};
+    use geom_core::{Band, Point3, Tol, Vec3};
     use slotmap::SecondaryMap;
 
-    use super::{HalfSpaceReading, RawPart, SplitFinishError, held_in_half_spaces};
+    use super::{HalfSpaceReading, RawPart, SplitFinishError, edge_held, held_in_half_spaces};
     use crate::body::Body;
     use crate::carve::carve;
     use crate::entity::{EntityId, VertexKey};
@@ -3900,6 +3959,112 @@ mod half_space_rows {
         assert!(
             matches!(reading, HalfSpaceReading::Verdict(PlaneSide::Below)),
             "{reading:?}"
+        );
+    }
+
+    /// **A vertex the reduce never placed refuses**: the two cubes binned
+    /// honestly, with one vertex's verdict dropped, refuse at that vertex
+    /// as `Unrecorded`. Red where a vertex with no verdict is passed.
+    #[test]
+    fn a_vertex_with_no_verdict_refuses_unrecorded() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z + 1.0), tol);
+        let mut sides = verdicts(&body);
+        let (dropped, _) = body.vertex_points().nth(3).expect("a cube has 8 vertices");
+        sides.remove(dropped);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), tol);
+        let part = (RawPart::Body(body), RawPart::Empty);
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Above);
+        assert_eq!(
+            cell,
+            EntityId::Vertex(dropped),
+            "the vertex with no verdict"
+        );
+        assert!(
+            matches!(reading, HalfSpaceReading::Unrecorded),
+            "{reading:?}"
+        );
+    }
+
+    /// **A curved edge's midpoint read in band refuses nothing; one decided
+    /// across refuses.** The half-cylinder wall below the plane `y = h`,
+    /// its vertices at `y = 0` honestly `Below`: with its arcs' midpoints
+    /// (`y = 1`) in band of the plane the side holds, and with them decided
+    /// past it the side refuses at an arc. Red where an in-band midpoint
+    /// refuses.
+    #[test]
+    fn an_arc_read_in_band_holds_and_one_decided_across_refuses() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = |offset: f64| {
+            let mut body = Body::new();
+            cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(1.0),
+                (0.0, core::f64::consts::PI),
+                (0.0, 1.0),
+                tol,
+            );
+            let sides = body
+                .vertex_points()
+                .map(|(v, _)| (v, PlaneSide::Below))
+                .collect();
+            let plane = split_plane(Point3::new(0.0, 1.0 - offset, 0.0), Vec3::unit_y(), tol);
+            held_in_half_spaces(&(RawPart::Empty, RawPart::Body(body)), &sides, &plane, tol)
+        };
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        assert!(at(in_band).is_ok(), "an in-band midpoint is not across");
+        let (_, cell, reading) = the_refusal(at(2.0 * band.escalate()));
+        assert!(matches!(cell, EntityId::Edge(_)), "an arc: {cell:?}");
+        assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
+    }
+
+    /// **A spline between two ON ends refuses rather than read at a
+    /// point**: a cubic arch whose ends lie on the plane `y = 0` and which
+    /// bulges above it is not placed by its midpoint, on either side;
+    /// a circle arc in the same place is. Red where any curved carrier is
+    /// read at its midpoint.
+    #[test]
+    fn a_spline_with_both_ends_on_refuses_not_conic() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let p = |x, y| Point3::new(x, y, 0.0);
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                knots,
+                vec![p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        for side in [PlaneSide::Above, PlaneSide::Below] {
+            let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
+            assert!(
+                matches!(got, Err(HalfSpaceReading::NotConic)),
+                "{side:?}: {got:?}"
+            );
+        }
+        let circle = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+        ));
+        let half = (0.0, core::f64::consts::PI);
+        assert!(
+            edge_held(&circle, half, true, PlaneSide::Above, &plane, band).is_ok(),
+            "the arc above holds above"
+        );
+        assert!(
+            matches!(
+                edge_held(&circle, half, true, PlaneSide::Below, &plane, band),
+                Err(HalfSpaceReading::Point(_))
+            ),
+            "the arc above is decided across from below"
         );
     }
 

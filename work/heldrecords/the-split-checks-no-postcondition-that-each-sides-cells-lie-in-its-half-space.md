@@ -2,10 +2,11 @@
 id: the-split-checks-no-postcondition-that-each-sides-cells-lie-in-its-half-space
 kind: issue
 title: The split checks no postcondition that each side's cells lie in its closed half-space; the sides rest on cached vertex verdicts
-status: open
+status: review
 opened: 2026-11-23
 priority: P1
 cost: M
+pr: 8661
 ---
 
 Filed with the parted-record build (Ev, PR 7489;
@@ -50,15 +51,20 @@ naming the side, the cell and its `HalfSpaceReading`. What it measures:
 - every vertex: the reduce's verdict (`SplitReduction::sides`), ON or the
   side's own; no verdict refuses (`Unrecorded`);
 - every curved edge: its mid-parameter point's offset, decided at the
-  run's band (`split_side_edge_point`). Sound because the reduce split
-  every edge at each meeting its curve × plane reading found, so the
-  offset keeps one sign on the open span; a line is affine, so its ends
-  bound it;
-- every face that is not a plane, cylinder or cone: its reach along the
-  normal (`census::face_reach_toward`), read clear of the plane on the
-  side's side (`split_side_face_reach`). A ruled face's offset is affine
-  along each ruling, whose face segments end on its boundary, so its
-  edges bound it.
+  run's band (`split_edge_side`, shared with `shell_side`); only a sign
+  decided across refuses. With both ends ON only a conic gets there
+  (the carrier gate keeps a spline clear), and a conic's offset in its
+  angle is symmetric about the span's middle, so the midpoint is its
+  extreme and an in-band midpoint holds the span within the band. Any
+  other curved carrier with both ends ON refuses (`NotConic`), an edge
+  with no certified carrier `Uncertified`; a line is affine, so its
+  ends bound it;
+- every face of a kind the gate does not arm (`classify::armed`, the
+  one set both read): its reach along the normal
+  (`census::face_reach_toward`), read clear of the plane on the side's
+  side (`split_side_face_reach`). An armed kind is ruled: its offset is
+  affine along each ruling, whose face segments end on its boundary, so
+  its edges bound it.
 
 Pinned in `finish.rs` `half_space_rows`, the mutant among them (one
 shell carved onto the wrong side refuses at its vertex).

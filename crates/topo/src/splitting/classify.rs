@@ -22,7 +22,7 @@ use crate::vertex_section::VertexRefusal;
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder` and `Cone`. A face of any other kind
+/// arm — `Plane`, `Cylinder` and `Cone` ([`armed`]). A face of any other kind
 /// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
@@ -60,24 +60,17 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
             .surface()
             .map_err(|crate::Pending| SplitReduceError::PendingFace { face: face_key })?;
         let kind = surface.kind();
-        match kind {
-            geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => {}
-            geom::SurfaceKind::Sphere
-            | geom::SurfaceKind::Torus
-            | geom::SurfaceKind::Spindle
-            | geom::SurfaceKind::Nurbs
-            | geom::SurfaceKind::Approx => {
-                if !reach_clears(
-                    crate::census::face_reach_toward(body, face_key, band, plane.normal),
-                    plane,
-                    band,
-                ) {
-                    return Err(SplitReduceError::CurvedBooleanUnsupported {
-                        face: face_key,
-                        kind,
-                    });
-                }
-            }
+        if !armed(kind)
+            && !reach_clears(
+                crate::census::face_reach_toward(body, face_key, band, plane.normal),
+                plane,
+                band,
+            )
+        {
+            return Err(SplitReduceError::CurvedBooleanUnsupported {
+                face: face_key,
+                kind,
+            });
         }
     }
     for view in body.edge_views() {
@@ -102,6 +95,26 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(())
+}
+
+/// **Whether the split executes a face's `(kind × plane)` arm**: a
+/// plane, a cylinder or a cone, which [`carrier_gate`] lets the plane
+/// cut. Every other kind passes the gate only clear of the plane.
+///
+/// The finish's half-space postcondition reads the same set
+/// (`super::finish::held_in_half_space`): each armed kind is ruled, its
+/// offset from a plane affine along each ruling, so a face of it is read
+/// by its edges, and a face of any other kind by its reach. A kind armed
+/// here must therefore be ruled, or that read reads it wrongly.
+pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
 }
 
 /// Whether the plane certainly misses an edge: behind its own reach
