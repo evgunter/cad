@@ -44542,6 +44542,42 @@ mod contact_depth_rows {
         }
     }
 
+    /// **The depth is in metres whatever the separator's gradient or the
+    /// chart's speed**: the closed-form case `R = 1`, `α = 10⁻⁴` read
+    /// against the plane's carrier stated with its normal three times
+    /// unit, and on the cylinder whose chart angle runs at speed `R`: the
+    /// rate and curvature are divided by `|∇ψ|` (and `|Φ_w|`, `|Φ_w|²`),
+    /// so the depth is `R·sin²α / (2·cos α)` either way. The chart's speed
+    /// cancels in `sine² / κ`; `|∇ψ|` does not, so a reading that skipped
+    /// it would read three times the depth. Red if `|∇ψ|` is not divided
+    /// out.
+    #[test]
+    fn the_depth_is_in_metres_whatever_the_gradient() {
+        let (r, alpha) = (1.0, 1e-4);
+        let s = tilted(r, alpha, &still);
+        let p = piece(&s, 0.25);
+        let psi = Psi::Carrier(Implicit::Plane {
+            o: p3(0.0, 0.0, 0.0),
+            n: v3(0.0, 3.0, 0.0),
+        });
+        let point = p.side_box(Side::XLo, (0.5, 0.5));
+        let sine = sine_along(&psi, &p, Side::XLo, (0.5, 0.5)).unwrap();
+        let kappa = curving_on(&psi, &p, Axis::U, point).unwrap();
+        let depth = crate::order_two::depth_within(
+            SELF_INTERSECTION_SECOND_ORDER,
+            sine,
+            least_curvature(kappa).unwrap(),
+            1.0,
+            Band::new(1.0, 10.0).unwrap(),
+        )
+        .unwrap();
+        let closed = r * alpha.sin().powi(2) / (2.0 * alpha.cos());
+        assert!(
+            closed * (1.0 - 1e-12) <= depth.hi() && depth.hi() <= closed * (1.0 + 1e-9),
+            "{depth:?} against {closed:e}"
+        );
+    }
+
     /// **A contact leaving at an angle is read by its depth, at the
     /// point first**: the cylinder over `u ∈ [0, ¼]` at `α` whose depth
     /// over the cell is half the band's zero is read within; at an `α`
