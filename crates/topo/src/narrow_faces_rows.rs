@@ -5,12 +5,11 @@
 //! these rows pin, by kind, at both scalars: red if tier 3 or the
 //! distance stops refusing it. No body built here puts the narrow face
 //! on the leans' own path.
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-use crate::props::CertifiedPolicy;
 use crate::test_support_fixtures::prism;
-use geom_core::{Band, CertifiedBounds, Tol};
+use geom_core::{Band, Tol};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -21,25 +20,38 @@ fn half_a_band() -> f64 {
     0.5 * Band::linear(tol()).expect("the witness band").zero()
 }
 
-/// **A spike whose far ends are half a band apart, joined by no edge, is
-/// refused by tier 3 as a lamina wedge**: a prism over a profile whose
-/// spike, `1e-2` long, opens past its far ends into a box, so no edge
-/// of the spike's own is shorter than the band. Its two sides meet the
-/// box's wall at a wedge that tier 3 reads as a lamina's.
-#[test]
-fn a_spike_half_a_band_wide_opening_into_a_box_is_a_lamina_wedge_to_tier_3() {
-    fn at<T: CertifiedPolicy + CertifiedBounds + crate::AtRestPolicy>() {
-        let (l, w) = (1e-2, half_a_band());
-        let profile = [
-            (0.0, 0.0),
-            (l, 0.0),
-            (l, -1e-2),
-            (l + 2e-2, -1e-2),
-            (l + 2e-2, 1e-2),
-            (l, 1e-2),
-            (l, w),
-        ];
-        let p = prism::<T>(&profile, 1e-2, tol());
+/// A spike `1e-2` long, its far ends half a band apart and joined by no
+/// edge: past them the profile opens into a box.
+fn spike_into_a_box() -> [(f64, f64); 7] {
+    let (l, w) = (1e-2, half_a_band());
+    [
+        (0.0, 0.0),
+        (l, 0.0),
+        (l, -1e-2),
+        (l + 2e-2, -1e-2),
+        (l + 2e-2, 1e-2),
+        (l, 1e-2),
+        (l, w),
+    ]
+}
+
+/// A top edge dipping to a vertex half a band over the base, no edge
+/// shorter than a centimetre.
+fn dip_to_the_base() -> [(f64, f64); 5] {
+    let w = half_a_band();
+    [
+        (0.0, 0.0),
+        (2e-2, 0.0),
+        (2e-2, 1e-2),
+        (1e-2, w),
+        (0.0, 1e-2),
+    ]
+}
+
+/// The two rows at one scalar `$t`, named `$name` in their messages.
+macro_rules! narrow_faces_at {
+    ($t:ty, $name:literal) => {{
+        let p = prism::<$t>(&spike_into_a_box(), 1e-2, tol());
         let findings = crate::geometric(&p.body, tol())
             .err()
             .expect("tier 3 refuses the spike");
@@ -48,30 +60,9 @@ fn a_spike_half_a_band_wide_opening_into_a_box_is_a_lamina_wedge_to_tier_3() {
                 .iter()
                 .any(|f| matches!(f, crate::ValidationError::LaminaWedge { .. })),
             "{}: a lamina wedge among {findings:?}",
-            core::any::type_name::<T>()
+            $name
         );
-    }
-    at::<f64>();
-    at::<geom_core::interval::Interval>();
-}
-
-/// **A face whose cap comes down to half a band off its base is told it
-/// crosses, by the distance between them**: a prism over a profile whose
-/// top edge dips to a vertex half a band over the base, no edge shorter
-/// than a centimetre. The base's wall and the dip's walls do not meet,
-/// and the door reads them within the band, at the dip.
-#[test]
-fn a_cap_half_a_band_off_its_base_is_told_it_crosses_by_their_distance() {
-    fn at<T: CertifiedPolicy + CertifiedBounds + crate::AtRestPolicy>() {
-        let w = half_a_band();
-        let profile = [
-            (0.0, 0.0),
-            (2e-2, 0.0),
-            (2e-2, 1e-2),
-            (1e-2, w),
-            (0.0, 1e-2),
-        ];
-        let p = prism::<T>(&profile, 1e-2, tol());
+        let p = prism::<$t>(&dip_to_the_base(), 1e-2, tol());
         let geometric = crate::geometric(&p.body, tol()).expect("tier 3 passes the dip");
         let band = Band::linear(tol()).expect("the witness band");
         let report = embedded(
@@ -94,10 +85,21 @@ fn a_cap_half_a_band_off_its_base_is_told_it_crosses_by_their_distance() {
                         && c.distance <= band.zero()
             ),
             "{}: the base and a dip's wall within the band: {:?}",
-            core::any::type_name::<T>(),
+            $name,
             report.verdict
         );
-    }
-    at::<f64>();
-    at::<geom_core::interval::Interval>();
+    }};
+}
+
+/// **A spike whose far ends are half a band apart, joined by no edge,
+/// is refused by tier 3 as a lamina wedge** ([`spike_into_a_box`] as a
+/// prism): no edge of the spike's own is shorter than the band. **A face
+/// whose cap comes down to half a band off its base is told it crosses,
+/// by the distance between them** ([`dip_to_the_base`] as a prism): the
+/// base's wall and the dip's walls do not meet, and the door reads them
+/// within the band at the dip. Both scalars.
+#[test]
+fn a_face_narrower_than_the_band_is_refused_by_tier_3_or_by_a_distance() {
+    narrow_faces_at!(f64, "f64");
+    narrow_faces_at!(geom_core::interval::Interval, "Interval");
 }
