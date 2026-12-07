@@ -93,7 +93,7 @@ use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
 use crate::bound_side::Descent;
-pub(super) use crate::bound_side::{BoundCarriers, BoundCurve};
+pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
@@ -130,17 +130,28 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     /// What stands behind the bounds and the face on the body: the
     /// bounds' edges and the face's carrier, which a bound's departure
     /// is read on ([`bound_code`]). `None` on a sector built by hand.
-    pub carried: Option<std::sync::Arc<BoundCarriers<T>>>,
+    pub carried: Option<std::sync::Arc<BoundCarriers<T, (Operand, FaceKey)>>>,
 }
 
-impl<T: geom_brep::ScalarLanes> BoolSector<T> {
+impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
     /// and the sector's lever are read through the star's seam
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires.
-    pub(super) fn of_star(star: &Star<T>, body: &Body<T>, band: Band) -> Vec<Self> {
+    pub(super) fn of_star(
+        star: &Star<T>,
+        body: &Body<T>,
+        operand: Operand,
+        band: Band,
+    ) -> Vec<Self> {
         let at = body.resolve_vertex_point(star.vertex, Proven);
+        let reach = star
+            .sectors
+            .iter()
+            .enumerate()
+            .map(|(k, _)| crate::star::span(star.bounds[k].support(), star.start(k).support()));
+        let reach = reach.reduce(Lever::max).map(|r| r.length());
         let section = |bound: &crate::star::Bound<T>, (at_face, face): (StarFace<T>, FaceKey)| {
             let (BoundSupport::Bisector { arm, .. }, StarFace::Tangent(normal)) =
                 (bound.support(), at_face)
@@ -184,12 +195,16 @@ impl<T: geom_brep::ScalarLanes> BoolSector<T> {
                     StarFace::Tangent(_) => body.face_surface(sector.face).ok().cloned(),
                     StarFace::Apex(_) => None,
                 };
+                let arm = face.as_ref().and_then(|surface| {
+                    ChartLever::new((operand, sector.face), surface, at, reach)
+                });
                 Self {
                     carried: Some(std::sync::Arc::new(BoundCarriers {
                         start: span(start).or_else(|| section(start, (sector.at, sector.face))),
                         end: span(end).or_else(|| section(end, (sector.at, sector.face))),
                         at,
                         face,
+                        arm,
                     })),
                     he: end.he,
                     start: start.dir.get(),
@@ -424,7 +439,7 @@ impl<T: geom_core::Real> BoolSector<T> {
 /// face's tangent plane; the vertex–vertex lane against the partner
 /// vertex's faces ([`datums_of`]), which only a cone's apex on either side
 /// can turn the side of along a sector.
-pub(super) fn build_sectors<T: geom_brep::ScalarLanes>(
+pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     vertex: VertexKey,
@@ -435,14 +450,14 @@ pub(super) fn build_sectors<T: geom_brep::ScalarLanes>(
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
     star.refine(datums, band).map_err(refused)?;
-    Ok(BoolSector::of_star(&star, body, band))
+    Ok(BoolSector::of_star(&star, body, operand, band))
 }
 
 /// **A vertex–vertex pair's sectors**: each vertex's star refined against
 /// the other's faces as it is at the shared point ([`datums_of`]), which
 /// only a cone's apex on either side can turn the side of along a sector,
 /// so that the pair search's bound codes decide each sector's interior.
-pub(super) fn pair_sectors<T: geom_brep::ScalarLanes>(
+pub(super) fn pair_sectors<T: crate::props::AtRestPolicy>(
     sites: [(&Body<T>, VertexKey, &SlitTips); 2],
     band: Band,
 ) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
@@ -460,8 +475,8 @@ pub(super) fn pair_sectors<T: geom_brep::ScalarLanes>(
             .map_err(|fault| star_fault(fault, operand, vertex, band))?;
     }
     Ok([
-        BoolSector::of_star(&a, sites[0].0, band),
-        BoolSector::of_star(&b, sites[1].0, band),
+        BoolSector::of_star(&a, sites[0].0, Operand::A, band),
+        BoolSector::of_star(&b, sites[1].0, Operand::B, band),
     ])
 }
 
@@ -2989,7 +3004,7 @@ fn cut_ray<T: Decide>(
     let within_band = k_stats::decide_reported("bool_cut_on_ray", Margin::levered(sine, arm), band)
         .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
-        let charge = arm.length() / charge_lever(other, arm.length());
+        let charge = arm.length() / charge_lever(other, arm.length())?;
         let off =
             k_stats::decide_reported("bool_cut_on_ray", Margin::levered(charge - sine, arm), band)
                 .map_err(refuse)?;
@@ -3014,17 +3029,39 @@ fn cut_ray<T: Decide>(
 /// ([`charged_read`]'s): the face's least radius of curvature within the
 /// bound's reach `length` ([`PierceLever`]); none on a plane, or a face
 /// with no carrier held.
-fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> T {
-    match (
-        other
-            .carried
-            .as_deref()
-            .and_then(|c| c.face.as_ref().map(|f| (f, c.at))),
-        other.bend,
-    ) {
-        (_, FaceBend::Plane) | (None, _) => NO_CURVATURE(),
-        (Some((surface, at)), _) => PierceLever::of(surface, at).within(length),
-    }
+///
+/// # Errors
+///
+/// [`BooleanError::PierceLeverUnread`]: a spline face whose chart's arm
+/// is not read, so no bend of it is bounded.
+fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, BooleanError> {
+    let carried = other
+        .carried
+        .as_deref()
+        .and_then(|c| c.face.as_ref().map(|f| (f, c)));
+    let lever = match (carried, other.bend) {
+        (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
+        (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
+            (Some(_), Some(lever)) => {
+                let arm = lever.arm().map_err(|cause| {
+                    let (operand, face) = lever.who;
+                    BooleanError::PierceLeverUnread {
+                        operand,
+                        face,
+                        cause,
+                    }
+                })?;
+                PierceLever::Within(T::from_computed(arm))
+            }
+            (Some(_), None) => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a carried spline face holds no chart lever",
+                });
+            }
+            (None, _) => PierceLever::of(surface, c.at),
+        },
+    };
+    Ok(lever.within(length))
 }
 
 /// Whether a sector's two bounds lie definitely on one side of the
@@ -3114,7 +3151,7 @@ fn charged_read<T: Decide>(
     rd: Reading<T>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
-    let lever = charge_lever(other, reach.lever().length());
+    let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
         dir,
         reach,
@@ -3149,10 +3186,12 @@ pub(super) fn charge_tie(
 
 /// **Whether a bound with no departure has a side the charge clears**
 /// ([`charged_read`] on the reading `rd`): `Ok` where the face is no
-/// carried tangent plane, the charged reading stands, or it refuses for
-/// a reason the caller's own reading meets again; the charge's refusal
-/// where it ties a verdict the band decided. For a reader that keeps its
-/// own reading of the side and refuses with the departure's rule.
+/// carried tangent plane, the charged reading stands, or its first-order
+/// reading refuses, which the caller's own reading meets again. The
+/// charge's own refusals are not the caller's to meet, since its reading
+/// is uncharged: a verdict the charge ties, a charge settled in band, and
+/// a face whose lever is not read. For a reader that keeps its own
+/// reading of the side and refuses with the departure's rule.
 pub(super) fn charge_clears<T: Decide>(
     s: &BoolSector<T>,
     which: Which,
@@ -3167,7 +3206,15 @@ pub(super) fn charge_clears<T: Decide>(
         Which::End => (s.end, s.end_reach),
     };
     match charged_read(dir, reach, other, normal, rd) {
-        Err(refused @ BooleanError::CurvedSectorSideUnsupported { .. }) => Err(refused),
+        Err(
+            refused @ (BooleanError::CurvedSectorSideUnsupported { .. }
+            | BooleanError::PierceLeverUnread { .. }
+            | BooleanError::ClassificationInvariant { .. }
+            | BooleanError::Escalated {
+                decision: BooleanDecision::PierceCurvature,
+                ..
+            }),
+        ) => Err(refused),
         _ => Ok(()),
     }
 }
@@ -6341,5 +6388,144 @@ mod cut_ray_rows {
             band(),
         );
         assert_eq!(got.ok(), Some(true));
+    }
+}
+
+/// **A bound's side of a spline face's carrier, charged at its chart's
+/// arm**: the lever a carried spline face's charge reads is its chart's
+/// certified arm, never the spline's least radius of curvature, which is
+/// poison and settled the charge on an `Invalid` margin (klein wall 3,
+/// the bulb's cone face against the loop's spline wall). Where no arm is
+/// read the side refuses by name.
+#[cfg(test)]
+mod spline_charge_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{
+        BoolSector, BooleanError, BoundCarriers, ChartLever, FaceBend, FaceKey, Operand,
+        OutwardNormal, SideCode, StarFace, Which, bound_code, hand_sector,
+    };
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The bump `z = 1 + 0.4·u(1 − u)`, `x = u`, `y = v`, over the unit
+    /// square: at `(½, ½, 1.1)` its tangent plane is `z = 1.1` and it
+    /// bends down at radius 1.25.
+    fn bump() -> geom::Surface<f64> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<_> = [(0.0, 1.0), (0.5, 1.2), (1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        geom::Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap(),
+        ))
+    }
+
+    /// A sector of the bump's face at `(½, ½, 1.1)`, outward `+z`, its
+    /// chart's arm `arm`.
+    fn on_the_bump(arm: ChartLever<f64, (Operand, FaceKey)>) -> BoolSector<f64> {
+        BoolSector {
+            carried: Some(std::sync::Arc::new(BoundCarriers {
+                start: None,
+                end: None,
+                face: Some(bump()),
+                at: Point3::new(0.5, 0.5, 1.1),
+                arm: Some(arm),
+            })),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true)),
+            bend: FaceBend::Fitted,
+            ..hand_sector(
+                (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
+                Vec3::new(0.0, 0.0, 1.0),
+                0.1,
+                1,
+                FaceBend::Fitted,
+            )
+        }
+    }
+
+    /// The bump's lever at `(½, ½, 1.1)`, its bounds reaching 0.1.
+    fn lever() -> ChartLever<f64, (Operand, FaceKey)> {
+        ChartLever::new(
+            (Operand::B, FaceKey::default()),
+            &bump(),
+            Point3::new(0.5, 0.5, 1.1),
+            Some(0.1),
+        )
+        .unwrap()
+    }
+
+    /// A bound rising 0.1 rad off the tangent plane over a reach of 0.1.
+    fn rising() -> BoolSector<f64> {
+        rising_at(0.1)
+    }
+
+    /// A bound rising `theta` rad off the tangent plane over a reach of 0.1.
+    fn rising_at(theta: f64) -> BoolSector<f64> {
+        hand_sector(
+            (
+                Vec3::new(theta.cos(), 0.0, theta.sin()),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            Vec3::new(theta.sin(), 0.0, -theta.cos()),
+            0.1,
+            2,
+            FaceBend::Plane,
+        )
+    }
+
+    /// The charge at the chart's arm (at most the reach, 0.1, under the
+    /// bump's 1.25 radius) is about `2.5e-4` m, far past the band: the
+    /// bound reads out of the face, where the spline's poison radius
+    /// escalated on an `Invalid` margin.
+    #[test]
+    fn a_bound_charged_against_a_spline_face_reads_its_side_at_the_charts_arm() {
+        let face = on_the_bump(lever());
+        let got = bound_code(&rising(), Which::Start, &face, band());
+        assert_eq!(got.unwrap(), SideCode::Out);
+    }
+
+    /// A spline face whose chart's arm is not read (no certifying lane
+    /// here) charges no side: the refusal names the face and why.
+    #[test]
+    fn a_spline_face_with_no_arm_read_refuses_the_charge_by_name() {
+        let face = on_the_bump(lever().unread());
+        let got = bound_code(&rising(), Which::Start, &face, band());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::PierceLeverUnread {
+                    operand: Operand::B,
+                    cause: geom_brep::ChartArmRefusal::NoLane,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// The charge is read at the arm, whatever the bound's reach: a bound
+    /// rising `θ` with `θ²·arm/4` a ninth of the zero band (the arm at
+    /// most the reach, 0.1) is a first-order side the charge ties, and
+    /// refuses, though its rise over the reach (`θ·0.1`) clears the band.
+    /// A lever larger than the arm would read it `Out`.
+    #[test]
+    fn a_bound_the_arms_charge_ties_refuses_though_its_rise_clears_the_band() {
+        let b = band();
+        let theta = (b.zero() / 0.025).sqrt() / 3.0;
+        assert!(theta * 0.1 > 10.0 * b.escalate());
+        let face = on_the_bump(lever());
+        let got = bound_code(&rising_at(theta), Which::Start, &face, b);
+        assert!(
+            matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+            "{got:?}"
+        );
     }
 }

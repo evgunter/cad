@@ -4,7 +4,7 @@ kind: issue
 title: A split side whose census escalates in band would refuse as the kernel's ResultNotAtRest, not as an escalation
 status: open
 opened: 2026-10-28
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -22,3 +22,9 @@ Tests:
 ## Moved (2026-10-28, SPLITDOOR)
 
 - Moved to HELDRECORDS (`work/heldrecords/`) by `git mv`, id and body unchanged: SPLITDOOR's seam cut put the records chain Ev ratified on PR 5967 on a track of its own (`work/README.md` Track size).
+
+## Re-banded P2 → P1 (2026-12-07, HELDRECORDS `heldrecords/split-3prime-gate`)
+
+It blocks two P1 rows, `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`
+and `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`,
+and a blocker takes the band of what waits on it (`work/README.md`).

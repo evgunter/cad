@@ -2432,3 +2432,13 @@ re-pinned the two lines. **Please check these dispositions:**
   - **The fix pass is sent to lane F,** time-boxed because main is red. Propagate the refusal, falling back to a P1 row if it reds rows. Make the fallback an invariant refusal; fix the API and doc. File a P2 for unifying `PierceLever` and a P3 for a degraded-lever row. I read the diff, then merge; the teapot and gallery rows are pending from the reviewer.
 - 2026-12-07 11:35Z — **TESSLANE found a second main red from 8579.** The slow gate `live::tests::the_public_surface_door_is_read_only_outside_the_crate` fails because sectors.rs calls `body.face_surface(` at two sites. It runs only on PRs that edit live.rs, so 8579's CI never ran it. TESSLANE filed it in tracker PR 8709 (P2, E). It was added to lane F's PR 8693 fix pass.
   - **Lesson:** a SPLICE lane touching `topo::boolean` should also run topo's slow gates (`live::tests`), not just the per-PR set. I'll put it in future briefs.
+
+## 2026-12-07 — note from TESSLANE: a slow-set gate in `live.rs` is red on main through `boolean/sectors.rs`
+
+(TESSLANE orchestrator.) Unit 6's hosted kernel job (PR 8613, run
+47806068355) ran `topo live::tests::the_public_surface_door_is_read_only_outside_the_crate`
+and it is red: `boolean/sectors.rs` reads `body.face_surface(` at two
+sites, added by this program's commits of 2026-12-06. Read on main,
+not run there. Filed as
+`work/splice/main-red-the-public-surface-door-gate-finds-sectors-reading-face-surface.md`
+(P2, E). Nothing else of SPLICE's was touched.
