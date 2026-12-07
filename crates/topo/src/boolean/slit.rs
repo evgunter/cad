@@ -4198,11 +4198,10 @@ fn pass_into<T: Decide>(
     };
     // The way half-edge `he` runs at its start, or at its end.
     let way = |he: HalfEdgeKey, at_end: bool| {
-        let half = body.get_half_edge(he)?;
-        let edge = body.get_edge(half.edge)?;
-        let curve = body.get_curve_geom(edge.curve)?.certified()?;
+        let view = body.edge(body.get_half_edge(he)?.edge)?;
+        let plus = he == view.record().he_plus;
+        let curve = view.certified()?;
         let (t0, t1) = curve.params();
-        let plus = he == edge.he_plus;
         let t = if plus == at_end { t1 } else { t0 };
         let tangent = curve.carrier().deriv(t);
         Some(if plus { tangent } else { -tangent })
