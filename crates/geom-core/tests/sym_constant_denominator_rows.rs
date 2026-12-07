@@ -147,26 +147,32 @@ fn no_file_of_the_tier_but_form_writes_a_form_literal() {
 /// only at `x = 0`, each one a wrong fold would close: `x/3 − 3x` (a fold
 /// that multiplies by its constant), `x/3 − x·fl(1/3)` (one that reads
 /// the rational as its rounded share), `x/(−2) − x/2` (one that drops a
-/// negative constant's sign) and `x/(−2) + x/3`. None is proved, plain or
-/// shipped; a proof at the point's non-zero value is `proven`'s UNSOUND.
+/// negative constant's sign) and `x/(−2) + x/3`. Each is asked at
+/// `x = 1e-11`, where its value is inside the zero band, so the decision
+/// asks the tier rather than reading the value's sign. None is proved,
+/// plain or shipped; a proof where the value is not zero is `proven`'s
+/// UNSOUND.
 #[test]
 fn a_fold_sensitive_non_zero_stays_unproved() {
     type Case = fn() -> Sym<f64>;
+    fn small() -> Sym<f64> {
+        p("x", 1.0e-11)
+    }
     let cases: [(&str, Case); 4] = [
         ("x/3 - 3x", || {
-            let x = p("x", 2.0);
+            let x = small();
             x / Sym::integer(3_u32) - x * Sym::integer(3_u32)
         }),
         ("x/3 - x*fl(1/3)", || {
-            let x = p("x", 2.0);
+            let x = small();
             x / Sym::integer(3_u32) - x * Sym::share(geom_core::Share::of(1_u32, 3_u32))
         }),
         ("x/(-2) - x/2", || {
-            let x = p("x", 2.0);
+            let x = small();
             x / (-Sym::<f64>::integer(2_u32)) - x / Sym::integer(2_u32)
         }),
         ("x/(-2) + x/3", || {
-            let x = p("x", 2.0);
+            let x = small();
             x / (-Sym::<f64>::integer(2_u32)) + x / Sym::integer(3_u32)
         }),
     ];
