@@ -1636,3 +1636,13 @@ Ev said go.
   - The lane retracted its claim of a main-wrong-answer path (it could not build the row).
   - It kept `nearest`'s decided argmin instead of the ruled ">1 candidate" refusal, because the d=5 countersink has both circles in the ball.
   - Single FULL review: `session_01BJC3B29wJYnfNwziQKZU2X`. The under-sized-region soundness, the retraction and the argmin choice are named claims.
+- 08:40Z: PR 8677 review: **APPROVE-WITH-FIXES**, no MAJOR and no wrong answer. Containment carries soundness; the per-pair drop argument held, and the reviewer extended it to the bisector ellipses.
+  - Taken:
+    - MINOR-1: the containment call was unpinned (a delete-the-call mutant survived). The post-ends steps are factored into one fn, with a wiring row.
+    - MINOR-2/3: the bend guard only refuses right answers, and its ×2 claim is false for parallel cylinders. Ruling: drop the bend guard and keep the dihedral guard. Document the inflation as a hit-rate heuristic; containment carries soundness.
+    - S4: the refusal cause becomes a typed enum.
+    - The separating-cylinders row.
+    - S2: the region_reach computation is deduplicated.
+    - S1: `reads_region` is derived from the dispatch or documented.
+    - Docs and body fixes.
+    - The cylinder residual under-read is added to the P2 item.
