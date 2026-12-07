@@ -3129,9 +3129,8 @@ enum FirstSeg {
     Arc,
 }
 
-/// Chain-side bookkeeping for an opened fillet: the authored ADDRESS
-/// its radius arguments are recorded at (`bound_at`,
-/// `incoming_radius`). This is NOT
+/// Chain-side bookkeeping for an opened fillet: the step that bound
+/// it (`bound_at`). This is NOT
 /// part of the kernel's [`verbs::Pending`] state value: the kernel
 /// cannot name it, which is what keeps the verbs pure (§2c round 12).
 /// It is held WITH the pending side it describes ([`Core::pending`]),
@@ -3139,17 +3138,9 @@ enum FirstSeg {
 #[derive(Clone, Debug)]
 struct PendingMeta {
     /// **The authored step this fillet was BOUND at**, in program
-    /// order. The radius is that step's argument wherever the arc is
-    /// finally emitted: a `fillet(r)` binds on one step and its arc is
-    /// emitted by the arrival step, and the emission record names the
-    /// binder, because that is where the radius a reader would edit
-    /// lives.
+    /// order: the owner a refusal of its resolution is filed against
+    /// ([`PathError::deferred`]) and its decisions are recorded at.
     bound_at: usize,
-    /// Whether the INCOMING side's carrier was authored by a radius
-    /// argument (a `Radius`, `Sweep` or `ArcLen` spec). A bulge, a
-    /// through-point or a centre authors the same carrier from no
-    /// radius at all, so the arc it emits has no address to record.
-    incoming_radius: bool,
 }
 
 /// **A chain vertex and the segment leaving it**, as its construction
@@ -3214,31 +3205,24 @@ pub struct Core<T: Real> {
     /// the authored ADDRESS of every radius-drawn arc — fillet and
     /// carrier alike — and carries no scalar at all.
     fillet_arcs: Vec<FilletArcRecord<T>>,
-    /// Which segment each authored radius drew, in emission order —
-    /// recorded as the pass emits, and reported beside the spans
-    /// ([`Core::finish`]). See [`crate::structure::RadiusEmission`].
-    radii: Vec<crate::structure::RadiusEmission>,
     /// **Profiles-as-programs (v2)**: the authoring verbs, recorded as
     /// they lower. Each binder pushes exactly its own step, so one
     /// chain yields both the lowered loop and its program.
     program: Vec<Step<T>>,
-    /// The chain length each recorded step found, parallel to
-    /// `program`: `step_starts[j]` is `verts.len()` at the moment step
-    /// `j` was recorded, which is BEFORE its own emission — every row
-    /// records, then constructs, the ENTRY rows included
-    /// ([`Core::record`]). Two consecutive entries bracket the vertices
-    /// one step pushed, and so the segments it produced —
-    /// [`Core::step_spans`] does that arithmetic once, at the close.
-    step_starts: Vec<usize>,
-    /// **The piece each emitted segment is**, indexed by the vertex the
-    /// segment leaves — written when the segment is set
-    /// ([`Core::set_leaving`], every emission's one door) and reported
-    /// beside the spans ([`Core::finish`]).
-    pieces: Vec<Option<crate::structure::Piece>>,
-    /// The role the NEXT emission draws, where a fillet names it: its
-    /// run in, its arc, or a fused verb's authored arrival arc as its
-    /// run out. `None` is the default, the current step's leg.
-    claim: Option<crate::structure::Piece>,
+    /// **The walk's schedule** of the steps recorded so far, advanced
+    /// as each is recorded ([`Core::record`]): the pieces each step
+    /// fills are the only pieces this lowering emits, and their names
+    /// are the schedule's. `Err` once the walk refused a step, which
+    /// that step's own lowering refuses too, before it emits.
+    walk: Result<Box<shape::Walker>, shape::ShapeFault>,
+    /// The pieces the step being lowered fills and has not filled yet,
+    /// in the schedule's order, each with whether it trails a bound
+    /// arrival ([`schedule::Scheduled::trails`]).
+    due: std::collections::VecDeque<(crate::structure::Piece, bool)>,
+    /// Per piece the schedule has filled so far, in its order, whether
+    /// it was drawn as a segment ([`Core::set_leaving`]) or not drawn at
+    /// these values ([`Core::not_drawn`]).
+    drawn: Vec<bool>,
     /// **The run out of a fillet whose straight arrival continues past
     /// its resolution, with nothing drawn since**: its fit, from the
     /// fillet arc's end (the chain's head) to the point that resolved
@@ -3280,11 +3264,10 @@ impl<T: Real> Core<T> {
             first_seg: FirstSeg::NotYet,
             pending: None,
             fillet_arcs: Vec::new(),
-            radii: Vec::new(),
             program: Vec::new(),
-            step_starts: Vec::new(),
-            pieces: Vec::new(),
-            claim: None,
+            walk: Ok(Box::new(shape::Walker::new())),
+            due: std::collections::VecDeque::new(),
+            drawn: Vec::new(),
             bound_run_out: None,
             junction: None,
             junctions: Vec::new(),
@@ -3361,60 +3344,55 @@ impl<T: Real> Core<T> {
         Ok(trims)
     }
 
-    /// Records one authoring verb (record-as-you-lower), with the
-    /// chain length it starts from — the left end of the span it is
-    /// about to produce.
+    /// Records one authoring verb (record-as-you-lower) and walks it,
+    /// so the pieces its lowering fills are the ones the schedule names
+    /// for it ([`Core::fill`]).
     ///
     /// **Every row records BEFORE it constructs, the entry rows
     /// included.** An entry verb has no core to record into until its
     /// kernel mints one, so the kernel takes the step and records it
     /// there ([`Open::at_kernel`], [`Open::director`]) rather than the
-    /// row recording into the path it just built. The uniformity is
-    /// what makes `step_starts[j]` mean one thing for every `j`.
+    /// row recording into the path it just built.
+    ///
+    /// # Panics
+    ///
+    /// If the step recorded before left a piece the schedule fills
+    /// there neither drawn nor declared not drawn: an emission that
+    /// skipped a piece is a kernel bug, not a refusal of the program.
     fn record(&mut self, step: Step<T>) {
-        self.program.push(step);
-        self.step_starts.push(self.verts.len());
-    }
-
-    /// Replaces the step last recorded with `step`, the one it lowers:
-    /// a row that lowers through another verb's door records that verb.
-    fn rerecord(&mut self, step: Step<T>) {
-        debug_assert!(!self.program.is_empty(), "a lowered row recorded a step");
-        if let Some(last) = self.program.last_mut() {
-            *last = step;
+        assert!(
+            self.due.is_empty(),
+            "step {} filled none of {:?}, which the walk's schedule fills there",
+            self.program.len().saturating_sub(1),
+            self.due
+        );
+        if let Ok(walker) = &mut self.walk {
+            match walker.step(step.form()) {
+                Ok(()) => {
+                    self.due = walker
+                        .schedule()
+                        .step(self.program.len())
+                        .iter()
+                        .filter_map(|item| match item.settles {
+                            schedule::Settles::Fill(piece) => Some((piece, item.trails)),
+                            _ => None,
+                        })
+                        .collect();
+                }
+                Err(fault) => self.walk = Err(fault),
+            }
         }
+        self.program.push(step);
     }
 
-    /// Which segments each recorded step produced, in program order.
-    ///
-    /// Segment `k` leaves vertex `k`, so a chain of `a` vertices has
-    /// completed `a - 1` of them — none at all while it is empty or
-    /// holds only its seed, which is what `completed` below says and
-    /// why it saturates. A step that ran while the chain grew from `a`
-    /// to `b` vertices therefore produced `completed(a)..completed(b)`.
-    /// The final span ends at the chain's segment count ([`Ends`]): a
-    /// CLOSING step produces one more segment than its vertices
-    /// complete, the seam segment, which leaves the chain's last vertex
-    /// and needs no vertex of its own.
-    ///
-    /// `completed` is monotone and `step_starts` is non-decreasing (a
-    /// chain only grows), so `start <= end` holds for every span by
-    /// construction; [`StepSpan::new`] asserts it rather than this
-    /// clamping it back into range.
-    fn step_spans(&self, ends: Ends) -> Vec<crate::structure::StepSpan> {
-        let completed = |verts: usize| verts.saturating_sub(1);
-        let last = ends.segments(self.verts.len());
-        self.step_starts
-            .iter()
-            .enumerate()
-            .map(|(j, &a)| {
-                let end = match self.step_starts.get(j + 1) {
-                    Some(&b) => completed(b),
-                    None => last,
-                };
-                crate::structure::StepSpan::new(completed(a), end)
+    /// The schedule of the steps recorded so far.
+    fn schedule(&self) -> Result<&schedule::Schedule, PathError<T>> {
+        self.walk
+            .as_ref()
+            .map(|walker| walker.schedule())
+            .map_err(|_| PathError::UnderdeterminedLeg {
+                site: "a chain lowered past a step its walk refused",
             })
-            .collect()
     }
 
     /// Seeds the entry vertex (the chain's provisional first vertex —
@@ -3422,12 +3400,6 @@ impl<T: Real> Core<T> {
     fn seed(&mut self, p: Point2<T>) {
         self.verts.push(Vertex::at(p));
         self.start_pos = Some(p);
-    }
-
-    /// Claims the next emission as `role` of the fillet bound at
-    /// `step`.
-    fn claim(&mut self, step: usize, role: crate::structure::PieceRole) {
-        self.claim = Some(crate::structure::Piece { step, role });
     }
 
     /// The chain's entry vertex — where a closing segment ends.
@@ -3510,7 +3482,7 @@ impl<T: Decide> Core<T> {
                 });
             }
         }
-        self.attribute(self.verts.len() - 1)
+        self.fill(self.verts.len() - 1)
     }
 
     /// Sets the CLOSING segment, the one leaving the last vertex for
@@ -3524,29 +3496,58 @@ impl<T: Decide> Core<T> {
         self.set_leaving(arc, kind, to)
     }
 
-    /// **Names the segment leaving vertex `segment`** as the piece it
-    /// is (`crate::structure::Piece`): the fillet role a site claimed
-    /// for it, or else the current step's leg. A segment named before
-    /// (a closing segment re-set) keeps its earlier name where that one
-    /// outranks.
-    fn attribute(&mut self, segment: usize) -> Result<(), PathError<T>> {
-        use crate::structure::{Piece, PieceRole};
-        let mut best = match self.claim.take() {
-            Some(c) => c,
-            None => Piece {
-                step: self.current_step()?,
-                role: PieceRole::Leg,
-            },
-        };
-        if self.pieces.len() <= segment {
-            self.pieces.resize(segment + 1, None);
+    /// **Fills the next piece the schedule names for this step** with
+    /// the segment leaving vertex `segment`: the segment is that piece,
+    /// whatever emitted it.
+    fn fill(&mut self, segment: usize) -> Result<(), PathError<T>> {
+        let set = self.drawn.iter().filter(|&&drawn| drawn).count();
+        if segment != set {
+            return Err(PathError::UnderdeterminedLeg {
+                site: "a segment set twice",
+            });
         }
-        if let Some(Some(earlier)) = self.pieces.get(segment)
-            && earlier.outranks(&best)
-        {
-            best = *earlier;
-        }
-        self.pieces[segment] = Some(best);
+        self.take_due()?;
+        self.drawn.push(true);
+        Ok(())
+    }
+
+    /// **The next piece the schedule names for this step is not drawn**
+    /// at these values: a run whose fit is `Zero`, or a side a fillet
+    /// arc fills whole.
+    fn not_drawn(&mut self) -> Result<(), PathError<T>> {
+        self.take_due()?;
+        self.drawn.push(false);
+        Ok(())
+    }
+
+    fn take_due(&mut self) -> Result<(), PathError<T>> {
+        self.due
+            .pop_front()
+            .map(|_| ())
+            .ok_or(PathError::UnderdeterminedLeg {
+                site: "an emission past the pieces the walk's schedule fills at this step",
+            })
+    }
+
+    /// **Retrims the first piece's start to `to`**, a seam fillet's arc
+    /// end, where the schedule settles that retrim at this step, and
+    /// constructs the seam joint there.
+    fn retrim_first(&mut self, to: Point2<T>) -> Result<(), PathError<T>> {
+        let step = self.current_step()?;
+        let scheduled = self
+            .schedule()?
+            .step(step)
+            .iter()
+            .any(|item| matches!(item.settles, schedule::Settles::Retrim(_)));
+        let first =
+            self.verts
+                .first_mut()
+                .filter(|_| scheduled)
+                .ok_or(PathError::UnderdeterminedLeg {
+                    site: "a seam retrim the walk's schedule does not settle",
+                })?;
+        first.at = to;
+        self.tangent.push(0);
         Ok(())
     }
 
@@ -3624,75 +3625,39 @@ impl<T: Real> Core<T> {
         Ok(())
     }
 
-    /// Records that the radius argument at `(step, role)` drew the arc
-    /// about to be set, and hands back the segment it
-    /// recorded — the one leaving the chain's last vertex, which is the
-    /// one spelling for every emission: the interior arc that pushes
-    /// its end vertex, the seam arc that retrims the entry vertex, and
-    /// the closing arc that does neither.
+    /// Records the fillet arc of `radius` about to be emitted, for the
+    /// close-time tangency re-read ([`Core::fillets_carry_their_tangency`]),
+    /// and hands back the vertex index it was recorded at: the segment
+    /// the arc becomes, the one leaving the chain's last vertex.
     ///
-    /// **The one place a radius emission is addressed.** Called
-    /// immediately BEFORE the emission, so the index it reads is the
-    /// segment the arc becomes; an arc no radius argument authored
-    /// never comes here, because there is no address to record.
-    ///
-    /// An arc leaves a vertex, so a chain with no vertices cannot be
-    /// about to emit one; the door says so rather than recording
-    /// nothing and letting a reader see a shorter list than the loop
-    /// has arcs.
-    fn record_radius(
-        &mut self,
-        step: usize,
-        role: crate::structure::RadiusRole,
-    ) -> Result<usize, PathError<T>> {
-        let segment = self
+    /// **Every fillet arc in the chain goes through here**, which is
+    /// what makes that re-read a reading of all of them rather than of
+    /// the ones a site remembered to push.
+    fn record_fillet_arc(&mut self, radius: T, bound_at: usize) -> Result<usize, PathError<T>> {
+        let leaving = self
             .verts
             .len()
             .checked_sub(1)
             .ok_or(PathError::UnderdeterminedLeg {
                 site: "an arc emitted onto an empty chain",
             })?;
-        self.radii.push(crate::structure::RadiusEmission {
-            step,
-            role,
-            segment,
-        });
-        Ok(segment)
-    }
-
-    /// Records the fillet arc of `radius` about to be emitted: its
-    /// authored address, through [`Core::record_radius`] like every
-    /// other radius-drawn arc, AND the close-time tangency re-read the
-    /// address does not carry. Hands back the vertex index both were
-    /// recorded at, so the caller emits onto the segment it just
-    /// claimed.
-    ///
-    /// **Every fillet arc in the chain goes through here**, which is
-    /// what makes [`Core::fillets_carry_their_tangency`] a reading of
-    /// all of them rather than of the ones a site remembered to push.
-    fn record_fillet_arc(&mut self, radius: T, bound_at: usize) -> Result<usize, PathError<T>> {
-        let leaving = self.record_radius(bound_at, crate::structure::RadiusRole::Fillet)?;
         self.fillet_arcs.push(FilletArcRecord {
             leaving,
             radius,
             bound_at,
         });
-        self.claim(bound_at, crate::structure::PieceRole::Arc);
         Ok(leaving)
     }
 
     /// The step being lowered: the last one recorded, since every row
-    /// records before it constructs ([`Core::record`]).
-    ///
-    /// A chain with no recorded step has nothing under construction, so
-    /// an emission claiming one is an internal invariant break rather
-    /// than a step 0 to assume.
+    /// records before it constructs ([`Core::record`]). It reads the
+    /// step's values and files a refusal; it names no piece.
     fn current_step(&self) -> Result<usize, PathError<T>> {
         self.program
             .len()
             .checked_sub(1)
             .ok_or(PathError::UnderdeterminedLeg {
-                site: "an arc emitted before any step was recorded",
+                site: "a step read before any step was recorded",
             })
     }
 
@@ -3725,9 +3690,7 @@ impl<T: Real> Core<T> {
         Vec<usize>,
         crate::structure::ReplayStructure,
     ) {
-        let spans = self.step_spans(ends);
-        let radii = core::mem::take(&mut self.radii);
-        let pieces = self.segment_pieces(ends);
+        let (spans, radii, pieces) = self.filled(ends);
         let structure = self.take_structure();
         let structure = structure.into_record(spans, radii, pieces);
         structure.check_role_lists(&self.program);
@@ -3803,20 +3766,51 @@ impl<T: Real> Core<T> {
     }
 
     /// The piece every segment of the finished chain is, in segment
-    /// order. Every segment of a finished chain was set, and so was
-    /// named ([`Core::set_leaving`]); a segment that was not would be
-    /// an emission that bypassed the door.
-    fn segment_pieces(&self, ends: Ends) -> Vec<crate::structure::Piece> {
-        (0..ends.segments(self.verts.len()))
-            .map(|k| {
-                self.pieces.get(k).copied().flatten().unwrap_or_else(|| {
-                    unreachable!(
-                        "every segment of a finished chain is emitted through set_leaving, which \
-                         names it; segment {k} was not"
-                    )
-                })
-            })
-            .collect()
+    /// order: the schedule's pieces that were drawn.
+    fn segment_pieces(&self) -> Result<Vec<crate::structure::Piece>, PathError<T>> {
+        Ok(self
+            .schedule()?
+            .pieces()
+            .into_iter()
+            .zip(&self.drawn)
+            .filter_map(|(piece, &drawn)| drawn.then_some(piece))
+            .collect())
+    }
+
+    /// **What the finished chain filled, read off the schedule**: per
+    /// step the span of segments its drawn pieces are, every arc an
+    /// authored radius drew, and the piece each segment is.
+    ///
+    /// # Panics
+    ///
+    /// Where the chain is not the schedule's: a step the walk refused,
+    /// a piece neither drawn nor declared not drawn, or a segment count
+    /// that is not the drawn pieces'. Each is a lowering that emitted
+    /// outside its schedule, a kernel bug.
+    fn filled(
+        &self,
+        ends: Ends,
+    ) -> (
+        Vec<crate::structure::StepSpan>,
+        Vec<crate::structure::RadiusEmission>,
+        Vec<crate::structure::Piece>,
+    ) {
+        let Ok(schedule) = self.schedule() else {
+            unreachable!("a finished chain's every step was walked: {:?}", self.walk)
+        };
+        assert!(
+            self.due.is_empty(),
+            "the last step filled none of {:?}, which its schedule fills there",
+            self.due
+        );
+        let (spans, radii, pieces) =
+            crate::structure::read_off(schedule, &self.drawn, &self.program);
+        assert_eq!(
+            pieces.len(),
+            ends.segments(self.verts.len()),
+            "the chain's segments are its drawn pieces"
+        );
+        (spans, radii, pieces)
     }
 }
 
@@ -4839,17 +4833,13 @@ impl<T: Decide> Core<T> {
         let band = linear_band(tol)?;
         let closing = self.current_step()?;
         let n = self.verts.len();
+        let pieces = self.segment_pieces()?;
         for (k, v) in self.verts.iter().enumerate().take(ends.segments(n)) {
             let start = v.at;
             if let Some(built) = v.arc {
-                let piece =
-                    self.pieces
-                        .get(k)
-                        .copied()
-                        .flatten()
-                        .ok_or(PathError::UnderdeterminedLeg {
-                            site: "an arc segment of a finished chain that no emission named",
-                        })?;
+                let piece = *pieces.get(k).ok_or(PathError::UnderdeterminedLeg {
+                    site: "an arc segment of a finished chain that no piece fills",
+                })?;
                 let verb = self.program.get(piece.step).map(Step::verb).ok_or(
                     PathError::UnderdeterminedLeg {
                         site: "an arc segment named by a step the program does not hold",
@@ -4935,7 +4925,7 @@ impl<T: Decide> Core<T> {
             tol,
         )?;
         let run = verbs::Pending::Arc(arc).run();
-        self.emit_fillet_in(&trims, &meta, run, arc.anchor)?;
+        self.emit_fillet_in(&trims, run, arc.anchor)?;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
@@ -4944,15 +4934,7 @@ impl<T: Decide> Core<T> {
                 let leaving = self.record_fillet_arc(arc.radius, meta.bound_at)?;
                 self.set_leaving(Some(trims.fillet()), FirstSeg::Arc, trims.t2)?;
                 debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
-                match self.verts.first_mut() {
-                    Some(v0) => v0.at = trims.t2,
-                    None => {
-                        return Err(PathError::UnderdeterminedLeg {
-                            site: "seam fillet on an empty chain",
-                        });
-                    }
-                }
-                self.tangent.push(0);
+                self.retrim_first(trims.t2)?;
             }
             ArrivalKind::Continues => {
                 self.emit_fillet_arc(&trims, true, meta.bound_at)?;
@@ -5152,8 +5134,9 @@ impl<T: Decide> Core<T> {
         // piece + constructed joint (exactly the raw fillet's rule),
         // whatever leg the ray departs; a head trailing the ray's origin
         // draws a run in to that origin; otherwise the arc springs off the last vertex.
-        if let Some(end) = self.run_in_end(trims.fit_in, trims.t1, pending.origin) {
-            self.push_straight_run_in(meta.bound_at, end)?;
+        match self.run_in_end(trims.fit_in, trims.t1, pending.origin) {
+            Some(end) => self.push_straight_run_in(end)?,
+            None => self.not_drawn()?,
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
         // (Positive fit: as the raw fillet; Zero fit: the
@@ -5165,15 +5148,7 @@ impl<T: Decide> Core<T> {
         let leaving = self.record_fillet_arc(pending.radius, meta.bound_at)?;
         if kind == ArrivalKind::Seam {
             self.set_leaving(Some(built), FirstSeg::Arc, trims.t2)?;
-            match self.verts.first_mut() {
-                Some(v0) => v0.at = trims.t2,
-                None => {
-                    return Err(PathError::UnderdeterminedLeg {
-                        site: "seam fillet on an empty chain",
-                    });
-                }
-            }
-            self.tangent.push(0);
+            self.retrim_first(trims.t2)?;
             debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
         } else {
             self.push_arc(trims.t2, built)?;
@@ -5199,43 +5174,36 @@ impl<T: Decide> Core<T> {
     /// — along that side's own carrier when it has one, straight when
     /// it does not — and declares the joint it lands on.
     ///
-    /// `meta` carries the address the emitted segment is recorded at:
-    /// the binder's own step, recorded only where a radius argument
-    /// authored that incoming carrier (`PendingMeta::incoming_radius`).
-    ///
     /// Bit-identity note: this is `fillet_corner`'s emission verbatim
     /// (`arc_to_center(t1, centre, sweep)` / `line_to(t1)`, then the
     /// joint constructed), which is what lets a migrated site reproduce
-    /// the hand-authored loop to the bit. A `Zero` fit emits nothing and
-    /// springs the arc off the last vertex.
+    /// the hand-authored loop to the bit. A run that is not drawn
+    /// ([`Core::run_in_end`]) emits nothing and springs the arc off the
+    /// last vertex.
     fn emit_fillet_in(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
-        meta: &PendingMeta,
         run: Option<verbs::SideRun<T>>,
         origin: Point2<T>,
     ) -> Result<(), PathError<T>> {
         let Some(end) = self.run_in_end(t.fit_in, t.t1, origin) else {
-            return Ok(());
+            return self.not_drawn();
         };
         match t.in_arc {
-            None => self.push_straight_run_in(meta.bound_at, end),
+            None => self.push_straight_run_in(end),
             Some((centre, sweep)) => {
                 let run = run.ok_or(PathError::UnderdeterminedLeg {
                     site: "an arc side's run without its opened arc side",
                 })?;
-                self.push_arc_run_in(meta, end, centre, sweep, run)
+                self.push_arc_run_in(end, centre, sweep, run)
             }
         }
     }
 
     /// A fillet's arc run in along its side's carrier about `centre` to
-    /// its tangent point `t1`, credited to the step that bound the fillet
-    /// (its carrier radius too, where a radius argument authored it),
-    /// with the joint at `t1` constructed.
+    /// its tangent point `t1`, with the joint at `t1` constructed.
     fn push_arc_run_in(
         &mut self,
-        meta: &PendingMeta,
         t1: Point2<T>,
         centre: Point2<T>,
         sweep: ArcSweep,
@@ -5244,12 +5212,6 @@ impl<T: Decide> Core<T> {
         let head = self.head()?;
         let arc =
             side_arc(head, t1, centre, run.radius, sweep, run.head_on_circle).through(run.through);
-        // The incoming carrier is the BINDER's own argument wherever the
-        // arrival finally emits it.
-        if meta.incoming_radius {
-            self.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier)?;
-        }
-        self.claim(meta.bound_at, crate::structure::PieceRole::RunIn);
         self.push_arc(t1, arc)?;
         self.construct_last();
         Ok(())
@@ -5259,14 +5221,21 @@ impl<T: Decide> Core<T> {
     /// point `t1` where its fit is `Positive`. On a `Zero` fit the arc
     /// springs off the incoming side's anchor `origin` (`t1` within the
     /// band of it, and dead as a value), so a run in is drawn only where
-    /// the chain's head trails that anchor — the previous fillet's run
-    /// out, `Positive` ([`Core::bound_run_out`]) — and it ends AT the
+    /// the chain's head trails that anchor — the schedule's run in
+    /// trails a bound arrival ([`schedule::Scheduled::trails`]) whose run
+    /// out is `Positive` ([`Core::bound_run_out`]) — and it ends AT the
     /// anchor: its length is that run out's, which `fillet_leg_fit`
     /// decided past the band, so it is never a sub-band segment.
     fn run_in_end(&self, fit_in: Sign, t1: Point2<T>, origin: Point2<T>) -> Option<Point2<T>> {
+        let trails = self.due.front().is_some_and(|&(_, trails)| trails);
+        debug_assert_eq!(
+            trails,
+            self.bound_run_out.is_some(),
+            "a run in trails a bound arrival exactly where the pen holds its run out"
+        );
         match fit_in {
             Sign::Positive => Some(t1),
-            _ if self.bound_run_out == Some(Sign::Positive) => Some(origin),
+            _ if trails && self.bound_run_out == Some(Sign::Positive) => Some(origin),
             _ => None,
         }
     }
@@ -5280,11 +5249,9 @@ impl<T: Decide> Core<T> {
         )?)
     }
 
-    /// A fillet's straight run in to its tangent point `t1`, credited
-    /// to the step that bound the fillet, with the joint at `t1`
-    /// constructed — whatever leg the run departs from.
-    fn push_straight_run_in(&mut self, bound_at: usize, t1: Point2<T>) -> Result<(), PathError<T>> {
-        self.claim(bound_at, crate::structure::PieceRole::RunIn);
+    /// A fillet's straight run in to its tangent point `t1`, with the
+    /// joint at `t1` constructed — whatever leg the run departs from.
+    fn push_straight_run_in(&mut self, t1: Point2<T>) -> Result<(), PathError<T>> {
         self.push_line(t1)?;
         self.construct_last();
         Ok(())
@@ -5292,11 +5259,7 @@ impl<T: Decide> Core<T> {
 
     /// **G2**: emits the fillet arc itself as a chain segment, declaring
     /// its outgoing joint when something tangent actually `follows` it
-    /// on the arrival carrier (see [`ArrivalKind`]). A straight
-    /// arrival's run out is drawn by the later step that continues along
-    /// the ray, as that step's own segment; a fused verb's authored
-    /// arrival arc is its run out, claimed by the site that emits it
-    /// ([`Core::claim`]).
+    /// on the arrival carrier (see [`ArrivalKind`]).
     fn emit_fillet_arc(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
@@ -5392,8 +5355,8 @@ impl Open {
     ///
     /// The step is the kernel's argument rather than the row's because
     /// the core a row would record into does not exist until this
-    /// function makes it, and [`Core::record`] runs BEFORE the emission
-    /// it brackets everywhere ([`Core::step_spans`]).
+    /// function makes it, and [`Core::record`] walks the step BEFORE
+    /// any emission fills the pieces its schedule names.
     fn at_kernel<T: Real>(
         self,
         step: Step<T>,
@@ -5587,7 +5550,7 @@ fn circle_kernel<T: Decide>(
         half,
         tol,
         band,
-        program::Verb::Circle,
+        shape::StepForm::Circle,
     )
 }
 
@@ -5636,7 +5599,7 @@ fn circle_split_kernel<T: Decide>(
         sweep,
         tol,
         band,
-        program::Verb::CircleSplit,
+        shape::StepForm::CircleSplit { n },
     )
 }
 
@@ -5697,8 +5660,8 @@ fn rectangle_kernel<T: Decide>(
 /// the next is that direction rotated by `sweep` (a half turn for
 /// `circle`; 2π/n, spelled 4·atan(tan(π/2n)), for `circle_split`), over
 /// the reals at every value of the centre, radius and phase; each is
-/// read back before the loop is stored ([`arc_reads_back`]), as piece
-/// `k` of the one step the `verb` row records. `on_carrier` holds each
+/// read back before the loop is stored ([`arc_reads_back`]), as the
+/// piece `k` the schedule of the one step `form` names. `on_carrier` holds each
 /// vertex with that unit direction, which each arc records at its two
 /// ends: the centre plus the stored radius along it is the vertex as
 /// the kernels built it, at every value of the radius.
@@ -5709,7 +5672,7 @@ fn circle_loop<T: Decide>(
     sweep: T,
     tol: Tol,
     band: Band,
-    verb: program::Verb,
+    form: shape::StepForm,
 ) -> Result<ProfileLoop<T>, PathError<T>> {
     let n = on_carrier.len();
     let (vertices, radials): (Vec<_>, Vec<_>) = on_carrier.iter().copied().unzip();
@@ -5722,12 +5685,16 @@ fn circle_loop<T: Decide>(
         crate::Facts::Registered,
     )
     .sensed(ArcSweep::Ccw);
-    for k in 0..n {
-        let piece = crate::structure::Piece {
-            step: 0,
-            role: crate::structure::PieceRole::Piece(u32::try_from(k).unwrap_or(u32::MAX)),
-        };
-        arc_reads_back(arc, vertices[k], vertices[(k + 1) % n], band, piece, verb)?;
+    let pieces = crate::structure::carrier_schedule(form)?.pieces();
+    for (k, &piece) in pieces.iter().enumerate().take(n) {
+        arc_reads_back(
+            arc,
+            vertices[k],
+            vertices[(k + 1) % n],
+            band,
+            piece,
+            form.verb(),
+        )?;
     }
     let chain: Vec<_> = (0..n)
         .map(|k| {
@@ -6209,7 +6176,6 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         }
         let meta = PendingMeta {
             bound_at: self.core.current_step()?,
-            incoming_radius: false,
         };
         self.core.open_pending(
             verbs::Pending::Ray(verbs::PendingRay {
@@ -6639,6 +6605,7 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
             // has just classified as coincident with `anchor` — the
             // authored anchor is ABSORBED into it rather than emitted
             // twice, exactly as the hand door absorbs its `next`.
+            self.core.not_drawn()?;
             let head = self.core.head()?;
             Ok(in_state(self.core, leg_end_tip(head, dir, arc.radius)))
         }

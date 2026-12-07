@@ -238,6 +238,36 @@ impl core::fmt::Display for RadiusRole {
     }
 }
 
+/// **Which of `owner`'s radius arguments drew its piece `role`**, if
+/// one did: a fillet's arc its own radius; a fused verb's run in, and
+/// an `arc_to`'s leg, the incoming spec's where that spec authors a
+/// radius ([`crate::ArcData::carries_radius`]); a fused verb's run out
+/// the arrival spec's where that one does. A bulge, a through-point or
+/// a centre authors its carrier from no radius, so its arc has no
+/// address.
+#[must_use]
+pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> Option<RadiusRole> {
+    use crate::Step as S;
+    match (owner, role) {
+        (
+            S::Fillet { .. } | S::FilletArc { .. } | S::ArcFillet { .. } | S::ArcFilletArc { .. },
+            PieceRole::Arc,
+        ) => Some(RadiusRole::Fillet),
+        (S::ArcTo(spec), PieceRole::Leg)
+        | (S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. }, PieceRole::RunIn)
+            if spec.carries_radius() =>
+        {
+            Some(RadiusRole::Carrier)
+        }
+        (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, PieceRole::RunOut)
+            if spec.carries_radius() =>
+        {
+            Some(RadiusRole::Carrier2)
+        }
+        _ => None,
+    }
+}
+
 /// **Which segment one authored radius drew.**
 ///
 /// The step a radius is AUTHORED on is not always the step its arc is
@@ -307,22 +337,6 @@ pub enum PieceRole {
     /// Piece `k` of a complete-loop form, or of a section a
     /// kernel door builds.
     Piece(u32),
-}
-
-impl PieceRole {
-    /// Where the role falls in its step's drawing order, for
-    /// [`Piece::outranks`]: a fillet's run in, its arc, its run out,
-    /// then a carrier form's pieces in order, and the leg last — a
-    /// step's fillet role is drawn over its leg (see [`Piece`]).
-    fn rank(self) -> (u8, u32) {
-        match self {
-            Self::RunIn => (0, 0),
-            Self::Arc => (1, 0),
-            Self::RunOut => (2, 0),
-            Self::Piece(k) => (3, k),
-            Self::Leg => (4, 0),
-        }
-    }
 }
 
 impl core::fmt::Display for PieceRole {
@@ -461,31 +475,16 @@ impl RoleList {
     }
 }
 
-/// **The piece one segment is**: the authored step that drew it, in
-/// program order, and which of that step's roles it plays.
-///
-/// A segment is the piece of the step that draws it, or the fillet
-/// role a fillet's resolution draws it as. A segment set a second time
-/// (a closing segment re-set) keeps whichever name outranks
-/// ([`Piece::outranks`]).
+/// **The piece one segment is**: the authored step that owns it, in
+/// program order, and which of that step's roles it plays. The walk's
+/// schedule names every piece (`crate::path::Schedule`); a replay fills
+/// those it draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Piece {
     /// The authored step, in program order.
     pub step: usize,
     /// Which of that step's pieces.
     pub role: PieceRole,
-}
-
-impl Piece {
-    /// Whether `self` names a segment `other` would otherwise name:
-    /// the earlier step, and within one step the role earlier in its
-    /// drawing order ([`PieceRole::rank`]). A strict total order on
-    /// distinct pieces, so which of two claims reaches a segment first
-    /// never decides its name.
-    #[must_use]
-    pub(crate) fn outranks(&self, other: &Self) -> bool {
-        (self.step, self.role.rank()) < (other.step, other.role.rank())
-    }
 }
 
 impl core::fmt::Display for Piece {
@@ -502,22 +501,17 @@ impl core::fmt::Display for Piece {
 pub struct ReplayStructure {
     /// The fillet resolutions, in resolution order.
     pub fillets: Vec<FilletDecision>,
-    /// Per authored step, in program order, the segments it produced.
+    /// Per authored step, in program order, the segments it produced:
+    /// the pieces the walk's schedule fills at it that this pass drew.
     ///
     /// A decision like the fillets beside it rather than a measurement:
-    /// WHICH arm of the transition table ran, and so how many segments
-    /// it emitted, is structure — a fit gate that suppresses a
-    /// zero-length straight piece is exactly where the count moves — so
-    /// a guided pass re-verifies the span at its own scalar instead of
-    /// re-deriving it.
+    /// which of its pieces a step drew is structure — a fit gate that
+    /// suppresses a zero-length straight piece is exactly where the
+    /// count moves — so a guided pass re-verifies the span at its own
+    /// scalar instead of re-deriving it.
     pub steps: Vec<StepSpan>,
-    /// Every arc an authored radius drew, in emission order.
-    ///
-    /// A decision like the spans beside it, and recorded the same way:
-    /// WHICH arm emitted the arc — the binder's radius or the arrival
-    /// spec's, onto which segment — is what the emission pass chose,
-    /// and a pass that re-derived it from the geometry would be
-    /// reading the answer off the thing the record exists to describe.
+    /// Every arc an authored radius drew, in segment order: each drawn
+    /// piece some radius argument of its owner draws ([`radius_role`]).
     /// An arc no radius argument authored (a bulge, a through-point, a
     /// centre) contributes no entry: there is no address to name.
     ///
@@ -526,11 +520,7 @@ pub struct ReplayStructure {
     /// authored ADDRESS of every radius-drawn arc.
     pub radii: Vec<RadiusEmission>,
     /// **The piece each segment is**, per PRE-CANONICAL segment: the
-    /// authored step that drew it and its role (see [`Piece`]).
-    ///
-    /// A decision like the spans beside it: which arm emitted a
-    /// segment, and whether a fillet run was drawn on its own or as
-    /// the leg it continues, is what the emission pass chose.
+    /// schedule's pieces this pass drew, in order (see [`Piece`]).
     pub pieces: Vec<Piece>,
 }
 
@@ -561,8 +551,8 @@ impl ReplayStructure {
     }
 
     /// The record of a COMPLETE-LOOP form (`circle`, `circle_split`,
-    /// `rectangle`): one authored step that produced every segment of
-    /// the loop, and no fillet resolution anywhere in the form.
+    /// `rectangle`): its one step `form` fills every piece its schedule
+    /// names, all drawn, and resolves no fillet.
     ///
     /// `radii` is empty and that is not an omission: a circle form's
     /// whole boundary is one arc carrier at the loop's one radius, so
@@ -573,27 +563,88 @@ impl ReplayStructure {
     ///
     /// # Errors
     ///
-    /// [`crate::PathError::CircleSplitCount`] when `segments` does not
-    /// fit the `u32` a [`PieceRole::Piece`] stores: two segments sharing
-    /// one stored index would spell one name.
-    pub fn carrier<T: Real>(segments: usize) -> Result<Self, crate::PathError<T>> {
-        let pieces = (0..segments)
-            .map(|k| {
-                u32::try_from(k)
-                    .map(|k| Piece {
-                        step: 0,
-                        role: PieceRole::Piece(k),
-                    })
-                    .map_err(|_| crate::PathError::CircleSplitCount { n: segments })
-            })
-            .collect::<Result<_, _>>()?;
+    /// [`crate::PathError::UnderdeterminedLeg`] where the walk refuses
+    /// the form, which its kernel refused first.
+    ///
+    /// # Panics
+    ///
+    /// Where the loop's `segments` are not its schedule's pieces: a
+    /// kernel that built other than its schedule.
+    pub fn carrier<T: Real>(
+        form: crate::StepForm,
+        segments: usize,
+    ) -> Result<Self, crate::PathError<T>> {
+        let schedule = carrier_schedule(form)?;
+        let (steps, _, pieces) = read_off::<T>(&schedule, &vec![true; segments], &[]);
         Ok(Self {
             fillets: Vec::new(),
-            steps: vec![StepSpan::new(0, segments)],
+            steps,
             radii: Vec::new(),
             pieces,
         })
     }
+}
+
+/// **The schedule of a complete-loop form's one step**.
+///
+/// # Errors
+///
+/// [`crate::PathError::UnderdeterminedLeg`] where the walk refuses it:
+/// the form's own kernel refused that first.
+pub(crate) fn carrier_schedule<T: Real>(
+    form: crate::StepForm,
+) -> Result<crate::Schedule, crate::PathError<T>> {
+    crate::chain_shape(&[form])
+        .map(|shape| shape.schedule)
+        .map_err(|_| crate::PathError::UnderdeterminedLeg {
+            site: "a complete-loop form its walk refuses",
+        })
+}
+
+/// **What a replay filled, read off the walk's schedule** and, per
+/// piece in its order, whether the replay `drawn` it: per step the
+/// span of segments its drawn pieces are, every arc an authored radius
+/// of `program` drew ([`radius_role`]), and the piece each segment is.
+///
+/// # Panics
+///
+/// Where `drawn` does not cover the schedule's pieces, one flag each: a
+/// replay that filled other than its schedule, a kernel bug.
+pub(crate) fn read_off<T: Real>(
+    schedule: &crate::Schedule,
+    drawn: &[bool],
+    program: &[crate::Step<T>],
+) -> (Vec<StepSpan>, Vec<RadiusEmission>, Vec<Piece>) {
+    let fills: Vec<(usize, Piece)> = schedule.fills().collect();
+    assert_eq!(
+        fills.len(),
+        drawn.len(),
+        "a replay fills each piece its schedule names, drawn or not"
+    );
+    let mut spans = Vec::with_capacity(schedule.len());
+    let (mut radii, mut pieces) = (Vec::new(), Vec::new());
+    let mut fills = fills.into_iter().zip(drawn).peekable();
+    for step in 0..schedule.len() {
+        let start = pieces.len();
+        while let Some(((_, piece), &drawn)) = fills.next_if(|((at, _), _)| *at == step) {
+            if !drawn {
+                continue;
+            }
+            if let Some(role) = program
+                .get(piece.step)
+                .and_then(|owner| radius_role(owner, piece.role))
+            {
+                radii.push(RadiusEmission {
+                    step: piece.step,
+                    role,
+                    segment: pieces.len(),
+                });
+            }
+            pieces.push(piece);
+        }
+        spans.push(StepSpan::new(start, pieces.len()));
+    }
+    (spans, radii, pieces)
 }
 
 /// A segment's structural shape — the part of a classification that is
