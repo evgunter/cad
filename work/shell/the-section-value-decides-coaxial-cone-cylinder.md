@@ -2,11 +2,13 @@
 id: the-section-value-decides-coaxial-cone-cylinder
 kind: issue
 title: The section value decides the coaxial cone × cylinder pose and lists its circles
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [the-elsewhere-pairs-are-spelled-three-times, route-pose-reads-oblique-cone-cylinder-on-its-closed-form, the-cone-poses-read-elsewhere-have-no-germ-frame]
+closed: 2026-12-07
+pr: 8639
 ---
 
 
@@ -42,3 +44,17 @@ Then:
 C5 already decides "exactly degenerate → the closed form, in-band → `SectionError::Escalated`". This changes the value's code, not what C5 decides. `route(Cone, Cylinder)`'s note is re-worded to say the value builds the coaxial circles.
 
 This settles SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` in the "value, every pose" direction. The boolean rows in Evidence 3 must stay green or be re-pinned with a reason. The two pose rows in Evidence 4 are re-pinned to the value's lever and predicate, and the PR says what moved.
+
+## Closed (2026-12-07, PR 8639)
+
+ConeRuledPose's wall arm asks `cone_cylinder_section` ahead of its other rows. A coaxial wall lists its admitted circles as `Loop` components carried `ClassCarrier::Closed`, and an in-band wall escalates (`coc_axes_parallel`/`coc_coaxial`). Both bypasses (route_pose's and offset_derive's) are gone. C5 is unchanged; only the (Cone, Cylinder) route note is re-worded.
+
+The rows that pin it:
+- `a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round`
+- `a_wall_in_band_of_the_cones_axis_escalates`
+- `a_coaxial_walls_circles_are_admitted_by_their_station_not_the_region`
+- the countersink booleans for each nappe: `a_pin_through_a_countersink_reads_both_nappes` and `a_pin_through_a_downward_countersink_reads_the_other_nappe`
+
+Left open and filed:
+- The circles are admitted by station reach, not by the region, because the offset lane asks over the OLD edge's ball: SHELL P1 `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`.
+- The coaxial pose records no coincidence: SECTCONE P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`.

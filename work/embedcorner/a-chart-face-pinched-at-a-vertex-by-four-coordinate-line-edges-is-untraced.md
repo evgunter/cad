@@ -21,3 +21,12 @@ What a cold lane needs to establish:
 - If it is reachable, the plane's two-visit reading (PR 8651's `Sectors` arm and its soundness argument) is the template. The typing, `Structural` where no reading reads, carries over either way.
 
 The PR 8651 reviewers (round 1, briefs/review-pinched-plane-vertex.md claim 8) were asked whether it is reachable and what it returns today. Add their answer here.
+
+## The reviewers' answer (PR 8651, round 1, claim 8)
+
+Both reviewers read the same thing today:
+- `present_chart` returns `Local` at every depth for this shape. The checkerboard clips around the vertex give no width (`no_width`, `crates/topo/src/injective.rs:4758` at PR 8651's head `21991d421d`).
+- So the pair splits to the depth floor and never certifies. That is the plane row's defect, not something worse: a `Local` claims nothing.
+- Neither reviewer built the shape from a body, so whether it is reachable is still open.
+
+Reviewer A's recommendation is the floor this row asks for. `Structural` at v, where no reading reads, carries over from the plane row whether or not the two-visit reading is ported. Reports: `origin/embedcorner/review-pinched-plane-vertex-a` (582781e08b) and `origin/embedcorner/review-pinched-plane-vertex-b` (fa1f8f76b3).

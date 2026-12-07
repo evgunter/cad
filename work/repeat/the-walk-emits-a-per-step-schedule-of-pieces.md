@@ -2,12 +2,12 @@
 id: the-walk-emits-a-per-step-schedule-of-pieces
 kind: unit
 title: The value-free walk emits a per-step schedule: each step's pieces, their owners, joints and the seam retrim
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: []
+branch: repeat/the-walk-emits-a-per-step-schedule-of-pieces
 ---
 
 
