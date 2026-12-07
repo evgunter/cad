@@ -2405,3 +2405,17 @@ re-pinned the two lines. **Please check these dispositions:**
 
   I answered on the PR and corrected the body: the decisions are re-ordered, and decision 1 (convergence) is re-labelled as code health, separable from the cache. **The designers overclaimed it, and I didn't catch it.**
 - 2026-12-07 07:45Z — PR 8685 (the NaryJudgement::body doc) merged on green.
+- 2026-12-07 11:18Z — **Lane F reported PR 8693** (klein wall 3, P0 main red), frozen head `13b7f10479b`, gate green.
+  - **Bisected to PR 8579.** Its vertex-pair charge took a spline face's lever from `min_radius_of_curvature`, which is poison on a spline, so `sagitta_charge` built NaN.
+  - **The fix:** a spline's lever is its chart's certified arm (`bound_side::ChartLever`), and no arm read refuses as `PierceLeverUnread`. Wall 3 is back at its pinned stop.
+  - **Pin rows:** `spline_charge_rows` (red under the old lever).
+  - **Probes:**
+    - `review_curved` 2/2;
+    - the tour runs at 1e-9;
+    - demo-tour passes at 1e-12;
+    - at the default ε, 63 of 113 rows passed (every klein, lily and gallery row) and 50 slow rows were not run. `tour_runs_green_at_eps_1e_6` is red, held by the sectcone P1.
+  - **Filed:**
+    - P2 `a-zero-charge-lever-reads-an-invalid-margin`;
+    - BAND P3 `radius-headroom-on-a-spline-support-builds-its-margin-from-poison`.
+  - **A single FULL review (Opus)** is dispatched: `session_01BJC3B2MrQj7AwvF6syrT8E`. It was asked to run the teapot rows too.
+  - **Lesson confirmed:** 8579's margin read a known-poison radius. The reviewers checked the wall readers, but not the lever source that `charge_lever` takes.
