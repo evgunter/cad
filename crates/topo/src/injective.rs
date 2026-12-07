@@ -10936,7 +10936,6 @@ fn present_vertex_corner<'a>(
             t_v: tv,
             span,
         }],
-        None,
         band,
     )
 }
@@ -11198,7 +11197,6 @@ fn present_curves_corner<'a>(
                 span: second.2,
             },
         ],
-        None,
         band,
     )
 }
@@ -11236,9 +11234,20 @@ fn notch_wedge<'a>(
     }
     let tv = at(th.t);
     let periodic = periodic_axes(surface);
+    // The quadrant read over `g`, so its `R` holds `g`.
+    let over = Piece {
+        face: piece.face,
+        surface,
+        whole: piece.whole,
+        boundary: b,
+        u: g.0,
+        v: g.1,
+        local: piece.local,
+        ball: piece.ball,
+    };
     let cell_mid = [
-        at(geom::mid_param(piece.u.0, piece.u.1)),
-        at(geom::mid_param(piece.v.0, piece.v.1)),
+        at(geom::mid_param(g.0.0, g.0.1)),
+        at(geom::mid_param(g.1.0, g.1.1)),
     ];
     let raw = chart.at(tv);
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
@@ -11264,7 +11273,7 @@ fn notch_wedge<'a>(
         ]
     };
     let read = present_quadrant(
-        piece,
+        &over,
         v,
         &[th.corner.read, th.corner.other],
         vc,
@@ -11283,7 +11292,6 @@ fn notch_wedge<'a>(
                 span: ospan,
             },
         ],
-        Some(g),
         band,
     )?;
     match read {
@@ -11392,7 +11400,6 @@ struct Leg {
 /// is certified. Every rung refuses `Local` alone ([`quadrant`] has no
 /// other refusal), so the last rung's refusal is the one returned and
 /// no rung's typing is lost.
-#[allow(clippy::too_many_arguments)]
 fn present_quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -11400,12 +11407,11 @@ fn present_quadrant<'a>(
     vc: [Interval; 2],
     axes: impl Fn(f64) -> ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
-    within: Option<((f64, f64), (f64, f64))>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let mut read = Err(Unpresented::Local);
     for lean in LEANS {
-        read = quadrant(piece, v, walls, vc, axes(lean), legs, within, band);
+        read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
         if read.is_ok() {
             break;
         }
@@ -11425,10 +11431,7 @@ fn present_quadrant<'a>(
 /// measured.
 const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
 
-/// [`present_quadrant`] with the axes `A` and `B` chosen; with `within`,
-/// `R`'s chart footprint inside that chart rectangle
-/// ([`notch_wedge`]).
-#[allow(clippy::too_many_arguments)]
+/// [`present_quadrant`] with the axes `A` and `B` chosen.
 fn quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -11436,7 +11439,6 @@ fn quadrant<'a>(
     vc: [Interval; 2],
     (a, bv): ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
-    within: Option<((f64, f64), (f64, f64))>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let surface = piece.surface;
@@ -11472,10 +11474,6 @@ fn quadrant<'a>(
         return Err(Unpresented::Local);
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
-    let inside = |(lo, hi): (f64, f64), (a, b): (f64, f64)| a <= lo && hi <= b;
-    if within.is_some_and(|(gu, gv)| !(inside(footprint.0, gu) && inside(footprint.1, gv))) {
-        return Err(Unpresented::Local);
-    }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
@@ -37051,6 +37049,45 @@ mod presentation_rows {
                 got.as_ref().err()
             );
         }
+    }
+
+    /// The reflex wedge of [`a_wedge_of_two_wall_images_is_read_over_u`]:
+    /// the face is the reflex side, under the two arcs.
+    fn notch_corner() -> Boundary {
+        let (other, far) = spiric_rim(
+            2,
+            [3, 1],
+            spiric_through(0.2, 1.0, true),
+            (-1.6, -1.0),
+            true,
+        );
+        let mut b = walls_corner(other, far);
+        b.sense = true;
+        b
+    }
+
+    #[test]
+    fn a_notch_of_two_wall_images_is_presented_in_two_pieces() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 0.002, g(1.0) + 0.002), (0.99, 1.01));
+        let b = notch_corner();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let run = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell).expect("the one run");
+        let [q] = run.pieces()[..] else {
+            panic!("one piece");
+        };
+        let got = present_notch(&piece, q, &[0], &[vertex(1)], band());
+        assert!(got.is_some(), "the notch is presented");
     }
 
     /// **A wedge whose arc turns in `u` on its piece at the vertex is
