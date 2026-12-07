@@ -11221,36 +11221,29 @@ fn notch_wedge<'a>(
 }
 
 /// **A torus face at a reflex corner of two wall images, presented in
-/// two pieces** where its one-run reading parts nothing
-/// ([`departure`]'s last arm): `q`, that reading, names the corner
-/// (a curve run on past `V` along `O`). `None` where `q` is no such
-/// reading or the notch is not read.
+/// two pieces** ([`departure`]'s last arm): the corner of the cell's
+/// two walls, read as a torus's wedge ([`Reading::Wedge`]), the shared
+/// one continued past the vertex. `None` where the cell holds no such
+/// corner or the notch is not read.
 fn present_notch<'a>(
     piece: &Piece<'a>,
-    q: &Presented<'_>,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(Presented<'a>, Presented<'a>)> {
-    let Zero::Curve(_, c) = &q.zero else {
-        return None;
-    };
-    let (v, run) = (c.past?, c.run?);
-    if !matches!(piece.surface, Surface::Torus { .. }) {
+    if !matches!(piece.surface, Surface::Torus { .. }) || piece.whole {
         return None;
     }
-    let b = piece.boundary;
-    let index = |key: EdgeKey| b.edges.iter().position(|r| r.key == key);
-    let (&[e], o) = (c.along.edges.as_slice(), index(run.edge)?) else {
-        return None;
-    };
-    let corner = Corner {
-        vertex: v,
-        read: index(e)?,
-        other: o,
-        on: OnShared::Read,
-    };
-    if !matches!(reading(piece, corner, band)?, Reading::Wedge)
+    let walls = chart_walls(piece);
+    let corner = corner_of(
+        piece.boundary,
+        &walls,
+        near_edges,
+        near_vertices,
+        &piece.local.vertices,
+    )?;
+    if corner.on != OnShared::Read
+        || !matches!(reading(piece, corner, band)?, Reading::Wedge)
         || wedge_advances(piece, corner, band) == Some(false)
     {
         return None;
@@ -12312,7 +12305,6 @@ fn graph_read(
                     let notch = leaves == Some(Leaves::Reflex)
                         && th.corner.on == OnShared::Read
                         && !th.stops
-                        && span_width((at(th.span.0), at(th.span.1))) < TURN
                         && piece
                             .boundary
                             .edges
@@ -14391,7 +14383,11 @@ fn first_order(
         (false, true) => Some(Which::Second),
         _ => None,
     };
+    let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
+        if notched() {
+            return Outcome::Certified { corner: true };
+        }
         return Outcome::Split {
             arm: CertificateArm::Departure,
             shared,
@@ -14406,13 +14402,8 @@ fn first_order(
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
-        planes_through(x, y, near, qx, qy)
-            .into_iter()
-            .any(|sep| apart(qx, qy, sep))
-            || graphs_part(x, y, near, qx, qy, extent, band)
-            || tied_apart(x, y, near, qx, qy, band)
-    };
+    let parted =
+        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -14502,40 +14493,12 @@ fn first_order(
                 };
             }
         }
-        // A torus face at a notch, its one run read above, in two pieces
-        // ([`present_notch`]): the first against the partner's
-        // presentation by the separators above, the second against the
-        // partner presented against `v` alone by a plane through `v`.
-        let unposed = FacePoses::default();
-        let unposed = Poses::none(&unposed);
-        let wedge_apart = |a: &Presented<'_>, b: &Presented<'_>| {
-            planes_through(x, y, &alone, a, b)
-                .into_iter()
-                .any(|sep| apart(a, b, sep))
-        };
-        if let [q] = qxs.as_slice()
-            && let Some((p1, p2)) = present_notch(x, q, &ex, &near.vertices, band)
-            && qys.iter().all(|q| parted(&p1, q))
-            && present(y, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
-                let rs = r.pieces();
-                !rs.is_empty() && rs.iter().all(|r| wedge_apart(&p2, r))
-            })
-        {
-            return Outcome::Certified { corner: true };
-        }
-        if let [q] = qys.as_slice()
-            && let Some((p1, p2)) = present_notch(y, q, &ey, &near.vertices, band)
-            && qxs.iter().all(|q| parted(q, &p1))
-            && present(x, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
-                let rs = r.pieces();
-                !rs.is_empty() && rs.iter().all(|r| wedge_apart(r, &p2))
-            })
-        {
-            return Outcome::Certified { corner: true };
-        }
     }
     // Where tier 3 read no class, the engine's own reading of opposed
     // normals is the only one.
+    if notched() {
+        return Outcome::Certified { corner: true };
+    }
     if classes.iter().all(|(_, class)| class.is_none())
         && let Some(shared) = qxs.iter().find_map(|qx| {
             qys.iter()
@@ -14557,6 +14520,80 @@ fn first_order(
 /// pair's `extent` ([`parts`]). A plane or the graph holds the faces of
 /// a wedge `θ` and of `2π − θ` apart alike, so it carries no turn and
 /// none is checked.
+/// **Two pieces parted by a separator through the shared cell**: a
+/// plane, the shared edge's graph, or a tie ([`departure`]'s piece
+/// pairs).
+fn pieces_parted(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    planes_through(x, y, near, qx, qy)
+        .into_iter()
+        .any(|sep| read_apart(qx, qy, sep, extent, band))
+        || graphs_part(x, y, near, qx, qy, extent, band)
+        || tied_apart(x, y, near, qx, qy, band)
+}
+
+/// **A torus face at a notch parted from its partner piece by piece**
+/// ([`present_notch`]), where nothing above parted the pair: the first
+/// piece from every piece of the partner's presentation
+/// ([`pieces_parted`]), the second, whose zero is the shared vertex `v`
+/// alone, from every piece of the partner presented against `v` alone,
+/// by a plane through `v` ([`planes_through`]). A coincidence with the
+/// face in the cell is one with a piece, and each presentation of the
+/// partner holds its part of the cell.
+fn notch_apart(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (ex, ey): (&[usize], &[usize]),
+    (px, py): (
+        &Result<Presentation<'_>, Unpresented>,
+        &Result<Presentation<'_>, Unpresented>,
+    ),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
+        return false;
+    };
+    let alone = Near {
+        edges: Vec::new(),
+        vertices: vec![v],
+    };
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    let wedge = |a: &Presented<'_>, b: &Presented<'_>| {
+        planes_through(x, y, &alone, a, b)
+            .into_iter()
+            .any(|sep| read_apart(a, b, sep, extent, band))
+    };
+    let every = |p: &Result<Presentation<'_>, Unpresented>, f: &dyn Fn(&Presented<'_>) -> bool| {
+        p.as_ref().is_ok_and(|p| {
+            let ps = p.pieces();
+            !ps.is_empty() && ps.iter().all(|q| f(q))
+        })
+    };
+    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
+        && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
+        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| wedge(&p2, r))
+    {
+        return true;
+    }
+    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
+        && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
+        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| wedge(r, &p2))
+    {
+        return true;
+    }
+    false
+}
+
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
@@ -36862,28 +36899,135 @@ mod presentation_rows {
         b
     }
 
+    /// The piece of [`notch_corner`]'s cell at the vertex.
+    fn notch_piece<'a>(s: &'a Surface<Interval>, b: &'a Boundary, local: &'a Local) -> Piece<'a> {
+        Piece {
+            face: FaceKey::default(),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u: (g(1.0) - 0.002, g(1.0) + 0.002),
+            v: (0.99, 1.01),
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// `p`'s chart point `c` in its affine frame.
+    fn in_frame(p: &Presented<'_>, c: [f64; 2]) -> [f64; 2] {
+        let Map::Affine { o, a, b } = p.map else {
+            panic!("an affine piece");
+        };
+        let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));
+        let det = a[0] * b[1] - a[1] * b[0];
+        let w = [c[0] - o[0], c[1] - o[1]];
+        [
+            (w[0] * b[1] - w[1] * b[0]) / det,
+            (a[0] * w[1] - a[1] * w[0]) / det,
+        ]
+    }
+
+    /// **A notch of two wall images is presented in two pieces**
+    /// ([`present_notch`]): the reflex wedge's face, the shared wall run
+    /// on past the vertex as its first piece's zero, read past the vertex
+    /// (`past`, which [`past_read`] gates) with no run; and the quadrant
+    /// between the wall continued and the other arc as the second, its
+    /// zero the vertex alone. The quadrant is read over the first piece's
+    /// rectangle: every corner of that rectangle in the quadrant lies in
+    /// the second piece's. A face point between the two arcs near the
+    /// vertex lies in the second piece. Red if the notch is not read, if
+    /// the first piece is not past the vertex or runs on, or if the
+    /// quadrant's rectangle does not hold the first's.
     #[test]
     fn a_notch_of_two_wall_images_is_presented_in_two_pieces() {
         let s = ring(2.0);
         let local = at_the_corner();
-        let cell = ((g(1.0) - 0.002, g(1.0) + 0.002), (0.99, 1.01));
         let b = notch_corner();
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: &s,
-            whole: false,
-            boundary: &b,
-            u: cell.0,
-            v: cell.1,
-            local: &local,
-            ball: Ball::holding(origin(), origin()),
+        let piece = notch_piece(&s, &b, &local);
+        let (first, second) =
+            present_notch(&piece, &[0], &[vertex(1)], band()).expect("the notch is presented");
+        let Zero::Curve(_, c) = &first.zero else {
+            panic!("the first piece's zero is the curve: {:?}", first.zero);
         };
-        let run = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell).expect("the one run");
-        let [q] = run.pieces()[..] else {
-            panic!("one piece");
+        assert_eq!(c.past, Some(vertex(1)), "read past the vertex");
+        assert!(c.run.is_none(), "no run: {:?}", c.run);
+        assert!(c.t.0 < 1.0 && 1.0 < c.t.1, "the curve on both sides of the vertex: {:?}", c.t);
+        assert!(
+            matches!(second.zero, Zero::Point(_, _, v) if v == vertex(1)),
+            "the second piece's zero: {:?}",
+            second.zero
+        );
+        let held = |q: [f64; 2]| {
+            (q[0] < 0.0 || q[1] < 0.0) || (q[0] <= second.x.1 && q[1] <= second.y.1)
         };
-        let got = present_notch(&piece, q, &[0], &[vertex(1)], band());
-        assert!(got.is_some(), "the notch is presented");
+        for c in [
+            [first.x.0, first.y.0],
+            [first.x.0, first.y.1],
+            [first.x.1, first.y.0],
+            [first.x.1, first.y.1],
+        ] {
+            let q = in_frame(&second, c);
+            assert!(held(q), "the first piece's corner {c:?} at {q:?} in the quadrant");
+        }
+        // Between the wall continued and the other arc, a little off the
+        // vertex: the face, in the second piece.
+        let (_, w) = spiric_through(0.2, 1.0, true);
+        let econt = ChartCurve::wall_for_tests(wall()).at(iv0(0.995));
+        let o = ChartCurve::wall_for_tests(w).at(iv0(-1.0 - 0.005));
+        let between = [
+            0.5 * (mid(econt[0]) + mid(o[0])),
+            0.5 * (mid(econt[1]) + mid(o[1])),
+        ];
+        let q = in_frame(&second, between);
+        assert!(
+            q[0] > 0.0 && q[1] > 0.0 && held(q),
+            "a face point between the arcs at {q:?}"
+        );
+    }
+
+    /// **A wedge whose face is the wedge is no notch** ([`present_notch`]):
+    /// the other arc leaves onto the shared wall's face side, so the wall
+    /// continued holds the face alone. Red if it is presented in two pieces.
+    #[test]
+    fn a_wedge_whose_face_is_the_wedge_is_no_notch() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let mut b = notch_corner();
+        b.sense = false;
+        let piece = notch_piece(&s, &b, &local);
+        assert!(present_notch(&piece, &[0], &[vertex(1)], band()).is_none());
+    }
+
+    /// **A curve read through a corner is continued over less than a
+    /// turn** ([`through_of`]), so a notch's first piece holds each of its
+    /// points once: an edge a turn long or more is not read through its
+    /// vertex. Red if the continued span reaches a turn.
+    #[test]
+    fn a_curve_read_through_a_corner_spans_under_a_turn() {
+        let b = notch_corner();
+        let e = &b.edges[0];
+        let corner = Corner {
+            vertex: vertex(1),
+            read: 0,
+            other: 1,
+            on: OnShared::Read,
+        };
+        for w in [0.5, 2.0, 6.0, TURN - 1e-9] {
+            let th = through_of(&b, e, Some(corner), (1.0, 1.0 + w), false)
+                .ok()
+                .flatten()
+                .expect("read through the vertex");
+            assert!(th.span.1 - th.span.0 < TURN, "{w}: {:?}", th.span);
+        }
+        for w in [TURN, TURN + 1.0] {
+            assert!(
+                matches!(
+                    through_of(&b, e, Some(corner), (1.0, 1.0 + w), false),
+                    Err(Unpresented::Local)
+                ),
+                "{w}: a turn or more"
+            );
+        }
     }
 
     /// **A wedge whose arc turns in `u` on its piece at the vertex is
