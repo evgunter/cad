@@ -108,3 +108,6 @@ only), none turns: they wait on
 `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`
 (EMBEDWALK).
 
+## Cause C landed (PR 8667, 2026-12-07)
+
+The rule from `## C read, 0 turned alone` is on main. It turns no test alone. Its reach shows once `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (19 tests) and the EMBEDWALK distance-walk section (2) land: re-measure this umbrella then. EMBEDCORNER still holds causes A, B and D.
