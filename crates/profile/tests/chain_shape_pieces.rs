@@ -232,7 +232,8 @@ fn a_chains_shape_draws_what_its_replay_draws() {
 /// **A seam fillet's close fills its run in and arc, settles the seam
 /// and retrims the first piece's start**, each item's window the steps
 /// since the last fill, the seam's and the retrim's the first piece's
-/// too; an `arc_onto`'s leg is filled at its director, its window both.
+/// too; an `arc_onto`'s leg is filled at its director, its window both;
+/// and the fill after a binder resolved a fillet trails its arrival.
 #[test]
 fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     use profile::{Piece, PieceRole as R, Scheduled, Settles};
@@ -242,6 +243,7 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     let item = |settles, window: &[usize]| Scheduled {
         settles,
         window: window.to_vec(),
+        trails: false,
     };
     let seam: Vec<Step<f64>> = vec![
         Step::At(p(4.0, 0.0)),
@@ -308,5 +310,37 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
         shape.schedule.step(4)[0],
         item(Settles::Fill(piece(3, R::Leg)), &[3, 4]),
         "the director fills the arc_onto's leg"
+    );
+    let bound: Vec<Step<f64>> = vec![
+        Step::At(p(0.0, 0.0)),
+        Step::Toward { dx: 1.0, dy: 0.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(5.0, 5.0)),
+        Step::Toward { dx: 0.0, dy: 1.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(0.0, 10.0)),
+        Step::Toward { dx: -1.0, dy: 0.0 },
+        Step::Line(1.0),
+    ];
+    let forms: Vec<_> = bound.iter().map(Step::form).collect();
+    let shape = profile::path_shape(&forms).expect("the bound chain walks");
+    let trails: Vec<(usize, Piece, bool)> = shape
+        .schedule
+        .items()
+        .filter_map(|(at, item)| match item.settles {
+            Settles::Fill(piece) => Some((at, piece, item.trails)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        trails,
+        [
+            (4, piece(2, R::RunIn), false),
+            (4, piece(2, R::Arc), false),
+            (7, piece(5, R::RunIn), true),
+            (7, piece(5, R::Arc), false),
+            (8, piece(8, R::Leg), true),
+        ],
+        "a fill trails the arrival a binder bound, until a piece is filled"
     );
 }
