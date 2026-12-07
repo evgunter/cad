@@ -65,7 +65,9 @@ impl<T: Real> Surface<T> {
     /// **The region the carrier occupies over the chart rectangle
     /// `u × v`**: the carrier read in its own frame, so the region, and
     /// every bound read off it, is the same in every rigid pose of the
-    /// carrier, to rounding.
+    /// carrier, to rounding. Read along a box of directions at
+    /// `Interval`, its support holds every member's and is loose by
+    /// about the box's width times the rectangle's reach.
     ///
     /// - A plane's rectangle is the parallelogram of its four corners
     ///   ([`Cover::points`]): `⟨S, e⟩` is affine in `(u, v)`, so its
