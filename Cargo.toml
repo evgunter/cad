@@ -25,6 +25,7 @@ members = [
     "crates/editor-core",
     "crates/geom-brep",
     "crates/geom-core",
+    "crates/gate-features",
     "crates/geom",
     "crates/mesh",
     "crates/pncad",
