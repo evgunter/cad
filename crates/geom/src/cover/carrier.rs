@@ -19,6 +19,17 @@ fn hi(x: Interval) -> f64 {
     x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
 }
 
+/// The least magnitude of an enclosure: zero where it straddles zero.
+fn magnitude(x: Interval) -> f64 {
+    if lo_signed(x) > 0.0 {
+        lo_signed(x)
+    } else if hi(x) < 0.0 {
+        -hi(x)
+    } else {
+        0.0
+    }
+}
+
 /// **How far the box `b` stands off `surface`'s whole carrier, from
 /// below**, in closed form where the carrier has one: off a plane its
 /// height; off a sphere `| |p − c| − r |`; off a cylinder `|ρ − r|`, `ρ`
@@ -226,7 +237,10 @@ pub fn carrier_piece_floor(
 ) -> f64 {
     use crate::Conic as _;
     let Surface::Plane { frame } = surface else {
-        return 0.0;
+        return match carrier {
+            crate::Curve3::Circle(circle) => circle_off_round(surface, circle, (t0, t1)),
+            _ => 0.0,
+        };
     };
     match carrier {
         crate::Curve3::Line(_) => {
@@ -251,4 +265,63 @@ pub fn carrier_piece_floor(
         }
         _ => 0.0,
     }
+}
+
+/// **An arc of a circle's distance off a sphere, a cylinder, a cone or a
+/// ring torus, from below, read along the circle**: with `o` and `a` the
+/// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
+/// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
+/// in the circle's angle, read over the span with the coefficients dotted
+/// first; `ρ² = |c − o|² − h²`, and the distance is the carrier's own in
+/// `(ρ, h)` (`|√(ρ² + h²) − R|`, `|ρ − R|`, the lesser of
+/// `|ρ cos α ∓ h sin α|`, `|√((ρ − R)² + h²) − r|`). A circle about the
+/// surface's own axis reads its distance however long the arc is, in any
+/// pose, where a box of it reads none. The coefficients are read off the
+/// circle at `θ = 0`: its centre is the point there plus its second
+/// derivative, `r·u` the second derivative negated, `r·v` the first
+/// derivative. Zero for any other carrier.
+fn circle_off_round(
+    surface: &Surface<Interval>,
+    circle: &crate::Circle<Interval>,
+    (t0, t1): (f64, f64),
+) -> f64 {
+    use crate::Conic as _;
+    let frame = match surface {
+        Surface::Sphere { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Torus { frame, .. } => frame,
+        _ => return 0.0,
+    };
+    let zero = Interval::from_f64(0.0);
+    let (p0, d1, d2) = (
+        circle.point_at(zero),
+        circle.derivative_at(zero),
+        circle.second_derivative_at(zero),
+    );
+    let ru = Vec3::new(zero - d2.x, zero - d2.y, zero - d2.z);
+    let rv = d1;
+    let m = p0 + d2;
+    let (o, a) = (frame.origin(), frame.axis_unit().get());
+    let mo = m - o;
+    let theta = Interval::from_bounds(t0, t1);
+    let (cos, sin) = (theta.cos(), theta.sin());
+    let h = a.dot(mo) + a.dot(ru) * cos + a.dot(rv) * sin;
+    let r2 = ru.dot(ru);
+    let w2 = mo.dot(mo) + r2 + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin);
+    let rho = (w2 - h.powi(2)).max(zero).sqrt();
+    let d = match surface {
+        Surface::Sphere { radius, .. } => w2.max(zero).sqrt() - radius.get(),
+        Surface::Cylinder { radius, .. } => rho - radius.get(),
+        Surface::Cone { half_angle, .. } => {
+            let (s, c) = half_angle.sin_cos();
+            let (p, q) = (rho * c - h * s, rho * c + h * s);
+            return magnitude(p).min(magnitude(q));
+        }
+        Surface::Torus { ring, .. } => {
+            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
+        }
+        _ => return 0.0,
+    };
+    magnitude(d)
 }
