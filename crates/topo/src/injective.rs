@@ -14670,7 +14670,22 @@ fn first_order(
             && let Some((p1, p2)) = present_notch(x, q, &ex, &near.vertices, band)
             && qys.iter().all(|q| parted(&p1, q))
             && { if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=one"); }; true }
-            && present(y, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
+            && {
+                let pr = present(y, &[], &alone.vertices, band, &unposed);
+                if std::env::var_os("TMP_NOTCH").is_some() {
+                    let detail = match &pr {
+                        Ok(r) => r.pieces().iter().map(|r| {
+                            let (a, b) = (&p2, *r);
+                            let seps = planes_through(x, y, &alone, a, b);
+                            let signs: Vec<String> = seps.iter().map(|(psi, on)| format!("{:?}/{:?}", sign_on(psi, Some(on), a, Some(b), band), sign_on(psi, Some(on), b, Some(a), band))).collect();
+                            format!("zero={:?} axes={:?}/{:?} seps={} {signs:?}", r.zero, a.corner_axes(), b.corner_axes(), seps.len())
+                        }).collect::<Vec<_>>().join(" | "),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    eprintln!("TMPNOTCH alone {} :: {detail}", tmp_res(&pr));
+                }
+                pr
+            }.is_ok_and(|r| {
                 let rs = r.pieces();
                 !rs.is_empty() && rs.iter().all(|r| wedge_apart(&p2, r))
             })
@@ -14681,7 +14696,22 @@ fn first_order(
             && let Some((p1, p2)) = present_notch(y, q, &ey, &near.vertices, band)
             && qxs.iter().all(|q| parted(q, &p1))
             && { if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=one"); }; true }
-            && present(x, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
+            && {
+                let pr = present(x, &[], &alone.vertices, band, &unposed);
+                if std::env::var_os("TMP_NOTCH").is_some() {
+                    let detail = match &pr {
+                        Ok(r) => r.pieces().iter().map(|r| {
+                            let (a, b) = (*r, &p2);
+                            let seps = planes_through(x, y, &alone, a, b);
+                            let signs: Vec<String> = seps.iter().map(|(psi, on)| format!("{:?}/{:?}", sign_on(psi, Some(on), a, Some(b), band), sign_on(psi, Some(on), b, Some(a), band))).collect();
+                            format!("zero={:?} axes={:?}/{:?} seps={} {signs:?}", r.zero, a.corner_axes(), b.corner_axes(), seps.len())
+                        }).collect::<Vec<_>>().join(" | "),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    eprintln!("TMPNOTCH alone {} :: {detail}", tmp_res(&pr));
+                }
+                pr
+            }.is_ok_and(|r| {
                 let rs = r.pieces();
                 !rs.is_empty() && rs.iter().all(|r| wedge_apart(r, &p2))
             })
