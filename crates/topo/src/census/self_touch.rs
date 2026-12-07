@@ -1462,3 +1462,26 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
         "a needle in it"
     );
 }
+
+/// Review probe (reviewer A, PR 8729): wrong-sided corners inside the
+/// cube's edge, beyond the one pinned. Not for merge.
+#[test]
+fn rv_probe_wrong_sided_on_edge_variants() {
+    let rows = [
+        ("straddle: no generator in, a+b in", [0.2, 0.3, -0.05], [-0.2, -0.05, 0.3], [0.0, -0.3, -0.3], true),
+        ("one generator in", [0.3, 0.2, 0.2], [-0.3, -0.3, -0.3], [0.0, -0.3, 0.5], true),
+        ("grazing in", [0.3, 0.01, 0.01], [-0.3, -0.3, -0.1], [0.0, -0.1, -0.5], true),
+        ("along the edge, away", [0.3, -0.01, -0.01], [-0.3, -0.3, -0.1], [0.0, -0.1, -0.5], false),
+        ("on face y=0 side, away", [0.3, -0.2, 0.3], [-0.3, -0.2, 0.3], [0.0, -0.5, 0.1], false),
+    ];
+    let mut bad = Vec::new();
+    for (name, a, b, c, crosses) in rows {
+        let (body, records) = cube_and_corner(Seat::OnEdge, a, b, c);
+        let read = super::self_ties(&body, &records, false, band());
+        eprintln!("PROBE {name}: sides {:?} unread {:?} on_edges {}", read.sides, read.unread, read.ties.on_edges.len());
+        if crosses && read.sides.is_empty() && read.unread.is_empty() {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "wrong-sided read clean: {bad:?}");
+}

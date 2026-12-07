@@ -426,3 +426,150 @@ fn a_recorded_vertex_on_an_edge_is_shared_and_only_there() {
         Ok(_) => panic!("the second corner's meeting is stated by no tie, and the gate passed"),
     }
 }
+
+// ---- Review probes (reviewer A, PR 8729). Not for merge.
+
+/// A finished block.
+fn rv_block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    let b = crate::test_support::prism_z::<f64>(
+        &[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)],
+        z.0,
+        z.1,
+        tol(),
+    );
+    crate::finish(crate::Built::of(b.body), tol()).expect("a block finishes")
+}
+
+/// The unit box with `part` grafted into its solid, and the record of
+/// the part's vertex at `(apex, 0, 0)` inside the box's edge `y = z = 0`.
+fn rv_box_and(part: &Body<f64>, apex: f64) -> (Body<f64>, crate::ContactRecords) {
+    let mut body =
+        crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let before: std::collections::BTreeSet<VertexKey> = body.vertices.keys().collect();
+    let keep = crate::census::census_cell_solid(&body, crate::Cell::Vertex(*before.first().unwrap()))
+        .unwrap();
+    let gone = crate::instance::graft_disjoint(&mut body, part).unwrap();
+    for sh in body.solids.remove(gone).unwrap().shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
+    let p = |v: VertexKey| body.vertex_points().find(|&(w, _)| w == v).unwrap().1;
+    let apex_v = body
+        .vertices
+        .keys()
+        .find(|v| !before.contains(v) && (p(*v) - Point3::new(apex, 0.0, 0.0)).norm() < 1e-12)
+        .expect("the part's apex");
+    let edge = body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&e| {
+            let [a, b] = <[_; 2]>::from(crate::query::edge_ends(&body, e));
+            before.contains(&a)
+                && [a, b].iter().all(|&v| p(v).y.abs() + p(v).z.abs() < 1e-12)
+        })
+        .expect("the edge y = z = 0");
+    let rec = crate::Contact::new(&body, crate::Cell::Vertex(apex_v), crate::Cell::Edge(edge))
+        .unwrap();
+    let records = [crate::Cited::new(rec, crate::Cites::decided(0))]
+        .into_iter()
+        .collect();
+    (body, records)
+}
+
+/// The wedge below the box with its apex at `(a, 0, 0)`, locally away.
+fn rv_wedge(a: f64) -> AtRestBody<f64> {
+    let prism = crate::test_support::prism_z::<f64>(
+        &[(a, 0.0), (a - 0.4, -0.4), (a + 0.4, -0.4)],
+        -0.3,
+        0.0,
+        tol(),
+    );
+    crate::finish(crate::Built::of(prism.body), tol()).expect("a wedge finishes")
+}
+
+fn rv_report(name: &str, r: &Result<AtRestBody<f64>, crate::NotFinished>) -> bool {
+    match r {
+        Ok(_) => {
+            eprintln!("PROBE {name}: Ok");
+            true
+        }
+        Err(e) => {
+            eprintln!("PROBE {name}: refused {:?}", e.as_slice().first());
+            false
+        }
+    }
+}
+
+/// 1a / Q3: the corner's part also crosses the edge's two faces, on the
+/// far piece (x in [0.7, 0.8]) and close to the foot (x in [0.52, 0.6]).
+#[test]
+fn rv_probe_corner_part_crosses_the_edges_faces_elsewhere() {
+    let alone = rv_wedge(0.5);
+    let (body, records) = rv_box_and(&alone, 0.5);
+    let ctl = crate::census::self_ties(&body, &records, false, band());
+    eprintln!("PROBE control ties: on_edges {:?} unread {:?} sides {:?}", ctl.ties.on_edges, ctl.unread, ctl.sides);
+    rv_report("control: wedge alone", &refinished(&body, records));
+    {
+        let fixture = crate::Geometric::fixture(&body);
+        let mut facts = fixture.facts().clone();
+        facts.keep_record_ties(&body, RecordTies { on_edges: ctl.ties.on_edges.clone(), ..RecordTies::default() }, band());
+        let of = crate::Geometric::new(&body, Arc::new(facts));
+        let solid = body.solids().next().unwrap().0;
+        let v = embedded(&of, body.faces_of_solid(solid).unwrap(), band(), GATE_BUDGETS).verdict;
+        eprintln!("PROBE control question alone: {v:?}");
+        let of = crate::Geometric::new(&body, Arc::new(crate::Geometric::fixture(&body).facts().clone()));
+        let v = embedded(&of, body.faces_of_solid(solid).unwrap(), band(), GATE_BUDGETS).verdict;
+        eprintln!("PROBE control question, no tie: {v:?}");
+    }
+    let mut crossed_ok = Vec::new();
+    for (x, y) in [((0.7, 0.8), (-0.35, 0.4)), ((0.52, 0.6), (-0.1, 0.4)), ((0.505, 0.51), (-0.01, 0.05))] {
+        let part = united(&rv_wedge(0.5), &rv_block(x, y, (-0.2, 0.5)));
+        let (body, records) = rv_box_and(&part, 0.5);
+        let ties = crate::census::self_ties(&body, &records, false, band());
+        eprintln!("PROBE {x:?}: ties on_edges {:?} unread {:?} sides {:?}", ties.ties.on_edges, ties.unread, ties.sides);
+        if rv_report(&format!("crossing at {x:?}"), &refinished(&body, records.clone())) {
+            crossed_ok.push(x);
+        }
+        // The question alone, the tie handed over as tier 3' would.
+        let fixture = crate::Geometric::fixture(&body);
+        let mut facts = fixture.facts().clone();
+        facts.keep_record_ties(&body, RecordTies { on_edges: ties.ties.on_edges.clone(), ..RecordTies::default() }, band());
+        let of = crate::Geometric::new(&body, Arc::new(facts));
+        let solid = body.solids().next().unwrap().0;
+        let v = embedded(&of, body.faces_of_solid(solid).unwrap(), band(), GATE_BUDGETS).verdict;
+        eprintln!("PROBE question alone at {x:?}: {v:?}");
+    }
+    assert!(crossed_ok.is_empty(), "a crossing body read Ok: {crossed_ok:?}");
+}
+
+/// 1c / 1d: feet near an edge end, and several corners given out of order.
+#[test]
+fn rv_probe_feet_near_ends_and_out_of_order() {
+    for xs in [&[0.75, 0.25][..], &[0.75, 0.25, 0.5][..], &[0.02][..], &[0.98, 0.02][..]] {
+        let body = corners_on_an_edge(xs);
+        let read = crate::census::self_ties(&body, body.records(), false, band());
+        eprintln!("PROBE xs {xs:?}: on_edges {} unread {:?} sides {:?}", read.ties.on_edges.len(), read.unread, read.sides);
+        rv_report(&format!("refinish {xs:?}"), &refinished(&body, body.records().clone()));
+    }
+}
+
+/// 1b: a forged vertex–edge record, the vertex off the edge.
+#[test]
+fn rv_probe_forged_record_is_stale() {
+    let body = corners_on_an_edge(&[0.25]);
+    let b: &Body<f64> = &body;
+    let read = crate::census::self_ties(b, body.records(), false, band());
+    let (_, e) = read.ties.on_edges[0];
+    let p = |v: VertexKey| b.vertex_points().find(|&(w, _)| w == v).unwrap().1;
+    // Every vertex of the solid off the edge, forged onto it.
+    let mut ok = 0;
+    for v in b.vertices.keys().collect::<Vec<_>>() {
+        let Ok(c) = crate::Contact::new(b, crate::Cell::Vertex(v), crate::Cell::Edge(e)) else { continue };
+        if p(v).y.abs() + p(v).z.abs() < 1e-9 { continue; }
+        let mut recs = body.records().clone();
+        recs.push(crate::Cited::new(c, crate::Cites::decided(0)));
+        if rv_report(&format!("forged {:?}", p(v)), &refinished(b, recs)) { ok += 1; }
+    }
+    assert_eq!(ok, 0);
+}
