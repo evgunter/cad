@@ -2,7 +2,8 @@
 id: a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door
 kind: issue
 title: A glued tangency is decided and consumed over both faces' union at the door, where the README reads a touch over the meet
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -72,3 +73,18 @@ extent the verdict is used over. Measure the door's widened window
 sweep and editor-core with every moved Boolean verdict explained, and
 a pinned door row where one long plate, no merge, meets a rod leaning
 between ε/150 and ε/2.6 and the union mints and confirms the touch.
+
+## 2026-12-07 — built (PR 8724, `heldrecords/glued-meet`)
+
+The door's `tangent_line` and `coaxial_circle` read over `common_reach`
+(now two-operand); `GluedPairs::build` stores the meet for a Tangent-class
+pair and `pair_extent` for the rest; the fold step's given-circle guard
+re-reads its parting over the same meet. The four readers re-read the
+locus over the meet that gates their descent, at sites on the locus:
+honest, and loud where a re-read disagrees. Pin:
+`editor-core union_fold_face_face_touch::a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet`
+(one plate 300 long, no merge): ε/150 and ε/3.4 build at tier 3′ with
+the record minted, ε/2.4 refuses typed; main builds only below ~ε/300.
+Hosted per-test diff over topo, editor-core and sweep (slow set) at three
+ε: one Boolean verdict moved, refused → built, GREEN's
+`main-red-a-plane-nearly-through-a-torus-axis-escalates-at-half-five`.
