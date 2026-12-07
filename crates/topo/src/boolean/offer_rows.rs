@@ -2983,6 +2983,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::PierceCurvature",
         1,
     ),
+    (
+        "sectors.rs",
+        "charge_clears",
+        "BooleanDecision::PierceCurvature",
+        1,
+    ),
     ("sectors.rs", "read_refusal", "Coincide::SectorSide", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorCurving", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
