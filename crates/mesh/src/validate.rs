@@ -329,7 +329,7 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
 /// bounds how far the cross product of its stored corners moves when each
 /// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
 /// length above it, and [`folded`] each dot with its face's normal.
-pub(crate) fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
+fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     let [a, b, c] = tri;
     let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
     (
@@ -338,14 +338,25 @@ pub(crate) fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     )
 }
 
+/// [`normal_rounding`]'s bound: its two factors' product.
+pub(crate) fn normal_bound(tri: [Point3<f64>; 3]) -> f64 {
+    let (allowance, longest) = normal_rounding(tri);
+    allowance * longest
+}
+
 /// **Whether a triangle with `normal` is folded against its face**, the
 /// face on `surface` under `sense`: folded at a corner where the normal's
 /// dot with the face's outward unit normal there
 /// (`geom_brep::implicit_outward_normal` at the corner's stored position
 /// `tri`, a point of the carrier, so its foot is itself) does not exceed
-/// the rounding of the normal itself ([`normal_rounding`], the bound
+/// the rounding of the normal itself ([`normal_bound`], the bound
 /// [`resolved_normal`] holds its length to): a winding against the face
-/// that its corners' rounding decides is a fold, and so is a NaN. A corner
+/// that its corners' rounding decides is a fold, and so is a NaN. The
+/// bound is the triangle normal's rounding, which the dot inherits; it
+/// does not carry the outward normal's own rounding, about `|n|·ε·s/ρ` at
+/// coordinate scale `s` and local radius of curvature `ρ`, which exceeds
+/// it only where the triangle's height is more than `8ρ`. No tie has been
+/// built there; that is a stated limit, not a proof. A corner
 /// with no normal (`no_normal`, a cone's apex or a spindle sheet's,
 /// `crate::chart_table::AnalyticRow::folded`) is not read, and a triangle
 /// with no corner read is folded: nothing attests it. A sphere's pole has
@@ -365,8 +376,7 @@ pub(crate) fn folded(
     tri: [Point3<f64>; 3],
     no_normal: [bool; 3],
 ) -> bool {
-    let (allowance, longest) = normal_rounding(tri);
-    let bound = allowance * longest;
+    let bound = normal_bound(tri);
     let mut read = false;
     for k in (0..3).filter(|&k| !no_normal[k]) {
         read = true;

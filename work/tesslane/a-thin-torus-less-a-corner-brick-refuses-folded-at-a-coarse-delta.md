@@ -25,6 +25,10 @@ Measured on `tesslane/fold-read` (the corner read, with the tie's rounding allow
 
 With the flat-centroid read put back (main's read) the answers are the same at all three δ, and the rounding allowance changes none of them: no triangle of this body reads differently under strict zero.
 
+## The review's trace
+
+On `16f3ab8d65b`, by the review of PR 8617 and not re-taken here: 56 fold reads precede each refusal, and the flagged triangles face away from the face at all three corners, by −0.70 to −0.98 normalized (for instance −0.74, −0.74, −0.97 and −0.80, −0.98, −0.77), some at two corners with the third near +0.006. They are inverted in fact: not ties, and not a corner misread.
+
 ## What is not known
 
-Which triangle reads folded, whether it is folded in fact (facing away at a corner), a tie, or a sound triangle the corner read misreads; and why the fold cure does not end. First step: dump face 3v1's triangle at the refusal with its corner dots, and the cure's rounds.
+Why the lattice lays inverted triangles on this face at a δ six times the tube radius and over. First step: dump face 3v1's lattice and the triangles it inverts at δ 3.
