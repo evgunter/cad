@@ -299,6 +299,72 @@ fn the_probe_family_ships_no_wrong_body() {
     );
 }
 
+/// **A tube touching the ball from inside builds every op but the ball
+/// less the tube** (`work/inside/a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan.md`,
+/// its witness): the six inside poses of [`probes`] (both rims, one rim,
+/// one rim tilted; radii 1 and 0.7). In both member orders `∪` builds the
+/// ball and `∩` the tube, each sound at its closed form in one solid,
+/// and the tube less the ball is empty. The ball less the tube, whose
+/// rims part the sphere face along curves, refuses typed at the parting:
+/// `EndOnBoundary` upright (the rim's vertex on the sphere's seam
+/// meridian, `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`),
+/// and tilted, an unread curved region whose ray walk exhausts
+/// (`Unread(Curved(RegionRayExhausted))`,
+/// `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).
+///
+/// *Breaks if* the extent scan refuses again (an op that built
+/// refuses), or the ball less the tube ships a body: it then wants its
+/// two or three solids pinned in place of the refusal.
+#[test]
+fn a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube() {
+    let tol = Tol::witness();
+    let inside: Vec<_> = probes()
+        .into_iter()
+        .filter(|p| p.label.starts_with("inside, "))
+        .collect();
+    assert_eq!(inside.len(), 6, "the six inside poses");
+    for p in inside {
+        for (op, r, want) in every_op_both_orders(&p.tube, &p.partner, p.volumes, tol) {
+            let what = format!("{}, {op} (A the tube)", p.label);
+            if op == "B ∖ A" {
+                let upright = !p.label.contains("tilted");
+                assert!(
+                    matches!(
+                        &r,
+                        Err(BooleanError::EdgeInFace {
+                            gap: topo::EdgeInFaceGap::EndOnBoundary,
+                            ..
+                        }) if upright
+                    ) || matches!(
+                        &r,
+                        Err(BooleanError::EdgeInFace {
+                            gap: topo::EdgeInFaceGap::Unread(Some(topo::ContainError::Curved(
+                                topo::PointInSolidError::RegionRayExhausted { .. }
+                            ))),
+                            ..
+                        }) if !upright
+                    ),
+                    "{what}: {:?}",
+                    r.map(drop)
+                );
+                continue;
+            }
+            let solids = match &r {
+                Ok(BooleanResult::Body(b)) => Some(b.body.solids().count()),
+                _ => None,
+            };
+            let line = outcome(r, want, tol);
+            match op {
+                "A ∖ B" => assert_eq!(line, "EMPTY ok", "{what}"),
+                _ => {
+                    assert!(line.starts_with("OK SOUND"), "{what}: {line}");
+                    assert_eq!(solids, Some(1), "{what}: one solid");
+                }
+            }
+        }
+    }
+}
+
 /// **The witness at the certified scalar**: every op builds at tier 3
 /// and its volume enclosure brackets the closed form.
 #[test]
