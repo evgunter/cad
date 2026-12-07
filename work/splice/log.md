@@ -2509,3 +2509,13 @@ Ruling: ship the seam form, pinned to that TANG row, with new witnesses appended
 - F5: docs fixed.
 - F6: three rows filed. The tier-3′ blind spot went to CENSUSREAD (census.rs is that program's ground); I accept that.
 Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the gates, then pushes.
+
+2026-12-07 16:45Z — **PR 8706 MERGED** at 3e3e6b98d7 (merge f7f625ecb2) on judgement past red gates.
+- **Fixes:** F1 per the 15:16 ruling: the ∩ pins are re-cited to TANG's nested-kiss row, with witnesses appended (p1's ∩ is EdgeEdge 3v1/12v3). F2's witness row goes red under the direction-only mutant. F4's Any climb got its any-climb-pins row, which goes red under a first-refusal mutant.
+- **The two red gates, test (kernel) and probe, red only on main's reds:**
+  - `a_hole_sharing_the_rim…`: EMBEDCORNER, parked P1.
+  - `bisector_nodes::a_rim_near_a_node…`: EMBEDCORNER `a-rim-fifteen-zeros-off-a-node…`, dispatched.
+  - plus the four rows G listed from its baseline, all held by GREEN or EMBEDCORNER rows.
+- **Other gates:** topo fast 4840/4840, sweep fast 3067/3067; live::tests passes now.
+- **demo-tour:** klein 5/5 and gallery 3/3; the 4 teapot walls are unverified, left to the nightly as before.
+I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tied}`, and `crescent` fed only the tied pairs.
