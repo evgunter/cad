@@ -221,7 +221,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// cells across, between two section-ellipse arcs whose plane faces have
 /// no interior point, so each joins the points of its arc freely and
 /// the tessellation splits sides of them where the patches join. One home
-/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// for `mesh`'s chart-lane and join rows and `editor_core`'s pick-memo
 /// row.
 ///
 /// # Panics
