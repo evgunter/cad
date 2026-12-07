@@ -34,6 +34,6 @@ Branch `heldrecords/spell-parting` off `origin/main`; PR base `main`.
 8. Evidence: the bar in `briefs/common.md` against the merge base. Hosted `probe.yml` for the topo, sweep and editor-core ci profile at default ε and 1e-12, including the unfiltered editor-core suite. You may push `heldrecords/spell-parting-base`.
 9. Report: head sha, the premise checks, the type shape, the intermediate-arena finding, the rows filed, the per-test diff at both ε, `gate ok`. Do not merge.
 
-Review tier: single FULL review (Opus 5.5; the user asked for Opus throughout). The reason: it changes the row type every door reads.
+Review tier: dual (two Opus 5.5 reviewers; the user asked for Opus throughout, so the protocol's Fable seat runs on Opus). The reason: it changes the row type every door reads, which is broad and hard to change later.
 
 Standing rules: `briefs/common.md` on this branch.
