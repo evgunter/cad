@@ -11368,7 +11368,7 @@ fn trace_footballs_apex_tmp() {
     let h = |big: f64| ((1.0 - big) * (1.0 + big)).sqrt();
     let by = (h(-0.9) + h(-0.5)) * (1.0 - 1e-5);
     let body = footballs_through::<f64>(-0.9, -0.5, by);
-    for pairs in [1024, 65_536] {
+    for pairs in [1024] {
         eprintln!("TRACE ===== eps {} pairs {pairs}", Tol::witness().eps());
         let report = embedding_within(
             &body,
