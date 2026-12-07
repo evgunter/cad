@@ -30,3 +30,9 @@ at this escalation, so no open row names this red.
 The row is green on main at the default ε, or re-pinned to what main
 does, with the reason the union now escalates `PierceCurvature` before
 the description it was pinned at.
+
+## 2026-12-07 — it now hangs (PR 8688's delta review)
+
+On main cb8398482 and on PR 8688's head, the row no longer fails in
+about 30 s. It hangs: it was killed at 608 s on base and at 1530 s on head.
+Whatever owns the fix should read both the escalation and the hang.
