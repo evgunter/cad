@@ -44573,6 +44573,50 @@ mod contact_depth_rows {
         }
     }
 
+    /// **A contact whose chart turns along it is read along it**: a torus
+    /// (`R = 2`, `r = ½`) on its top circle against the plane `z = ½` it
+    /// lies tangent to, the cell `u ∈ [0, 1]` of the circle and
+    /// `v ∈ [π/2, π/2 + ½]` down its tube, in a generic pose. Along the
+    /// circle the chart's derivative across it turns with `u`, so a box's
+    /// enclosure of the rate over the side is about as wide as that turn
+    /// (the rate is zero all along it); the mean-value form anchored on
+    /// the contact reads it within. Red if the rate is read off the box.
+    #[test]
+    fn a_posed_torus_on_its_top_circle_is_read_along_the_contact() {
+        for q in [&still as &dyn Fn(_) -> _, &turned] {
+            let torus = Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::origin() + q(v3(0.0, 0.0, 0.0)),
+                    q(v3(0.0, 0.0, 1.0)),
+                    q(v3(1.0, 0.0, 0.0)),
+                ),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), Tol::witness()),
+            };
+            let psi = Psi::Carrier(Implicit::Plane {
+                o: Point3::origin() + q(v3(0.0, 0.0, 0.5)),
+                n: q(v3(0.0, 0.0, 1.0)),
+            });
+            let top = core::f64::consts::FRAC_PI_2;
+            let p = Presented {
+                surface: &torus,
+                map: Map::Chart,
+                x: (0.0, 1.0),
+                y: (top, top + 0.5),
+                zero: Zero::Side(
+                    Side::YLo,
+                    Along {
+                        edges: vec![key(1)],
+                        ..Along::default()
+                    },
+                ),
+                corner: false,
+                cache: Cache::default(),
+            };
+            let kappa = curving(&psi, &p, band()).expect("the top circle lies on the plane");
+            assert_eq!(contact_depth(&psi, &p, kappa, band()), Depth::Within);
+        }
+    }
+
     /// **The curvature's sign is read over the cell, not at a point**:
     /// the tangent cylinder over `u ∈ [0, 2]`, past the quarter turn where
     /// its curvature off the plane changes sign. At the ruling it curves
