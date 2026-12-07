@@ -29,3 +29,17 @@ The cheapest to trace is `trimmed::collapsed_rows::every_collapsed_side_the_loft
 (0.23 s). Not traced to a cell. The likely reading: the two walls share
 the collapsed side's vertex but no edge there, and the question measures
 their meeting along the strut as distance. That needs checking.
+
+## Traced (2026-12-07, `embedchart/pinned-corner-loft-walls`)
+
+The row's guess is refuted: the pair is one wall against **itself**, not
+two walls. The wall's loop has three edges and no null edge on its
+collapsed side. Tier 3 placed the side's vertex (`Facts::singular`), but
+`Shared::of(same)` (`Boundary::self_vertices`) did not read it, so two
+cells reaching the side from apart in `v` went to the distance test. Its
+exhibit verifier then read the vertex's two chart points as a crossing at
+distance 0: a false `Crosses`. Fixed: the placed vertex is one the face
+shares with itself, and the pair refuses `CollapsedChart`. Through the
+gate, the 11 tests now refuse `EmbeddingUncertified { CollapsedChart }`.
+The certificate that would build these bodies is
+`work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`.
