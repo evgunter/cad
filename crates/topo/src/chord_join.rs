@@ -1380,7 +1380,6 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-        tol: Tol,
     ) -> Result<(), JoinError> {
         let ((l1, f1), (l2, f2)) = (he_loop(body, h1)?, he_loop(body, h2)?);
         let (p1, p2) = (self.pending.contains_key(l1), self.pending.contains_key(l2));
@@ -1400,7 +1399,7 @@ impl ChordJoiner {
             (true, false) | (false, true) => {
                 let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
                 if f1 != f2 {
-                    body.ring_move_minting(ring, to, tol)?;
+                    body.ring_move(ring, to)?;
                 }
                 self.pending.remove(ring);
             }
@@ -5743,7 +5742,7 @@ impl ChordJoiner {
             ));
         }
         let cut = self.cut_hole(body, oldf, lone, tol)?;
-        let enclosed = self.promote_ring(body, oldf, held, tol)?;
+        let enclosed = self.promote_ring(body, oldf, held)?;
         self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
 
@@ -5758,10 +5757,9 @@ impl ChordJoiner {
         body: &mut Body<T>,
         oldf: FaceKey,
         ring: LoopKey,
-        tol: Tol,
     ) -> Result<FaceKey, JoinError> {
         body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
-        let promoted = body.mfkrh_piece_minting(ring, tol)?.face;
+        let promoted = body.mfkrh_piece(ring)?.face;
         self.slivers.insert(promoted, ());
         self.fragments
             .push((promoted, oldf))
@@ -5831,7 +5829,7 @@ impl ChordJoiner {
         // disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
-        self.promote_ring(body, oldf, ring, tol)?;
+        self.promote_ring(body, oldf, ring)?;
         let replan = JoinPlan::of(body, plan.halves, SegmentEdge::Locus(plan.locus), self.band)?;
         let walled_from = self.fragments.rows().len();
         // The halves' loop is now the promoted face's outer, which
@@ -7640,7 +7638,7 @@ mod pending_ring_tests {
         h1: HalfEdgeKey,
         h2: HalfEdgeKey,
     ) -> Result<Vec<EdgeKey>, JoinError> {
-        j.place_pending(body, (h1, h2), tol())?;
+        j.place_pending(body, (h1, h2))?;
         let plan = j.plan(body, (h1, h2), SegmentEdge::Locus(None))?;
         let (p1, p2) = (
             body.half_edge_start_point(h1).unwrap(),
