@@ -1571,6 +1571,7 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
             join_refusal_tag(refusal)
         }
         SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
+        SplitOpError::Finish(SplitFinishError::ResultEscalated { .. }) => "escalated",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
     }
@@ -2747,17 +2748,11 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::SelfTouchingTrimLoop { .. } => "self_touching_trim_loop",
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
-        TessellateError::UnsupportedCurvedDomain { .. } => "unsupported_curved_domain",
-        TessellateError::UnsupportedCurvedShape { .. } => "unsupported_curved_shape",
-        TessellateError::MeridianFreeCurvedFace { .. } => "meridian_free_curved_face",
-        TessellateError::SingleColumnCurvedFace { .. } => "single_column_curved_face",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
-        TessellateError::WrapStripTurn { .. } => "wrap_strip_turn",
-        TessellateError::LiftedColumnOff { .. } => "lifted_column_off",
     }
 }
 

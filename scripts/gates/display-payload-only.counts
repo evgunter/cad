@@ -16,7 +16,7 @@ crates/geom-brep/src/recourse.rs build 3
 crates/geom-brep/src/recourse.rs import 1
 crates/pncad-py/src/check_payload.rs at_rest 1
 crates/pncad-py/src/check_payload.rs build 1
-crates/pncad-py/src/py/mesh.rs at_rest 2
+crates/pncad-py/src/py/mesh.rs at_rest 1
 crates/pncad-py/src/py/value.rs at_rest 3
 crates/pncad-py/src/py/value.rs build 1
 crates/pncad/src/export.rs at_rest 1

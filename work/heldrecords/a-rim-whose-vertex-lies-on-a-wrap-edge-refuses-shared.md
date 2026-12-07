@@ -2,10 +2,11 @@
 id: a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared
 kind: issue
 title: A rim lying in a curved face whose vertex lies on the face's wrap edge refuses Shared: its end joins a vertex the face's loop passes twice, which the parting reads as two ends
-status: open
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
+closed: 2026-12-07
 ---
 
 
@@ -74,3 +75,45 @@ The P1 row `work/inside/a-tube-touching-a-ball-from-inside-along-its-rim-refuses
 is now parked on this one: its `ball ∖ tube` refuses here (pinned in
 `a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`).
 A blocker takes the band of what waits on it.
+
+## 2026-12-07 — the face divides at the wrap edge (HELDRECORDS `rim-wrap`)
+
+Built in `boolean/slit.rs` on `heldrecords/rim-wrap`. The class started
+in `part`, which read *the* half-edge of the face's loops leaving a
+vertex and refused `Shared` where there were two. Now:
+
+- an end a vertex-on-edge record puts inside an edge of the face's
+  boundary rests on a vertex there (`rest_on_boundary`): the edge is
+  divided at the end's point, the record becomes vertex-vertex, and a
+  record resting another vertex on that edge goes to the piece holding
+  it. This is what the `EndOnBoundary` poses were: the same
+  configuration, read before the wrap edge had a vertex at the rim;
+- where the face's loops pass the end's vertex (or the vertex it joins)
+  more than once, the pass is the one whose corner holds the way the
+  edge leaves the end (`pass_into`, decision `RiderPass`);
+- a closed rim joined twice at one vertex joins its start at one pass
+  and parts its end off at the other as a copy (`mev_null`, `kemr`,
+  `mfkrh`). The face divides, and the vertex becomes two, one per wedge:
+  a second fuse would leave one vertex with two orbits, which tier 1
+  refuses.
+
+Measured at the default ε, 1e-6 and 1e-12
+(`a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face`,
+renamed from `…_refuses_there`):
+
+- the tube less the bore keel builds, tiers 1, 3 and 3′, one edge–edge
+  record, at `3π − 2π·(3.4/3)·0.04 = 9.139940227`;
+- the torus `R = 3, r = 1` less the full top-parallel keel builds the
+  same way at `6π² − 2π·3·0.08 = 57.709661933`;
+- the torus less the puck, as built and turned 1 rad, meets
+  `PartsTouch` (its `∩` builds at `13.381483883`);
+- the quarter turn of the top-parallel keel, an open arc from the wrap
+  edge into the face, leaves a slit in the torus face and refuses
+  `CurvedFace`. That is the gate's own reason (a slit in a curved face
+  is not measured), not this row's class;
+- the two sphere poses of `a_rim_on_a_sphere_divides_its_face` (the
+  poled ball's keel turned 1.2 about `x`, the revolved ball's turned
+  0.3) join at the wrap edge and then refuse a later arc's reading in
+  the face: `Unread(Curved(RegionRayExhausted))`, the region walk
+  settling no path
+  (`work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).

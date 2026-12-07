@@ -1972,3 +1972,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - One fix outside the conflict: 8681's notch row now builds its `Corner` with `lens: false`.
   - Head `ed25b5ddbd`, CI green, commented for Ev.
   - When 8195 and 8191 restack after Ev's merge, their lanes re-run against 8681 too, and say what moved.
+
+- 2026-12-07 — **EMBEDCHART's four-walls reading touches this track's reach code, parked on `embedchart/plane-four-walls` @ `fee65f4046`** (row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, parked behind `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - `beside_wall`, `unread_corners` and `graph_read`'s walls-beside each get an additive `beside_leave` arm: a straight wall beside the read curve that ends at the corner's vertex is told by `leaving_edge` (the corner's other-edge test, generalized), not by `graph_beside`.
+  - A vertex with three or four walls, two of them a readable corner and the rest straight, is typed `Local` instead of `Structural` (`beside_read`).
+  - No existing reading changes. Measured on the two witnesses only: the census door is unchanged. The presentation suite and the tour are owed when it lands.
