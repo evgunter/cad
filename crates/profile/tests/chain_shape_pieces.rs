@@ -301,10 +301,12 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     ];
     let forms: Vec<_> = onto.iter().map(Step::form).collect();
     let shape = chain_shape(&forms).expect("the arc_onto chain walks");
+    let (_, record) = replay_recording(&onto, Tol::witness()).expect("the arc_onto chain replays");
+    let owned: Vec<Vec<usize>> = (0..onto.len()).map(|k| record.owned(k).collect()).collect();
     assert_eq!(
-        shape.spans(),
-        [0..0, 0..0, 0..1, 1..1, 1..2, 2..3, 3..4],
-        "the arc_onto's leg is its director's to fill"
+        owned,
+        [vec![], vec![], vec![0], vec![1], vec![], vec![2], vec![3]],
+        "the arc_onto owns its leg, and the director that fills it owns nothing"
     );
     assert_eq!(
         shape.schedule.step(4)[0],
