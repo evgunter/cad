@@ -11327,10 +11327,10 @@ fn present_notch<'a>(
     {
         return None;
     }
-    tmp_stamp("notch:tried");
+    if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=tried"); };
     match present_curved_as(piece, corner.read, Some(corner), near_edges, near_vertices, band, true) {
         Ok(Presentation::Pair(p, w)) => {
-            tmp_stamp("notch:pair");
+            if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=pair"); };
             Some((*p, *w))
         }
         r => {
@@ -14671,7 +14671,7 @@ fn first_order(
         if let [q] = qxs.as_slice()
             && let Some((p1, p2)) = present_notch(x, q, &ex, &near.vertices, band)
             && qys.iter().all(|q| parted(&p1, q))
-            && { tmp_stamp("notch:one"); true }
+            && { if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=one"); }; true }
             && present(y, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
                 let rs = r.pieces();
                 !rs.is_empty() && rs.iter().all(|r| wedge_apart(&p2, r))
@@ -14682,7 +14682,7 @@ fn first_order(
         if let [q] = qys.as_slice()
             && let Some((p1, p2)) = present_notch(y, q, &ey, &near.vertices, band)
             && qxs.iter().all(|q| parted(q, &p1))
-            && { tmp_stamp("notch:one"); true }
+            && { if std::env::var_os("TMP_NOTCH").is_some() { eprintln!("TMPNOTCH stage=one"); }; true }
             && present(x, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
                 let rs = r.pieces();
                 !rs.is_empty() && rs.iter().all(|r| wedge_apart(r, &p2))
