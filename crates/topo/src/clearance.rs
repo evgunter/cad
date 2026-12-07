@@ -1793,7 +1793,7 @@ impl Sweep {
                 sweep: self,
                 injective,
                 shared: &shared,
-                at_refusal: if injective {
+                at_refusal: if injective && std::env::var_os("TMP_READON").is_none() {
                     AtRefusal::End
                 } else {
                     AtRefusal::ReadOn
@@ -2499,6 +2499,7 @@ where
                     }
                 } else if let Some((near, la, lb)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
+                    injective::tmp_set_depth(pair.depth as usize);
                     if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else {

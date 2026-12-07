@@ -7552,6 +7552,30 @@ fn beside_curve(
     let unread_at = unread_corners(piece, walls, &[], near_edges, near_vertices, band);
     if !unread_at.is_empty() {
         tmp_stamp("beside_curve:unread-corner");
+        if std::env::var_os("TMP_PFW").is_some() {
+            let mut d = String::new();
+            for v in &unread_at {
+                d.push_str(&format!("[{v:?}:"));
+                for &w in walls {
+                    let Some(e) = b.edges.get(w) else { continue };
+                    if !e.ends.contains(v) {
+                        continue;
+                    }
+                    let carrier = e.arc.as_ref().map_or("none".to_string(), |(c, _)| {
+                        format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                    });
+                    let sh = if near_edges.contains(&w) { "S" } else { "o" };
+                    d.push_str(&format!(" {:?}={carrier}/{sh}/ends{:?}", e.key, e.ends));
+                }
+                d.push(']');
+            }
+            eprintln!(
+                "TMPPFW unread {} whole={} walls={} near_v={near_vertices:?} {d}",
+                tmp_kind(piece.surface),
+                piece.whole,
+                walls.len()
+            );
+        }
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
@@ -14483,6 +14507,18 @@ fn first_order(
         tmp_kind(y.surface),
         tmp_res(&py)
     ));
+    if std::env::var_os("TMP_PFW2").is_some() {
+        eprintln!(
+            "TMPDEP d={} {:?}/{:?} near_e={:?} near_v={:?} xl={:?} yl={:?} :: {}",
+            TMP_DEPTH.with(std::cell::Cell::get),
+            x.face,
+            y.face,
+            near.edges,
+            near.vertices,
+            (x.local.edges.len(), &x.local.vertices), (y.local.edges.len(), &y.local.vertices),
+            tmp_last_note()
+        );
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -50067,6 +50103,14 @@ thread_local! {
 }
 
 /// MEASUREMENT ONLY.
+pub(crate) fn tmp_set_depth(d: usize) {
+    TMP_DEPTH.with(|n| n.set(d));
+}
+
+thread_local! {
+    static TMP_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn tmp_last_note() -> String {
     TMP_NOTE.with(|n| n.borrow().clone())
 }
@@ -50103,7 +50147,12 @@ fn tmp_kind(s: &Surface<Interval>) -> &'static str {
 fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> String {
     match p {
         Ok(Presentation::Vacuous) => "Vacuous".into(),
-        Ok(_) => "Of".into(),
+        Ok(p) => p
+            .pieces()
+            .iter()
+            .map(|q| format!("{:?}", q.zero).split([' ', '{', '(']).next().unwrap_or("?").to_string())
+            .collect::<Vec<_>>()
+            .join("+"),
         Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
         Err(Unpresented::Local) => "Local".into(),
         Err(_) => "Other".into(),
