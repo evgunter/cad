@@ -11999,7 +11999,7 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             format!("no local certificate discharged two touching faces ({arm:?} arm)").into()
         }
         R::CollapsedChart { .. } => {
-            "a face's chart collapses an edge to a point beside a touching pair".into()
+            "a face's chart collapses a chart side to its vertex near a touching pair".into()
         }
         R::TurnContradicted { .. } => {
             "a turn the question proved across a crease is not the one tier 3 decided".into()

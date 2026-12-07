@@ -883,8 +883,8 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
 /// axis, and a plane×sphere section is polar for the ball's chart only
 /// when the plane is normal to that axis. A pip is cut by a face plane,
 /// so its ball is charted with the pole along that face's normal and
-/// the section stays polar by construction, which keeps its faces
-/// inside the iso-rectangle inventory the tessellator walks.
+/// the section stays polar by construction: each face is a band between
+/// two latitudes of its own chart.
 /// [`ball_poled_y`] and [`ball_poled_z`] name the two poles suites use
 /// most; this door takes any.
 pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> {
