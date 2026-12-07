@@ -2952,9 +2952,10 @@ impl fmt::Display for CensusContact {
 /// question reads** ([`ValidationError::SelfContactUnread`]): a kind it
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
-/// at one point as one shared vertex, a vertex inside a line edge between
-/// planar faces as one shared vertex with the point it rests on, and two
-/// line edges end to end on one segment as one shared edge.
+/// at one point as one shared vertex, a vertex inside a planar face, or
+/// inside a line edge between planar faces, as one shared vertex with the
+/// point it rests on, and two line edges end to end on one segment as one
+/// shared edge.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -2973,12 +2974,13 @@ pub enum UnreadTie {
     /// A vertex on the interior of an edge that is no line between two
     /// planar faces: the question cuts only such an edge's rim.
     VertexEdgeOffPlanes,
+    /// A vertex on a curved face's interior: the question punctures only
+    /// a planar face.
+    VertexCurvedFace,
     /// A vertex on the interior of a line edge that a record ties end to
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// A vertex on a face's interior.
-    VertexFace,
     /// Two edges whose interiors cross at a point.
     EdgeCrossing,
     /// Two line edges on one line that do not run end to end between the
@@ -3003,8 +3005,8 @@ impl UnreadTie {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
             Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
+            Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
-            Self::VertexFace => "a vertex on a face",
             Self::EdgeCrossing => "two edges crossing at a point",
             Self::EdgeSpan => "two edges along part of one line",
             Self::EdgeCurve => "two edges along one curve",

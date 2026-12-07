@@ -197,6 +197,10 @@ pub(crate) struct RecordTies {
     /// edge's rim cut there on each of its faces
     /// (`clearance::PointTies::cuts`).
     pub(crate) on_edges: Vec<(VertexKey, EdgeKey)>,
+    /// **Each vertex a record ties to a point inside a face**: the
+    /// question reads the vertex and that point as one shared vertex, a
+    /// puncture of the face (`clearance::PointTies::punctures`).
+    pub(crate) on_faces: Vec<(VertexKey, FaceKey)>,
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
@@ -291,9 +295,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// **Keep tier 3′'s ties** ([`RecordTies`]) and each face's run from
     /// each vertex one of them ties: the faces at either vertex meet the
     /// other's there with no edge, as at a shared point key
-    /// ([`Self::keep_fan_runs`]). A vertex tied inside an edge is met
-    /// there by the edge's faces too, so each keeps its run from the
-    /// vertex's point under the vertex's key.
+    /// ([`Self::keep_fan_runs`]). A vertex tied inside an edge or a face
+    /// is met there by the edge's faces or the face too, so each keeps its
+    /// run from the vertex's point under the vertex's key.
     pub(crate) fn keep_record_ties(
         &mut self,
         body: &Body<T>,
@@ -302,7 +306,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     ) where
         T: geom_core::Decide,
     {
-        if !ties.vertices.is_empty() || !ties.on_edges.is_empty() {
+        if !ties.vertices.is_empty() || !ties.on_edges.is_empty() || !ties.on_faces.is_empty() {
             let wedges = crate::WedgeReach::new(body, band);
             let at = |v: VertexKey| -> Vec<FaceKey> {
                 body.half_edges
@@ -323,6 +327,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                         .flat_map(|edge| [edge.he_plus, edge.he_minus])
                         .filter_map(|he| body.face_of_half_edge(he)),
                 );
+                self.keep_runs_at(body, &wedges, v, &faces);
+            }
+            for &(v, f) in &ties.on_faces {
+                let mut faces = at(v);
+                faces.push(f);
                 self.keep_runs_at(body, &wedges, v, &faces);
             }
         }

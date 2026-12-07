@@ -938,10 +938,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    vertices on one point key or tied by a record are one shared vertex,
    a vertex a record ties inside a line edge between planar faces is one
    shared vertex with the point it rests on, the edge's rim cut there on
-   each of its faces
-   for the question alone (the body keeps the edge whole, and each face
-   keeps its run from the point), and two line edges a record ties end
-   to end are one shared edge.
+   each of its faces for the question alone (the body keeps the edge
+   whole, and each face keeps its run from the point), a vertex a record
+   ties inside a planar face is one shared vertex with the point it rests
+   on, a puncture of the face (a vertex of its lifted boundary on no rim,
+   the face keeping its run from the point), and two line edges a record
+   ties end to end are one shared edge.
    Edges tied pairwise are named as one only where every pair of them is
    a record of its own; the gate infers no tie from two others. Across a
    tie no edge's class holds: the faces of two tied edges are not two
