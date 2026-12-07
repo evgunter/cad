@@ -2922,9 +2922,24 @@ fn meeting_stations<T: Real>(
 /// question depends only on the face and the cell.
 #[derive(Default)]
 struct LocalMemo {
-    seen: BTreeMap<(bool, usize, u64, u64, u64, u64), Local>,
+    seen: BTreeMap<CellKey, Local>,
     /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
-    parts: BTreeMap<(bool, usize, u64, u64, u64, u64), Option<Vec<Point3<Interval>>>>,
+    parts: BTreeMap<CellKey, Option<Vec<Point3<Interval>>>>,
+}
+
+/// A cell of one side's window: the side, the window's index on it, and
+/// the cell's bounds' bits.
+type CellKey = (bool, usize, u64, u64, u64, u64);
+
+fn cell_key(side_b: bool, index: usize, c: Cell) -> CellKey {
+    (
+        side_b,
+        index,
+        c.u.0.to_bits(),
+        c.u.1.to_bits(),
+        c.v.0.to_bits(),
+        c.v.1.to_bits(),
+    )
 }
 
 impl LocalMemo {
@@ -2936,16 +2951,8 @@ impl LocalMemo {
         c: Cell,
         band: Band,
     ) -> Local {
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
         self.seen
-            .entry(key)
+            .entry(cell_key(side_b, index, c))
             .or_insert_with(|| Local::of(&w.boundary, ball_of(&w.surface, c), band))
             .clone()
     }
@@ -2963,14 +2970,7 @@ impl LocalMemo {
         if !matches!(w.surface, Surface::Plane { .. }) {
             return None;
         }
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
+        let key = cell_key(side_b, index, c);
         if let Some(part) = self.parts.get(&key) {
             return part.clone();
         }
