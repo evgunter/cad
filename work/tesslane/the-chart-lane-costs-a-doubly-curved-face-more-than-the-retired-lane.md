@@ -4,7 +4,7 @@ kind: issue
 title: The chart lane takes 1.2-1.6x the retired lane's time on a sphere, spindle or torus face at equal triangles: the fold read, emit's sort before dedup, and hashing
 status: open
 priority: P3
-cost: S
+cost: E
 opened: 2026-12-07
 ---
 
