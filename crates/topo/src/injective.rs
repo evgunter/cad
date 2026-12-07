@@ -29705,6 +29705,72 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (PR 8731): the whole-patch guard reads the cell's own
+    /// reach ([`Piece::holds`]), not the vertices the pair shares: a cell
+    /// holding the placed collapsed vertex refuses even where the partner
+    /// shares nothing there (`near_vertices` empty). Red if the guard reads
+    /// `near_vertices` in place of the cell's local boundary.
+    #[test]
+    fn review_probe_the_collapsed_guard_reads_the_cells_reach_not_the_pairs() {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                .lift(Interval::from_f64)
+        };
+        let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
+        let fan = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(),
+                knots(),
+                vec![p(0.0, 0.0), p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)],
+                vec![iv0(1.0); 4],
+            )
+            .unwrap(),
+        ));
+        let placed = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
+                rim(3, [3, 1], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), p(0.0, 0.0)),
+                (vertex(2), p(1.0, 0.0)),
+                (vertex(3), p(1.0, 1.0)),
+            ]),
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_singular(&[vertex(1)]);
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &fan,
+            whole: true,
+            boundary: &placed,
+            u: (0.0, 0.25),
+            v: (0.25, 0.5),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        assert!(
+            matches!(
+                present_chart(&piece, &[], &[], band()),
+                Err(Unpresented::Collapsed(v)) if v == vertex(1)
+            ),
+            "a cell holding the collapsed vertex refuses though the pair shares none"
+        );
+    }
+
     /// The octant, its two meridians ending at `top` at the pole: the
     /// lift's end there and the extent's `v` top.
     fn octant_ending_at(top: f64) -> (Surface<Interval>, Boundary) {
