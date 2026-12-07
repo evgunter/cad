@@ -4623,7 +4623,10 @@ fn present_chart_in<'a>(
     // A whole patch keeps its cell, so a side its chart collapses to a
     // vertex in reach is a side of the rectangle, which no reading here
     // reads as the vertex: a null edge's, or one tier 3 placed with no
-    // null edge there ([`Boundary::collapsed`]).
+    // null edge there ([`Boundary::collapsed`]). Defensive: no lifted
+    // body reaches it, as `clearance::iso_bounded_domain` grants a whole
+    // patch only to a loop whose iso images pass every side, which a
+    // side collapsed with no edge on it, or a gap, leaves open.
     if piece.whole
         && let Some(v) = b.collapsed().into_iter().find(|&v| piece.holds(v))
     {
@@ -29847,8 +29850,11 @@ mod presentation_rows {
     /// patch keeps its cell, so a cell reaching the side would be read
     /// as a plain rectangle whose image collapses a side. A cell clear of
     /// the vertex is presented, and so is one holding a vertex check 6
-    /// placed nowhere. Red if the refusal reads null edges alone, or
-    /// reads a collapsed vertex the cell does not hold.
+    /// placed nowhere. Each is presented with no vertex shared with a
+    /// partner, so the refusal is the cell's own reach ([`Piece::holds`]).
+    /// Red if the refusal reads null edges alone, reads a collapsed vertex
+    /// the cell does not hold, or reads the pair's shared vertices in
+    /// place of the cell's.
     ///
     /// No built body reaches this state: a face is a whole patch only
     /// where its loop's iso images pass every side of the knot domain
@@ -29894,7 +29900,6 @@ mod presentation_rows {
         }
         .with_singular(&[vertex(1)]);
         let read = |b: &Boundary, u: (f64, f64), local: Local| {
-            let near = local.vertices.clone();
             let piece = Piece {
                 face: FaceKey::default(),
                 surface: &fan,
@@ -29905,7 +29910,7 @@ mod presentation_rows {
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
-            match present_chart(&piece, &[], &near, band()) {
+            match present_chart(&piece, &[], &[], band()) {
                 Err(Unpresented::Collapsed(v)) => Some(v),
                 _ => None,
             }
