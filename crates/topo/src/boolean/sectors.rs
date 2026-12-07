@@ -2573,7 +2573,8 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane {
         return Ok(false);
     }
-    crescent(a, b, contacts, band)
+    let _ = (contacts, crescent::<T>);
+    Ok(false)
 }
 
 /// `sectoroverlap` — whether some bound of one sector lies strictly
