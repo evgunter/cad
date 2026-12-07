@@ -808,3 +808,12 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
 - 2026-12-07 12:05Z: PR 8681 merged at 8370e94dad (sharp notch, P2). The torus notch is read in two pieces, a new departure arm (additive). Fat bar 191/74 → 197/68. Dual Opus review, fixes applied, with a fast guard row. Row closed; the contract change is logged on the EMBED and EMBEDCORNER logs. Open: PR 8652 (torus carrier) for the parked reflex rows A and B and the square-run residue.
 - 2026-12-07 12:56Z: The endpoint census is red on main: injective.rs reads (335, 109) against the pinned (317, 99), drift from our PRs 8575/8636/8667/8681, which the slow set never ran. The row is banded P0 and dispatched to embedchart/endpoint-census-injective: argue or ask each of the 8 non-asking reads, re-pin, and find why per-PR CI skips the census. The departure umbrella is parked on the EMBEDSMOOTH Seam row and the EMBEDWALK distance walk; its trace lane is done, cause C has landed, and EMBEDCORNER holds A, B and D.
 - 2026-12-07 12:57Z: Dispatched the P1 pinned-corner loft walls trace (embedchart/pinned-corner-loft-walls): 11 valid bodies read Crosses at distance 0. Trace first.
+- 2026-12-07 13:45Z: Banded six unbanded rows.
+  - P2/M: exits-behind-the-lens. 41 asks are hidden behind the lens refusal; untraced.
+  - P2/E: the-line-and-curve-quadrants-lean-in-chart-units. A band decided in radians on a ruling.
+  - P3/E:
+    - narrow-angle-lens: likely fixed by 8236's fix pass, re-run the probe to close;
+    - corner-curves-return: a guard pinned by no row.
+  - P3/M: departure-ends-on-one-separators-unread-turn. No witness.
+  - P3/H: lens-of-a-cone-or-sphere. No witness.
+- 2026-12-07 13:55Z: PR 8716 merged at 4bb0b4dd6f (P0 main red: the endpoint census re-pinned to 335/117, 6 reads made to ask). One Opus reviewer. Its one SHOULD, a wrong reason in the PR body for "unpinnable", was fixed in the body before merge. Row closed.
