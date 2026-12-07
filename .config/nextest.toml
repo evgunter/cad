@@ -883,8 +883,16 @@ failure-output = "immediate-final"
 # box, the gate's profile, alone: 0.402 s at the default ε, 0.442 and
 # 0.483 s at 1e-6 and 1e-12):
 #    0.40 s  sweep::all the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines
+# Three rows whose files unit 6 (PR 8613) edited for the lane's name; the
+# CI gate's scaled alone times 0.383, 0.316 and 0.258 s. Fastest of six
+# alone, this box, release: the head 0.331, 0.275 and 0.246 s against main
+# 720795bab8's 0.404, 0.319 and 0.263 s (no slower on the chart lane):
+#    0.38 s  sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon
+#    0.32 s  sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates
+#    0.26 s  sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh))) |
   (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
