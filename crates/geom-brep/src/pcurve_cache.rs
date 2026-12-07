@@ -2069,6 +2069,33 @@ impl Pcurve<f64> {
     /// certify, an arc rim with no sub-arc, a closed form outside its
     /// regime, a projected image through its chart's singular set.
     pub fn speed_bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
+        tmp_speed::chosen(self, t0, t1, self.speed_bound_old(t0, t1))
+    }
+
+    /// MEASUREMENT ONLY: `rate_box`'s magnitude over the span, read at
+    /// `Interval` so each end is outward.
+    #[doc(hidden)]
+    pub fn speed_from_rate(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
+        use geom_core::Bounds;
+        use geom_core::interval::Interval;
+        if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
+            return Err(NoSpeedBound::NotASpan);
+        }
+        if !speed::finite_input(self) {
+            return Err(NoSpeedBound::NonFinite);
+        }
+        let lifted: Pcurve<Interval> = self.map_scalar(geom_core::lift::Embed);
+        let w = lifted.rate_box(<Interval as geom_core::Real>::from_f64(t0), <Interval as geom_core::Real>::from_f64(t1))?;
+        let mag = |lo: Interval, hi: Interval| lo.lo().abs().max(hi.hi().abs());
+        let (su, sv) = (mag(w.u_min, w.u_max), mag(w.v_min, w.v_max));
+        if su.is_finite() && sv.is_finite() {
+            Ok((su, sv))
+        } else {
+            Err(NoSpeedBound::NetUnbounded)
+        }
+    }
+
+    fn speed_bound_old(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
         if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
             return Err(NoSpeedBound::NotASpan);
         }
@@ -2145,7 +2172,8 @@ impl SpeedReader<'_> {
                 if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
                     return Err(NoSpeedBound::NotASpan);
                 }
-                speed::projected_speeds(image, (t0, t1), Some(net))
+                let old = speed::projected_speeds(image, (t0, t1), Some(net));
+                tmp_speed::chosen(self.image, t0, t1, old)
             }
             _ => self.image.speed_bound(t0, t1),
         }
@@ -14619,6 +14647,7 @@ pub(crate) mod patch;
 pub mod projected;
 mod rate;
 mod speed;
+mod tmp_speed;
 pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
