@@ -440,6 +440,41 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
     }
 }
 
+/// **The open loop's refusal says what was read and prescribes no cure
+/// the face may not have.** `DomainUnread` carries the face and the
+/// lift's cause, not the face's surface, so its sentence cannot know
+/// whether the loop is a seamless band's rim (which a seam closes), a
+/// loop round a pole (which a vertex there closes) or a one-rim
+/// cylinder face (which no seam or pole closes): it names the three and
+/// sends the caller to none.
+#[test]
+fn the_open_loop_refusal_prescribes_no_seam_or_pole() {
+    let text = TessellateError::DomainUnread {
+        face: topo::FaceKey::default(),
+        cause: Box::new(topo::pcurves::RingPlacementError::OuterOpen {
+            winding: topo::joint::Winding {
+                deck: topo::Deck {
+                    u: 1,
+                    v: 0,
+                    twin: false,
+                },
+            },
+        }),
+    }
+    .to_string();
+    for read in [
+        "winds the chart's period",
+        "band no seam crosses",
+        "pole or apex",
+        "one rim",
+    ] {
+        assert!(text.contains(read), "`{read}` in {text}");
+    }
+    for cure in ["seam the face", "add a seam", "put a vertex", "restate"] {
+        assert!(!text.contains(cure), "no `{cure}` in {text}");
+    }
+}
+
 /// **Each cause of `DomainUnread` says its own thing.** The refusal
 /// carries the ring door's cause (`topo::pcurves::RingPlacementError`),
 /// and its sentence is the cause's: each names what is true of a body

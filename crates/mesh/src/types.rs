@@ -519,10 +519,11 @@ impl TessellateError {
                     }
                     R::OuterOpen { .. } => {
                         "its outer loop does not close in the face's chart: it winds the \
-                         chart's period, as a seamless band's rim does and as a loop \
-                         round a pole or apex inside the face does, and the trimmed lane \
-                         meshes a region the chart holds whole; seam the face so the \
-                         loop closes"
+                         chart's period, and the chart lane meshes a region the chart \
+                         holds whole. A loop winds it where it is the rim of a band no \
+                         seam crosses, where it runs round a pole or apex inside the \
+                         face, and where it is the one rim of a face with no other \
+                         boundary across the chart"
                     }
                     R::RingOpen { .. } => {
                         "a ring of it does not close in the face's chart: it winds the \
