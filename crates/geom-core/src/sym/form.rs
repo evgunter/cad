@@ -13,13 +13,28 @@
 //! That is the whole of the reciprocal's reach, and it is a NORMAL FORM
 //! rather than a simplification RULE bolted on: the field of fractions
 //! reached by the same construction the polynomial form is (`a/b + c/d =
-//! (ad + cb)/(bd)`, `(a/b)⁻¹ = b/a`), with nothing factored and no
-//! simplification attempted.
+//! (ad + cb)/(bd)`, `(a/b)⁻¹ = b/a`), with nothing factored; its one
+//! normalisation is the constant denominator's fold, below.
 //!
 //! What remains outside the PLAIN form: no factoring, and no functional
 //! identity of any opaque atom — each atom is an indeterminate keyed by its
 //! argument's form, so two occurrences of ONE atom cancel and nothing else
 //! about it is known there.
+//!
+//! **No constant stands below the line.** A form's denominator is one
+//! or holds an indeterminate: [`Form::quotient`] folds a constant
+//! denominator `c` into the numerator, `N / c = (c⁻¹·N) / 1`, and every
+//! constructor ends in `Form::held`, which asserts it. The fold is an
+//! equality with no side condition (`c` is a number, not a function of
+//! anything); `c = 0` never reaches it (a quotient over the zero
+//! polynomial is poison), and a coefficient past the ring's bound is the
+//! ring's refusal, so the node freezes. A product of denominators that
+//! are each one or non-constant is one or non-constant, so
+//! [`Form::mul`] and [`Form::add`] keep the invariant. It makes a
+//! quotient of integers the form of the number it denotes: `3 · 8⁻¹` and
+//! the literal `0.375` are one form, so they key one atom and share
+//! [`Form::add`]'s denominator. It is the plain form's representation,
+//! not a [`SymRules`](super::SymRules) dial.
 
 use core::cmp::Ordering;
 use std::cell::Cell;
@@ -566,11 +581,11 @@ fn merge_sorted<T, K: Ord + ?Sized>(
 ///
 /// No common-factor cancellation IN THE PLAIN WALK, so there `x²/x`
 /// and `x/1` are DIFFERENT forms and an atom over one does not cancel
-/// against an atom over the other. (The EARLY walk does cancel the
-/// shared monomial and canonicalise the scale since SYM-5 —
-/// [`quotient`](super::quotient), `SymRules::common_factor` — which is
-/// why the tier with that dial off is the earlier one bit for bit and
-/// what is deliberately absent here is absent from the plain form.) That is the conservative direction — a missed cancellation is
+/// against an atom over the other. (The EARLY walk cancels the shared
+/// monomial and canonicalises the scale — [`quotient`](super::quotient),
+/// `SymRules::common_factor`, a dial — so it is absent from the plain
+/// form. The one normalisation the plain form makes is the constant
+/// denominator's fold, which divides by a number and cancels nothing.) That is the conservative direction — a missed cancellation is
 /// a numeric decision, which is what the kernel did before the tier
 /// existed — and it keeps the form's cost linear in the expression
 /// rather than in a polynomial GCD.
@@ -606,16 +621,42 @@ pub(super) struct Form {
 }
 
 impl Form {
-    pub(super) fn poly(num: Poly) -> Self {
-        Self::quotient(num, Poly::one())
-    }
-
-    pub(super) fn quotient(num: Poly, den: Poly) -> Self {
+    /// The one place a form with a value is assembled (the module docs'
+    /// constant fold): its denominator is one or holds an indeterminate.
+    /// Every constructor of this file ends here; no other file of `sym`
+    /// writes a `Form` literal (`sym_constant_denominator_rows`' source
+    /// row).
+    fn held(num: Poly, den: Poly) -> Self {
+        debug_assert!(
+            den.as_constant().is_none_or(|c| c == Rat::one()),
+            "a constant denominator stands below the line: {den:?}"
+        );
         Self {
             num,
             den,
             poisoned: false,
         }
+    }
+
+    pub(super) fn poly(num: Poly) -> Self {
+        Self::held(num, Poly::one())
+    }
+
+    /// **`num / den`, a constant denominator folded** (the module
+    /// docs' constant fold): where `den` is a non-zero constant `c` the
+    /// form is `num` with every coefficient divided by `c`, over one;
+    /// otherwise `num` over `den` as given. POISON when `den` is the
+    /// zero polynomial, which is no rational function. `None` where the
+    /// ring refuses a divided coefficient, for the caller to freeze.
+    pub(super) fn quotient(num: Poly, den: Poly) -> Option<Self> {
+        if den.is_zero() {
+            return Some(Self::poison());
+        }
+        let (num, den) = match den.as_constant() {
+            Some(c) if c != Rat::one() => (num.scaled(&c.recip()?)?, Poly::one()),
+            _ => (num, den),
+        };
+        Some(Self::held(num, den))
     }
 
     pub(super) fn zero() -> Self {
@@ -651,42 +692,31 @@ impl Form {
         // and tighter against the budget than cross-multiplying two
         // copies of the same polynomial.
         if self.den == other.den {
-            return Some(Self {
-                num: self.num.add(&other.num)?,
-                den: self.den.clone(),
-                poisoned: false,
-            });
+            return Some(Self::held(self.num.add(&other.num)?, self.den.clone()));
         }
-        Some(Self {
-            num: self
-                .num
+        Some(Self::held(
+            self.num
                 .mul(&other.den, budget)?
                 .add(&other.num.mul(&self.den, budget)?)?,
-            den: self.den.mul(&other.den, budget)?,
-            poisoned: false,
-        })
+            self.den.mul(&other.den, budget)?,
+        ))
     }
 
     pub(super) fn neg(&self) -> Option<Self> {
         if self.poisoned {
             return Some(Self::poison());
         }
-        Some(Self {
-            num: self.num.neg()?,
-            den: self.den.clone(),
-            poisoned: false,
-        })
+        Some(Self::held(self.num.neg()?, self.den.clone()))
     }
 
     pub(super) fn mul(&self, other: &Self, budget: SymBudget) -> Option<Self> {
         if self.tainted(other) {
             return Some(Self::poison());
         }
-        Some(Self {
-            num: self.num.mul(&other.num, budget)?,
-            den: self.den.mul(&other.den, budget)?,
-            poisoned: false,
-        })
+        Some(Self::held(
+            self.num.mul(&other.num, budget)?,
+            self.den.mul(&other.den, budget)?,
+        ))
     }
 
     /// The reciprocal — POISON when the numerator is identically zero,
@@ -695,11 +725,7 @@ impl Form {
         if self.poisoned || self.num.is_zero() {
             return Some(Self::poison());
         }
-        Some(Self {
-            num: self.den.clone(),
-            den: self.num.clone(),
-            poisoned: false,
-        })
+        Self::quotient(self.den.clone(), self.num.clone())
     }
 
     /// The form's canonical digest — the key an opaque atom is minted

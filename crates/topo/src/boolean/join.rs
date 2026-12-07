@@ -1603,8 +1603,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             ),
             GermLane::ring_closures,
         );
-        sa.joiner.place_pending(&mut red.a, (ea, ra))?;
-        sb.joiner.place_pending(&mut red.b, (eb, rb))?;
+        sa.joiner.place_pending(&mut red.a, (ea, ra), tol)?;
+        sb.joiner.place_pending(&mut red.b, (eb, rb), tol)?;
         let (a_tie, b_tie) = (
             tie_winding(red, Operand::A, (ea, ra)),
             tie_winding(red, Operand::B, (eb, rb)),

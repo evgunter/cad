@@ -2,8 +2,8 @@
 id: the-departure-arm-refuses-valid-bodies-at-the-merged-gate
 kind: issue
 title: The departure arm refuses about 320 valid bodies at the at-rest gate on the merged head (edge and vertex)
-status: dispatched
-branch: embedchart/departure-planar-edge
+status: parked
+blocked_on: [no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth]
 opened: 2026-12-06
 priority: P0
 cost: H
@@ -93,3 +93,25 @@ this row's. A measure-only reading
 of A (`TMP_RAY` and `TMP_QUAD` on the measure branch) turns 5 of the 7
 green and no other test red (`topo::all` 37 red against 42, the
 difference exactly those 5); the other 2 stop at B.
+
+## C read, 0 turned alone (EMBEDCHART, 2026-12-06)
+
+Cause C is read by `embedchart/reflex-unshared-clip`
+(`a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero`).
+Of the three buckets' 22 tests in `editor-core::all` and `topo::all` (lane
+C's lists were not committed; rebuilt at
+`measure/reflex-unshared-clip/buckets.tsv` on
+`origin/embedchart/reflex-unshared-clip-measure`, from those two crates
+only), none turns: they wait on
+`no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`
+(EMBEDSMOOTH) and
+`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`
+(EMBEDWALK).
+
+## Cause C landed (PR 8667, 2026-12-07)
+
+The rule from `## C read, 0 turned alone` is on main. It turns no test alone. Its reach shows once `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (19 tests) and the EMBEDWALK distance-walk section (2) land: re-measure this umbrella then. EMBEDCORNER still holds causes A, B and D.
+
+## Parked (2026-12-07)
+
+Parked on the EMBEDSMOOTH Seam row, which holds 19 of the 22 tests left after cause C. Re-measure this row when that row lands. The 2 tests that wait on EMBEDWALK's distance walk (`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`, P2) are counted at that re-measure. Causes A, B and D are EMBEDCORNER's.

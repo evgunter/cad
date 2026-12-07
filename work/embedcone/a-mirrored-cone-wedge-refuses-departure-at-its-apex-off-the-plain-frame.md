@@ -2,10 +2,11 @@
 id: a-mirrored-cone-wedge-refuses-departure-at-its-apex-off-the-plain-frame
 kind: issue
 title: A cone wedge revolved by a negative angle past a half turn refuses Departure at its wedge plane and cone off the plain frame, at one scalar or both, where the same wedge by the positive angle is embedded in every pose
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-12-06
 ---
 
 
@@ -141,3 +142,12 @@ window reading alone moves it. The ε 1e-6 and 1e-12 rows are CI's.
 The "same row pins it as that refusal" above no longer holds: that pin
 is gone, and every pose, the turned `−5.5` one included, is asked
 `Embedded` and is. The row looks answered; closing it is EMBED's call.
+
+## Closed (2026-12-06, EMBEDCONE orchestrator)
+
+Answered on main: `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`
+asks `Embedded` of every pose by `−θ` as by `+θ`, the turned `−5.5`
+pose included, at both scalars (the `1e-12` poses a hundred and more
+out refuse at the build, `work/select/an-interval-revolve-of-a-cone-wedge-a-thousand-units-out-refuses-its-cones-rung-3-at-1e-12.md`),
+and the nightly's sweep test rows are green on it. The row's own plan
+said it closes with that receipt.

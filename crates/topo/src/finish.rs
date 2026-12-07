@@ -286,7 +286,7 @@ pub struct CensusedLeaf<T: AtRestPolicy> {
     /// The leaf.
     pub leaf: T::Leaf,
     /// The census's rows ([`Censused::rows`]); none where none ran.
-    pub rows: Vec<crate::Coincidence>,
+    pub rows: Vec<crate::OwnRow>,
     /// The census's findings ([`Censused::findings`]); none where none
     /// ran.
     pub findings: Vec<ValidationError>,
@@ -304,7 +304,7 @@ pub struct Censused<T: AtRestPolicy> {
     /// [`crate::Backing::Decided`]`(k)` is row `k`, and the gate refuses
     /// a body any of whose records cites past them. A holder that lists
     /// them after rows of its own renumbers the citations with them.
-    pub rows: Vec<crate::Coincidence>,
+    pub rows: Vec<crate::OwnRow>,
     /// What the census reports and does not record
     /// ([`crate::RecordedAtRest::findings`]).
     pub findings: Vec<ValidationError>,
