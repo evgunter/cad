@@ -2430,3 +2430,5 @@ re-pinned the two lines. **Please check these dispositions:**
     - `ChartLever::arm` ignores its arguments after the first call;
     - the doc overclaims the reach.
   - **The fix pass is sent to lane F,** time-boxed because main is red. Propagate the refusal, falling back to a P1 row if it reds rows. Make the fallback an invariant refusal; fix the API and doc. File a P2 for unifying `PierceLever` and a P3 for a degraded-lever row. I read the diff, then merge; the teapot and gallery rows are pending from the reviewer.
+- 2026-12-07 11:35Z — **TESSLANE found a second main red from 8579.** The slow gate `live::tests::the_public_surface_door_is_read_only_outside_the_crate` fails because sectors.rs calls `body.face_surface(` at two sites. It runs only on PRs that edit live.rs, so 8579's CI never ran it. TESSLANE filed it in tracker PR 8709 (P2, E). It was added to lane F's PR 8693 fix pass.
+  - **Lesson:** a SPLICE lane touching `topo::boolean` should also run topo's slow gates (`live::tests`), not just the per-PR set. I'll put it in future briefs.
