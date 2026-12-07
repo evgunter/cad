@@ -587,11 +587,11 @@ fn retrims_agree(
             .schedule
             .step(at)
             .iter()
-            .filter_map(|item| match item.settles {
+            .rev()
+            .find_map(|item| match item.settles {
                 profile::Settles::Fill(piece) => Some(piece),
                 _ => None,
-            })
-            .last();
+            });
         let seam = lp.constructed_joints().binary_search(&0).is_ok();
         if !(closing.is_some_and(|arc| arc.role == profile::PieceRole::Arc)
             && record.pieces.last() == closing.as_ref()
