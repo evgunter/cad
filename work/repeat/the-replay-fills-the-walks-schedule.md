@@ -2,11 +2,12 @@
 id: the-replay-fills-the-walks-schedule
 kind: unit
 title: The replay folds over the written steps and fills exactly the pieces the walk scheduled, naming nothing
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
+branch: repeat/the-replay-fills-the-walks-schedule
 ---
 
 
