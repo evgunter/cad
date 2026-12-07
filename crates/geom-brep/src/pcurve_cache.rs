@@ -5613,6 +5613,109 @@ impl<T: Decide> PcurveCache<T> {
     }
 }
 
+impl<T: Real> Channel<T> {
+    /// Whether `other` is this channel: one kind, every scalar by `same`.
+    fn same_by(self, other: Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (
+                Self::Angle { phase, winding },
+                Self::Angle {
+                    phase: p,
+                    winding: w,
+                },
+            ) => winding == w && same(phase, p),
+            (
+                Self::Free { c, a, b, l },
+                Self::Free {
+                    c: c2,
+                    a: a2,
+                    b: b2,
+                    l: l2,
+                },
+            ) => same(c, c2) && same(a, a2) && same(b, b2) && same(l, l2),
+            (Self::Angle { .. } | Self::Free { .. }, _) => false,
+        }
+    }
+}
+
+impl<T: Real> PcurveCache<T> {
+    /// **Whether `other` is this row**: one image, its every scalar, its
+    /// parameter range and its certificate each by [`Real::same_value`].
+    /// A spiric, focal or projected image is never read as another's
+    /// (`false`). The support a row holds is its carrier and chart, which
+    /// a reader comparing rows compares where it reads them.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let same = T::same_value;
+        let image = match (&self.pcurve, &other.pcurve) {
+            (Pcurve::Harmonic { u, v }, Pcurve::Harmonic { u: u2, v: v2 }) => {
+                u.same_by(*u2, same) && v.same_by(*v2, same)
+            }
+            (Pcurve::Fitted(a), Pcurve::Fitted(b)) | (Pcurve::General(a), Pcurve::General(b)) => {
+                a.same_content(b, same)
+            }
+            (
+                Pcurve::IsoLine { line, at0, rate },
+                Pcurve::IsoLine {
+                    line: l,
+                    at0: a,
+                    rate: r,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*at0, *a)
+                    && same(*rate, *r)
+            }
+            (
+                Pcurve::IsoArc {
+                    line,
+                    g0,
+                    gd,
+                    t0,
+                    angle,
+                    breaks,
+                    ends,
+                },
+                Pcurve::IsoArc {
+                    line: l,
+                    g0: g,
+                    gd: d,
+                    t0: t,
+                    angle: an,
+                    breaks: b,
+                    ends: e,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*g0, *g)
+                    && same(*gd, *d)
+                    && same(*t0, *t)
+                    && same(*angle, *an)
+                    && breaks == b
+                    && ends.len() == e.len()
+                    && ends.iter().zip(e.iter()).all(|(&x, &y)| same(x, y))
+            }
+            (
+                Pcurve::Harmonic { .. }
+                | Pcurve::Fitted(_)
+                | Pcurve::General(_)
+                | Pcurve::IsoLine { .. }
+                | Pcurve::IsoArc { .. }
+                | Pcurve::Spiric { .. }
+                | Pcurve::FocalSection(_)
+                | Pcurve::Projected(_),
+                _,
+            ) => false,
+        };
+        image
+            && same(self.param_start, other.param_start)
+            && same(self.param_end, other.param_end)
+            && self.certificate.same_as(&other.certificate)
+    }
+}
+
 impl<T: Real> PcurveCertificate<T> {
     /// Whether `other` is this certificate: every field, each scalar by
     /// [`Real::same_value`].

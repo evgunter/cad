@@ -2174,6 +2174,44 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
+    s.push((
+        "BoundaryMeetsItself".to_owned(),
+        ValidationError::BoundaryMeetsItself {
+            faces: [face; 2],
+            stations: [(0.0, 0.0), (0.5, 0.0)],
+            witness: "(0, 0) and (0.5, 0) of their charts, at most 0 m apart".to_owned(),
+        },
+    ));
+    for (name, refusal) in embedding_refusals(face) {
+        s.push((
+            format!("EmbeddingUncertified/{name}"),
+            ValidationError::EmbeddingUncertified {
+                refusal,
+                width: crate::clearance::BlockingWidth::Cell,
+            },
+        ));
+    }
+    s.push((
+        "EmbeddingUncertified/Family".to_owned(),
+        ValidationError::EmbeddingUncertified {
+            refusal: crate::clearance::EngineRefusal::Budget {
+                stop: crate::clearance::CellBudget::Pairs {
+                    max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
+                },
+                a: face,
+                b: face,
+            },
+            width: crate::clearance::BlockingWidth::Family,
+        },
+    ));
+    s.push((
+        "SelfContactUnread".to_owned(),
+        ValidationError::SelfContactUnread {
+            solid: crate::entity::SolidKey::default(),
+            cells: [crate::Cell::Face(face); 2],
+            kind: crate::UnreadTie::FaceFace,
+        },
+    ));
     let ContainError::ArcEndClearOfCorners(gaps) = arc_end_clear_of_corners(true) else {
         unreachable!("the sample builds the arc-end finding")
     };
@@ -2358,6 +2396,86 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
         | E::NoLength
         | E::Unwalked(geom::PieceWalkRefusal::Exhausted | geom::PieceWalkRefusal::Unbounded) => {}
     }
+}
+
+/// One injectivity refusal per arm of [`crate::clearance::EngineRefusal`],
+/// each named by its arm.
+fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::EngineRefusal)> {
+    use crate::clearance::{CellBudget, CertificateArm, EngineRefusal as R, SharedCell, Which};
+    let budget = |stop| R::Budget {
+        stop,
+        a: face,
+        b: face,
+    };
+    vec![
+        (
+            "Sliver",
+            R::Sliver {
+                predicate: "a",
+                a: face,
+                b: face,
+            },
+        ),
+        ("Depth", budget(CellBudget::Depth { max_cell_depth: 40 })),
+        (
+            "Pairs",
+            budget(CellBudget::Pairs {
+                max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
+            }),
+        ),
+        ("Resolution", budget(CellBudget::Resolution)),
+        (
+            "Unsupported",
+            R::Unsupported {
+                carrier: "a spindle sheet's face",
+                face,
+                side: Which::First,
+            },
+        ),
+        (
+            "WitnessUnverified",
+            R::WitnessUnverified {
+                what: "a".to_owned(),
+                a: face,
+                b: face,
+            },
+        ),
+        ("PoisonEnclosure", R::PoisonEnclosure { a: face, b: face }),
+        ("EmptyScope", R::EmptyScope { side: Which::First }),
+        (
+            "Uncertified",
+            R::Uncertified {
+                a: face,
+                b: face,
+                shared: SharedCell::Face(face),
+                arm: CertificateArm::Departure,
+            },
+        ),
+        (
+            "CollapsedChart",
+            R::CollapsedChart {
+                face,
+                side: Which::First,
+                vertex: VertexKey::default(),
+            },
+        ),
+        (
+            "TurnContradicted",
+            R::TurnContradicted {
+                a: face,
+                b: face,
+                edge: crate::entity::EdgeKey::default(),
+            },
+        ),
+        (
+            "BoxDependent",
+            R::BoxDependent {
+                a: face,
+                b: face,
+                separation: (0.0, 1.0),
+            },
+        ),
+    ]
 }
 
 /// Every touch reason, each normal abort's row and each curved cause

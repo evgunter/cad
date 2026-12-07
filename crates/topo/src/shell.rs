@@ -2444,8 +2444,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
+    let body = T::finish(
+        crate::Built::of(out_body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| ShellError::NotValid { findings })?;
     Ok(Shelled { body, naming })
 }
 
@@ -4568,13 +4573,6 @@ fn wall_clearance<T: Decide>(
     Ok(())
 }
 
-/// **The cell-pair budget of ONE solid's cavity self-intersection
-/// question** ([`cavity_embedded`]), the document door's default for its
-/// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
-/// It applies per solid, so an `N`-solid operand may spend `N` times it.
-/// A recorded run dial: exhausting it refuses typed and never answers.
-const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
-
 /// **The cavity is embedded**: the verdict door
 /// ([`crate::clearance::embedded`]) asked of the moved clone once per
 /// operand solid, over that solid's faces — every one against every one
@@ -4602,7 +4600,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::clearance::{Crossing, Embedding, GATE_BUDGETS, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
@@ -4610,13 +4608,9 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
-    };
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
-        match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
+        match embedded(&geometric, scope.faces_in_scope(), band, GATE_BUDGETS).verdict {
             Embedding::Embedded => {}
             Embedding::Crosses(Crossing {
                 faces: (face, other),

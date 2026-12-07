@@ -1481,6 +1481,7 @@ where
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
+    let source = crate::FinishedBody::operand(operand);
     let flat;
     let operand: &Body<F::Scalar> = if operand.solids().nth(1).is_some() {
         let mut body = Body::clone(operand);
@@ -1553,7 +1554,10 @@ where
     .map_err(|d| SplitError::from(SplitFinishError::Desync(d)))?;
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
+            crate::Built::of(body)
+                .recording(records)
+                .recording(minted)
+                .handed(source.clone()),
             tol,
         )
         .map(finish::SplitPart::Body)
