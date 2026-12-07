@@ -4584,7 +4584,8 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+            let probe_one = if std::env::var_os("PROBE_ONE").is_some() { line.hi() - line.lo() } else { 0.0 };
+            if within_touch(line, far, out, (few_ulps(far) + probe_one, f64::INFINITY)) {
                 outside.push((side, line, ei));
                 continue;
             }
@@ -6652,6 +6653,49 @@ fn square(c: Interval, a: Interval, b: Interval) -> [Interval; 5] {
     ]
 }
 
+/// PROBE_TORUS: the product of two [`trig`] forms, on `1, cos t, sin t, … cos 4t, sin 4t`.
+fn trig_mul(x: [Interval; 5], y: [Interval; 5]) -> [Interval; 9] {
+    let z = at(0.0);
+    let h = at(0.5);
+    let mut k = [z; 9];
+    // basis index: 0:1 1:c1 2:s1 3:c2 4:s2 5:c3 6:s3 7:c4 8:s4
+    let prod = |i: usize, j: usize| -> Vec<(usize, f64)> {
+        match (i.min(j), i.max(j)) {
+            (0, m) => vec![(m, 1.0)],
+            (1, 1) => vec![(0, 0.5), (3, 0.5)],
+            (2, 2) => vec![(0, 0.5), (3, -0.5)],
+            (1, 2) => vec![(4, 0.5)],
+            (1, 3) => vec![(1, 0.5), (5, 0.5)],
+            (1, 4) => vec![(6, 0.5), (2, 0.5)],
+            (2, 3) => vec![(6, 0.5), (2, -0.5)],
+            (2, 4) => vec![(1, 0.5), (5, -0.5)],
+            (3, 3) => vec![(0, 0.5), (7, 0.5)],
+            (4, 4) => vec![(0, 0.5), (7, -0.5)],
+            (3, 4) => vec![(8, 0.5)],
+            _ => unreachable!(),
+        }
+    };
+    let _ = h;
+    for i in 0..5 {
+        for j in 0..5 {
+            for (m, f) in prod(i, j) {
+                k[m] = k[m] + x[i] * y[j] * at(f);
+            }
+        }
+    }
+    k
+}
+
+/// PROBE_TORUS: [`trig`] to the fourth harmonic.
+fn trig9(k: [Interval; 9], t: Interval) -> Interval {
+    let mut sum = k[0];
+    for n in 1..=4 {
+        let (s, c) = (t * at(n as f64)).sin_cos();
+        sum = sum + k[2 * n - 1] * c + k[2 * n] * s;
+    }
+    sum
+}
+
 /// `|w0 + w1·cos t + w2·sin t|²`: [`square`] summed over the axes.
 fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> [Interval; 5] {
     let [x, y, z] = [
@@ -6763,6 +6807,20 @@ impl Trig {
                 // positive.
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
                 over(trig(k, t), lever)
+            }
+            Psi::Carrier(Implicit::Torus { o, axis, big, r }) => {
+                // PROBE_TORUS: Q = (|w|² + R² − r²)² − 4R²ρ² = ψ·(d + r)·((ρ + R)² + h² − r²),
+                // the second factor at least r·(R² − r²) on a ring torus.
+                let (w0, w1, w2) = radial(o, axis.get());
+                let rho2 = square3(w0, w1, w2);
+                let mut a = square3(self.c - o, self.a, self.b);
+                a[0] = a[0] + big.powi(2) - r.powi(2);
+                let aa = trig_mul(a, a);
+                let four = big.powi(2) * at(4.0);
+                let k: [Interval; 9] = core::array::from_fn(|i| {
+                    aa[i] - if i < 5 { rho2[i] * four } else { at(0.0) }
+                });
+                over(trig9(k, t), r * (big.powi(2) - r.powi(2)))
             }
             Psi::Graph { .. } => None,
         }
@@ -12941,6 +12999,20 @@ enum Implicit {
         sin: Interval,
         nappe: Interval,
     },
+    /// PROBE_TORUS: `|p − spine| − r`.
+    Torus {
+        o: Point3<Interval>,
+        axis: UnitVec3<Interval>,
+        big: Interval,
+        r: Interval,
+    },
+}
+
+/// PROBE_TORUS: `p` less its nearest spine point.
+fn torus_w(o: Point3<Interval>, axis: UnitVec3<Interval>, big: Interval, p: Point3<Interval>) -> Vec3<Interval> {
+    let (h, off) = geom::Line { origin: o, dir: axis }.param_and_offset(p);
+    let rho = off.norm();
+    off * (at(1.0) - big / rho) + axis.get() * h
 }
 
 /// **The separator** `ψ`, metres.
@@ -12995,6 +13067,7 @@ impl Psi {
                 .height_and_distance(p);
                 rho * cos - nappe * h * sin
             }
+            Self::Carrier(Implicit::Torus { o, axis, big, r }) => torus_w(o, axis, big, p).norm() - r,
             Self::Graph { .. } => return None,
         })
     }
@@ -13048,6 +13121,10 @@ impl Psi {
                 radial(line.offset(p)).dot(square_to(axis.get(), v)) * cos
                     - axis.get().dot(v) / axis.get().norm() * (nappe * sin)
             }
+            Self::Carrier(Implicit::Torus { o, axis, big, .. }) => {
+                let w = torus_w(o, axis, big, p);
+                w.dot(v) / w.norm()
+            }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
     }
@@ -13071,7 +13148,7 @@ impl Psi {
     fn gradient_norm(&self) -> Interval {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
-            Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
+            Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. }) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => {
                 let per_component = (m - t * slope).norm();
@@ -13130,6 +13207,7 @@ impl Psi {
                 };
                 self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v)) * cos
             }
+            Self::Carrier(Implicit::Torus { .. }) => return None,
             Self::Graph { .. } => return None,
         })
     }
@@ -13562,6 +13640,9 @@ fn sign_on(
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
+            if std::env::var_os("PROBE_CARR").is_some() && matches!(psi, Psi::Carrier(Implicit::Torus { .. })) {
+                eprintln!("PROBECURVE past={} run={} psi={:?} departs={:?}", c.past.is_some(), c.run.is_some(), c.psi(psi), departs(*s));
+            }
             if c.past.is_some() && !past_read(p, against) {
                 return None;
             }
@@ -13750,6 +13831,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 nappe: at(if positive { 1.0 } else { -1.0 }),
             }
         }
+        Surface::Torus { frame, ring } if std::env::var_os("PROBE_TORUS").is_some() => Implicit::Torus {
+            o: frame.origin(),
+            axis: frame.axis_unit(),
+            big: ring.major_radius(),
+            r: ring.minor_radius(),
+        },
         _ => return None,
     })
 }
@@ -13977,6 +14064,11 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            if std::env::var_os("PROBE_CARR").is_some() {
+                for p in pieces.iter() {
+                    eprintln!("PROBECARR sep={:?} other zero={:?} sign={:?} signed={:?}", sep.face, p.zero, sign_on(&psi, None, p, None, band), signed(p).is_some());
+                }
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };
@@ -14270,6 +14362,20 @@ fn graphs_part(
     let mut any = false;
     let r = graphs_of(x, y, near, qx, qy).any(|sep| {
         any = true;
+        if std::env::var_os("TMP_NOTCH").is_some() {
+            let (a, b) = (
+                sign_on(&sep.0, Some(&sep.1), qx, Some(qy), band),
+                sign_on(&sep.0, Some(&sep.1), qy, Some(qx), band),
+            );
+            let t = match &sep.0 {
+                Psi::Graph { t, slope, piece, .. } => format!("t={:?} slope={slope:?} piece={piece:?}", vmid(*t)),
+                _ => String::new(),
+            };
+            eprintln!(
+                "TMPNOTCH graph {t} x={} {:?} y={} {:?} x_rect=({:?},{:?}) y_rect=({:?},{:?})",
+                tmp_kind(qx.surface), a, tmp_kind(qy.surface), b, qx.x, qx.y, qy.x, qy.y
+            );
+        }
         read_apart(qx, qy, sep, extent, band)
     });
     tmp_stamp(if r { "graph_of:ok" } else if any { "graph_of:unsigned" } else { "graph_of:none" });
@@ -15966,6 +16072,17 @@ fn graph_run(
     let r = graph_slope(advance * turn, m.dot(d) * turn);
     if r.is_none() {
         tmp_stamp("graph_run:advance");
+        if std::env::var_os("TMP_NOTCH").is_some() {
+            eprintln!(
+                "TMPNOTCH advance={:?} rise={:?} reached={reached:?} span=({:?},{:?}) at={} piece={piece:?} t={:?}",
+                advance * turn,
+                m.dot(d) * turn,
+                other_span.0,
+                other_span.1,
+                end.at,
+                vmid(t)
+            );
+        }
     }
     r
 }
