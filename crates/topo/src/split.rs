@@ -347,8 +347,10 @@ impl<T: Decide> Body<T> {
             Landing::Carrier => (curve.carrier().eval(t), None),
             Landing::Bits(at) => (at, None),
             Landing::Held(onto) => {
-                let at = self.resolve_vertex_point(onto, Arg("onto"))?;
-                (at, Some(self.vertices[onto].point))
+                match self.resolve_vertex_point(onto, Arg("onto")) { // MUTANT M1b
+                    Ok(at) => (at, Some(self.vertices[onto].point)),
+                    Err(_) => (curve.carrier().eval(t), None),
+                }
             }
         };
         // ---- Geometry gate (still no mutation): both children must
