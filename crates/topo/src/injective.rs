@@ -11373,7 +11373,7 @@ fn notch_wedge<'a>(
 ///   `Econt` only at `V`: a wall image's `v` moves with its parameter at
 ///   unit rate, and [`through_of`] reads the curve continued over less
 ///   than a turn. The graph separator holds the curve's parameters
-///   past the edge's span ([`graph_of`]): the carrier, a spiric,
+///   past the edge's span ([`graph_pieces`]): the carrier, a spiric,
 ///   continues there.
 /// - **The second piece** is the quadrant `Q` at `V`
 ///   ([`present_quadrant`]) between `Econt` and `O`, read over `G`, so
