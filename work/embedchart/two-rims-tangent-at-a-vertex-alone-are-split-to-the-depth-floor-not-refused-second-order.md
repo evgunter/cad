@@ -64,3 +64,34 @@ changes the reason reported and the cost, and extends what
   ruling through `(0.3, 0)` at stations `v = −0.25` and `0.75`, a
   distance of about `2e-16`, the plate less the cylinder pinching
   there as the test file's docs say. They are not these refusals.
+
+## A second witness: rims crossing on tangent walls (EMBEDCHART, 2026-12-07)
+
+From `embedchart/plane-four-walls`, on `origin/embedchart/plane-four-walls-measure`
+(the census door from `embedchart/sharp-notch-two-piece-measure` on main
+`55ffcb561e`, plus `TMP_PFW2` printing each departure by depth and
+`TMP_READON` reading on past a refusal), dev profile at opt-level 1, `f64`.
+
+`sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`
+refuses 18 of its 180 at-rest asks, two ops per tilt. The gate reports 6 as
+`Uncertified { Departure }` at the crossing vertex `V` (`(2, 0, 0)`) and 12 as
+`Budget { Depth { 40 } }`. Read on past the first refusal, every refusal in
+every refused ask is `departure`'s split reaching depth 40 at `V`, the pair
+sharing `V` alone and both faces presented, a corner `Zero::Point` against a
+`Zero::Curve`, with no separator offered. The pairs are the two tangent walls
+(the inner rod's and the outer's, internally tangent along the ruling through
+`V`) and a cap against the other rod's wall, its rim internally tangent to
+that wall at `V`. Both are tangent at `V` to second order: every plane
+through `V` puts the two faces on one side of it, near `V`.
+
+The 12 `Budget` refusals name the same face pairs as the departure floors
+(e.g. `2v3`/`4v1`). They are the distance walk splitting the same cell pair at
+`V` to its floor. That is the shape of EMBEDWALK's
+`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`, which
+this lane did not trace further.
+
+This witness was carried by
+`a-planes-four-walls-at-one-vertex-are-read-by-no-presentation` until this
+measure. The plane's four walls at `V` are unread in every refused ask, to
+depth 11 or so, but never refuse: the carrier arm certifies each of their
+pairs by the plane's carrier once the partner is presented.
