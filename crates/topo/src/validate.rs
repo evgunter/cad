@@ -11325,28 +11325,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             sides,
         } = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
         facts.keep_record_ties(body, ties, band);
-        let mut refused = std::collections::BTreeMap::new();
-        let mut loose = Vec::new();
-        for finding in sides {
-            match finding {
-                ValidationError::BoundaryCrossesItself { solid, .. }
-                | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } => {
-                    refused.entry(solid).or_insert(finding);
-                }
-                // The reading names no other finding today; one that names
-                // no solid refuses the body whole, never passes.
-                other => loose.push(other),
-            }
-        }
-        if !loose.is_empty() {
-            return Err(loose);
-        }
-        for (solid, cells, kind) in unread {
-            refused
-                .entry(solid)
-                .or_insert(ValidationError::SelfContactUnread { solid, cells, kind });
-        }
-        Ok(refused)
+        tie_refusals(sides, unread)
     }
 
     /// **The at-rest gate's embedding question** (`[topology.tiers]`),
@@ -11494,6 +11473,88 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             rows: recorded.rows,
             findings: recorded.findings,
         })
+    }
+}
+
+/// **The solids the gate's tie reading refuses**, each with one finding:
+/// the sides at a tied point crossing or unread first
+/// ([`ValidationError::BoundaryCrossesItself`] and its undecided twin),
+/// else its first record no tie reads
+/// ([`ValidationError::SelfContactUnread`]).
+///
+/// # Errors
+///
+/// Any other finding of the sides reading, which names no solid: the body
+/// refuses whole, never passes.
+fn tie_refusals(
+    sides: Vec<ValidationError>,
+    unread: Vec<(SolidKey, [crate::Cell; 2], UnreadTie)>,
+) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
+    let mut refused = std::collections::BTreeMap::new();
+    let mut loose = Vec::new();
+    for finding in sides {
+        match finding {
+            ValidationError::BoundaryCrossesItself { solid, .. }
+            | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } => {
+                refused.entry(solid).or_insert(finding);
+            }
+            other => loose.push(other),
+        }
+    }
+    if !loose.is_empty() {
+        return Err(loose);
+    }
+    for (solid, cells, kind) in unread {
+        refused
+            .entry(solid)
+            .or_insert(ValidationError::SelfContactUnread { solid, cells, kind });
+    }
+    Ok(refused)
+}
+
+#[cfg(test)]
+mod tie_refusal_rows {
+    use super::{SolidKey, UnreadTie, ValidationError, tie_refusals};
+
+    /// **The gate's tie reading refuses on what it finds, and on anything
+    /// it does not know**: a tied point whose sides cross refuses its
+    /// solid, ahead of an unread record there; an unread record alone
+    /// refuses its solid; any other sides finding refuses the body whole.
+    #[test]
+    fn the_tie_reading_refuses_on_every_finding() {
+        let solid = SolidKey::default();
+        let crossing = ValidationError::BoundaryCrossesItself {
+            solid,
+            witness: "(0.0, 0.0, 0.0)".to_owned(),
+        };
+        let cell = crate::Cell::Face(crate::FaceKey::default());
+        let unread = (solid, [cell; 2], UnreadTie::FaceFace);
+        let got = tie_refusals(vec![crossing.clone()], vec![unread]);
+        assert_eq!(
+            got.as_ref().ok().and_then(|m| m.get(&solid)),
+            Some(&crossing),
+            "the crossing at a tied point refuses its solid: {got:?}"
+        );
+        let got = tie_refusals(Vec::new(), vec![unread]);
+        assert!(
+            matches!(
+                got.as_ref().ok().and_then(|m| m.get(&solid)),
+                Some(ValidationError::SelfContactUnread {
+                    kind: UnreadTie::FaceFace,
+                    ..
+                })
+            ),
+            "an unread record refuses its solid: {got:?}"
+        );
+        let other = ValidationError::JoinableVertexAtRest {
+            vertex: crate::VertexKey::default(),
+        };
+        let got = tie_refusals(vec![other.clone()], Vec::new());
+        assert_eq!(
+            got,
+            Err(vec![other]),
+            "any other sides finding refuses the body whole"
+        );
     }
 }
 
