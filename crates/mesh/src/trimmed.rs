@@ -4634,10 +4634,7 @@ pub(super) mod tests {
         let (mut faces, mut worst) = (0, 0.0f64);
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
-            if !matches!(surface, geom::Surface::Sphere { .. })
-                || routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-            {
+            if !matches!(surface, geom::Surface::Sphere { .. }) || !routes.sizes(fk) {
                 continue;
             }
             faces += 1;
@@ -4797,9 +4794,7 @@ pub(super) mod tests {
                     continue;
                 };
                 let (apex, axis) = (frame.origin(), frame.axis());
-                if routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-                {
+                if !routes.sizes(fk) {
                     continue;
                 }
                 let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
@@ -4876,10 +4871,9 @@ pub(super) mod tests {
                     ) {
                         continue;
                     }
-                    assert_eq!(
-                        routes.lane(fk).unwrap(),
-                        crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed),
-                        "{name}: every cone and torus face is the chart lane's"
+                    assert!(
+                        routes.sizes(fk),
+                        "{name}: every cone and torus face is meshed on the chart lane"
                     );
                     faces += 1;
                     let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
@@ -5713,10 +5707,7 @@ pub(super) mod tests {
         let mut with_poles = 0;
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
-            if !matches!(surface, geom::Surface::Sphere { .. })
-                || routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-            {
+            if !matches!(surface, geom::Surface::Sphere { .. }) || !routes.sizes(fk) {
                 continue;
             }
             let crate::chart_table::ChartRow::Analytic(row) =
@@ -6483,9 +6474,7 @@ pub(super) mod tests {
         body.faces()
             .filter_map(|(fk, _)| {
                 let surface = body.face_surface(fk).unwrap();
-                (routes.lane(fk).unwrap()
-                    == crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed))
-                .then(|| {
+                (!matches!(surface, geom::Surface::Plane { .. }) && routes.sizes(fk)).then(|| {
                     let lift = super::face_domain(body, fk, tol.band).unwrap();
                     let answer = super::tessellate_trimmed(
                         body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,

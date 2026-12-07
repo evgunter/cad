@@ -1,7 +1,7 @@
 //! The [`tessellate`] entry point: δ validation, deterministic mesh
 //! vertex minting, the chord pass, and per-face dispatch.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
@@ -248,7 +248,7 @@ pub(crate) enum Lane {
 }
 
 /// **The dispatch**: a plane is the planar lane's, and every other face
-/// the chart lane's, on its domain ([`read_domain`]), read here so that a
+/// the chart lane's, on its domain (`trimmed::face_domain`), read here so that a
 /// face whose loops have no reading in one sheet of its chart refuses at
 /// the lift's door and sizes nothing.
 ///
@@ -278,7 +278,7 @@ pub(crate) fn route_of(
     match *surface {
         Surface::Plane { .. } => (Ok(Route::Planar), None),
         _ => {
-            let (lift, read) = k_stats::detached(|| read_domain(body, fk, band));
+            let (lift, read) = k_stats::detached(|| crate::trimmed::face_domain(body, fk, band));
             (lift.map(Route::Chart), Some(read))
         }
     }
@@ -288,19 +288,6 @@ pub(crate) fn route_of(
 pub(crate) enum Route {
     Planar,
     Chart(topo::pcurves::FaceLift<f64>),
-}
-
-/// **The one read of a chart-lane face's domain**
-/// (`trimmed::face_domain`), which the memo key folds and the lane
-/// triangulates. A loop that winds its chart refuses here
-/// (`DomainUnread { OuterOpen }`), and so does a face with no stored row
-/// (`DomainUnread { Gap }`).
-fn read_domain(
-    body: &Body<f64>,
-    fk: FaceKey,
-    band: Band,
-) -> Result<topo::pcurves::FaceLift<f64>, TessellateError> {
-    crate::trimmed::face_domain(body, fk, band)
 }
 
 impl Route {
@@ -322,14 +309,6 @@ impl Route {
     }
 }
 
-/// One face's entry in [`Routes`]: the lane it was routed to, or the
-/// route's refusal, which the run reports at that face's turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Routed {
-    To(Lane),
-    Refused,
-}
-
 /// One face as [`Routes::of`] routed it: the face, its route or the
 /// route's refusal, and the K-funnel recording of its domain read.
 pub(crate) struct FaceRoute {
@@ -338,10 +317,12 @@ pub(crate) struct FaceRoute {
     pub(crate) read: Option<Detached>,
 }
 
-/// **Every face's lane, read once per run** ([`route_of`]), in face-arena
-/// order.
+/// **The faces whose route refused, read once per run** ([`route_of`]):
+/// each is reported at its own turn in arena order and sizes nothing, so
+/// the chord pass skips it. Every other face's lane is its surface's kind
+/// (a plane's the planar lane, every other the chart lane).
 pub(crate) struct Routes {
-    faces: HashMap<FaceKey, Routed>,
+    refused: HashSet<FaceKey>,
 }
 
 impl Routes {
@@ -362,30 +343,18 @@ impl Routes {
                 },
             })
             .collect();
-        let faces = routed
+        let refused = routed
             .iter()
-            .map(|r| {
-                let entry = match &r.route {
-                    Ok(route) => Routed::To(route.lane()),
-                    Err(_) => Routed::Refused,
-                };
-                (r.face, entry)
-            })
+            .filter(|r| r.route.is_err())
+            .map(|r| r.face)
             .collect();
-        (Self { faces }, routed)
+        (Self { refused }, routed)
     }
 
-    /// Face `fk`'s entry.
-    ///
-    /// # Errors
-    ///
-    /// [`TessellateError::MissingEntity`] for a face the table did not
-    /// route: a key no live face of the body holds.
-    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Routed, TessellateError> {
-        self.faces
-            .get(&fk)
-            .copied()
-            .ok_or(TessellateError::MissingEntity { what: "face" })
+    /// Whether face `fk` is meshed this run, so its lane sizes its
+    /// boundary: every face whose route did not refuse.
+    pub(crate) fn sizes(&self, fk: FaceKey) -> bool {
+        !self.refused.contains(&fk)
     }
 
     /// The table alone, at the witness tolerance's band: what a unit

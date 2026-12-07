@@ -433,17 +433,16 @@ fn rule_sides<'a>(
     let mut joints = 1;
     let edge_sides = sides_of(body, ek)?;
     for s in [edge_sides.plus, edge_sides.minus] {
-        let lane = match routes.lane(s.face)? {
-            crate::tessellate::Routed::To(lane) => lane,
-            // A face whose route refused is reported at its own turn in
-            // arena order, and sizes nothing: the run does not mesh it.
-            crate::tessellate::Routed::Refused => continue,
-        };
+        // A face whose route refused is reported at its own turn in arena
+        // order, and sizes nothing: the run does not mesh it.
+        if !routes.sizes(s.face) {
+            continue;
+        }
         let lattice = match lattices.entry(s.face) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
                 let surface = crate::tessellate::face_surface(body, s.face)?;
-                e.insert(FaceLattice::of(body, s.face, surface, lane, delta, bounds)?)
+                e.insert(FaceLattice::of(body, s.face, surface, delta, bounds)?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
@@ -727,14 +726,12 @@ impl FaceLattice {
         body: &Body<f64>,
         fk: topo::FaceKey,
         surface: &geom::Surface<f64>,
-        lane: crate::tessellate::Lane,
         delta: f64,
         bounds: &mut FaceBounds,
     ) -> Result<Option<Self>, TessellateError> {
-        use crate::tessellate::Lane;
-        Ok(match lane {
-            Lane::Planar => None,
-            Lane::Trimmed => {
+        Ok(match surface {
+            geom::Surface::Plane { .. } => None,
+            _ => {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
@@ -1345,11 +1342,9 @@ pub(crate) mod tests {
             let sides = sides_of(body, ek).unwrap();
             for s in [sides.plus, sides.minus] {
                 let surface = crate::tessellate::face_surface(body, s.face).unwrap();
-                let crate::tessellate::Routed::To(lane) = routes.lane(s.face).unwrap() else {
-                    panic!("a refused face")
-                };
+                assert!(routes.sizes(s.face), "a refused face");
                 let Some(lattice) =
-                    FaceLattice::of(body, s.face, surface, lane, delta, &mut bounds).unwrap()
+                    FaceLattice::of(body, s.face, surface, delta, &mut bounds).unwrap()
                 else {
                     continue;
                 };
@@ -1464,11 +1459,11 @@ pub(crate) mod tests {
             let sides = sides_of(body, ek).unwrap();
             for s in [sides.plus, sides.minus] {
                 let surface = crate::tessellate::face_surface(body, s.face).unwrap();
-                let crate::tessellate::Routed::To(lane) = routes.lane(s.face).unwrap() else {
+                if !routes.sizes(s.face) {
                     continue;
-                };
+                }
                 let Some(lattice) =
-                    FaceLattice::of(body, s.face, surface, lane, delta, &mut bounds).unwrap()
+                    FaceLattice::of(body, s.face, surface, delta, &mut bounds).unwrap()
                 else {
                     continue;
                 };
@@ -1682,16 +1677,9 @@ pub(crate) mod tests {
             let (ek, schedule, _) = busiest(&body, 1e-2);
             let face = sides_of(&body, ek).unwrap().plus.face;
             let surface = crate::tessellate::face_surface(&body, face).unwrap();
-            let lattice = FaceLattice::of(
-                &body,
-                face,
-                surface,
-                crate::tessellate::Lane::Trimmed,
-                1e-2,
-                &mut FaceBounds::new(),
-            )
-            .unwrap()
-            .unwrap();
+            let lattice = FaceLattice::of(&body, face, surface, 1e-2, &mut FaceBounds::new())
+                .unwrap()
+                .unwrap();
             let per_level = 4.0 * (core::f64::consts::FRAC_PI_2 / lattice.steps.0).ceil();
             assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             counts.push((d, schedule.count(), per_level));
