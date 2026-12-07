@@ -770,6 +770,11 @@ fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
         let r = op(topo::BooleanOp::Subtract, &line, &bridge);
         let what = format!("the line from {order:?} less the moved bridge");
         assert_eq!(
+            topo::test_support::unrecorded_shared_segments(&r.body, r.contacts().edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{what}: lines on one segment no record holds"
+        );
+        assert_eq!(
             validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
             None,
             "{what}: tier 3′"
