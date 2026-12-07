@@ -2252,3 +2252,18 @@ re-pinned the two lines. **Please check these dispositions:**
     - `departure_from_curve`'s joined run: skip it, or correct its doc.
     - The style items, the rod row's guard if cheap, and the PR body.
   - The fix pass was sent to lane A. A delta review (one Opus reviewer) follows on the fix diff. R1 and R2 are archived.
+- 2026-12-07 01:21Z — **PR 8579 fix pass reported** at frozen head `d98fa9d460`, which includes a merge of main for PR 7481's `Lies(_)`.
+  - **CI:** green, including the slow set with `review_curved` and `review_curved_plate`.
+  - **Probes on 166a5c4430:** 17/17 at 1e-6; 277/279 at the default ε, the 2 reds main's; the fast set 10664/10664.
+  - **All nine items answered:**
+    - `wall` decides its kind by the levered tilt; walls have rows (5 + 4);
+    - `Contradicted` is restored, with a departed-only variant;
+    - `cut_ray` refuses (On, On) and gates the charge;
+    - the debug asserts are removed;
+    - `departure_from_curve`'s doc is corrected;
+    - the style items are done;
+    - the rim guard is not restored, and the PR body says so.
+  - **Deviations, forced by rows:**
+    - `cut_ray` reads the unnormalized line, and decides the band before the charge;
+    - a first-order tie reads Zero with no descent.
+  - **Delta review (one Opus)** dispatched: `session_01BJC3B5QVWGSmMa15TGMzqV`.
