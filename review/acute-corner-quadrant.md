@@ -65,8 +65,8 @@ the head's `pieces` taken in all four conflicts. Dev profile, private targets.
    - **Rows:** `contact9`/`sliver` 16/16 otherwise, `winding_rows` 4/4.
 9. **P3 rows: HOLDS (likely).** Both are real; the slit row has a witness, the strip's end only cited
    sites. Neither hides a two-line case (S9).
-10. **Texts: FALSIFIED in part (M-1).** The argument at the site is true; the function doc is not.
-11. **CI: HOLDS (sure).** On dcbdfe71bd every check succeeded or was path-skipped.
+10. **Texts: FALSIFIED in part (M-1).** The site's argument is true; the function doc is not.
+11. **CI: HOLDS (sure).** Every check on dcbdfe71bd succeeded or was path-skipped.
 
 ## Findings
 
@@ -97,8 +97,7 @@ Exercised Q1–Q7. Q8 only for `present_plane` end to end (~600 lines), not the 
   `hi <= 1`), and `along`'s `inside`.
 - **S3 (Q1, likely).** `lean(n1, bv)` is decided in `corner` (:6368) and again in `in_quadrant`
   (:6466). `in_quadrant(bv, n2, a)` repeats its sign on any consistently oriented loop.
-- **S4 (Q1, unsure).** `cone`'s `onto` divides by `length(w)*length(w)`, a squared square root and so
-  wider. Elsewhere the code divides by `w·w`.
+- **S4 (Q1, unsure).** `cone`'s `onto` divides by `length(w)*length(w)` (wider) where the rest use `w·w`.
 - **S5 (Q3, sure).** The quadrant's extents are pinned from below only. A wider, degraded enclosure
   stays green (M-2).
 - **S6 (Q3, likely).** Every PR row uses `sector_of_reach`, whose frame ref is `d1`, so rim 1 is
