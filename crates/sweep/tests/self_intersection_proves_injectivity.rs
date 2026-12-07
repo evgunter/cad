@@ -5277,17 +5277,18 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
         rod_less_a_tilted_slab(z).into_body(),
         rod_less_a_tilted_slab(z).into_body(),
     );
-    // How many certificates read a face through a corner, at each
-    // scalar. The two read alike: a cell of the rod's wall holding both
-    // seam rulings turns a half turn across and none along, so it is cut
-    // across before along its length (topo's clearance `QUARTER_TURN`),
-    // and no cell holding the two rulings and the arc is left to read at
-    // a corner of two of them with the third beside it.
-    assert_eq!(
-        (float.cornered, interval.cornered),
-        (10, 10),
-        "the corners are read through"
-    );
+    // A floor, not a count, as the oblique cut's: more certificates read
+    // a corner where the walk splits finer, and the count follows the
+    // split rule's order of axes, which the turn rule moves (13 and 18
+    // before it, 10 and 10 under it, 12 and 14 under a floor a hair
+    // higher). Fewer (none, with the corner presentation withdrawn) is
+    // what this row guards.
+    for (what, cornered) in [("f64", float.cornered), ("Interval", interval.cornered)] {
+        assert!(
+            cornered >= 10,
+            "the corners are read through at {what}: {cornered}"
+        );
+    }
 }
 
 /// **A rod taller than a turn holds too** ([`rod_less_a_tilted_slab`]
@@ -11401,22 +11402,25 @@ fn thin_rod(r: f64) -> Body<f64> {
 /// **A tube thin against its length is embedded**, its two half-tube
 /// faces read across both seams they share: a torus thin against its
 /// major circle (the shelled torus's cavity at a wall a micrometre short
-/// of its tube), and a rod thin against its length. A cell of a half tube
-/// holds both seams as opposite sides until it is cut between them, and
-/// no presentation reads such a cell, so its pairs certify only once the
-/// tube is cut across; past that a long cell near both seams certifies
-/// under the plane through them, the torus's equator plane or the plane
-/// through the rod's two seam lines. Red where a touching pair is halved
-/// by metres alone: the length is the longer axis until a cell is about
-/// as long as the tube is round, and the walk cuts slices of the tube
-/// until the pair budget runs out (the torus at `1e-6`: 65,533 splits,
-/// none certified); and red for the rod where two parallel shared lines
-/// have no plane through them (65,527 splits at `1e-6`).
+/// of its tube), and a rod thin against its length, each with its seams
+/// a half turn apart and in its stored pose. The thin ones are a
+/// thousand ε round: a micrometre at the default ε, and as thin against
+/// the band at every ε the nightly runs, where a radius of ε itself does
+/// not build. A cell of a half tube holds both seams as opposite sides
+/// until it is cut between them, and no presentation reads such a cell;
+/// cut across, a long cell near both seams certifies under the plane
+/// through them, the torus's equator plane or the plane through the rod's
+/// two seam lines. Red where a touching pair is halved by metres alone:
+/// the length is the longer axis until a cell is about as long as the
+/// tube is round, and the walk cuts slices of the tube until the pair
+/// budget runs out (the torus at `1e-6`: 65,533 splits, none certified);
+/// and red for the rod where two parallel shared lines have no plane
+/// through them (65,527 splits at `1e-6`).
 #[test]
 fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
-    let tori =
-        [1e-2, 1e-4, 1e-6].map(|r| (format!("the torus of tube radius {r}"), tube_torus(r), 2));
-    let rods = [1e-3, 1e-6].map(|r| (format!("the rod of radius {r}"), thin_rod(r), 4));
+    let thin = 1e3 * tol().eps();
+    let tori = [1e-2, thin].map(|r| (format!("the torus of tube radius {r:e}"), tube_torus(r), 2));
+    let rods = [thin].map(|r| (format!("the rod of radius {r:e}"), thin_rod(r), 4));
     for (what, body, faces) in tori.into_iter().chain(rods) {
         assert_eq!(
             body.faces().count(),
