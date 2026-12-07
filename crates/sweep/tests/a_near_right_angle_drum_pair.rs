@@ -154,6 +154,18 @@ fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
 /// took over 1,000 splits to the same refusal.
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
+    // Pinned red at 1e-12: the union itself refuses its sector side there
+    // (`work/green/main-red-the-microradian-drum-union-refuses-its-sector-side-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the microradian union at 1e-12",
+        &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
+        unions_ask_refuses_early,
+    );
+}
+
+fn unions_ask_refuses_early() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let budgets = topo::clearance::Budgets {
