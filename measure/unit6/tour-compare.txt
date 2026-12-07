@@ -1,0 +1,14 @@
+keys: base 4818, after 4818; collisions base 0, after 0; one-sided base 0, after 0
+| class | chart | faces | equal | fewer | greater | refused_now | meshes_now | refusal_changed | both_refuse_alike |
+| chart | Cylinder | 60 | 60 | 0 | 0 | 0 | 0 | 0 | 0 |
+| chart | Nurbs | 252 | 252 | 0 | 0 | 0 | 0 | 0 | 0 |
+| chart | Sphere | 27 | 27 | 0 | 0 | 0 | 0 | 0 | 0 |
+| chart | Torus | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rectangle | Cone | 78 | 78 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rectangle | Cylinder | 579 | 579 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rectangle | Sphere | 378 | 378 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rectangle | Torus | 243 | 243 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## collisions (key read twice with different values), every one
+
+## one-sided, by test

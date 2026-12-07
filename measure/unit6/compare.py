@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Compare two face-census directories (base, after): per chart, per scale.
+"""Face census: a strict two-sided join of BASE and AFTER.
 
-Usage: compare.py BASE AFTER (each a census directory or a .jsonl.gz) [--list N] [--scale 1]
+Usage: compare.py BASE AFTER (each a census directory or a .jsonl.gz) [--list N] [--scale S]
+
+Key = (test, body digest, delta, scale, face). A key read more than once
+on one side with different values is a COLLISION and is listed whole,
+never folded into the table. A key on one side only is ONE-SIDED and is
+listed by test. Every other key is compared: equal / fewer / greater /
+refused now / meshes now / refusal changed / both refuse alike.
 """
 import collections
 import glob
@@ -9,93 +15,89 @@ import gzip
 import json
 import sys
 
+
 def load(d):
-    rows = {}
-    conflicts = 0
-    files = [d] if d.endswith(".gz") else glob.glob(d + "/*.jsonl")
+    rows = collections.defaultdict(list)
+    files = [d] if d.endswith(".gz") else sorted(glob.glob(d + "/*.jsonl"))
     for f in files:
         for line in gzip.open(f, "rt") if f.endswith(".gz") else open(f):
             line = line.strip()
             if not line.startswith("{"):
                 continue
             r = json.loads(line)
-            k = (r["who"], r["body"], r["delta"], r["scale"], r["face"])
+            k = (r["who"].split("::", 1)[-1] if r["who"].startswith(("all::", "mesh::", "sweep::")) else r["who"],
+                 r["body"], r["delta"], r["scale"], r["face"])
             v = (r["surface"], r["lane"], r["tris"], r["err"], r["at_rest"])
-            if k in rows and rows[k] != v:
-                conflicts += 1
-            rows.setdefault(k, v)
-    return rows, conflicts
-
-base, bc = load(sys.argv[1])
-after, ac = load(sys.argv[2])
-nlist = int(sys.argv[sys.argv.index("--list") + 1]) if "--list" in sys.argv else 0
-print(f"rows: base {len(base)} (conflicts {bc}), after {len(after)} (conflicts {ac})")
-
-# Joined by body: a (body, delta, scale, face) seen under several tests is
-# one face, and a row that moved to another test still meets its base row.
-def bodykey(k):
-    return (k[1], k[2], k[3], k[4])
+            if v not in rows[k]:
+                rows[k].append(v)
+    return rows
 
 
-after_by_body = {}
-for k, v in after.items():
-    after_by_body.setdefault(bodykey(k), v)
+def arg(name, default):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
-tab = collections.defaultdict(lambda: collections.Counter())
+
+base = load(sys.argv[1])
+after = load(sys.argv[2])
+nlist = int(arg("--list", "0"))
+scale = arg("--scale", None)
+
+coll_b = {k: v for k, v in base.items() if len(v) > 1}
+coll_a = {k: v for k, v in after.items() if len(v) > 1}
+only_b = sorted(set(base) - set(after))
+only_a = sorted(set(after) - set(base))
+print(f"keys: base {len(base)}, after {len(after)}; collisions base {len(coll_b)}, "
+      f"after {len(coll_a)}; one-sided base {len(only_b)}, after {len(only_a)}")
+
+tab = collections.defaultdict(collections.Counter)
 diffs = collections.defaultdict(list)
-seen = set()
-unmatched = collections.Counter()
-for k, (surf, lane, tris, err, _rest) in base.items():
-    bk = bodykey(k)
-    if bk in seen:
+for k in sorted(set(base) & set(after)):
+    if k in coll_b or k in coll_a:
         continue
-    seen.add(bk)
-    if bk not in after_by_body:
-        unmatched[(k[0], lane)] += 1
+    if scale is not None and str(k[3]) != scale:
         continue
-    s2, lane2, tris2, err2, rest2 = after_by_body[bk]
+    (surf, lane, tris, err, _), (surf2, lane2, tris2, err2, rest2) = base[k][0], after[k][0]
     if surf == "Plane":
-        cls = "plane"
-    elif lane == "Curved":
-        cls = "rectangle"
-    else:
-        cls = "chart(" + lane + ")"
-    key = (k[3], cls, surf)
+        continue
+    cls = "rectangle" if lane == "Curved" else "chart"
+    key = (cls, surf)
     t = tab[key]
     t["faces"] += 1
     if tris is not None and tris2 is not None:
-        if tris2 == tris:
-            t["equal"] += 1
-        elif tris2 > tris:
-            t["greater"] += 1
-            diffs[key].append((k, lane, lane2, tris, tris2))
-        else:
-            t["fewer"] += 1
-            diffs[key].append((k, lane, lane2, tris, tris2))
-    elif tris is not None and tris2 is None:
-        t["refused_now"] += 1
-        diffs[key].append((k, lane, lane2, tris, err2 + " at_rest " + str(rest2)))
-    elif tris is None and tris2 is not None:
-        t["meshes_now"] += 1
-        diffs[key].append((k, lane, lane2, err, tris2))
+        c = "equal" if tris == tris2 else ("greater" if tris2 > tris else "fewer")
+    elif tris is not None:
+        c = "refused_now"
+    elif tris2 is not None:
+        c = "meshes_now"
     else:
-        if err == err2:
-            t["same_refusal"] += 1
-        else:
-            t["refusal_changed"] += 1
-            diffs[key].append((k, lane, lane2, err, err2))
+        c = "both_refuse_alike" if err == err2 else "refusal_changed"
+    t[c] += 1
+    if c != "equal" and c != "both_refuse_alike":
+        diffs[(key, c)].append((k, lane, lane2, tris if tris is not None else err,
+                                tris2 if tris2 is not None else f"{err2} at_rest {rest2}"))
 
-print(f"base faces with no after row: {sum(unmatched.values())}")
-for (who, lane), n in unmatched.most_common(int(sys.argv[sys.argv.index("--unmatched") + 1]) if "--unmatched" in sys.argv else 0):
-    print(f"  {n} {lane} {who}")
-cols = ["faces", "equal", "fewer", "greater", "refused_now", "meshes_now", "same_refusal", "refusal_changed"]
-print("| scale | class | surface | " + " | ".join(cols) + " |")
-print("|---|---|---|" + "---|" * len(cols))
-for key in sorted(tab, key=lambda x: (x[0] != 1, x)):
-    t = tab[key]
-    print(f"| {key[0]} | {key[1]} | {key[2]} | " + " | ".join(str(t[c]) for c in cols) + " |")
+cols = ["faces", "equal", "fewer", "greater", "refused_now", "meshes_now",
+        "refusal_changed", "both_refuse_alike"]
+print("| class | chart | " + " | ".join(cols) + " |")
+for key in sorted(tab):
+    print(f"| {key[0]} | {key[1]} | " + " | ".join(str(tab[key][c]) for c in cols) + " |")
+
 if nlist:
-    for key in sorted(diffs, key=lambda x: (x[0] != 1, x)):
-        print(f"\n### {key}")
-        for d in diffs[key][:nlist]:
+    for (key, c), ds in sorted(diffs.items()):
+        print(f"\n## {key} {c}: {len(ds)}")
+        for d in ds[:nlist]:
             print("  ", d)
+
+
+def by_test(keys):
+    return collections.Counter(k[0] for k in keys)
+
+
+print("\n## collisions (key read twice with different values), every one")
+for side, coll in (("base", coll_b), ("after", coll_a)):
+    for k, vs in sorted(coll.items()):
+        print(f"  {side} {k}: {vs}")
+print("\n## one-sided, by test")
+for side, keys in (("base only", only_b), ("after only", only_a)):
+    for who, n in sorted(by_test(keys).items()):
+        print(f"  {side}: {who} ({n} keys)")
