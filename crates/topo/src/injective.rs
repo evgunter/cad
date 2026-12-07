@@ -4643,7 +4643,15 @@ fn present_chart_in<'a>(
     if piece.whole
         && let Some(v) = b.collapsed().into_iter().find(|&v| piece.holds(v))
     {
+        if std::env::var_os("CPR_GUARD").is_some()
+            && !piece.local.edges.iter().any(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_none()))
+        {
+            eprintln!("CPR GUARD-NEW face {:?} vertex {v:?} cell {:?} {:?}", piece.face, piece.u, piece.v);
+        }
         return Err(Unpresented::Collapsed(v));
+    }
+    if std::env::var_os("CPR_GUARD").is_some() && piece.whole {
+        eprintln!("CPR WHOLE face {:?} collapsed {:?}", piece.face, b.collapsed());
     }
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
