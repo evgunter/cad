@@ -91,3 +91,35 @@ Flaws the sketch must meet (PR 8720's review A):
   showed (it did not conclude in 600 s).
 - (e) `D` must be bounded away from 0 there. A second-order collapse
   (`S_u = 0` along the side) defeats it.
+
+## Measured: two-face pairs at a collapsed `V` split too (2026-12-07, EMBEDCHART)
+
+From `embedchart/collapsed-patch-rectangle` (PR 8731), probe on
+`embedchart/collapsed-patch-rectangle-measure` (MEASUREMENT ONLY):
+- `CPR_SKIP_SELF` lets `certify_self`'s `CollapsedChart` refusal certify,
+  so the walk goes on.
+- `CPR_TRACE` stamps every two-face pair with a collapsed vertex in
+  `near`.
+
+With the self-pair let through, **every two-face pair at `V` splits
+under `Departure`, and none is certified.** That is 21,019 pairs over
+the pinned corner and the lune at f64, in all five poses, each walked
+to the pair budget (65,536, or 16,384 on seven poses for memory):
+- **wall against wall, sharing `V` alone** (the pinned corner only):
+  1,113 to 4,405 pairs a pose. Both are presented with `Zero::None`,
+  signed by value only, and `ψ(V) = 0`.
+- **cap against wall along a cap edge:** 376 to 808 pairs a pose, on
+  both bodies.
+
+The per-pose table is in the EMBEDCHART row
+`a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle`.
+
+So a certificate for the self-pair alone does not build these bodies.
+It must also discharge **two-face pairs at a collapsed `V`**: the two
+walls beside the collapse, which share `V` and no edge, and each cap
+against each wall along their shared edge near `V`. Otherwise the walk
+still ends at `Split`, then the pair budget, at the gate. This is a
+measured fact, not a design. The same blow-up candidate (a plane
+through `V` signing `D·n` apart) is the natural reading for the
+wall-against-wall pair; it meets flaws (a) through (e) as the self-pair
+does.

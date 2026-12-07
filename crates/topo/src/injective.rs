@@ -18,7 +18,8 @@
 //! ([`Near`]). Two cells of one face touch when their chart rectangles
 //! meet, or through the face's own identifications: a seam edge both of
 //! whose halves bound the face, a vertex the face's loops pass more than
-//! once, the vertex of a null edge.
+//! once, a vertex a side of its chart collapses to
+//! ([`Boundary::collapsed`]).
 //!
 //! # The arms
 //!
@@ -2705,7 +2706,8 @@ enum Unpresented {
     /// reading reads, a plane's spike or slit at its vertex, a fact of
     /// the whole face.
     Structural(Stuck),
-    /// A null edge's vertex: the chart collapses there.
+    /// A vertex a side of a whole patch collapses to
+    /// ([`Boundary::collapsed`]).
     Collapsed(VertexKey),
     /// The cell holds more boundary than a presentation reads; a smaller
     /// one may not.
@@ -4618,14 +4620,23 @@ fn present_chart_in<'a>(
     // none of the face.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
+    // A whole patch keeps its cell, so a side its chart collapses to a
+    // vertex in reach is a side of the rectangle, which no reading here
+    // reads as the vertex: a null edge's, or one tier 3 placed with no
+    // null edge there ([`Boundary::collapsed`]). Defensive: no lifted
+    // body reaches it, as `clearance::iso_bounded_domain` grants a whole
+    // patch only to a loop whose iso images pass every side, which a
+    // side collapsed with no edge on it, or a gap, leaves open.
+    if piece.whole
+        && let Some(v) = b.collapsed().into_iter().find(|&v| piece.holds(v))
+    {
+        return Err(Unpresented::Collapsed(v));
+    }
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
             return Err(Unpresented::Local);
         };
         if e.arc.is_none() {
-            if piece.whole {
-                return Err(Unpresented::Collapsed(e.ends[0]));
-            }
             continue;
         }
         if analytic_seam(piece, e) {
@@ -29828,6 +29839,107 @@ mod presentation_rows {
         assert!(
             Shared::of(&unplaced, &unplaced, true).is_empty(),
             "an unplaced vertex the loop starts once is not self-identified"
+        );
+    }
+
+    /// **A whole patch is not presented in a cell holding a vertex its
+    /// side collapses to**, where tier 3 placed the vertex and the loop
+    /// holds no null edge there ([`Boundary::collapsed`]): the fan
+    /// `S(u, v) = (u, 0, u·v)` on `[0, 1]²`, its side `u = 0` the origin
+    /// (vertex 1), its loop three iso edges on the other sides. A whole
+    /// patch keeps its cell, so a cell reaching the side would be read
+    /// as a plain rectangle whose image collapses a side. A cell clear of
+    /// the vertex is presented, and so is one holding a vertex check 6
+    /// placed nowhere. Each is presented with no vertex shared with a
+    /// partner, so the refusal is the cell's own reach ([`Piece::holds`]).
+    /// Red if the refusal reads null edges alone, reads a collapsed vertex
+    /// the cell does not hold, or reads the pair's shared vertices in
+    /// place of the cell's.
+    ///
+    /// No built body reaches this state: a face is a whole patch only
+    /// where its loop's iso images pass every side of the knot domain
+    /// (`clearance::iso_bounded_domain`), and a collapsed side with no
+    /// edge on it leaves that chain open. The row guards a lift or a
+    /// domain check that would admit one.
+    #[test]
+    fn a_whole_patch_is_not_presented_at_its_placed_collapsed_side() {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                .lift(Interval::from_f64)
+        };
+        let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
+        let fan = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(),
+                knots(),
+                vec![p(0.0, 0.0), p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)],
+                vec![iv0(1.0); 4],
+            )
+            .unwrap(),
+        ));
+        let placed = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
+                rim(3, [3, 1], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), p(0.0, 0.0)),
+                (vertex(2), p(1.0, 0.0)),
+                (vertex(3), p(1.0, 1.0)),
+            ]),
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_singular(&[vertex(1)]);
+        let read = |b: &Boundary, u: (f64, f64), local: Local| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &fan,
+                whole: true,
+                boundary: b,
+                u,
+                v: (0.25, 0.5),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            match present_chart(&piece, &[], &[], band()) {
+                Err(Unpresented::Collapsed(v)) => Some(v),
+                _ => None,
+            }
+        };
+        let at_side = || Local {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        assert_eq!(
+            read(&placed, (0.0, 0.25), at_side()),
+            Some(vertex(1)),
+            "a cell on the collapsed side refuses naming its vertex"
+        );
+        assert_eq!(
+            read(
+                &placed,
+                (0.75, 1.0),
+                Local {
+                    edges: vec![1],
+                    vertices: Vec::new(),
+                }
+            ),
+            None,
+            "a cell clear of the vertex is presented"
+        );
+        assert_eq!(
+            read(&placed.clone().with_singular(&[]), (0.0, 0.25), at_side()),
+            None,
+            "a vertex check 6 placed nowhere is no collapse"
         );
     }
 
