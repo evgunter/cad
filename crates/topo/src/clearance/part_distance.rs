@@ -879,6 +879,68 @@ mod rows {
         out
     }
 
+    /// **Each run of a part is placed on its own** ([`super::by_placement`]):
+    /// a segment a metre and a half either side of a ring torus's axis
+    /// (`R = 1`, `r = 0.3`), half a band over the top of the tube at both
+    /// `x = −1` and `x = 1`, and far from the torus between, so its
+    /// pieces near the carrier form two runs. The face's point door is a
+    /// fixture that places a station on the face where `x > 0` and off it
+    /// where `x < 0`: the first run is off the face, the second on it, half
+    /// a band under the part, so the reading refuses in the band. Red if
+    /// one station answers for the whole part (the first run's `Out` would
+    /// clear it).
+    #[test]
+    fn each_run_of_a_part_is_placed_on_its_own() {
+        use super::super::{Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions};
+        use super::{Read, by_placement};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let over = 0.5 * band.escalate();
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.3, tol),
+        };
+        let lifted = torus.map_scalar(geom_core::lift::Certified);
+        let start = Point3::new(-1.5, 0.0, 0.3 + over);
+        let part = Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)))
+            .map_scalar(geom_core::lift::Certified);
+        let boundary = crate::injective::Boundary::default();
+        let w = FaceRead {
+            face: crate::FaceKey::default(),
+            surface: &lifted,
+            boundary: &boundary,
+            root: Cell::on(&lifted, (0.0, 1.0), (0.0, 1.0)),
+            posed: false,
+            side_b: true,
+        };
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Station((u, v)) => {
+                let x = of.surface.point_jet(u, v).point.x;
+                RegionAnswer::Station(Some(if lo_signed(x) > 0.0 {
+                    crate::FaceContainment::In
+                } else {
+                    crate::FaceContainment::Out
+                }))
+            }
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
+        };
+        let got = by_placement(
+            &crate::injective::near_run::PartAt::Edge(
+                &part,
+                (Interval::from_bounds(0.0, 0.0), Interval::from_bounds(3.0, 3.0)),
+            ),
+            &w,
+            0.5,
+            &mut Regions { read: &mut read },
+            band,
+        );
+        assert!(matches!(got, Some(Read::InBand(_))), "{got:?}");
+    }
+
     /// **Every carrier floor is a distance to the carrier from below, its
     /// singular sets included**: over chords through a cylinder's or
     /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
