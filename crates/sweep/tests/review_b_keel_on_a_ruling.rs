@@ -38,6 +38,7 @@ fn trench(psi: f64) -> AtRestBody<f64> {
 #[test]
 fn review_b_keel_on_rulings() {
     let cyl = cylinder();
+    let mut out = String::new();
     for (what, psi) in [
         ("x=0,z=2", 0.0),
         ("x=-2,z=0", -core::f64::consts::FRAC_PI_2),
@@ -45,7 +46,7 @@ fn review_b_keel_on_rulings() {
     ] {
         let t = trench(psi);
         let got = subtract(&cyl, &t, tol());
-        eprintln!("REVIEWB {what}: {:?}", got.as_ref().map(|r| match r {
+        out += &format!("REVIEWB {what}: {:?}\n", got.as_ref().map(|r| match r {
             topo::BooleanResult::Body(b) => format!(
                 "body, rows {:?}",
                 b.coincidences.iter().map(|r| (r.site, r.cells)).collect::<Vec<_>>()
@@ -53,4 +54,5 @@ fn review_b_keel_on_rulings() {
             _ => "other".to_string(),
         }));
     }
+    panic!("{out}");
 }
