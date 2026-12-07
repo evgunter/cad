@@ -404,7 +404,8 @@ type RunSet = dyn Fn(&str, bool) -> bool;
 /// **Every op of `held` and `other`, either operand first**, each
 /// operand carrying its records: each builds a body [`sound`] against
 /// the two closed forms, `common` their common part's volume,
-/// `read_pct`% of the probes read. Each passes tier 3′ on the op's
+/// `read_pct`% of the probes read, its naming reading each face back to
+/// a face of its operand. Each passes tier 3′ on the op's
 /// records, but for what the census cannot yet decide and the line
 /// contact an op `drops_line` names leaves unrecorded. Each that
 /// `meshes` names for its op and order tessellates to a mesh
@@ -437,6 +438,28 @@ fn every_op(
                 other => panic!("{what}: {other:?}"),
             };
             let body = &r.body;
+            // The naming reads each live face back to a face of its
+            // operand, and each merged face holds the faces it absorbed,
+            // the faces a merge after the parting glued included.
+            let descent = topo::FaceDescent::of(&r.naming);
+            for (f, _) in body.faces() {
+                let source = descent.source(f);
+                let input = match source.operand {
+                    topo::Operand::A => x.body,
+                    topo::Operand::B => y.body,
+                };
+                assert!(
+                    input.get_face(source.root).is_some(),
+                    "{what}: result face {f:?} reads back to {source:?}, no face of its operand"
+                );
+            }
+            for (kept, held) in descent.merged() {
+                assert!(
+                    body.get_face(kept).is_some()
+                        && held[1..].iter().all(|&g| body.get_face(g).is_none()),
+                    "{what}: the merged face {kept:?} is dead, or one it absorbed of {held:?} lives"
+                );
+            }
             // Tier 3′ reads every touch the op made, and the census may
             // say, typed, that it cannot yet decide whether two lumps'
             // curved faces touch. An op `drops_line` names leaves the
