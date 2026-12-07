@@ -1,7 +1,7 @@
 ---
 id: the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build
 kind: issue
-title: Flip the gate: finish raises a meeting no record backs (plan step 5); measured early, 55 fast-set rows refuse and they are valid shapes
+title: "Flip the gate: finish raises a meeting no record backs (plan step 5); measured 2026-12-07, 89 rows refuse at the default ε even with cross-solid meetings exempt, most of them valid shapes"
 status: open
 opened: 2026-11-18
 priority: P1
