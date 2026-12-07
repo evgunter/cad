@@ -6691,8 +6691,7 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
         _ => ee_bound_backed(body, ea, eb, hi, geo, declared, band, errors),
     };
     let backed = low != Bound::Unbacked && high != Bound::Unbacked;
-    let recorded =
-        (low, high) == (Bound::Shared, Bound::Shared) || declared.ee_recorded(ea.key, eb.key);
+    let recorded = declared.ee_recorded(ea.key, eb.key);
     if !(backed && recorded) {
         errors.push(ValidationError::UnrecordedContact {
             contact: CensusContact::EdgeEdgeOverlap {
