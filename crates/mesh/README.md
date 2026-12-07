@@ -142,8 +142,12 @@ defined:
   a period has lattice lines between its copies. Among the widths that
   keep a whole turn at eight pieces, it is the one that puts every
   whole eighth of a turn furthest from a count's edge, 1/9 of a piece.
-  It is applied once, where an angular window is counted; a step
-  function returns its theorem's step and nothing else.
+  It is applied once, in `sizing::turn_step`, the lesser of a
+  theorem's step and the cap. A face's lattice counts an angular
+  window over that width (`sizing::turn_count`), a chord schedule's
+  pieces take their width on an angle's axis from it, and a cone's
+  rows are laid from it; a step function returns its theorem's step
+  and nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
