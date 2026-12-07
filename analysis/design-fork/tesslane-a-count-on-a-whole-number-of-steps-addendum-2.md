@@ -1,0 +1,9 @@
+# Addendum 2 (sent to both designers alike, 2026-12-07, after the reconciliation ended)
+
+A correction to a premise of the problem statement and of both first reports, from one of unit 6's reviewers (a debug print in a scratch copy of the head, on the hemisphere of `union(block 4×4×1, ball_poled_z(0.5, (2, 2, 1)))`, face 9v5). The orchestrator checked only what a grep can: `topo::pcurves::Lift::joint_point` and `Lift::window` exist (`crates/topo/src/pcurves/lift.rs`), and `crates/mesh/src` calls neither. The rest is the reviewer's reading, as reported:
+
+- The equator rim's stored image holds `ChartLine { axis: V, value: 0.0 }` exactly, and `Lift::joint_point` answers the face's three corners exactly: (0, 0), (−2π, π/2), (−2π, 0).
+- The lattice's window reads v = (−2.220446049250313e-16, π/2) because `trimmed::trim_polygon` evaluates each image at its chord parameters, ends included, and the box is the min and max of those points: the dust is a seam meridian's map evaluated at its end.
+- So on this body the stored body is exact and the chart lane's read is not: it reads a corner off an image's end where `Lift::joint_point` ("the convention, stated once for every reader of a joint's chart point … no end of either image is read") and DESIGN `[one-way.places]` (a loop's position in its chart, "every window … and every joint's chart point") put it on the lift. The reviewer counts it a second statement of a loop's place in its chart, and names `trimmed::on_their_rows` as a second patch of the same family.
+
+What stands from the earlier evidence, as far as the orchestrator knows: the filed edge row's two builds of one fillet slit, whose STORED spans are π/2 and π/2 + 5 ulp; and the retired curved lane's inverted window (a quarter turn plus 5.6e-14), which was a read. The donut's window (−π/2, +2.2e-16) has not been traced to either kind.
