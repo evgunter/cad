@@ -121,3 +121,9 @@
   - Per-piece images, rows and walk are removed, not pinned. To make that hold, tier 3′ now cuts only a line edge between two planes; anything else refuses `VertexEdgeOffPlanes`, which replaces VertexCurvedEdge.
   - Spec pin 4.1 is disclosed as a deviation.
 - CI on 49d6b645e: lint is red on payload-rung-sweep (BlockingWidth, UnreadTie, LoftedFace), which is red on `embedgate/gate` 456839ad10 itself and green on main; mesh collapsed_rows is red, owner not yet known. Both sent to the gate lane: merge main, write the dispositions, and find who owns the mesh reds.
+- 2026-12-07 (orchestrator): the gate lane brought `embedgate/gate` to 360164c510.
+  - Main is merged in.
+  - payload-rung-sweep is green: BlockingWidth, UnreadTie and LoftedFace (the gate branch's own type) are each argued not carried, with three DISPOSITIONS rows.
+  - Locally green: fmt, clippy, all script gates and tracker lint.
+  - The two mesh `trimmed::collapsed_rows` reds are the gate's: the pinned-corner loft refuses CollapsedChart. That is EMBEDCHART's `a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero` class, and EMBEDCHART has been told. They block the landing, not PR 8729.
+  - The vertex–edge lane was asked to merge 360164c510 into 8729.
