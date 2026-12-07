@@ -212,7 +212,14 @@ fn place<T: geom_brep::ScalarLanes>(
         }
         _ => match {
             let r = curved_face_placement(body, face, station, band);
-            eprintln!("TRACE     place {face:?} at {:?}: {:?}", station, r.as_ref().map(|p| match p { CurvedPlacement::Trim(at) => format!("Trim({at:?})"), CurvedPlacement::OffCarrier => "OffCarrier".to_string() }));
+            eprintln!(
+                "TRACE     place {face:?} at {:?}: {:?}",
+                station,
+                r.as_ref().map(|p| match p {
+                    CurvedPlacement::Trim(at) => format!("Trim({at:?})"),
+                    CurvedPlacement::OffCarrier => "OffCarrier".to_string(),
+                })
+            );
             r
         }
         .ok()?
