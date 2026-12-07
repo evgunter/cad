@@ -694,7 +694,7 @@ pub enum EngineRefusal {
     /// reading that fails at a point of the contact fails on every cell
     /// that holds the point, so the pair is refused at once, never split
     /// to the depth floor.
-    Contact {
+    TangentContact {
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -816,7 +816,7 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::Contact {
+            Self::TangentContact {
                 a,
                 b,
                 shared,
@@ -842,7 +842,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
-            Self::Contact { .. } => "contact",
+            Self::TangentContact { .. } => "tangent_contact",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
         }
@@ -1015,7 +1015,7 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::Contact {
+            Self::TangentContact {
                 a,
                 b,
                 shared,

@@ -1533,7 +1533,7 @@ enum EndRead {
     Never,
     /// Read at a point of the contact and failed there
     /// ([`contact_depth`]), which every cell holding the point fails too:
-    /// refused at once ([`EngineRefusal::Contact`]), its recourse the
+    /// refused at once ([`EngineRefusal::TangentContact`]), its recourse the
     /// relative curvature's reciprocal there, metres (infinite where the
     /// curvature's enclosure there holds zero).
     Deep(f64),
@@ -1631,7 +1631,7 @@ enum Depth {
     /// A reading failed at a point of the contact, which every cell
     /// holding the point fails too: refuse at once, the recourse the
     /// relative curvature's reciprocal there, metres (infinite where its
-    /// enclosure holds zero): [`EngineRefusal::Contact`]'s radius.
+    /// enclosure holds zero): [`EngineRefusal::TangentContact`]'s radius.
     Refuse(f64),
 }
 
@@ -13752,7 +13752,7 @@ fn first_order(
         });
         let read = second_order_edge(x, y, &px, &py, edge, band);
         if let EndRead::Deep(radius) = read {
-            return Outcome::Refuse(EngineRefusal::Contact {
+            return Outcome::Refuse(EngineRefusal::TangentContact {
                 a: x.face,
                 b: y.face,
                 shared: SharedCell::Edge(edge),
@@ -13961,7 +13961,7 @@ fn first_order(
     if let Some(radius) = deep.get()
         && let Some(v) = vertex_alone(&near.edges, &near.vertices)
     {
-        return Outcome::Refuse(EngineRefusal::Contact {
+        return Outcome::Refuse(EngineRefusal::TangentContact {
             a: x.face,
             b: y.face,
             shared: SharedCell::Vertex(v),
@@ -42076,7 +42076,7 @@ mod margin_reach_rows {
     /// - an end: no first-order separator runs, and the second-order arm
     ///   reads two flat faces as curving off each other by nothing at the
     ///   contact's point, which every cell holding the point reads too, so
-    ///   the pair refuses at once naming it ([`EngineRefusal::Contact`],
+    ///   the pair refuses at once naming it ([`EngineRefusal::TangentContact`],
     ///   an infinite radius);
     /// - a seam: the other face's carrier is barred, and the plane
     ///   through the edge certifies with no turn read.
@@ -42137,7 +42137,7 @@ mod margin_reach_rows {
                 assert!(
                     matches!(
                         got,
-                        Outcome::Refuse(EngineRefusal::Contact {
+                        Outcome::Refuse(EngineRefusal::TangentContact {
                             shared: SharedCell::Edge(e),
                             radius,
                             ..
