@@ -2315,3 +2315,10 @@ re-pinned the two lines. **Please check these dispositions:**
   - **NITs** were taken.
   - **The final small pass** was sent to lane A. I read the diff, then merge; no further review.
 - 2026-12-07 03:52Z — The PR 8653 reviewer's slow-set follow-up was a PARTIAL debug run (46 of 1608 tests). There were zero probe hits, and the verdict is unchanged. Three failures there are not red on the last nightly (bc14d9ff0d): `germ_tilted_rod::other_spins…`, `offer_rows::every_sphere_offer…`, and `a_closed_conic…::a_hole_sharing_the_rim…`. Lane D will replay them in release on its head and on main before the merge. The reviewer is archived.
+- 2026-12-07 03:59Z — **Lane D reported PR 8653 at `d3d9bdcd`, gate ok, but it had reverted the sibling doors** (commit 45034995). It was following my earlier reach-condition ruling, which reached it out of order.
+  - **Re-ruled: keep the siblings.**
+    - Where nothing is owed, the band door is proven equal to the keys-only door. Where rows are owed, the keys-only door is the P0 bug, so the band door everywhere is strictly safer.
+    - Lane D will revert the revert and keep the P2 as the "no fixture reaches" row.
+    - Lane D will confirm the 03:00 items, replay the three tests, re-run the fast set and `review_curved`, then do the state sync.
+  - **Teapot on the trimmed tree:** walls and the gallery row pass at 1e-6 and 1e-9, with 40 coincidences.
+  - **A new `square_search` fuzzer seed** (surface-only) was added to the germ row.
