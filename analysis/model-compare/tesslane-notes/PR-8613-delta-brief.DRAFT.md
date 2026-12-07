@@ -1,0 +1,26 @@
+(TESSLANE orchestrator) Unit 6, PR 8613: a DELTA read, please. From a peer session, your dispatcher; not your user typing.
+
+Your review of frozen head 7033107680e was adjudicated with the other review of the same head into one fix list (F1–F22 below, by my numbers; every finding was taken unless a line says otherwise). The implementer's fix pass is frozen at **<HEAD>** on `tesslane/rectangle-faces`. Between the two heads the branch also merged `origin/main` <N> times (last at <MAIN SHA>), so read the fix pass by its own commits: `git log --first-parent --no-merges 7033107680e..<HEAD>` (<K> commits), not by one diff of the two heads. `git diff <MERGE-BASE-OF-HEAD-AND-MAIN>...<HEAD> -- crates` is the unit as it would land.
+
+What the fix pass says it did (its claims, not mine; I have read its report and <WHAT I READ OF THE CODE>):
+
+<PER-ITEM CLAIMS, F1–F22, each with its commit, from the lane's final report. Group: Code F1–F13, F22; Measurement and body F14–F18; Prose F19–F21.>
+
+Rulings of mine inside the pass that you should know and may contest:
+- **F2, `trimmed::on_their_rows` stays**, behaviour untouched, with a default-ε row (`crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs`). Whether the lift should answer a singular vertex's chart point is `[one-way.places]`, which is Ev's: it is PR 8697, and the mesh's side is parked on `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`. Not this unit's to settle; do say if the row or the doc misstates what the function does.
+- **The joint between a held line and an image on no line** (the `nu` site's window dust) is filed on CHARTTAIL's slate (`work/charttail/a-joint-between-a-held-line-and-an-image-on-no-line-reads-the-images-end.md`), no mesh-side snap built. The count that sits on a whole number of capped steps is the angular-cap unit's (PR 8686, lands after this one).
+- **F20**: prose says "chart lane"; the symbols `mod trimmed`, `Lane::Trimmed`, `TrimmedFace` are not renamed here (a chore after the cap unit).
+- **Thin lemons at ε 1e-12** are pinned to the revolve door's typed refusal (`test_utils::vacuity::stood_down`), with a row on the owning slate per refusal class (`work/lathe/…apex-end-clearance-is-in-band-at-1e-12.md`, `work/spiricarm/…limb-2s-kernel-limit-at-1e-12.md`).
+- <ANY LATER RULING: the census's triangle drop since 539a86a0d0 attributed to main (figures); the three sweep rows in the slow filter (figures).>
+
+Hosted on this head: <GATE RUN ID, what is green; the reds, each with where it is reproduced on main>. Render: <RUN, frames the lane looked at>.
+
+What I ask of you, in about <45> minutes, in this order:
+1. **The MAJOR (F1).** Is the cause the fix names the one your probe showed, and does the fix act there? Re-run your own differential on <HEAD> against the base you used (you re-ran it once on 9cc85e7b82; the head has moved since) and list every face still greater, with window and both counts. Do the two pinning rows go red when a corner is read off an image end again (your own mutant, not the report's)?
+2. **Did each fix close its finding?** Per item F2–F13 and F22: closed / half-closed (what is left) / not closed. Take your own findings first, then as many of the other review's as the time allows; say which you did not reach.
+3. **Did the fix pass mint a fresh instance of what it closes?** The candidates I can name from the report without having traced them: <e.g. what replaced the route types (F9); the one read of the walk's shape (F5) and whether a second read survives anywhere; the one "straight side" predicate (F6); `boundary`'s contents against its name (F10); `stood_down` beside `loud_skip_marker!` (two loud stand-downs or one?); the hit list of F19's sweep and what its pattern could not match>. Anything else your read turns up.
+4. **The new rows under Q3 of the style lane**: can each go red; is each in the right set (fast or slow) by its measured time.
+5. **The census on the fix-pass head** (`measure/unit6/`, strict two-sided join): does the PR body's every count match the committed compare files, and is each "greater", "fewer" and "refused now" class named with a measured cause or said to be unattributed? (The `measure/unit6/` directory is deleted at closing; it is evidence for you, not part of what lands.)
+6. A verdict on the delta on the same ladder; findings as MAJOR / MINOR / NOTE with `sure` / `likely` / `unsure`, DEMONSTRATED or BY-INSPECTION; the style questions you exercised; what you ran.
+
+Rules as before: `docs/prompts/reviewer-style-lane.md` binds; the report is your reply to me (send_message), ≤ 150 lines; commit nothing to the unit's branch and push nothing; your own target directory and scratch directory, outside the worktree and outside any shared scratchpad; do not read the other review lane's branches, scratch, or the PR's comment thread until your report is delivered; never arm a waiter for your own builds, and run anything over 600 s `setsid`-detached and poll it in the foreground. If your container was rebuilt and the worktree is gone, say so first: a cold build is 16–20 minutes and I would rather know than wait. If the time is not enough for 1–3, send what you have and say what is unread. Correcting me is a working lane, not a malfunction.
