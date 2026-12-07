@@ -4070,6 +4070,7 @@ MEMBERS_BOUND_AS = {
     "PathError::FilletArcFlattenedInStorage": "PathError.variant",
     "PathError::FilletCarrierBelowSceneResolution": "PathError.variant",
     "PathError::ArcLegOnOpenFillet": "PathError.variant",
+    "PathError::ArcLegOnBoundArrival": "PathError.variant",
     "PathError::SeamRetrimsArcFirstSide": "PathError.variant",
     "PathError::NonpositiveLeg": "PathError.variant",
     "PathError::NonpositiveFilletRadius": "PathError.variant",

@@ -1980,25 +1980,26 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     Some(closed)
 }
 
-/// `prefix` replayed under the provisional close, when the close drew
-/// exactly one segment and that segment is its own leg — read off the
-/// replay's record of which step drew which piece, so what counts as
-/// "completing something pending" is the driver's answer and not this
-/// module's.
+/// `prefix` replayed under the provisional close, when the close
+/// emitted exactly one segment and that segment is its own leg — read
+/// off the replay's record of which segments the close emitted and
+/// which piece each is, so what counts as "completing something
+/// pending" is the driver's answer and not this module's. A close that
+/// resolves a pending fillet emits that fillet's pieces beside its leg.
 fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
     let (replayed, structure) = replay_provisionally_closed(prefix, tol).ok()?;
     let close = prefix.len();
-    let drew: Vec<PieceRole> = structure
-        .pieces
-        .iter()
-        .filter(|piece| piece.step == close)
-        .map(|piece| piece.role)
-        .collect();
-    let only_its_leg = match drew.as_slice() {
-        [role] => match role {
-            PieceRole::Leg => true,
-            PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut | PieceRole::Piece(_) => false,
-        },
+    let emitted = structure.steps.get(close)?;
+    let only_its_leg = match structure.pieces.get(emitted.start()..emitted.end())? {
+        [piece] => {
+            piece.step == close
+                && match piece.role {
+                    PieceRole::Leg => true,
+                    PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut | PieceRole::Piece(_) => {
+                        false
+                    }
+                }
+        }
         _ => false,
     };
     only_its_leg.then_some(replayed)
