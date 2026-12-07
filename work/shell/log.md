@@ -1631,3 +1631,8 @@ Ev said go.
   - The PR states that it fixes a silent wrong answer on main, with a row red at main if one can be built.
   - Drop path: argued per pair. Cylinder×cylinder is worked through or refused typed.
   - The certified min-sine reading is P2 (hit rate, not soundness).
+- 06:35Z: PR 8677 (`shell/offset-lane-moved-region`) is frozen at 77e5ceed with CI green.
+  - It adds the inflated region, the dihedral and bend guards, containment (`MovedEdgeOffRegion`), the sibling rule for the coaxial circles, and the plane×cylinder bypass deletion. The certified least-sine reading is filed P2.
+  - The lane retracted its claim of a main-wrong-answer path (it could not build the row).
+  - It kept `nearest`'s decided argmin instead of the ruled ">1 candidate" refusal, because the d=5 countersink has both circles in the ball.
+  - Single FULL review: `session_01BJC3B29wJYnfNwziQKZU2X`. The under-sized-region soundness, the retraction and the argmin choice are named claims.
