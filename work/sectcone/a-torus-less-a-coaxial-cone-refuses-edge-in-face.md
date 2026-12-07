@@ -41,7 +41,8 @@ On main `35edaedac` the gap is `EndOnBoundary`: an end of the edge the
 parting reads touches the inside of an edge of the torus face. The cone's
 base rim is the torus's outer equator (`ρ = 3`, `y = 0`). On
 `heldrecords/rim-wrap` (PR 8688) that touch rests on a vertex of the
-boundary, and the gap is now `Shared`, read before any surgery. The rim
+boundary, and the gap is now `Shared`, read after the parting's `mef`
+and its boundary arm and before any joint. The rim
 is a closed edge joined at both ends to that vertex, but the face's
 ring holds only one of its two copies. That is not the configuration the
 parting divides a face along (a ring passing the vertex twice, the edge

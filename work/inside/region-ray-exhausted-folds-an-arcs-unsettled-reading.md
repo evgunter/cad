@@ -72,3 +72,13 @@ parting has just given a slit or a division at the seam vertex:
 
 Which source feeds the arm here (the walk's `NoRaySettled`, or an arc's
 `Unsettled`) was not split out.
+
+## 2026-12-07 — what those re-pins can see (HELDRECORDS `rim-wrap`, review)
+
+The eight `RegionRayExhausted` re-pins above (six `ball ∖ tube` poses,
+two sphere keels) assert only the refusal. They cannot see the parting
+surgery that ran before it, whether its join chose the right pass or
+its division was sound, because the boolean refuses before the result
+is read. Once this row lets those poses build, each wants its solids,
+records and tiers pinned, and the pass choice is checked there for the
+first time.

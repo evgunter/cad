@@ -1493,8 +1493,9 @@ fn a_ball_seated_in_a_hemispherical_cup_answers_every_op() {
 /// a slit or a zero-area ring of the curved face, not measured
 /// (`CurvedFace`), or divide it between two pieces of the result that
 /// touch only along the rim, whose curved faces the census does not read
-/// (`PartsTouch`); at some poses an end on the boundary or a crossing the
-/// parting does not place refuses first (`EndOnBoundary`, `Unplaced`).
+/// (`PartsTouch`); at some poses a crossing the parting does not place
+/// refuses first (`Unplaced`), or an end on the boundary it does not
+/// divide there (`EndOnBoundary`).
 /// The bowl a sunk dome leaves meets the tube's wall so along the rim's
 /// arcs, and a rod's top rim on the dome's sphere meets the sphere so.
 fn refuses_the_rims_slit(label: &str, r: Result<BooleanResult<f64>, BooleanError>) {

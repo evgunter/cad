@@ -126,10 +126,16 @@
 //! pinch (`zip::split_cones`). At a joined end a zero-length joint fuses
 //! the end into the vertex of the floor's loop (`zip::fuse_by_joint`):
 //! `mekr` where the two lie on two loops, `mef` where on one, which
-//! divides the floor. A closed edge's ring of the floor parts at its one
-//! vertex ([`divide_closed`]: `mev_null` across the fan, `kemr`), and
-//! `mfkrh` makes the disc's circle a face. The two edges are then
-//! described on the faces they bound.
+//! divides the floor. An end a record puts inside an edge of the floor's
+//! boundary is first given that vertex: the boundary edge is split at the
+//! end's point ([`rest_on_boundary`]). A closed edge's ring of the floor
+//! parts at its one vertex ([`divide_closed`]: `mev_null` across the
+//! fan, `kemr`), and `mfkrh` makes the disc's circle a face. A closed
+//! edge joined twice at one vertex the floor's loop passes twice joins
+//! its start by the fuse, and its end parts off at the other pass as a
+//! copy (`mev_null` across the fan from that pass to the twin, `kemr`,
+//! `mfkrh`), which divides the floor. The two edges are then described
+//! on the faces they bound.
 //!
 //! # Merging
 //!
@@ -301,9 +307,11 @@ pub enum EdgeInFaceGap {
     /// [`line_backing`]'s own reading.
     Unbacked,
     /// An end of the edge touches the face's boundary inside one of its
-    /// edges, and the parting does not divide that edge there: several
-    /// records put the end on the boundary, another names the edge, or
-    /// the end's point reads off the edge's interior.
+    /// edges, and the parting does not divide that edge there
+    /// ([`rest_on_boundary`]): several records put the end on the
+    /// boundary, the end's point reads off the edge's interior, or the
+    /// edge is one an earlier parting made; or a record of a crossing
+    /// names the edge's own end ([`divide`]).
     EndOnBoundary,
     /// Both ends of the edge lie on one hole of the face, which the
     /// parting would divide into a hole and a piece of face.
@@ -402,7 +410,11 @@ impl EdgeInFaceGap {
                 "two of the points the edge would be divided at, where it crosses the face's \
                  boundary or where a vertex rests on it, lie at one point"
             }
-            Self::EndOnBoundary => "an end of the edge touches the inside of an edge of the face",
+            Self::EndOnBoundary => {
+                "an end of the edge touches the inside of an edge of the face, and that edge is \
+                 not divided there: more than one record puts the end on the face's boundary, \
+                 the end reads off the edge's interior, or the edge is one an earlier parting made"
+            }
             Self::Pocket => "both ends of the edge lie on one hole of the face",
             Self::Unbacked => {
                 "no record puts the edge or its ends in the face, so the record of its two \
@@ -561,8 +573,11 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         let (start, end) = crate::query::edge_ends(body, edge);
         for v in [start, end] {
             if touches_boundary_between(body, &records, v, face) {
-                rest_on_boundary(body, &mut records, v, face, band, tol)
-                    .map_err(|e| e.unwrap_or_else(|| refused(EdgeInFaceGap::EndOnBoundary)))?;
+                let made: BTreeSet<EdgeKey> = parted
+                    .iter()
+                    .flat_map(|p: &Parted| [p.kept, p.minted])
+                    .collect();
+                rest_on_boundary(body, &mut records, (v, face), &made, refused, band, tol)?;
             }
         }
         if [start, end]
@@ -2704,28 +2719,12 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let mid = curve.mid_point();
     let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
-    let normal = |read: Result<
-        Option<geom_brep::OutwardNormal<T>>,
-        crate::face_normal::NormalAtError,
-    >| match read {
-        Ok(Some(n)) => Ok(n.vec()),
-        Ok(None) => Err(desync()),
-        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            })
-        }
-        // A normal kept as its refusal states it is this reading's limit;
-        // an abort is answered by its own row.
-        Err(why) => Err(match why.standing() {
-            Ok(_) => refused(EdgeInFaceGap::NoNormal),
-            Err(crate::face_normal::NormalAbort::KernelFault) => {
-                BooleanError::ClassificationInvariant {
-                    what: "an edge's midpoint reads off the surface of a face it lies in or bounds",
-                }
-            }
-        }),
+    let normal = |read| {
+        normal_read(
+            read,
+            (desync, || refused(EdgeInFaceGap::NoNormal)),
+            "an edge's midpoint reads off the surface of a face it lies in or bounds",
+        )
     };
     // A face the point door reads no normal on, by its kind
     // (`NoNormalAt::UnreadKind`, a spline, approximating or spindle
@@ -3081,7 +3080,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         what: "an edge lying in a face does not resolve",
     };
     let data = body.edge(edge).ok_or_else(desync)?;
-    let h = data.record().he_plus;
+    let (h, h_minus) = (data.record().he_plus, data.record().he_minus);
     let curve = data.certified().cloned();
     let (start, end) = crate::query::edge_ends(body, edge);
     let wall = body.face_of_half_edge(h).ok_or_else(desync)?;
@@ -3105,6 +3104,9 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
             ..curve.as_ref().ok_or_else(desync)?.restated_spec()
         },
     };
+    // How the edge leaves each end into the face: from its start along
+    // its plus half, from its end along its minus half.
+    let aims = [h, h_minus].map(|he| super::fate::departure(body, he).map(|d| d.ray()));
     let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
     let made = body.mef(
         MefSite::Chords { he1: h, he2: next },
@@ -3116,21 +3118,8 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     // back.
     let gusset = made.face;
     let tip_out = |v: VertexKey| if v == start { h } else { made.he_minus };
-    // The way the edge leaves each end into the face: along its carrier
-    // from its start, and back along it from its end.
-    let headings = curve.as_ref().map(|c| {
-        let (t0, t1) = c.params();
-        [c.carrier().deriv(t0), -c.carrier().deriv(t1)]
-    });
-    let reach = curve.as_ref().map(|c| {
-        crate::wedge_reach(body, [face, face], c.carrier(), c.params(), band)
-            .bounds()
-            .above(band)
-    });
     let pass = |body: &Body<T>, x: VertexKey, at: usize| {
-        let read = headings.zip(reach.flatten()).map(|(h, arm)| (h[at], arm));
-        pass_into(body, face, x, read, band)
-            .map_err(|e| e.unwrap_or_else(|| refused(EdgeInFaceGap::Shared)))
+        pass_into(body, face, x, aims[at], &refused, band)
     };
     let mut boundary: Vec<(VertexKey, HalfEdgeKey)> = Vec::new();
     for (at, v) in [start, end].into_iter().enumerate() {
@@ -3188,10 +3177,12 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     // the two loops they lie on or, the last of a slit both of whose ends
     // reach the face's outline, across the one, which parts the face.
     let mut fused = Fusions::new(LineageRows::Fusions);
-    // Each joined end, which end of the edge it is (a closed edge's one
-    // vertex is its start, then its end), and the pass of the face's
-    // loops through its vertex it joins at, read before any joint moves
-    // a pass.
+    // Each joined end, which end of the edge it is, and the pass of the
+    // face's loops through its vertex it joins at, read before any joint
+    // moves a pass. `joined` lists the ends start first (`part_riders`
+    // pushes them in that order), so a closed edge's one vertex is its
+    // start, then its end: a later entry naming no end left in order is
+    // a desync.
     let mut at_end = [start, end]
         .into_iter()
         .enumerate()
@@ -3408,17 +3399,14 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     } else {
         -curve.carrier().deriv(mid)
     };
-    let normal = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
-        Ok(Some(n)) => n.vec(),
-        Ok(None) => return Err(refused(EdgeInFaceGap::NoNormal)),
-        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
-            return Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            });
-        }
-        Err(_) => return Err(refused(EdgeInFaceGap::NoNormal)),
-    };
+    let normal = normal_read(
+        crate::face_normal::face_outward_normal_at(body, face, p, band),
+        (
+            || refused(EdgeInFaceGap::NoNormal),
+            || refused(EdgeInFaceGap::NoNormal),
+        ),
+        "a closed edge's midpoint reads off the surface of the face it lies in",
+    )?;
     let left = normal.normalize().cross(heading.normalize());
     let side = |margin: Margin<T>| match crate::validate::decide(RIDER_CLOSED_DISC, margin, band) {
         Ok(Sign::Zero) => Err(refused(EdgeInFaceGap::DiscSide)),
@@ -4024,22 +4012,27 @@ fn touches_boundary_between<T: Decide>(
 /// new vertex, citing what it cited, which the parting joins ([`part`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
-/// ([`BooleanDecision::PartingOrder`]).
+/// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one.
 ///
 /// # Errors
 ///
-/// `None` where several records put `v` on the boundary, a record names
-/// `g` other than a vertex resting on it, or a point reads off `g`'s
-/// interior or at `v`'s; `Some` of [`BooleanError::Escalated`] where a
-/// place or an order along `g` is in band, or of the split's refusal.
+/// `refused` of [`EdgeInFaceGap::EndOnBoundary`] where several records put
+/// `v` on the boundary, `v`'s point reads off `g`'s interior, or `g` is
+/// an edge an earlier parting of this run made (`made`), whose twins and
+/// records the parting keeps by key; of [`EdgeInFaceGap::Unplaced`] where
+/// a record names `g` other than a vertex resting on it, or that vertex
+/// reads off `g`'s interior; of [`EdgeInFaceGap::AtACrossing`] where it
+/// lies at `v`'s point; [`BooleanError::Escalated`] where a place or an
+/// order along `g` is in band; the split's refusal.
 fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     records: &mut ContactRecords,
-    v: VertexKey,
-    face: FaceKey,
+    (v, face): (VertexKey, FaceKey),
+    made: &BTreeSet<EdgeKey>,
+    refused: impl Fn(EdgeInFaceGap) -> BooleanError,
     band: Band,
     tol: Tol,
-) -> Result<(), Option<BooleanError>> {
+) -> Result<(), BooleanError> {
     let boundary = body.proven_face(face).edge_set();
     let touched: Vec<EdgeKey> = records
         .vertex_edge()
@@ -4047,23 +4040,20 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
         .map(|(_, g)| g)
         .collect();
     let [g] = touched[..] else {
-        return Err(None);
+        return Err(refused(EdgeInFaceGap::EndOnBoundary));
     };
-    let (carrier, span) = span_of(body, g).ok_or_else(|| Some(run_past_desync()))?;
+    if made.contains(&g) {
+        return Err(refused(EdgeInFaceGap::EndOnBoundary));
+    }
+    let (carrier, span) = span_of(body, g).ok_or_else(run_past_desync)?;
     let along = Span::new(&carrier, span);
-    // Where vertex `u` sits along `g`.
-    let place = |u: VertexKey| {
-        let point = crate::readback::vertex_point(body, u).map_err(|_| Some(run_past_desync()))?;
-        match on_span(&along, point, band, run_past_desync()) {
-            Ok(t) => Ok((t, point)),
-            Err(e @ BooleanError::Escalated { .. }) => Err(Some(e)),
-            Err(_) => Err(None),
-        }
-    };
-    let (at, point) = place(v)?;
-    // Each other vertex resting on `g`, by its record, and whether it
-    // lies past `v`'s point, on the piece the split mints.
-    let mut resting: BTreeMap<[Cell; 2], (VertexKey, bool)> = BTreeMap::new();
+    let point_of =
+        |u: VertexKey| crate::readback::vertex_point(body, u).map_err(|_| run_past_desync());
+    let point = point_of(v)?;
+    let at = on_span(&along, point, band, refused(EdgeInFaceGap::EndOnBoundary))?;
+    // Each other vertex resting on `g`, by its record, and how many of
+    // `g`'s pieces it lies past: the piece the split mints, or `g`'s own.
+    let mut resting: BTreeMap<[Cell; 2], Resting> = BTreeMap::new();
     for row in records.rows() {
         let named = row.record.cells();
         if !named.contains(&Cell::Edge(g)) {
@@ -4072,23 +4062,30 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
         match row.record.kind() {
             ContactKind::VertexEdge(u, _) if u == v => {}
             ContactKind::VertexEdge(u, _) => {
-                let (t, _) = place(u)?;
-                let past = parting_order(&carrier, (t, at), band, run_past_desync)
-                    .map_err(|e| matches!(e, BooleanError::Escalated { .. }).then_some(e))?;
-                resting.insert(named, (u, past));
+                let t = on_span(&along, point_of(u)?, band, refused(EdgeInFaceGap::Unplaced))?;
+                let past = parting_order(&carrier, (t, at), band, || {
+                    refused(EdgeInFaceGap::AtACrossing)
+                })?;
+                resting.insert(
+                    named,
+                    Resting {
+                        vertex: u,
+                        on: g,
+                        past: usize::from(past),
+                    },
+                );
             }
-            _ => return Err(None),
+            _ => return Err(refused(EdgeInFaceGap::Unplaced)),
         }
     }
-    let split = body
-        .split_edge_onto(g, at, point, tol)
-        .map_err(|e| Some(e.into()))?;
+    let split = body.split_edge_onto(g, at, point, tol)?;
+    let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
     for row in records.rows() {
         let named = row.record.cells();
-        let record = if let Some(&(u, past)) = resting.get(&named) {
-            let piece = if past { split.new_edge } else { g };
-            Contact::new(body, Cell::Vertex(u), Cell::Edge(piece))
+        let record = if let Some(rest) = resting.get(&named) {
+            let piece = pieces.get(rest.past).ok_or_else(run_past_desync)?;
+            Contact::new(body, Cell::Vertex(rest.vertex), Cell::Edge(*piece))
         } else if named.contains(&Cell::Edge(g)) {
             Contact::new(body, Cell::Vertex(v), Cell::Vertex(split.vertex))
         } else {
@@ -4096,7 +4093,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             continue;
         };
         rewritten.push(Cited::new(
-            record.map_err(|_| Some(run_past_desync()))?,
+            record.map_err(|_| run_past_desync())?,
             row.cites.clone(),
         ));
     }
@@ -4151,122 +4148,102 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// leaves into**, by the half-edge leaving `x` there: the one pass, or,
 /// where the loops pass `x` more than once (a vertex on a wrap edge, both
 /// of whose halves bound the face), the one whose corner holds the way
-/// `heading` the edge leaves `x`. A corner runs counterclockwise about
-/// the face's outward normal from the way its half-edge leaves `x` round
-/// to the way back along the half arriving; each way is placed in
-/// half-turns round from the way out, by its sine and, on the line, its
-/// cosine, each levered by the edge's arm, and the corner holds the
-/// heading where the heading comes round first.
+/// `aim` the edge leaves `x`, read as the cut reads a corner
+/// ([`crate::star::corner::corner_holds`] under [`RIDER_PASS`]: each side
+/// levered at the lesser of its bound's reach and the edge's, a heading
+/// along a bound read one order down). `None` where no loop passes `x`.
 ///
 /// # Errors
 ///
-/// `None` where the edge's heading or arm is not in hand, the face has
-/// no normal at `x`, the heading lies along a corner's side, a corner's
-/// two sides are one way, or no corner or more than one holds the
-/// heading; `Some` of [`BooleanError::Escalated`]
-/// ([`BooleanDecision::RiderPass`]) where a reading is in band, of
-/// [`BooleanError::JoinDesync`] where a half-edge does not resolve, or
-/// of the normal's escalation.
+/// `refused` of [`EdgeInFaceGap::Shared`] where the edge's aim is not in
+/// hand, a corner's bound is null scaffolding, the heading lies along a
+/// bound or a corner's two bounds are one ray, or no corner or more than
+/// one holds it; of [`EdgeInFaceGap::NoNormal`] where the face has no
+/// normal at `x` to read by; [`BooleanError::Escalated`]
+/// ([`BooleanDecision::RiderPass`]) where a sign is in band;
+/// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
+/// normal's reading otherwise ([`normal_read`]).
 fn pass_into<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
-    heading: Option<(geom_core::Vec3<T>, geom_core::Lever<T>)>,
+    aim: Option<crate::star::corner::Aim<T>>,
+    refused: &dyn Fn(EdgeInFaceGap) -> BooleanError,
     band: Band,
-) -> Result<Option<HalfEdgeKey>, Option<BooleanError>> {
+) -> Result<Option<HalfEdgeKey>, BooleanError> {
+    use crate::star::corner::Holds;
     let passes = loop_leaving(body, face, x);
     let [_, _, ..] = passes[..] else {
         return Ok(passes.first().copied());
     };
-    let (d, arm) = heading.ok_or(None)?;
-    let desync = || {
-        Some(BooleanError::JoinDesync {
-            what: "a pass of a face's loops through a vertex does not resolve",
-        })
+    let unread = || refused(EdgeInFaceGap::Shared);
+    let aim = aim.ok_or_else(unread)?;
+    let desync = || BooleanError::JoinDesync {
+        what: "a pass of a face's loops through a vertex does not resolve",
     };
     let p = crate::readback::vertex_point(body, x).map_err(|_| desync())?;
-    let n = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
-        Ok(Some(n)) => n.vec().normalize(),
-        Ok(None) => return Err(None),
-        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
-            return Err(Some(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            }));
-        }
-        Err(_) => return Err(None),
-    };
-    // The way half-edge `he` runs at its start, or at its end.
-    let way = |he: HalfEdgeKey, at_end: bool| {
-        let view = body.edge(body.get_half_edge(he)?.edge)?;
-        let plus = he == view.record().he_plus;
-        let curve = view.certified()?;
-        let (t0, t1) = curve.params();
-        let t = if plus == at_end { t1 } else { t0 };
-        let tangent = curve.carrier().deriv(t);
-        Some(if plus { tangent } else { -tangent })
-    };
-    let read = |x: T| {
-        crate::validate::decide(RIDER_PASS, Margin::levered(x, arm), band).map_err(|diag| {
-            Some(BooleanError::Escalated {
-                decision: BooleanDecision::RiderPass,
-                diag,
-            })
-        })
-    };
-    let sine = |a: geom_core::Vec3<T>, b: geom_core::Vec3<T>| {
-        read(n.dot(a.normalize().cross(b.normalize())))
-    };
-    // How far round from `o` counterclockwise `v` lies, in half-turns:
-    // 0 along `o`, 1 within the first half-turn, 2 against it, 3 within
-    // the second.
-    let round = |o: geom_core::Vec3<T>, v: geom_core::Vec3<T>| {
-        Ok(match sine(o, v)? {
-            Sign::Positive => 1,
-            Sign::Negative => 3,
-            Sign::Zero => match read(o.normalize().dot(v.normalize()))? {
-                Sign::Positive => 0,
-                Sign::Negative => 2,
-                Sign::Zero => return Err(None),
-            },
-        })
-    };
+    let n = normal_read(
+        crate::face_normal::face_outward_normal_at(body, face, p, band),
+        (
+            || refused(EdgeInFaceGap::NoNormal),
+            || refused(EdgeInFaceGap::NoNormal),
+        ),
+        "a vertex of a face's loops reads off the face's surface",
+    )?;
     let mut holding = None;
     for out in passes {
         let back = body.get_half_edge(out).map(|h| h.prev).ok_or_else(desync)?;
-        let (o, i) = (
-            way(out, false).ok_or_else(desync)?,
-            -way(back, true).ok_or_else(desync)?,
-        );
-        let (to_d, to_i) = (round(o, d)?, round(o, i)?);
-        // A heading along a side of the corner, or a corner whose two
-        // sides are one way, is not read.
-        if to_d == 0 || to_i == 0 {
-            return Err(None);
-        }
-        let holds = if to_d != to_i {
-            to_d < to_i
-        } else if to_d == 2 {
-            return Err(None);
-        } else {
-            match sine(d, i)? {
-                Sign::Positive => true,
-                Sign::Negative => false,
-                Sign::Zero => return Err(None),
-            }
-        };
-        if holds {
-            if holding.is_some() {
-                return Err(None);
-            }
-            holding = Some(out);
+        let mate = body.mate(back).ok_or_else(desync)?;
+        let bounds = super::fate::departure(body, out).zip(super::fate::departure(body, mate));
+        let bounds = bounds.ok_or_else(unread)?;
+        let holds = crate::star::corner::corner_holds(
+            &crate::rows::RIDER_PASS,
+            aim.placed_at(p),
+            bounds,
+            || Err(unread()),
+            |diag| BooleanError::Escalated {
+                decision: BooleanDecision::RiderPass,
+                diag,
+            },
+            n,
+            band,
+        )?;
+        match holds {
+            Holds::In if holding.is_none() => holding = Some(out),
+            Holds::Out => {}
+            _ => return Err(unread()),
         }
     }
-    holding.map(Some).ok_or(None)
+    holding.map(Some).ok_or_else(unread)
 }
 
-/// The decision site of [`pass_into`]'s sines.
-pub(super) const RIDER_PASS: &str = "bool_rider_pass";
+/// **A face's outward normal as the parting reads it**: an escalation
+/// as the normal's own decision; a refusal its standing keeps (a chart
+/// the point door reads no normal on), `unread`, this reading's limit;
+/// an abort (the point off the face's surface) the broken invariant
+/// `off`; `none` where the door answers no normal.
+fn normal_read<T: Real>(
+    read: Result<Option<geom_brep::OutwardNormal<T>>, crate::face_normal::NormalAtError>,
+    (none, unread): (impl FnOnce() -> BooleanError, impl FnOnce() -> BooleanError),
+    off: &'static str,
+) -> Result<geom_core::Vec3<T>, BooleanError> {
+    match read {
+        Ok(Some(n)) => Ok(n.vec()),
+        Ok(None) => Err(none()),
+        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::of_normal(decision),
+                diag,
+            })
+        }
+        Err(why) => Err(match why.standing() {
+            Ok(_) => unread(),
+            Err(crate::face_normal::NormalAbort::KernelFault) => {
+                BooleanError::ClassificationInvariant { what: off }
+            }
+        }),
+    }
+}
 
 /// **Closes the strut `made` that parting off a copy at one end of an
 /// edge lying in `face` left** ([`part`]): across the one loop, outline
