@@ -200,10 +200,13 @@ fn the_one_face_spindle_meshes_as_its_revolve() {
 /// face's loop runs pole to pole and back, its spurs ending on both
 /// poles, but its chart image keeps the slit's two arcs, so the face is
 /// not read as the strip. The lift turns the face a whole turn round each
-/// pole, the slit's two arcs a turn apart (`topo::pcurves`' slit rule), so
-/// the ball face meshes as the sphere cut by the slit, and the refusal is
+/// pole, the slit's two arcs a turn apart (`topo::pcurves`' slit rule).
+/// The ball face is first in arena order and the run refuses at the slit
+/// face, so the ball face's lane answered without refusing; the refusal is
 /// the slit face's: its two coincident arcs meet along their whole length,
-/// a loop that touches itself (`SelfTouchingTrimLoop`). The body is
+/// a loop that touches itself (`SelfTouchingTrimLoop`). What the ball
+/// face's patch is, `tessellate` does not hand back beside a refusal, and
+/// this row does not read it. The body is
 /// outside `tessellate`'s contract (tier 2 reads the spurs' ends as strut
 /// tips); the row pins which reading the chart lane takes of it.
 #[test]
