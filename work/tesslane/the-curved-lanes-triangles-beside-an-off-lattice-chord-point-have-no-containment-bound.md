@@ -34,3 +34,7 @@ On PROFILE's branch (`profile/circle-lowers-to-one-segment`, its `edit_bore_two_
 ## What closing it takes
 
 The lemma of `one-containment-lemma-for-an-oblique-boundary`, for an iso run whose points are not all lattice nodes: a bound on how far a constrained Delaunay triangle beside such a point reaches, in the lattice metric (the rule above, proved), and the curved lane's step solved against it. Where `m < nv`, a triangle on a meridian chord spans more than one row, which the half-cell theorem does not cover: the bound has to price that. No headroom factor is to stand in for it.
+
+## Evidence from the angular-cap unit (2026-12-07)
+
+With the cap at 9π/32 applied once where an angular window is counted (`sizing::turn_count`), the first source above is gone on the bodies that showed it: on the revolved section (whole turn, a quarter turn, two radians; hole 0.6, r = 5e-3) and the fillet door's plate (holes of 2, 3 and 5 arcs; r = 1e-3 and 5e-3), at δ = 3e-3, 1e-3, 5e-4, 3e-4, 2e-4 and 1e-4, every band's meridians take as many chords as it lays rows and no meridian point sits between rows. `the_one_slit_band.rs` now pins that agreement, so it no longer carries a witness of this row's class; the rim carried by several edges (the second source) is the one measured on main that remains, and a row that pins the reach rule needs a body from it.
