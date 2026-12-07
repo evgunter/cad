@@ -66,14 +66,16 @@
 //! (`n_a × n_b` ≈ 0) go to `sector_overlap` — the unprinted procedure,
 //! designed here: overlap iff some bound of one lies strictly within
 //! the other, or the two sectors' bounds are pairwise parallel (the
-//! identical / identical-reversed region cases). A curved bound is read
-//! against each curved bound of the other by the bound's wall, where it
-//! has one, so two sectors sharing a bound direction overlap where one
-//! curve leaves the vertex inside the other's corner, in a crescent from
-//! the vertex; two sharing a straight bound, or two curves leaving along
-//! each other, only touch. A crescent between bounds with no wall is
-//! read one order down ([`sector_overlap`]). The faces' senses play no
-//! part.
+//! identical / identical-reversed region cases). Where either of two
+//! bounds read against each other has a curve behind it, the one is read
+//! against the other's wall where it has one, else by its direction
+//! charged for the two bends; two straight bounds by direction. So two
+//! sectors sharing a bound direction overlap where one curve leaves the
+//! vertex inside the other's corner, in a crescent from the vertex, and
+//! two sharing a straight bound, or two curves leaving along each other,
+//! only touch. Where that reading ties on a bound with no wall (an
+//! ellipse, a spline), [`sector_overlap`] reads the crescent one order
+//! down. The faces' senses play no part.
 
 use geom_brep::LeverBounds;
 #[cfg(test)]
@@ -2557,9 +2559,10 @@ pub(super) fn direction_sense<T: Decide>(
 /// touching, one order down. Two plane faces lying on each other whose
 /// sectors share one bound direction from opposite sides of it overlap
 /// in a region of the plane narrowing to the vertex between two curves
-/// tangent there ([`crescent`]); a bound with a wall reads that region
-/// itself, so the crescent is left to the bounds with none. The faces'
-/// senses play no part: an overlap is the regions'.
+/// tangent there. A bound with a wall reads that region itself; where
+/// the bounds' reading ties, on a bound with none, [`crescent`] reads
+/// it from the bends. The faces' senses play no part: an overlap is the
+/// regions'.
 fn sector_overlap<T: geom_brep::ScalarLanes>(
     a: Corner<'_, T>,
     b: Corner<'_, T>,
@@ -2577,10 +2580,8 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
 }
 
 /// `sectoroverlap` — whether some bound of one sector lies strictly
-/// within the other ([`within_curve_signs`]: a curved bound by its
-/// curve, against the wall of each curved bound it is read against or
-/// else by its charged direction; a straight pair by direction), or the
-/// two sectors' bounds are pairwise parallel (module docs).
+/// within the other ([`within_curve_signs`], module docs), or the two
+/// sectors' bounds are pairwise parallel.
 fn bounds_overlap<T: geom_brep::ScalarLanes>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
