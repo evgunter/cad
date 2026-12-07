@@ -135,12 +135,18 @@ fn k_slab(x0: f64, theta: f64) -> Option<Body<f64>> {
         Ok(body) => Some(body),
         Err(e) => {
             let read = format!("{e:?}");
+            // The one measured cell: x0 0.3 turned 0.3 rad, at ε 1e-6. The
+            // same refusal at any other pose or ε is red.
+            #[allow(clippy::float_cmp)]
+            let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
             assert!(
-                matches!(e, topo::BooleanError::Escalated { .. })
+                measured
+                    && matches!(e, topo::BooleanError::Escalated { .. })
                     && read.contains("SectorSide")
                     && read.contains("curve_face_departure"),
-                "the ball less a slab at {x0} turned {theta:e}: pinned to refuse only escalated \
-                 on curve_face_departure, got {e:?}"
+                "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
+                 x0 0.3 turned 0.3 at ε 1e-6, escalated on curve_face_departure; got {e:?}",
+                Tol::witness().eps()
             );
             test_utils::vacuity::stood_down(
                 &format!(

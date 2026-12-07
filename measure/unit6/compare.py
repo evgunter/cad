@@ -16,6 +16,53 @@ import json
 import sys
 
 
+
+# Tests this unit renamed or ported, base name -> fix-pass name, so a face
+# meets its own row across the rename (B4). Applied to every side's keys;
+# a name that is not here joins as itself.
+RENAMES = {
+    "curved::tests::a_multiply_carried_iso_side_is_bitwise_straight_and_meshes_watertight":
+        "swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume",
+    "curved::tests::a_placed_band_wider_than_a_half_turn_meshes_its_own_volume":
+        "swept_faces_split_and_placed::a_placed_band_wider_than_a_half_turn_meshes_its_own_volume",
+    "curved::tests::a_split_band_wider_than_a_half_turn_meshes_its_own_volume":
+        "swept_faces_split_and_placed::a_split_band_wider_than_a_half_turn_meshes_its_own_volume",
+    "curved::tests::a_split_then_placed_swept_face_is_not_refused":
+        "swept_faces_split_and_placed::a_split_then_placed_swept_face_is_not_refused",
+    "curved::tests::no_fixture_refuses_through_the_public_entry_point":
+        "swept_faces_split_and_placed::no_fixture_refuses_through_the_public_entry_point",
+    "iso_rectangle_door::a_zero_width_slit_passes_the_door_and_trips_the_spatial_check_feature_sized":
+        "iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement",
+    "join::tests::a_side_from_a_cones_apex_splits_on_the_rectangle_lane":
+        "join::tests::a_side_from_a_cones_apex_splits_on_the_chart_lane",
+    "loops_with_no_rim::a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk":
+        "loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door",
+    "loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column":
+        "loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door",
+    "loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_single_column":
+        "loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door",
+    "meridian_free_face::a_rim_only_torus_face_refuses_at_the_shape_door_on_the_same_fact":
+        "meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact",
+    "mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_shape_door":
+        "mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door",
+    "mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_door":
+        "mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door",
+    "r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check":
+        "r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses",
+    "route_rows::a_body_that_meshes_records_mains_k_stream":
+        "route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes",
+    "route_rows::a_door_in_band_refuses_with_its_cause":
+        "route_rows::a_swapped_surface_refuses_at_the_lifts_door",
+    "route_rows::a_split_side_is_not_read_before_the_doors_answer":
+        "route_rows::a_swapped_surface_refuses_at_the_lifts_door",
+    "route_rows::an_edge_off_its_surface_refuses_with_that_cause":
+        "route_rows::a_swapped_surface_refuses_at_the_lifts_door",
+    "route_rows::an_obliquely_placed_rectangle_meshes_on_the_rectangle_lane_to_mains_bytes":
+        "route_rows::an_obliquely_placed_washer_meshes_to_its_pinned_bytes",
+    "the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows":
+        "the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row",
+}
+
 def load(d):
     rows = collections.defaultdict(list)
     files = [d] if d.endswith(".gz") else sorted(glob.glob(d + "/*.jsonl"))
@@ -25,8 +72,8 @@ def load(d):
             if not line.startswith("{"):
                 continue
             r = json.loads(line)
-            k = (r["who"].split("::", 1)[-1] if r["who"].startswith(("all::", "mesh::", "sweep::")) else r["who"],
-                 r["body"], r["delta"], r["scale"], r["face"])
+            who = r["who"].split("::", 1)[-1] if r["who"].startswith(("all::", "mesh::", "sweep::")) else r["who"]
+            k = (RENAMES.get(who, who), r["body"], r["delta"], r["scale"], r["face"])
             v = (r["surface"], r["lane"], r["tris"], r["err"], r["at_rest"])
             if v not in rows[k]:
                 rows[k].append(v)

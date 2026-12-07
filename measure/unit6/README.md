@@ -44,6 +44,12 @@ the tour's runs add `mesh/face-census` to `demos/tour/Cargo.toml`.
   `review_chamfer_r1_probes`' skewed wedge), whose keys differ on
   every run. Mesh: 5,683 base-only and 5,917 fix-pass-only keys;
   sweep 1,365 and 1,899; tour none.
+- **Renamed and ported tests** join across the rename through
+  `compare.py`'s `RENAMES` map (base name to fix-pass name: the five
+  rows ported from the retired lane's unit tests, and the rows this
+  unit renamed or merged). With it, the mesh one-sided keys fall from
+  5,683 / 5,917 to 133 / 367; what remains one-sided is tests added by
+  main or by this unit, and bodies drawn at random per run.
 - **Outside the census**: `step-import`'s tests, `pncad-py`'s suite
   and the wild corpus (`demos/wild`) mesh through the same route and
   were not instrumented; their own rows and digests are what covers

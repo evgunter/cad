@@ -36,8 +36,18 @@ fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::Body<f64>> 
             let read = format!("{e:?}");
             let sliver = read.contains("SliverAxisClearance") && read.contains("ApexEnd");
             let limit = read.contains("KernelLimit") && read.contains("Spindle");
+            // The measured cells at ε 1e-12: bulge 0.002, whole or a wedge,
+            // refuses the apex end's clearance; bulge 0.02 in a wedge refuses
+            // its cap edge's kernel limit. Bulge 0.02 whole builds. Any other
+            // cell, refusal or ε is red.
+            #[allow(clippy::float_cmp)]
+            let measured = if bulge == 0.002 {
+                sliver
+            } else {
+                bulge == 0.02 && matches!(rev, Revolution::Partial(_)) && limit
+            };
             assert!(
-                tol.eps() <= 1e-12 && (sliver || limit),
+                tol.eps() == 1e-12 && measured,
                 "bulge {bulge}: the revolve refuses at ε {}, pinned to refuse only at 1e-12 on \
                  the profile's apex-end sliver clearance or the spindle's kernel limit: {e:?}",
                 tol.eps()

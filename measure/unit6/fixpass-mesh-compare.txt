@@ -1,15 +1,15 @@
-keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5683, after 5917
+keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 133, after 367
 | class | chart | faces | equal | fewer | greater | refused_now | meshes_now | refusal_changed | both_refuse_alike |
-| chart | Cone | 3417 | 3213 | 60 | 25 | 0 | 0 | 6 | 113 |
-| chart | Cylinder | 3555 | 2945 | 553 | 0 | 0 | 0 | 0 | 57 |
+| chart | Cone | 3486 | 3243 | 60 | 25 | 0 | 0 | 45 | 113 |
+| chart | Cylinder | 3732 | 3116 | 553 | 0 | 0 | 0 | 6 | 57 |
 | chart | Nurbs | 4596 | 4554 | 0 | 0 | 0 | 0 | 0 | 42 |
-| chart | Sphere | 1170 | 325 | 617 | 3 | 0 | 0 | 15 | 210 |
-| chart | Torus | 501 | 483 | 0 | 0 | 0 | 12 | 0 | 6 |
-| rectangle | Cone | 9597 | 9591 | 0 | 0 | 0 | 0 | 6 | 0 |
-| rectangle | Cylinder | 14286 | 14214 | 69 | 0 | 0 | 0 | 3 | 0 |
-| rectangle | Sphere | 6607 | 6519 | 0 | 0 | 19 | 0 | 63 | 6 |
-| rectangle | Spindle | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 |
-| rectangle | Torus | 8826 | 8794 | 32 | 0 | 0 | 0 | 0 | 0 |
+| chart | Sphere | 1296 | 381 | 645 | 3 | 0 | 0 | 57 | 210 |
+| chart | Torus | 513 | 483 | 0 | 0 | 0 | 12 | 12 | 6 |
+| rectangle | Cone | 9720 | 9711 | 0 | 0 | 0 | 0 | 9 | 0 |
+| rectangle | Cylinder | 15534 | 15453 | 69 | 0 | 3 | 3 | 6 | 0 |
+| rectangle | Sphere | 6745 | 6657 | 0 | 0 | 19 | 0 | 63 | 6 |
+| rectangle | Spindle | 60 | 60 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rectangle | Torus | 8904 | 8848 | 50 | 0 | 0 | 0 | 6 | 0 |
 
 ## ('chart', 'Cone') fewer: 60
    (('spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes', '00d3a73a2852c77d', 0.0002, 0.5, 'FaceKey(1v7)'), 'Trimmed', 'Trimmed', 30262, 30240)
@@ -100,13 +100,52 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause', '7ad2da5ccc632bde', 0.02, 1, 'FaceKey(2v1)'), 'Trimmed', 'Trimmed', 317, 321)
    (('reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause', '7ad2da5ccc632bde', 0.02, 2, 'FaceKey(2v1)'), 'Trimmed', 'Trimmed', 166, 178)
 
-## ('chart', 'Cone') refusal_changed: 6
+## ('chart', 'Cone') refusal_changed: 45
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2c4107329fbdd3ad', 0.05, 0.5, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2c4107329fbdd3ad', 0.05, 1, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2c4107329fbdd3ad', 0.05, 2, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 0.5, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 1, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 2, 'FaceKey(5v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.02, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.05, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.1, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.2, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.3, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door', '49ac8cba301d8e63', 0.5, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', '482bb84a4d8fdce5', 0.05, 0.5, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', '482bb84a4d8fdce5', 0.05, 1, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', '482bb84a4d8fdce5', 0.05, 2, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
 
 ## ('chart', 'Cylinder') fewer: 553
    (('quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin', '37d7fc59cf97550f', 0.0002, 0.5, 'FaceKey(3v1)'), 'Trimmed', 'Trimmed', 448, 325)
@@ -663,7 +702,15 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis', 'fd050bc9bc290c47', 0.005, 1, 'FaceKey(6v1)'), 'Trimmed', 'Trimmed', 53, 52)
    (('spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis', 'fd050bc9bc290c47', 0.02, 1, 'FaceKey(6v1)'), 'Trimmed', 'Trimmed', 28, 27)
 
-## ('chart', 'Sphere') fewer: 617
+## ('chart', 'Cylinder') refusal_changed: 6
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c8c065b188c137a2', 0.05, 0.5, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c8c065b188c137a2', 0.05, 1, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c8c065b188c137a2', 0.05, 2, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c91a89d1e975afb6', 0.05, 0.5, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c91a89d1e975afb6', 0.05, 1, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('route_rows::a_swapped_surface_refuses_at_the_lifts_door', 'c91a89d1e975afb6', 0.05, 2, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+
+## ('chart', 'Sphere') fewer: 645
    (('a_remnant_keeps_its_seam::a_ball_under_a_box_face_meshes_with_its_seam', '1ea76e3c9c255cb7', 0.01, 0.5, 'FaceKey(7v3)'), 'Trimmed', 'Trimmed', 1824, 1819)
    (('a_remnant_keeps_its_seam::a_ball_under_a_box_face_meshes_with_its_seam', '1ea76e3c9c255cb7', 0.01, 1, 'FaceKey(7v3)'), 'Trimmed', 'Trimmed', 889, 885)
    (('a_remnant_keeps_its_seam::a_ball_under_a_box_face_meshes_with_its_seam', '1ea76e3c9c255cb7', 0.01, 2, 'FaceKey(7v3)'), 'Trimmed', 'Trimmed', 480, 478)
@@ -1232,6 +1279,34 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis', 'fd050bc9bc290c47', 0.005, 0.5, 'FaceKey(1v3)'), 'Trimmed', 'Trimmed', 528, 526)
    (('spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis', 'fd050bc9bc290c47', 0.005, 1, 'FaceKey(1v3)'), 'Trimmed', 'Trimmed', 265, 264)
    (('spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis', 'fd050bc9bc290c47', 0.02, 1, 'FaceKey(1v3)'), 'Trimmed', 'Trimmed', 76, 75)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '02ea4953f51a03de', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '0a71e4e1f2d0ac46', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '140dc2fa6ac5a77e', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '1428ef95399d9f5f', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '17ed364a850547b6', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '1813160886145ac6', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '2235bde8df225cda', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '28b7d0ad04809824', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '2e6903939497e203', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '3dfaa7a0f90af520', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '4152550d0458d8c2', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '4e529a642b9c5605', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '54ccc320298657b1', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '7081009b6cc75eef', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 38, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '7b144c85cd42ebfe', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '81e6b837c7f48ad3', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '882b9e20d521c16b', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '931081d3e749bcfb', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '9f064fd3517ce84d', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'b5fc422a9e132a2d', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'c1adffe2334c9cdf', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'cb3c52e99513a58e', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'd112db5f0e153410', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 40, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'e0d511591a23b4a1', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'ecf005da23aa26b1', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'fcca1e5bcfbdce2f', 0.1, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 39, 36)
+   (('swept_faces_split_and_placed::no_fixture_refuses_through_the_public_entry_point', '72c16729ccc870a0', 0.04, 0.5, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 84, 80)
+   (('swept_faces_split_and_placed::no_fixture_refuses_through_the_public_entry_point', '72c16729ccc870a0', 0.04, 1, 'FaceKey(9v3)'), 'Trimmed', 'Trimmed', 56, 54)
    (('trimmed::tests::a_first_guess_four_times_coarse_meshes_under_the_rule', '9c30f246137fd702', 0.01, 2, 'FaceKey(1v5)'), 'Trimmed', 'Trimmed', 422, 402)
    (('winding_rows::a_node_within_rounding_of_a_loop_vertex_is_not_laid', '08c9d50d668ca2d2', 0.01, 0.5, 'FaceKey(8v3)'), 'Trimmed', 'Trimmed', 427, 418)
    (('winding_rows::a_node_within_rounding_of_a_loop_vertex_is_not_laid', '08c9d50d668ca2d2', 0.01, 1, 'FaceKey(8v3)'), 'Trimmed', 'Trimmed', 245, 238)
@@ -1287,7 +1362,7 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('trimmed::tests::a_first_guess_four_times_coarse_meshes_under_the_rule', '9c30f246137fd702', 0.01, 0.5, 'FaceKey(4v1)'), 'Trimmed', 'Trimmed', 1694, 1718)
    (('trimmed::tests::a_first_guess_four_times_coarse_meshes_under_the_rule', '9c30f246137fd702', 0.01, 1, 'FaceKey(4v1)'), 'Trimmed', 'Trimmed', 840, 852)
 
-## ('chart', 'Sphere') refusal_changed: 15
+## ('chart', 'Sphere') refusal_changed: 57
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2a4f0ebc41afbc54', 0.05, 0.5, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2a4f0ebc41afbc54', 0.05, 1, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', '2a4f0ebc41afbc54', 0.05, 2, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
@@ -1297,6 +1372,48 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 0.5, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 1, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
    (('errors::two_faces_refusing_differently_report_the_first_in_arena_order', 'f45d6ecf7ce99012', 0.05, 2, 'FaceKey(3v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:Gap at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door', '36619db3d7fddadc', 0.05, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.02, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.05, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.1, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.2, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.3, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door', '36377e3ca9adf27c', 0.5, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('mesh7r1_probes::a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door', '36377e3ca9adf27c', 0.1, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('mesh7r1_probes::a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door', '36377e3ca9adf27c', 0.1, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('mesh7r1_probes::a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door', '36377e3ca9adf27c', 0.1, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
@@ -1318,7 +1435,24 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('mesh10r2_probes::m10r2_set_edge_curve_on_a_split_child', 'c53d2bfd30bc5476', 0.1, 1, 'FaceKey(3v1)'), 'none', 'Trimmed', 'UnsupportedCurvedShape', 192)
    (('mesh10r2_probes::m10r2_set_edge_curve_on_a_split_child', 'c53d2bfd30bc5476', 0.1, 2, 'FaceKey(3v1)'), 'none', 'Trimmed', 'UnsupportedCurvedShape', 112)
 
-## ('rectangle', 'Cone') refusal_changed: 6
+## ('chart', 'Torus') refusal_changed: 12
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '0414cba4c547314b', 0.05, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 0.5, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 0.5, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 1, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 1, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 2, 'FaceKey(1v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact', '70638d9954ad6753', 0.05, 2, 'FaceKey(2v1)'), 'none', 'none', 'UnsupportedCurvedShape', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+
+## ('rectangle', 'Cone') refusal_changed: 9
+   (('loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door', '521e9c29db43b246', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
+   (('loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door', '521e9c29db43b246', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
+   (('loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door', '521e9c29db43b246', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', '0fc5cb1be58f0a37', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', '0fc5cb1be58f0a37', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', '0fc5cb1be58f0a37', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
@@ -1397,10 +1531,23 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause', '90a27093a4a61536', 0.02, 1, 'FaceKey(5v1)'), 'Curved', 'Walked', 454, 65)
    (('reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause', '90a27093a4a61536', 0.02, 2, 'FaceKey(5v1)'), 'Curved', 'Walked', 321, 46)
 
-## ('rectangle', 'Cylinder') refusal_changed: 3
+## ('rectangle', 'Cylinder') meshes_now: 3
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'Trimmed', 'UnsupportedCurvedDomain', 10)
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'Trimmed', 'UnsupportedCurvedDomain', 9)
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'Trimmed', 'UnsupportedCurvedDomain', 6)
+
+## ('rectangle', 'Cylinder') refusal_changed: 6
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', 'fc5e6430512ba97b', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', 'fc5e6430512ba97b', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', 'fc5e6430512ba97b', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:Gap at_rest ok/no/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', 'd771196a69bec8f7', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', 'd771196a69bec8f7', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
    (('meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind', 'd771196a69bec8f7', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'none', 'MeridianFreeCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+
+## ('rectangle', 'Cylinder') refused_now: 3
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 0.5, 'FaceKey(2v1)'), 'Curved', 'Trimmed', 8, 'TrimLoopOrientation at_rest ok/no/no')
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 1, 'FaceKey(2v1)'), 'Curved', 'Trimmed', 7, 'TrimLoopOrientation at_rest ok/no/no')
+   (('iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement', 'b4761dc6d792bb01', 0.05, 2, 'FaceKey(2v1)'), 'Curved', 'Trimmed', 4, 'TrimLoopOrientation at_rest ok/no/no')
 
 ## ('rectangle', 'Sphere') refusal_changed: 63
    (('loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned', '258d1c136606f2dd', 0.01, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'Triangulation', 'DomainUnread:OuterOpen at_rest ok/no/no')
@@ -1488,7 +1635,7 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('mesh7r1_probes::three_rectangles_with_a_seam_sharing_a_pole_crossing_arc', '7fe7b6f09b0024ce', 0.5, 1, 'FaceKey(3v1)'), 'Curved', 'none', 40, 'DomainUnread:Gap at_rest ok/no/no')
    (('mesh7r1_probes::three_rectangles_with_a_seam_sharing_a_pole_crossing_arc', '7fe7b6f09b0024ce', 0.5, 2, 'FaceKey(3v1)'), 'Curved', 'none', 40, 'DomainUnread:Gap at_rest ok/no/no')
 
-## ('rectangle', 'Torus') fewer: 32
+## ('rectangle', 'Torus') fewer: 50
    (('d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest', '55d608a0f00aea7e', 0.0003, 1, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 618, 414)
    (('d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest', '55d608a0f00aea7e', 0.0003, 2, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 438, 294)
    (('d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest', '55d608a0f00aea7e', 0.001, 0.5, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 479, 321)
@@ -1521,6 +1668,32 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
    (('split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge', 'cf94d6c5b3914123', 3.0, 0.5, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 34, 32)
    (('split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge', 'cf94d6c5b3914123', 3.0, 1, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 34, 32)
    (('split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge', 'cf94d6c5b3914123', 3.0, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 34, 32)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '1836279d05fe21bc', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 140, 114)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '8247d57eadcae0cb', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 138, 112)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '868e3b58e8cd6013', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 138, 112)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', '86cb742aac137d4b', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 138, 112)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'd18b5c76656bccab', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 140, 114)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'ea196561bcf05035', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 138, 112)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'f0c2f7c095c4e437', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 138, 112)
+   (('swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume', 'fb899a330e21bfef', 0.1, 2, 'FaceKey(3v1)'), 'Curved', 'Trimmed', 140, 114)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', '55d608a0f00aea7e', 0.0003, 1, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 618, 414)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', '55d608a0f00aea7e', 0.0003, 2, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 438, 294)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', '55d608a0f00aea7e', 0.001, 0.5, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 479, 321)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', '55d608a0f00aea7e', 0.001, 1, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 340, 228)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', '55d608a0f00aea7e', 0.001, 2, 'FaceKey(14v1)'), 'Curved', 'Trimmed', 240, 162)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', 'b58c2c1cccdc214c', 0.001, 1, 'FaceKey(20v1)'), 'Curved', 'Trimmed', 353, 237)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', 'b58c2c1cccdc214c', 0.001, 2, 'FaceKey(20v1)'), 'Curved', 'Trimmed', 253, 171)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', 'b58c2c1cccdc214c', 0.003, 0.5, 'FaceKey(20v1)'), 'Curved', 'Trimmed', 288, 194)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', 'b58c2c1cccdc214c', 0.003, 1, 'FaceKey(20v1)'), 'Curved', 'Trimmed', 203, 137)
+   (('the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row', 'b58c2c1cccdc214c', 0.003, 2, 'FaceKey(20v1)'), 'Curved', 'Trimmed', 143, 97)
+
+## ('rectangle', 'Torus') refusal_changed: 6
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 0.5, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 0.5, 'FaceKey(2v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 1, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 1, 'FaceKey(2v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 2, 'FaceKey(1v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
+   (('loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door', '612f6f55bdb00979', 0.05, 2, 'FaceKey(2v1)'), 'Curved', 'none', 'SingleColumnCurvedFace', 'DomainUnread:OuterOpen at_rest ok/ok/no')
 
 ## collisions (key read twice with different values), every one
   base ('curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction', '35e12cfb1af473de', 0.001, 0.5, 'FaceKey(1v1)'): [('Plane', 'Planar', 49, None, None), ('Plane', 'Planar', 70, None, None)]
@@ -1645,12 +1818,12 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
   base ('patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips', '34f7ae9017a5f28e', 0.05, 0.5, 'FaceKey(3v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'Trimmed', 6, None, None)]
   base ('patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips', '34f7ae9017a5f28e', 0.05, 1, 'FaceKey(3v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'Trimmed', 4, None, None)]
   base ('patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips', '34f7ae9017a5f28e', 0.05, 2, 'FaceKey(3v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'Trimmed', 4, None, None)]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 0.5, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 12, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 0.5, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 1, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 8, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 1, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 2, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 7, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
-  base ('r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check', '798ff481c6a6955c', 0.05, 2, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 0.5, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 12, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 0.5, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 1, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 8, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 1, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 2, 'FaceKey(1v1)'): [('Cylinder', 'Trimmed', 7, None, None), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
+  base ('r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses', '798ff481c6a6955c', 0.05, 2, 'FaceKey(2v1)'): [('Cylinder', 'Trimmed', None, 'TrimLoopOrientation', 'ok/ok/no'), ('Cylinder', 'none', None, 'DomainUnread:Gap', 'ok/ok/no')]
   base ('trimmed::tests::a_face_left_slivered_refuses_typed_through_tessellate', '6ecb1d90b34dccf0', 0.002586047619477458, 0.5, 'FaceKey(3v1)'): [('Nurbs', 'Trimmed', 6452, None, None), ('Nurbs', 'Trimmed', 10740, None, None)]
   base ('trimmed::tests::a_face_left_slivered_refuses_typed_through_tessellate', '6ecb1d90b34dccf0', 0.002586047619477458, 0.5, 'FaceKey(4v1)'): [('Nurbs', 'Trimmed', 6452, None, None), ('Nurbs', 'Trimmed', 10740, None, None)]
   base ('trimmed::tests::a_face_left_slivered_refuses_typed_through_tessellate', '6ecb1d90b34dccf0', 0.002586047619477458, 0.5, 'FaceKey(5v1)'): [('Nurbs', 'Trimmed', 6452, None, None), ('Nurbs', 'Trimmed', 10740, None, None)]
@@ -1729,58 +1902,21 @@ keys: base 154264, after 154498; collisions base 152, after 52; one-sided base 5
   after ('trimmed::tests::an_over_delta_first_guess_is_corrected_and_refuses_typed_without_the_correction', '9c30f246137fd702', 0.01, 2, 'FaceKey(4v1)'): [('Sphere', 'Trimmed', None, 'CertificateExceeded', 'ok/ok/ok'), ('Sphere', 'Trimmed', 382, None, None), ('Sphere', 'Trimmed', 414, None, None), ('Sphere', 'Trimmed', 478, None, None)]
 
 ## one-sided, by test
-  base only: curved::tests::a_multiply_carried_iso_side_is_bitwise_straight_and_meshes_watertight (4422 keys)
-  base only: curved::tests::a_placed_band_wider_than_a_half_turn_meshes_its_own_volume (162 keys)
-  base only: curved::tests::a_split_band_wider_than_a_half_turn_meshes_its_own_volume (216 keys)
-  base only: curved::tests::a_split_then_placed_swept_face_is_not_refused (18 keys)
   base only: curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction (18 keys)
-  base only: curved::tests::no_fixture_refuses_through_the_public_entry_point (390 keys)
   base only: d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest (12 keys)
   base only: d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads (12 keys)
-  base only: iso_rectangle_door::a_zero_width_slit_passes_the_door_and_trips_the_spatial_check_feature_sized (6 keys)
-  base only: join::tests::a_side_from_a_cones_apex_splits_on_the_rectangle_lane (18 keys)
   base only: k_funnel_composition::the_k_funnel_records_the_same_sequence_at_every_thread_count (30 keys)
   base only: loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned (1 keys)
-  base only: loops_with_no_rim::a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk (6 keys)
-  base only: loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column (9 keys)
-  base only: loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_single_column (3 keys)
-  base only: meridian_free_face::a_rim_only_torus_face_refuses_at_the_shape_door_on_the_same_fact (12 keys)
-  base only: mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_shape_door (36 keys)
-  base only: mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_door (36 keys)
   base only: patch_memo::the_curved_lane_misses_when_its_chart_or_sense_changes_and_nothing_else_does (60 keys)
-  base only: r2_mesh7_probes::the_keyway_is_routed_before_the_spatial_check (6 keys)
-  base only: route_rows::a_body_that_meshes_records_mains_k_stream (30 keys)
-  base only: route_rows::a_door_in_band_refuses_with_its_cause (12 keys)
-  base only: route_rows::a_split_side_is_not_read_before_the_doors_answer (12 keys)
-  base only: route_rows::an_edge_off_its_surface_refuses_with_that_cause (12 keys)
-  base only: route_rows::an_obliquely_placed_rectangle_meshes_on_the_rectangle_lane_to_mains_bytes (12 keys)
-  base only: the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows (132 keys)
   after only: a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count (78 keys)
   after only: a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts (60 keys)
   after only: a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles (48 keys)
   after only: a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none (9 keys)
   after only: chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks (21 keys)
-  after only: iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement (6 keys)
-  after only: join::tests::a_side_from_a_cones_apex_splits_on_the_chart_lane (18 keys)
   after only: k_funnel_composition::the_k_funnel_records_the_same_sequence_at_every_thread_count (6 keys)
   after only: loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned (16 keys)
-  after only: loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door (6 keys)
-  after only: loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door (9 keys)
-  after only: loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door (3 keys)
-  after only: meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact (12 keys)
-  after only: mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door (36 keys)
-  after only: mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door (36 keys)
   after only: probe_review::z2_detached_pcurve_refuses_typed (18 keys)
-  after only: r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses (6 keys)
-  after only: route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes (87 keys)
+  after only: route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes (57 keys)
   after only: route_rows::a_split_side_body_records_the_walks_decisions (6 keys)
-  after only: route_rows::a_swapped_surface_refuses_at_the_lifts_door (36 keys)
-  after only: route_rows::an_obliquely_placed_washer_meshes_to_its_pinned_bytes (12 keys)
   after only: spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta (42 keys)
-  after only: swept_faces_split_and_placed::a_placed_band_wider_than_a_half_turn_meshes_its_own_volume (162 keys)
-  after only: swept_faces_split_and_placed::a_split_band_wider_than_a_half_turn_meshes_its_own_volume (216 keys)
-  after only: swept_faces_split_and_placed::a_split_then_placed_swept_face_is_not_refused (18 keys)
-  after only: swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume (4422 keys)
-  after only: swept_faces_split_and_placed::no_fixture_refuses_through_the_public_entry_point (390 keys)
-  after only: the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row (132 keys)
   after only: trimmed::tests::a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes (6 keys)
