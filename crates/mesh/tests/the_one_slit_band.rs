@@ -1,7 +1,9 @@
-//! **A fillet band whose meridian points fall between its rows** meshes,
-//! and every triangle beside them reaches no further than its own lattice
-//! and its meridian's chords allow: the curved lane's CDT runs in its
-//! lattice's metric (`curved`'s module docs, "The lattice metric").
+//! **A fillet band, a strip of a thin torus,** meshes on the chart
+//! lane's lattice, watertight and within δ by sampling, and every triangle
+//! beside its meridians reaches no further than its own lattice and its
+//! meridian's chords allow. The reach is measured, not proved: the lane's
+//! triangulation runs in the chart's metric, and the certificate is what
+//! holds a triangle.
 //!
 //! The band is a strip of a thin torus, built by two public doors: a
 //! revolve of a plate's section whose corner at the hole's rim is rounded
@@ -186,13 +188,11 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 
 /// The band's relation at `delta`: it meshes, watertight; every band
 /// triangle lies within δ of the torus by sampling, which reads no
-/// certificate; a meridian carries a point between two rows (the
-/// witness is in the class); and a triangle spans at most one lattice column and at
+/// certificate; and a triangle spans at most one lattice column and at
 /// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
 /// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
-/// and the triangles beside it reach no further (`curved`'s module docs,
-/// "What is measured and not proved").
-fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
+/// and the triangles beside it reach no further (measured).
+fn assert_band(what: &str, body: &Body<f64>, delta: f64) -> BandReading {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
     assert_eq!(
@@ -201,10 +201,6 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
         "{what}, δ = {delta}: watertight"
     );
     let band = read_band(body, &mesh);
-    assert!(
-        band.off_row_meridian_points > 0,
-        "{what}, δ = {delta}: a meridian carries a chord point between two rows"
-    );
     assert!(
         band.deviation <= delta,
         "{what}, δ = {delta}: a band triangle samples {:e} off the torus",
@@ -220,6 +216,7 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
         band.rows,
         band.meridian_chords
     );
+    band
 }
 
 /// **Revolved bands, at the δ their raw-UV CDT refused**: a whole turn
@@ -237,21 +234,29 @@ fn a_revolved_band_meshes_with_its_meridian_points_between_rows() {
     ] {
         let body = revolved_band(0.6, 5e-3, turn);
         for delta in [3e-3, 1e-3] {
-            assert_band(what, &body, delta);
+            let band = assert_band(what, &body, delta);
+            assert!(
+                band.off_row_meridian_points > 0,
+                "{what}, δ = {delta}: a meridian carries a chord point between two rows"
+            );
         }
     }
 }
 
 /// **The fillet door's band on a hole of three and of five arcs**: the
-/// slit takes two chords where the band lays three rows.
+/// band's window is a half turn of its tube read off its stored rows, so it
+/// lays two rows, and its slit's two chords meet the row at its middle: no
+/// slit point lies between rows. The row holds the band's relation where
+/// they meet (a triangle beside the slit reaches one row gap); the class
+/// of a meridian point between rows is the revolved bands' row.
 #[test]
-fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows() {
+fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row() {
     let three = filleted_plate(0.3, 1e-3, 3);
     for delta in [1e-3, 3e-4] {
-        assert_band("three arcs, r = 1e-3", &three, delta);
+        let _ = assert_band("three arcs, r = 1e-3", &three, delta);
     }
     let five = filleted_plate(0.3, 5e-3, 5);
     for delta in [3e-3, 1e-3] {
-        assert_band("five arcs, r = 5e-3", &five, delta);
+        let _ = assert_band("five arcs, r = 5e-3", &five, delta);
     }
 }

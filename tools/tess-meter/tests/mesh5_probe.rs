@@ -4,9 +4,10 @@
 //! — plus the class's sibling cases (sphere `nu == 1`, torus
 //! `nu == 1`, cone `nv == 1`). A green reporter in the `r2_bytes.rs`
 //! shape: run it at two revisions and diff the tables. The decision
-//! it fed — one azimuth column takes no rows — lives at
-//! `mesh::curved::grid_counts`' cone arm; the pinned rows live in
-//! `mesh/tests/issue685_nu1_sizing.rs`.
+//! it fed — one azimuth column takes no rows — lived at the curved
+//! lane's `grid_counts` cone arm, retired with that lane (the chart
+//! lane walks a cone's rectangle on its rulings); the pinned rows live
+//! in `mesh/tests/issue685_nu1_sizing.rs`.
 //!
 //! # Hygiene, disclosed rather than restructured
 //!
@@ -88,7 +89,7 @@ fn dist_to_cone(
 }
 
 /// The cone arm's schedule, re-derived for the REPORT ONLY (the
-/// production spelling is `mesh::curved::grid_counts`, private):
+/// retired curved lane's `grid_counts`; no production spelling remains):
 /// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4;
 /// nu_raw = ceil(uspan/hu); nv = ceil(vspan/(rho_max*hu)).
 fn schedule(delta: f64, rho_max: f64, half_angle: f64, uspan: f64, vspan: f64) -> (usize, usize) {

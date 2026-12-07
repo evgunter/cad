@@ -1807,7 +1807,7 @@ enum Recorded {
     /// each of its arrivals entered through.
     Named(Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>),
     /// The gather's own finish's.
-    Kernel(Vec<topo::Coincidence>),
+    Kernel(Vec<topo::OwnRow>),
 }
 
 /// One body the gather will graft: the operation that contributed it,

@@ -78,7 +78,7 @@ crate-visible               3  splitting/spline_arc.rs
 
 names-boolean               1  attach.rs
 names-boolean               2  bound_side.rs
-names-boolean             284  census.rs  # work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
+names-boolean             283  census.rs  # work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
 names-boolean               1  census/curved.rs
 names-boolean               6  census/confirm_only.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               1  census/finding_solids.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -88,7 +88,7 @@ names-boolean               1  census/point.rs
 names-boolean              39  census/self_touch.rs
 names-boolean              48  census/ties.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean               3  cert_m3r1_probes.rs
-names-boolean              14  coincidence.rs
+names-boolean              15  coincidence.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              10  construction.rs
 names-boolean               1  euler.rs
 names-boolean              30  finish.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -100,7 +100,6 @@ names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
 names-boolean              23  merge_faces.rs
 names-boolean               1  offset_axial.rs
-names-boolean               1  offset_derive.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
 names-boolean               1  one_region.rs

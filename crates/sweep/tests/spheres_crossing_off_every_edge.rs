@@ -7,7 +7,7 @@
 //! own chart's meridian through the circle, so an edge of each operand
 //! reaches it (`boolean::ops`, the sphere arm of `sphere_extent_scan`).
 //! The circle then lies tilted against the face's chart, and such a face
-//! meshes through the trimmed lane's sphere arm, except where the circle
+//! meshes through the chart lane's sphere arm, except where the circle
 //! passes close to the chart's own pole
 //! ([`a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole`]).
 //!

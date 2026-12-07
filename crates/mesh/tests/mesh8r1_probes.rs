@@ -1,12 +1,9 @@
-//! R1 review probes for MESH-8 (issue 868, PR #1585), which deleted
-//! the walk's `closing_column` assertion: the issue-1571 body at
-//! δ = 0.5, its outcome PRINTED and the one thing asserted being that
-//! no panic there is the deleted assertion's — run with `walk.rs` at
-//! the merge base this row goes red. Since MESH-11 that body no longer
-//! reaches the walk at all: the branch door
-//! (`props::require_one_chart_branch`) refuses it typed at every δ, so
-//! what this row now prints is that refusal, and the assertion — no
-//! panic — holds for a second reason.
+//! R1 review probes for MESH-8 (issue 868, PR #1585), which deleted a
+//! `closing_column` assertion: the issue-1571 body at δ = 0.5, its
+//! outcome PRINTED and the one thing asserted being that no panic there
+//! is that assertion's. The chart lane refuses the body at the lift's
+//! door (`DomainUnread`) at every δ, so what this row prints is that
+//! refusal, and the assertion (no panic) holds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use topo::construction::Construct;
@@ -119,8 +116,6 @@ fn tessellate_outcome(body: &Body<f64>, delta: f64) -> String {
 /// **The BEFORE / AFTER half of the relocation, at δ = 0.5 on issue
 /// 1571's body.** Printed, and one thing asserted: whatever says
 /// something here, it is not the deleted `closing_column` assertion.
-/// With `crates/mesh/src/walk.rs` checked out at the merge base this
-/// row goes RED with that assertion's text, which is the "before".
 #[test]
 fn the_pole_crossing_body_at_delta_half_is_not_announced_by_the_deleted_assertion() {
     let body = pole_crossing_half_cap();

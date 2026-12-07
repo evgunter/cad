@@ -12441,25 +12441,16 @@ pub fn census_rest_decision<T: geom_brep::ScalarLanes>(
     face_a: FaceKey,
     face_b: FaceKey,
     band: Band,
-) -> Result<Option<crate::Coincidence>, ValidationError> {
+) -> Result<Option<crate::OwnRow>, ValidationError> {
     let crate::contact::RestVerdict::Rest(margin) = rest_door(body, face_a, face_b, band)? else {
         return Ok(None);
     };
-    Ok(Some(crate::Coincidence {
-        cells: [face_a, face_b].map(result_face),
-        more: [None; 3],
-        relation: crate::Relation::SameOpposite,
-        site: crate::DecisionSite::CensusAtRest,
+    Ok(Some(crate::OwnRow::of_faces(
+        [face_a, face_b],
+        crate::Relation::SameOpposite,
+        crate::DecisionSite::CensusAtRest,
         margin,
-        discharge: crate::Discharge::of(margin),
-    }))
-}
-
-/// A face of the result as a row's cell.
-pub(crate) const fn result_face(face: FaceKey) -> crate::RowCell {
-    crate::RowCell::Result {
-        cell: crate::Cell::Face(face),
-    }
+    )))
 }
 
 /// **What the census recorded over one body at rest**
@@ -12474,7 +12465,7 @@ pub struct RecordedAtRest {
     pub records: ContactRecords,
     /// The census's decisions those records cite, in the order it made
     /// them ([`crate::DecisionSite::CensusAtRest`]).
-    pub rows: Vec<crate::Coincidence>,
+    pub rows: Vec<crate::OwnRow>,
     /// Every other finding, in the census's order: a touch inside one
     /// group (that group's defect, D1 (iii)), every touch between two
     /// groups the census found interpenetrating, and whatever else the
@@ -12525,7 +12516,7 @@ pub fn record_at_rest<T: Real>(
         let (gx, gy) = (group(x)?, group(y)?);
         (gx != gy).then_some((gx.min(gy), gx.max(gy)))
     };
-    let mut minted: Vec<(GroupPair, crate::Coincidence, crate::Contact)> = Vec::new();
+    let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
     let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
     let mut findings = Vec::new();
     let mut read = 0;
@@ -12579,7 +12570,7 @@ pub fn record_at_rest<T: Real>(
 /// `contacts`, then each of `minted` citing its row, numbered from 0.
 fn cite_minted(
     contacts: &ContactRecords,
-    minted: &[(GroupPair, crate::Coincidence, crate::Contact)],
+    minted: &[(GroupPair, crate::OwnRow, crate::Contact)],
 ) -> ContactRecords {
     let mut records = contacts.clone();
     records.extend(
@@ -12598,13 +12589,9 @@ fn recordable(
     body: &Body<impl Real>,
     finding: &ValidationError,
     groups: &dyn Fn(crate::SolidKey, crate::SolidKey) -> Option<GroupPair>,
-) -> Option<(GroupPair, crate::Coincidence, crate::Contact)> {
+) -> Option<(GroupPair, crate::OwnRow, crate::Contact)> {
     let row = census_contact_row(finding)?;
-    let [x, y] = row.cells.map(|cell| match cell {
-        crate::RowCell::Result { cell } => Some(cell),
-        crate::RowCell::Input { .. } | crate::RowCell::Tool => None,
-    });
-    let (x, y) = (x?, y?);
+    let [x, y] = row.cells;
     let pair = groups(census_cell_solid(body, x)?, census_cell_solid(body, y)?)?;
     let contact = crate::Contact::new(body, x, y).ok()?;
     Some((pair, row, contact))
@@ -12618,7 +12605,7 @@ pub struct FlushAtRest {
     /// with the same material side ([`crate::Relation::SameOriented`]),
     /// at the margin that decided it. No record cites one: a record is
     /// a touch, and a flush pair's interiors do not meet.
-    pub rows: Vec<crate::Coincidence>,
+    pub rows: Vec<crate::OwnRow>,
     /// The pairs the door could not decide, each named: a shared
     /// boundary or an overlap read in the band
     /// ([`ValidationError::CensusUndecidable`]), or an overlap the
@@ -12803,14 +12790,12 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             };
             match reading {
                 Ok(true) => {}
-                Ok(false) => out.rows.push(crate::Coincidence {
-                    cells: [fa, fb].map(result_face),
-                    more: [None; 3],
-                    relation: crate::Relation::SameOriented,
-                    site: crate::DecisionSite::CensusAtRest,
+                Ok(false) => out.rows.push(crate::OwnRow::of_faces(
+                    [fa, fb],
+                    crate::Relation::SameOriented,
+                    crate::DecisionSite::CensusAtRest,
                     margin,
-                    discharge: crate::Discharge::of(margin),
-                }),
+                )),
                 Err(
                     SameSideUnread::Interiors(InteriorsUnread::Undecided)
                     | SameSideUnread::Region(ChartRegionError::Escalated(_)),
@@ -13582,7 +13567,7 @@ pub fn census_entity_solid<T: Real>(body: &Body<T>, entity: EntityId) -> Option<
 /// coincidence: a pierce, and a crossing whose side test read `SameSide`
 /// or did not decide.
 #[must_use]
-pub fn census_contact_row(finding: &ValidationError) -> Option<crate::Coincidence> {
+pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
     let ValidationError::UnrecordedContact {
         contact,
         margin: Some(margin),
@@ -13615,7 +13600,7 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::Coincidenc
         | CensusContact::FaceFaceTangent { .. } => return None,
     };
     Some(crate::Coincidence {
-        cells: cells.map(|cell| crate::RowCell::Result { cell }),
+        cells,
         more: [None; 3],
         relation,
         site: crate::DecisionSite::CensusAtRest,

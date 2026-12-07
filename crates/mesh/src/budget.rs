@@ -494,7 +494,7 @@ mod inert {
         false
     }
 
-    /// Always `None` — and it is what removes the trimmed lane's
+    /// Always `None` — and it is what removes the chart lane's
     /// per-triangle resampling block from a shipped build.
     pub const fn deviation_samples() -> Option<usize> {
         None
