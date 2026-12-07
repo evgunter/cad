@@ -2,9 +2,9 @@
 id: the-gate-has-no-tie-reading-for-two-edges-along-part-of-one-carrier-inside-a-solid
 kind: issue
 title: The at-rest gate has no tie reading for two line edges of one solid along part of one line, and refuses SelfContactUnread (EdgeSpan)
-status: open
+status: dispatched
 opened: 2026-12-07
-priority: P2
+priority: P0
 cost: H
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 ---

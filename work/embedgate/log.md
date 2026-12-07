@@ -156,3 +156,9 @@
 - 2026-12-07 (orchestrator): PR 8737 fix pass is at 27b9ee88a.
   - Mutant C is pinned. The review probes landed as asserted rows. A puncture whose class name is already held refuses loud. The refusal text names the puncture. `census::planar` is the one home.
   - The lane was asked to merge the gate's new head so the diff is face-only.
+- 2026-12-07 (orchestrator): PR 8737 (vertex–face ties) merged into `embedgate/gate` (48a8b16721). CI at f7a16319f matches the known set: kernel 15 base reds (the pit and the mould now pass), and mesh has the three gate reds named above.
+  - Both vertex rows stay open until the gate lands.
+- 2026-12-07 (orchestrator): the VE and VF work moved its refusals onto EdgeSpan (about 26 in the named groups) and EdgeFace (about 9). These now stand between valid bodies and Ok, so both rows are rebanded P2 → P0.
+  - The same lane (session_01BJC3B5PtHizJ4jneKYQarF) takes EdgeSpan first, then EdgeFace.
+  - It writes each Spec section into the row and sends it to the orchestrator before coding.
+  - Each gets a dual Opus review, as before.
