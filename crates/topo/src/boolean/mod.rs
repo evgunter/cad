@@ -8835,7 +8835,7 @@ fn common_reach<T: geom_brep::ScalarLanes>(
     // centres, which a carrier reading levered from the centre reads as
     // a swing the pair does not have.
     let (lo, hi) = meet.box_in(&geom::cover::BoxAxes::World);
-    let at = lo + (hi - lo) * T::from_f64(0.5);
+    let at = lo.mid(hi);
     geom_brep::ExtentBall::of_cover_from(Some(&meet), at).readable()
 }
 
