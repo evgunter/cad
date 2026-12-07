@@ -69,6 +69,9 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/Desync(SectionLoops)",
     "Split/Finish/Desync(LoopNotACycle)",
     "Split/Finish/Desync(NoShell)",
+    "Split/Finish/Desync(CoincidentUnheld)",
+    "Split/Finish/Desync(CoincidentMerged)",
+    "Split/Finish/Desync(CoincidentOneCell)",
     "Split/Finish/Carve",
     "Split/Finish/LineageRow",
     "Split/Finish/TornComponent",
@@ -258,6 +261,8 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/RayCastingExhausted",
     "Profile/SliverLoop",
     "Profile/TangencyContradicted",
+    // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
+    "RepeatedProfile",
     "ProfileReplay/Path/ArcCenterNotEquidistant",
     "ProfileReplay/Path/ArcLegOnOpenFillet",
     "ProfileReplay/Path/ArcViaCollinear",
@@ -772,7 +777,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
@@ -975,7 +980,7 @@ mod kernel {
         /// `JoinError`'s arms, for the rows of each engine that wraps it:
         /// `Split/Join/` and `Boolean/Join/`.
         pub(super) const JOIN_ERROR: JoinError = [
-            OrderEscalated, Escalated, DegenerateSection, CurvedSlitTrace, RingHoming,
+            OrderEscalated, Escalated, DegenerateSection, RingHoming,
             RingHomingAmbiguous, UnpairedLooseEnds, SingleSiteSectionLoop,
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
@@ -995,7 +1000,8 @@ mod kernel {
             Band, ConeCornerEscalated, ConeCornerUnread, WedgeEscalated, Undescribed,
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
-            UnplacedHole, NestingContradiction, SlitUnplaced, SlitHoming, ResultInvalid,
+            UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
+            ResultInvalid,
             ResultNotAtRest, Carry, EdgeJoin, Merge,
         ];
     }
@@ -1173,6 +1179,12 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             labelled: false,
         },
         NodeErrorKind::Profile(e) => one("ProfileError", e),
+        // The same `ProfileError` the `Profile/` rows weld arm by arm,
+        // in a program with a block: its own row adds where each kernel
+        // loop was written.
+        NodeErrorKind::RepeatedProfile { .. } => {
+            Forward::RenderedIn("crates/editor-core/tests/refusal_concision_chains.rs")
+        }
         NodeErrorKind::ProfileReplay { error, .. } => {
             let mut levels = vec![level("ReplayErrorKind", &error.kind)];
             match &error.kind {
@@ -1743,9 +1755,30 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     vec![
         row(
+            "RepeatedProfile",
+            NodeErrorKind::RepeatedProfile {
+                error: Box::new(profile::ProfileError::NonSimple {
+                    first: profile::SegmentRef {
+                        loop_index: 0,
+                        segment_index: 1,
+                    },
+                    second: profile::SegmentRef {
+                        loop_index: 3,
+                        segment_index: 0,
+                    },
+                    kind: profile::ContactKind::Crossing,
+                }),
+                at: vec![
+                    (0, 0, Vec::new()),
+                    (3, 1, vec![(editor_core::VarId::new(4, tagged(4)), 2)]),
+                ],
+            },
+        ),
+        row(
             "ProfileLaneReplay(NoStructure)",
             NodeErrorKind::ProfileLaneReplay {
                 loop_: 0,
+                member: Box::default(),
                 step: 2,
                 structure: None,
             },
@@ -2668,7 +2701,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             ),
             ("Escalated", J::Escalated { face, diag: diag() }),
             ("DegenerateSection", J::DegenerateSection { face }),
-            ("CurvedSlitTrace", J::CurvedSlitTrace { face }),
             (
                 "RingHoming",
                 J::RingHoming(topo::PointInLoopError::RayExhausted {
@@ -2970,6 +3002,24 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::Desync(D::SolidsUnmerged { solids: 2 }),
         ),
         (
+            "Desync(CoincidentUnheld)",
+            F::Desync(D::CoincidentUnheld {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CoincidentMerged)",
+            F::Desync(D::CoincidentMerged {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CoincidentOneCell)",
+            F::Desync(D::CoincidentOneCell {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
             "Carve",
             F::Carve(topo::CarveError::KeptSharesEdge {
                 half_edge: topo::HalfEdgeKey::default(),
@@ -3094,6 +3144,12 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         (
             "NestingContradiction",
             F::NestingContradiction { hole: face },
+        ),
+        (
+            "ArcNotReadInPlane",
+            F::ArcNotReadInPlane {
+                edge: EdgeKey::default(),
+            },
         ),
         (
             "SlitUnplaced",
@@ -4996,12 +5052,22 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             )
         })
         .chain([("ProfileReplay/Transition".to_owned(), transition)])
-        .map(|(n, error)| (n, NodeErrorKind::ProfileReplay { loop_: 0, error }))
+        .map(|(n, error)| {
+            (
+                n,
+                NodeErrorKind::ProfileReplay {
+                    loop_: 0,
+                    member: Box::default(),
+                    error,
+                },
+            )
+        })
         .chain([
             row(
                 "ProfileLaneReplay/Flipped",
                 NodeErrorKind::ProfileLaneReplay {
                     loop_: 0,
+                    member: Box::default(),
                     step: 2,
                     structure: Some(structure_refusal()),
                 },
@@ -5010,6 +5076,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 "ProfileLaneReplay/Indeterminate",
                 NodeErrorKind::ProfileLaneReplay {
                     loop_: 0,
+                    member: Box::default(),
                     step: 2,
                     structure: Some(structure_refusal_indeterminate()),
                 },

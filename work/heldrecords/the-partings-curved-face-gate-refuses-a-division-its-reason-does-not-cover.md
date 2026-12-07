@@ -2,12 +2,13 @@
 id: the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover
 kind: issue
 title: The parting's CurvedFace gate refuses every parting on a curved face, though its reason covers only a zero-area ring or a slit; a division (and a closed edge inside one face) has no arm
-status: review
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
 refs: [a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan, 7481, 7602]
 pr: 7783
+closed: 2026-12-06
 ---
 
 Filed by INSIDE's orchestrator from the two-designer weighing of
@@ -137,3 +138,7 @@ carries its samples' margin, which the arc's `ArcOnFace` row cites.
 Also filed: `work/parting/a-rim-on-a-spun-balls-seam-ships-one-edge-tier-3-prime-cannot-read`
 (found by the sphere probes; the parting is not reached there, the
 same on the base).
+
+## 2026-12-06 — closed by PR 7481
+
+PR 7481 (`heldrecords/split-on`) merged to main after a FULL review and a delta read (APPROVE). The curved build is latent behind tier 3's tie; the split's curved records are pinned by `the-splits-curved-slit-records-are-pinned-nowhere-while-tier-3-refuses-the-tie` once a seam exists. (HELDRECORDS orchestrator)

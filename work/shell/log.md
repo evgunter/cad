@@ -1601,3 +1601,10 @@ Ev said go.
   - MINOR-2: the Coincidence gap is recorded now if contained, otherwise filed P2.
   - Also taken: a countersink end-to-end row against closed-form volumes (it must catch a dropped nappe), a re-pin of the apex row so it can go red, doc renames, and a check that the dev-profile cylinder×sphere red exists on main.
 - 23:2xZ: PR 8611 merged at 39374f32 with CI green. The lane is merging main into 8639 and doing its fix pass.
+## 2026-12-06 23:10Z — PR 8611 approved and merged
+
+- The focused re-check approved 3b06b55f. All three surviving mutants (B1, C1, C2) are now killed, every door is asserted by name, and the anchor lever has one spelling.
+- I fixed the PR body's leftover `{ which }` sentence.
+- Two re-check notes go to PR 8639's fix pass, which carries 8611's code:
+  - `at_the_farther_anchor`'s parameter is named `region`, so cover-kind-match's intersect.rs 5→4 fell without the site being cleared. Rename it `reach` so the gate counts it in closed_door.rs.
+  - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
