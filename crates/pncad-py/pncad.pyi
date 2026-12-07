@@ -178,7 +178,10 @@ class EditError(PncadError):
     its `MateFault` WHOLE — the type `SolvedPoses.fault` answers in —
     so its payload and its recourse are read off the type a caller
     already knows, and `inner_variant` is that fault's word
-    (`mate_kinds_differ`, `mate_overconstrained`, …).
+    (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
+    program that is no path's: `inner_variant` is `not_a_path`, and
+    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
+    `lattice`, `drawn_on`, `block`).
     """
 
     variant: str
@@ -208,6 +211,7 @@ class EditError(PncadError):
     value_path: Optional[str]
     pin: Optional[ContentPin]
     fault: Optional[MateFault]
+    path_fault: Optional[str]
 
 class EvaluationError(PncadError):
     """A node produced no value, or produced the wrong kind.
@@ -215,6 +219,7 @@ class EvaluationError(PncadError):
     `reason` is `unknown_node`, `wrong_kind`, `empty_boolean`,
     `node_failed`, or `poisoned`. `kind` (which door refused),
     `inner_kind` (the arm of the kernel refusal that door holds),
+    `place` (where along its path a `path_sweep` refused),
     `through` (the nearest failed ancestor) and `document` (the part
     the node is in) are always present, `None` where the reason has none
     (attributes never go missing).
@@ -271,6 +276,7 @@ class EvaluationError(PncadError):
     node: NodeId
     kind: Optional[str]
     inner_kind: Optional[str]
+    place: Optional[PathPlace]
     through: Optional[NodeId]
     document: Optional[DocRef]
 
@@ -1440,6 +1446,34 @@ class ClosedLoop:
         """The handle of the loop's last step — the closing verb's, or
         the one step of a `circle`, `circle_split` or `rectangle`."""
 
+class OpenPath:
+    """An ended path: the open chain and the program that produced it."""
+
+    @property
+    def leg_count(self) -> int: ...
+    @property
+    def step_count(self) -> int: ...
+    @property
+    def step(self) -> AuthoredStep:
+        """The handle of the path's last step."""
+
+class PathPlace:
+    """Where along its path a path sweep refused: a drawn leg, or the
+    corner after one (`EvaluationError.place`).
+
+    `variant` is which (`"leg"` or `"corner_after"`), and `index` the
+    drawn leg, or the drawn leg before the corner. Legs count from zero
+    in the order the path draws them, corners not counted; the refusal's
+    message spells the same place from one. A frozen value with no
+    constructor."""
+
+    @property
+    def variant(self) -> Literal["leg", "corner_after"]: ...
+    @property
+    def index(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
 _T = TypeVar("_T")
 
 class ArcSide:
@@ -1749,6 +1783,11 @@ class PathDirectedPoint:
     def arc_fillet_arc(
         self, spec: _LegEndIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
+    def end(self) -> OpenPath:
+        """End the path here, OPEN: the chain as it stands, its last leg
+        ending at this tip. A leg end is the one state that ends a path;
+        `Node.path` makes the result a document node."""
+
 
 class PathDirected:
     """Both bits bound — the only state legs and `fillet` consume.
@@ -1935,8 +1974,9 @@ class AuthoredStep:
     loop's shape up to it, values erased.
 
     Its role accessors are its verb's role list, generated from the
-    kernel's one list: `.leg` on a leg; `.run_in`, `.arc` and `.run_out`
-    on a fillet or a fused verb; `.piece(k)` on a carrier form, `k`
+    kernel's one list: `.leg` on a leg; `.run_in` and `.arc` on a
+    fillet, and `.run_out` too on a fused verb that authors its arrival
+    arc (`fillet_arc`, `arc_fillet_arc`); `.piece(k)` on a carrier form, `k`
     checked against its count; none on a binder. An accessor the step's
     verb does not draw raises `AttributeError`.
 
@@ -2232,6 +2272,29 @@ class Node:
     @overload
     @staticmethod
     def profile(outline: list[ClosedLoop]) -> Node: ...
+    @staticmethod
+    def path(path: OpenPath) -> Node:
+        """The path an ended PATHS chain authors, drawn on its own xy:
+        one open chain of line and arc legs. Built from the chain's
+        RECORDED program, as `Node.profile` is from a closed loop's. A
+        path builds no body; `Node.sweep` reads it."""
+    @staticmethod
+    def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
+        """Sweep a profile along a path, carried rigidly without turning
+        about the path.
+
+        The path's start frame stands on the profile: its start at the
+        profile's origin, its start tangent along the profile's +z, and
+        its left, the side a counterclockwise turn bends toward, along
+        `heading` in the profile's plane (`Formula.zero("angle")` along
+        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
+        section, each arc leg revolves it, and a corner turns it about
+        the corner. The body lies in the profile's coordinates.
+
+        A cusp, a section reaching across a turn's axis or not wholly
+        outside a corner's bend, and the chain sweep's other refusals
+        arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
+        `place` naming the leg or corner."""
     @staticmethod
     def extrude(profile: _Operand, distance: _LengthArg) -> Node:
         """Extrude a profile along its own z by a signed depth.
@@ -4083,6 +4146,13 @@ class DocEdit:
     def set_program(
         node: NodeId,
         outline: ClosedLoop,
+        keep: list[dict[AuthoredStep, StepId]],
+    ) -> DocEdit: ...
+    @overload
+    @staticmethod
+    def set_program(
+        node: NodeId,
+        outline: OpenPath,
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit: ...
     @overload
@@ -7968,8 +8038,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or
-    `smooth_join`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
+    `smooth_join` or `arc_on_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

@@ -11675,6 +11675,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     }
     let read = offset(carrier, window, surface, band);
     crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
+        .map(drop)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 

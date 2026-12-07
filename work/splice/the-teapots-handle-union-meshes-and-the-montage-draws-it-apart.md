@@ -2,10 +2,13 @@
 id: the-teapots-handle-union-meshes-and-the-montage-draws-it-apart
 kind: issue
 title: The teapot's handle ∪ vessel builds and meshes, and the montage still draws the handle as its own body
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-06
 priority: P1
 cost: M
+pr: 8540
+branch: splice/teapot-joined-pot
 ---
 
 
@@ -32,3 +35,7 @@ and the gallery document still carry the handle as its own body
 solids. Shipping the union moves rendered frames, so it re-baselines them.
 
 Not measured: the joined pot's mesh at ε 1e-6 and 1e-12.
+
+## Closed
+
+PR 8540 (2026-12-06). The handle is drawn joined: at ε 1e-6 and 1e-9 as part of the one union of the vessel, the handle and the spout the montage, the exports and the gallery document carry (see `the-teapots-spout-union-builds-and-the-montage-draws-it-apart`'s Closed note for the table). The handle ∪ vessel union alone was measured at the two ε this row left open: `teapot::wall_probes`, which holds its mesh closed and wound at δ 2e-4, passes at ε 1e-6 (152 s) and 1e-12 (106 s). At 1e-12 the whole teapot's union stops at the spout's join (wall 3), so the four parts are drawn apart there and the caption says why.
