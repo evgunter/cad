@@ -434,8 +434,9 @@ fn rule_sides<'a>(
     let edge_sides = sides_of(body, ek)?;
     for s in [edge_sides.plus, edge_sides.minus] {
         // A face whose route refused is reported at its own turn in arena
-        // order, and sizes nothing: the run does not mesh it.
-        if !routes.sizes(s.face) {
+        // order, and sizes nothing: the run does not mesh it. A plane's lane
+        // lays no lattice. Both are the route's decision, read here.
+        if routes.lane(s.face)? != Some(crate::tessellate::Lane::Trimmed) {
             continue;
         }
         let lattice = match lattices.entry(s.face) {
@@ -707,9 +708,8 @@ enum Reads {
 }
 
 impl FaceLattice {
-    /// The lattice of face `fk` beside `curve`, or `None` for a face whose
-    /// lane lays none the rule sizes against: the planar lane, the trimmed
-    /// lane's cylinder arm (its boundary is chorded at its target alone,
+    /// The lattice of chart-lane face `fk` beside `curve`, or `None` where
+    /// the arm lays none the rule sizes against: the cylinder arm (its boundary is chorded at its target alone,
     /// `work/tesslane/the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice.md`).
     /// Its steps are the face's chart row's ([`ChartRow::steps`]):
     ///
@@ -729,28 +729,23 @@ impl FaceLattice {
         delta: f64,
         bounds: &mut FaceBounds,
     ) -> Result<Option<Self>, TessellateError> {
-        Ok(match surface {
-            geom::Surface::Plane { .. } => None,
-            _ => {
-                // The spline row borrows the face's cell table, which this
-                // pass is the one to assemble (`face_bound`).
-                if let Some(payload) = surface.spline_chart() {
-                    face_bound(bounds, payload, fk)?;
-                }
-                match ChartRow::of(body, fk, surface, bounds)? {
-                    row @ ChartRow::Spline { .. } => Some(Self {
-                        steps: row.steps(delta),
-                        reads: Reads::SplineRows,
-                    }),
-                    ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
-                        steps: crate::trimmed::arm_steps(&row, delta),
-                        reads: Reads::ChartRows {
-                            singular: !row.singular_points().is_empty(),
-                        },
-                    }),
-                    ChartRow::Analytic(_) => None,
-                }
-            }
+        // The spline row borrows the face's cell table, which this pass is
+        // the one to assemble (`face_bound`).
+        if let Some(payload) = surface.spline_chart() {
+            face_bound(bounds, payload, fk)?;
+        }
+        Ok(match ChartRow::of(body, fk, surface, bounds)? {
+            row @ ChartRow::Spline { .. } => Some(Self {
+                steps: row.steps(delta),
+                reads: Reads::SplineRows,
+            }),
+            ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
+                steps: crate::trimmed::arm_steps(&row, delta),
+                reads: Reads::ChartRows {
+                    singular: !row.singular_points().is_empty(),
+                },
+            }),
+            ChartRow::Analytic(_) => None,
         })
     }
 
@@ -1342,7 +1337,10 @@ pub(crate) mod tests {
             let sides = sides_of(body, ek).unwrap();
             for s in [sides.plus, sides.minus] {
                 let surface = crate::tessellate::face_surface(body, s.face).unwrap();
-                assert!(routes.sizes(s.face), "a refused face");
+                let lane = routes.lane(s.face).unwrap().expect("a refused face");
+                if lane != crate::tessellate::Lane::Trimmed {
+                    continue;
+                }
                 let Some(lattice) =
                     FaceLattice::of(body, s.face, surface, delta, &mut bounds).unwrap()
                 else {
@@ -1459,7 +1457,7 @@ pub(crate) mod tests {
             let sides = sides_of(body, ek).unwrap();
             for s in [sides.plus, sides.minus] {
                 let surface = crate::tessellate::face_surface(body, s.face).unwrap();
-                if !routes.sizes(s.face) {
+                if routes.lane(s.face).unwrap() != Some(crate::tessellate::Lane::Trimmed) {
                     continue;
                 }
                 let Some(lattice) =
@@ -1986,6 +1984,54 @@ pub(crate) mod tests {
             Schedule::of((0.0, 1.0), 1, 1, &[side(16_777_216.0)]),
             Err(TessellateError::ResolutionOverflow { .. })
         ));
+    }
+
+    /// **A face's lane is the route's, and a key the route never saw is
+    /// refused.** On a washer (two planes, two cylinders) the table holds
+    /// each face's lane as `route_of` decided it: the planes the planar
+    /// lane's, the cylinders the chart lane's. A face key of another, larger
+    /// body that this body does not hold is no face the run routed, and
+    /// reads `MissingEntity { "face" }` rather than being sized.
+    #[test]
+    fn a_faces_lane_is_the_routes_and_an_unrouted_key_refuses() {
+        use crate::tessellate::{Lane, Routes};
+        use geom_core::Point2;
+        let washer = revolved(profile::ProfileLoop::polygon([
+            Point2::new(1.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(2.0, 1.0),
+            Point2::new(1.0, 1.0),
+        ]));
+        let routes = Routes::witness(&washer);
+        for (fk, _) in washer.faces() {
+            let surface = crate::tessellate::face_surface(&washer, fk).unwrap();
+            let want = if matches!(surface, geom::Surface::Plane { .. }) {
+                Lane::Planar
+            } else {
+                Lane::Trimmed
+            };
+            assert_eq!(routes.lane(fk).unwrap(), Some(want), "{fk:?}");
+        }
+        let held: std::collections::HashSet<_> = washer.faces().map(|(fk, _)| fk).collect();
+        let bigger = revolved(profile::ProfileLoop::polygon([
+            Point2::new(1.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(2.5, 0.5),
+            Point2::new(2.5, 1.0),
+            Point2::new(2.0, 1.5),
+            Point2::new(1.0, 1.5),
+            Point2::new(0.5, 1.0),
+            Point2::new(0.5, 0.5),
+        ]));
+        let stranger = bigger
+            .faces()
+            .map(|(fk, _)| fk)
+            .find(|fk| !held.contains(fk))
+            .expect("a face key the washer does not hold");
+        assert_eq!(
+            routes.lane(stranger),
+            Err(TessellateError::MissingEntity { what: "face" })
+        );
     }
 
     /// A revolved profile loop, about `y`.

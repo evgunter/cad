@@ -279,9 +279,10 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// DERIVED for the face — the second predicate asks the rims to agree
 /// with each other, which takes no `Face::sense` and answers nothing
 /// about where the material is. A consumer whose own lane rests on
-/// the premise — `mesh`'s swept-rectangle walk is the first — cites
-/// this door itself rather than inheriting the refusal transitively
-/// through a mass-properties call: no consumer keeps a transitive
+/// the premise cites this door itself rather than inheriting the
+/// refusal transitively through a mass-properties call (no crate's
+/// lane cites it now: `mesh` reads a face's domain through the lift):
+/// no consumer keeps a transitive
 /// floor, so when the certified-quadrature lane learns notched
 /// domains, each door's line changes visibly instead of a floor
 /// silently vanishing.

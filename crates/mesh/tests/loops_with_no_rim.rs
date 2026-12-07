@@ -313,12 +313,10 @@ fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door() {
     }
 }
 
-/// **One edge's column, turning at the apex: the one-seam cone.** It
-/// opens ONE iso side: its apex is the start of `travs[0]`, which opens
-/// whatever the run rule says, and its far junction is off the axis and
-/// continues. Its loop is all spurs, but its far tip is no singular
-/// point of the chart, so it is no wrap strip, and its one opening states
-/// the edge's column.
+/// **One edge, turning at the apex: the one-seam cone.** Its loop is the
+/// edge down and back, and its far tip is no singular point of the
+/// chart, so the lift has no turn there to place the return by: the
+/// face refuses at the lift's door.
 #[test]
 fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door() {
     let body = one_seam_cone();
@@ -329,7 +327,7 @@ fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_
     assert_refuses_at_the_lifts_door("one-seam cone", &body, SurfaceKind::Cone, 0.05, stores_none);
 }
 
-/// **The one-seam sphere is the wrap strip once its rows are minted**: a
+/// **The one-seam sphere meshes as the ball once its rows are minted**: a
 /// record of what `tessellate` does today with a body outside its
 /// contract, not a guarantee. The body is the one-face ball with its
 /// edge's description left unwritten, so it is not tier-2 valid: the edge
@@ -356,7 +354,7 @@ fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
             Err(mesh::TessellateError::DomainUnread { cause, .. })
                 if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))
         ),
-        "the unminted one-seam sphere stores no lift for the strip to read: {unminted:?}"
+        "the unminted one-seam sphere stores no lift for the lane to read: {unminted:?}"
     );
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the one-seam sphere's rows mint");
     common::check_mesh_acceptance(&body, 0.05, Some((4.0 * PI / 3.0, 4.0 * PI)));

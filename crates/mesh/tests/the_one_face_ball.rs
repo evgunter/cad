@@ -1,9 +1,10 @@
 //! **The one-face ball meshes as its wrap edge's two sides** (DESIGN
 //! `[topology]`, the seam clause and tiers 2/3): a sphere face whose loop
 //! walks one wrap meridian pole to pole and back. Its chart image is
-//! empty and both ends of the edge are tips, so the walk places the
-//! edge's two traversals a period apart, the whole chart strip, rather
-//! than as one zero-width column.
+//! empty and both ends of the edge are tips, so the lift places the
+//! edge's two traversals a period apart, the chart's whole width, rather
+//! than on one meridian with no width, and the chart lane meshes that
+//! domain.
 //!
 //! A full revolve mints the tips: its curved wall reaches each pole or
 //! apex by one wrap edge.
@@ -195,12 +196,12 @@ fn the_one_face_spindle_meshes_as_its_revolve() {
     }
 }
 
-/// **A slit between the tips is not the strip.** The one-face ball with
+/// **A slit between the tips is not the whole chart.** The one-face ball with
 /// its meridian cut at two points and a second arc stated on that
 /// meridian between them (a slit face). The ball
 /// face's loop runs pole to pole and back, its spurs ending on both
 /// poles, but its chart image keeps the slit's two arcs, so the face is
-/// not read as the strip. The lift turns the face a whole turn round each
+/// not read as the chart's whole width. The lift turns the face a whole turn round each
 /// pole, the slit's two arcs a turn apart (`topo::pcurves`' slit rule).
 /// The ball face is first in arena order and the run refuses at the slit
 /// face, so the ball face's lane answered without refusing; the refusal is

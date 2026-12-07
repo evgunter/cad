@@ -1,7 +1,7 @@
 //! The [`tessellate`] entry point: δ validation, deterministic mesh
 //! vertex minting, the chord pass, and per-face dispatch.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
@@ -315,12 +315,13 @@ pub(crate) struct FaceRoute {
     pub(crate) read: Option<Detached>,
 }
 
-/// **The faces whose route refused, read once per run** ([`route_of`]):
-/// each is reported at its own turn in arena order and sizes nothing, so
-/// the chord pass skips it. Every other face's lane is its surface's kind
-/// (a plane's the planar lane, every other the chart lane).
+/// **Each face's lane as [`route_of`] decided it, read once per run**:
+/// `Some(lane)` for a face routed to a lane, `None` for one whose route
+/// refused, which is reported at its own turn in arena order and sizes
+/// nothing. The chord pass reads a face's lane here rather than deciding
+/// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
-    refused: HashSet<FaceKey>,
+    lanes: HashMap<FaceKey, Option<Lane>>,
 }
 
 impl Routes {
@@ -341,18 +342,26 @@ impl Routes {
                 },
             })
             .collect();
-        let refused = routed
+        let lanes = routed
             .iter()
-            .filter(|r| r.route.is_err())
-            .map(|r| r.face)
+            .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { refused }, routed)
+        (Self { lanes }, routed)
     }
 
-    /// Whether face `fk` is meshed this run, so its lane sizes its
-    /// boundary: every face whose route did not refuse.
-    pub(crate) fn sizes(&self, fk: FaceKey) -> bool {
-        !self.refused.contains(&fk)
+    /// Face `fk`'s lane this run: `Some` where its route chose one, so
+    /// that lane sizes its boundary, and `None` where its route refused.
+    ///
+    /// # Errors
+    ///
+    /// [`TessellateError::MissingEntity`] (`"face"`) for a key this table
+    /// never routed: every face of the body is routed, so such a key is no
+    /// face of it, which the read this replaced refused the same way.
+    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Option<Lane>, TessellateError> {
+        self.lanes
+            .get(&fk)
+            .copied()
+            .ok_or(TessellateError::MissingEntity { what: "face" })
     }
 
     /// The table alone, at the witness tolerance's band: what a unit

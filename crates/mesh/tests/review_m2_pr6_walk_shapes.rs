@@ -98,9 +98,9 @@ fn survives_axis_touching_wedge_angles() {
 
 #[test]
 fn survives_cone_wedges_apex_junctions_below_three_half_pi() {
-    // Apex-touching wedges: the apex junction's u assignment under
-    // partial angles either side of π (the unwrap_tie band edges) and
-    // up to the edge of the working window (θ ≤ 3π/2).
+    // Apex-touching wedges at partial angles either side of π and up to
+    // θ = 3π/2 − 0.01: the apex's chart `u` is the lift's at each of its
+    // traversals, on the walked cone.
     for theta in [0.3, PI - 0.01, PI + 0.01, 1.5 * PI - 0.01] {
         let body = rev(cone_profile(), Revolution::Partial(theta));
         for delta in [0.25, 0.04] {

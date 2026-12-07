@@ -2407,16 +2407,19 @@ fn significant(x: f64, bits: u32) -> f64 {
     f64::from_bits(x.to_bits() & !((1u64 << (53 - bits)) - 1))
 }
 
-/// **A vertex the walk meets again on one chart branch is one UV
+/// **A vertex the boundary meets again on one chart branch is one UV
 /// location**: each entry of a mesh id takes the `(u, v)` of that id's
 /// first entry on its branch, bit for bit. A later entry is on an
 /// earlier entry's branch where [`Period::near`] renames it onto that
 /// entry's copy by no whole period, in every angle channel (`near`'s
 /// half-period marks decide it, and it answers the entry itself, bit for
 /// bit, on its own copy); a length channel has one branch. An entry on
-/// no branch met yet starts one. The polygon reads each entry off its
-/// own traversal's pcurve, and two images of one vertex agree only to
-/// rounding; pinned, the CDT holds the vertex as one handle per branch,
+/// no branch met yet starts one. The polygon takes a traversal's end
+/// points from the lift (`Lift::joint_point` / `exit_point`: the meet
+/// of held lines, or the image's own map value elsewhere) and its
+/// interior points off its own pcurve, so two entries of one vertex,
+/// read at two traversals' ends, agree only to rounding where no held
+/// line meets there; pinned, the CDT holds the vertex as one handle per branch,
 /// the boundary pinch [`Pinches`] meshes. So a mesh id at two UV
 /// locations is a singular vertex's copies or one vertex on two
 /// branches, at least half a period apart.
@@ -4639,7 +4642,9 @@ pub(super) mod tests {
         let (mut faces, mut worst) = (0, 0.0f64);
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
-            if !matches!(surface, geom::Surface::Sphere { .. }) || !routes.sizes(fk) {
+            if !matches!(surface, geom::Surface::Sphere { .. })
+                || routes.lane(fk).unwrap().is_none()
+            {
                 continue;
             }
             faces += 1;
@@ -4799,7 +4804,7 @@ pub(super) mod tests {
                     continue;
                 };
                 let (apex, axis) = (frame.origin(), frame.axis());
-                if !routes.sizes(fk) {
+                if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
                 let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
@@ -4877,7 +4882,7 @@ pub(super) mod tests {
                         continue;
                     }
                     assert!(
-                        routes.sizes(fk),
+                        routes.lane(fk).unwrap() == Some(crate::tessellate::Lane::Trimmed),
                         "{name}: every cone and torus face is meshed on the chart lane"
                     );
                     faces += 1;
@@ -5712,7 +5717,9 @@ pub(super) mod tests {
         let mut with_poles = 0;
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
-            if !matches!(surface, geom::Surface::Sphere { .. }) || !routes.sizes(fk) {
+            if !matches!(surface, geom::Surface::Sphere { .. })
+                || routes.lane(fk).unwrap().is_none()
+            {
                 continue;
             }
             let crate::chart_table::ChartRow::Analytic(row) =
@@ -6479,7 +6486,7 @@ pub(super) mod tests {
         body.faces()
             .filter_map(|(fk, _)| {
                 let surface = body.face_surface(fk).unwrap();
-                (!matches!(surface, geom::Surface::Plane { .. }) && routes.sizes(fk)).then(|| {
+                (routes.lane(fk).unwrap() == Some(crate::tessellate::Lane::Trimmed)).then(|| {
                     let lift = super::face_domain(body, fk, tol.band).unwrap();
                     let answer = super::tessellate_trimmed(
                         body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,
