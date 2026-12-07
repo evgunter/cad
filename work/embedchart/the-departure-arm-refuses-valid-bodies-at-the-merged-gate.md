@@ -93,3 +93,18 @@ this row's. A measure-only reading
 of A (`TMP_RAY` and `TMP_QUAD` on the measure branch) turns 5 of the 7
 green and no other test red (`topo::all` 37 red against 42, the
 difference exactly those 5); the other 2 stop at B.
+
+## C read, 0 turned alone (EMBEDCHART, 2026-12-06)
+
+Cause C is read by `embedchart/reflex-unshared-clip`
+(`a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero`).
+Of the three buckets' 22 tests in `editor-core::all` and `topo::all` (lane
+C's lists were not committed; rebuilt at
+`measure/reflex-unshared-clip/buckets.tsv` on
+`origin/embedchart/reflex-unshared-clip-measure`, from those two crates
+only), none turns: they wait on
+`no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`
+(EMBEDSMOOTH) and
+`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`
+(EMBEDWALK).
+
