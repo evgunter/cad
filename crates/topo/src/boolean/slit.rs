@@ -4004,17 +4004,19 @@ fn touches_boundary_between<T: Decide>(
 }
 
 /// **Rests vertex `v` on a vertex of `face`'s loops**, where one record
-/// puts it inside edge `g` of `face`'s boundary and no other record names
-/// `g`: `g` is divided at `v`'s point, and the record becomes a
-/// vertex-vertex record of `v` and the new vertex, citing what it cited,
-/// which the parting joins ([`part`]).
+/// puts it inside edge `g` of `face`'s boundary: `g` is divided at `v`'s
+/// point, and the record becomes a vertex-vertex record of `v` and the
+/// new vertex, citing what it cited, which the parting joins ([`part`]).
+/// A record resting another vertex on `g` goes to the piece holding it,
+/// ordered against `v`'s point along `g`
+/// ([`BooleanDecision::PartingOrder`]).
 ///
 /// # Errors
 ///
-/// `None` where several records put `v` on the boundary, another names
-/// `g`, or `v`'s point reads off `g`'s interior; `Some` of
-/// [`BooleanError::Escalated`] where that reading is in band, or of the
-/// split's refusal.
+/// `None` where several records put `v` on the boundary, a record names
+/// `g` other than a vertex resting on it, or a point reads off `g`'s
+/// interior or at `v`'s; `Some` of [`BooleanError::Escalated`] where a
+/// place or an order along `g` is in band, or of the split's refusal.
 fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     records: &mut ContactRecords,
@@ -4032,34 +4034,56 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     let [g] = touched[..] else {
         return Err(None);
     };
-    let named = [Cell::Vertex(v), Cell::Edge(g)];
-    let rest = |cells: [Cell; 2]| cells == named || cells == [named[1], named[0]];
-    if records
-        .rows()
-        .iter()
-        .any(|r| !rest(r.record.cells()) && r.record.cells().contains(&Cell::Edge(g)))
-    {
-        return Err(None);
-    }
-    let point = crate::readback::vertex_point(body, v).map_err(|_| Some(run_past_desync()))?;
     let (carrier, span) = span_of(body, g).ok_or_else(|| Some(run_past_desync()))?;
-    let at = match on_span(&Span::new(&carrier, span), point, band, run_past_desync()) {
-        Ok(t) => t,
-        Err(e @ BooleanError::Escalated { .. }) => return Err(Some(e)),
-        Err(_) => return Err(None),
+    let along = Span::new(&carrier, span);
+    // Where vertex `u` sits along `g`.
+    let place = |u: VertexKey| {
+        let point = crate::readback::vertex_point(body, u).map_err(|_| Some(run_past_desync()))?;
+        match on_span(&along, point, band, run_past_desync()) {
+            Ok(t) => Ok((t, point)),
+            Err(e @ BooleanError::Escalated { .. }) => Err(Some(e)),
+            Err(_) => Err(None),
+        }
     };
+    let (at, point) = place(v)?;
+    // Each other vertex resting on `g`, by its record, and whether it
+    // lies past `v`'s point, on the piece the split mints.
+    let mut resting: BTreeMap<[Cell; 2], (VertexKey, bool)> = BTreeMap::new();
+    for row in records.rows() {
+        let named = row.record.cells();
+        if !named.contains(&Cell::Edge(g)) {
+            continue;
+        }
+        match row.record.kind() {
+            ContactKind::VertexEdge(u, _) if u == v => {}
+            ContactKind::VertexEdge(u, _) => {
+                let (t, _) = place(u)?;
+                let past = parting_order(&carrier, (t, at), band, run_past_desync)
+                    .map_err(|e| matches!(e, BooleanError::Escalated { .. }).then_some(e))?;
+                resting.insert(named, (u, past));
+            }
+            _ => return Err(None),
+        }
+    }
     let split = body
         .split_edge_onto(g, at, point, tol)
         .map_err(|e| Some(e.into()))?;
     let mut rewritten = ContactRecords::default();
     for row in records.rows() {
-        if rest(row.record.cells()) {
-            let record = Contact::new(body, Cell::Vertex(v), Cell::Vertex(split.vertex))
-                .map_err(|_| Some(run_past_desync()))?;
-            rewritten.push(Cited::new(record, row.cites.clone()));
+        let named = row.record.cells();
+        let record = if let Some(&(u, past)) = resting.get(&named) {
+            let piece = if past { split.new_edge } else { g };
+            Contact::new(body, Cell::Vertex(u), Cell::Edge(piece))
+        } else if named.contains(&Cell::Edge(g)) {
+            Contact::new(body, Cell::Vertex(v), Cell::Vertex(split.vertex))
         } else {
             rewritten.push(row.clone());
-        }
+            continue;
+        };
+        rewritten.push(Cited::new(
+            record.map_err(|_| Some(run_past_desync()))?,
+            row.cites.clone(),
+        ));
     }
     *records = rewritten;
     Ok(())

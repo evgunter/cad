@@ -1758,9 +1758,10 @@ fn a_dome_sunk_across_the_tubes_seam_rulings_builds_every_op_undeclared() {
 /// the tube meets the tube's wall along the rim's two semicircles, whose
 /// ends rest on the wall's seam ruling (v-e), and the dome's faces at
 /// each leave it into the wall's material. Each semicircle is two
-/// coincident arcs, and an end resting inside the seam ruling refuses
-/// `EdgeInFace` (`EndOnBoundary`); the v-e record carriage this row held
-/// is owed back with the parting of an end there.
+/// coincident arcs, its ends resting on vertices the seam ruling is
+/// divided at, and the wall divides between pieces of the result that
+/// touch only along the rim, whose curved faces the census does not read
+/// (`EdgeInFace`, `PartsTouch`).
 #[test]
 fn a_tube_through_the_domes_base_builds_every_op_undeclared() {
     let tol = Tol::witness();
@@ -1775,11 +1776,11 @@ fn a_tube_through_the_domes_base_builds_every_op_undeclared() {
         matches!(
             r,
             Err(BooleanError::EdgeInFace {
-                gap: topo::EdgeInFaceGap::EndOnBoundary,
+                gap: topo::EdgeInFaceGap::PartsTouch,
                 ..
             })
         ),
-        "t ∖ d: refuses the rim's end on the seam ruling: {r:?}"
+        "t ∖ d: parts into pieces touching along the rim: {r:?}"
     );
     for (label, r, want, census, contacts) in [
         (
