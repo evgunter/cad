@@ -118,3 +118,5 @@ diff that touches neither splitting nor pcurves) hit it again:
 `CAD_FUZZ_SEED=0x575b33dff38840f8`, `split_reduce` panicking at
 `crates/topo/src/pcurves/site.rs` ("HalfEdgeKey(3v1) is a member of its
 own loop").
+
+- 2026-12-07 — **another seed, from HELDRECORDS' PR 8688** (its diff is `boolean/slit.rs` and the parting's rows): the `corrupt input` job on head `6dd730ee0f` failed. Locally the same job drew `0xbf1eb7d690365b0f` and panicked at `crates/topo/src/pcurves/site.rs:407` on `HalfEdgeKey(3v1)`. It reproduces on main `b1d4e2f14f` with `CAD_FUZZ_SEED=0xbf1eb7d690365b0f CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib -- review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise`. The next push drew another seed and passed.

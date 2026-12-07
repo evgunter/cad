@@ -2572,7 +2572,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "section", "BooleanDecision::Coincidence", 1),
     ("join.rs", "section", "Coincide::Section", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
-    ("join.rs", "stands_on", "Coincide::Sectors", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
     ("mod.rs", "result_refused", "BooleanDecision::Census", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
@@ -2590,6 +2589,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "BooleanDecision::ClosedDisc", 1),
+    ("mod.rs", "decision_words", "BooleanDecision::RiderPass", 1),
     ("mod.rs", "decision_words", "BooleanDecision::LineWedges", 1),
     (
         "mod.rs",
@@ -2994,7 +2994,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("sectors.rs", "read_refusal", "LeverArm::SectorCurving", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
     ("sectors.rs", "runs_into", "Coincide::Sectors", 1),
-    ("sectors.rs", "first_order_overlap", "Coincide::Sectors", 1),
+    ("sectors.rs", "bounds_overlap", "Coincide::Sectors", 1),
     ("sectors.rs", "junction_bound_side", "Coincide::Rim", 1),
     ("sectors.rs", "junction_lump", "Coincide::Rim", 1),
     ("sectors.rs", "tangent_lump", "Coincide::TangentLocus", 1),
@@ -3019,8 +3019,9 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
-    ("slit.rs", "disc_loop", "BooleanDecision::of_normal", 1),
     ("slit.rs", "disc_loop", "BooleanDecision::ClosedDisc", 1),
+    ("slit.rs", "pass_into", "BooleanDecision::RiderPass", 1),
+    ("slit.rs", "normal_read", "BooleanDecision::of_normal", 1),
     (
         "slit.rs",
         "parting_order",
@@ -3037,7 +3038,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "spline_floor", "BooleanDecision::Containment", 1),
     ("slit.rs", "spline_floor", "BooleanDecision::of_normal", 1),
-    ("slit.rs", "walls_inside", "BooleanDecision::of_normal", 1),
     ("slit.rs", "walls_inside", "Coincide::Sectors", 1),
     (
         "standing_rows.rs",
