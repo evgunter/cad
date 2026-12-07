@@ -1646,3 +1646,8 @@ Ev said go.
     - S1: `reads_region` is derived from the dispatch or documented.
     - Docs and body fixes.
     - The cylinder residual under-read is added to the P2 item.
+- 10:43Z: PR 8677's fix pass is at ce46426d (CI green).
+  - Added `end_derived`, with a wiring row that goes red under the drop-the-call mutant.
+  - Dropped the bend guard; the tangency row is re-pinned as served, and a φ=0 `TangentDihedral` row is added.
+  - Typed `MovedEdgeCause`; the separating-cylinders NoBranch row; `its_own_reach` deduplicated; `reads_region` kept as a documented census.
+  - The focused delta check went to the same reviewer.
