@@ -3501,14 +3501,14 @@ impl ProfileProgram {
             .map(|(shape, at)| {
                 let ids = &self.ids[at.loop_ as usize];
                 shape
-                    .pieces
+                    .pieces()
                     .into_iter()
                     .map(|p| crate::ProfileEdgeRef::Piece {
                         step: ids[at.written_step(p.step) as usize],
                         role: p.role,
                         member: at.member.clone(),
                     })
-                    .zip(shape.continues)
+                    .zip(shape.continues())
                     .collect()
             })
             .collect())

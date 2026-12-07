@@ -401,6 +401,7 @@ mod onto;
 mod open;
 pub mod order;
 pub mod program;
+pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
 
@@ -419,9 +420,10 @@ pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::OrderFault;
 #[doc(inline)]
 pub use program::{circle, circle_split, rectangle};
+pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
-    chain_shape, chain_states,
+    chain_shape, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
 #[doc(hidden)]
@@ -5609,11 +5611,11 @@ fn circle_split_kernel<T: Decide>(
         Err(source) => return Err(PathError::escalated(source)),
     }
     order::circle_split_count(n)?;
-    let n_t = T::count(n);
+    let n_t = T::integer(n);
     let four = T::from_f64(4.0);
     let sweep = four * (T::pi() / (T::from_f64(2.0) * n_t)).tan().atan();
     let radials: Vec<UnitVec2<T>> = (0..n)
-        .map(|k| UnitVec2::of_angle(phase + T::from_f64(2.0) * T::pi() * T::count(k) / n_t))
+        .map(|k| UnitVec2::of_angle(phase + T::from_f64(2.0) * T::pi() * T::integer(k) / n_t))
         .collect();
     let vertices: Vec<Point2<T>> = radials
         .iter()

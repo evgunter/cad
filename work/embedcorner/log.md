@@ -1936,3 +1936,24 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Tier for the fix pass: the orchestrator's read.** Tests, docs, and the merge.
   - **CLASS:** a new refuse-on-shape needs one row per refusal arm. Each arm that falls back to `Local` alone leaves a mutant alive that collapses it, and both reviewers of 8651 found an unrowed arm. This is the same shape as 8644's unbounded superset: the side of a guard that no row pushes on is the side that goes unguarded.
   - Both reviewers are archived. The P3 chart twin carries their claim-8 answer: `Local` to the depth floor, reachability untraced.
+
+- 2026-12-07 03:00Z — **D (PR 8651) is merged at `da10a7fa3f`**, from head `4c98eeb443`. The row is closed.
+  - **The fix pass, on the orchestrator's read:**
+    - Non-test code changed only in comments (three `present_plane` hunks); every other hunk is in `presentation_rows`.
+    - It merged main with 8644. On the merged head the witness union is Embedded (main refuses at 55v1), and all 7 rows pass at three ε.
+    - The census door is byte-identical (`embedcorner/pinched-plane-vertex-measure` 744b797625). All of M1–M6, M8 and M9 are red by a row.
+  - **What the lane established:**
+    - "Not two visits" cannot be built from a consistent walk, so its row pins the guard fail-closed.
+    - B's reflex pair certifies.
+    - `end_exit`'s refuse-when-stuck IS reachable from the new `Structural`. That is a loss of reach, not of soundness. Filed as P3 `an-end-shared-edge-beside-a-pinched-vertex-refuses-where-a-smaller-partner-cell-could-part`.
+    - The lane filed a P3 for the two spellings (`Pair`/`Sectors`).
+  - Lane session_013QoYWWGQHDCsBi5MutchvC is archived.
+- 2026-12-07 03:00Z — **No P0 or P1 row is dispatchable, so the sitting stops dispatching.**
+  - **The board's open P0, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, is carried by PR 8188**, which closes it on its branch. It lands with Ev's merge.
+  - **The P1 rows:**
+    - `a-rim-fifteen-zeros-…` is in gate-standing's 8269, which waits on Ev's answer on its identity;
+    - two are parked;
+    - D is closed.
+  - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
+  - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
+  - Check-ins drop to hourly.
