@@ -1,0 +1,42 @@
+== unshared
+     Summary [   0.197s] 8 tests run: 5 passed, 3 failed, 3973 skipped
+an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges
+an_acute_sectors_pieces_are_bounded_by_the_cells_projections
+the_two_pieces_hold_the_sector_in_the_cell_and_no_more
+== ray
+     Summary [   0.244s] 8 tests run: 6 passed, 2 failed, 3973 skipped
+an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges
+an_acute_sectors_pieces_are_bounded_by_the_cells_projections
+== oblique
+     Summary [   0.201s] 8 tests run: 6 passed, 2 failed, 3973 skipped
+an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges
+an_acute_sectors_pieces_are_bounded_by_the_cells_projections
+== spike
+     Summary [   0.400s] 8 tests run: 3 passed, 5 failed, 3973 skipped
+an_acute_corner_on_a_shared_rim_reads_apart_down_to_the_band
+an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges
+an_acute_sectors_pieces_are_bounded_by_the_cells_projections
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+the_two_pieces_hold_the_sector_in_the_cell_and_no_more
+== decide
+     Summary [   0.221s] 8 tests run: 7 passed, 1 failed, 3973 skipped
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+== sine
+     Summary [   0.230s] 8 tests run: 5 passed, 3 failed, 3973 skipped
+an_acute_corner_on_a_shared_rim_reads_apart_down_to_the_band
+an_acute_corners_quadrant_leaves_its_edge_at_the_faces_sine
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+== inflate2
+     Summary [   0.208s] 8 tests run: 7 passed, 1 failed, 3973 skipped
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+== inflate4
+     Summary [   0.222s] 8 tests run: 7 passed, 1 failed, 3973 skipped
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+== undercover
+     Summary [   0.200s] 8 tests run: 6 passed, 2 failed, 3973 skipped
+an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
+== wrongside
+     Summary [   0.263s] 8 tests run: 6 passed, 2 failed, 3973 skipped
+an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted
+the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute
