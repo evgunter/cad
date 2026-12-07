@@ -633,11 +633,10 @@ fn the_windmill_story() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert!(
-        common::row_of(&session.tree_rows(), hub_i)
-            .constraints
+        common::constraints_of(&session, hub_i)
             .iter()
             .any(|child| child.mate == seat_mate),
-        "the mate is a child of the hub's row"
+        "the mate is in the hub's bundle"
     );
     assert_eq!(
         session.at_rest(),

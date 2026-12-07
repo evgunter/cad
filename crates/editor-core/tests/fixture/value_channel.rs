@@ -235,8 +235,8 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                 profile::SegmentKind::Line { .. } => d.u64(0),
                                 profile::SegmentKind::Arc { arc, turn, .. } => {
                                     d.u64(match turn {
-                                        geom_core::Sign::Negative => 2,
-                                        geom_core::Sign::Zero | geom_core::Sign::Positive => 1,
+                                        geom_core::ArcSweep::Cw => 2,
+                                        geom_core::ArcSweep::Ccw => 1,
                                     });
                                     d.scalar(arc.centre.x);
                                     d.scalar(arc.centre.y);
@@ -305,6 +305,16 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                     }
                 }
                 ValuePayload::Datum(_) => d.u64(26),
+                ValuePayload::Path(chain) => {
+                    d.u64(27);
+                    for leg in chain.legs() {
+                        d.scalar(leg.from.x);
+                        d.scalar(leg.from.y);
+                        d.scalar(leg.to.x);
+                        d.scalar(leg.to.y);
+                        d.scalar(leg.length());
+                    }
+                }
             }
         }
     }

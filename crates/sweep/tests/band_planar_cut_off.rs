@@ -68,7 +68,7 @@ pub(crate) fn midpoint_tol() -> f64 {
 /// minted, the largest distance from either face's stored plane,
 /// cylinder or sphere, with the number of arcs read.
 pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     let (mut arcs, mut worst) = (0, 0.0f64);
     let minted = rec
         .arcs
@@ -315,7 +315,7 @@ fn one_edge_of_a_box_is_cut_off_at_both_end_faces() {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "one edge");
         assert_eq!(out.blend_faces.len(), 1, "one band");
         assert!(out.corner_faces.is_empty(), "no corner patch");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.arcs.len(), 2, "one end curve per end");
         assert_eq!(rec.feet.len(), 4, "two feet per end");
         assert_eq!(rec.dead.vertices.len(), 2, "both old vertices retired");
@@ -432,7 +432,7 @@ fn an_oblique_end_face_cuts_both_verbs_off_at_the_prism_closed_form() {
     let e = edge(&body, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "oblique ends");
-        assert_eq!(out.naming.as_ref().expect("births").arcs.len(), 2);
+        assert_eq!(out.naming.arcs.len(), 2);
     }
 }
 

@@ -148,6 +148,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+mod carry;
 pub(crate) mod carve;
 pub mod cell_region;
 pub(crate) mod census;
@@ -239,12 +240,16 @@ pub use one_record::{DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
+#[cfg(test)]
+mod point_key_ties;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
 pub mod readback;
+#[cfg(test)]
+mod record_ties;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -403,6 +408,92 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Lever<f64>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
+    /// **Each face pair of a finished body asked alone agrees with the
+    /// whole ask** (`[topology.tiers]`'s per-pair certificate): for each
+    /// solid, the at-rest gate's question over all its faces, then over
+    /// each pair of them (a face against itself too) alone. Every lone
+    /// verdict holds where the whole holds, and the lone receipts sum to
+    /// the whole's. `Ok` is how many pairs were asked.
+    ///
+    /// # Errors
+    ///
+    /// The first solid whose whole ask does not hold, a lone verdict that
+    /// does not hold, or receipts that do not sum, in words.
+    pub fn lone_pairs_agree(
+        finished: &crate::AtRestBody<f64>,
+        tol: geom_core::Tol,
+    ) -> Result<usize, String> {
+        use crate::clearance::{
+            Asked, CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking,
+        };
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        let geometric = finished.geometric();
+        let body: &Body<f64> = finished;
+        let mut asked = 0;
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            let whole = embedded(&geometric, faces.clone(), band, GATE_BUDGETS);
+            if !matches!(whole.verdict, Embedding::Embedded) {
+                return Err(format!(
+                    "solid {solid:?} does not hold whole: {:?}",
+                    whole.verdict
+                ));
+            }
+            let mut sum = CellReceipt::default();
+            for (i, &a) in faces.iter().enumerate() {
+                for &b in &faces[i..] {
+                    let lone = embedded_asking(
+                        &geometric,
+                        faces.clone(),
+                        Asked::These([(a, b)].into_iter().collect()),
+                        band,
+                        GATE_BUDGETS,
+                    );
+                    if !matches!(lone.verdict, Embedding::Embedded) {
+                        return Err(format!(
+                            "solid {solid:?}: the pair {a:?}, {b:?} holds in the whole ask and \
+                             alone reads {:?}",
+                            lone.verdict
+                        ));
+                    }
+                    sum = sum.plus(lone.receipt);
+                    asked += 1;
+                }
+            }
+            if sum != whole.receipt {
+                return Err(format!(
+                    "solid {solid:?}: the lone receipts sum to {sum:?}, the whole is {:?}",
+                    whole.receipt
+                ));
+            }
+        }
+        Ok(asked)
+    }
+
+    /// **Every pair of line edges of `body` on one segment by structure
+    /// that no pair of `recorded` names**: two distinct line edges on
+    /// the same two point keys (`census::shared_segments`), against the
+    /// edge–edge records a body holds (`ContactRecords::edge_edge`).
+    /// Tier 3′ passes such a pair on its shared bounds today
+    /// (`census::ee_collinear_lane`), an exemption that comes out once
+    /// the doors record the coincident edges they mint (Ev, PR 5967
+    /// decisions 2 and 3); a door that does leaves none.
+    #[must_use]
+    pub fn unrecorded_shared_segments<T: Real>(
+        body: &Body<T>,
+        recorded: impl IntoIterator<Item = (crate::EdgeKey, crate::EdgeKey)>,
+    ) -> Vec<[crate::EdgeKey; 2]> {
+        let held: std::collections::BTreeSet<[crate::EdgeKey; 2]> = recorded
+            .into_iter()
+            .flat_map(|(a, b)| [[a, b], [b, a]])
+            .collect();
+        crate::census::shared_segments(body)
+            .into_iter()
+            .map(|pair| pair.edges)
+            .filter(|edges| !held.contains(edges))
+            .collect()
     }
 
     /// The at-rest window's reasons for an incidence refusal, one per
@@ -1702,6 +1793,8 @@ pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
 mod rest_facts;
+#[cfg(any(test, feature = "test-support"))]
+pub use rest_facts::KeptRun;
 pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
@@ -1710,25 +1803,24 @@ pub(crate) mod vertex_section;
 pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision, BooleanError,
-    BooleanErrorKind, BooleanInputs, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
-    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell,
-    Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords,
-    DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
-    EdgePieceClass, EeContact, EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held,
-    HeldRefusal, Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
-    JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, MemberInputs,
-    NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
-    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
-    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
-    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, UncutFace, UnreadPartner,
-    VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
-    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
-    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
-    tangent_pair_relation, union,
+    BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp, BooleanReduction,
+    BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
+    CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
+    DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
+    EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal, Holdings,
+    JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap,
+    LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
+    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
+    NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
+    PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
+    ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
+    Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
+    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
+    UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
+    VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
+    decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
+    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
+    nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1814,7 +1906,8 @@ pub use merge_faces::{
 pub use null::CurveGeom;
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, root_along, section_near,
+    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer, root_along,
+    section_near,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
@@ -1863,19 +1956,20 @@ pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.
+pub use carry::FinishedOperand;
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-#[cfg(debug_assertions)]
-pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
     FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
     finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
+pub use finish::{finishes_on_this_thread, pairs_asked_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
@@ -1895,17 +1989,19 @@ pub use replace_face::{
 };
 pub use revert::RevertError;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
+pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::{
     HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
     ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
-    BoundClass, Escalation, FinishDesync, KnifeEdge, KnifeEdgeSite, LoopContainment, LoopDecision,
-    NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide, PointInLoopError, Section, SectionEdge,
-    SectionError, SectionGermFault, SectionGermReading, SectionPolygon, SectionRegion,
-    SectorReading, SplitError, SplitFinishError, SplitPart, SplitPlane, SplitReduceError,
-    SplitReduction, SplitResult, TangencyReadings, Uncrossable, UncrossableCarrier,
-    classify_neighborhood, plane_section, point_in_loop, split, split_reduce, vertex_sides,
+    BoundClass, Escalation, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite,
+    LoopContainment, LoopDecision, NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide,
+    PointInLoopError, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
+    SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings, Uncrossable,
+    UncrossableCarrier, classify_neighborhood, plane_section, point_in_loop, split, split_reduce,
+    vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
@@ -1914,7 +2010,7 @@ pub use validate::{
     AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,
     SCAFFOLDING_RECOURSE, SingularityLies, StaleDeclaration, UncoveredCause, Undecidable,
-    ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
+    UnreadTie, ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
     validate_closed, validate_geometric, validate_geometric_certificate,
     validate_geometric_certificate_structural, validate_geometric_structural,
     validate_pseudomanifold, validate_pseudomanifold_certificate,
@@ -1922,3 +2018,5 @@ pub use validate::{
 };
 #[cfg(test)]
 mod pending_face_rows;
+#[cfg(test)]
+mod revolved_notch_bodies;

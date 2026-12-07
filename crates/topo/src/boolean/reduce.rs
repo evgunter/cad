@@ -784,6 +784,15 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
             faces: pair.faces,
             offset: super::readable_coincidence(coincidence, sides)?,
         },
+        // A margin the plane ladder cannot read is a normal that is not
+        // finite: the operand's datum, poisoned at rest.
+        UnmergedReading::Unread(ContinuationUnread::Carrier(
+            geom_brep::CarrierEqError::Escalated { diag, .. },
+        )) if diag.margin.is_invalid() => BooleanError::PoisonedCarrierDatum {
+            pair: sides,
+            datum: super::PoisonedDatum::Normal,
+            diag,
+        },
         UnmergedReading::Unread(ContinuationUnread::Carrier(
             geom_brep::CarrierEqError::Escalated { rung, diag },
         )) => BooleanError::plane_identity(rung, diag),
@@ -1416,7 +1425,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // endpoints through `vertex_on_face`, the interior left
                     // to the neighbour faces.
                     Ok(Crossings {
-                        pose: Pose::Lies, ..
+                        pose: Pose::Lies(_),
+                        ..
                     }) => {
                         let mut hit =
                             vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
@@ -5620,7 +5630,13 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     };
     let unstored = |why: StoreRefusal| match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => refuse(escalated(diag)),
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant {
+                what: StoreRefusal::UNHELD,
+            })
+        }
         StoreRefusal::Unadmitted(Unadmitted::Off { row, .. }) => {
             refuse(unsettled(geom_brep::roots::Unsettled::Meter { row })?)
         }
@@ -5982,12 +5998,18 @@ fn crossing_unstored<T: geom_core::Real>(
     use geom_core::solved::Unadmitted;
     match why {
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-        | StoreRefusal::FlatSlope(Some(diag)) => {
+        | StoreRefusal::FlatSlope(Some(diag))
+        | StoreRefusal::Unbracketed(Some(diag)) => {
             escalate(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
         }
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
+        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+            Err(BooleanError::ClassificationInvariant {
+                what: StoreRefusal::UNHELD,
+            })
+        }
         why => Err(BooleanError::CrossingNotStored { operand, face, why }),
     }
 }
@@ -6497,7 +6519,8 @@ fn covered_posture<T: Decide>(
             pose: Pose::Apart, ..
         }) => CoveredPosture::Sign(Sign::Positive),
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => CoveredPosture::Sign(Sign::Zero),
         Ok(Crossings {
             pose: Pose::Through(_),
@@ -9820,7 +9843,7 @@ mod spline_face_rows {
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
             let (admitted, ()) =
-                decide_admit::<f64, (), f64, _>("spline_face_root_on", 0.5, band(), |_| Checked {
+                decide_admit::<f64, ()>("spline_face_root_on", 0.5, band(), |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     reach: along,
                     witness: (),

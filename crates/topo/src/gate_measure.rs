@@ -165,6 +165,44 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
     ));
 }
 
+pub fn log_unread<T: geom_core::Real>(body: &Body<T>, finding: &crate::ValidationError) {
+    if std::env::var_os("CAD_GATE_LOG").is_none() {
+        return;
+    }
+    let what = match finding {
+        crate::ValidationError::SelfContactUnread { kind, .. } => {
+            format!("SelfContactUnread {kind:?}")
+        }
+        other => format!("{other:?}")
+            .split([' ', '{', '('])
+            .next()
+            .unwrap_or("")
+            .to_owned(),
+    };
+    write(&format!(
+        "GATE\t{}\t{}\t{}\t0\t0\t0\t0\t0\tUnread {what}\t\t{}\t{}\n",
+        bin(),
+        test_name(),
+        std::any::type_name::<T>(),
+        body.solids().count(),
+        site(),
+    ));
+}
+
+pub fn log_whole<T: geom_core::Real>(body: &Body<T>) {
+    if std::env::var_os("CAD_GATE_LOG").is_none() {
+        return;
+    }
+    write(&format!(
+        "GATE\t{}\t{}\t{}\t0\t0\t0\t0\t0\tWhole\t\t{}\t{}\n",
+        bin(),
+        test_name(),
+        std::any::type_name::<T>(),
+        body.solids().count(),
+        site(),
+    ));
+}
+
 pub fn log_self_contact<T: geom_core::Real>(body: &Body<T>, kind: &str) {
     if std::env::var_os("CAD_GATE_LOG").is_none() {
         return;

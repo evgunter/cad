@@ -5,11 +5,10 @@
 //!
 //! The lowering the blend nodes run through is one generic function
 //! driven by a per-verb correspondence (`editor_core::verbs::blend`),
-//! the boolean runs through the two-operand lowering driven by its own
-//! (`editor_core::verbs::boolean`), the kernel doors are reached
-//! through the `verbs` run doors, and every migrated content tag is a
-//! function of the kernel's name for the verb rather than a number
-//! written inline. Every one of those is a re-plumbing, and a
+//! the boolean runs through the two-operand lowering, the kernel doors
+//! are reached through the `verbs` run doors, and every migrated content
+//! tag is a function of the kernel's name for the verb rather than a
+//! number written inline. Every one of those is a re-plumbing, and a
 //! re-plumbing's failure mode is a difference nobody looks for. So:
 //!
 //! - **The wire format**: a document carrying BOTH blends saves, loads

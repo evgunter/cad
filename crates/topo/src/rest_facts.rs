@@ -18,6 +18,11 @@
 //!   leave it along one ray, decided apart one order down
 //!   ([`crate::tied_vertex`]).
 //!
+//! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
+//!   the gate on the records it confirmed between two cells of one solid
+//!   (`crate::census::self_ties`), and the runs of each face at a vertex
+//!   one of them ties.
+//!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
 //! directions moved with it and, under a reflection, its sides read off
@@ -171,6 +176,22 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    records: RecordTies,
+}
+
+/// **The ties a solid's confirmed records make, as the injectivity
+/// question reads them** (`[topology.tiers]`, the finished body): two
+/// vertices one shared vertex, line edges tied end to end one shared
+/// edge. Derived at each finish from the records it confirmed; the
+/// records store no witness.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RecordTies {
+    pub(crate) vertices: Vec<[VertexKey; 2]>,
+    /// **Each class of line edges tied end to end**, the least edge first,
+    /// each with whether it runs the other way from the least. Every pair
+    /// of a class is a confirmed record of its own
+    /// (`census::self_ties`).
+    pub(crate) edges: Vec<Vec<(EdgeKey, bool)>>,
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
@@ -181,6 +202,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            records: RecordTies::default(),
         }
     }
 }
@@ -206,12 +228,17 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// **Keep each face's run from every vertex two faces can share
     /// with no edge on them**: those more than three face corners meet
-    /// at. The corners about a vertex of a closed two-manifold form one
-    /// cycle, each next to the two it shares an edge with, so two faces
-    /// that share the vertex and no edge at it are not neighbours in a
-    /// cycle of at least four. A vertex the rule misses keeps no run,
-    /// and a pair near it alone then reads no extent and is not
-    /// certified: the miss refuses, it does not permit.
+    /// at, and those on a point key another vertex of their solid holds
+    /// ([`crate::clearance::PointTies`], the question's own classes). The corners
+    /// about a vertex of a closed two-manifold form one cycle, each next
+    /// to the two it shares an edge with, so two faces that share the
+    /// vertex and no edge at it are not neighbours in a cycle of at least
+    /// four. Two vertices on one point key are one shared vertex to the
+    /// embedding question, so every face at either meets the other's
+    /// faces there with no edge. A vertex the
+    /// rule misses keeps no run, and a pair near it alone then reads no
+    /// extent and is not certified: the miss refuses, it does not
+    /// permit.
     pub(crate) fn keep_fan_runs(&mut self, body: &Body<T>, wedges: &crate::WedgeReach<'_, T>)
     where
         T: geom_core::Decide,
@@ -225,18 +252,67 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 fans[he.start].push(face);
             }
         }
-        for (vertex, faces) in fans.iter().filter(|(_, faces)| faces.len() > 3) {
-            let Some(&at) = body
-                .vertices
-                .get(vertex)
-                .and_then(|v| body.points.get(v.point))
-            else {
-                continue; // unreachable on tier-1 input
-            };
-            for &face in faces {
-                self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
+        let ties = crate::clearance::PointTies::of(body);
+        for (vertex, faces) in fans
+            .iter()
+            .filter(|&(vertex, faces)| faces.len() > 3 || ties.is_tied(vertex))
+        {
+            self.keep_runs_at(body, wedges, vertex, faces);
+        }
+    }
+
+    /// Each of `faces`' run from `vertex`.
+    fn keep_runs_at(
+        &mut self,
+        body: &Body<T>,
+        wedges: &crate::WedgeReach<'_, T>,
+        vertex: VertexKey,
+        faces: &[FaceKey],
+    ) where
+        T: geom_core::Decide,
+    {
+        let Some(&at) = body
+            .vertices
+            .get(vertex)
+            .and_then(|v| body.points.get(v.point))
+        else {
+            return; // unreachable on tier-1 input
+        };
+        for &face in faces {
+            self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
+        }
+    }
+
+    /// **Keep tier 3′'s ties** ([`RecordTies`]) and each face's run from
+    /// each vertex one of them ties: the faces at either vertex meet the
+    /// other's there with no edge, as at a shared point key
+    /// ([`Self::keep_fan_runs`]).
+    pub(crate) fn keep_record_ties(
+        &mut self,
+        body: &Body<T>,
+        ties: RecordTies,
+        band: geom_core::Band,
+    ) where
+        T: geom_core::Decide,
+    {
+        if !ties.vertices.is_empty() {
+            let wedges = crate::WedgeReach::new(body, band);
+            for &v in ties.vertices.iter().flatten() {
+                let faces: Vec<FaceKey> = body
+                    .half_edges
+                    .iter()
+                    .filter(|(_, he)| he.start == v)
+                    .filter_map(|(k, _)| body.face_of_half_edge(k))
+                    .collect();
+                self.keep_runs_at(body, &wedges, v, &faces);
             }
         }
+        self.records = ties;
+    }
+
+    /// Tier 3′'s ties ([`Self::keep_record_ties`]).
+    pub(crate) fn record_ties(&self) -> &RecordTies {
+        &self.records
     }
 
     pub(crate) fn keep_singular(&mut self, face: FaceKey, vertex: VertexKey) {
@@ -357,6 +433,21 @@ pub struct Geometric<'b, T: geom_core::Real> {
     facts: Arc<Tier3Facts<T>>,
 }
 
+/// One run tier 3 kept, beside what it is read from
+/// ([`Geometric::edge_runs_beside_their_stations`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub struct KeptRun<T: geom_core::Real> {
+    /// The edge's carrier.
+    pub carrier: geom::Curve3<T>,
+    /// The edge's span on it.
+    pub span: (T, T),
+    /// The run kept.
+    pub kept: Lever<T>,
+    /// The face's stations.
+    pub stations: Vec<geom_core::Point3<T>>,
+}
+
 impl<'b, T: geom_core::Real> Geometric<'b, T> {
     pub(crate) fn new(body: &'b Body<T>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self { body, facts }
@@ -365,7 +456,8 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     /// **A hand-built body with the runs tier 3 would keep on it, and
     /// nothing check 4 or check 6 decides**: each face's run from each
     /// edge of its boundary and from each vertex more than three edges
-    /// meet at, through the doors tier 3 keeps them by
+    /// meet at or on a shared point key, through the doors tier 3 keeps
+    /// them by
     /// ([`crate::WedgeReach`], [`Tier3Facts::keep_fan_runs`]); no class
     /// and no singular vertex. For a row that asks the question of
     /// construction state tier 3 refuses (two open sheets, a lamina) to
@@ -431,6 +523,42 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
                     let reference =
                         wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
                     runs.push((curve.carrier().kind(), kept, reference));
+                }
+            }
+        }
+        runs
+    }
+
+    /// **Every kept edge run beside what it is read from**: for each
+    /// face beside each certified edge, the edge's carrier and span, the
+    /// run tier 3 kept, and the face's stations
+    /// ([`crate::WedgeReach::stations_of`]). A slot tier 3 kept no run
+    /// on is not listed.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn edge_runs_beside_their_stations(&self) -> Vec<KeptRun<T>>
+    where
+        T: geom_core::Decide,
+    {
+        let body = self.body;
+        let wedges = crate::WedgeReach::for_runs(body);
+        let mut runs = Vec::new();
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            for face in crate::edge_faces(body, edge) {
+                if let Some(kept) = self.facts.edge_run(face, edge) {
+                    runs.push(KeptRun {
+                        carrier: curve.carrier().clone(),
+                        span: curve.params(),
+                        kept,
+                        stations: wedges.stations_of(face),
+                    });
                 }
             }
         }

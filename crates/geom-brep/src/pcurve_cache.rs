@@ -915,7 +915,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);
     }
-    let m = T::count(spans);
+    let m = T::integer(spans);
     let h = angle / m;
     // tan(h/4) through sin/cos — no transcendental beyond the scalar's
     // own `sin_cos` (the same door every harmonic pcurve uses).
@@ -930,7 +930,7 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
     let mut acc: Option<T> = None;
     for span in set.first.index()..=set.last.index() {
         let k = span.saturating_sub(degree);
-        let kf = T::count(span.saturating_sub(degree));
+        let kf = T::integer(span.saturating_sub(degree));
         let phi = (t - t0) - (kf + T::from_f64(0.5)) * h;
         let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
         let s = match (ends.get(k), ends.get(k + 1)) {
@@ -1246,7 +1246,7 @@ impl<T: Real> Pcurve<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn iso_line_for_tests(p0: [f64; 2], pl: [f64; 2]) -> Option<Self> {
-        let c = T::from_f64;
+        let c = geom_core::test_support::fixture::<T>;
         match (pl[0] == 0.0, pl[1] == 0.0) {
             (true, false) => Some(Pcurve::IsoLine {
                 line: ChartLine::column(c(p0[0])),
@@ -2098,7 +2098,56 @@ impl Pcurve<f64> {
                 image,
             } => speed::spiric_speeds((*major, *minor, *offset), image, (t0, t1)),
             Pcurve::FocalSection(image) => speed::focal_section_speeds(image),
-            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1)),
+            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1), None),
+        }
+    }
+
+    /// **The image's speed bound, read over many spans**: a reader whose
+    /// [`SpeedReader::bound`] answers [`Pcurve::speed_bound`] bit for bit,
+    /// with what a projected net's bound reads whatever the span (its
+    /// knot spans' `sup|C′|`) read once here rather than at every span.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSpeedBound::NetUnbounded`]: a projected net whose derivative
+    /// bound does not certify, which every span's bound refuses too.
+    pub fn speed_reader(&self) -> Result<SpeedReader<'_>, NoSpeedBound> {
+        let net = match self {
+            Pcurve::Projected(image) => match image.carrier() {
+                FramedCarrier::Net(net) if speed::finite_input(self) => {
+                    Some(speed::NetSpans::of(net)?)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        Ok(SpeedReader { image: self, net })
+    }
+}
+
+/// [`Pcurve::speed_bound`] over many spans of one image
+/// ([`Pcurve::speed_reader`]).
+#[derive(Debug)]
+pub struct SpeedReader<'a> {
+    image: &'a Pcurve<f64>,
+    net: Option<speed::NetSpans>,
+}
+
+impl SpeedReader<'_> {
+    /// [`Pcurve::speed_bound`] over `[t0, t1]`, bit for bit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pcurve::speed_bound`].
+    pub fn bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
+        match (self.image, &self.net) {
+            (Pcurve::Projected(image), Some(net)) => {
+                if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
+                    return Err(NoSpeedBound::NotASpan);
+                }
+                speed::projected_speeds(image, (t0, t1), Some(net))
+            }
+            _ => self.image.speed_bound(t0, t1),
         }
     }
 }
@@ -5561,6 +5610,109 @@ impl<T: Decide> PcurveCache<T> {
             certificate,
             ..self.clone()
         })
+    }
+}
+
+impl<T: Real> Channel<T> {
+    /// Whether `other` is this channel: one kind, every scalar by `same`.
+    fn same_by(self, other: Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (
+                Self::Angle { phase, winding },
+                Self::Angle {
+                    phase: p,
+                    winding: w,
+                },
+            ) => winding == w && same(phase, p),
+            (
+                Self::Free { c, a, b, l },
+                Self::Free {
+                    c: c2,
+                    a: a2,
+                    b: b2,
+                    l: l2,
+                },
+            ) => same(c, c2) && same(a, a2) && same(b, b2) && same(l, l2),
+            (Self::Angle { .. } | Self::Free { .. }, _) => false,
+        }
+    }
+}
+
+impl<T: Real> PcurveCache<T> {
+    /// **Whether `other` is this row**: one image, its every scalar, its
+    /// parameter range and its certificate each by [`Real::same_value`].
+    /// A spiric, focal or projected image is never read as another's
+    /// (`false`). The support a row holds is its carrier and chart, which
+    /// a reader comparing rows compares where it reads them.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let same = T::same_value;
+        let image = match (&self.pcurve, &other.pcurve) {
+            (Pcurve::Harmonic { u, v }, Pcurve::Harmonic { u: u2, v: v2 }) => {
+                u.same_by(*u2, same) && v.same_by(*v2, same)
+            }
+            (Pcurve::Fitted(a), Pcurve::Fitted(b)) | (Pcurve::General(a), Pcurve::General(b)) => {
+                a.same_content(b, same)
+            }
+            (
+                Pcurve::IsoLine { line, at0, rate },
+                Pcurve::IsoLine {
+                    line: l,
+                    at0: a,
+                    rate: r,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*at0, *a)
+                    && same(*rate, *r)
+            }
+            (
+                Pcurve::IsoArc {
+                    line,
+                    g0,
+                    gd,
+                    t0,
+                    angle,
+                    breaks,
+                    ends,
+                },
+                Pcurve::IsoArc {
+                    line: l,
+                    g0: g,
+                    gd: d,
+                    t0: t,
+                    angle: an,
+                    breaks: b,
+                    ends: e,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*g0, *g)
+                    && same(*gd, *d)
+                    && same(*t0, *t)
+                    && same(*angle, *an)
+                    && breaks == b
+                    && ends.len() == e.len()
+                    && ends.iter().zip(e.iter()).all(|(&x, &y)| same(x, y))
+            }
+            (
+                Pcurve::Harmonic { .. }
+                | Pcurve::Fitted(_)
+                | Pcurve::General(_)
+                | Pcurve::IsoLine { .. }
+                | Pcurve::IsoArc { .. }
+                | Pcurve::Spiric { .. }
+                | Pcurve::FocalSection(_)
+                | Pcurve::Projected(_),
+                _,
+            ) => false,
+        };
+        image
+            && same(self.param_start, other.param_start)
+            && same(self.param_end, other.param_end)
+            && self.certificate.same_as(&other.certificate)
     }
 }
 
@@ -9630,7 +9782,7 @@ fn arc_rim_weight<T: SpanLocate>(
     angle: T,
     spans: usize,
 ) -> ArcRimWeight<T> {
-    let h = angle / T::count(spans);
+    let h = angle / T::integer(spans);
     let (sin_half, cos_half) = (h * T::from_f64(0.5)).sin_cos();
     let margin = match arc_rim_ratio(column) {
         Some(w) => w - cos_half,
@@ -9714,7 +9866,7 @@ pub(crate) fn arc_rim_turn<T: Decide>(
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return None,
     }
-    let m = T::count(spans);
+    let m = T::integer(spans);
     Some(T::from_f64(2.0) * w.acos() * m)
 }
 
@@ -9933,10 +10085,10 @@ fn run_iso_arc_checks<T: Decide>(
     // sub-arc breaks over the chart's own held domain, both in `T`.
     let kn = b.knot_values().values();
     let expected: Vec<T> = {
-        let m = T::count(spans);
+        let m = T::integer(spans);
         let mut v = vec![cu0, cu0, cu0];
         for k in 1..spans {
-            let t = cu0 + (cu1 - cu0) * T::count(k) / m;
+            let t = cu0 + (cu1 - cu0) * T::integer(k) / m;
             v.push(t);
             v.push(t);
         }
@@ -10092,7 +10244,7 @@ fn run_iso_arc_checks<T: Decide>(
     let mut chat: Vec<Point3<T>> = Vec::with_capacity(2 * spans + 1);
     chat.push(on(T::zero()));
     for k in 0..spans {
-        let base = h * T::count(k);
+        let base = h * T::integer(k);
         chat.push(tangent(base + h * T::from_f64(0.5)));
         chat.push(on(base + h));
     }
@@ -10508,7 +10660,7 @@ fn seam_envelope<T: Decide>(
             // The Greville abscissa of the held knots, summed in
             // order from the first (`f64`'s sum from `-0.0` is that).
             let window = &kn[i + 1..=i + p];
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::count(p);
+            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
             let t_at = (xi - v0) / rate;
             hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
         }
@@ -11377,7 +11529,7 @@ fn farthest_at<T: Real>(
 /// [`INCIDENCE_SAMPLES`] + 1 evenly spaced parameters of `[t0, t1]`, its
 /// ends included.
 fn sample_schedule<T: Real>((t0, t1): (T, T)) -> impl Iterator<Item = T> {
-    (0..=INCIDENCE_SAMPLES).map(move |i| t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES))
+    (0..=INCIDENCE_SAMPLES).map(move |i| T::station(t0, t1, i, INCIDENCE_SAMPLES))
 }
 
 /// **The mint's incidence read alone** (D3), for a door that meters an
@@ -11675,6 +11827,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     }
     let read = offset(carrier, window, surface, band);
     crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
+        .map(drop)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 

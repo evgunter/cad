@@ -8443,8 +8443,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: every finding, none folded into another;
     /// completion's refusal as [`ValidationError::Pcurve`].
     fn finish(built: crate::Built<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::finish_completed(completed, records, tol), refused)
     }
@@ -8556,8 +8556,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: the finish's findings, or tier 2's at
     /// the box scalars; completion's refusal as [`ValidationError::Pcurve`].
     fn leaf(built: crate::Built<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::leaf_completed(completed, records, tol), refused)
     }

@@ -57,11 +57,11 @@ the mesh as a whole encloses the body.
 
 `[mesh.sizing]`
 
-**Make the mesh as coarse as possible without extra work.** Each lane
-(curved, trimmed, NURBS) chooses its grid step from the bound on a
-triangle inside one cell of its grid, and takes the coarsest step that
-bound allows at δ. The step chooses how dense the mesh is. What holds
-a triangle within δ is its certificate.
+**Make the mesh as coarse as possible without extra work.** Each
+chart's lattice step comes from the bound on a triangle inside one cell
+of that lattice, the coarsest the bound allows at δ. The step chooses
+how dense the mesh is. What holds a triangle within δ is its
+certificate.
 
 "Without extra work" means: where refining to exactly δ would be more
 work than refining slightly past it, the lane refines slightly past
@@ -96,9 +96,15 @@ more than the work of running it.
   grid did not place creates triangles the cell bound does not
   cover. So a lane chords its rims at its own grid step, and its
   first guess is then rarely corrected there. The chord pass states this once
-  (`chords::tighten`): on each chart axis, a boundary's chord count is
-  at least its image's speed along that axis times the parameter span,
-  over the face's lattice step on that axis. The image is the one the
+  (`chords::tighten`): each boundary chord's image, on each face of the
+  edge that reads a lattice, spans at most one lattice step on each
+  chart axis, certified per piece of the edge from the image's speed
+  bound over that piece. The pieces are a dyadic partition of the
+  edge, each at its own count and never more chords in all than its
+  roots at one count each: the whole edge, or each sub-arc between its
+  crease joints, whose carrier share is `n/m` of the edge's `n`
+  (`schedule.rs`), so a boundary is chorded
+  finely only where its image is fast. The image is the one the
   face's lane reads: on the curved lane an iso circle, which moves at
   unit speed along its own axis; on the trimmed lane's cone, sphere,
   torus and spindle arms and the NURBS lane the stored row, whose speed
@@ -135,19 +141,32 @@ defined:
   where this constant goes. At 1/2 the worst triangle beside the
   boundary is larger and more certificates add a point; what that
   costs is not measured, and the constant moves when it is.
-- **termination:** `trimmed::MAX_FOLD_ROUNDS` decides when the fold's
-  cure stops and the face refuses, and never changes a mesh's shape.
+- **quality, and a debt:** the rows a cone face's lattice lays
+  (`chart_table::AnalyticRow::lattice_rows`, graded by
+  `trimmed::reach_graded` at `GAP_TURNS`). They are not sizing: a
+  cone's cell bound reads no extent along a ruling, and the rows move
+  no bound. They shape the triangulation so that the correction ends
+  inside its budget. Measured without them: about four such faces in
+  ten refuse typed with a round budget spent, and of the rest those
+  through or near the apex mesh at a small share of the triangles.
+  They go when a cone face meshes without them.
+- **termination:** `trimmed::MAX_FOLD_ROUNDS` (32) decides when the
+  fold's cure stops and the face refuses, and never changes a mesh's
+  shape. It is the most rounds a face that meshes was measured to take
+  (12, beside a sphere's pole) twice over, rounded up to a power of
+  two.
 - **termination:** `correction::MAX_CORRECTION_ROUNDS` (6) is the rounds a
-  face's triangles read over δ may add points before it refuses typed,
-  on the trimmed and the curved lane. It is a budget, not a proof:
+  face's triangles read over δ may add points before it refuses typed.
+  It is a budget, not a proof:
   nothing bounds the rounds a face needs. Measured, and held by no
   row: no natural face of the suites came near it (the table is in
   PR 7615's body; `correction::MAX_CORRECTION_ROUNDS` says what a
   forced first guess takes).
-- **work:** `trimmed::MAX_SPHERE_EDGE_CHORDS` (2¹⁶) is the chords the
-  trimmed sphere's tightening may ask of one edge before it refuses
-  typed. It keeps one face's CDT at about a second in release, and its
-  measurement is stated where it is defined.
+- **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
+  edge's chord schedule search asks. The search cuts the piece of
+  greatest count first, so past the bound every piece not yet cut keeps
+  its own count, none asking more than the last piece cut, and the
+  schedule still keeps the rim-chord rule.
 - **certificate resolution:** `geom_brep::patch_bound::RATIONAL_CERT_SPLITS`
   sets how tight the rational bound is.
 

@@ -430,7 +430,7 @@ pub struct Side<'b, T: Real> {
     pub faces: Vec<FaceKey>,
 }
 
-impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
+impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// The side's faces read into carrier windows for [`Sweep::run`],
     /// in the order of [`Self::faces`]. `which` is the side this one is
     /// of its question, which a refusal names the face by.
@@ -459,12 +459,23 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
         which: Which,
         at: Option<&RigidMotion<T>>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
+        self.windows_tied(which, at, &PointTies::of(self.body))
+    }
+
+    /// [`Self::windows_at`] with each face's cells named by `ties`'
+    /// classes ([`PointTies`]).
+    fn windows_tied(
+        &self,
+        which: Which,
+        at: Option<&RigidMotion<T>>,
+        ties: &PointTies,
+    ) -> Result<Windows<'b, T>, EngineRefusal> {
         let of = self
             .faces
             .iter()
-            .map(|&k| window_of(self.body, k, which, at))
+            .map(|&k| window_of(self.body, k, which, at, ties))
             .collect::<Result<_, _>>()?;
-        Ok(Windows { of })
+        Ok(Windows { of, asked: None })
     }
 
     /// **`faces` of a body read into windows that carry tier 3's facts
@@ -521,6 +532,49 @@ impl Which {
 #[derive(Debug, Clone)]
 pub struct Windows<'b, T: Real> {
     of: Vec<Window<'b, T>>,
+    /// The face pairs a question over one body asks of these windows,
+    /// each as `(lesser, greater)`: every pair where `None`
+    /// ([`Self::asking`]).
+    asked: Option<BTreeSet<(FaceKey, FaceKey)>>,
+}
+
+impl<T: Real> Windows<'_, T> {
+    /// **These windows, a question over one body asking only `pairs` of
+    /// them**, each pair in either order and a face against itself as
+    /// `(f, f)`. The walk is the whole question's with every other
+    /// candidate dropped before its first level: a pair is classified as
+    /// it is in the whole ask, and the budget counts only these.
+    #[must_use]
+    pub fn asking(mut self, pairs: impl IntoIterator<Item = (FaceKey, FaceKey)>) -> Self {
+        self.asked = Some(
+            pairs
+                .into_iter()
+                .map(|(a, b)| (a.min(b), a.max(b)))
+                .collect(),
+        );
+        self
+    }
+
+    /// How many face pairs a question over one body asks of these
+    /// windows, a face against itself one: what the walk is handed.
+    #[cfg(debug_assertions)]
+    fn pairs_asked(&self) -> usize {
+        let mut n = 0;
+        for (i, x) in self.of.iter().enumerate() {
+            n += self.of[i..]
+                .iter()
+                .filter(|y| self.asks(x.face, y.face))
+                .count();
+        }
+        n
+    }
+
+    /// Whether a question over one body asks the pair of `a` and `b`.
+    fn asks(&self, a: FaceKey, b: FaceKey) -> bool {
+        self.asked
+            .as_ref()
+            .is_none_or(|asked| asked.contains(&(a.min(b), a.max(b))))
+    }
 }
 
 impl<T: CertifiedBounds> Windows<'_, T> {
@@ -543,6 +597,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
+                (&w.named.vertices, &w.named.edges),
             ));
         }
         self
@@ -553,6 +608,12 @@ impl<T: CertifiedBounds> Windows<'_, T> {
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub type WindowRect = (FaceKey, (f64, f64), (f64, f64));
+
+/// A face's hull of every loop on each axis with no period, `(face,
+/// [u, v])` ([`Windows::loops`]); `None` on a periodic axis.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub type WindowLoops = (FaceKey, [Option<(f64, f64)>; 2]);
 
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> Windows<'_, T> {
@@ -594,6 +655,14 @@ impl<T: Real> Windows<'_, T> {
     #[doc(hidden)]
     pub fn rects(&self) -> Vec<WindowRect> {
         self.of.iter().map(|w| (w.face, w.u, w.v)).collect()
+    }
+
+    /// **Each window's hull of every loop of its face** on each axis
+    /// with no period, `[u, v]` ([`injective::Boundary::loops`]), by
+    /// face.
+    #[doc(hidden)]
+    pub fn loops(&self) -> Vec<WindowLoops> {
+        self.of.iter().map(|w| (w.face, w.boundary.loops)).collect()
     }
 }
 
@@ -1715,6 +1784,7 @@ impl Sweep {
             "two sides of one body are read through no motion"
         );
         k_stats::unlogged("F41", move || {
+            let asks = |x: FaceKey, y: FaceKey| wa.asks(x, y) && wb.asks(x, y);
             let (wa, wb) = (&wa.of[..], &wb.of[..]);
             let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);
             // **The prune threshold carries the BAND.** The tree excludes a
@@ -1746,7 +1816,9 @@ impl Sweep {
                     let (Some(x), Some(y)) = (wa.get(i), wb.get(j)) else {
                         return false;
                     };
-                    !same_body || seen.insert((x.face.min(y.face), x.face.max(y.face)))
+                    !same_body
+                        || (asks(x.face, y.face)
+                            && seen.insert((x.face.min(y.face), x.face.max(y.face))))
                 })
                 .collect();
             // What each candidate's two faces share, in M.
@@ -3599,8 +3671,18 @@ struct Window<'b, T: Real> {
     /// classifying it would classify a place the body does not occupy.
     body: &'b Body<T>,
     /// The face's boundary, lifted: what the injectivity question reads
-    /// two faces' shared cells and a cell's local boundary off.
+    /// two faces' shared cells and a cell's local boundary off. Its
+    /// vertices are named by their point-key class ([`PointTies`]).
     boundary: Boundary,
+    /// **The face's own vertices behind each class name** its boundary
+    /// holds, where the class has more than one vertex in the solid: what
+    /// tier 3's facts, kept by the body's own keys, are looked up by.
+    named: Named,
+    /// How far the boundary's stored rows sit off their carriers
+    /// ([`measured_allowance`]): what every reading of the face's chart
+    /// window in this engine widens by, the window's own and its
+    /// cover's in depth ([`parted_in_depth`]).
+    allowance: crate::cover::RowAllowance<T>,
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
@@ -3798,6 +3880,30 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
     (-apex, apex)
 }
 
+/// **The allowance this engine widens a face's chart window by**: the
+/// largest envelope the stored rows of its boundary measured
+/// ([`geom_brep::PcurveCertificate::envelope`]), each row's carrier
+/// sitting no farther than that off the row's chart image. A
+/// certificate's measure, read here because the engine certifies; the
+/// band of a clearance question is the question's own and need not be
+/// the band the rows were certified on, so it is no bound on them.
+fn measured_allowance<T: geom_core::Certifies>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+) -> crate::cover::RowAllowance<T> {
+    let envelope = f
+        .boundary_by_loop()
+        .flat_map(|(_, members, _)| members)
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { he, .. } => body.pcurve(he),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .fold(T::zero(), |widest, row| {
+            widest.max(row.certificate().envelope)
+        });
+    crate::cover::RowAllowance::measured(envelope)
+}
+
 /// **Which carriers are admitted, and the argument for each window.**
 ///
 /// A window must be a SUPERSET of the face's region in carrier
@@ -3813,8 +3919,9 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// - **Cylinder**: `v` is the axial coordinate, affine, and takes the
 ///   boundary's range. `u` is the azimuth: where the face is the side
 ///   of its one loop that the loop bounds in the chart, it takes the
-///   range its boundary's chart images span, widened by their
-///   certificate slack ([`crate::cover::bounded_chart_window`]). The
+///   range its boundary's chart images span, widened by the slack of
+///   the envelopes their rows measured ([`measured_allowance`],
+///   [`crate::cover::bounded_chart_window`]). The
 ///   face then lies inside its boundary's lifted span, and each boundary
 ///   point pulls back to within the chord slack of its image, both
 ///   points on circles of the one radius about the axis; any other face,
@@ -3836,7 +3943,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// - **Torus**: both coordinates are periodic, so no box bounds either.
 ///   The boundary's stored chart images do, where the face is the side
 ///   of its one loop that the loop bounds in the chart: the window is
-///   their rectangle, widened by its certificate slack
+///   their rectangle, widened by the same slack
 ///   ([`crate::cover::bounded_chart_window`]), each channel the whole
 ///   turn where that spans a period or an end does not certify
 ///   ([`lifted_ends`]). Any other face takes the whole tube.
@@ -3862,11 +3969,12 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// `newell_plane` (a swept segment, the sketch's `x` axis), read as
 /// stored. `refines` is the door that refuses a chart subdivision
 /// cannot narrow, whatever made it wide.
-fn window_of<'b, T: Decide + CertifiedBounds>(
+fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
     side: Which,
     at: Option<&RigidMotion<T>>,
+    ties: &PointTies,
 ) -> Result<Window<'b, T>, EngineRefusal> {
     let unsupported = |carrier| {
         Err(EngineRefusal::Unsupported {
@@ -3881,7 +3989,7 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
-    let Some((cover, boundary)) = boundary_of(body, face) else {
+    let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
         return unsupported("a face whose boundary carries no sound enclosure");
     };
     // The boundary's range of `(x − origin)·dir`: the hull of each
@@ -3903,9 +4011,10 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
+    let allowance = measured_allowance(body, f);
     // The chart window a torus, sheet or cylinder face's boundary
     // reads, in the channels its carrier reads; `None` off those.
-    let chart = || crate::cover::bounded_chart_window(body, face);
+    let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -4009,6 +4118,8 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         v,
         body,
         boundary,
+        named,
+        allowance,
         poses: injective::FacePoses::default(),
     })
 }
@@ -4290,7 +4401,13 @@ pub(crate) fn posed_extents_holding(
     band: Band,
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary) = boundary_of(body, face)?;
+    // A pose's extent reads no shared cell: a vertex's name enters it only
+    // through an edge's closure (`ends[0] == ends[1]`), which a class
+    // changes only for an edge whose two ends are distinct vertices on one
+    // point key, a closed edge no door builds that way. So the face is
+    // lifted with each vertex its own class, and no body-wide pass is paid
+    // per point.
+    let (_, boundary, _) = boundary_of(body, face, &PointTies::default())?;
     let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
@@ -4299,6 +4416,93 @@ pub(crate) fn posed_extents_holding(
         Point3::new(p[0], p[1], p[2]),
         band,
     ))
+}
+
+/// Each class name a face's boundary holds, and the face's own vertices
+/// and edges behind it ([`Window::named`]).
+#[derive(Clone, Debug, Default)]
+struct Named {
+    vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
+    edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+}
+
+/// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
+/// finished body): each vertex that shares its point key with another
+/// vertex of its solid, or that a confirmed record ties to one, mapped to
+/// the least of its class; and each line edge a confirmed record ties end
+/// to end to another, mapped to the lesser with whether it runs the other
+/// way. The injectivity question reads a tie as it reads a shared vertex
+/// or edge, so a face's lifted boundary names each cell by its class
+/// ([`boundary_of`]). The classes are the body's own and its records':
+/// no tie is inferred from where two cells lie.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PointTies {
+    vertices: BTreeMap<VertexKey, VertexKey>,
+    edges: BTreeMap<EdgeKey, (EdgeKey, bool)>,
+}
+
+impl PointTies {
+    /// The point-key classes alone: what a body with no verdict ties.
+    pub(crate) fn of<T: Real>(body: &Body<T>) -> Self {
+        Self::of_tied(body, &crate::rest_facts::RecordTies::default())
+    }
+
+    /// The point-key classes joined by the vertex ties `records` keeps,
+    /// and its edge ties ([`crate::Tier3Facts`]'s record ties).
+    pub(crate) fn of_tied<T: Real>(
+        body: &Body<T>,
+        records: &crate::rest_facts::RecordTies,
+    ) -> Self {
+        let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
+        for (v, vertex) in body.vertices() {
+            if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
+                on.entry((s, vertex.point)).or_default().push(v);
+            }
+        }
+        let mut classes: Vec<BTreeSet<VertexKey>> = on
+            .into_values()
+            .filter(|vs| vs.len() > 1)
+            .map(|vs| vs.into_iter().collect())
+            .collect();
+        for pair in &records.vertices {
+            let (meets, mut rest): (Vec<_>, Vec<_>) = classes
+                .into_iter()
+                .partition(|c| pair.iter().any(|v| c.contains(v)));
+            let mut joined: BTreeSet<VertexKey> = pair.iter().copied().collect();
+            joined.extend(meets.into_iter().flatten());
+            rest.push(joined);
+            classes = rest;
+        }
+        let vertices = classes
+            .into_iter()
+            .filter_map(|c| Some((c.first().copied()?, c)))
+            .flat_map(|(least, c)| c.into_iter().map(move |v| (v, least)))
+            .collect();
+        let edges = records
+            .edges
+            .iter()
+            .filter_map(|class| Some((class.first()?.0, class)))
+            .flat_map(|(least, class)| class.iter().map(move |&(e, o)| (e, (least, o))))
+            .collect();
+        Self { vertices, edges }
+    }
+
+    /// The name `v`'s class is read by: `v` itself where it is alone on
+    /// its point key and no record ties it.
+    pub(crate) fn class(&self, v: VertexKey) -> VertexKey {
+        self.vertices.get(&v).copied().unwrap_or(v)
+    }
+
+    /// Whether `v` is one of a class of more than one vertex.
+    pub(crate) fn is_tied(&self, v: VertexKey) -> bool {
+        self.vertices.contains_key(&v)
+    }
+
+    /// The name `e`'s class is read by, and whether `e` runs the other
+    /// way from the edge that name is: `e` itself where no record ties it.
+    fn edge_class(&self, e: EdgeKey) -> (EdgeKey, bool) {
+        self.edges.get(&e).copied().unwrap_or((e, false))
+    }
 }
 
 /// The face's boundary region, and the boundary itself lifted.
@@ -4326,8 +4530,9 @@ pub(crate) fn posed_extents_holding(
 fn boundary_of<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-) -> Option<(Cover<Interval>, Boundary)> {
-    certified_lift(|lift: Lift<'_, T>| -> Option<(Cover<Interval>, Boundary)> {
+    ties: &PointTies,
+) -> Option<(Cover<Interval>, Boundary, Named)> {
+    certified_lift(|lift: Lift<'_, T>| {
         let f = body.face(face)?;
         let point = |p: &Point3<T>| p.map(|x| lift.of(x));
         let mut pts: Vec<Point3<Interval>> = Vec::new();
@@ -4336,23 +4541,51 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             sense: f.sense(),
             ..Boundary::default()
         };
+        let mut named = Named::default();
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
+        // Each half-edge's own edge, where `halves` keys it by its class.
+        let mut own_edge: BTreeMap<HalfEdgeKey, EdgeKey> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
         // The outer loop's half-edges in the walk's order; `None` once a
         // ring has edges.
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // The face's chart: its periodic axes and how its corners are met.
+        let chart = f.surface().ok().map(|surface| {
+            let meet = if surface.spline_chart().is_some() {
+                Meet::Not
+            } else if T::WITNESS != geom_core::Witness::Inexact
+                && injective::chart_has_no_singular_set(surface)
+            {
+                Meet::Enclosed
+            } else {
+                Meet::Recorded
+            };
+            let periodic = [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
+            (periodic, meet)
+        });
+        let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
                 let p = point(&body.member_point(member));
-                out.vertices.insert(member.vertex(), p);
+                let own = member.vertex();
+                let class = ties.class(own);
+                if ties.is_tied(own) {
+                    named.vertices.entry(class).or_default().insert(own);
+                }
+                out.vertices.insert(class, p);
                 pts.push(p);
                 if let BoundaryMember::Edge { edge, he, .. } = *member {
                     starts.insert(he, p);
                     let ek = edge.key();
-                    halves.entry(ek).or_default().push(he);
+                    let (class, _) = ties.edge_class(ek);
+                    if class != ek || ties.edges.contains_key(&ek) {
+                        named.edges.entry(class).or_default().insert(ek);
+                    }
+                    own_edge.insert(he, ek);
+                    halves.entry(class).or_default().push(he);
                     cycle = true;
                     if role.is_outer() {
                         if let Some(o) = outer.as_mut() {
@@ -4363,37 +4596,42 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     }
                 }
             }
-            if cycle && let Ok(rows) = crate::pcurves::Lift::read(body, lk) {
+            let rows = if cycle {
+                crate::pcurves::Lift::read(body, lk).ok()
+            } else {
+                None
+            };
+            if cycle && rows.is_none() {
+                loops = None;
+            }
+            if let Some(rows) = rows {
+                let lifted = || {
+                    lifted_rows(
+                        &rows,
+                        lift,
+                        |he| starts.get(&he).copied(),
+                        |p, t| {
+                            let q = p.eval(t);
+                            [lift.of(q.x), lift.of(q.y)]
+                        },
+                    )
+                    .into_iter()
+                };
+                // Read on an axis with no period, on a chart with no
+                // singular set, only (`face_extent`), where a met corner
+                // is one chart point: so a loop that winds is taken whole
+                // and its met hull read.
+                let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
+                loops = loops.zip(each).map(|(all, h)| {
+                    [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
+                });
                 if role.is_outer() {
-                    let surface = f.surface().ok()?;
-                    let periodic =
-                        [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
-                    let meet = if surface.spline_chart().is_some() {
-                        Meet::Not
-                    } else if T::WITNESS != geom_core::Witness::Inexact
-                        && geom_brep::chart_singularity::singular_points(surface).is_empty()
-                    {
-                        Meet::Enclosed
-                    } else {
-                        Meet::Recorded
-                    };
-                    let hull = extent_of(
-                        periodic,
-                        meet,
-                        lifted_rows(
-                            &rows,
-                            lift,
-                            |he| starts.get(&he).copied(),
-                            |p, t| {
-                                let q = p.eval(t);
-                                [lift.of(q.x), lift.of(q.y)]
-                            },
-                        )
-                        .into_iter(),
-                    );
+                    let (periodic, meet) = chart?;
+                    let hull = extent_of(periodic, meet, lifted());
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
+                    out.closes = rows.closes_in_chart();
                 }
                 let ends = image_ends(&rows);
                 for (row, ends) in rows.into_iter().zip(ends) {
@@ -4415,6 +4653,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
         }
+        if let (Some(hull), Some((periodic, _))) = (loops, chart) {
+            out.loops = [0, 1].map(|k| Some(hull[k]).filter(|(lo, hi)| !periodic[k] && lo <= hi));
+        }
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
@@ -4426,17 +4667,32 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let span = (lift.of(t0), lift.of(t1));
             let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
-            let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
+            let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
+            // A half of an edge tied to `ek` is read on `ek`'s carrier: its
+            // sense against `ek`'s, its image's ends in `ek`'s order. Its
+            // row is on its own edge's parameter, so it carries none.
             let uses = hes
                 .iter()
                 .map(|he| {
+                    let own = own_edge.get(he).copied().unwrap_or(ek);
+                    let reversed = ties.edge_class(own).1;
                     let found = images.get(he);
+                    let plus = proven(&body.edges, own, EntityId::Edge).he_plus == *he;
                     Use {
-                        plus: e.record().he_plus == *he,
-                        image: found.map(|(image, ..)| *image),
-                        curve: found.and_then(|(.., c)| c.clone()).and_then(|(row, span)| {
-                            injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                        plus: plus != reversed,
+                        image: found.map(|(image, ..)| {
+                            if reversed {
+                                [image[1], image[0]]
+                            } else {
+                                *image
+                            }
                         }),
+                        curve: found
+                            .filter(|_| own == ek)
+                            .and_then(|(.., c)| c.clone())
+                            .and_then(|(row, span)| {
+                                injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                            }),
                         iso: found
                             .and_then(|(_, iso, ..)| *iso)
                             .map(|(held, at, angle)| Iso {
@@ -4462,13 +4718,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .map(|&he| {
                     let ek = *edge_of.get(&he)?;
                     let i = out.edges.iter().position(|r| r.key == ek)?;
-                    let e = proven(&body.edges, ek, EntityId::Edge);
-                    Some((i, e.he_plus == he))
+                    let own = own_edge.get(&he).copied().unwrap_or(ek);
+                    let e = proven(&body.edges, own, EntityId::Edge);
+                    Some((i, (e.he_plus == he) != ties.edge_class(own).1))
                 })
                 .collect()
         });
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
-        Some((region, out))
+        Some((region, out, named))
     })
     .flatten()
 }
@@ -5022,12 +5279,24 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     band: Band,
     lift: impl Fn(T) -> Interval,
 ) -> bool {
-    let read = |w: &Window<'_, T>| depth_gap::face_read(w.body, w.face, band);
+    let read = |w: &Window<'_, T>| depth_read(w, band);
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
         .any(|gap| definitely_positive(CLEARANCE_DEPTH_GAP, lift(gap) - c, band))
+}
+
+/// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
+/// Its cover widens the face's chart window by the window's own
+/// allowance ([`measured_allowance`]) and not by `band`'s zero width:
+/// the question's band is no bound on the rows, and the engine's two
+/// readings of one window rest on one allowance.
+fn depth_read<T: geom_brep::ScalarLanes>(
+    w: &Window<'_, T>,
+    band: Band,
+) -> Option<depth_gap::Read<T>> {
+    depth_gap::face_read_within(w.body, w.face, band, w.allowance)
 }
 
 /// **What a cell's support along a direction is read off**: the
@@ -5383,11 +5652,13 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub struct ClearanceLane<T: geom_core::Certifies> {
-    /// [`Side::windows`] (`wiring_rows` pins the pointer).
+    /// [`Side::windows`], its cells named by the ties given
+    /// (`wiring_rows` pins the pointer).
     windows: for<'b> fn(
         &Side<'b, T>,
         Which,
         Option<&RigidMotion<T>>,
+        &PointTies,
     ) -> Result<Windows<'b, T>, EngineRefusal>,
     /// [`Sweep::run`], with the verifier's witness kept by the caller
     /// ([`ClearanceLane::sweep`]).
@@ -5443,8 +5714,20 @@ impl<
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        ties: &PointTies,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        side.windows_at(which, at)
+        side.windows_tied(which, at, ties)
+    }
+
+    /// [`ClearanceLaneOf::windows`] with the cells named by `of`'s ties,
+    /// point keys and records both: the at-rest gate's ask.
+    fn windows_tied<'b>(
+        self,
+        side: &Side<'b, T>,
+        of: &crate::Geometric<'b, T>,
+    ) -> Result<Windows<'b, T>, EngineRefusal> {
+        let ties = PointTies::of_tied(side.body, of.facts().record_ties());
+        (self.windows)(side, Which::First, None, &ties)
     }
 
     fn sweep_of(
@@ -5580,7 +5863,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         side: &Side<'b, T>,
         which: Which,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, None)
+        (self.windows)(side, which, None, &PointTies::of(side.body))
     }
 
     fn windows_at<'b>(
@@ -5589,7 +5872,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         which: Which,
         at: Option<&RigidMotion<T>>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, at)
+        (self.windows)(side, which, at, &PointTies::of(side.body))
     }
 
     fn sweep<W>(
@@ -5821,13 +6104,64 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    embedded_asking(of, faces, Asked::Every, band, budgets)
+}
+
+/// **Which face pairs of one body's faces the embedding question asks**
+/// ([`embedded_asking`]): what a finish did not carry (`[topology.tiers]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// Every pair, each face against itself too: no fact is carried.
+    Every,
+    /// None: every pair's fact is carried, and the question is not asked.
+    Nothing,
+    /// These pairs, each as `(lesser, greater)` and a face against itself
+    /// as `(f, f)`; never empty.
+    These(BTreeSet<(FaceKey, FaceKey)>),
+}
+
+/// **[`embedded`] asking only the `asked` pairs of `faces`**: the at-rest
+/// gate's ask of the pairs a finish did not carry (`[topology.tiers]`). A
+/// face in no asked pair is not read. Each pair is walked as it is in the
+/// whole question, in the order of `faces`, and `budgets` counts only
+/// these. [`Asked::Nothing`] holds, examining nothing.
+pub fn embedded_asking<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    mut faces: Vec<FaceKey>,
+    asked: Asked,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
+    let only = match asked {
+        Asked::Nothing => {
+            return EmbeddingReport {
+                verdict: Embedding::Embedded,
+                receipt: CellReceipt::default(),
+            };
+        }
+        Asked::Every => None,
+        Asked::These(pairs) => {
+            faces.retain(|f| pairs.iter().any(|&(a, b)| a == *f || b == *f));
+            Some(pairs)
+        }
+    };
     let side = Side {
         body: of.body(),
         faces,
     };
-    let windows = match k_stats::unlogged("F41", || lane.windows(&side, Which::First)) {
-        Ok(windows) => lane.reading(windows, of),
+    let windows = match k_stats::unlogged("F41", || lane.windows_tied(&side, of)) {
+        Ok(windows) => {
+            let windows = match only {
+                Some(pairs) => windows.asking(pairs),
+                None => windows,
+            };
+            #[cfg(debug_assertions)]
+            crate::finish::count_pairs_asked(windows.pairs_asked());
+            lane.reading(windows, of)
+        }
         Err(refusal) => {
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),
@@ -6057,7 +6391,7 @@ mod wiring_rows {
         let lane = ClearanceLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.windows,
-            ClearanceLane::<T>::windows_of as fn(_, _, _) -> _,
+            ClearanceLane::<T>::windows_of as fn(_, _, _, _) -> _,
         ) {
             return Err("windows is not `Side::windows_at`");
         }
@@ -7007,6 +7341,125 @@ mod winding_rate {
     }
 }
 
+/// The engine's depth read of a torus face whose rows sit off their
+/// carriers, at a question finer than the rows' band.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod depth_read_rows {
+    use geom_brep::{Channel, EdgeCurve, Pcurve, PcurveCache};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{Which, depth_read, window_of};
+    use crate::live::BoundaryMember;
+
+    /// **The depth gap's cover of a torus face holds the face at a
+    /// question finer than its rows' band.** A wall's four stored rows
+    /// are certified again with their images turned back about the axis
+    /// by `0.5 ε` of arc at the outer equator, so each sits up to half
+    /// an ε off its carrier, inside the band it is certified on, and
+    /// the images' hull ends that far short of the face's `u = 1.9`
+    /// end. The engine is asked at a band a thousand times finer. Its
+    /// cover's box must still hold the point of the face's boundary at
+    /// that end on the outer equator, which sets the box's least `x`.
+    ///
+    /// Red where the cover widens by the question band's zero width
+    /// (the box then ends `0.47 ε` short of the point), and red where
+    /// the read hands the cover no allowance.
+    #[test]
+    fn the_depth_gaps_cover_holds_a_torus_face_whose_rows_sit_half_an_eps_off() {
+        let (major, minor) = (2.0_f64, 0.5_f64);
+        let (u1, us, vs) = (1.9_f64, (0.3, 1.9), (-0.7, 0.8));
+        let (mut body, face) = crate::boxes::tests::torus_wall(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            major,
+            minor,
+            us,
+            vs,
+        );
+        let rows_band = Band::linear(Tol::witness()).unwrap();
+        let eps = rows_band.zero();
+        let turned = 0.5 * eps / (major + minor);
+        let rows: Vec<_> = {
+            let f = body.proven_face(face);
+            let surface = f.surface().unwrap().clone();
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|(he, edge)| {
+                    let stored = body.pcurve(he).expect("the mint stored the row");
+                    let (t0, t1) = stored.params();
+                    let image = match *stored.pcurve() {
+                        Pcurve::Harmonic {
+                            u: Channel::Angle { phase, winding },
+                            v,
+                        } => Pcurve::Harmonic {
+                            u: Channel::Angle {
+                                phase: phase - turned,
+                                winding,
+                            },
+                            v,
+                        },
+                        ref other => panic!("a torus row's azimuth is an angle: {other:?}"),
+                    };
+                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
+                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, rows_band)
+                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
+                    (he, row)
+                })
+                .collect()
+        };
+        assert_eq!(rows.len(), 4, "the wall's four rows");
+        let widest = rows
+            .iter()
+            .map(|(_, row)| row.certificate().envelope)
+            .fold(0.0, f64::max);
+        assert!(
+            0.4 * eps < widest && widest <= eps,
+            "the turned rows measured {widest}, not about half of {eps}"
+        );
+        for (he, row) in rows {
+            body.attach_pcurve(he, row);
+        }
+        let question = Band::new(1e-3 * eps, 1e-2 * eps).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap_or_else(|e| panic!("the wall windows: {e:?}"));
+        let end = (major + minor) * u1.cos();
+        let read = depth_read(&w, question).expect("the wall is read in depth");
+        let held = read.cover().aabb(0.0);
+        assert!(
+            held.min_x <= end,
+            "the depth gap's box starts at x = {}, {} past the face's end at {end}",
+            held.min_x,
+            held.min_x - end
+        );
+        // The control: the same box with no allowance misses that point,
+        // so the row reads a box the allowance is what moves.
+        let bare = crate::cover::face_cover_within(
+            &body,
+            face,
+            question,
+            crate::cover::RowAllowance::none(),
+        )
+        .unwrap()
+        .aabb(0.0);
+        assert!(
+            bare.min_x > end,
+            "the control: with no allowance the box ends at {}, which already holds {end}",
+            bare.min_x
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod receipt_rule {
@@ -7065,7 +7518,14 @@ mod cone_window {
     fn a_cone_window_ends_at_the_face_unless_the_face_holds_the_apex() {
         let (mut body, face) = crate::boxes::tests::cone_wall(ALPHA, 0.0, 1.0, 0.5, 1.0);
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert!(
             (w.v.0 - slant(0.5)).abs() < 1e-12 && (w.v.1 - slant(1.0)).abs() < 1e-12,
             "the wall's window ends at its rims, short of the apex: {:?}",
@@ -7091,7 +7551,14 @@ mod cone_window {
             winding.deck.u.abs() == 1,
             "the cap's circle winds once about the axis: {winding:?}"
         );
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert!(
             w.v.0 <= 0.0 && slant(1.0) <= w.v.1,
             "the cap's window runs from the apex it holds to its rim: {:?}",
@@ -7106,7 +7573,14 @@ mod cone_window {
         for he in cycle {
             let (mut body, face) = cone_cap(1.0);
             body.detach_joint(he);
-            let w = window_of(&body, face, Which::First, None).unwrap();
+            let w = window_of(
+                &body,
+                face,
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&body),
+            )
+            .unwrap();
             assert!(
                 w.v.0 <= 0.0,
                 "the cap missing its joint into {he:?} still reaches the apex: {:?}",
@@ -7195,8 +7669,14 @@ mod rational_window {
             ("a wide quartic over three spans", 1.5, 2, &[0.3, 0.7][..]),
         ] {
             let (body, face, arc) = hyperbola_cap(s0, raise, insert);
-            let w = window_of(&body, face, Which::First, None)
-                .unwrap_or_else(|e| panic!("{what}: the cap has a window, got {e:?}"));
+            let w = window_of(
+                &body,
+                face,
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&body),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the cap has a window, got {e:?}"));
             let top = D / ALPHA.tan() * s0.cosh() + D;
             let net = arc.control().iter().map(|p| (p.y, p.z));
             let (lo, hi) = net.fold(((0.0f64, top), (0.0f64, top)), |(lo, hi), (y, z)| {
@@ -7260,7 +7740,14 @@ mod rational_window {
                 Point3::new(D, 0.0, top * s0.cosh() + D),
             ),
         );
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let reach = D * s0.sinh();
         assert!(
             w.u.1 < 0.5 * reach,
@@ -7286,7 +7773,14 @@ mod rational_window {
     #[test]
     fn a_half_disc_reads_its_circles_own_bounds_as_its_window() {
         let (body, face) = crate::boxes::tests::arc_sector(0.5, core::f64::consts::PI);
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert_eq!(
             [w.u.0, w.u.1, w.v.1].map(f64::to_bits),
             [-0.5f64, 0.5, 0.5].map(f64::to_bits),
@@ -7590,7 +8084,14 @@ mod trv_rows {
                 faces(body)
                     .into_iter()
                     .find(|&f| {
-                        window_of(body, f, Which::First, None).is_ok_and(|w| {
+                        window_of(
+                            body,
+                            f,
+                            Which::First,
+                            None,
+                            &crate::clearance::PointTies::of(body),
+                        )
+                        .is_ok_and(|w| {
                             let p = w.surface.eval(
                                 Interval::from_f64(geom::mid_param(w.u.0, w.u.1)),
                                 Interval::from_f64(geom::mid_param(w.v.0, w.v.1)),
@@ -7600,8 +8101,22 @@ mod trv_rows {
                     })
                     .expect("the facing face")
             };
-            let wa = window_of(&self.a, facing(&self.a, 1.0), Which::First, None).unwrap();
-            let wb = window_of(&self.b, facing(&self.b, 2.0), Which::Second, None).unwrap();
+            let wa = window_of(
+                &self.a,
+                facing(&self.a, 1.0),
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&self.a),
+            )
+            .unwrap();
+            let wb = window_of(
+                &self.b,
+                facing(&self.b, 2.0),
+                Which::Second,
+                None,
+                &crate::clearance::PointTies::of(&self.b),
+            )
+            .unwrap();
             (wa, wb)
         }
     }
@@ -7954,7 +8469,8 @@ mod support_rows {
         ) -> super::Window<'_, Interval> {
             body.faces()
                 .find_map(|(f, _)| {
-                    let w = window_of(body, f, which, None).ok()?;
+                    let w = window_of(body, f, which, None, &crate::clearance::PointTies::of(body))
+                        .ok()?;
                     let p = w.surface.eval(
                         Interval::from_bounds(w.u.0, w.u.0),
                         Interval::from_bounds(w.v.0, w.v.0),
@@ -8063,7 +8579,16 @@ mod depth_rows {
         let padded_gap = 1.001 - 1.0 - pads;
         let read = |b: CylFrame| {
             let (body, fa, fb) = walls(CylFrame::canonical(1.0), b);
-            let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+            let window = |f| {
+                window_of(
+                    &body,
+                    f,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&body),
+                )
+                .expect("a wall has a window")
+            };
             let (wa, wb) = (window(fa), window(fb));
             let pair = CellPair {
                 a: Cell::of(&wa),
@@ -8243,8 +8768,20 @@ mod depth_rows {
                 continue;
             };
             let (Ok(wa), Ok(wb)) = (
-                window_of(&ba, ka, Which::First, None),
-                window_of(&bb, kb, Which::Second, None),
+                window_of(
+                    &ba,
+                    ka,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&ba),
+                ),
+                window_of(
+                    &bb,
+                    kb,
+                    Which::Second,
+                    None,
+                    &crate::clearance::PointTies::of(&bb),
+                ),
             ) else {
                 continue;
             };
@@ -8320,8 +8857,22 @@ mod depth_rows {
             inner.faces().all(|(k, _)| k != fb),
             "the first body has no face of the second wall's key"
         );
-        let wa = window_of(&inner, fa, Which::First, None).expect("a wall has a window");
-        let wb = window_of(&outer, fb, Which::Second, None).expect("a wall has a window");
+        let wa = window_of(
+            &inner,
+            fa,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&inner),
+        )
+        .expect("a wall has a window");
+        let wb = window_of(
+            &outer,
+            fb,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&outer),
+        )
+        .expect("a wall has a window");
         let at = Interval::from_f64;
         for (x, y) in [(&wa, &wb), (&wb, &wa)] {
             assert!(
@@ -8673,8 +9224,22 @@ mod depth_rows {
                       ma: Option<RigidMotion<f64>>,
                       b: &(Body<f64>, FaceKey),
                       mb: Option<RigidMotion<f64>>| {
-            let wa = window_of(&a.0, a.1, Which::First, ma.as_ref()).unwrap();
-            let wb = window_of(&b.0, b.1, Which::Second, mb.as_ref()).unwrap();
+            let wa = window_of(
+                &a.0,
+                a.1,
+                Which::First,
+                ma.as_ref(),
+                &crate::clearance::PointTies::of(&a.0),
+            )
+            .unwrap();
+            let wb = window_of(
+                &b.0,
+                b.1,
+                Which::Second,
+                mb.as_ref(),
+                &crate::clearance::PointTies::of(&b.0),
+            )
+            .unwrap();
             let at = |x: &Window<'_, f64>, y: &Window<'_, f64>| {
                 parted_in_depth(
                     x,
@@ -8746,8 +9311,22 @@ mod depth_rows {
             crate::boxes::tests::torus_wall(o, z, x, 2.0, minor, (0.1, 3.0), (-3.0, 3.0))
         };
         let (inner, outer_moved) = (torus(0.425, 0.2, None), torus(0.45, 0.0, Some(&m)));
-        let wa = window_of(&inner.0, inner.1, Which::First, Some(&m)).unwrap();
-        let wb = window_of(&outer_moved.0, outer_moved.1, Which::Second, None).unwrap();
+        let wa = window_of(
+            &inner.0,
+            inner.1,
+            Which::First,
+            Some(&m),
+            &crate::clearance::PointTies::of(&inner.0),
+        )
+        .unwrap();
+        let wb = window_of(
+            &outer_moved.0,
+            outer_moved.1,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&outer_moved.0),
+        )
+        .unwrap();
         let at = |p: &Window<'_, f64>, q: &Window<'_, f64>| {
             parted_in_depth(
                 p,
@@ -8799,7 +9378,14 @@ mod seated_windows {
             }
         };
         let (body, face) = patch(false);
-        let w = super::window_of(&body, face, Which::First, None).unwrap();
+        let w = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let near = |(lo, hi): (f64, f64), (a, b): (f64, f64)| {
             lo <= a && b <= hi && a - lo < 1e-9 && hi - b < 1e-9
         };
@@ -8810,7 +9396,14 @@ mod seated_windows {
             w.v
         );
         let (body, face) = patch(true);
-        let w = super::window_of(&body, face, Which::First, None).unwrap();
+        let w = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert_eq!(
             (w.u, w.v),
             (crate::injective::full_turn(), crate::injective::full_turn()),
@@ -8843,7 +9436,14 @@ mod seated_windows {
                     } else {
                         body.clone()
                     };
-                    let w = super::window_of(&b, face, Which::First, None).unwrap();
+                    let w = super::window_of(
+                        &b,
+                        face,
+                        Which::First,
+                        None,
+                        &crate::clearance::PointTies::of(&b),
+                    )
+                    .unwrap();
                     if is_patch {
                         let k = |lo: f64, a: f64| ((a - lo) / turn).round() * turn;
                         let span = |(lo, hi): (f64, f64), (a, b): (f64, f64)| {
@@ -8885,7 +9485,14 @@ mod seated_windows {
                 } else {
                     body.clone()
                 };
-                let w = super::window_of(&b, face, Which::First, None).unwrap();
+                let w = super::window_of(
+                    &b,
+                    face,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&b),
+                )
+                .unwrap();
                 assert_eq!(
                     w.u,
                     crate::injective::full_turn(),
@@ -8947,7 +9554,14 @@ mod seated_windows {
                             let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
                             set_sheet_sense(&mut body, face, sense, tol);
                             let body = if rev { body.revert().unwrap() } else { body };
-                            let w = super::window_of(&body, face, Which::First, None).unwrap();
+                            let w = super::window_of(
+                                &body,
+                                face,
+                                Which::First,
+                                None,
+                                &crate::clearance::PointTies::of(&body),
+                            )
+                            .unwrap();
                             assert!(
                                 w.u.1 - w.u.0 < us.1 - us.0 + 1e-9,
                                 "{what}: the window ends where the face does: {:?}",
@@ -8984,7 +9598,14 @@ mod seated_windows {
                 for (face, _) in drum.faces() {
                     if let Ok(geom::Surface::Cylinder { .. }) = drum.proven_face(face).surface() {
                         walls += 1;
-                        let w = super::window_of(&drum, face, Which::First, None).unwrap();
+                        let w = super::window_of(
+                            &drum,
+                            face,
+                            Which::First,
+                            None,
+                            &crate::clearance::PointTies::of(&drum),
+                        )
+                        .unwrap();
                         assert_eq!(
                             w.u,
                             crate::injective::full_turn(),
@@ -9175,7 +9796,14 @@ mod seated_windows {
         let cell_u = (1.88, 1.98);
         let cell_v = (-0.05, 0.05);
         let region = |placed: (&crate::Body<f64>, crate::FaceKey), motion| {
-            let w = super::window_of(placed.0, placed.1, Which::First, motion).unwrap();
+            let w = super::window_of(
+                placed.0,
+                placed.1,
+                Which::First,
+                motion,
+                &super::PointTies::of(placed.0),
+            )
+            .unwrap();
             let cell = super::Cell::on(&w.surface, cell_u, cell_v);
             super::RegionMemo::at(band).ask(false, 0, &w, cell)
         };
@@ -9701,5 +10329,59 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved past the band", &ask(&done, r, past, None));
         let straddle = Band::new(delta, 4.0 * delta).unwrap();
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod loop_hull_rows {
+    use super::boundary_of;
+    use crate::live::BoundaryMember;
+    use geom_core::{Interval, Tol};
+
+    /// **The seamless drum's wall lies between both its rims**: its two
+    /// loops are its rims, each a whole turn at one height, so its hull
+    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
+    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
+    /// lift, and no hull of every loop is claimed. Red if the hull reads
+    /// the outer loop only, or a loop with no lift is passed over.
+    #[test]
+    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
+        let mut drum =
+            crate::test_support_fixtures::seamless_drum::<Interval>(1.0, 2.0, Tol::witness());
+        let wall = drum
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                matches!(
+                    drum.proven_face(k).surface(),
+                    Ok(geom::Surface::Cylinder { .. })
+                )
+            })
+            .expect("the drum has a wall");
+        let loops = |drum: &crate::Body<Interval>| {
+            boundary_of(drum, wall, &crate::clearance::PointTies::of(drum))
+                .expect("the wall lifts")
+                .1
+                .loops
+        };
+        assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");
+        let ring: Vec<_> = drum
+            .face(wall)
+            .unwrap()
+            .boundary_by_loop()
+            .filter(|(.., role)| !role.is_outer())
+            .flat_map(|(_, members, _)| members)
+            .filter_map(|m| match m {
+                BoundaryMember::Edge { he, .. } => Some(he),
+                _ => None,
+            })
+            .collect();
+        assert!(!ring.is_empty(), "the wall has a ring");
+        drum.drop_rows(ring);
+        let (_, b, _) = boundary_of(&drum, wall, &crate::clearance::PointTies::of(&drum))
+            .expect("the wall still lifts");
+        assert!(b.extent.is_some(), "the outer loop still lifts");
+        assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
 }

@@ -87,3 +87,61 @@ this row; when the gate is flipped, that call refuses
 `UnrecordedContact`, and until then it rests on every door spelling
 what it hands (`Built::of` is greppable) and on the mutants in PR
 7124's body.
+
+## 2026-12-06 — a dropped record passes the Boolean's gate (PR 8487's review)
+
+PR 8487's reviewer showed, under a mutant that drops every record `part_riders`' re-read lands, a Boolean result missing three real contact records (a vertex on the top at the lying end, the lying edge in the top, an apex resting on the top away from the slit) passing `boolean::ops::gate` and returning `BooleanResult::Body`; only tier 3′ (`validate_pseudomanifold`) reported them `UnrecordedContact`. README tier 3 (iii): such a contact inside one op's result is that op's defect, refused typed. This is the flip's population, not a new class: until the gate raises an unbacked meeting, a carry that drops a record is caught only by a row that asserts 3′. Probe: `heldrecords/review-zip-stale-dbec14` @ `71f05b9b7`, mutant M5.
+
+## 2026-12-06 — an operand finished again with no record carries none (PR 8483's review)
+
+PR 8483's reviewer showed, the same on main as on that branch: a body
+that holds records, finished again holding none
+(`topo::finish(Built::of(body.into_body()))`), reads `Bar::Tier3`, and
+`subtract(stripped, plate)` then builds at bar `Tier3Prime` while
+`validate_pseudomanifold` on the result reads `UnrecordedContact` for
+the contact the stripped operand no longer records. A result's bar
+ignores its operands' bars: the op's gate confirms the records it is
+handed and searches for no meeting they do not state. Same population
+as the section above. Probes: `heldrecords/review-records-on-operand-4577bf`
+@ `c6b1973d1`.
+
+## 2026-12-07 — the split's census is scoped to what the split made
+
+The split's census reads only what the split made. Ev's PR 7068
+decision 3 (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`)
+rules that an op over an assembly answers only for what it made: cells
+carried unchanged between two pieces keep their meeting unread. So
+the split's door runs its census over the cells the split made against
+the rest, as a `⊔`'s gate censuses only between its arrivals
+(`AtRestBody::validate_assembled`). It does not run a search over each
+whole side. A whole-side search re-raises the assembly's own overlap on
+the split's side. Measured 2026-12-07 (`heldrecords/split-3prime-gate-measure`,
+every ε): editor-core `ops_over_an_overlapping_assemble`
+`a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding`,
+`a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today`
+and `a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses`
+refuse `InstanceInterference`, `SameSideInterference` and
+`UnrecordedContact { EdgeFacePierce }` between the two bars.
+
+## 2026-12-07 — blockers before the flip at the split's door
+
+Measured by `heldrecords/split-3prime-gate` (that row's 2026-12-07
+section has the slate).
+Each is open, banded P1 or above (a blocker takes the band of the row
+that waits on it):
+
+- the operand fixture that touches itself and is finished bare:
+  `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`;
+- the vertex-on-face record for a one-run ON vertex inside a section
+  face (cause B's residue):
+  `a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded`;
+- the curved pinch's two closed circles, recorded:
+  `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair`;
+- E, curved faces of two solids within reach:
+  `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`;
+- C, a curved edge pair on ordinary curved sections as well as slivers:
+  `work/atrest/the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides.md`;
+- D, an in-band escalation typed as an escalation:
+  `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`;
+- the verdict log's class:
+  `a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`.

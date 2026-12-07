@@ -22,14 +22,15 @@ per-crate):
                 crates its names belong to, as a changed cost comment beside it
                 seeds the crate it names), and a script under scripts/ whose
                 every reader is accounted for (it seeds the members whose
-                suites read it). PKGS is the DEPENDENT CLOSURE
-                PLUS THE READ REACH: the changed members, every member that
-                transitively depends on them (dev-dependencies INCLUDED — a
-                dev-dep edge is a real build edge for `cargo test`), and every
-                member whose own sources READ outside their crate. The second
-                half is Ev's ruling of 2026-09-05, *"the closure should reach
-                tree wide guards"*, and its derivation is at THE READ REACH
-                below; `REACHED` names what it added.
+                suites read it). PKGS is the DEPENDENT CLOSURE: the changed
+                members (SEEDS) and every member that transitively depends on
+                them (dev-dependencies INCLUDED — a dev-dep edge is a real
+                build edge for `cargo test`). A tree-wide guard runs when its
+                own crate is in it, and nightly (NO READ REACH, in `classify`);
+                `REACHED` stays empty. The PR GATE tests the SEEDS alone
+                (`GATE_SHARDS`); `.github/workflows/closure.yml` tests the
+                rest of the closure (`CLOSURE_SCOPE`) outside the gate, and
+                clippy checks the whole closure inside it.
 
 Classification is an ALLOWLIST, so it fails CLOSED by construction: a path
 is scopable only if `_is_docs` recognises it as non-triggering or it lives
@@ -83,9 +84,17 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 them. `decorate` subtracts it again before keying JOB_ROOTS, so
                 pinning a guard cannot silently switch a named job row on>
   CARGO_SCOPE=--workspace | -p a -p b ...
-  TEST_SCOPE=<the test job's scope: CARGO_SCOPE, plus test-utils on a closure>
-  TEST_SHARDS=<JSON list of {"shard": "kernel"|"app", "scope": ...}, the test
-                job's matrix; `[]` when nothing builds. See `test_shards`>
+  TEST_SCOPE=<clippy's scope: CARGO_SCOPE, plus test-utils on a closure>
+  TEST_SHARDS=<JSON list of {"shard": "kernel"|"app", "scope": ...}, TEST_SCOPE
+                split in two; `[]` when nothing builds. See `test_shards`>
+  GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
+  GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
+                on a closure, TEST_SHARDS on every other tier; every `-p`
+                shard also selects gate-features. ci.yml's test matrix. See
+                `gate_shards`>
+  CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
+                gate-features; empty on every tier but closure and when the
+                seeds are the whole closure. closure.yml's scope>
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
   RUN_STL=true|false            watertight (admesh) row
@@ -3085,9 +3094,10 @@ def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-# THE TEST SHARDS. The test job's build is the per-PR floor and is
-# throughput-bound on one 4-core runner, so its scope is split in two and each
-# half builds and runs on its own runner: `app` is `APP_ROOT`, every member
+# THE TEST SHARDS. The gate's test build is the per-PR floor and is
+# throughput-bound on one 4-core runner, so its scope (`gate_shards`) is split
+# in two and each half builds and runs on its own runner (closure.yml, which
+# no one waits on, runs its scope on one): `app` is `APP_ROOT`, every member
 # that depends on it (dev edges included), and `APP_BALLAST`; `kernel` is the
 # rest. A half the scope leaves empty is not run.
 #
@@ -3108,8 +3118,9 @@ class ShardError(Exception):
 
 
 def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
-    """`(TEST_SCOPE, TEST_SHARDS)`: the test job's cargo scope, and the JSON
-    matrix `include` list that splits it into the `kernel` and `app` shards.
+    """`(scope, shards)`: a cargo scope, and the JSON matrix `include` list
+    that splits it into the `kernel` and `app` shards. Over the closure it is
+    TEST_SCOPE/TEST_SHARDS; `gate_shards` calls it over the gate's scope.
 
     test-utils holds the tree-wide source-reader ledger and has no
     dependencies, so every closure builds it: a new source-reading test
@@ -3143,6 +3154,53 @@ def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
             "the test job would skip and drop every test from the gate"
         )
     return scope, json.dumps(shards, separators=(",", ":"))
+
+
+def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tuple[str, str]:
+    """`(GATE_SCOPE, GATE_SHARDS)`: what the PR gate's test job builds and
+    runs. On a closure that is the SEEDS — the members whose own files changed
+    — plus test-utils, split as `test_shards` splits; the rest of the closure
+    is `closure_scope`'s. Every other tier gates whatever `test_shards` gives
+    it, so a workspace-level diff is still tested whole before it merges."""
+    if tier != "closure":
+        scope, shards = test_shards(tier, cargo_scope, run_build)
+    else:
+        names = [s for s in seeds.split(",") if s]
+        if not names:
+            raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
+        scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
+    return with_gate_features(scope), json.dumps(
+        [{**s, "scope": with_gate_features(s["scope"])} for s in json.loads(shards)],
+        separators=(",", ":"),
+    )
+
+
+# THE GATE'S ONE FEATURE SET (crates/gate-features/Cargo.toml): every `-p`
+# scope the gate (`gate_shards`, every tier) and closure.yml (`closure_scope`)
+# build selects `gate-features`, last. TEST_SCOPE (clippy's) does not.
+GATE_FEATURES = "gate-features"
+
+
+def with_gate_features(scope: str) -> str:
+    """A `-p` scope with `-p gate-features` moved to its end; a `--workspace`
+    scope, or an empty one, unchanged."""
+    if not scope or scope.startswith("--workspace"):
+        return scope
+    pkgs = [p for p in scope.replace("-p ", "").split() if p != GATE_FEATURES]
+    return " ".join(f"-p {p}" for p in [*pkgs, GATE_FEATURES])
+
+
+def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
+    """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
+    flags, for closure.yml, with `-p gate-features` added
+    (`with_gate_features`). Empty off the closure tier, where the gate tests
+    everything the tier scopes, and empty when nothing but `gate-features`
+    (which has no test) is left."""
+    if tier != "closure":
+        return ""
+    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES}
+    rest = " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
+    return with_gate_features(rest)
 
 
 def decorate(
@@ -4297,7 +4355,9 @@ def _selftest_app_shard_premise() -> None:
     rather than leaving a ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        dependents = set(_closure({APP_ROOT}, deps))
+        # gate-features dev-depends on members to fix their features and
+        # has no test, so it is in no shard's roster: it rides in both.
+        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES}
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
     for b in APP_BALLAST:
@@ -4339,6 +4399,45 @@ def _selftest_test_shards(t: str) -> None:
         ("a docs change", ["docs/DESIGN.md"], "", "[]"),
     ):
         _files_case(t, f"test shards: {what}", files, TEST_SCOPE=scope, TEST_SHARDS=want)
+    # THE GATE TESTS THE SEEDS; closure.yml tests the rest of the closure.
+    for what, files, gate, rest in (
+        ("a leaf seeds the gate alone", ["crates/geom-core/src/lib.rs"],
+         shards(("kernel", "-p geom-core -p test-utils -p gate-features")),
+         "-p stl -p topo -p gate-features"),
+        ("a seed with no dependents leaves closure.yml nothing", ["crates/stl/src/lib.rs"],
+         shards(("kernel", "-p stl -p test-utils -p gate-features")), ""),
+        ("two seeds, one of them in the other's closure",
+         ["crates/geom-core/src/lib.rs", "crates/topo/src/lib.rs"],
+         shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
+         "-p stl -p gate-features"),
+        ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
+         shards(("kernel", kernel), ("app", app + " -p gate-features")), ""),
+        ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
+    ):
+        _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)
+    # The fixture has no test-utils member, so its two cases go direct: a
+    # seeded test-utils is gated once and left out of closure.yml's scope.
+    scope, _ = gate_shards("closure", "-p test-utils -p topo", "test-utils", "true")
+    rest = closure_scope("closure", "-p test-utils -p topo", scope)
+    if (scope, rest) != ("-p test-utils -p gate-features", "-p topo -p gate-features"):
+        raise SystemExit(f"ci-filter selftest FAILED: gate shards: a seeded test-utils: {scope!r} / {rest!r}")
+    if closure_scope("all", "--workspace", "--workspace") != "":
+        raise SystemExit("ci-filter selftest FAILED: gate shards: closure.yml has a scope on the all tier")
+    # gate-features has no test: a closure it alone is left of has no scope,
+    # and each gate shard selects it once, last.
+    scope, shards_got = gate_shards("closure", "-p mesh -p topo -p gate-features", "mesh,topo", "true")
+    rest = closure_scope("closure", "-p mesh -p topo -p gate-features", scope)
+    want = shards(("kernel", "-p topo -p test-utils -p gate-features"), ("app", "-p mesh -p gate-features"))
+    if (shards_got, rest) != (want, ""):
+        raise SystemExit(f"ci-filter selftest FAILED: gate features: {shards_got!r} / {rest!r}")
+    if with_gate_features("--workspace") != "--workspace" or with_gate_features("") != "":
+        raise SystemExit("ci-filter selftest FAILED: gate features: a --workspace or empty scope was changed")
+    try:
+        got = gate_shards("closure", "-p geom-core", "", "true")
+    except ShardError:
+        pass
+    else:
+        raise SystemExit(f"ci-filter selftest FAILED: gate shards: a seedless closure returned {got}")
     for what, args, want in (
         ("lone test-utils keeps a shard", ("closure", "-p test-utils", "true"),
          ("-p test-utils", shards(("kernel", "-p test-utils")))),
@@ -5203,9 +5302,13 @@ def main() -> int:
         out["TEST_SCOPE"], out["TEST_SHARDS"] = test_shards(
             out["TIER"], out["CARGO_SCOPE"], out["RUN_BUILD"]
         )
+        out["GATE_SCOPE"], out["GATE_SHARDS"] = gate_shards(
+            out["TIER"], out["CARGO_SCOPE"], out.get("SEEDS", ""), out["RUN_BUILD"]
+        )
     except ShardError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1
+    out["CLOSURE_SCOPE"] = closure_scope(out["TIER"], out["CARGO_SCOPE"], out["GATE_SCOPE"])
 
     # THE NOTICES ARE COMPOSED HERE AND WRITTEN TWICE, TO ONE WORDING. They go
     # to stderr, where the local half and anyone running this by hand sees

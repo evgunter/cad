@@ -855,8 +855,12 @@ BOUNDS_ALLOWLIST=(
   # candidate's already-crossed carriers, and its table helper
   # (`the_verdict_door_on_a_cube`), as the wiring helper is. Neither
   # reads a bracket of `T`: the same plumbing at the same door.
+  # 18 -> 19 (EMBEDGATE carry): `embedded_asking`, the verdict door asking
+  # a named set of its face pairs, which `embedded` now is over every
+  # pair: one door in two items, the same bound, asking the same
+  # `Side::windows` and `Sweep::run`; no new bracket read.
   'crates/topo/src/cell_region.rs 4 M5 PR 11, the certified-quadrature plumbing'
-  'crates/topo/src/clearance.rs 18 M5 PR 11, the certified-quadrature plumbing'
+  'crates/topo/src/clearance.rs 19 M5 PR 11, the certified-quadrature plumbing'
   # M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery.
   # 15 -> 17: `chain_turns` is predicate 4's loop moved out of
   # `run_battery_for` whole (its junction-end pick the one bracket read,

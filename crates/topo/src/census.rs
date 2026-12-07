@@ -2701,6 +2701,21 @@ pub(crate) fn segment_key(ends: [PointKey; 2]) -> [PointKey; 2] {
     if p <= q { [p, q] } else { [q, p] }
 }
 
+/// **Edge `e`'s segment key** ([`segment_key`]): its two ends' point keys,
+/// the lesser first.
+///
+/// # Panics
+///
+/// Where `e`, a half of it or an end does not resolve: a torn body.
+pub(crate) fn edge_segment_key<T: Real>(body: &Body<T>, e: EdgeKey) -> [PointKey; 2] {
+    let edge = crate::live::proven(&body.edges, e, crate::entity::EntityId::Edge);
+    segment_key([edge.he_plus, edge.he_minus].map(|he| {
+        let start =
+            crate::live::proven(&body.half_edges, he, crate::entity::EntityId::HalfEdge).start;
+        crate::live::proven(&body.vertices, start, crate::entity::EntityId::Vertex).point
+    }))
+}
+
 /// **Every pair of line edges `body` holds on one segment by structure**:
 /// two distinct line edges whose ends lie on the same two point keys
 /// ([`Bound::Shared`] at both bounds of [`ee_collinear_lane`]), which
@@ -7824,7 +7839,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
-    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    use crate::contact::TangentVerdict;
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
         Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
@@ -7863,23 +7878,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             witness: at,
             margin: None,
         }),
-        TangentVerdict::Ruled(TangentRuling::Row {
-            row: TangentRow::Overlap,
-            ..
-        }) => errors.push(ValidationError::CuspEdgesMissing { a, b, witness: at }),
-        TangentVerdict::Ruled(
-            ruling @ (TangentRuling::Row {
-                row: TangentRow::SensesAligned,
-                ..
-            }
-            | TangentRuling::SidesMixed { .. }),
-        ) => errors.push(ValidationError::MaterialOnBothSides {
-            a,
-            b,
-            witness: at,
-            ruling,
-        }),
-        TangentVerdict::Ruled(TangentRuling::Row { .. }) => {}
+        TangentVerdict::Ruled(ruling) => errors.extend(sides_defect(a, b, at, ruling)),
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
@@ -7889,6 +7888,40 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
                 reach: why.reach(),
             },
         )),
+    }
+}
+
+/// **The body's defect a tangent ruling of two faces of one solid
+/// reads** (D1 tier 3, C7), whether or not a record names the pair: a
+/// crescent both sheets' material holds owes two coincident cusp edges
+/// ([`ValidationError::CuspEdgesMissing`]), and outward normals that
+/// agree, or agree at one sample and oppose at another, put the solid's
+/// material on both sides of a face
+/// ([`ValidationError::MaterialOnBothSides`]). Any other ruling is no
+/// defect of the body: the pair does not touch as a tangency.
+fn sides_defect(
+    a: FaceKey,
+    b: FaceKey,
+    witness: String,
+    ruling: crate::contact::TangentRuling,
+) -> Option<ValidationError> {
+    use crate::contact::{TangentRow, TangentRuling};
+    match ruling {
+        TangentRuling::Row {
+            row: TangentRow::Overlap,
+            ..
+        } => Some(ValidationError::CuspEdgesMissing { a, b, witness }),
+        TangentRuling::Row {
+            row: TangentRow::SensesAligned,
+            ..
+        }
+        | TangentRuling::SidesMixed { .. } => Some(ValidationError::MaterialOnBothSides {
+            a,
+            b,
+            witness,
+            ruling,
+        }),
+        TangentRuling::Row { .. } => None,
     }
 }
 
@@ -8414,8 +8447,10 @@ mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, confirm_only};
+mod ties;
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
+pub(crate) use ties::{SelfTies, self_ties};
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::faces_apart;
@@ -11621,9 +11656,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 /// - **Otherwise** the touch is read where the record holds a point of
 ///   the edge's interior: a conventional vertex, inside the face
 ///   ([`confirm_vertex_on_face`]'s two readings), or else the point
-///   touch of the two carriers ([`point::edge_face`]). A circle lying in
-///   a plane away from such a vertex is a curve touch, refused typed:
-///   the census builds no lane for it.
+///   touch of the two carriers ([`point::edge_face`]). An edge lying on
+///   the face's carrier away from such a vertex is read stale where it
+///   lies outside the face; anywhere else it is a curve touch, refused
+///   typed: the census builds no lane for it.
 fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11728,7 +11764,15 @@ enum Reading {
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
 ///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
-///   contradicts the record. Refused typed where no line derives.
+///   contradicts the record; inside one solid, a ruling the body's
+///   sides make a defect ([`sides_defect`]: a material crescent, or
+///   material on both sides of a face) is that defect, which no record
+///   answers for. The carriers are read over the two faces' meet, what
+///   their covers share, where the record stands. A plane
+///   across a cylinder's axis is tangent to it nowhere, which
+///   contradicts the record; two cylinders on skew axes are read as a
+///   point touch ([`point::skew_cylinders`]). Refused typed where no
+///   line derives and neither of those reads.
 fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11801,15 +11845,22 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(contradicted(verdict));
             return;
         }
-        Ok(crate::boolean::RestTangent::NoLocus) => {
+        Ok(crate::boolean::RestTangent::NoLocus { skew }) => {
+            if skew {
+                match point::skew_cylinders(body, a, b, band, errors) {
+                    point::SkewRead::Point(point::Read::Stale) => errors.push(stale),
+                    point::SkewRead::Point(_) => {}
+                    point::SkewRead::NotTangent(verdict) => errors.push(contradicted(verdict)),
+                }
+                return;
+            }
             errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (the locus holds a plane along a cylinder's ruling, two parallel \
-                           cylinders and a coaxial pair tangent along a circle, and this pair is \
-                           none of them)",
+                           (the locus holds a plane and a cylinder, two cylinders and a coaxial \
+                           pair tangent along a circle, and this pair is none of them)",
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));
@@ -11820,6 +11871,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             return;
         }
     };
+    let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
@@ -11843,9 +11895,16 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         return;
     }
     use crate::contact::{ContactVerdict, TangentVerdict};
+    let one_solid =
+        body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => {}
-        TangentVerdict::Ruled(ruling) => errors.push(contradicted(ContactVerdict::Tangent(ruling))),
+        TangentVerdict::Ruled(ruling) => {
+            errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
+                Some(Some(defect)) => defect,
+                _ => contradicted(ContactVerdict::Tangent(ruling)),
+            })
+        }
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
@@ -12408,8 +12467,8 @@ pub(crate) const fn result_face(face: FaceKey) -> crate::RowCell {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecordedAtRest {
     /// A record for each touch between two groups that no record
-    /// backed, each citing the rows of [`Self::rows`] that decided its
-    /// pair, numbered from the caller's `first_row`. They certify the
+    /// backed, each citing the row of [`Self::rows`] that decided its
+    /// pair, numbered from 0. They certify the
     /// body only beside empty [`Self::findings`]: a refusal leaves them
     /// as far as the census got.
     pub records: ContactRecords,
@@ -12461,7 +12520,6 @@ pub fn record_at_rest<T: Real>(
     contacts: &ContactRecords,
     mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
-    first_row: u32,
 ) -> RecordedAtRest {
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
@@ -12472,7 +12530,7 @@ pub fn record_at_rest<T: Real>(
     let mut findings = Vec::new();
     let mut read = 0;
     for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted, first_row);
+        let records = cite_minted(contacts, &minted);
         read = minted.len();
         findings = census(&records);
         let found = findings
@@ -12509,29 +12567,27 @@ pub fn record_at_rest<T: Real>(
     // after the census read them, so its touches are in no finding: read
     // the census once more over what is kept, and report what it finds.
     if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted, first_row));
+        findings = census(&cite_minted(contacts, &minted));
     }
     RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted, first_row),
+        records: cite_minted(&ContactRecords::default(), &minted),
         rows: minted.into_iter().map(|(_, row, _)| row).collect(),
         findings,
     }
 }
 
-/// `contacts`, then each of `minted` citing its row, numbered from
-/// `first_row`.
+/// `contacts`, then each of `minted` citing its row, numbered from 0.
 fn cite_minted(
     contacts: &ContactRecords,
     minted: &[(GroupPair, crate::Coincidence, crate::Contact)],
-    first_row: u32,
 ) -> ContactRecords {
     let mut records = contacts.clone();
-    records.extend(minted.iter().zip(0u32..).map(|((_, _, contact), k)| {
-        let row = first_row
-            .checked_add(k)
-            .unwrap_or_else(|| unreachable!("a body's rows number fewer than u32"));
-        crate::Cited::new(*contact, crate::Cites::decided(row))
-    }));
+    records.extend(
+        minted
+            .iter()
+            .zip(0u32..)
+            .map(|((_, _, contact), row)| crate::Cited::new(*contact, crate::Cites::decided(row))),
+    );
     records
 }
 
@@ -20628,47 +20684,127 @@ mod two_carrier_records {
         );
     }
 
-    /// Two cylinder sheets with crossing axes have no closed-form
-    /// tangent locus: their face-face record is refused typed, naming
-    /// the pair and the contact lane. Pins `confirm_face_pair`'s
-    /// `NotCertifiable` arm, which no other row in the topo suite
-    /// reaches (a mutant that drops it is green there).
+    /// Two cylinder sheets whose axes cross at the origin: the walls
+    /// cross, so along the axes' common perpendicular the pair is
+    /// definitely not tangent, and the face–face record is contradicted
+    /// as crossing, as a plane across a wall's axis is. Pins
+    /// `confirm_face_pair`'s skew arm ([`point::skew_cylinders`]); red
+    /// where the pair is held as one no lane reads, or read stale.
     #[test]
-    fn a_two_carrier_record_with_no_closed_form_locus_refuses_typed() {
+    fn a_record_of_two_walls_on_crossing_axes_is_contradicted() {
+        let errors = walls_record(
+            (CylFrame::canonical(1.0), (-0.5, 0.5), (0.0, 1.0)),
+            (CylFrame::tilted(1.0, 0.3), (-0.5, 0.5), (0.0, 1.0)),
+        );
+        let contradicted = |e: &ValidationError| {
+            matches!(
+                e,
+                ValidationError::ContactContradicted {
+                    verdict: crate::contact::ContactVerdict::NotTangent { apart: false, .. },
+                    ..
+                }
+            )
+        };
+        assert!(errors.iter().any(contradicted), "{errors:?}");
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::CensusUnsupported { .. }
+            )),
+            "{errors:?}"
+        );
+    }
+
+    /// The census's findings on a face–face record of two wall sheets,
+    /// each its frame and its two parameter ranges.
+    fn walls_record(
+        a: (CylFrame, (f64, f64), (f64, f64)),
+        b: (CylFrame, (f64, f64), (f64, f64)),
+    ) -> Vec<ValidationError> {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let a = cyl_wall_sheet(
-            &mut body,
-            CylFrame::canonical(1.0),
-            (-0.5, 0.5),
-            (0.0, 1.0),
-            tol,
-        );
-        let b = cyl_wall_sheet(
-            &mut body,
-            CylFrame::tilted(1.0, 0.3),
-            (-0.5, 0.5),
-            (0.0, 1.0),
-            tol,
-        );
-        let errors = census_and_certify(
+        let [a, b] = [a, b].map(|(frame, u, v)| cyl_wall_sheet(&mut body, frame, u, v, tol));
+        census_and_certify(
             &body,
             &one(&body, Cell::Face(a), Cell::Face(b)),
             band(),
             tol,
             None,
-        );
+        )
+    }
+
+    /// Two unit walls on skew axes, the second's axis turned by `phi`
+    /// about x and its origin at `(2 + gap, 0, 0)`: tangent at `(1, 0, 0)`,
+    /// inside both faces, where `gap` is nought. The census's findings on
+    /// the record of the two.
+    fn skew_record(phi: f64, gap: f64) -> Vec<ValidationError> {
+        let pi = core::f64::consts::PI;
+        let second = CylFrame {
+            origin: Point3::new(2.0 + gap, 0.0, 0.0),
+            axis: Vec3::new(0.0, phi.sin(), phi.cos()),
+            radius: 1.0,
+            u_ref: Vec3::new(-1.0, 0.0, 0.0),
+        };
+        let u = (pi - 0.5, pi + 0.5);
+        walls_record(
+            (CylFrame::canonical(1.0), u, (-0.5, 0.5)),
+            (second, u, (-0.5, 0.5)),
+        )
+    }
+
+    /// **Two walls on skew axes, each arm of the point touch.** Tangent at
+    /// a clear angle, the record confirms: no finding. Standing a tenth
+    /// apart along the axes' common perpendicular, it is contradicted as
+    /// apart. Red where the skew lane reads every pair apart, or none.
+    #[test]
+    fn a_skew_touch_confirms_and_a_skew_miss_is_contradicted() {
+        let touch = skew_record(0.3, 0.0);
+        assert!(touch.is_empty(), "a true skew touch confirms: {touch:?}");
+        let miss = skew_record(0.3, 0.1);
         assert!(
-            errors.iter().any(|e| matches!(
+            matches!(
+                miss.as_slice(),
+                [ValidationError::ContactContradicted {
+                    verdict: crate::contact::ContactVerdict::NotTangent { apart: true, .. },
+                    ..
+                }]
+            ),
+            "a skew miss is apart: {miss:?}"
+        );
+    }
+
+    /// **A true skew touch at a small angle escalates, never reads
+    /// stale.** Below `√z` rad, `z` the band's zero threshold, the
+    /// sagitta of the relative curvature `sin²φ / (r₁ + r₂)` over the unit
+    /// arm is within `z`: the touch cannot be told from a crossing, so the
+    /// reading escalates on its κ row. At 1e-8 rad, where the axes still
+    /// read skew, that row refuses before the closed form's point, whose
+    /// solve has no conditioning there, is read at all; where they read
+    /// parallel the parallel-wall lane reads the pair: either way it is
+    /// never read apart or crossing. Red where an in-band κ reads apart.
+    #[test]
+    fn a_true_skew_touch_at_a_small_angle_escalates() {
+        let root = band().zero().sqrt();
+        for phi in [0.5 * root, 0.1 * root] {
+            let errors = skew_record(phi, 0.0);
+            assert!(
+                matches!(
+                    errors.as_slice(),
+                    [ValidationError::CensusEscalated { cause }]
+                        if cause.predicate == Some("pm_census_point_kappa")
+                ),
+                "phi {phi:e}: {errors:?}"
+            );
+        }
+        let errors = skew_record(1e-8, 0.0);
+        assert!(
+            !errors.iter().any(|e| matches!(
                 e,
-                ValidationError::CensusUnsupported {
-                    subject: CensusSubject::FacePair(x, y),
-                    cause: CensusUnsupportedCause::ContactLane(
-                        crate::contact::ContactRefusal::NotCertifiable { .. }
-                    ),
-                } if (*x, *y) == (a.min(b), a.max(b)) || (*x, *y) == (a, b) || (*x, *y) == (b, a)
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::ContactContradicted { .. }
             )),
-            "{errors:?}"
+            "phi 1e-8: {errors:?}"
         );
     }
 
@@ -21524,10 +21660,10 @@ mod two_carrier_records {
                         format!("Locus overlap {overlap:?}")
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }
+                    Ok(_) => "no line".to_owned(),
                     Err(e) => format!("Err {e:?}"),
                 };
                 let errors = census_and_certify(

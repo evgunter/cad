@@ -767,6 +767,69 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
     }
 }
 
+/// **The gate reads the sides at every tied point** (`[topology.tiers]`,
+/// the finished body; `self_ties`): a corner of one solid on its own
+/// corner, on one point key or on two a vertex–vertex record ties,
+/// reaching into the cube's material refuses at the tie reading
+/// (`BoundaryCrossesItself`), so no shared-vertex reading excuses it;
+/// turned away it rests, and the vertex record is a tie. Each body is
+/// one solid of two shells, which tier 3 refuses (`SolidOuterShells`), so
+/// the rows read the gate's tie reading itself.
+#[test]
+fn the_gate_reads_the_sides_at_every_tied_point() {
+    let into = ([0.5, 0.1, 0.1], [0.1, 0.5, 0.1], [0.1, 0.1, 0.5]);
+    let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
+    for (seat, (a, b, c), crosses) in [
+        (Seat::Shared, into, true),
+        (Seat::Shared, away, false),
+        (Seat::Tied, into, true),
+        (Seat::Tied, away, false),
+    ] {
+        let (body, records) = cube_and_corner(seat, a, b, c);
+        let read = super::self_ties(&body, &records, false, band());
+        // Where the census holds some record on its citation, the point's
+        // sides are still read; a held vertex record refuses `Held` and
+        // the point keys alone are read.
+        let held = super::self_ties(&body, &records, true, band());
+        if matches!(seat, Seat::Shared) {
+            assert_eq!(
+                held.sides, read.sides,
+                "{seat:?}: a held record elsewhere leaves the point key's sides read"
+            );
+        } else {
+            assert!(
+                held.unread
+                    .iter()
+                    .all(|&(_, _, kind)| kind == crate::UnreadTie::Held)
+                    && !held.unread.is_empty(),
+                "{seat:?}: a held vertex record refuses Held: {:?}",
+                held.unread
+            );
+        }
+        if crosses {
+            assert!(
+                matches!(
+                    &read.sides[..],
+                    [ValidationError::BoundaryCrossesItself { .. }]
+                ),
+                "{seat:?}, reaching in: {:?}",
+                read.sides
+            );
+        } else {
+            assert!(
+                read.sides.is_empty(),
+                "{seat:?}, turned away: {:?}",
+                read.sides
+            );
+        }
+        assert_eq!(
+            read.ties.vertices.len(),
+            usize::from(matches!(seat, Seat::Tied)),
+            "{seat:?}: a record ties the two vertices, a shared key needs none"
+        );
+    }
+}
+
 /// **A solid crossing itself blocks its pairs in arm 2**: the crossing
 /// tetrahedra with their touches recorded, beside a block in their reach
 /// that touches nothing, read as a crossing of that solid's boundary.
@@ -1062,15 +1125,10 @@ fn the_mould_of_a_pyramid_on_a_plate_holds_tier_three_prime() {
         1,
         "its apex on the plate"
     );
-    let inputs = crate::BooleanInputs {
-        records_b: body.contacts().carried(),
-        ..Default::default()
-    };
     let Ok(BooleanResult::Body(mould)) = crate::boolean_op_with(
         crate::BooleanOp::Subtract,
         &block((-1.0, 5.0), (-1.0, 5.0), (-1.0, 4.5)),
         &body.body,
-        &inputs,
         crate::SweepStrategy::Realized,
         tol(),
     ) else {
