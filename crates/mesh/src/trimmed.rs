@@ -424,8 +424,8 @@ struct Rounds {
     folds: usize,
     corrections: usize,
     /// Whether the last rebuild was asked by a fold and the census has
-    /// not yet read the attempt that follows: a refusal before it is the
-    /// fold's, not its own cause's.
+    /// not yet read the attempt that follows: the cure's own debris before
+    /// it (a triangle of this face inside the rounding) is the fold's.
     curing_a_fold: bool,
 }
 
@@ -750,12 +750,16 @@ pub(crate) fn tessellate_trimmed(
                 break;
             }
             // An attempt that refuses while a fold's split is being
-            // tried refuses as the fold: its own cause is the cure's
-            // debris (the splits multiplied the folds until one triangle
-            // stood inside the rounding), and the fold is what asked for
-            // the rebuild.
+            // tried with the cure's own debris refuses as the fold: the
+            // splits multiplied the folds until one of this face's
+            // triangles stood inside the rounding, and the fold is what
+            // asked for the rebuild. Any other refusal is its own.
             Err(e) => {
-                outcome = Some(Err(if rounds.curing_a_fold {
+                let debris = matches!(
+                    e,
+                    TessellateError::UnresolvedWinding { face, .. } if face == fk
+                );
+                outcome = Some(Err(if rounds.curing_a_fold && debris {
                     TessellateError::FoldedTriangle { face: fk }
                 } else {
                     e
