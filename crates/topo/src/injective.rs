@@ -12073,6 +12073,12 @@ fn graph_read(
                         .edges
                         .get(ei)
                         .is_some_and(|e| walls_run(surface, e, o));
+                if std::env::var_os("TMP_NOTCH").is_some() {
+                    eprintln!(
+                        "TMPNOTCH corner leaves={leaves:?} stops={} on={:?} runs_on={runs_on} column={column:?} x={x:?} y={y:?}",
+                        th.stops, th.corner.on
+                    );
+                }
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
                 } else if !runs_on {
