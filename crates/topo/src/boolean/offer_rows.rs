@@ -2573,6 +2573,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "section", "Coincide::Section", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
+    ("mod.rs", "result_refused", "BooleanDecision::Census", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
