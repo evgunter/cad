@@ -2,12 +2,11 @@
 id: no-test-compares-two-namers
 kind: unit
 title: The walk-replay agreement test goes; a property test holds names still under fillet insertion and across copies
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: E
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [the-replay-fills-the-walks-schedule]
 ---
 
 
