@@ -1551,10 +1551,15 @@ where
     .minted_contacts(&mints, &mut coincidences)
     .map_err(|d| SplitError::from(SplitFinishError::Desync(d)))?;
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
-        Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
-            tol,
-        )
+        Some(body) => ({
+            FULL_CENSUS.with(|f| f.set(true));
+            let finished = <F::Scalar as crate::props::AtRestPolicy>::finish(
+                crate::Built::of(body).recording(records).recording(minted),
+                tol,
+            );
+            FULL_CENSUS.with(|f| f.set(false));
+            finished
+        })
         .map(finish::SplitPart::Body)
         .map_err(|findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings })),
         None => Ok(finish::SplitPart::Empty),
@@ -1565,6 +1570,11 @@ where
         naming,
         coincidences,
     })
+}
+
+// MEASUREMENT SCRATCH: the split's finish runs the whole census.
+thread_local! {
+    pub(crate) static FULL_CENSUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// One run of the split pipeline over an operand read as one solid.

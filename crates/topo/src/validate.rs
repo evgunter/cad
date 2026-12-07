@@ -11169,6 +11169,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        if crate::splitting::FULL_CENSUS.with(std::cell::Cell::get) {
+            let found = crate::census::census_and_certify(
+                &body,
+                &records,
+                linear_band(tol)?,
+                tol,
+                Some(CertifiedLanes::<T>::held().region),
+            );
+            if !found.is_empty() {
+                return Err(found);
+            }
+        }
         let bar = Bar::of_gate(records.is_empty(), &read);
         Ok(Self {
             body,
