@@ -3172,6 +3172,10 @@ pub enum RefusedRow {
     /// as the parting's divisions rewrote it. No row reaches it with a
     /// valid input.
     PartingReread,
+    /// A record of the result the merge after the parting carried onto
+    /// the faces it merged: the index is the result's record list's as
+    /// the parting left it. No row reaches it with a valid input.
+    PartingMerge,
 }
 
 /// **Which construction a slit's line lacks**
@@ -6503,6 +6507,9 @@ impl BooleanError {
                     RefusedRow::Found => "a contact record the Boolean found".to_owned(),
                     RefusedRow::PartingReread => {
                         "a contact record the parting read again on its face".to_owned()
+                    }
+                    RefusedRow::PartingMerge => {
+                        "a contact record the merge after the parting carried".to_owned()
                     }
                 };
                 write!(
