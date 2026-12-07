@@ -69,6 +69,14 @@ mod self_intersection_proves_injectivity;
 mod band_mixed_vertex;
 #[path = "band_open_mixed_chain.rs"]
 mod band_open_mixed_chain;
+#[path = "band_planar_cut_off.rs"]
+mod band_planar_cut_off;
+#[path = "band_planar_mitre.rs"]
+mod band_planar_mitre;
+#[path = "band_turn_overrun_probe.rs"]
+mod band_turn_overrun_probe;
+#[path = "band_turn_overrun_verdict.rs"]
+mod band_turn_overrun_verdict;
 #[path = "conic_edge_curved_face.rs"]
 mod conic_edge_curved_face;
 #[path = "reach_cone_split.rs"]
@@ -94,6 +102,8 @@ mod germ_plane_torus_chord;
 mod germ_plane_torus_frame;
 #[path = "germ_plane_torus_spiric.rs"]
 mod germ_plane_torus_spiric;
+#[path = "mate7a_r1_probes.rs"]
+mod mate7a_r1_probes;
 
 
 
