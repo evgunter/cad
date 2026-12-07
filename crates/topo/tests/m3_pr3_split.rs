@@ -463,6 +463,41 @@ fn notched_block_halves_pass_the_pseudomanifold_door_over_their_records() {
     );
 }
 
+/// **The pinch half's tip line is owed its record, its ends shared.**
+/// The notched block's half above, its tip copies on one point key at
+/// each end, with its one edge–edge record withheld (its vertex rows
+/// kept): the overlap between the two shared keys refuses unrecorded,
+/// naming the record's two edges, and nothing else does, as the census
+/// infers no record from shared bounds.
+#[test]
+fn a_pinch_halfs_tip_line_without_its_record_refuses_unrecorded() {
+    let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
+    let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
+    let result = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
+    let above = body_of(&result.above);
+    let records = records_of(&result.above);
+    let [(a, b)] = records.edge_edge().collect::<Vec<_>>()[..] else {
+        panic!("the half holds one edge–edge record: {records:?}");
+    };
+    let withheld: topo::ContactRecords = records
+        .rows()
+        .iter()
+        .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(..)))
+        .cloned()
+        .collect();
+    let errors = pseudomanifold_door(above, &withheld).expect_err("the tip line is owed its row");
+    assert!(
+        matches!(
+            errors[..],
+            [topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                ..
+            }] if [x, y] == [a, b] || [x, y] == [b, a]
+        ),
+        "the tip line refuses unrecorded, naming the record's edges: {errors:?}"
+    );
+}
+
 /// **The split records its pinch, and nothing where it only cuts**
 /// (D10; INTENT stage 4 spec §11 row 6). The notch's tip lies ON
 /// `y = 1` with both its neighbours above, so the two wedges above

@@ -115,7 +115,7 @@ fn a_blend_away_from_the_kiss_carries_it() {
     assert_eq!(
         validate_pseudomanifold(&chamfered.body, &ContactRecords::default(), tol()),
         Ok(()),
-        "chamfer: withheld, the kiss reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        "chamfer: withheld, the kiss reads off its shared key: ratified on PR 4793: a vertex kiss's record is the lint's evidence, not the census's (an edge–edge overlap's is the census's: Ev, PR 5967, decision 3)"
     );
 }
 
