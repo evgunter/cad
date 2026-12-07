@@ -2,7 +2,8 @@
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
 title: A corner of two shared arcs at a straight angle that one_conic cannot confirm is read on no periodic chart: the pencil's wall at its seam (f64), a wall and cap sharing two arcs of one ellipse at Interval (bracket frames), a cone's section arcs
-status: open
+status: dispatched
+branch: embedchart/periodic-both-shared
 opened: 2026-12-03
 priority: P1
 cost: H
