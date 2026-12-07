@@ -1,15 +1,11 @@
 # Review B: the acute plane corner (PR 8644, frozen head `dcbdfe71bd`)
 
-**Verdict: APPROVE-WITH-FIXES.** No MAJOR. Two MINOR fixes, both text or rows:
-- **M-1:** the function doc contradicts the code.
-- **M-2:** no row pins the quadrant's extents from above.
+**Verdict: APPROVE-WITH-FIXES.** No MAJOR. Two MINOR fixes: M-1 (the function doc contradicts the
+code) and M-2 (no row pins the quadrant's extents from above).
 
-**Setup.**
-- The probes are on this branch and are never to merge. `injective.rs` gets a `REVIEW_MUT`
-  switch in `pieces` and `review_b_*` rows; the evidence is in `review/acute-corner-quadrant-b/`.
-- The gate-on runs merge EMBEDCHART's harness (1396c29519) into the head, taking the head's
-  `pieces` in all four conflicts.
-- Dev profile, private targets.
+**Setup.** Probes (never to merge): a `REVIEW_MUT` switch in `pieces`, `review_b_*` rows, evidence in
+`review/acute-corner-quadrant-b/`. Gate on = EMBEDCHART's harness (1396c29519) merged into the head,
+the head's `pieces` taken in all four conflicts. Dev profile, private targets.
 
 ## Claims
 
@@ -45,20 +41,15 @@
    - **Near-coincident probe:** one rim shared, the partner folded off it by φ = 1e-3 or 1e-6.
      It certifies at θ = 1e-2, and at θ = 1e-4 for φ = 1e-3, and refuses below. The pair does not
      cross (N-1).
-4. **Decide: HOLDS (sure).** All four leans are `positive(…, SELF_INTERSECTION_CORNER)`.
-   - **In band near 0:** the corner reaches the normals' guard, which refuses `Structural`/`Local`.
-     Its quantity is at most half the decide's.
-   - **At or near π/2, straight, and reflex:** these read the sector, and the probe passes.
-5. **Cancellations: HOLDS (sure).**
-   - `u1 + u2` and the oblique `coords` remain only off the decided-acute path.
-   - **The sine** (`review_b_sine_every_angle`, 112 cases): θ in 1e-2…1e-8, 0.3 and 1.2; φ = ±0.5 and
-     ±1e-3; either rim; mirrored. `|sine| = |sin φ|` to 1e-14 relative.
-   - Rotated folds certify exactly where `acute_lean_clears`.
-6. **Moved row: HOLDS (sure).**
-   - At 1e-12 the spike's lean is 10 escalations, so it is decided and cutting it is right.
-   - The old leg pinned the cancellation. The half-band legs still pin the refusal.
-   - `Pair` is stronger than `Structural`, and the slit keeps `Structural`.
-   - 365/365 pass at ε 1e-6, 1e-9 and 1e-12.
+4. **Decide: HOLDS (sure).** All four leans are `positive(…, SELF_INTERSECTION_CORNER)`. In band near 0
+   the normals' guard (at most half the decide's quantity) refuses `Structural`/`Local`. At or near
+   π/2, straight and reflex read the sector, and the probe passes.
+5. **Cancellations: HOLDS (sure).** `u1 + u2` and oblique `coords` remain only off the acute path.
+   - **The sine** (`review_b_sine_every_angle`, 112 cases: θ 1e-2…1e-8, 0.3, 1.2; φ ±0.5, ±1e-3; either
+     rim; mirrored): `|sine| = |sin φ|` to 1e-14 relative. Rotated folds certify where they clear.
+6. **Moved row: HOLDS (sure).** At 1e-12 the spike's lean is 10 escalations, decided, so cutting it is
+   right; the old leg pinned the cancellation, and the half-band legs still pin the refusal. `Pair`
+   is stronger than `Structural`; the slit keeps `Structural`. 365/365 at ε 1e-6, 1e-9 and 1e-12.
 7. **Mutants: HOLDS, with the gap M-2.**
    - The PR's six are each red: M1 on 7 rows, M2 on 2, M3 on 2, M4 on 11, M5 on 14, M6 on 6.
    - **M7** (zero flipped) and **M8** (extents from the oblique hull) red `the_quadrant_holds…`.
@@ -72,8 +63,8 @@
    - **Witnesses (gate on):** 5 are green. `a_pierce_reads…` and `a_vertex_pair_reads…` refuse with
      `split Depth 40` on the Departure arm at `Edge(17v1)`: the P2 shape.
    - **Rows:** `contact9`/`sliver` 16/16 otherwise, `winding_rows` 4/4.
-9. **P3 rows: HOLDS (likely).** The slit row is real and has a witness. The strip's-end row is a real
-   shape with its sites cited but no witness. Neither hides a two-line case (S9).
+9. **P3 rows: HOLDS (likely).** Both are real; the slit row has a witness, the strip's end only cited
+   sites. Neither hides a two-line case (S9).
 10. **Texts: FALSIFIED in part (M-1).** The argument at the site is true; the function doc is not.
 11. **CI: HOLDS (sure).** On dcbdfe71bd every check succeeded or was path-skipped.
 
@@ -85,7 +76,7 @@
   - the ray is the normals' sum;
   - "Which side of straight … is never asked".
 
-  At an acute corner with one shared edge, all three are false. `pieces`' header at :6429 is stale
+  All three are false at an acute corner with one shared edge. `pieces`' header at :6429 is stale
   the same way. The doc rotted; the code is right.
 - **M-2 (MINOR, DEMONSTRATED).** No PR row bounds the quadrant's `x`/`y` from above, and M9 survives.
   A wide `x` would let the side's `Along` (passed `on_edges = true` unconditionally) claim
