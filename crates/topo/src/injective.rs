@@ -2606,9 +2606,16 @@ impl<'a> Presentation<'a> {
             Self::Vacuous => Vec::new(),
             Self::Of(p) => vec![p],
             Self::Pair(p, q) => vec![p, q],
+            Self::Sectors(ps) if rv("RV_M3") => ps.iter().take(2).collect(),
+            Self::Sectors(ps) if rv("RV_M6") => ps.iter().take(1).collect(),
             Self::Sectors(ps) => ps.iter().collect(),
         }
     }
+}
+
+/// REVIEW PROBE ONLY: a runtime mutant switch.
+fn rv(n: &str) -> bool {
+    std::env::var_os(n).is_some()
 }
 
 /// **Where a part is stuck**: the cells of the face's boundary, or the
@@ -6568,8 +6575,11 @@ fn present_plane<'a>(
                 }
             }
         };
-        let first = cone(a, &zero(e1, (v1, w1)))?;
-        let second = cone(bv, &zero(e2, (v2, w2)))?;
+        let (first, second) = if rv("RV_M4") {
+            (cone(a, &zero(e2, (v2, w2)))?, cone(bv, &zero(e1, (v1, w1)))?)
+        } else {
+            (cone(a, &zero(e1, (v1, w1)))?, cone(bv, &zero(e2, (v2, w2)))?)
+        };
         Ok(match (first, second) {
             (None, None) => Presentation::Vacuous,
             (Some(p), None) | (None, Some(p)) => Presentation::Of(Box::new(p)),
@@ -6602,7 +6612,7 @@ fn present_plane<'a>(
     // vertex the walk does not pass as two such visits, is the face's
     // fact, the same in every cell holding `vtx`: `Structural`.
     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
-        let stuck = || Unpresented::Structural(Stuck::at(vtx));
+        let stuck = || if rv("RV_M1") { Unpresented::Local } else { Unpresented::Structural(Stuck::at(vtx)) };
         let order = b.outer.as_ref().ok_or_else(stuck)?;
         let walked = |(i, plus): (usize, bool)| {
             let r = b.edges.get(i)?;
@@ -6616,12 +6626,18 @@ fn present_plane<'a>(
             .filter(|&(_, next)| walked(next).is_some_and(|[from, _]| from == vtx))
             .map(|(i, (j, _))| (i, j))
             .collect();
+        let mut visits = visits;
+        if rv("RV_M5") && visits.len() == 2 {
+            visits = vec![(visits[0].0, visits[1].1), (visits[1].0, visits[0].1)];
+        }
         let held: BTreeSet<usize> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
-        if visits.len() != 2 || held != edges.iter().copied().collect() {
+        if visits.len() != 2 || (!rv("RV_M9") && held != edges.iter().copied().collect()) {
             return Err(stuck());
         }
+        let keep = if rv("RV_M2") { 1 } else { 2 };
         let read: Vec<_> = visits
             .into_iter()
+            .take(keep)
             .map(|(arrive, leave)| pieces(arrive, leave, vtx))
             .collect();
         if let Some(Err(e)) = read
@@ -6632,7 +6648,11 @@ fn present_plane<'a>(
         }
         let mut sectors = Vec::new();
         for r in read {
-            sectors.extend(r?.into_pieces());
+            if rv("RV_M8") {
+                sectors.extend(r.map(Presentation::into_pieces).unwrap_or_default());
+            } else {
+                sectors.extend(r?.into_pieces());
+            }
         }
         Ok(match sectors.len() {
             0 => Presentation::Vacuous,
@@ -6693,6 +6713,7 @@ fn present_plane<'a>(
                     .count()
             };
             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
+                Some(v) if at(v) > 4 && rv("RV_M1") => Err(Unpresented::Local),
                 Some(v) if at(v) > 4 => Err(Unpresented::Structural(Stuck::at(v))),
                 Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
                 _ => Err(Unpresented::Local),
@@ -20255,6 +20276,219 @@ mod presentation_rows {
             &both_rims_and_vertex_1(),
             &[]
         ));
+    }
+
+    // ---- REVIEW PROBES (embedcorner/review-pinched-plane-vertex-b), not for merge.
+
+    fn rb_floor(sectors: [(f64, f64); 2]) -> (Surface<Interval>, Boundary) {
+        pinched_at_vertex_1(
+            PZ,
+            PX,
+            sectors.map(|(a, b)| (heading(a), heading(b))),
+            [1, 2, 3, 4],
+            true,
+        )
+    }
+
+    fn rb_cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
+
+    /// A vertical face through the floor along heading `deg`: the sector
+    /// from `tilt` below the floor to `tilt` above it, in the plane of
+    /// that heading and `z`. It meets the floor along the ray at `deg`.
+    fn rb_blade(deg: f64, tilt: f64) -> (Surface<Interval>, Boundary) {
+        let (t, h) = (tilt.to_radians(), heading(deg));
+        let d1 = [h[0] * t.cos(), h[1] * t.cos(), -t.sin()];
+        let d2 = [h[0] * t.cos(), h[1] * t.cos(), t.sin()];
+        sector_at_vertex_1(rb_cross(d1, d2), d1, d2, (7, 8))
+    }
+
+    const RB_WITNESS: [(f64, f64); 2] = [(35.0, 90.0), (-90.0, -35.0)];
+    const RB_REFLEX: [(f64, f64); 2] = [(90.0, 300.0), (320.0, 60.0)];
+
+    /// Crossings at the vertex alone must never certify.
+    #[test]
+    fn rb_crossings_through_a_sector_refuse() {
+        for (what, floor, deg) in [
+            ("witness, sector 1 interior 60", RB_WITNESS, 60.0),
+            ("witness, sector 1 ray 62.5", RB_WITNESS, 62.5),
+            ("witness, sector 2 interior -60", RB_WITNESS, -60.0),
+            ("witness, sector 2 ray -62.5", RB_WITNESS, -62.5),
+            ("witness, sector 1 near rim 89", RB_WITNESS, 89.0),
+            ("reflex, interior 250", RB_REFLEX, 250.0),
+            ("reflex, its ray 195", RB_REFLEX, 195.0),
+            ("reflex, interior 120", RB_REFLEX, 120.0),
+            ("reflex, other sector 10", RB_REFLEX, 10.0),
+            ("reflex, other sector ray 10", RB_REFLEX, 10.0),
+        ] {
+            for tilt in [30.0, 5.0] {
+                let got = certifies_pinched(
+                    &rb_floor(floor),
+                    &rb_blade(deg, tilt),
+                    &both_rims_and_vertex_1(),
+                    &[],
+                );
+                eprintln!("RB crossing {what} tilt {tilt}: certified {got}");
+                assert!(!got, "{what} tilt {tilt}: a crossing certified");
+            }
+        }
+        // A face in the wall x = 0 holding the floor's rim 0 (the +y axis)
+        // inside its own sector, sharing the vertex alone.
+        let wall = |t: f64| {
+            let r = t.to_radians();
+            [0.0, r.sin(), r.cos()]
+        };
+        let over = sector_at_vertex_1([-1.0, 0.0, 0.0], wall(60.0), wall(120.0), (7, 8));
+        let got = certifies_pinched(&rb_floor(RB_WITNESS), &over, &both_rims_and_vertex_1(), &[]);
+        eprintln!("RB wall over the floor's rim 0: certified {got}");
+        assert!(!got);
+    }
+
+    /// Liveness: a face in a gap of the floor, rising out of it, sharing
+    /// the vertex alone. Reported, not asserted.
+    #[test]
+    fn rb_a_face_rising_from_a_gap_report() {
+        for (what, floor, deg) in [
+            ("reflex floor, gap 75", RB_REFLEX, 75.0),
+            ("reflex floor, gap 310", RB_REFLEX, 310.0),
+            ("witness floor, gap 0", RB_WITNESS, 0.0),
+            ("witness floor, gap 180", RB_WITNESS, 180.0),
+        ] {
+            let h = heading(deg);
+            let up = sector_at_vertex_1(rb_cross(h, PZ), h, PZ, (7, 8));
+            let got = certifies_pinched(&rb_floor(floor), &up, &both_rims_and_vertex_1(), &[]);
+            eprintln!("RB rising {what}: certified {got}");
+        }
+        // The reflex floor under a lid: a face in the plane z = x tan 10°
+        // over the whole cell? Use a sector of it from heading 60 to 300
+        // the long way (a reflex lid), at the vertex alone.
+        let t = 10f64.to_radians();
+        let lid = |deg: f64| {
+            let r = deg.to_radians();
+            let (x, y) = (r.cos(), r.sin());
+            let z = x.max(0.0) * t.tan() + 0.2;
+            let n = (x * x + y * y + z * z).sqrt();
+            [x / n, y / n, z / n]
+        };
+        let _ = lid;
+    }
+
+    /// The reading's cells: a far end in the cell, the vertex off it.
+    #[test]
+    fn rb_cells_holding_more_or_less_report() {
+        let f = rb_floor(RB_WITNESS);
+        for (what, local, about) in [
+            ("cell about v, four rims, v", four_rims_and_vertex_1(), (-0.5, 0.5)),
+            (
+                "four rims, v and a far end",
+                Local {
+                    edges: vec![0, 1, 2, 3],
+                    vertices: vec![vertex(1), vertex(101)],
+                },
+                (-5.0, 5.0),
+            ),
+            (
+                "four rims, no vertex",
+                Local {
+                    edges: vec![0, 1, 2, 3],
+                    vertices: vec![],
+                },
+                (0.01, 0.05),
+            ),
+            (
+                "three rims and v",
+                Local {
+                    edges: vec![0, 1, 2],
+                    vertices: vec![vertex(1)],
+                },
+                (-0.5, 0.5),
+            ),
+        ] {
+            let x = cell_of(&f, &local, about, about);
+            let got = present_plane(&x, &[], &[], band());
+            let r = match &got {
+                Ok(Presentation::Sectors(ps)) => format!("Sectors({})", ps.len()),
+                Ok(Presentation::Pair(..)) => "Pair".into(),
+                Ok(Presentation::Of(_)) => "Of".into(),
+                Ok(Presentation::Vacuous) => "Vacuous".into(),
+                Err(e) => format!("{e:?}"),
+            };
+            eprintln!("RB cell {what}: {r}");
+        }
+    }
+
+    /// Scan cells holding the vertex alone (their circumscribed ball
+    /// clear of every far end) for a sector refusing `Local`, then ask a
+    /// blade crossing in that cell. Reported; asserts no crossing
+    /// certifies.
+    #[test]
+    fn rb_scan_cells_for_a_local_sector() {
+        let reach = 4.0f64;
+        let mut seen = 0;
+        for (fname, floor) in [("witness", RB_WITNESS), ("reflex", RB_REFLEX)] {
+            let f = rb_floor(floor);
+            let fars: Vec<(f64, f64)> = [floor[0].1, floor[0].0, floor[1].1, floor[1].0]
+                .iter()
+                .map(|d: &f64| (reach * d.to_radians().cos(), reach * d.to_radians().sin()))
+                .collect();
+            let steps = [-3.5, -2.5, -1.5, -0.8, -0.3, -0.05, 0.05, 0.3, 0.8, 1.5, 2.5, 3.5];
+            for &ul in &steps {
+                for &uh in &steps {
+                    for &vl in &steps {
+                        for &vh in &steps {
+                            if !(ul < 0.0 && uh > 0.0 && vl < 0.0 && vh > 0.0) {
+                                continue;
+                            }
+                            let c = (0.5 * (ul + uh), 0.5 * (vl + vh));
+                            let r = 0.5 * ((uh - ul).powi(2) + (vh - vl).powi(2)).sqrt();
+                            if fars
+                                .iter()
+                                .any(|&(x, y)| ((x - c.0).powi(2) + (y - c.1).powi(2)).sqrt() <= r * 1.01)
+                            {
+                                continue;
+                            }
+                            let local = four_rims_and_vertex_1();
+                            let x = cell_of(&f, &local, (ul, uh), (vl, vh));
+                            let got = present_plane(&x, &[], &[], band());
+                            let tag = match &got {
+                                Ok(Presentation::Sectors(ps)) => format!("Sectors({})", ps.len()),
+                                Ok(Presentation::Of(_)) => "Of".into(),
+                                Ok(Presentation::Pair(..)) => "Pair".into(),
+                                Ok(Presentation::Vacuous) => "Vacuous".into(),
+                                Err(e) => format!("{e:?}"),
+                            };
+                            if !tag.starts_with("Sectors(4") {
+                                seen += 1;
+                                eprintln!("RB scan {fname} u ({ul},{uh}) v ({vl},{vh}): {tag}");
+                                // A blade through each sector's interior.
+                                let mids: Vec<f64> = floor
+                                    .iter()
+                                    .map(|&(a, b)| a + 0.5 * (b - a).rem_euclid(360.0))
+                                    .collect();
+                                for deg in mids {
+                                    let blade = rb_blade(deg, 20.0);
+                                    let lb = both_rims_and_vertex_1();
+                                    let y = cell_keyed(2, &blade, &lb, (-0.5, 0.5), (-0.5, 0.5));
+                                    let xk = cell_keyed(1, &f, &local, (ul, uh), (vl, vh));
+                                    let none = FacePoses::default();
+                                    let near = Near { edges: vec![], vertices: vec![vertex(1)] };
+                                    let o = departure(&xk, &y, &near, band(), true, (&none, &none));
+                                    let cert = matches!(o, Outcome::Certified { .. });
+                                    eprintln!("   blade at {deg}: certified {cert}");
+                                    assert!(!cert, "a crossing certified");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("RB scan: {seen} cells not read as four pieces");
     }
 
     /// **A piece the carrier does not sign leaves the face uncertified.**
