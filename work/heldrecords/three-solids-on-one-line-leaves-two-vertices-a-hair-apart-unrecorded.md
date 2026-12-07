@@ -2,8 +2,9 @@
 id: three-solids-on-one-line-leaves-two-vertices-a-hair-apart-unrecorded
 kind: issue
 title: three_solids_on_one_line's Boolean leaves two cells about 2e-16 apart with neither a shared key nor a record, and the at-rest gate refuses BoundaryMeetsItself
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-07
 priority: P0
 cost: M
 refs: [the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record]
@@ -58,3 +59,9 @@ one (then a shared key or a record is owed, at the door that decided
 it) or the fold dropped the record (then the test hands the next step
 its operand's records). Not fixed in PR 8628.
 
+
+## Closed (2026-12-07, PR 8660)
+
+Settled by PR 8660. The test's `fold` dropped each step's records:
+it re-finished the body with none, so the next union met the cells
+unrecorded. PR 8660 fixed the fold, so it is not the Boolean's site.
