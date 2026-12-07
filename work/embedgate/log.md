@@ -90,3 +90,4 @@
   - The three script gates are green on `embedgate/gate` (456839ad10). from-computed-sites is routed through `Surface::eval_at`; the count bumps have reasons beside them.
   - The built→refused row is not new: main's corpus gained `path_sweeps`, which shifted the 4-part deal, so the same Plane/Cylinder departure moved from part_1 to part_2 (EMBEDCHART's departure row).
   - Of the 50 ask-off reds, 35 predate the ties and the carry, and 10 are main's on evidence (the corpus pins and rosters that miss `path_sweeps`). 5 are undetermined (viewer windmill story and display budget, two sweep rows, a step-import mesh row). I'm running those 5 on main at the merge's main parent (6ea68761e8).
+- 2026-12-07 (orchestrator): ran the 5 undetermined ask-off reds on main at the merge's main parent (6ea68761e8) here; all 5 fail on main too. So all 50 ask-off reds are main's or predate the branch's work: the gate branch adds no regression.
