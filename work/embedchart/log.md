@@ -829,3 +829,8 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
 - 2026-12-07: Dispatched two P1 trace-then-fix lanes:
   - periodic-both-shared, the both-shared corner on a periodic chart. The parked four-walls reading is re-measured with it.
   - speed-rate-one-spelling, geom_brep speed_bound as rate_box's magnitude. The lane stops if the mesh budget moves beyond noise.
+
+- 2026-12-07 22:25Z: periodic-both-shared Step 1.
+  - The cylinder both-shared corner fails only `runs_through`. The TMP_PBS_LIFT probe turns all 14 pencil refusals to Embedded, and wall+cap 10/10 at Interval once merged with the parked four-walls reading.
+  - The torus reads, but no separator is offered (EMBEDSMOOTH's ground). The cone has reads_curve false (EMBEDCONE's row).
+  - Ruled local: go for Step 2, cylinder only. It lands first, then four-walls.
