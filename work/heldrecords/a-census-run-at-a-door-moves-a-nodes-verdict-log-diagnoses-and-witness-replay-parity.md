@@ -41,3 +41,33 @@ Words for the census's predicates where a verdict log reads them, and
 the census's decisions logged alike at the witness and the replay (or
 held off the log as the leaf's finish is). Both are needed before any
 door's finish runs the census search.
+
+## 2026-12-07 — the whole gate flipped (`heldrecords/gate-flip-measure`)
+
+With `AtRestBody::validate` running `census::census_and_certify` at
+every finish (the gate row's 2026-12-07 section, variant (ii)), 11
+rows move at each ε for this class alone:
+
+- `crates/topo/src/tier3_tests.rs`
+  `tier_three_and_tier_two_record_every_decision_as_a_check` (`:4161`:
+  tier 3's recorded choices now include `pm_census_ef_residual`,
+  `pm_census_ee_parallel`, `pm_census_ee_span`);
+- `crates/editor-core/tests/edit_refusal_recourse.rs`
+  `every_predicate_a_subtract_logs_has_words_or_a_reason`
+  (`pm_census_ee_span`, `pm_census_ef_residual` without words);
+- `m4_pr4_ci::diagnosis_corpus_is_golden` (digest drifted),
+  `m4_pr4_resolve::a_vanished_join_diagnoses_honestly_with_tombstone`,
+  `resolve_piece_ladder::a_vanished_rim_piece_whose_union_parts_at_its_candidates_names_the_query`
+  (diagnose `Parted` where they pinned another rung);
+- `shell8_r1_probes::r1_the_roles_read_is_per_hollow_solid` (a count
+  of reads, 302 → 420);
+- the interval leaf rows `witness_premises_rows` ×3,
+  `docm9_range::the_plates_narrow_hole_radius_leaves_certify_against_their_witness`
+  (refused `budget`),
+  `a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_over_the_box_at_sym`:
+  a leaf's verdict vector now holds the census's decisions, so a leaf
+  and its witness part or the budget runs out.
+
+The leaf rows (the parity above among them) move at every ε. Of the 2026-11-18 six, `resolve_upstream_scope` ×2 and `edit_ruled_carve`
+no longer move; `resolve_piece_ladder` diagnoses `Parted` where it
+pinned another rung.

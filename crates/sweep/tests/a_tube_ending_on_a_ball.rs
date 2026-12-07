@@ -305,12 +305,13 @@ fn the_probe_family_ships_no_wrong_body() {
 /// one rim tilted; radii 1 and 0.7). In both member orders `∪` builds the
 /// ball and `∩` the tube, each sound at its closed form in one solid,
 /// and the tube less the ball is empty. The ball less the tube, whose
-/// rims part the sphere face along curves, refuses typed at the parting:
-/// `EndOnBoundary` upright (the rim's vertex on the sphere's seam
-/// meridian, `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`),
-/// and tilted, an unread curved region whose ray walk exhausts
+/// rims part the sphere face along curves, refuses typed at the parting,
+/// upright and tilted alike: an arc's reading in the sphere face finds
+/// an unread curved region whose ray walk exhausts
 /// (`Unread(Curved(RegionRayExhausted))`,
 /// `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).
+/// Upright, the rim's vertex lies on the sphere's seam meridian, and its
+/// end is read at the pass of the face's loop on its side first.
 ///
 /// *Breaks if* the extent scan refuses again (an op that built
 /// refuses), or the ball less the tube ships a body: it then wants its
@@ -327,22 +328,15 @@ fn a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tu
         for (op, r, want) in every_op_both_orders(&p.tube, &p.partner, p.volumes, tol) {
             let what = format!("{}, {op} (A the tube)", p.label);
             if op == "B ∖ A" {
-                let upright = !p.label.contains("tilted");
                 assert!(
                     matches!(
-                        &r,
-                        Err(BooleanError::EdgeInFace {
-                            gap: topo::EdgeInFaceGap::EndOnBoundary,
-                            ..
-                        }) if upright
-                    ) || matches!(
                         &r,
                         Err(BooleanError::EdgeInFace {
                             gap: topo::EdgeInFaceGap::Unread(Some(topo::ContainError::Curved(
                                 topo::PointInSolidError::RegionRayExhausted { .. }
                             ))),
                             ..
-                        }) if !upright
+                        })
                     ),
                     "{what}: {:?}",
                     r.map(drop)
