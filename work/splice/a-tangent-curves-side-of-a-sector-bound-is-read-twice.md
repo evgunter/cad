@@ -44,3 +44,8 @@ disagree.
 
 One reading answers a tangent fate edge's side of a sector bound, and a
 row pins a pose where the two readings would disagree.
+
+## 2026-12-07: the general form (SPLICE, `splice/sense-free-coplanar-overlap`)
+
+`boolean::sectors::bounds_overlap` now reads a coplanar pair's curved bounds through the same wall reading (`within_curve_signs`), so the second-order side of a tangent bound is read in three places: `wall_side` / `charged_side`, `runs_into`'s parting loop, and `crescent`'s ladder (left for bounds with no wall). The later general form folds the second-order descent into one side reader that answers past a first-order tie on any bound, wall or none; that retires `crescent`'s ladder and `runs_into`'s parting loop together. Not built in that PR.
+
