@@ -1107,7 +1107,8 @@ pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, 
 
 /// **Every sphere-, cylinder-, torus- and sheet-face triangle of `mesh`
 /// winds outward.** A triangle's normal, as the mesh winds it, must
-/// point the way its face's outward normal does at its centroid: off the
+/// point the way its face's outward normal does at each of its corners
+/// that has one (a spindle sheet's apex has none): off the
 /// sphere's centre, off the cylinder's axis, or off the centre of the
 /// meridian circle through it on a torus or a spindle sheet (across the
 /// axis on a lemon), reversed on a `sense: false` face. A
@@ -1115,7 +1116,7 @@ pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, 
 /// out, is a closed manifold mesh that [`mesh::validate::check_mesh`]
 /// passes; this is the geometry it does not read. Faces on other
 /// surfaces are not read. It spells the outward direction itself rather
-/// than calling the mesher's `TrimmedFace::outward` on purpose: it is
+/// than calling the mesher's `validate::folded` on purpose: it is
 /// the independent oracle the mesher's census is checked against, and
 /// it reads every face the mesh has, curved-lane faces included.
 pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
@@ -1143,21 +1144,33 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             }
             _ => None,
         };
+        if radial(Point3::origin()).is_none() {
+            continue;
+        }
         for tri in &patch.triangles {
             let [a, b, c] = tri.map(|i| mesh.positions[i as usize]);
-            let centroid = Point3::new(
-                (a.x + b.x + c.x) / 3.0,
-                (a.y + b.y + c.y) / 3.0,
-                (a.z + b.z + c.z) / 3.0,
-            );
-            let Some(out) = radial(centroid) else { break };
-            let out = if face.sense { out } else { -out };
             let normal = (b - a).cross(c - a);
+            let mut read = false;
+            for p in [a, b, c] {
+                let out = radial(p).expect("a surface read above");
+                // A spindle sheet's apex, on the axis, has no direction out.
+                if !(out.x.is_finite() && out.y.is_finite() && out.z.is_finite()) {
+                    continue;
+                }
+                read = true;
+                let out = if face.sense { out } else { -out };
+                assert!(
+                    normal.dot(out) > 0.0,
+                    "{label}: face {:?} has a triangle {tri:?} wound against it at {p:?} \
+                     (cosine {})",
+                    patch.face,
+                    normal.dot(out) / (normal.norm() * out.norm())
+                );
+            }
             assert!(
-                normal.dot(out) > 0.0,
-                "{label}: face {:?} has a triangle {tri:?} wound against it (cosine {})",
-                patch.face,
-                normal.dot(out) / (normal.norm() * out.norm())
+                read,
+                "{label}: face {:?} has a triangle {tri:?} with no corner off the axis",
+                patch.face
             );
         }
     }

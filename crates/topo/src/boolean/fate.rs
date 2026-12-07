@@ -1245,11 +1245,13 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 /// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
 /// the division is the cut that made `new`); one no vertex of which is
 /// decided refuses, as the reading's escalation where one read in band.
+/// A ring moves through `ring_move_minting`, which mints the rows `new`
+/// owes where the ring's own rows do not stand on it.
 fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,
-    band: Band,
+    (band, tol): (Band, Tol),
 ) -> Result<(), CutError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let rings = body
@@ -1315,7 +1317,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
         }
     }
     for ring in moved {
-        body.ring_move(ring, new)?;
+        body.ring_move_minting(ring, new, tol)?;
     }
     Ok(())
 }
@@ -1445,7 +1447,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         )?;
         divisions.push((made.face, face))?;
         let remainder = loop_of(body, made.he_plus)?;
-        rehome(body, (face, remainder), made.face, band)?;
+        rehome(body, (face, remainder), made.face, (band, tol))?;
         // The half run in the kept edge's own sense along `forward`.
         return Ok(if along == forward {
             made.he_plus
@@ -1499,7 +1501,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
             )?;
             divisions.push((made.face, face))?;
             let remainder = loop_of(body, made.he_plus)?;
-            rehome(body, (face, remainder), made.face, band)?;
+            rehome(body, (face, remainder), made.face, (band, tol))?;
             [made.he_plus, made.he_minus]
         }
         (Place::Corner(h0), Place::Corner(h1)) => {
@@ -2497,6 +2499,7 @@ mod bisector_rows {
     fn sector(delta: f64) -> BoolSector<f64> {
         let (near, far) = (fixture_lever(0.01), fixture_lever(0.1));
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::new(1.0, 0.0, 0.0),
             end: Vec3::new(-delta.cos(), delta.sin(), 0.0),

@@ -22,7 +22,7 @@ use crate::vertex_section::VertexRefusal;
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder` and `Cone`. A face of any other kind
+/// arm — `Plane`, `Cylinder` and `Cone` ([`armed`]). A face of any other kind
 /// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
@@ -60,24 +60,17 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
             .surface()
             .map_err(|crate::Pending| SplitReduceError::PendingFace { face: face_key })?;
         let kind = surface.kind();
-        match kind {
-            geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => {}
-            geom::SurfaceKind::Sphere
-            | geom::SurfaceKind::Torus
-            | geom::SurfaceKind::Spindle
-            | geom::SurfaceKind::Nurbs
-            | geom::SurfaceKind::Approx => {
-                if !reach_clears(
-                    crate::census::face_reach_toward(body, face_key, band, plane.normal),
-                    plane,
-                    band,
-                ) {
-                    return Err(SplitReduceError::CurvedBooleanUnsupported {
-                        face: face_key,
-                        kind,
-                    });
-                }
-            }
+        if !armed(kind)
+            && !reach_clears(
+                crate::census::face_reach_toward(body, face_key, band, plane.normal),
+                plane,
+                band,
+            )
+        {
+            return Err(SplitReduceError::CurvedBooleanUnsupported {
+                face: face_key,
+                kind,
+            });
         }
     }
     for view in body.edge_views() {
@@ -102,6 +95,26 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(())
+}
+
+/// **Whether the split executes a face's `(kind × plane)` arm**: a
+/// plane, a cylinder or a cone, which [`carrier_gate`] lets the plane
+/// cut. Every other kind passes the gate only clear of the plane.
+///
+/// The finish's half-space postcondition reads the same set
+/// (`super::finish::held_in_half_space`): each armed kind is ruled, its
+/// offset from a plane affine along each ruling, so a face of it is read
+/// by its edges, and a face of any other kind by its reach. A kind armed
+/// here must therefore be ruled, or that read reads it wrongly.
+pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
 }
 
 /// Whether the plane certainly misses an edge: behind its own reach
@@ -144,9 +157,48 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 /// normal, less the boolean sweep's pad, decided definitely positive.
 /// No reach (an entity the reach lane cannot bound) answers `false`.
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
-    let Some((lo, hi)) = reach else {
-        return false;
-    };
+    reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
+        matches!(
+            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// K name: a finished side's face reach, its gap from the split plane on
+/// the side's side (metres).
+const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
+
+/// Whether the plane certainly misses a reach on `side`, the reach lying
+/// wholly there: [`reach_clears`] read toward that side alone. `On`
+/// clears nothing.
+pub(super) fn reach_clears_on<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    side: PlaneSide,
+    band: Band,
+) -> bool {
+    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+        PlaneSide::Above => Some(above),
+        PlaneSide::Below => Some(below),
+        PlaneSide::On => None,
+    });
+    gap.is_some_and(|gap| {
+        matches!(
+            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// A reach's gaps from the plane above and below it, each less the
+/// boolean sweep's pad.
+fn reach_gaps<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> Option<(T, T)> {
+    let (lo, hi) = reach?;
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     // The reach is `n·p`, and the world origin's own offset from the
     // plane turns it into `n·(p − q)`.
@@ -155,11 +207,7 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
         plane.normal.get(),
         Point3::new(T::zero(), T::zero(), T::zero()),
     );
-    let gap = (lo + origin).max(T::zero() - (hi + origin)) - pad;
-    matches!(
-        decide(SPLIT_GATE_BOX_SIDE, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    )
+    Some((lo + origin - pad, T::zero() - (hi + origin) - pad))
 }
 
 /// F6: classify every vertex against the plane through the
