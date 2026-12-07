@@ -355,11 +355,9 @@ impl ShapeFault {
 /// **What a closed chain's structure draws, and the states it walks**.
 ///
 /// A piece absent from `pieces` is absent at every value: its step's
-/// verb has no such role, a `circle_split` count leaves it out, or
-/// another piece takes its segment by construction (a fillet's run out
-/// takes the next segment its arrival emits, if that segment is
-/// straight, whichever step emits it, and a fillet closing the chain at its seam draws no run
-/// out). A piece present is drawn at the values where every fillet's
+/// verb has no such role, or a `circle_split` count leaves it out. A
+/// straight arrival's run is no piece of its fillet's: the step that
+/// draws that segment names it. A piece present is drawn at the values where every fillet's
 /// runs fit with length to spare, and may go undrawn at others (a run
 /// that fits `Zero`). Whether the chain replays at any value at all is
 /// geometry's question, not the shape's.
@@ -385,8 +383,8 @@ pub struct ChainShape {
     pub entered: Vec<TipState>,
 }
 
-/// The kind of segment an emission is, which is all a run out's claim
-/// on it, and a seam fillet's retrim, read.
+/// The kind of segment an emission is, which is all the order refusals
+/// and the carrier continuations read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Seg {
     Straight,
@@ -403,15 +401,6 @@ struct Opened {
     along: bool,
 }
 
-/// How a straight arrival ends its fillet: riding on, so the run out
-/// is the next segment, if straight (the far-end anchor's own included),
-/// or at the seam, which draws no run out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Arrival {
-    Continues,
-    Seam,
-}
-
 /// The walk's record: what it has emitted, and the structural facts
 /// the order refusals read.
 #[derive(Default)]
@@ -424,25 +413,22 @@ struct Walk {
     /// `.tangent()`, which keeps the incoming segment's own ray.
     tangent: bool,
     opened: Option<Opened>,
-    run_out: Option<usize>,
+    /// Whether a binder resolved the last fillet and nothing has been
+    /// drawn since: its straight arrival runs on from the arc's
+    /// tangent point to the bound point, and the next segment leaves
+    /// from the arc's end ([`order::arc_leg_leaves_no_bound_arrival`]).
+    bound_arrival: bool,
     /// Whether an `arc_onto(Start)` awaiting its director had a leg
     /// drawn before its own.
     onto_start_drawn: bool,
 }
 
 impl Walk {
-    /// A segment `piece` would be, which a pending run out takes when
-    /// it is straight; `along` where it departs along the tip's own
-    /// ray, so a straight segment continues a straight one before it.
+    /// A segment `piece` draws; `along` where it departs along the
+    /// tip's own ray, so a straight segment continues a straight one
+    /// before it.
     fn emit(&mut self, piece: Piece, seg: Seg, along: bool) {
-        let run_out = self.run_out.take();
-        let piece = match run_out {
-            Some(step) if seg == Seg::Straight && piece.role != PieceRole::Arc => Piece {
-                step,
-                role: PieceRole::RunOut,
-            },
-            _ => piece,
-        };
+        self.bound_arrival = false;
         self.first.get_or_insert(seg);
         self.continues
             .push(along && seg == Seg::Straight && self.last == Some(Seg::Straight));
@@ -498,9 +484,8 @@ impl Walk {
         !self.pieces.is_empty()
     }
 
-    /// The opened fillet's run in and arc, and its run out where the
-    /// arrival rides on.
-    fn resolve(&mut self, arrival: Arrival) {
+    /// The opened fillet's run in and arc, where one is open.
+    fn resolve(&mut self) {
         let Some(Opened {
             step,
             run_in,
@@ -510,9 +495,14 @@ impl Walk {
             return;
         };
         self.fillet_runs(step, run_in, along);
-        if arrival == Arrival::Continues {
-            self.run_out = Some(step);
-        }
+    }
+
+    /// The opened fillet resolved by a binder, which leaves its arrival
+    /// bound and undrawn ([`Walk::bound_arrival`]).
+    fn resolve_bound(&mut self) {
+        let resolves = self.opened.is_some();
+        self.resolve();
+        self.bound_arrival = resolves;
     }
 
     fn fillet_runs(&mut self, step: usize, run_in: Seg, along: bool) {
@@ -661,7 +651,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
         state = match (state, step) {
             (S::Entry | S::Open, StepForm::At) => S::PlainPoint,
             (S::Angle, StepForm::At) => {
-                walk.resolve(Arrival::Continues);
+                walk.resolve_bound();
                 S::DirectedPlain
             }
             (S::RadiusArrival, StepForm::At) => S::RadiusArrivalAt,
@@ -670,7 +660,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
             (s, StepForm::Angle | StepForm::Toward) => match s {
                 S::Entry | S::Open => S::Angle,
                 S::PlainPoint => {
-                    walk.resolve(Arrival::Continues);
+                    walk.resolve_bound();
                     S::DirectedPlain
                 }
                 S::DirectedPoint => {
@@ -695,7 +685,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
                 S::DirectedPoint
             }
             (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
-                walk.resolve(Arrival::Continues);
+                walk.resolve();
                 walk.classified_close(target, Seg::Straight)
                     .map_err(order)?;
                 let along = matches!(step, StepForm::ContinueTo(_));
@@ -703,6 +693,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
                 reaches(target, S::DirectedPoint)
             }
             (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
+                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
                 walk.leg(i, Seg::Arc, false);
                 S::DirectedPoint
             }
@@ -718,6 +709,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
                 reaches(target, S::DirectedPoint)
             }
             (_, StepForm::TangentArcTo(target)) => {
+                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
                 walk.classified_close(target, Seg::Arc).map_err(order)?;
                 let rounds = target != TargetKind::Point && walk.along(state);
                 walk.leg(i, Seg::Arc, false);
@@ -751,6 +743,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
             }
             (_, StepForm::ArcFillet(_)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
+                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
                 walk.open(i, Seg::Arc, state);
                 S::Open
             }
@@ -760,19 +753,20 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
             }
             (_, StepForm::ArcFilletArc(_, spec2)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
+                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
                 walk.authored_arrival(i, Seg::Arc, state);
                 arrival_lands(spec2)
             }
             (_, StepForm::FarEndTo) => {
                 order::far_end_ends_an_open_fillet(walk.opened.is_some()).map_err(order)?;
-                walk.resolve(Arrival::Continues);
+                walk.resolve();
                 walk.leg(i, Seg::Straight, false);
                 S::DirectedPoint
             }
             (_, StepForm::CloseTo) => {
                 order::seam_fillet_retrims_a_straight_side(walk.first == Some(Seg::Straight))
                     .map_err(order)?;
-                walk.resolve(Arrival::Seam);
+                walk.resolve();
                 S::Closed
             }
             (_, StepForm::CircleSplit { n }) => {
