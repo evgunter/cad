@@ -2,57 +2,30 @@
 //!
 //! The chord pass (`chords::tighten`) asks each piece `[a, b]` of an
 //! edge's span how many chords it needs ([`PieceAsk::count`]: the most
-//! any of its sides and its carrier ask there, each read over that
-//! piece alone), and this module answers the pieces the edge is cut
-//! into. **The schedule is a dyadic partition of each root (the span,
-//! or its sub-arcs), each piece chorded uniformly in the parameter at
-//! its own count, never more chords in all than the roots' own counts;
-//! where the search finishes inside its budget, it is the least such
-//! partition under the pieces' asks as the search reads them (each half
-//! at most half its piece, below), and where it does not, no piece it
-//! leaves uncut asks more than the last piece it cut.** A piece is cut
-//! only at its midpoint `½(a + b)`.
+//! any of its sides and its carrier ask there, each read over that piece
+//! alone), and this module answers the pieces the edge is cut into: a
+//! dyadic partition of each root (the span, or its sub-arcs), each piece
+//! chorded uniformly in the parameter at its own count. A piece is cut
+//! only at its midpoint.
 //!
-//! **Where the search stops cutting.** A piece is not cut where its
-//! count is at most two (two halves ask at least one chord each), or at
-//! most its [`PieceAsk::floor`] rounded up: the floor is a lower bound on
-//! what any partition of the piece asks in total, and a total is a whole
-//! number, so no partition of such a piece asks fewer. Every other
-//! piece is cut, and a cut is kept whenever the halves' best partitions,
-//! not the halves themselves, ask less than the piece. So a plateau does
-//! not stop it: a piece whose count does not drop at one cut and drops
-//! at two is still cut twice. The floor is additive the right way (the
-//! halves' floors sum to at least the piece's), so it reads every piece
-//! the same whatever its depth.
-//!
-//! **The order of the cuts.** The search cuts the open piece of
-//! greatest count next (pieces of equal count in the order they were
-//! made), asking both halves of a piece before it cuts either, and settles
-//! the tree bottom-up once it stops. A half never asks more than its
-//! piece: its count is the lesser of its own and half its piece's, rounded
-//! up, which is a count for the half, since every bound that holds over
-//! the piece holds over the half. So the pieces are cut in an order of
-//! counts that never rises.
-//!
-//! **What stops it.** The search asks at most [`MAX_PIECE_ASKS`] pieces
-//! per edge, its roots counted, and that is its work bound. Past it,
-//! every piece not yet cut is a leaf at its own count, and none of them
-//! asks more than the last piece the search cut: the pieces of every
-//! root are one frontier, so the work runs out on the smallest pieces the
-//! search would have cut, never on one side of the edge or one sub-arc
-//! before another. A piece whose midpoint is not strictly inside it in
-//! `f64` is a leaf, and so is a root whose count does not read (`∞`, no
-//! bound on it). A half whose count does not read takes half its piece's,
-//! as every half's count is at most that: the piece's count holds over
-//! the half. Every leaf is
-//! chorded at its own count, so stopping anywhere leaves a schedule that
-//! keeps the rule, no finer than its roots' own counts.
-//!
-//! **What bounds an edge's chords.** Nothing here: the partition's total
-//! is what the edge needs, and `sizing::MAX_COUNT` caps it
-//! (`chords::Schedule::of` refuses `ResolutionOverflow` past it). The face
-//! the edge bounds lays its own lattice at the same δ, and that lattice,
-//! not its boundary, sets what the face's triangulation holds.
+//! - **Never more chords than the roots' own counts.** A cut is kept only
+//!   where the halves' best partitions ask strictly fewer than the piece.
+//! - **Least, where the search finishes.** Inside its budget the partition
+//!   is the least such under the pieces' asks as the search reads them. A
+//!   piece is not cut where its count is at most two, or at most its
+//!   [`PieceAsk::floor`] rounded up, since no partition of it asks fewer.
+//! - **A half asks no more than its piece.** Its count is the lesser of
+//!   its own and half its piece's, rounded up. A half whose count does
+//!   not read (`∞`, no bound on it) takes half its piece's; a root whose
+//!   count does not read is a leaf.
+//! - **The order, and what stops it.** The open piece of greatest count is
+//!   cut next, both halves asked before either is cut, over one frontier
+//!   for every root. At most [`MAX_PIECE_ASKS`] pieces are asked per edge;
+//!   past it every uncut piece is a leaf at its own count, none asking
+//!   more than the last piece cut. A piece whose midpoint is not strictly
+//!   inside it in `f64` is a leaf.
+//! - **The total is capped elsewhere**: `sizing::MAX_COUNT`, read by
+//!   `chords::Schedule::of`, which refuses `ResolutionOverflow` past it.
 
 /// What one piece `[a, b]` of an edge asks.
 #[derive(Clone, Copy, Debug)]
@@ -73,8 +46,7 @@ pub(crate) struct PieceAsk {
 /// reads every side's speed bound over the piece. A choice of work, not a
 /// derived number. The cuts go to the pieces of greatest count first, so
 /// what the bound leaves uncut asks no more than the last piece cut
-/// ([module docs](self), "What stops it"). A circle passing a sphere's
-/// pole at a fine δ reaches it (`chords::tests::at_a_fine_delta_…`).
+/// ([module docs](self), "What stops it").
 pub(crate) const MAX_PIECE_ASKS: usize = 1 << 12;
 
 /// A search's answer ([`partition`]).

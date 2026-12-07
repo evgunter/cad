@@ -292,7 +292,7 @@ On this branch's base (`24cb41990c5`, no fold point), release, uniform → grade
 
 **Rows** (`mesh`):
 - `schedule`: the plateau, a flat profile, the exhausted budget, the switch (one chord under is cut, a tie is not), and the near-pole phase.
-- `chords`: the side order; the log yardstick (+92 to +96 chords a decade of d, against the argued bound of 159); the circle's phase over sixteen spins (within a tenth, and a seam vertex on the approach halves it); the cone's apex; every chord within a step, and every crease joint a chord point.
+- `chords`: the side order; the log yardstick (+64 to +68 chords a decade of d, against the argued bound of 159); the circle's phase over sixteen spins (within a tenth, and a seam vertex on the approach halves it); the cone's apex; every chord within a step, and every crease joint a chord point.
 - Mutants caught: a tie that cuts, never cutting, the whole span's bound read on every piece, the budget off by one, and a crease joint one ulp off.
 - The other face of a circle can pass its own pole (the r 0.01 ball's face asked 1,600 uniform), and the same halving grades it.
 
