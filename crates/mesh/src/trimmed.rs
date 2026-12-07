@@ -2518,13 +2518,15 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
 
 /// **A singular vertex's chart points lie on its row.** The vertex is
 /// decided the chart's singular point at the run's band
-/// ([`singular_vertices`]), so its chart place is the row's `v`; the
-/// stored image of an edge ending there ends where the vertex's own point
-/// reads, which a vertex within the band of the pole but off it puts a
-/// hair either side of the row. Each such point takes the `v` of the
-/// nearest row, on the point's own copy of a periodic `v`
-/// (`geom_core::Period::near`): a horn's cusp row at `π` is the same
-/// point as a vertex read at `−π`, and the vertex stays at `−π`.
+/// ([`singular_vertices`]), so its chart place is the row's `v`. The lift
+/// stores no row there: a pole between two images that hold `u` (a
+/// spindle's meridians) or meets one that holds none is where each image's
+/// map ends (`topo::pcurves::Lift::joint_point`), which a vertex within
+/// the band of the pole but off it puts a hair either side of the row.
+/// Each such point takes the `v` of the nearest row, on the point's own
+/// copy of a periodic `v` (`geom_core::Period::near`): a horn's cusp row
+/// at `π` is the same point as a vertex read at `−π`, and the vertex stays
+/// at `−π`.
 fn on_their_rows(
     polygon: &mut TrimPolygon,
     singular: &HashSet<u32>,

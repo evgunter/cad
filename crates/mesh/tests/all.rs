@@ -483,6 +483,8 @@ mod r2_sense_e2e;
 mod a_pending_face_is_refused_before_meshing;
 #[path = "a_rim_corner_is_the_lifts.rs"]
 mod a_rim_corner_is_the_lifts;
+#[path = "a_thin_lemons_poles_are_its_rows.rs"]
+mod a_thin_lemons_poles_are_its_rows;
 #[path = "route_rows.rs"]
 mod route_rows;
 #[path = "the_one_slit_band.rs"]
