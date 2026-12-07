@@ -235,7 +235,7 @@ impl core::fmt::Display for Eps {
 ///
 /// A CLASSIFYING read through the band makes *"ε cannot move an
 /// emitted coordinate"* FALSE as stated: whether a vertex is a chart's
-/// singular point (`chart_table::at_a_pole`, through
+/// singular point (`chart_table::AnalyticRow::is_singular`, through
 /// `vertex_at_singular_point`) chooses between two polygons and, on a
 /// ruled face, between the walk and the lattice. **Nothing in the tree
 /// flips one, and whether anything COULD is not established** (a STEP

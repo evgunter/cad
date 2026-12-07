@@ -715,7 +715,7 @@ impl<'a> AnalyticRow<'a> {
 /// their order: `true` where one is decided zero distance from `p`,
 /// `false` where every one is decided clear, the escalation where none
 /// is decided zero and one is in the band. The one read of a vertex on a
-/// singular point, which [`AnalyticRow::is_singular`], [`at_a_pole`] and
+/// singular point, which [`AnalyticRow::is_singular`] and
 /// the trimmed lane's read of a spline chart's collapsed sides
 /// (`trimmed::CollapsedSides`) make.
 pub(crate) fn at_a_singular_point(
@@ -732,24 +732,6 @@ pub(crate) fn at_a_singular_point(
         }
     }
     undecided.map_or(Ok(false), Err)
-}
-
-/// **Whether `p` is a singular point of `surface`'s chart** (a cone's
-/// apex, a sphere's poles: `topo::chart::Chart::poles`), read as the lane
-/// reads it ([`AnalyticRow::is_singular`]) without a row: a reader with no
-/// face window at hand (the route's `trimmed::walkable`) asks this.
-/// `None` where the surface has no analytic chart.
-pub(crate) fn at_a_pole(
-    surface: &Surface<f64>,
-    p: Point3<f64>,
-    band: Band,
-) -> Option<Result<bool, Indeterminate>> {
-    let poles = topo::chart::Chart::of(surface)?.poles();
-    Some(at_a_singular_point(
-        poles.into_iter().map(|(point, _)| point),
-        p,
-        band,
-    ))
 }
 
 #[cfg(test)]

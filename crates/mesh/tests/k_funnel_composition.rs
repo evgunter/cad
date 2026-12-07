@@ -63,7 +63,7 @@ fn pool(threads: usize) -> rayon::ThreadPool {
 #[test]
 fn the_k_funnel_records_the_same_sequence_at_every_thread_count() {
     // A body whose lanes decide predicates: the cone's face reads its
-    // apex at each vertex (`chart_table::at_a_pole`), through
+    // apex at each vertex (`trimmed::singular_vertices`), through
     // `k_stats::decide`.
     let body = cone();
     let delta = 0.05;

@@ -1646,13 +1646,13 @@ fn a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved() {
 }
 
 /// **A split beside the apex of a needle cone the band cannot place
-/// refuses: this row pins the walk's fallback.** A cone of half-angle
-/// 0.001° and height 1 through its apex, a full turn, its line edge 0 split
-/// `10⁻⁸` from its apex end, placed obliquely. The route asks whether the
-/// face's vertices are the apex (`trimmed::walkable`); the split vertex is
-/// within the band of it and the band does not decide, so the route does
-/// not walk the face, and the lattice and CDT refuse it
-/// `SphereTrimShape { SingularUndecided }` at δ 0.1 and 0.01.
+/// refuses.** A cone of half-angle 0.001° and height 1 through its apex,
+/// a full turn, its line edge 0 split `10⁻⁸` from its apex end, placed
+/// obliquely. The chart lane reads which of the face's vertices are the
+/// apex before it chooses an emitter (`trimmed::singular_vertices`); the
+/// split vertex is within the band of it and the band does not decide, so
+/// the face refuses `SphereTrimShape { SingularUndecided }` at δ 0.1 and
+/// 0.01.
 ///
 /// **By ε.** At the default as above. At `10⁻¹²` the band decides the
 /// vertex off the apex, the face is walked, and it meshes. At `10⁻⁶` the

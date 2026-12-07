@@ -440,62 +440,36 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 
 /// **Whether the walk takes a face** (`crate::ruled_walk`): a cylinder
 /// or cone face with no ring whose lift is two rows, its rims, or a rim
-/// and the apex. The shape is read from the outer lift's image forms: an
-/// image that holds the chart's `u` is a straight side and one that holds
-/// `v` is a rim ([`straight_rows`]), and the loop is one of the walk's two
-/// shapes (`ruled_walk::rim_runs`): two runs of rims with no vertex at a
-/// cone's apex, or one run whose sides meet at the apex. A bare straight
-/// side is a side with no point on it. A face with an image on no
-/// coordinate line, a face whose sides pass through the apex onto the
-/// other nappe, and one whose apex the band cannot decide take the
-/// lattice. The apex is read as the lattice reads it
-/// (`chart_table::at_a_pole`, the decision [`AnalyticRow::is_singular`]
-/// makes), at the vertex's point by topo's one read of it.
-pub(crate) fn walkable(
-    body: &Body<f64>,
-    surface: &Surface<f64>,
-    lift: &FaceLift<f64>,
-    band: Band,
-) -> Result<bool, TessellateError> {
+/// and the apex. The shape is read from the outer lift's image forms
+/// ([`straight_row`]): an image that holds the chart's `u` is a straight
+/// side and one that holds `v` is a rim, and the loop is one of the
+/// walk's two shapes (`ruled_walk::rim_runs`): two runs of rims with no
+/// vertex at a cone's apex, or one run whose sides meet at the apex. A
+/// face with an image on no coordinate line takes the lattice. The apex
+/// is the face's `singular` vertices, the one decision the polygon reads
+/// it by ([`singular_vertices`]). A side through the apex onto the other
+/// nappe holds the apex inside an edge, which no finished body has:
+/// finish refuses a chart singularity in a face's closure that is not a
+/// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
+fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, singular: &HashSet<u32>) -> bool {
     if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
         || !lift.rings().is_empty()
     {
-        return Ok(false);
+        return false;
     }
-    let (mut line, mut apexes) = (Vec::new(), 0usize);
-    for row in lift.outer().iter() {
-        let Some(straight) = straight_row(row) else {
-            return Ok(false);
-        };
-        line.push(straight);
-        // The vertex's point through topo's one read of it, the read behind
-        // `Body::vertex_points`, whose copy the lane's mesh position of this
-        // vertex is (`tessellate`): the lattice reads the apex there
-        // (`singular_vertices`), so both read one point.
-        let he = body
-            .get_half_edge(row.half_edge)
-            .ok_or(TessellateError::MissingEntity { what: "half-edge" })?;
-        let start = topo::readback::vertex_point(body, he.start).map_err(|_| {
-            TessellateError::MissingEntity {
-                what: "vertex position",
-            }
-        })?;
-        let at_apex = crate::chart_table::at_a_pole(surface, start, band).ok_or(
-            TessellateError::MissingEntity {
-                what: "an analytic surface's chart",
-            },
-        )?;
-        match at_apex {
-            Ok(true) => apexes += 1,
-            Ok(false) => {}
-            Err(_) => return Ok(false),
-        }
-    }
-    Ok(match crate::ruled_walk::rim_runs(&line) {
-        1 => apexes > 0,
-        2 => apexes == 0,
+    let Some(line) = lift
+        .outer()
+        .iter()
+        .map(straight_row)
+        .collect::<Option<Vec<bool>>>()
+    else {
+        return false;
+    };
+    match crate::ruled_walk::rim_runs(&line) {
+        1 => !singular.is_empty(),
+        2 => singular.is_empty(),
         _ => false,
-    })
+    }
 }
 
 /// Whether a lifted row is a straight side of a ruled chart: `Some(true)`
@@ -507,15 +481,15 @@ fn straight_row(row: &topo::pcurves::LiftedRow<f64>) -> Option<bool> {
         .map(|held| held.line.axis == geom_brep::ChartAxis::U)
 }
 
-/// Each edge of the outer loop that is a straight side of a ruled chart
-/// ([`straight_row`]), by its key: what the walk reads a polygon point's
-/// traversal as.
-fn straight_rows(
+/// **Each edge of the face's loops that is a straight side**
+/// ([`straight_row`]: its image holds the chart's `u`), by its key: what
+/// the walk and the cone's development read a polygon side as.
+fn straight_sides(
     body: &Body<f64>,
     lift: &FaceLift<f64>,
 ) -> Result<HashMap<EdgeKey, bool>, TessellateError> {
-    lift.outer()
-        .iter()
+    every_loop(lift)
+        .flat_map(Lift::rows)
         .map(|row| {
             let he = body
                 .get_half_edge(row.half_edge)
@@ -523,6 +497,16 @@ fn straight_rows(
             Ok((he.edge, straight_row(row) == Some(true)))
         })
         .collect()
+}
+
+/// Whether the polygon side from point `i` is a straight side: every
+/// polygon edge is an edge of the face's loops, whose sides
+/// [`straight_sides`] read.
+fn is_straight(straight: &HashMap<EdgeKey, bool>, polygon: &TrimPolygon, i: usize) -> bool {
+    let ek = polygon.edges[i];
+    straight.get(&ek).copied().unwrap_or_else(|| {
+        unreachable!("polygon edge {ek:?} is an edge of the face's loops, whose sides were read")
+    })
 }
 
 /// Whether the trim polygon lies on one meridian: every point at one end
@@ -538,11 +522,6 @@ fn on_one_meridian(polygon: &TrimPolygon, (u0, u1): (f64, f64)) -> bool {
             .collect()
     };
     u0 < u1 && polygon.points.iter().all(|&(u, _, _)| u == u0 || u == u1) && ends(u0) == ends(u1)
-}
-
-/// The carrier of edge `ek`.
-fn edge_carrier(body: &Body<f64>, ek: EdgeKey) -> Result<&geom::Curve3<f64>, TessellateError> {
-    crate::walk::edge_curve(body, ek).map(|c| c.carrier())
 }
 
 /// **The trimmed lane's steps on an analytic chart** `(h_u, h_v)`: the
@@ -624,10 +603,11 @@ pub(crate) fn tessellate_trimmed(
     let orientation = trim_orientation(fk, face.sense, spline, &polygon)?;
     // THE TWO EMITTERS: a cylinder or cone face whose lift is two rows is
     // walked, and every other face takes the lattice.
+    let straight = straight_sides(body, lift)?;
     if let ChartRow::Analytic(ref a) = row
-        && walkable(body, surface, lift, tol.band)?
+        && walkable(surface, lift, &singular)
     {
-        return walk_face(body, fk, a, lift, &polygon, &singular, shared, tol);
+        return walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol);
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes
     // `singular_row_shape` admits: no point past a row that ends the
@@ -726,13 +706,13 @@ pub(crate) fn tessellate_trimmed(
     // cause's budget (`Rounds`), so the loop ends accepting or refusing.
     let mut outcome: Option<Result<Patch, TessellateError>> = None;
     let plane = CdtPlane::of(&row, metric, &polygon, &singular);
-    let straight = |i: usize| carried_by_a_line(body, polygon.edges[i]);
-    let runs = developed_runs(plane, &polygon, &singular, &straight).map_err(|i| {
-        TessellateError::SphereTrimShape {
-            face: fk,
-            edge: polygon.edges[i],
-            cause: SphereTrimCause::DevelopedMerge,
-        }
+    let runs = developed_runs(plane, &polygon, &singular, &|i| {
+        is_straight(&straight, &polygon, i)
+    })
+    .map_err(|i| TessellateError::SphereTrimShape {
+        face: fk,
+        edge: polygon.edges[i],
+        cause: SphereTrimCause::DevelopedMerge,
     })?;
     let trimmed = TrimmedFace {
         fk,
@@ -2256,12 +2236,6 @@ fn developed_runs(
         runs.push(run_of(trim, &keys, &group, singular, straight).ok_or(i)?);
     }
     Ok(runs)
-}
-
-/// Whether edge `ek` is carried by a line, which on a cone is a ruling:
-/// what [`developed_runs`] reads of the polygon side an edge carries.
-fn carried_by_a_line(body: &Body<f64>, ek: EdgeKey) -> bool {
-    edge_carrier(body, ek).is_ok_and(|carrier| !carrier.is_curved())
 }
 
 /// The [`Run`] that `group`, every polygon point at one CDT point, is;
@@ -3813,7 +3787,7 @@ fn walk_face(
     body: &Body<f64>,
     fk: FaceKey,
     row: &AnalyticRow<'_>,
-    lift: &FaceLift<f64>,
+    straight: &HashMap<EdgeKey, bool>,
     polygon: &TrimPolygon,
     singular: &HashSet<u32>,
     shared: &[Point3<f64>],
@@ -3824,29 +3798,22 @@ fn walk_face(
         .ok_or(TessellateError::MissingEntity { what: "face" })?
         .sense;
     let points = &polygon.points;
-    let straight = straight_rows(body, lift)?;
-    let line: Vec<bool> = polygon
-        .edges
-        .iter()
-        .map(|ek| straight.get(ek).copied().unwrap_or(false))
+    let line: Vec<bool> = (0..points.len())
+        .map(|i| is_straight(straight, polygon, i))
         .collect();
-    // `[failure.taxonomy]` row 4: the two rows are read again here off the
-    // polygon the chord pass built, from the same lift ([`walkable`]), and
-    // the apex flags here (`singular_vertices`) and there are one function
-    // on the same arguments, `chart_table::at_a_singular_point` over
-    // `topo::chart::Chart::of(surface).poles()`, at the vertex's point by
-    // topo's one read of it, at the run's one band.
+    // `[failure.taxonomy]` row 4: the polygon is the loop [`walkable`]
+    // read, with chord points added along its edges, and its sides and
+    // apex are the ones it read (`straight`, `singular`).
     let Some(rows) = (polygon.ends.len() == 1)
         .then(|| crate::ruled_walk::Rows::of(points, &line, singular))
         .flatten()
     else {
         unreachable!(
             "face {fk:?}: the lane walks a face only where its outer lift, with no \
-             ring, is lines and rims in the walk's shape (`walkable`, deciding its \
-             vertices on the apex at the run's band), and the trim polygon is that \
-             loop in order with chord points added along its edges and the apex \
-             decided at the same band (`singular_vertices`), so it reads as the same \
-             two rows: here it has {} loop(s) and {} point(s)",
+             ring, is lines and rims in the walk's shape (`walkable`), and the trim \
+             polygon is that loop in order with chord points added along its edges, \
+             its sides and apex the ones `walkable` read, so it reads as the same two \
+             rows: here it has {} loop(s) and {} point(s)",
             polygon.ends.len(),
             points.len()
         );
@@ -7182,7 +7149,7 @@ pub(super) mod tests {
 
             use topo::construction::Construct as _;
 
-            use super::super::{Anchor, carried_by_a_line, developed_runs};
+            use super::super::{Anchor, developed_runs};
 
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
@@ -7222,7 +7189,14 @@ pub(super) mod tests {
                 .map(|(ek, _)| ek)
                 .find(|&ek| {
                     let (a, b, _) = ends(&wall, ek);
-                    carried_by_a_line(&wall, ek) && (a.x.hypot(a.z) - b.x.hypot(b.z)).abs() > 1e-6
+                    !wall
+                        .get_curve_geom(wall.get_edge(ek).unwrap().curve)
+                        .unwrap()
+                        .certified()
+                        .unwrap()
+                        .carrier()
+                        .is_curved()
+                        && (a.x.hypot(a.z) - b.x.hypot(b.z)).abs() > 1e-6
                 })
                 .expect("the cone face's seam");
             let runs_of = |fracs: &[f64]| {
@@ -7275,8 +7249,9 @@ pub(super) mod tests {
                 )
                 .unwrap();
                 let plane = CdtPlane::of(&row, 1.0, &polygon, &singular);
+                let straight = super::super::straight_sides(&body, &lift).unwrap();
                 let runs = developed_runs(plane, &polygon, &singular, &|i| {
-                    carried_by_a_line(&body, polygon.edges[i])
+                    super::super::is_straight(&straight, &polygon, i)
                 })
                 .expect("every merge of the face is a run");
                 runs.into_iter()

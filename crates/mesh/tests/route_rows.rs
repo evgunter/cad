@@ -290,7 +290,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "cone",
-            0x1bcd_59b8_1ff8_e1cf,
+            0x606d_0baf_f125_26f7,
             0xcbf2_9ce4_8422_2325,
             0x66cc_0536_ee55_6c4c,
         ),
@@ -572,15 +572,13 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
 /// on two bodies the lane walks: a frustum wall turned a full turn (two cone
 /// faces), every line edge split at its middle, at δ 5e-2; the bored ball
 /// of `split_rulings` with its seam split at its middle, at δ 0.1, where
-/// the join splits the bore's sides. The walk adds one kind of decision to a run:
-/// **`chart_singularity_at_vertex`**, inside the lane's choice of
-/// emitter, once per singular point of the face's chart per vertex of
-/// its outer loop
-/// (`trimmed::walkable`, `chart_table::at_a_pole`). A cone has one, its
-/// apex, so the frustum's two faces of six vertices each add 12 of the
-/// run's 36 (the other 24 are the lane's reads of its polygon's
-/// vertices, `trimmed::singular_vertices`); a cylinder has none, so the
-/// bore adds none. The split where the patches join records nothing: it
+/// the join splits the bore's sides. A ruled face's run decides one kind
+/// of predicate on its chart: **`chart_singularity_at_vertex`**, the
+/// lane's read of each polygon vertex on the chart's singular points
+/// (`trimmed::singular_vertices`), which the walk's choice of emitter
+/// reads too and does not decide again. A cone has one, its apex, so the
+/// frustum's run decides 24; a cylinder has none, so the bore decides
+/// none. The split where the patches join records nothing: it
 /// reads shared ids, the face's chart and its certificate, and no band.
 ///
 /// A memo hit records none of it: a hit runs no lane. Each body's count, and its whole run's stream, are
@@ -598,8 +596,8 @@ fn a_split_side_body_records_the_walks_decisions() {
             "a frustum wall",
             &frustum,
             5e-2,
-            36,
-            0x8636_336d_6838_5261_u64,
+            24,
+            0xfcf5_7c8b_d30c_31ed_u64,
         ),
         ("the bored ball", &bore, 0.1, 0, 0xcbf2_9ce4_8422_2325),
     ];
