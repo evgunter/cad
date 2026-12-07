@@ -439,8 +439,8 @@ only: the run lowers to its copies at the count it evaluates to, and
 that flat program is walked and judged as any program is, so whatever
 reads values or the copies themselves (where the pen stands, whether a
 later `to(p)` lands, the profile's validity) is judged at that count,
-and the structure record (which piece a run-out takes, which joints
-continue a carrier) is read off that flat program.
+and the structure record (which joints continue a carrier) is read
+off that flat program.
 A count of zero draws
 no copy, and what stands outside the braces is judged as written:
 - a block of loops at zero is no loop;
