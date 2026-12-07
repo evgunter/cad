@@ -11288,7 +11288,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let bar = Bar::of_gate(records.is_empty(), &read);
         let band = linear_band(tol)?;
         let mut facts = facts;
-        let unread = Self::read_ties(&body, &records, &read, &mut facts, band);
+        let unread = Self::read_ties(&body, &records, &read, &mut facts, band)?;
         let finished = Self {
             body: std::sync::Arc::new(body),
             records,
@@ -11307,13 +11307,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// ([`crate::census::self_ties`]), and the solids it refuses, each
     /// with one finding: the sides at a tied point crossing or unread
     /// first, else its first record no tie reads.
+    ///
+    /// # Errors
+    ///
+    /// Any other finding of the sides reading, which names no solid: the
+    /// body refuses whole.
     fn read_ties(
         body: &Body<T>,
         records: &crate::boolean::ContactRecords,
         read: &crate::census::Confirmation,
         facts: &mut crate::Tier3Facts<T>,
         band: Band,
-    ) -> std::collections::BTreeMap<SolidKey, ValidationError> {
+    ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
         let crate::census::SelfTies {
             ties,
             unread,
@@ -11321,19 +11326,27 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         } = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
         facts.keep_record_ties(body, ties, band);
         let mut refused = std::collections::BTreeMap::new();
+        let mut loose = Vec::new();
         for finding in sides {
-            if let ValidationError::BoundaryCrossesItself { solid, .. }
-            | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } = finding
-            {
-                refused.entry(solid).or_insert(finding);
+            match finding {
+                ValidationError::BoundaryCrossesItself { solid, .. }
+                | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } => {
+                    refused.entry(solid).or_insert(finding);
+                }
+                // The reading names no other finding today; one that names
+                // no solid refuses the body whole, never passes.
+                other => loose.push(other),
             }
+        }
+        if !loose.is_empty() {
+            return Err(loose);
         }
         for (solid, cells, kind) in unread {
             refused
                 .entry(solid)
                 .or_insert(ValidationError::SelfContactUnread { solid, cells, kind });
         }
-        refused
+        Ok(refused)
     }
 
     /// **The at-rest gate's embedding question** (`[topology.tiers]`),
@@ -11466,7 +11479,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let mut records = carried;
         records.extend(recorded.records.rows().iter().cloned());
         let mut facts = facts;
-        let unread = Self::read_ties(&body, &records, &read, &mut facts, band);
+        let unread = Self::read_ties(&body, &records, &read, &mut facts, band)?;
         let finished = Self {
             body: std::sync::Arc::new(body),
             records,

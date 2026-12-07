@@ -109,14 +109,15 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             None => out.ties.edges.push(class),
         }
     }
-    if !held {
-        let vertex_records: ContactRecords = own
-            .iter()
-            .filter(|(_, row)| matches!(row.record.kind(), ContactKind::VertexVertex(..)))
-            .map(|&(_, row)| row.clone())
-            .collect();
-        out.sides = tied_point_sides(body, &vertex_records, band);
-    }
+    // The sides at every tied point are read, held or not: where a
+    // record is held, its vertex records refuse `Held` above and the
+    // reading takes none of them, so the point keys are still read.
+    let vertex_records: ContactRecords = own
+        .iter()
+        .filter(|(_, row)| !held && matches!(row.record.kind(), ContactKind::VertexVertex(..)))
+        .map(|&(_, row)| row.clone())
+        .collect();
+    out.sides = tied_point_sides(body, &vertex_records, band);
     out
 }
 

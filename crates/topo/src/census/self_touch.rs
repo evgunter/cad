@@ -787,6 +787,25 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
     ] {
         let (body, records) = cube_and_corner(seat, a, b, c);
         let read = super::self_ties(&body, &records, false, band());
+        // Where the census holds some record on its citation, the point's
+        // sides are still read; a held vertex record refuses `Held` and
+        // the point keys alone are read.
+        let held = super::self_ties(&body, &records, true, band());
+        if matches!(seat, Seat::Shared) {
+            assert_eq!(
+                held.sides, read.sides,
+                "{seat:?}: a held record elsewhere leaves the point key's sides read"
+            );
+        } else {
+            assert!(
+                held.unread
+                    .iter()
+                    .all(|&(_, _, kind)| kind == crate::UnreadTie::Held)
+                    && !held.unread.is_empty(),
+                "{seat:?}: a held vertex record refuses Held: {:?}",
+                held.unread
+            );
+        }
         if crosses {
             assert!(
                 matches!(
