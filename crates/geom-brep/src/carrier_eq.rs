@@ -316,19 +316,18 @@ impl<T: geom_core::Real> CarrierDesc<T> {
     }
 }
 
-/// **The region a carrier verdict is consumed on**: a ball enclosing
-/// both faces ([`crate::ExtentBall`]), the extent a coincidence is used
-/// over, since it makes the two faces one over all of both. The ball
-/// bounds the displacement between the carriers from ABOVE at every
-/// consumed point, and levers the angular data. A touch is used only
-/// where both faces are, so a face–face tangency is read over the two
-/// faces' meet instead (`crates/topo/README.md`, tier 3′: a pair's number
-/// is read over the extent its verdict is used over): at rest by
-/// `topo`'s census; at the door that glues it, owed by
-/// `work/heldrecords/a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door.md`.
+/// **The region a carrier verdict is consumed on**, a ball
+/// ([`crate::ExtentBall`]) that bounds the displacement between the
+/// carriers from ABOVE at every consumed point and levers the angular
+/// data. A pair's number is read over the extent its verdict is used over
+/// (`crates/topo/README.md`, tier 3′): a coincidence makes the two faces
+/// one over all of both, so its ball encloses both faces; a touch is
+/// used only where both faces are, so a face–face tangency's is the ball
+/// about the two faces' meet, at the door that glues it and at rest
+/// alike.
 #[derive(Clone, Copy, Debug)]
 pub struct ConsumedExtent<T: geom_core::Real> {
-    /// A ball enclosing both faces.
+    /// The ball the verdict is read over.
     pub reach: crate::ExtentBall<T>,
 }
 

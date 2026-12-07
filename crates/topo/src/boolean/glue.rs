@@ -326,7 +326,6 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let parting = super::common_reach((a, d.a), (b, d.b), band)
                     .ok()
                     .and_then(|meet| super::coaxial_circle((&sa, &sb), meet, band).ok())
-                    .and_then(Result::ok)
                     .flatten()
                     .and_then(|(_, _, parting)| parting);
                 crossed(d.a, d.b, rim, reach(parting)) || curve_beside_a_torus(d.a, d.b)
