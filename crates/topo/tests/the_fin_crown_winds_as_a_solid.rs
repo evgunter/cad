@@ -450,16 +450,17 @@ fn poked_crowns(ys: &[f64], xs: &[f64], depths: &[f64]) -> Vec<(String, Vec<P>, 
 }
 
 /// **No pair of faces the exact test reads crossing is read
-/// `Embedded`**, each pair asked alone at the gate's budgets, and no
-/// body holding one is: the crowns of [`poked_crowns`] at each pose.
-/// Pairs sharing an edge are not asked. Returns how many crossing pairs
-/// it asked, and the crowns that did not build (`crown_body` panics where
-/// an Euler operator refuses); `built` says whether a crown that does
-/// not build fails the row.
+/// `Embedded`**, each pair asked alone at the gate's budgets, and, with
+/// `whole`, no body holding one is: the crowns of [`poked_crowns`] at
+/// each pose. Pairs sharing an edge are not asked. Returns how many
+/// crossing pairs it asked, and the crowns that did not build
+/// (`crown_body` panics where an Euler operator refuses); `built` says
+/// whether a crown that does not build fails the row.
 fn no_crossing_pair_reads_embedded(
     cases: &[(String, Vec<P>, P)],
     poses: &[&Pose],
     built: bool,
+    whole: bool,
 ) -> (usize, Vec<String>) {
     let band = Band::linear(t()).unwrap();
     let (mut asked, mut unbuilt, mut unsound) = (0, Vec::new(), Vec::new());
@@ -504,7 +505,8 @@ fn no_crossing_pair_reads_embedded(
                     }
                 }
             }
-            if any
+            if whole
+                && any
                 && matches!(
                     embedded(&g, keys, band, gate_budgets()).verdict,
                     Embedding::Embedded
@@ -521,9 +523,9 @@ fn no_crossing_pair_reads_embedded(
     (asked, unbuilt)
 }
 
-/// **A crown whose faces cross is never read `Embedded`**: a fin ring
-/// over a bottom a centimetre across the slit, and a pentagon ring poked
-/// a micron through its top mid-face, near an edge and near a corner. The faces that cross share nothing, so each crossing pair
+/// **A crown whose faces cross is never read `Embedded`**, each pair
+/// asked alone: a fin ring over a bottom a centimetre across the slit,
+/// and a pentagon ring poked a micron through its top mid-face. The faces that cross share nothing, so each crossing pair
 /// runs the distance path, where a plane face's cell is read as its part
 /// of it: a part read too small would part them.
 #[test]
@@ -531,8 +533,14 @@ fn a_poked_crowns_crossing_faces_are_never_read_embedded() {
     if !fin_builds() {
         return;
     }
-    let cases = poked_crowns(&[0.01], &[], &[1e-6]);
-    let (asked, _) = no_crossing_pair_reads_embedded(&cases, &[&Pose::rest()], true);
+    let cases: Vec<_> = poked_crowns(&[0.01], &[], &[1e-6])
+        .into_iter()
+        .filter(|(what, ..)| {
+            what == "fin, bottom y = 0.01" || what.starts_with("pentagon, mid-face")
+        })
+        .collect();
+    assert_eq!(cases.len(), 2, "a fin crown and a pentagon crown");
+    let (asked, _) = no_crossing_pair_reads_embedded(&cases, &[&Pose::rest()], true, false);
     assert!(
         asked >= cases.len(),
         "every crown crosses itself: {asked} pairs asked"
@@ -542,8 +550,8 @@ fn a_poked_crowns_crossing_faces_are_never_read_embedded() {
 /// **[`a_poked_crowns_crossing_faces_are_never_read_embedded`] over
 /// bottoms from a micron to twenty centimetres off the slit, and pokes
 /// from 3e-9 to a millimetre past the top or short of it, at rest and
-/// turned in general.** A crown a pose's rounding does not build is set
-/// aside, and is named if every one is.
+/// turned in general, each body asked whole too.** A crown a pose's
+/// rounding does not build is set aside, and is named if every one is.
 #[test]
 fn every_poked_crowns_crossing_faces_are_never_read_embedded() {
     if !fin_builds() {
@@ -561,7 +569,8 @@ fn every_poked_crowns_crossing_faces_are_never_read_embedded() {
         ],
     );
     let all = poses();
-    let (asked, unbuilt) = no_crossing_pair_reads_embedded(&cases, &[&all[0], &all[2]], false);
+    let (asked, unbuilt) =
+        no_crossing_pair_reads_embedded(&cases, &[&all[0], &all[2]], false, true);
     assert!(
         asked > 0 && unbuilt.len() < cases.len(),
         "crossing pairs are asked: {asked}; crowns not built: {unbuilt:#?}"
