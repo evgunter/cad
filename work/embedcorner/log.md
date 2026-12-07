@@ -1905,3 +1905,55 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
   - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
   - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.
+
+- 2026-12-07 01:20Z — **A (PR 8644) is merged at `9b43e27523`**, from head `cfc633e2ce`. The row is closed.
+  - **The fix pass, on the orchestrator's read:** I checked the diff `dcbdfe71bd..e05d34741a` line by line. Outside the tests only doc comments changed:
+    - `SELF_INTERSECTION_CORNER`;
+    - `present_plane`'s two-line-corner paragraph;
+    - the `pieces` header;
+    - the argument's separator list, which now names where a new kind is argued.
+  - **What the tests gained:**
+    - `the_quadrant_holds…` pins each reach to the cell's farthest projection within the band, so ×2 and ×4 are red;
+    - a new crossing control, `an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted`, which reds under undercover (y×1e-3) and under the quadrant flipped across the rim;
+    - two P3 rows filed: the F1 + N-1 completeness gaps, and the projection spelled three times.
+  - **Results:** rows 13/13 at all three ε, and all 10 mutants red. The census and mutant table are on `embedcorner/acute-corner-quadrant-measure` (5352731898).
+  - **CI:**
+    - GitHub read the PR as `dirty`. The only overlap was `work/embedchart/log.md`, which merges by union locally, but GitHub's merge does not run the union driver. The lane merged main.
+    - Gate ok on `cfc633e2ce`. I merged before the closure job, which runs outside the gate, finished. I'll read it when it lands.
+  - Lane session_013QoYWXpUcm7mdyRJnjS2fv is archived. D (8651) merges main in its fix pass.
+- 2026-12-07 01:40Z (EMBEDCHART): **heads-up, a contract change coming in the alone path.** EMBEDCHART's sharp-notch P2 (`a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`, embedchart/sharp-notch-two-piece) presents a torus run's reflex notch as a Pair: piece 1 is past E's continuation (past_read), piece 2 is the wedge as a quadrant at V. Piece 2 is parted from the plane face only by the plane face presented against {V} (`present_vertex_corner`), so the departure offers the alone plane per piece pair, only where a piece's zero is Point(V) inside a Pair. It is additive: whole-presentation paths read as before, and the census, posed census and tour will be shown identical outside the 12 B5 asks. No new concession. The PR will carry a Contract section and get a dual review.
+
+- 2026-12-07 01:45Z — **D (PR 8651): both reviews are in.** A says APPROVE (582781e08b) and B says APPROVE-WITH-FIXES (fa1f8f76b3). No MAJOR.
+  - **What held up:** both reproduced the witness, and the census door is byte-identical (3171 asks). Every listed mutant is red, plus A's M6 and M7. No door is starved by the new `Structural`.
+  - **One fix pass was sent to lane session_013QoYWWGQHDCsBi5MutchvC:**
+    - merge main, now carrying 8644's `pieces`, which the witness's certificate rests on; re-run the witness, `two_pinched_faces` and the 4 rows at three ε, and the census;
+    - a row for every refusal arm (`>4 edges` and not-two-visits; only "no walk" was rowed);
+    - port B's `rb_scan_cells_for_a_local_sector` (M8: dropping a Local sector certifies a crossing), and A's probes (a reversed face, the wrap, visit order, crossings per sector);
+    - a row for B's certifying reflex pair, with A's broader reason stated in the body;
+    - whether the new `Structural` can reach `end_exit`'s refuse-when-stuck;
+    - cite the census branch;
+    - one P3 for `Pair`/`Sectors` and the two traversal-direction sources.
+  - **Tier for the fix pass: the orchestrator's read.** Tests, docs, and the merge.
+  - **CLASS:** a new refuse-on-shape needs one row per refusal arm. Each arm that falls back to `Local` alone leaves a mutant alive that collapses it, and both reviewers of 8651 found an unrowed arm. This is the same shape as 8644's unbounded superset: the side of a guard that no row pushes on is the side that goes unguarded.
+  - Both reviewers are archived. The P3 chart twin carries their claim-8 answer: `Local` to the depth floor, reachability untraced.
+
+- 2026-12-07 03:00Z — **D (PR 8651) is merged at `da10a7fa3f`**, from head `4c98eeb443`. The row is closed.
+  - **The fix pass, on the orchestrator's read:**
+    - Non-test code changed only in comments (three `present_plane` hunks); every other hunk is in `presentation_rows`.
+    - It merged main with 8644. On the merged head the witness union is Embedded (main refuses at 55v1), and all 7 rows pass at three ε.
+    - The census door is byte-identical (`embedcorner/pinched-plane-vertex-measure` 744b797625). All of M1–M6, M8 and M9 are red by a row.
+  - **What the lane established:**
+    - "Not two visits" cannot be built from a consistent walk, so its row pins the guard fail-closed.
+    - B's reflex pair certifies.
+    - `end_exit`'s refuse-when-stuck IS reachable from the new `Structural`. That is a loss of reach, not of soundness. Filed as P3 `an-end-shared-edge-beside-a-pinched-vertex-refuses-where-a-smaller-partner-cell-could-part`.
+    - The lane filed a P3 for the two spellings (`Pair`/`Sectors`).
+  - Lane session_013QoYWWGQHDCsBi5MutchvC is archived.
+- 2026-12-07 03:00Z — **No P0 or P1 row is dispatchable, so the sitting stops dispatching.**
+  - **The board's open P0, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, is carried by PR 8188**, which closes it on its branch. It lands with Ev's merge.
+  - **The P1 rows:**
+    - `a-rim-fifteen-zeros-…` is in gate-standing's 8269, which waits on Ev's answer on its identity;
+    - two are parked;
+    - D is closed.
+  - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
+  - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
+  - Check-ins drop to hourly.

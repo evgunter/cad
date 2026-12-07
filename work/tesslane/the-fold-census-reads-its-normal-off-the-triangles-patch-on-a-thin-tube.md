@@ -8,7 +8,8 @@ priority: P1
 cost: M
 parent: rectangle-faces-move-to-the-chart-lane
 branch: tesslane/fold-read
-closed: 2026-12-06
+closed: 2026-12-07
+pr: 8617
 ---
 
 

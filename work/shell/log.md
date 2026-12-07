@@ -1548,3 +1548,12 @@ Ev said go.
 - Two re-check notes go to PR 8639's fix pass, which carries 8611's code:
   - `at_the_farther_anchor`'s parameter is named `region`, so cover-kind-match's intersect.rs 5→4 fell without the site being cleared. Rename it `reach` so the gate counts it in closed_door.rs.
   - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
+
+## 2026-12-07 02:06Z — PR 8639 merged
+
+- The lane's last commit (98f7dd60) adds the downward-countersink row, red under drop-c2, plus a `debug_assert!` in `DoorReach::about`.
+- State commit:
+  - row `the-section-value-decides-coaxial-cone-cylinder` closed;
+  - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
+  - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
+- Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.
