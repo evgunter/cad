@@ -2356,3 +2356,9 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Filed** P0 `main-red-klein-wall-3-escalates-an-invalid-pierce-margin`.
   - **Lane F is dispatched** to bisect and trace the `Invalid` margin.
   - **Lesson:** PR 8579 changed sector-side readers that the demo walls reach. Its probes didn't include `demo-tour`. From now on, a SPLICE lane touching `topo::boolean` runs the `demo-tour` tests too.
+- 2026-12-07 06:10Z — **Fork 4, round 1: the designers split.**
+  - **A** recommends folding from the first pair's judgement. It removes a duplicated 111 s; A argues this also removes an order effect, since a given step 1 builds a∪b differently from a decided one.
+  - **B** recommends one section per carrier pair, shared through lineage, plus a given==decided convergence fix, with step-1 reuse as a cache. B's objection to A: the gain depends on member order.
+  - **The measurements disagree** on intersection's share of the time.
+  - **Both flag** the per-step tier-3 gate over the whole accumulation, growing as n × body, as the next cost.
+  - **Round 2 sent to both.** It asks for the split re-measured, B's order point against A, C's feasibility traced, whether convergence makes option 1 a cache, and the `NaryJudgement::body` doc-vs-code question.
