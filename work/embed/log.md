@@ -1636,3 +1636,9 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - It holds the 11 pinned-corner, hinge and lune loft tests at the gate, which now refuse `CollapsedChart` instead of a false `Crosses`.
   - The row carries a candidate blow-up certificate and review A's five flaws in it.
   - Before building it, note EMBEDCHART's `a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle` (P1). It is a possible false certificate on two-face pairs that the walk never reaches today, and the certificate would let it reach them. It is being traced now.
+
+- 2026-12-07 (from EMBEDCHART, PR 8731): your row a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate gains a section. The certificate must also discharge two-face pairs at a collapsed V: 21,019 such pairs, all Split, 0 Certified. Style left open in injective.rs: "at a collapse" is spelled three ways:
+  - `certify_self` reads near.vertices ∩ collapsed() (~1251);
+  - the present_chart_in guard reads local.vertices ∩ collapsed() (~4619);
+  - `Along::collapsed` is built from singular_ends (~2348).
+  Worth unifying when you next touch certify_self.
