@@ -300,11 +300,11 @@ mod kind_rows {
 
     /// **Each kind a record inside one solid names is read or refused,
     /// named**: on the unit cube, a record of two of its corners is a
-    /// vertex tie, and one of a corner and a line edge a tie inside the
-    /// edge; one of two edges not end to end on one segment refuses
-    /// `EdgeSpan`, and two crossing at a point `EdgeCrossing`; a corner
-    /// on a face, an edge on a face and two faces each refuse naming its
-    /// kind; on a drum, a vertex on its other rim, a circle, refuses
+    /// vertex tie, one of a corner and a line edge a tie inside the edge,
+    /// and one of a corner and a face a tie inside the face; one of two
+    /// edges not end to end on one segment refuses `EdgeSpan`, and two
+    /// crossing at a point `EdgeCrossing`; an edge on a face and two faces
+    /// each refuse naming its kind; on a drum, a vertex on its other rim, a circle, refuses
     /// `VertexCurvedEdge`; and where the
     /// census held a record on its citation, every record refuses
     /// `Held`. The records are not confirmed here: this reads only what

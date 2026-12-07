@@ -350,25 +350,16 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
 /// the wedges' far parts join them into one solid, clear of the corners.
 /// United by the Boolean, each corner's record carried in.
 fn corners_on_an_edge(xs: &[f64]) -> AtRestBody<f64> {
-    let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
-        let b = crate::test_support::prism_z::<f64>(
-            &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
-            z0,
-            z1,
-            tol(),
-        );
-        crate::finish(crate::Built::of(b.body), tol()).expect("a block finishes")
-    };
-    let joined = united(
-        &united(
-            &block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
-            &block((0.1, 0.9), (-0.5, 1.0), (-0.9, -0.5)),
-        ),
-        &block((-0.5, 1.5), (0.5, 1.0), (-0.8, 0.25)),
+    let mut parts = vec![
+        block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
+        block((0.1, 0.9), (-0.5, 1.0), (-0.9, -0.5)),
+        block((-0.5, 1.5), (0.5, 1.0), (-0.8, 0.25)),
+    ];
+    parts.extend(
+        xs.iter()
+            .map(|&x| wedge((x, 0.0), (45.0, 135.0), (0.0, 0.5))),
     );
-    xs.iter().fold(joined, |body, &x| {
-        united(&body, &wedge((x, 0.0), (45.0, 135.0), (0.0, 0.5)))
-    })
+    all_united(&parts)
 }
 
 /// **A vertex a record ties inside an edge is one shared vertex with the
@@ -424,5 +415,108 @@ fn a_recorded_vertex_on_an_edge_is_shared_and_only_there() {
             );
         }
         Ok(_) => panic!("the second corner's meeting is stated by no tie, and the gate passed"),
+    }
+}
+
+/// `a` ∪ `b` ∪ … in order.
+fn all_united(parts: &[AtRestBody<f64>]) -> AtRestBody<f64> {
+    parts[1..]
+        .iter()
+        .fold(parts[0].clone(), |body, part| united(&body, part))
+}
+
+/// The block over `x × y × z`, finished.
+fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    let b = crate::test_support::prism_z::<f64>(
+        &[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)],
+        z.0,
+        z.1,
+        tol(),
+    );
+    crate::finish(crate::Built::of(b.body), tol()).expect("a block finishes")
+}
+
+/// **The box `[0, 1] × [−1, 0] × [−1, 0]` with a pyramid's apex resting
+/// inside its top face at `(x, −1/2, 0)` for each of `xs`**: each pyramid over the triangle of radius 0.3 about
+/// `(x, −1/2, 1/2)`, so where it rests its cone stands off the box's
+/// material and meets the top at the apex alone. A post beside the box
+/// and a bar through the pyramids' bases join them into one solid, clear
+/// of the apexes. United by the Boolean, each apex's record carried in.
+fn apexes_on_a_face(xs: &[f64]) -> AtRestBody<f64> {
+    let pyramid = |x: f64| {
+        let at = |deg: f64| {
+            let (s, c) = f64::to_radians(deg).sin_cos();
+            [x + 0.3 * c, -0.5 + 0.3 * s, 0.5]
+        };
+        crate::test_support_meeting::posed_pyramid_kept::<f64>(
+            &[at(330.0), at(210.0), at(90.0)],
+            [x, -0.5, 0.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        )
+        .expect("a pyramid finishes")
+    };
+    let mut parts = vec![
+        block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
+        block((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
+        block((-0.5, 1.5), (-0.6, -0.4), (0.4, 0.6)),
+    ];
+    parts.extend(xs.iter().map(|&x| pyramid(x)));
+    all_united(&parts)
+}
+
+/// **A vertex a record ties inside a face is one shared vertex with the
+/// point it rests on, and only there.** The box with two pyramid apexes
+/// resting inside its top face, at `x = 1/4` and `x = 3/4`: one solid, a
+/// vertex–face record at each apex. With both records the gate finishes
+/// it, each apex read as a puncture of the top. With the second apex's
+/// record dropped, the first still reads as shared, and the gate finds
+/// the second, a meeting no tie states, at `x = 3/4`
+/// (`BoundaryMeetsItself`).
+#[test]
+fn a_recorded_vertex_on_a_face_is_shared_and_only_there() {
+    let both = apexes_on_a_face(&[0.25, 0.75]);
+    let body: &Body<f64> = &both;
+    assert_eq!(body.solids().count(), 1, "the apexes make one solid");
+    let read = crate::census::self_ties(body, both.records(), false, band());
+    assert!(
+        read.unread.is_empty() && read.sides.is_empty() && read.ties.on_faces.len() == 2,
+        "each apex is a vertex tied inside the top, nothing refuses: {read:?}"
+    );
+    let x_of = |v: VertexKey| {
+        body.vertex_points()
+            .find(|&(w, _)| w == v)
+            .map(|(_, p)| p.x)
+            .expect("a live vertex")
+    };
+    let second = |r: &crate::Cited<crate::Contact>| matches!(r.record.kind(), crate::ContactKind::VertexFace(v, _) if (x_of(v) - 0.75).abs() < 1e-9);
+    assert!(
+        both.records().rows().iter().any(second),
+        "the second apex holds a vertex–face record"
+    );
+    let records: crate::ContactRecords = both
+        .records()
+        .rows()
+        .iter()
+        .filter(|r| !second(r))
+        .cloned()
+        .collect();
+    match refinished(body, records) {
+        Err(refusal) => {
+            let at_second = refusal.as_slice().iter().any(|f| match f {
+                crate::ValidationError::BoundaryMeetsItself { witness, .. } => witness
+                    .trim_start_matches('(')
+                    .split(',')
+                    .next()
+                    .and_then(|x| x.parse::<f64>().ok())
+                    .is_some_and(|x| (x - 0.75).abs() < 1e-6),
+                _ => false,
+            });
+            assert!(
+                at_second,
+                "the second apex, untied, meets the top at x = 3/4: {refusal:?}"
+            );
+        }
+        Ok(_) => panic!("the second apex's meeting is stated by no tie, and the gate passed"),
     }
 }

@@ -639,12 +639,14 @@ fn two_pits_and_a_needle_hold_tier_three_prime() {
 
 /// A cell and where it is read: a vertex's corner shares the cube's key
 /// at the origin, sits on a key of its own there, or rests inside the
-/// cube's edge along `x` at `(0.5, 0, 0)`.
+/// cube's edge along `x` at `(0.5, 0, 0)`, or inside its face `z = 0` at
+/// `(0.5, 0.5, 0)`.
 #[derive(Clone, Copy, Debug)]
 enum Seat {
     Shared,
     Tied,
     OnEdge,
+    OnFace,
 }
 
 /// **The unit cube and a parallelepiped `u·a + v·b + w·c` cornered at
@@ -660,6 +662,7 @@ fn cube_and_corner(
     let o = match seat {
         Seat::Shared | Seat::Tied => [0.0, 0.0, 0.0],
         Seat::OnEdge => [0.5, 0.0, 0.0],
+        Seat::OnFace => [0.5, 0.5, 0.0],
     };
     let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
     let part = crate::test_support_fixtures::mapped_cube::<f64>(
@@ -686,22 +689,16 @@ fn cube_and_corner(
         .unwrap();
     let cited =
         |x, y| crate::Cited::new(crate::Contact::of(x, y).unwrap(), crate::Cites::decided(0));
-    let records = match seat {
+    let other = match seat {
         Seat::Shared => {
             let origin = before.iter().copied().find(|&v| here(&body, v)).unwrap();
             let (old, key) = (body.vertices[corner].point, body.vertices[origin].point);
             body.vertices[corner].point = key;
             body.points.remove(old);
-            ContactRecords::default()
+            return (body, ContactRecords::default());
         }
         Seat::Tied => {
-            let origin = before.iter().copied().find(|&v| here(&body, v)).unwrap();
-            [cited(
-                crate::Cell::Vertex(corner),
-                crate::Cell::Vertex(origin),
-            )]
-            .into_iter()
-            .collect()
+            crate::Cell::Vertex(before.iter().copied().find(|&v| here(&body, v)).unwrap())
         }
         Seat::OnEdge => {
             let geo = snapshot(&body);
@@ -714,11 +711,23 @@ fn cube_and_corner(
                 })
                 .unwrap()
                 .key;
-            [cited(crate::Cell::Vertex(corner), crate::Cell::Edge(edge))]
-                .into_iter()
-                .collect()
+            crate::Cell::Edge(edge)
         }
+        Seat::OnFace => crate::Cell::Face(
+            body.faces()
+                .map(|(f, _)| f)
+                .find(|&f| {
+                    body.face(f).is_some_and(|face| {
+                        face.boundary()
+                            .all(|m| before.contains(&m.vertex()) && at(&body, m.vertex()).z == 0.0)
+                    })
+                })
+                .unwrap(),
+        ),
     };
+    let records = [cited(crate::Cell::Vertex(corner), other)]
+        .into_iter()
+        .collect();
     (body, records)
 }
 
@@ -770,7 +779,7 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
 /// **The gate reads the sides at every tied point** (`[topology.tiers]`,
 /// the finished body; `self_ties`): a corner of one solid on its own
 /// corner, on one point key or on two a vertex–vertex record ties, or
-/// inside its own edge by a vertex–edge record,
+/// inside its own edge or face by a vertex–edge or vertex–face record,
 /// reaching into the cube's material refuses at the tie reading
 /// (`BoundaryCrossesItself`), so no shared-vertex reading excuses it;
 /// turned away it rests, and the vertex record is a tie. Each body is
@@ -782,6 +791,8 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
     let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
     let edge_into = ([0.1, 0.3, 0.3], [-0.1, 0.3, 0.3], [0.0, 0.2, 0.5]);
     let edge_away = ([0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]);
+    let face_into = ([0.3, 0.0, 0.1], [0.0, 0.3, 0.1], [0.0, 0.0, 0.3]);
+    let face_away = ([0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3]);
     for (seat, (a, b, c), crosses) in [
         (Seat::Shared, into, true),
         (Seat::Shared, away, false),
@@ -789,6 +800,8 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
         (Seat::Tied, away, false),
         (Seat::OnEdge, edge_into, true),
         (Seat::OnEdge, edge_away, false),
+        (Seat::OnFace, face_into, true),
+        (Seat::OnFace, face_away, false),
     ] {
         let (body, records) = cube_and_corner(seat, a, b, c);
         let read = super::self_ties(&body, &records, false, band());
@@ -835,6 +848,11 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
             ),
             "{seat:?}: a record ties the two vertices or the vertex inside the edge, \
              a shared key needs none"
+        );
+        assert_eq!(
+            read.ties.on_faces.len(),
+            usize::from(matches!(seat, Seat::OnFace)),
+            "{seat:?}: a record ties the vertex inside the face"
         );
     }
 }
