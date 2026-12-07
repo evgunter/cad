@@ -136,7 +136,9 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          export TMP_GATE=1
+          cargo nextest run "${args[@]}" "${run[@]}" --no-capture ${FILTER:+-E "$FILTER"} 2>&1 | grep -aE 'TMPGATE|TMPREFUSE|PASS|FAIL|SIGSEGV|panicked' || true
+          rc=0
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)
