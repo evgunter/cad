@@ -1704,6 +1704,38 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     }
 }
 
+/// **Whether the section of kinds `a` and `b` is read across the region
+/// its reader hands**, read off the one dispatch ([`arm`]): a pair with no
+/// bounded side, a plane, cylinder or cone against another (the value's
+/// two cylinders, plane and cylinder and cone pairs, and the plane × cone
+/// door, [`ClosedDoor::PlaneCone`]). A pair with a sphere or a torus side
+/// is read over that side's own ball, plane × plane over its line, and a
+/// spline pair over its knot rectangle, none of them across the region.
+#[must_use]
+pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    match arm(a, b) {
+        // Kept by hand beside the dispatch it mirrors: the arms that ask
+        // `region_of` in `pair_section` (cylinder×cylinder, a cone against
+        // a cylinder or a cone, plane×cylinder) and the plane × cone door,
+        // which reads `DoorReach::region` (`ClosedDoor::read`). An arm that
+        // starts or stops reading the region changes its row here.
+        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone(_) => true,
+        Arm::CylinderSphere
+        | Arm::SphereTorus
+        | Arm::CylinderTorus
+        | Arm::TorusTorus
+        | Arm::ConeTorus
+        | Arm::PlaneTorus
+        | Arm::ConeSphere
+        | Arm::PlaneSphere
+        | Arm::SphereSphere
+        | Arm::SplineImplicit
+        | Arm::SplinePair
+        | Arm::PlanePlane
+        | Arm::Unlaned(_) => false,
+    }
+}
+
 /// **Whether [`pair_section`] builds the section of kinds `a` and `b` at
 /// all**: by classification ([`serves`]), or through its march door, a
 /// spline wall against an implicit surface ([`SplineImplicitPose`]). Two
