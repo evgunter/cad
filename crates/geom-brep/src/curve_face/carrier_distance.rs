@@ -544,7 +544,7 @@ pub fn departure<T: crate::ScalarLanes>(
     // read up to the nearest window, and refused only where the end's own
     // meeting is not among them.
     let (meetings, windows, refused) = match super::cross(span, surface, band) {
-        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies) => return Ok(Leaves::On),
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {
             let why = refused.leading().why;
