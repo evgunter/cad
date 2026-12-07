@@ -1270,9 +1270,18 @@ Flagged, NOT fixed here (dispositions):
   injectivity question, where those leave the pair open, a plane face's
   cell is read again as the face's part of it (`parted_on_faces`): the
   corners of the rectangles presenting it with no shared cell
-  (`injective::plane_part_corners`), whose hull holds that part. `L` bounds the cells' separation
-  from below, so the comparand is honest METRES against the linear band
-  and **the site is not flagged**. Only `Sign::Positive` is read, and it
+  (`injective::plane_part_corners`), whose hull holds that part less
+  the presentation's ε concessions (`injective`'s *The ε
+  concessions*): points of the face within a few ulps, in the chart, of
+  a line its boundary is placed on, within the band of a corner's other
+  edge or of a vertex, or within `4ε` of a joint. Read off the cells,
+  `L` bounds the cells' separation from below. Read off the parts, it
+  bounds from below the separation of the face points the parts keep,
+  and the faces' separation only to within those few ε (`clearance`'s
+  *Where a verdict is loose*). Either way the comparand is METRES
+  against the linear band, and **the site is not flagged**: the parts'
+  shortfall is the presentation's, a stated concession at its own sites,
+  and not a misreading of the dimension here. Only `Sign::Positive` is read, and it
   discharges the pair under either bound: `L` bounds the separation from
   nowhere above, so a `Zero` or a `Negative` is no coincidence and no
   violation, and the pair goes on to the box margin's indeterminate arm.
