@@ -6463,7 +6463,18 @@ fn present_plane<'a>(
             positive(lean(n, w), SELF_INTERSECTION_CORNER)
                 && positive(lean(e, w), SELF_INTERSECTION_CORNER)
         };
-        let acute = in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a);
+        let mutant = |n: &str| std::env::var("REVIEW_MUT").is_ok_and(|v| v.split(',').any(|x| x == n));
+        let acute = if mutant("M4") {
+            // the spike test off the bisector: the normals' sum's stand-off
+            let (u1, u2) = (unit(n1), unit(n2));
+            let r = [u1[0] + u2[0], u1[1] + u2[1]];
+            positive(lean(r, u1) * length(a), SELF_INTERSECTION_CORNER)
+                && positive(lean(r, u2) * length(bv), SELF_INTERSECTION_CORNER)
+                && positive(lean(a, bv), SELF_INTERSECTION_CORNER)
+                && positive(lean(bv, a), SELF_INTERSECTION_CORNER)
+        } else {
+            in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a)
+        };
         // The cell stays short of each edge's far end, measured along
         // the edge: past it the face is bounded by what follows the edge,
         // which this arm does not read, so nothing is presented there and
@@ -6537,16 +6548,39 @@ fn present_plane<'a>(
         let shared = match (near_edges.contains(&e1), near_edges.contains(&e2)) {
             (true, false) => Some((e1, a, n1, (v1, w1))),
             (false, true) => Some((e2, bv, n2, (v2, w2))),
+            _ if mutant("M1") => Some((e1, a, n1, (v1, w1))),
             _ => None,
         };
-        if acute && let Some((e, ev, nv, on)) = shared {
+        if (acute || mutant("M5")) && let Some((e, ev, nv, on)) = shared {
             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
                 return Err(Unpresented::Local);
             }
+            let other = if e == e1 { bv } else { a };
+            let nv = if mutant("M6") {
+                // the y axis the bisector
+                let (t1, t2) = (unit(ev), unit(other));
+                let r = unit([t1[0] + t2[0], t1[1] + t2[1]]);
+                let l = length(ev);
+                [r[0] * l, r[1] * l]
+            } else if mutant("M7") {
+                [-nv[0], -nv[1]]
+            } else {
+                nv
+            };
             let len2 = ev[0].powi(2) + ev[1].powi(2);
             let d = [cell_u - o.x, cell_v - o.y];
-            let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
-            let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
+            let (x, y) = if mutant("M8") {
+                // extents from the cell's hull in the oblique frame (e, other)
+                coords(o, ev, other, Point2::new(cell_u, cell_v))
+            } else if mutant("M6") {
+                coords(o, ev, nv, Point2::new(cell_u, cell_v))
+            } else {
+                (
+                    (d[0] * ev[0] + d[1] * ev[1]) / len2,
+                    (d[0] * nv[0] + d[1] * nv[1]) / len2,
+                )
+            };
+            let (x, y) = if mutant("M9") { (x * iv((2.0, 2.0)), y * iv((2.0, 2.0))) } else { (x, y) };
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local);
             }
@@ -6584,7 +6618,7 @@ fn present_plane<'a>(
         // there it is `Structural`, whatever the pair shares; a cell off
         // the vertex may be split to one holding one edge, which is read
         // alone, so there it is `Local`.
-        let ray = if acute {
+        let ray = if acute && !mutant("M2") {
             let (t1, t2) = (unit(a), unit(bv));
             [t1[0] + t2[0], t1[1] + t2[1]]
         } else {
@@ -6627,7 +6661,7 @@ fn present_plane<'a>(
          -> Result<Option<Presented<'a>>, Unpresented> {
             let l = length(e);
             let r = [ray[0] * l, ray[1] * l];
-            let (x, y) = if acute {
+            let (x, y) = if acute && !mutant("M3") {
                 let onto = |w: [Interval; 2]| {
                     ((cell_u - o.x) * w[0] + (cell_v - o.y) * w[1]) / (length(w) * length(w))
                 };
@@ -20714,6 +20748,249 @@ mod presentation_rows {
                 }
             }
         }
+    }
+
+    // ------------------------------------------- REVIEW B probes (never merge)
+
+    /// [`sector_of_reach`] with the chart's frame reference `refdir`, not `d1`.
+    fn review_sector(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        refdir: [f64; 3],
+    ) -> (Surface<Interval>, Boundary) {
+        let (s, b) = sector_of_reach(normal, d1, d2, keys, ACUTE_REACH);
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let _ = s;
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(origin(), v3(normal), v3(refdir)),
+            },
+            b,
+        )
+    }
+
+    fn rot(deg: f64, mirrored: bool) -> [f64; 3] {
+        let h = heading(deg);
+        if mirrored { [h[0], -h[1], 0.0] } else { h }
+    }
+
+    /// Claim 1/4: every sampled point of the sector in the cell lies in some
+    /// piece; the quadrant's extents are the cell's projections (no wider).
+    #[test]
+    fn review_b_superset_rotated_charts() {
+        let local = both_rims_and_vertex_1();
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let pi = core::f64::consts::PI;
+        let thetas = [
+            1e-8, 1e-6, 1e-4, 1e-2, 0.5, 1.2,
+            pi / 2.0 - 1e-6, pi / 2.0 - 1e-12, pi / 2.0, pi / 2.0 + 1e-12, pi / 2.0 + 1e-6,
+            2.0, pi - 1e-9, pi + 1e-9, 4.0, 2.0 * pi - 1e-4,
+        ];
+        let mut tally = std::collections::BTreeMap::<String, usize>::new();
+        for theta in thetas {
+            for rot_deg in [0.0, 37.0, 135.0, 250.0] {
+                for mirrored in [false, true] {
+                    for sense in [true, false] {
+                        let normal = if mirrored { [0.0, 0.0, -1.0] } else { PZ };
+                        let d1 = rot(rot_deg, mirrored);
+                        let d2 = rot(rot_deg + theta.to_degrees(), mirrored);
+                        let f = review_sector(normal, d1, d2, (1, 2), [0.6, 0.8, 0.0]);
+                        let f = if sense { f } else { reversed(f) };
+                        let Surface::Plane { frame } = f.0 else { unreachable!() };
+                        let (uu, vv) = (frame.u_ref(), frame.v_ref());
+                        let chart = |p: [f64; 3]| {
+                            (
+                                p[0] * mid(uu.x) + p[1] * mid(uu.y) + p[2] * mid(uu.z),
+                                p[0] * mid(vv.x) + p[1] * mid(vv.y) + p[2] * mid(vv.z),
+                            )
+                        };
+                        let bis = rot(rot_deg + 0.5 * theta.to_degrees(), mirrored);
+                        let centres = [
+                            ([0.0, 0.0, 0.0], 0.05),
+                            ([0.5 * d1[0], 0.5 * d1[1], 0.0], 0.01),
+                            ([0.5 * d2[0], 0.5 * d2[1], 0.0], 0.01),
+                            ([3.0 * bis[0], 3.0 * bis[1], 0.0], 0.2),
+                            ([9.0 * d1[0], 9.0 * d1[1], 0.0], 0.3),
+                            ([0.03 * d1[0] + 0.04, 0.03 * d1[1] - 0.02, 0.0], 0.03),
+                        ];
+                        for (c, h) in centres {
+                            let (cx, cy) = chart(c);
+                            let (cu, cv) = ((cx - h, cx + h), (cy - h, cy + h));
+                            for near in [vec![0], vec![1], vec![], vec![0, 1]] {
+                                let what = format!(
+                                    "θ {theta:e} rot {rot_deg} mir {mirrored} sense {sense} c {c:?} near {near:?}"
+                                );
+                                let got = present_plane(
+                                    &cell_of(&f, &local, cu, cv),
+                                    &near,
+                                    &[vertex(1)],
+                                    band(),
+                                );
+                                let key = format!("θ {theta:e} near {near:?} {}", match &got {
+                                    Ok(Presentation::Of(_)) => "Of",
+                                    Ok(Presentation::Pair(..)) => "Pair",
+                                    Ok(Presentation::Vacuous) => "Vacuous",
+                                    Err(Unpresented::Local) => "Local",
+                                    Err(Unpresented::Structural(_)) => "Structural",
+                                    Err(Unpresented::Collapsed(_)) => "Collapsed",
+                                });
+                                *tally.entry(key).or_default() += 1;
+                                let Ok(presented) = got else { continue };
+                                let pieces = presented.pieces();
+                                let frames: Vec<_> = pieces
+                                    .iter()
+                                    .map(|q| {
+                                        let Map::Affine { o, a, b } = q.map else { panic!() };
+                                        (o.map(mid), a.map(mid), b.map(mid), q.x, q.y)
+                                    })
+                                    .collect();
+                                // the quadrant's extents no wider than the projections
+                                if let [(_, a, b, x, y)] = frames.as_slice() {
+                                    if (a[0] * b[0] + a[1] * b[1]).abs() < 1e-9 && near.len() == 1 {
+                                        let l2 = a[0] * a[0] + a[1] * a[1];
+                                        let corners = [(cu.0, cv.0), (cu.0, cv.1), (cu.1, cv.0), (cu.1, cv.1)];
+                                        let px = corners.iter().map(|&(u, v)| (u * a[0] + v * a[1]) / l2).fold(f64::MIN, f64::max);
+                                        let py = corners.iter().map(|&(u, v)| (u * b[0] + v * b[1]) / l2).fold(f64::MIN, f64::max);
+                                        assert!(x.1 <= px + 1e-12 && y.1 <= py + 1e-12 && x.1 >= px - 1e-12 && y.1 >= py - 1e-12,
+                                            "{what}: extents {x:?} {y:?} vs projections {px} {py}");
+                                        *tally.entry("quadrant extents checked".into()).or_default() += 1;
+                                    }
+                                }
+                                for i in 0..21 {
+                                    for j in 1..400 {
+                                        let at = theta * (0.01 + 0.98 * f64::from(i) / 20.0);
+                                        let r = ACUTE_REACH * f64::from(j) / 400.0;
+                                        let pd = rot(rot_deg + at.to_degrees(), mirrored);
+                                        let (pu, pv) = chart([r * pd[0], r * pd[1], 0.0]);
+                                        if !(cu.0 <= pu && pu <= cu.1 && cv.0 <= pv && pv <= cv.1) {
+                                            continue;
+                                        }
+                                        let held = frames.iter().any(|&(o, a, b, x, y)| {
+                                            let d = [pu - o[0], pv - o[1]];
+                                            let det = a[0] * b[1] - a[1] * b[0];
+                                            let (s, t) = (
+                                                (d[0] * b[1] - d[1] * b[0]) / det,
+                                                (a[0] * d[1] - a[1] * d[0]) / det,
+                                            );
+                                            // a hundredth of the point's own distance
+                                            // off the nearer rim, in frame units
+                                            let tol = 1e-3 * r * at.min(theta - at).sin().abs() / ACUTE_REACH;
+                                            x.0 - tol <= s && s <= x.1 + tol && y.0 - tol <= t && t <= y.1 + tol
+                                        });
+                                        assert!(held, "{what}: ({pu}, {pv}) r {r} at {at} in no piece");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (k, n) in tally {
+            println!("TALLY {k}: {n}");
+        }
+    }
+
+    /// Claim 1/5: an acute fold on a rotated chart, certified where clear.
+    #[test]
+    fn review_b_fold_rotated() {
+        let phi = core::f64::consts::FRAC_PI_2;
+        for theta in ACUTE_ANGLES.into_iter().chain([0.3, 1.0, 1.5]) {
+            let Some(clears) = acute_lean_clears(theta) else { continue };
+            for rot_deg in [37.0, 135.0, 250.0] {
+                for shared in [0, 1] {
+                    let key = [2, 1][shared];
+                    let d = [heading(rot_deg + theta.to_degrees()), heading(rot_deg)][shared];
+                    let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
+                    let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
+                    let far = std::array::from_fn(|i| theta.cos() * d[i] + theta.sin() * w[i]);
+                    let f = review_sector(PZ, heading(rot_deg), heading(rot_deg + theta.to_degrees()), (1, 2), [0.6, 0.8, 0.0]);
+                    let g = review_sector(n, d, far, (key, 9), [0.0, 0.0, 1.0]);
+                    for got in acute_departure(&[f, g], &[(shared, 1)]) {
+                        println!("FOLD θ {theta:e} rot {rot_deg} shared {shared}: {}", matches!(got, Outcome::Certified { .. }));
+                        assert_eq!(matches!(got, Outcome::Certified { .. }), clears, "θ {theta:e} rot {rot_deg} shared {shared}: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Claim 3 and 2: one edge shared, the other near-coincident; coplanar
+    /// partners inside, beside and across.
+    #[test]
+    fn review_b_one_edge_shared_partners() {
+        for theta in ACUTE_ANGLES.into_iter().chain([0.3]) {
+            for mirrored in [false, true] {
+                let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+                // folded off rim 1 (+x) by a tiny angle, its other rim at θ: no crossing
+                for phi in [1e-3, 1e-6] {
+                    let w = [0.0, phi.cos(), phi.sin()];
+                    let n = [0.0, -phi.sin(), phi.cos()];
+                    let far: [f64; 3] = std::array::from_fn(|i| theta.cos() * PX[i] + theta.sin() * w[i]);
+                    let g = acute_sector(n, PX, far, (1, 9), mirrored);
+                    let got = acute_departure(&[f.clone(), g], &[(1, 1)]);
+                    println!("NEAR θ {theta:e} φ {phi:e} mir {mirrored}: {:?}", got.map(|o| matches!(o, Outcome::Certified { .. })));
+                }
+                // coplanar inside (other rim at θ/2): overlap, must not certify
+                let inner = acute_sector(PZ, PX, heading(0.5 * theta.to_degrees()), (1, 9), mirrored);
+                for got in acute_departure(&[f.clone(), inner], &[(1, 1)]) {
+                    assert!(!matches!(got, Outcome::Certified { .. }), "θ {theta:e} inside: {got:?}");
+                }
+                // coplanar across the shared rim (−θ side): a flat continuation
+                let below = acute_sector(
+                    PZ,
+                    heading(-theta.to_degrees()),
+                    PX,
+                    (9, 1),
+                    mirrored,
+                );
+                let got = acute_departure(&[f.clone(), below], &[(1, 0)]);
+                println!("ACROSS θ {theta:e} mir {mirrored}: {:?}", got.map(|o| matches!(o, Outcome::Certified { .. })));
+            }
+        }
+    }
+
+    /// Claim 5: the quadrant departs at the face's sine at every decided
+    /// angle, folds either way, mirrored, the shared rim either one.
+    #[test]
+    fn review_b_sine_every_angle() {
+        let local = both_rims_and_vertex_1();
+        let mut n = 0;
+        for theta in ACUTE_ANGLES.into_iter().chain([0.3, 1.2]) {
+            let Some(true) = acute_lean_clears(theta) else { continue };
+            for phi in [0.5_f64, -0.5, 1e-3, -1e-3] {
+                for shared in [0, 1] {
+                    for mirrored in [false, true] {
+                        let [f, g] = acute_fold(theta, phi, shared, mirrored, true);
+                        let about = (-0.5, 0.5);
+                        let (x, y) = (
+                            cell_keyed(1, &f, &local, about, about),
+                            cell_keyed(2, &g, &local, about, about),
+                        );
+                        let what = format!("θ {theta:e} φ {phi} shared {shared} mir {mirrored}");
+                        let Ok(Presentation::Of(q)) = present_plane(&x, &[shared], &[vertex(1)], band()) else {
+                            panic!("{what}: one piece");
+                        };
+                        let psi = Psi::Carrier(implicit_of(&y, band()).expect("carrier"));
+                        let got = sign_on(&psi, None, &q, None, band());
+                        let Some(Departs::At(_, sine)) = got else {
+                            panic!("{what}: departs, not {got:?}");
+                        };
+                        let want = phi.sin().abs();
+                        println!("SINE {what}: [{:e}, {:e}] want {want:e}", sine.lo(), sine.hi());
+                        assert!(
+                            (sine.lo().abs() - want).abs() <= 1e-9 * want.max(1e-3) * 1e3
+                                && (sine.hi().abs() - want).abs() <= 1e-9 * want.max(1e-3) * 1e3,
+                            "{what}: {sine:?} vs {want}"
+                        );
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert!(n > 0);
     }
 
     /// **Vacuity comes after the far ends.** A cell that lists both rims
