@@ -515,6 +515,22 @@
   - otherwise the same 20 inherited reds.
   **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)
 - 2026-12-06 — **Main red, closure:** pncad's `guide::selecting` doctests miss `ProfileEdgeRef::Piece`'s new `member` field, which PR 8505 added. Filed on REPEAT as `main-red-the-guides-selecting-doctests-lack-a-pieces-member` (P1); the debt is PR 8505's. (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8483 (records-on-operand) review: APPROVE-WITH-FIXES, 0 MAJOR** (session_01BJC3B45uXAM2FrYjYiaPJ4, FULL). The type change holds:
+  - no door hands a Boolean fewer records than its operands hold;
+  - the fold's records are byte-identical to the base in all six orders;
+  - 0 flips at 1dca32a30.
+  Taken:
+  - the ringed-wall pin's tier 3′ half cannot fail for a dropped record (demonstrated by mutant), so it is made specific to the ruling's contact and its doc made true;
+  - a compile-time pin is restored;
+  - the PR body (one undisclosed subset carry, merge base, local-build reds not called main's) and rows set to review are corrected.
+  Also taken, onto the gate-flip row: a record-holding body finished again holds none, and an op on it builds at bar Tier3Prime while the census reads `UnrecordedContact`. The pre-existing bar promotion is demonstrated. Fix pass sent. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Census-rows review B: APPROVE, no MAJOR/MINOR** (session_01BJC3B4CGWLm4odPV8HdLiG). Every citation resolves over a dozen nested, folded and family shapes; each range check fires under mutation at its ruled site; the unproven-coincidence counts are byte-identical to the base; 0 flips (hosted slow set, sweep ci). Waiting on reviewer A.
+- 2026-12-06 — **The held-tangency lane is done: PR 8476** at 2ca5ebca3 (`gate ok` green). What it builds:
+  - the at-rest reach retries over the covers' meet and keeps a decided retry, so the merged-face TRUE record confirms;
+  - a plane across a cylinder's axis reads contradicted;
+  - skew cylinders get a point-touch lane;
+  - an edge on a face's carrier reads stale where it is placed Out.
+  All five "still held" pins are rewritten to read verdicts. Some NoLane kinds stay held, each with a reason at its site. The lane took "a certifier whose set holds it" as settled by the README rather than a fork, and the review is asked to rule on that. **Single FULL review dispatched** (session_01BJC3B5tfA3cesjVoFwxvXU). (HELDRECORDS orchestrator)
 - 2026-12-06 — **PR 8483 (records-on-operand) merged**, closing `records-ride-beside-the-operand-at-the-boolean-doors`. Fix pass at 88a44409a (`gate ok` green):
   - The ringed-wall pin now asserts the one record held (the ruling's top end on the rod's wall) and goes red under the review's mutant.
   - Re-measuring showed the join never records the ruling's edge lying in the rod's wall. So `a-ringed-walls-pocketed-pair-…-unrecorded` goes back to open, owing that edge–face record or an out-of-scope ruling.
@@ -522,6 +538,31 @@
   - verbs `Members` carries placed bodies with their ranks: no parallel vector, no `unreachable!`.
   - wire.rs's `acc_records` is left, with a dated line on ONECOPY's row.
   - The stripped-operand bar promotion is added to the gate-flip row.
+  (HELDRECORDS orchestrator)
+- 2026-12-06 — **Census-rows review A: APPROVE, no MAJOR** (session_01BJC3B5mKPg9PSpwmZKwdcW). With B, **both approve**.
+  - Citations resolve over 9 probe families (copies and families included).
+  - Five env-gated mutants each go loud at their ruled site, except one: a nested distribute's re-cite is caught only by the outer `unreachable!`.
+  - Reports are byte-identical to base, and the slow rows selected by the diff show 0 flips.
+  One short fix pass before merge:
+  - a range check at the nested re-cite (ruling point 3);
+  - the arrival↔copy pairing asserted or made structural, which both reviewers flagged independently;
+  - the topo pin made specific;
+  - a Python pin for the ⊔ listing;
+  - docs;
+  - two P2 rows (a cut's census row the door cannot walk; census rows identified two ways).
+  (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8476 (held-tangency) review: NOT-MERGEABLE-AS-IS** (session_01BJC3B5tfA3cesjVoFwxvXU, FULL). Two blockers:
+  - **MAJOR-1 (demonstrated):** a TRUE skew-cylinder touch at φ 1e-5..1e-7 reads STALE, because κ in band was mapped to Apart.
+  - **MAJOR-2:** the at-rest reach over the covers' meet is a design fork the lane decided itself. The meet ball is neither of the row's options, and it confirms at a shorter lever than the minting door. Ev's merged `[ev]` PR 4951 says "a record is read where it is minted and carried by lineage"; the README sentence the lane leaned on is PR 8222's description of the code.
+  Clean: tilt, lies-in-face, glue unchanged, retry order, 0 flips at 20f6e84ea, the 1e-12 rows.
+  Fix pass sent: the skew verdict, pinning its arms, escalation refusing rather than holding, one crossing vocabulary, disclosure of the two other callers, docs.
+  **Designer pair dispatched on the reach fork** (two Opus: A session_01BJC3B562FRM3WHjywXvSDh, B session_01BJC3B15PCM5fe1EbB3cQFk, brief `fork-held-reach.md`). If they land on the meet ball against PR 4951's wording, it goes to Ev as an `[ev]` question on PR 8476. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Reach fork ruled** (designers A session_01BJC3B562FRM3WHjywXvSDh and B session_01BJC3B15PCM5fe1EbB3cQFk agreed independently, in round 1). A recorded face–face tangency is read over its two faces' **meet**, at the minting door and by the census at rest alike: one extent, derived from the cells, never carried. A coincidence keeps the union (`pair_extent`).
+  - This applies ratified text: geom-core's consumed extent (PR 6329: "two faces' meet"; "a verdict used over more or less reads the extent it is used over") and `[topology.census]` ("between the cells themselves", Ev on PR 4335).
+  - PR 4951 names no extent; the "extent the op decided at" gloss was the row's.
+  - Rejected: carrying the op's extent (stores what the cells determine, and goes false after growth or division), and certifying over the long face (false in substance).
+  - PR 8476 builds it: the census reads once at the meet; the door's tangency sites take the meet after an audit of `DistinctGlue::Tangent`'s consumers; the door's wider window is measured and pinned.
+  - The new README principle sentence binds future doors, so it went to Ev as **`[ev]` PR 8582**, which does not block PR 8476.
   (HELDRECORDS orchestrator)
 - 2026-12-06 — **PR 8582 ratified by Ev** ("sounds good, i think!", 17:15Z). The topo README's tier 3′ census clause now says: a pair's number is read over the extent its verdict is used over, so a face–face touch is read over the two faces' meet at the door and at rest alike, and a coincidence over their union. PR 8476 builds to it. (HELDRECORDS orchestrator)
 - 2026-12-06 — **PR 8490 (census-rows) merged**, closing `is-a-row-a-joins-census-mints-among-the-values-coincidences`. Dual review: both APPROVE. The fix pass at eda9367a5 (`gate ok` green):
@@ -532,3 +573,6 @@
   - ASSEMBLY.md §A5 and the docs.
   Evidence (hosted slow set, base 4840536970): refused→built none; built→refused only the square-search fuzz seed, red on the base and recorded on GREEN's row.
   Filed P2: `a-cuts-census-row-names-its-cells-in-a-table-the-door-cannot-walk` and `a-census-row-is-known-by-its-site-in-door-rows-and-by-its-position-elsewhere`. (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 7481 merged** (the split stack: PR 7421's keys and 7481's on-rows, the curved slit's records behind tier 3's tie, the parting's curved-face gate, the Lies margin threaded, the split's tool reading a line edge). FULL review APPROVE-WITH-FIXES (0 MAJOR, 5 MINOR), all fixed; delta read APPROVE (mutants for m1–m4; 1e-12 topo+editor-core 0 fail, run 47704896115). Hosted evidence: slow topo+editor-core the same 29 reds both sides, sweep ci 0 fail. Merged over the four annotated inherited reds. Closed `a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs`, `the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover`; filed P2 `a-split-lines-gap-zero-reads-its-midpoint-half-a-band-looser-than-its-row` from the delta read. (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 7481 merged** (see its state-sync entry). Staffed `heldrecords/ringed-line` and `heldrecords/split-postcondition` (Opus lanes, single FULL review each). **ringed-line stopped as briefed:** the door (`boolean::reduce::lying_on` → `CurvedEvent::Lies`) decides the whole line lying in the rod's wall, but minting its edge–face record refuses the next op (`CarryRefused … Unread`), since no census or carry lane confirms an edge on a curved face. That is CENSUSREAD's design row `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`. Parked the ringed-wall row behind it at P2, beside CENSUSREAD's parked sibling; the producer half is kept on `heldrecords/ringed-line` `8d454e7db`. (HELDRECORDS orchestrator)
+- 2026-12-07 — **PR 8660 merged** (`heldrecords/hair-apart`, row `three-solids-on-one-line-leaves-two-vertices-a-hair-apart-unrecorded`, P0, which rides PR 8628 to main). Traced: the "2e-16 apart" cells are a shorter prism's top corner resting inside a taller prism's line edge, two charts read at one point. The Boolean records them (a vertex–edge row, cited `Decided`); the test's `fold` dropped the records by re-finishing each step bare. Test-only fix: the fold carries each step's records, every order passes 3′ with no finding, and a new pin asserts each resting corner's vertex–edge row (3 / 6 / 6). On `embedgate/gate` the ten rows move BoundaryMeetsItself → SelfContactUnread on that row, which is EMBEDGATE's `the-gate-reads-a-confirmed-contact-record-as-a-tie`. Orchestrator's read (test-only, no src). The row closes at PR 8628's state sync. Branch `heldrecords/hair-apart-base` left for Ev to delete. (HELDRECORDS orchestrator)

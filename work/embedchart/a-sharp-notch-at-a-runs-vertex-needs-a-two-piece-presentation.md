@@ -2,7 +2,8 @@
 id: a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation
 kind: issue
 title: A torus run's sharp notch at its vertex (other edge advancing ~0.02 at V, undecided over its piece) is left at graph_run under any t: it needs the cell presented as two pieces split along the shared edge's continuation
-status: open
+status: dispatched
+branch: embedchart/sharp-notch-two-piece
 opened: 2026-12-05
 priority: P2
 cost: M

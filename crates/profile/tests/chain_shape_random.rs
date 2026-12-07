@@ -47,8 +47,9 @@ use test_utils::fuzz::Rng;
 
 /// The `PathError` classes the replay's order refusals raise
 /// (`profile::path::order`).
-const ORDER: [PathErrorKind; 5] = [
+const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::ArcLegOnOpenFillet,
+    PathErrorKind::ArcLegOnBoundArrival,
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
@@ -325,7 +326,6 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
             R::Leg,
             StepForm::Line | StepForm::LineTo(_) | StepForm::ContinueTo(_) | StepForm::FarEndTo,
         ) | (R::RunIn, StepForm::Fillet | StepForm::FilletArc(_))
-            | (R::RunOut, StepForm::Fillet | StepForm::ArcFillet(_))
             | (R::Piece(_), StepForm::Rectangle)
     )
 }

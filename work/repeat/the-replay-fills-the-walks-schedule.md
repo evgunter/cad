@@ -18,7 +18,8 @@ The replay (`Core`, `crates/profile/src/path.rs`, `path/family.rs`, `path/onto.r
 - **Deleted:** `Core::claim`, `Core::attribute`, and the `current_step()` naming default. `current_step()` stays only for reading a step's values.
 - **The pen still carries pending geometry forward.** That flow is legitimate.
 - **The seam retrim** is the schedule's own item.
-- **"Not drawn"** covers: a `Zero`-fit run, a far-end `to` at an exact fit, and a fused close whose fillet arc fills the side.
+- **"Not drawn"** covers: a far-end `to` at an exact fit, a fused close whose fillet arc fills the side, and a `Zero`-fit run in where nothing trails it. A `Zero`-fit run in IS drawn where the chain's head trails its side's anchor: the previous fillet's run out, `Positive`, on a binder-resolved arrival (PR 8642, `Core::run_in_end`). That run ends at the anchor, and its length is the previous run out's. So "not drawn" for a run in is the pair of fits, not its own fit alone.
+- **The replay's recording.** Fused verbs whose rows lower through `fillet` or `arc_fillet` (and the dyn arms that record a step and then overwrite it) record the step they lower only through `Core::rerecord` (PR 8642, `program.rs` `recorded_as`). When the replay's recording becomes the schedule's, that patch goes with it.
 - **The lanes** (f64, interval, dual) share the one generic pen and the one schedule.
 
 ## Done when
