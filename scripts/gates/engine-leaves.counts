@@ -99,7 +99,6 @@ names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
 names-boolean              23  merge_faces.rs
 names-boolean               1  offset_axial.rs
-names-boolean               1  offset_derive.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
 names-boolean               1  one_region.rs

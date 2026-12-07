@@ -43,3 +43,6 @@ PR 7251's build removes `tangent_arc_to` and `continue_to` from the
 same bindings (`py/path.rs`, `py/trace.rs`, `pncad.pyi`). Build on
 whichever vocabulary is on main, and use neither deleted verb in the
 new tests.
+
+## Hazard (from REPEAT, 2026-12-07)
+A step's address has two producers. `AuthoredStep::of_program` reads the written program. `AuthoredStep::after(recorded)` builds the address from a kernel recording, i.e. from what was drawn, and its only caller outside tests is pncad-py's `py/step.rs` (`path.step()`). The two agree only while nothing repeats: after a run, the recording counts copies, and the address refuses as `OffProgram` or names the wrong step. So a Python door that writes a block must hand back written addresses (`of_program`), recording what it wrote, not what the kernel drew. Found by a REPEAT designer on `[ev]` PR 8561's design rounds.
