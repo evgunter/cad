@@ -14,6 +14,16 @@ The instrument is `crates/mesh/src/face_census.rs` (feature
 - `base-*.jsonl.gz`: the curved lane's column, taken on `5aa54eaf2d`
   (the branch base plus the instrument).
 - `after-*.jsonl.gz`: the same runs after the move.
+- `final-mesh.jsonl.gz`, `final-sweep.jsonl.gz`: the same runs on
+  `4feb5ab852`, after the merges of `tesslane/fold-read` and main and
+  the two singular-row fixes. Faces on the chart lane in both columns
+  that moved between `after` and `final` (the needle funnels, the
+  ringed cones, the lone ring, the memo row's cylinder, the slivered
+  NURBS face) mesh the same with `on_their_rows` switched off: the
+  merged code moved them, not this unit.
+- The body key hashes vertex points and faces, not stored rows, so a
+  body as built and minted is one key (`conflicts` in the header line);
+  a flip between `OuterOpen` and `Gap` on one key is that collision.
 - `compare.py BASE AFTER [--list N]` (a census directory or a `.jsonl.gz`
   each): the table per scale and chart (each body/δ/scale/face
   counted once).
