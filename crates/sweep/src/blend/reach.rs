@@ -932,7 +932,7 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
         .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |s, p| {
             s + (*p - Point3::origin())
         });
-    Point3::origin() + sum / T::count(pts.len())
+    Point3::origin() + sum / T::integer(pts.len())
 }
 
 /// The side bound of one support in space: its signed distance, signed
