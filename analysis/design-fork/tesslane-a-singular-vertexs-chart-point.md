@@ -33,3 +33,13 @@ Reconciliation ends: AGREED recommendation, one round.
 ## Round 2 (2026-12-07 09:27Z)
 
 Dispatched: both designers (A and B, the same agents resumed), the same text (`-round2-question.md`). Shown: EMBED's unmerged `origin/embed/joint-lift` @ `42a1aecdf49` (`Lift::joints`, `JointKind`, `JointWhole`), which neither had been pointed at; found by the orchestrator while writing the PR. Asked whether it changes the agreed final state or clause.
+
+Round 2 replies in: `-round2-A.md`, `-round2-B.md`. Final state unchanged for both; the stored label is the source EMBED's record reads; A moved to showing Ev stored-or-re-decided; A raised `Singular::Collapsed`.
+
+## Round 3 (2026-12-07 09:34Z)
+
+Each shown the other's round-2 reply (summarised in the message; the messages are in the orchestrator's transcript). Replies: `-round3-A.md`, `-round3-B.md`. A withdrew the third label case on B's reading of `decide_joint`, and narrowed its clause to "a joint that walks a singular line"; B accepted showing Ev the choice and offered one more clause ("the image's own value there stays readable beside that end"), which A leaves to the code's doc. No position on the final state moved: reconciliation ends, agreed, one clause of wording apart.
+
+Tokens as the harness reports them (subagent_tokens at each hand-back): A first 184,185; after round 1 209,173; after round 2 224,398; after round 3 230,834. B first 127,457; after round 1 143,177; after round 2 153,954; after round 3 158,092.
+
+`[ev]` PR 8697 opened 09:34Z; fork-log row's first half at 8ddadb00485 on `tesslane/ev-singular-vertex`. Rows and log notes in PR 8698 (merged).
