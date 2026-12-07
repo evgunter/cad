@@ -1,28 +1,35 @@
-//! **One row per chart**: what the mesh knows about the chart a curved
-//! face is meshed on. A row is built once per face ([`ChartRow::of`]),
-//! and the curved lane, the trimmed lane and the chord pass read it:
+//! **One row per chart**: what the mesh knows about the chart a face
+//! that is not a plane is meshed on. A row is built once per face
+//! ([`ChartRow::of`]), and the chart lane and the chord pass read it.
+//! The table states once:
 //!
 //! - its **steps** for a deviation target ([`ChartRow::steps`]): on each
 //!   chart axis, the step the chart's cell bound needs, `+∞` along a
 //!   ruling (a cylinder's or a cone's `v`), where no cell bound reads the
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
-//! - on an analytic chart, the **lattice** a lane lays from those steps
-//!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max` times the
+//! - on an analytic chart, the **lattice** the chart lane lays from those
+//!   steps ([`AnalyticRow::lattice_steps`]: rows every `ρ_max` times the
 //!   columns' counted width on a cone, square in 3-D at the face's widest
-//!   radius), the rows the trimmed lane lays over a
-//!   face's `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the
-//!   cone graded to the row's own radius, and none on the cylinder) and the
-//!   plane the trimmed
-//!   lane's triangulation runs in: the chart in its **metric**
-//!   ([`AnalyticRow::trimmed_metric`]; the curved lane's is the lattice's
-//!   own, [`AnalyticRow::cell_metric`]), or on the cone its **development**
-//!   ([`AnalyticRow::development`]);
+//!   radius), the rows it lays over a face's
+//!   `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the cone
+//!   graded to the row's own radius, and none on the cylinder), with
+//!   **the floor of one row** on a strip the lane says lies on one
+//!   meridian, and the plane its triangulation runs in: the chart in its
+//!   **metric** ([`AnalyticRow::trimmed_metric`]), or on the cone its
+//!   **development** ([`AnalyticRow::development`]);
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
 //!   ([`AnalyticRow::singular_points`], below), and its **fold read**
 //!   ([`AnalyticRow::folded`]).
+//!
+//! Two facts about a face's polygon are the lane's, read off the trim
+//! polygon, and not the table's: whether its boundary lies on one
+//! meridian (`trimmed::on_one_meridian`, the floor's flag), and **the
+//! pole guard** on the lattice's columns, no vertex at two chart places
+//! with exactly one column between them, cured by the least column count
+//! that clears it (`trimmed::repeat_columns`, which states the argument).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
 //! cone's largest radius and a sphere's latitude nearest the equator
@@ -39,7 +46,7 @@
 //! `geom_brep::chart_singularity`, and adds what is the mesh's: where the
 //! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder and a
 //! torus have none. A spline chart's are its collapsed sides, which the
-//! row does not carry: the trimmed lane reads them from the home
+//! row does not carry: the chart lane reads them from the home
 //! (`trimmed::CollapsedSides`).
 //!
 //! Whether a loop vertex IS a singular point is a fact about the body,
@@ -47,12 +54,10 @@
 //! `geom_brep::chart_singularity::vertex_at_singular_point`, their 3-D
 //! distance against the run's band ([`AnalyticRow::is_singular`]). It is
 //! the decision the loop's lift takes when it turns the face there
-//! (`topo::pcurves`' `singular_at`), so the trimmed lane reads the lift's
+//! (`topo::pcurves`' `singular_at`), so the chart lane reads the lift's
 //! own structure and no threshold of its own, in a quantity that moves
-//! with neither scale nor pose. The trimmed lane's rule at such a vertex
-//! is `trimmed::singular_row_shape`'s. The curved lane meets the same
-//! points through its walk (`walk`'s pole entries, read off
-//! `Chart::poles` at `eps`).
+//! with neither scale nor pose. The chart lane's rule at such a vertex
+//! is `trimmed::singular_row_shape`'s.
 
 use geom::Surface;
 use geom_core::Indeterminate;
@@ -89,14 +94,6 @@ pub(crate) struct AnalyticRow<'a> {
     /// equator; unread on every other chart ([`Self::kind`]).
     window: f64,
     singular: Vec<SingularPoint>,
-}
-
-/// **Whether `surface` is ruled in its chart's `v`**: a cylinder or a
-/// cone, whose lines `u = const` are straight rulings, so a line edge of
-/// one of its faces is one of them and a lattice needs no step along it
-/// ([`AnalyticRow::steps`]'s `hv = ∞`).
-pub(crate) fn ruled(surface: &Surface<f64>) -> bool {
-    matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
 }
 
 /// The analytic charts, each with what its steps and certificate read.
@@ -378,10 +375,9 @@ impl<'a> AnalyticRow<'a> {
     /// (a cylinder's unbounded: [`Self::lattice_rows`] lays no row there).
     /// The width is finite where `hu` is `+∞`.
     ///
-    /// A cone's row step has one reader: the trimmed lane lays
-    /// [`Self::lattice_rows`] from it, graded. The curved lane lays no
-    /// rows on a ruled chart (`curved::grid_counts`), and the trimmed lane
-    /// lays none on a face it walks (`crate::ruled_walk`).
+    /// A cone's row step has one reader: the chart lane lays
+    /// [`Self::lattice_rows`] from it, graded. It lays none on a face it
+    /// walks (`crate::ruled_walk`).
     pub(crate) fn lattice_steps(&self, column: f64, hv: f64) -> (f64, f64) {
         match self.kind() {
             Analytic::Cone { rho_max: lever, .. } => (column, lever * column),
@@ -392,7 +388,7 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// **The interior rows of the trimmed lane's lattice over the face's
+    /// **The interior rows of the chart lane's lattice over the face's
     /// `v` window `(v0, v1)`**, from the lattice steps `(hu, hv)`
     /// ([`Self::lattice_steps`]), ascending.
     ///
@@ -424,7 +420,7 @@ impl<'a> AnalyticRow<'a> {
     /// `Δs·(2s + Δs) ≤ hv·√(v_m/v_w)` apart, `v_m` the slant midway
     /// between them in `s`: `hv` at the widest radius, shorter toward the
     /// apex, and at most twice the uniform count over a window. The
-    /// trimmed lane then grades the gaps of a cone face whose span lets a
+    /// chart lane then grades the gaps of a cone face whose span lets a
     /// triangle reach far round the axis (`trimmed::reach_graded`).
     ///
     /// *What is proved.* A chord of 3-D length `L` from radius `ρ₁` to a
@@ -453,10 +449,35 @@ impl<'a> AnalyticRow<'a> {
     /// the sum), so where that is within the lattice's own sag at its
     /// widest radius, a row adds triangles and moves no bound.
     ///
+    /// **The floor: one row on a strip whose boundary lies on one
+    /// meridian** (`one_meridian`, the lane's `trimmed::on_one_meridian`:
+    /// every boundary point at one end of the box in `u`, and the same
+    /// points at both ends, so the box is one meridian seen at both ends
+    /// of the chart). With no row every
+    /// triangle of such a strip joins copies of one point, and the face
+    /// has none; one row at the middle of the window puts the columns'
+    /// nodes off that meridian, and one is all it takes: no margin
+    /// (`[mesh.sizing]`).
+    ///
     /// # Errors
     ///
     /// `sizing::ceil_count`'s, for a count past `sizing::MAX_COUNT`.
     pub(crate) fn lattice_rows(
+        &self,
+        (v0, v1): (f64, f64),
+        (hu, hv): (f64, f64),
+        one_meridian: bool,
+    ) -> Result<Vec<f64>, TessellateError> {
+        let rows = self.rows_at_steps((v0, v1), (hu, hv))?;
+        Ok(if one_meridian && rows.is_empty() {
+            vec![geom_core::mid_param(v0, v1)]
+        } else {
+            rows
+        })
+    }
+
+    /// The rows [`Self::lattice_rows`] lays before its floor.
+    fn rows_at_steps(
         &self,
         (v0, v1): (f64, f64),
         (hu, hv): (f64, f64),
@@ -495,8 +516,8 @@ impl<'a> AnalyticRow<'a> {
     /// `(Δu/nu)/(Δv/nv)` to the nearest power of two, on every chart. A
     /// cone's lattice square in 3-D is a strip of aspect about `1/ρ_max` in
     /// the chart, a torus's is `√(r/(R + r))`, and a sphere's is within
-    /// `2√2` of one (`sizing::sphere_grid_steps`). The curved lane's CDT
-    /// runs in it. A cylinder lays no row, so the trimmed lane reads this
+    /// `2√2` of one (`sizing::sphere_grid_steps`). A cylinder lays no
+    /// row, so the chart lane reads this
     /// at `nv = 1` and its aspect is the column step over the window's
     /// whole height ([`Self::trimmed_metric`] says what that plane is
     /// for).
@@ -511,7 +532,7 @@ impl<'a> AnalyticRow<'a> {
         lattice_metric(std::iter::once(aspect))
     }
 
-    /// **The metric the trimmed lane's triangulation runs in**: the
+    /// **The metric the chart lane's triangulation runs in**: the
     /// lattice's own ([`Self::cell_metric`]) on every chart but the
     /// sphere, whose is the chart's own at the box's mid latitude,
     /// `(u·cos v, v)` to the nearest power of two: there a small face's
@@ -659,7 +680,7 @@ impl<'a> AnalyticRow<'a> {
         matches!(self.surface, Surface::Sphere { .. })
     }
 
-    /// **Whether the trimmed lane's arm on this chart chords its boundary
+    /// **Whether the chart lane's arm on this chart chords its boundary
     /// to its lattice** (`chords::tighten`): whether the chord pass bounds
     /// a boundary edge's chart steps by the arm's steps ([`Self::steps`]),
     /// so its points fall no farther apart than the lattice's. Every arm's
@@ -679,7 +700,7 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// **The plane the trimmed lane's triangulation runs in, where it is
+    /// **The plane the chart lane's triangulation runs in, where it is
     /// not the chart**: on the cone, its development, answered as
     /// `sin α`, the factor that turns the chart's azimuth `u` into the
     /// development's angle (`v` is already the slant length, the
@@ -709,8 +730,8 @@ impl<'a> AnalyticRow<'a> {
 /// their order: `true` where one is decided zero distance from `p`,
 /// `false` where every one is decided clear, the escalation where none
 /// is decided zero and one is in the band. The one read of a vertex on a
-/// singular point, which [`AnalyticRow::is_singular`], [`at_a_pole`] and
-/// the trimmed lane's read of a spline chart's collapsed sides
+/// singular point, which [`AnalyticRow::is_singular`] and
+/// the chart lane's read of a spline chart's collapsed sides
 /// (`trimmed::CollapsedSides`) make.
 pub(crate) fn at_a_singular_point(
     points: impl Iterator<Item = Point3<f64>>,
@@ -726,24 +747,6 @@ pub(crate) fn at_a_singular_point(
         }
     }
     undecided.map_or(Ok(false), Err)
-}
-
-/// **Whether `p` is a singular point of `surface`'s chart** (a cone's
-/// apex, a sphere's poles: `topo::chart::Chart::poles`), read as the lane
-/// reads it ([`AnalyticRow::is_singular`]) without a row: a reader with no
-/// face window at hand (the route's `trimmed::walkable`) asks this.
-/// `None` where the surface has no analytic chart.
-pub(crate) fn at_a_pole(
-    surface: &Surface<f64>,
-    p: Point3<f64>,
-    band: Band,
-) -> Option<Result<bool, Indeterminate>> {
-    let poles = topo::chart::Chart::of(surface)?.poles();
-    Some(at_a_singular_point(
-        poles.into_iter().map(|(point, _)| point),
-        p,
-        band,
-    ))
 }
 
 #[cfg(test)]
@@ -991,7 +994,7 @@ mod tests {
                 // A column of the step's own width.
                 let (hu, hv) = row.steps(target);
                 let (hu, hv) = row.lattice_steps(hu, hv);
-                let rows = row.lattice_rows((low, widest), (hu, hv)).unwrap();
+                let rows = row.lattice_rows((low, widest), (hu, hv), false).unwrap();
                 // The lattice's own sag at its widest radius: the rim
                 // chord across one column there.
                 let lattice_sag = sag(half_angle, (0.0, widest), (hu, widest));
@@ -1071,7 +1074,7 @@ mod tests {
                         rows[0]
                     );
                 }
-                let mirrored = row.lattice_rows((-widest, -low), (hu, hv)).unwrap();
+                let mirrored = row.lattice_rows((-widest, -low), (hu, hv), false).unwrap();
                 assert!(
                     mirrored.len() == rows.len()
                         && mirrored
@@ -1093,7 +1096,7 @@ mod tests {
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
-            row.lattice_rows((1.0, 2.0), (0.1, 0.3)).unwrap(),
+            row.lattice_rows((1.0, 2.0), (0.1, 0.3), false).unwrap(),
             Vec::<f64>::new(),
             "a cylinder lays no row"
         );

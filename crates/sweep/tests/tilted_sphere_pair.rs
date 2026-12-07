@@ -747,7 +747,7 @@ fn a_section_near_a_pole_meshes_at_every_delta() {
 /// and wound outward. At 4e-2 a triangle beside the pole stands on three
 /// boundary points, one of its sides joining two points of the circle
 /// that are not neighbours on it, and it folds over the chord beside it;
-/// the trimmed lane's winding census inserts a point inside it and meshes
+/// the chart lane's winding census inserts a point inside it and meshes
 /// the face again (`mesh::trimmed`, its fold rounds), which takes it off
 /// that chord.
 #[test]

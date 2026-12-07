@@ -388,8 +388,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_fate_corner_side_straddle"
         | "bool_fate_corner_straddle"
         | "bool_fate_corner_bend"
-        | "bool_fate_corner_bend_straddle"
-        | "bool_rim_face_opposed" => Coincide::Sectors.subject(),
+        | "bool_fate_corner_bend_straddle" => Coincide::Sectors.subject(),
         // The census's edge-edge reading, which the result gate takes of
         // the result and ∖ of an operand part it reverts unjoined
         // (`census::collinear_overlaps`).
@@ -408,6 +407,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             BooleanDecision::PartingOrder.subject()
         }
         slit::RIDER_CLOSED_DISC => BooleanDecision::ClosedDisc.subject(),
+        "bool_rider_pass_after_leaving"
+        | "bool_rider_pass_before_arriving"
+        | "bool_rider_pass_turn"
+        | "bool_rider_pass_straight"
+        | "bool_rider_pass_straddle"
+        | "bool_rider_pass_bend"
+        | "bool_rider_pass_bend_straddle" => BooleanDecision::RiderPass.subject(),
         // The line's wedges the result gate reads (`census::line_wedges`),
         // tier 3's pinch-corner reading under names of its own.
         crate::census::LINE_WEDGE_AFTER_LEAVING

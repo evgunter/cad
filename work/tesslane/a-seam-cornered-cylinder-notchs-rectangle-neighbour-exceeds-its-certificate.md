@@ -30,3 +30,5 @@ Measure the face's walk polygon and the grid it lays (`curved`'s
 whether the walk's seam rule (`walk::wrap_strip`, the iso-side
 collapse) or the chord pass places it there. Pin the body in
 `reach_probes` with its answer.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) the walk's seam rule it cites (`walk::wrap_strip`) retired with the curved lane; the neighbour is now a chart-lane face read off its stored lift. Not re-measured here: whether the certificate excess survives the move is this row's open question.

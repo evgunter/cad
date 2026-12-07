@@ -41,3 +41,5 @@ test-only route override, meshed at the reach probes' δ, with
 `reach_probes::geometry` read on the result. If the chart lane meshes
 them, the route could send a face the walk refuses there; that is a
 routing change with its own measurement, not this row's.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) both refusals it cites retired with the curved lane: `MeridianFreeCurvedFace` and `SingleColumnCurvedFace` (and `walk::require_a_meridian`, `walk::require_two_columns`) are gone, and those faces refuse at the lift's door (`DomainUnread { OuterOpen | Gap }`); the chart lane meshes every rectangle the walk read. Closing candidate.

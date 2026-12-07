@@ -34,7 +34,7 @@ escalated typed refusal, never a raw comparison.
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs` (the certification doors), `interval.rs`, `spline/hull.rs`, `spline/compose/{tensor,patch}.rs`; the importers in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
-| C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `crates/mesh/src/curved.rs`; `crates/geom-brep/src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; where a chart singularity lies against a face, `crates/geom-brep/src/chart_singularity.rs` |
+| C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `crates/geom-brep/src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; where a chart singularity lies against a face, `crates/geom-brep/src/chart_singularity.rs` |
 | O1 analytic offset mint | `crates/geom-brep/src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
 | O3 meters and fit | `crates/geom-brep/src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
@@ -1958,12 +1958,10 @@ NURBS carrier by knot insertion and a conic by parameter interval.
 (4) The census is CONTACT-DESIGN's. (5) `merge_faces.rs` merges
 cosurface runs through the same never-numeric ladder; a curved run that
 closes its chart's full period refuses. (6) Curved tessellation
-(`mesh/src/curved.rs`) takes iso-rectangle chart domains from the
-boundary walk with certified chordal bounds from hull-bounded jets
-(`nurbs_cert.rs`); a face that is no iso rectangle of its chart (a
-conic or B-spline trim, a notch, a ring) meshes on the trimmed lane from
-its loops' stored pcurves, on every chart row (`mesh/src/trimmed.rs`,
-its chart scope), a fitted image refusing typed. (7) Mass properties on
+meshes every non-planar face on the chart lane from its loops' stored
+pcurves, on every chart row (`mesh/src/trimmed.rs`, its chart scope),
+with certified chordal bounds from hull-bounded jets on a spline chart
+(`nurbs_cert.rs`), a fitted image refusing typed. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in

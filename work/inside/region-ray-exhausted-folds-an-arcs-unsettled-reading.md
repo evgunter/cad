@@ -54,3 +54,31 @@ The P1 row `work/inside/a-tube-touching-a-ball-from-inside-along-its-rim-refuses
 is now parked on this one: its `ball ∖ tube` refuses here (pinned in
 `a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`).
 A blocker takes the band of what waits on it.
+
+## 2026-12-07 — more poses reach it (HELDRECORDS `rim-wrap`)
+
+Since `heldrecords/rim-wrap` built the parting at a wrap edge, these poses
+get past the parting's joins and refuse `EdgeInFace { gap:
+Unread(Some(Curved(RegionRayExhausted { face }))) }` from `holding`'s
+reading of a later arc's piece in a sphere face. The face is one the
+parting has just given a slit or a division at the seam vertex:
+
+- all six inside poses of `ball ∖ tube`
+  (`a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`),
+  the upright ones newly;
+- the poled ball less the keel turned 1.2 about `x`, and the revolved
+  ball less the keel turned 0.3
+  (`a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face`).
+
+Which source feeds the arm here (the walk's `NoRaySettled`, or an arc's
+`Unsettled`) was not split out.
+
+## 2026-12-07 — what those re-pins can see (HELDRECORDS `rim-wrap`, review)
+
+The eight `RegionRayExhausted` re-pins above (six `ball ∖ tube` poses,
+two sphere keels) assert only the refusal. They cannot see the parting
+surgery that ran before it, whether its join chose the right pass or
+its division was sound, because the boolean refuses before the result
+is read. Once this row lets those poses build, each wants its solids,
+records and tiers pinned, and the pass choice is checked there for the
+first time.

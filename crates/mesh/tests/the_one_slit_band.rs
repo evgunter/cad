@@ -1,6 +1,9 @@
-//! **A fillet band's quarter-arc meridians chord to its rows**: the edge
-//! and the face beside it count one quarter turn alike, and the band
-//! meshes closed and within δ.
+//! **A fillet band, a strip of a thin torus,** meshes on the chart
+//! lane's lattice, watertight and within δ by sampling, and every triangle
+//! beside its meridians reaches no further than its own lattice and its
+//! meridian's chords allow. The reach is measured, not proved: the lane's
+//! triangulation runs in the chart's metric, and the certificate is what
+//! holds a triangle.
 //!
 //! The band is a strip of a thin torus, built by two public doors: a
 //! revolve of a plate's section whose corner at the hole's rim is rounded
@@ -8,7 +11,7 @@
 //! face with two meridian edges and no slit), and `sweep`'s fillet of a
 //! holed plate's rim (one face with one slit). Its lattice is about
 //! `√(R/r)` times taller than wide in UV, so a meridian point between two
-//! rows would have, in raw UV, an empty circle several columns wide.
+//! rows had, in raw UV, an empty circle several columns wide.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
@@ -75,6 +78,9 @@ struct BandReading {
     meridian_chords: usize,
     /// Meridian points strictly between two of the lattice's rows.
     off_row_meridian_points: usize,
+    /// The largest triangle `u` extent over the column width, and `v`
+    /// extent over the row gap.
+    reach: [f64; 2],
     /// The largest sampled deviation of a band triangle from the torus.
     deviation: f64,
 }
@@ -146,6 +152,11 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         "the band lays a lattice: rows {rows:?}, {} columns",
         columns.len()
     );
+    #[allow(clippy::cast_precision_loss)]
+    let (gap, width) = (
+        vspan / (rows.len() + 1) as f64,
+        uspan / (columns.len() + 1) as f64,
+    );
     let on =
         |x: f64, lines: &[f64], span: f64| lines.iter().any(|l| (x - l).abs() <= CHART_READ * span);
     let inside = |b: &mesh::BoundaryPolyline| b.points[1..b.points.len() - 1].to_vec();
@@ -155,8 +166,14 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         .filter(|&i| !on(at(i)[1], &rows, vspan))
         .count();
     let meridian_chords = meridians.iter().map(|b| b.points.len() - 1).min().unwrap();
+    let mut reach = [0.0f64; 2];
     let mut deviation = 0.0f64;
     for t in &patch.triangles {
+        let c = t.map(&at);
+        // A whole turn's triangle beside the seam has corners a turn apart.
+        let du = [c[1][0] - c[0][0], c[2][0] - c[0][0]].map(|d| (d + PI).rem_euclid(TAU) - PI);
+        reach[0] = reach[0].max(extent([0.0, du[0], du[1]].into_iter()) / width);
+        reach[1] = reach[1].max(extent(c.iter().map(|p| p[1])) / gap);
         let tri = t.map(|i| mesh.positions[i as usize]);
         deviation = deviation.max(sampled_deviation(surface, tri, 8));
     }
@@ -164,20 +181,18 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         rows: rows.len() + 1,
         meridian_chords,
         off_row_meridian_points,
+        reach,
         deviation,
     }
 }
 
 /// The band's relation at `delta`: it meshes, watertight; every band
 /// triangle lies within δ of the torus by sampling, which reads no
-/// certificate; its meridians, quarter arcs, take as many chords as the
-/// band lays rows, so the edge and the face beside it count one quarter
-/// turn alike however each read it (`sizing::turn_count`). With no
-/// meridian point between rows the band is the lattice's own cells, so
-/// no triangle here reaches past one; the off-row class this file was
-/// written for has no witness among main's doors
-/// (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
-fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
+/// certificate; and a triangle spans at most one lattice column and at
+/// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
+/// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
+/// and the triangles beside it reach no further (measured).
+fn assert_band(what: &str, body: &Body<f64>, delta: f64) -> BandReading {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
     assert_eq!(
@@ -187,29 +202,31 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
     );
     let band = read_band(body, &mesh);
     assert!(
-        band.rows == band.meridian_chords && band.off_row_meridian_points == 0,
-        "{what}, δ = {delta}: {} rows against {} meridian chords, {} meridian points \
-         between rows",
-        band.rows,
-        band.meridian_chords,
-        band.off_row_meridian_points
-    );
-    assert!(
         band.deviation <= delta,
         "{what}, δ = {delta}: a band triangle samples {:e} off the torus",
         band.deviation
     );
+    #[allow(clippy::cast_precision_loss)]
+    let rows_allowed = (band.rows as f64 / band.meridian_chords as f64).max(1.0);
+    let [u, v] = band.reach;
+    assert!(
+        u <= 1.0 + CHART_READ && v <= rows_allowed * (1.0 + CHART_READ),
+        "{what}, δ = {delta}: a band triangle reaches {u} columns and {v} rows; the lattice \
+         allows one column and {rows_allowed} rows ({} rows, {} meridian chords)",
+        band.rows,
+        band.meridian_chords
+    );
+    band
 }
 
 /// **Revolved bands, at the δ their raw-UV CDT refused**: a whole turn
 /// (one slit) and two partial turns (two meridian edges, no slit) of a
-/// quarter arc of radius 5e-3 on a hole of 0.6. The curved lane reads the
-/// band's quarter turn a few ulps long, inverted from carrier points, and
-/// the meridian's stored span is a quarter turn exactly; both count two
-/// pieces, where a cap of an eighth of a turn laid three rows against two
-/// chords. The section builds at every ε row.
+/// quarter arc of radius 5e-3 on a hole of 0.6. Each meridian, a quarter
+/// arc, takes a chord count other than the band's rows
+/// (`a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`).
+/// The section builds at every ε row.
 #[test]
-fn a_revolved_bands_meridians_chord_to_its_rows() {
+fn a_revolved_band_meshes_with_its_meridian_points_between_rows() {
     for (what, turn) in [
         ("a whole turn", Revolution::Full),
         ("a quarter turn", Revolution::Partial(PI / 2.0)),
@@ -217,21 +234,29 @@ fn a_revolved_bands_meridians_chord_to_its_rows() {
     ] {
         let body = revolved_band(0.6, 5e-3, turn);
         for delta in [3e-3, 1e-3] {
-            assert_band(what, &body, delta);
+            let band = assert_band(what, &body, delta);
+            assert!(
+                band.off_row_meridian_points > 0,
+                "{what}, δ = {delta}: a meridian carries a chord point between two rows"
+            );
         }
     }
 }
 
 /// **The fillet door's band on a hole of three and of five arcs**: the
-/// slit takes as many chords as the band lays rows.
+/// band's window is a half turn of its tube read off its stored rows, so it
+/// lays two rows, and its slit's two chords meet the row at its middle: no
+/// slit point lies between rows. The row holds the band's relation where
+/// they meet (a triangle beside the slit reaches one row gap); the class
+/// of a meridian point between rows is the revolved bands' row.
 #[test]
-fn a_filleted_holes_one_slit_band_chords_its_slit_to_its_rows() {
+fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row() {
     let three = filleted_plate(0.3, 1e-3, 3);
     for delta in [1e-3, 3e-4] {
-        assert_band("three arcs, r = 1e-3", &three, delta);
+        let _ = assert_band("three arcs, r = 1e-3", &three, delta);
     }
     let five = filleted_plate(0.3, 5e-3, 5);
     for delta in [3e-3, 1e-3] {
-        assert_band("five arcs, r = 5e-3", &five, delta);
+        let _ = assert_band("five arcs, r = 5e-3", &five, delta);
     }
 }

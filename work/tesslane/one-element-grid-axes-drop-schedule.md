@@ -2,11 +2,12 @@
 id: one-element-grid-axes-drop-schedule
 kind: issue
 title: mesh: one-element grid axes drop the other axis' computed schedule — the issue-685 class, beyond the cone
-status: open
+status: closed
 opened: 2026-09-01
 refs: [685, 1507, 678]
 priority: P3
 cost: M
+closed: 2026-12-06
 ---
 
 ## From GitHub issue 1513
@@ -60,3 +61,6 @@ Cost drops to M: what this row owes is the strip shape stated and pinned in the 
 Run at `d6e1eb1f` (probes `reach_probes::a_one_column_wall_meshes_on_its_boundary_chords_alone` and `a_one_column_band_with_raised_rows_adds_no_lattice_point` on `tesslane/measure-reach`). An ordinary thin blade reaches `nuc == 1`: a 2 × 0.01 rectangle lofted through `sweep::loft_body`. Its narrow walls are one band with one column and no lattice point at every δ tried; raised rows add nothing to the mesh. Every run meshes and passes `check_mesh`: across degree 2 and 3, even and uneven stations, twist 0.01–0.1 and bow 0.02–0.05 at six δ, the largest certificate on a one-column wall was 6.7 % of δ. The mesh's rows are the chord pass's boundary schedule (`chords::tighten`, whole-patch steps), not the band's `nvc`: 458 triangles against 232 scheduled rows on one wall.
 
 So this member is not a refusal and not near δ. What it leaves is the reverse: a one-column wall is meshed by a schedule the band did not choose, far under δ, and the `LATTICE_SHARE` theorem's text does not describe it. No face that refuses or exceeds δ was constructed.
+
+- 2026-12-06 — **Closed by unit 6** (`rectangle-faces-move-to-the-chart-lane`), as its item says, structurally: the curved lane's members (`curved::grid_counts` and its interior loop, the sphere, torus and spindle arms at a count of 1, and the `nv == 1` mirror) retire with the lane, and its class record goes with `grid_counts`. What lays a lattice now is the chart lane's one analytic emitter (`trimmed::lattice_candidates`, whose doc states that a range below is empty at `nu == 1` or with no row, and that the candidates are seeds the certificate holds) and its NURBS one (`trimmed::per_cell_candidates`, measured above). Their worst-triangle theorems are the `…-has-no-worst-triangle-theorem` rows.
+- 2026-12-07 — **The member left after the close, measured** (unit 6, from its second delta read): a thin-lemon wedge (bulge 0.02 or 0.002, revolved π, π + 0.5 or 2π − 0.05) at δ 3 lies on no single meridian, so the one-row floor does not apply and `AnalyticRow::lattice_rows` lays no row; `trimmed::lattice_candidates` computes `nu` = 4, 5 or 8 columns and drops their 3, 4 or 7 interior positions on zero rows. The face takes the fold cure instead: one round and 2 points (6 triangles) for π and π + 0.5, two rounds and 5 points (12 triangles) for 2π − 0.05, each passing `check_mesh`; at δ 0.3 each has rows and no fold. This is the "or no row" case that `lattice_candidates`' doc states (the candidates are seeds; the per-triangle certificate is the guarantee), but no worst-triangle row names the spindle arm: the chart lane's rows are the cylinder's, the sphere arm's and the split-side cone's (`…-has-no-worst-triangle-theorem`). So the close stands only for what this row asked of the retired lane; this member is stated at its site, not held by a theorem row, and not cured.
