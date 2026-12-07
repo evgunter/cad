@@ -45,6 +45,7 @@ valid: they mesh, and they pass tier 3. The 11 tests (measured on
   - `the_class_meshes_to_one_digest_at_every_eps`
   - `the_wall_pinned_through_three_sections_meshes_only_with_its_side_walked`
   - `a_lune_walks_both_its_collapsed_sides`
+  - `a_collapsed_side_walls_samples_stay_under_their_certificates` (EMBEDGATE, `embedgate/gate` 360164c510, 2026-12-07: "the loft builds" at trimmed_collapsed_rows.rs:48)
 - `mesh::all` `d9_mesh_goldens`:
   - `every_corpus_body_meshes_to_its_committed_digest`
   - `the_corpus_digests_the_same_bytes_at_one_and_four_threads`
