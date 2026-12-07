@@ -2345,3 +2345,36 @@ fn crossing_rods_mesh_manifold() {
         }
     }
 }
+
+/// **A pipe notched by a box cornered on the cylinder's seam meshes at
+/// every δ.** The unit pipe `z ∈ [−2, 2]` less `brick((0, 3), (0, 3), z)`
+/// for `z ∈ (0.5, 3)` and `z ∈ (−0.5, 0.5)`: the box's corner edge lies on
+/// the seam's half-plane, so the wall beside the notch has a side on the
+/// seam (`u = 0` and `u = 2π` of the chart). The retired lane refused that
+/// neighbour `CertificateExceeded` at a bound of about 0.4 at every δ here
+/// (`work/tesslane/a-seam-cornered-cylinder-notchs-rectangle-neighbour-exceeds-its-certificate.md`).
+/// On the chart lane every face meshes and the mesh passes `check_mesh`:
+/// a return of that refusal, or any other, is red.
+#[test]
+fn a_pipe_notched_on_its_seam_meshes_at_every_delta() {
+    let pipe = finished("the pipe", rod(1.0, -2.0, 4.0), tol());
+    for (what, z) in [("z (0.5, 3)", (0.5, 3.0)), ("z (-0.5, 0.5)", (-0.5, 0.5))] {
+        let notch = finished(
+            "the box",
+            brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()),
+            tol(),
+        );
+        let cut = topo::subtract(&pipe, &notch, tol())
+            .unwrap_or_else(|e| panic!("{what}: the cut builds: {e:?}"));
+        let body = Body::clone(&cut.body().expect("a body").body);
+        for delta in [5e-3, 1e-3, 2e-4] {
+            let mesh = mesh::tessellate(&body, delta, tol())
+                .unwrap_or_else(|e| panic!("{what} at δ {delta}: meshes: {e:?}"));
+            assert_eq!(
+                mesh::validate::check_mesh(&mesh).map(|_| ()),
+                Ok(()),
+                "{what} at δ {delta}: check_mesh"
+            );
+        }
+    }
+}
