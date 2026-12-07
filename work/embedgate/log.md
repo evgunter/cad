@@ -132,3 +132,7 @@
   - This row blocks the gate landing, as EMBEDWALK's P0 rows do, and it has no live owner. It is raised with the user.
   - On the gate branch, `embedding_refusal_words` still says "collapses an edge to a point"; main now says "collapses a chart side…". The gate lane picks this up at the next main merge.
 - 2026-12-07 (orchestrator): `embedgate/gate` is at 9fcca27e6f: main merged again, and the CollapsedChart wording now follows main's. fmt, clippy, all script gates and payload-rung-sweep are green locally. The vertex–edge lane was asked to merge this head into PR 8729.
+- 2026-12-07 (orchestrator): vertex–face ties: PR 8737 is open into `embedgate/gate` (head 0fa96a1fe), stacked on 8729.
+  - Census in the named groups: VertexFace 15 → 0. 5 now build, 7 move to EdgeFace or EdgeSpan, and none goes built → refused.
+  - 5 pyramid scenes now reach a later scene and refuse there. They hold no record, so the refusals were masked by the earlier stop, not made; they are filed as `five-pyramid-scenes-reach-the-gate-with-a-meeting-no-record-states`.
+  - Dual Opus review is dispatched: A session_01BJC3B3V521VP8NDwsdJmA8, B session_01BJC3B4oxreJjWTHs5sroKW.
