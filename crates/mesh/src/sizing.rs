@@ -1641,6 +1641,161 @@ pub(crate) mod tests {
         assert_eq!(tris(5e-3, major, rim_r, 2.0 * PI, vspan), 72);
     }
 
+    /// **A step function answers its theorem past the cap.** At a target
+    /// where each theorem's step is wider than [`MAX_ANGULAR_STEP`] (up to
+    /// a whole turn, and the vacuous `+∞`), each step is its closed form,
+    /// bit for bit, and spends exactly the target of its bound; the
+    /// certificate of a cell or chord at that step holds it. A step
+    /// function that caps its own answer at any width under the step
+    /// fails here, whichever function it is.
+    #[test]
+    #[allow(clippy::float_cmp)] // the closed forms are the same expressions
+    fn every_step_function_answers_its_theorem_past_the_cap() {
+        use geom_core::Point3;
+        let cap = MAX_ANGULAR_STEP;
+        // The sagitta, to a whole turn and past it.
+        for (target, rho) in [(0.5_f64, 1.0_f64), (1.5, 1.0), (1.99, 1.0), (3.0, 2.0)] {
+            let h = sagitta_step(target, rho);
+            assert!(
+                h > cap,
+                "δ/ρ {}: the theorem's step {h} is past the cap",
+                target / rho
+            );
+            assert_eq!(
+                h,
+                2.0 * geom_core::Real::acos(1.0 - target / rho),
+                "sagitta closed form"
+            );
+            let sag = rho * (1.0 - (0.5 * h).cos());
+            assert!(
+                ((sag - target) / target).abs() < 1e-12,
+                "δ/ρ {}: the chord at the sagitta step sags {sag}",
+                target / rho
+            );
+        }
+        assert_eq!(sagitta_step(2.5, 1.0), f64::INFINITY, "vacuous past 2ρ");
+        assert_eq!(
+            sagitta_step(2.0, 1.0),
+            core::f64::consts::TAU,
+            "a whole turn at 2ρ"
+        );
+        // The curvature step and the ellipse's, which is it on `R_eff`.
+        let h = curvature_step(1.0, 1.0);
+        assert!(
+            h > cap && (h * h / 8.0 - 1.0).abs() < 1e-15,
+            "curvature step {h}"
+        );
+        let (a, b, target) = (1.0_f64, 0.9_f64, 0.2_f64);
+        let ellipse = geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        );
+        let h = ellipse_step(target, &ellipse);
+        assert!(h > cap, "the ellipse's step {h} is past the cap");
+        assert_eq!(
+            h,
+            curvature_step(target, a * (a / b) * (a / b)),
+            "ellipse closed form"
+        );
+        let p = |t: f64| (a * t.cos(), b * t.sin());
+        let mut worst = 0.0_f64;
+        for start in [0.0, 0.4, 1.3, 2.9] {
+            let (p0, p1) = (p(start), p(start + h));
+            for k in 1..64 {
+                let q = p(start + h * f64::from(k) / 64.0);
+                let w = (p1.0 - p0.0, p1.1 - p0.1);
+                worst = worst.max(((q.0 - p0.0) * w.1 - (q.1 - p0.1) * w.0).abs() / w.0.hypot(w.1));
+            }
+        }
+        assert!(
+            worst <= target,
+            "an ellipse chord at its step deviates {worst}"
+        );
+        // The spiric's, on its closed-form sup.
+        let (major, minor, offset) = (1.0_f64, 0.25_f64, 0.1_f64);
+        let target = 0.5;
+        let sup = geom::spiric_curvature_sup(major, minor, offset);
+        let h = spiric_step(target, major, minor, offset);
+        assert!(h > cap, "the spiric's step {h} is past the cap");
+        assert_eq!(h, curvature_step(target, sup), "spiric closed form");
+        // The cone's: a rim chord at its widest radius sags exactly δ.
+        let (half_angle, rho_max, target) = (0.6_f64, 1.0_f64, 0.4_f64);
+        let h = cone_grid_step(target, half_angle, rho_max);
+        assert!(h > cap, "the cone's step {h} is past the cap");
+        assert_eq!(
+            h,
+            sagitta_step(target, rho_max * half_angle.cos()),
+            "cone closed form"
+        );
+        let v_max = rho_max / half_angle.sin();
+        let rim = crate::cert::cert_cone(
+            half_angle,
+            [[0.0, v_max], [h, v_max], [0.0, 0.9 * v_max]],
+            [false; 3],
+        );
+        assert!(
+            ((rim - target) / target).abs() < 1e-9,
+            "the cone's rim cell-half certifies at {rim}"
+        );
+        // The sphere's, both branches.
+        let r = 1.0;
+        let (hu, hv) = sphere_grid_steps(0.5, r, 1.0);
+        assert!(
+            hu > cap && hv > cap,
+            "the sphere's equal split ({hu}, {hv}) is past the cap"
+        );
+        assert_eq!((hu, hv), (sagitta_step(0.25, r), sagitta_step(0.25, r)));
+        let at = |u: f64, v: f64| Point3::new(v.cos() * u.cos(), v.cos() * u.sin(), v.sin());
+        let half = [at(0.0, -0.5 * hv), at(hu, -0.5 * hv), at(0.0, 0.5 * hv)];
+        let cell = crate::cert::cert_sphere(Point3::origin(), r, half);
+        assert!(
+            cell <= 0.5 * (1.0 + 1e-9),
+            "the sphere's cell-half certifies at {cell}"
+        );
+        let c = 0.3_f64;
+        let (hu, hv) = sphere_grid_steps(0.5, r, c);
+        let aspect_hv = curvature_step(
+            0.5,
+            r * SPHERE_CELL_ASPECT.mul_add(SPHERE_CELL_ASPECT * c * c, 1.0),
+        );
+        assert!(
+            hv > cap,
+            "the sphere's aspect branch's {hv} is past the cap"
+        );
+        assert_eq!(
+            (hu, hv),
+            (SPHERE_CELL_ASPECT * aspect_hv, aspect_hv),
+            "aspect branch"
+        );
+        // The torus's (★): the steps spend the target exactly, and a
+        // cell-half on the outer equator certifies at it.
+        let (major, minor, target) = (1.0_f64, 0.25_f64, 0.5_f64);
+        let (hu, hv) = torus_grid_steps(target, major, minor);
+        assert!(
+            hu > cap && hv > cap,
+            "the torus's steps ({hu}, {hv}) are past the cap"
+        );
+        let spent = ((major + minor) * hu * hu + 2.0 * minor * hu * hv + minor * hv * hv) / 8.0;
+        assert!(
+            ((spent - target) / target).abs() < 1e-12,
+            "the torus spends {spent}"
+        );
+        let cell = crate::cert::cert_torus(
+            major,
+            minor,
+            [[0.0, -0.5 * hv], [hu, -0.5 * hv], [0.0, 0.5 * hv]],
+        );
+        assert!(
+            cell <= target * (1.0 + 1e-9),
+            "the torus's cell-half certifies at {cell}"
+        );
+    }
+
     /// **A quarter, a half and a whole turn take 2, 4 and 8 pieces**
     /// however the window was read: exactly, a few ulps either side, or
     /// `1e-9` either side, at the cap and at any theorem step wider than
