@@ -1,59 +1,263 @@
-## The angular cap is a width off the round fractions of a turn, applied once where a window is counted
+Unit 6 of the chart lane (`work/tesslane/rectangle-faces-move-to-the-chart-lane.md`; Ev decided its question on PR 8385). Every non-planar face now meshes on the chart lane from its stored lift. The route is plane or chart lane, and nothing else chooses a lane.
 
-The angular cap was π/4, an eighth of a turn, applied inside the step functions (`cap_angular`, and `sagitta_step`'s vacuous branch). Bodies are built in quarter, half and whole turns, so wherever δ was large against a radius a window was a whole number of capped steps, and its count was decided by the last bit of how the window was read or stored. The filed case (`a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`) is a fillet slit stored as π/2 + 5 ulp, measured on PROFILE's unmerged tree (PR 7454, a circle lowered to one segment); every door on main stores that span as π/2 exactly (six builds probed: revolved bands, the fillet door at 2 to 5 arcs), and this PR fixes no stored span. On this tree the knife edge shows where a window is read: the curved lane reads a fillet band's quarter turn a few ulps long and laid 3 rows against the slit's 2 chords, and a needle cone's quarter-turn window reads 1.3e-14 long and took 3 columns at π/4. Unit 6 (PR 8613) retires `curved.rs`; the curved-lane figures are this tree's, and the moved rows are re-measured once main is merged in.
+This body is restated after review's fix pass, at `97479a8958`. Frames: the render run on `97479a8958` is in progress; the frames that move are read in a later edit of this body.
 
-**The value.** `MAX_ANGULAR_STEP = turn·(N + 1)/N²` with N = 8 pieces a turn, 9π/32, written as derived. Any width strictly between turn/8 and turn/7 keeps a whole turn at eight pieces; with x = (turn/N)/cap, a window of k Nths of a turn sits k(1 − x) pieces under its count's edge and 1 − k(1 − x) over the edge below, and balancing the tightest of each gives x = N/(N + 1): every margin at least 1/(N + 1) of a piece, for windows up to a whole turn. The fractions of a turn now on a count's edge are the multiples of 9/64 only: none with a denominator up to 12, 9/16 the first; no whole-degree angle, the nearest 152° and 253° at 0.0025 of a piece. Counts stay the ceiling with nothing added; no ε is read.
+## What changed
 
-**Applied once.** Step functions return their theorem's step: `sagitta_step` is 2·acos(1 − δ/ρ) up to a whole turn at δ = 2ρ and +∞ past it; the ellipse, spiric, sphere, torus and spindle steps are uncapped. The cap lives in `sizing::turn_step`, the lesser of a step and the cap; a step that is not a length passes as it is, so the count that reads it refuses with its own span (`f64::min` would answer the cap for a NaN). Three readers take it: a face's lattice counts through `turn_count` (the ceiling over that width) on each axis `Surface::angle_periods` says is an angle (`AnalyticRow::counts`: the curved lane's columns and rows, the trimmed lane's columns, the sphere/torus/spindle rows, and the circle/ellipse/spiric chord counts); the chord schedule's pieces take their width on an angle's axis (`chords::FaceLattice::widths`); a cone's rows are laid at ρ_max times it. NURBS counts and the ruled charts' slant counts keep the plain ceiling. `scripts/gates/angular-cap-one-home.sh` reds if production code names the cap anywhere but its definition and `turn_step` (it cannot see the value written without the name).
+- A cylinder or cone face whose outer loop is two rows on coordinate lines, with no ring, is walked (`ruled_walk`). Every other face takes the lattice. Whether a face is walked is read once, from its loops (`walkable`, `straight_sides`). The chart table states the steps, the one-row floor and the pole guard, and says that the floor and the guard belong to the lane, not to the table.
+- A lattice boundary's corners are the lift's: `loop_polygon` takes each traversal's first point from `Lift::joint_point` and its last from `Lift::exit_point`, and evaluates the image only at interior chord parameters. Pinned by `a_rim_corner_is_the_lifts.rs`: the boss sphere `[26]`, the donut `[46, 46]` at δ 0.3 and `[34, 34]` at δ 1. Both are red (40 against 26) with the image's end read instead.
+- The route reads each non-planar face's domain before the chord pass. `DomainUnread { OuterOpen | Gap }` is the one refusal of a loop the lift cannot place, and `OuterOpen`'s text names the three cases with no cure (`errors.rs` pins it).
+- The boundary helpers are the crate-private `mesh::boundary` (was `pub mod walk`). "The walk" now means only the ruled walk, and mesh's lane is "the chart lane" in every crate's prose. No symbol is renamed.
+- `[mesh.sizing]`'s rim-chord bullet is re-worded with the item's sentence; the READMEs and module docs describe one lane.
 
-**Rows.**
-- `sizing::tests::every_step_function_answers_its_theorem_past_the_cap`: each step function past the cap against its closed form and its bound (the sagitta to a whole turn and vacuous; ellipse, spiric, cone, sphere both branches, torus). Red if any caps its own answer.
-- `every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges`: the margin for k = 1..8, red under a cap anywhere else in (turn/8, turn/7). `a_whole_eighth_of_a_turn_counts_alike_however_it_was_read`: 2, 4, 8 at exact, ±ulps, ±1e-9.
-- `a_fraction_of_a_turn_counts_alike::a_revolve_by_a_whole_fraction_of_a_turn_meshes_alike_however_it_was_read`: a cylinder, a cone to its apex and a ball revolved ¼, ½, ¾ turn, the angle read exactly, ±3 ulp and ±1e-13, at δ 10³ and 0.5: one count each (slow set).
-- `chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths`.
-- `a_poisoned_step_refuses_through_the_angular_count`.
-With the cap at π/4 the margin row, the eighths pin, the revolve row, the needle funnel and both `the_one_slit_band` rows (3 rows against 2 chords) go red.
+### Two mesh-side rules that decide a chart point
 
-**What moves.**
-- Measured: `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice` [554, 420] → [554, 358]. The half above has a finite step under the cap and does not move; the half below has a vacuous azimuth step, its quarter turn read 1.3e-14 long counted 3 at π/4 and counts 2 (lifted to 3 by `repeat_columns`), and its rows are laid at the wider cap.
-- Measured: D9 goldens, the filleted holes (three arcs at δ 1e-3 and 3e-4, five arcs at 3e-3 and 1e-3): the band's rows 3 → 2, equal to its slit's chords. Re-baselined after unit 6.
-- Measured: a step that was capped while its theorem was live. A polar sphere face (latitudes 1.0 to π/2, r = 1) at δ 0.08 goes from 24 to 8 triangles, worst sampled deviation 0.305 δ → 0.585 δ: `sphere_grid_steps` takes its aspect branch on the uncapped `h_u`. At δ 0.04, 0.02 and 0.2 it is unchanged.
-- `the_one_slit_band.rs` now pins that a band's quarter-arc meridians take as many chords as it lays rows; its old witness of a meridian point between rows had only this knife edge as its source on main's doors, and its reach assertion, which a regular lattice cannot fail, is gone.
-- Derived, not measured: a capped arc between 45° and 50.625° takes one piece fewer.
+The lift does not place these points, so the mesh does. Each needed rule is shown by measurement, not by argument.
 
-**What rests on the cap, checked.** No certificate in `cert.rs` holds to π/4 and fails at 9π/32 (exact distances; the cone's chord sag at any Δu; the torus's integral-remainder bound over the triangle's own window); `cone_scale`'s rounding allowance covers 18 turns where it covered 20. The boundary walk's unwrapping needs consecutive points under half a turn; `join`'s foot read tests its own range; `repeat_columns` searches for its count; a full revolve's seam and a torus's v-period copies need three or more pieces a turn. A first pass at fewer pieces a turn is in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`.
+- **`trimmed::on_their_rows`**: a singular vertex's chart `v` takes its row's `v`, on the copy nearest it. Its doc cites `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`, the row for moving this into the lift.
+  - **Why it is needed:** a spindle's pole is where two `u`-holding images end, and each image's map ends an ulp either side of the row.
+  - **Without it:** the thin lemons refuse `SphereTrimShape { PastPole }`. `a_thin_lemons_poles_are_its_rows.rs` pins bulge 0.02 and 0.002, whole and a wedge of π + 0.5, at δ 0.3 and 0.01.
+  - **What the base did here:** the retired lane parsed the rims and put a pole on its row by construction. It never read a pole from an image's end, so it had no such place.
+  - **Base meshes were folded:** they meshed the thin lemons, but folded at the poles. The negative corner dots were −9.6e-3, −1.0e-3 and −9.6e-4; at a wedge angle of π the dot is 0.
+  - **Horns and footballs** mesh with or without the rule.
+  - **The nearest copy:** the rule's first draft took the row's `v` on any copy. That put a horn's cusp, read at −π, onto π, and `a_conical_ended_football_revolves`' rows refused `TrimLoopOrientation`. That refusal was the draft's own defect, not a base behaviour this unit fixed; the nearest-copy rule is the fix, and those rows are what pin it.
+- **`trimmed::one_location_per_branch`**: a vertex the boundary meets twice on one chart branch is one location. Switched off, `reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta` goes red (`DevelopedMerge`), and so do its two unit rows. It is the sibling of `on_their_rows`, and stays.
 
-**Sweep: a round fraction of a turn a window is counted against, or π/4 cited as the kernel's cap** (`FRAC_PI_*`, `PI`, `TAU`, `Period::half()`, `TAU/k`, "π/4", "pi/4", "eighth of a turn", "45°"; crates' src and tests, tools, demos, benches, docs, work):
-- `trimmed::reach_graded` `span <= FRAC_PI_2`: not this unit (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`, with this review's citation added).
-- `walk::unwrap_tie` and `band_columns` quarter-turn zones: rounding zones on meridians and columns, not counts.
-- `geom_brep::pcurve::ellipse_pcurve_on_plane` `⌈span/FRAC_PI_2⌉` segments: the same class, no production caller; filed `an-ellipse-pcurves-segment-count-is-a-ceiling-over-a-quarter-turn` (P3).
-- `rotational::told_turns`' eighth: a certification width; `region::fixture_spline_of_arc`, `swap_rows`' `net`, `ring_path` fuzz: test fixtures.
-- mesh tests: `perf1_torus_sizing` (now asserts its steps sit under the cap), `revolves` (32/27 and 16/9 of the cap), `issue685_nu1_sizing` and `review_m2_pr6_checkmesh_audit` comments: fixed.
-- `tools/tess-meter` (INSTR's): `r1_mesh5_reach`, `r1_mesh5_premise`, `mesh5_probe`, `mesh5_r2probe` copy the cone schedule at the reviewed tree's π/4; the comments that named the kernel's constant beside it are fixed here (comment-only edits in their files), and the copies are filed as `work/instr/tess-meters-review-probes-restate-the-reviewed-trees-pi-over-4-cap.md`. `mesh5_probe`'s module doc is the register those copies are listed in.
-- `docs/PERF-1-SPEC.md` names `cap_angular` and the deleted torus row: a dispatch spec, history, untouched. Dated `work/` measurements quoting π/4 counts: history, untouched.
-- Other "45°", "octagon" hits are geometry (chamfers, octagonal caps, the tour's 8-gon channel), not the cap.
+## Retired
 
-**Sweep: a realized width (a span over a count) feeding a count or another axis's step** (`/ n as f64`, `(u1 - u0) /`, `lever *`, `* hu|hv` in `crates/mesh/src`):
-- `chart_table::lattice_steps`, the cone's row step: now the asked width, `turn_step(hu)`.
-- `chart_table::lattice_rows` and `sphere_grid_steps`' aspect branch: no realized width.
-- `trimmed::lattice_candidates` (a node's clearance box), `chart_table::cell_metric` and `curved::grid_counts`' aspect (the CDT metric): the lattice that exists, not a count.
-- `nurbs_cert::BandCounts::aspect` into the residual split's `ceil_count`: spline lane, by design, not angular.
-- The chord schedule: piece counts read `FaceLattice::widths` (the asked width) and the carrier count's share `(b−a)·n/Δt`, a count.
-- `rows_at_steps`: not on this tree.
-Blind spot: a width carried through a struct field under another name; `Node.step`, `Side.steps` and `BandCounts` were read by hand.
+- `mesh/src/curved.rs`, the whole lane.
+- `walk::loop_polygon` and what only it read: `carried_by_a_line`, `edge_carrier`, `chart_table::at_a_pole`. What remains of `walk.rs` is `mesh::boundary`.
+- The kind route through props' doors, and the split-side and pinch facts.
+- In `chords`, `Reads::Iso`, the curved arm and `Lane::Curved`; `FaceLattice::of` no longer takes routes.
+- `Routed`, `read_domain`, `Routes::with_trimmed` and `with_curved`. `Routes` is now `{ refused }` with `sizes(fk)`.
+- The memo's lineage and the curved key; `Eps` down to `dominates` / `pad`, and the strip-CDT half; `chart_table::ruled()`.
+- Six `TessellateError` variants (`UnsupportedCurvedDomain`, `UnsupportedCurvedShape`, `MeridianFreeCurvedFace`, `SingleColumnCurvedFace`, `WrapStripTurn`, `LiftedColumnOff`), with pncad-py's tags, stubs and census.
+- The dead in-crate `witness_bodies` mount.
+- The census instrument (`face_census.rs`, the `face-census` feature, `budget::unarmed`). `git show 539a86a0d0:crates/mesh/src/face_census.rs` reads it.
 
-**Hosted runs** (`probe.yml`; the PR is a draft, so no gate has run on any head):
-- 47775883683 @ fa0a428426: sweep, editor-core, viewer, pncad, stl, step-import, step-export, pncad-py, default set: green.
-- 47779134523 @ fa0a428426: mesh with the slow set: 605/608, the funnel (then the realized-column row step, since ruled out) and the two D9 rows red.
-- 47801185393 @ 77cb6e9dda: mesh, default set: 526/526.
-- 47826538129 @ c7453f1bab (this head): mesh, default set: 529/529.
-- 47827636489 @ c7453f1bab (this head): sweep, editor-core, viewer, pncad, stl, step-import, step-export, pncad-py, default set: 8,506/8,506.
-- 47782739859 @ fa0a428426 and 47786714640 @ the base: one slow row timed alone (evidence on INSIDE's slow-row item).
-The reviewer ran sweep, stl, editor-core, viewer and step-import at `--profile ci`, default ε, on 77cb6e9dda: 8,213 passed, 0 failed.
+## Acceptance: the per-face census
 
-**Not run on this head:** the 1e-6 and 1e-12 ε rows, mesh's slow set, the budget meter and certificate falsifier, the tour, and the nightly tess-budget baseline, whose `nu`/`nv`/`triangles` columns move where a band's rows went 3 → 2. No `[render]`.
+Each row is a triangle count per face before the join's split, at δ, 2δ and δ/2. The runs cover `mesh`, `sweep`'s meshing modules and the tour's budget bodies.
 
-Rows filed or added to: `an-ellipse-pcurves-segment-count-is-a-ceiling-over-a-quarter-turn` and INSTR's `tess-meters-review-probes-restate-the-reviewed-trees-pi-over-4-cap` (new); evidence on `the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound`, `chords-axis-count-and-sizings-ceil-count-are-two-spellings-of-one-count`, `how-few-pieces-a-turn-the-angular-cap-can-allow`, `a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`, `a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays` and INSIDE's `main-slow-since-7801-…`.
+- **Data:** the data and `compare.py` are in `measure/unit6`, which is deleted before merge.
+- **Columns:** base is `5aa54eaf2d` (the retired lane). Fix-pass is `7a034270b0`: the corner read, the merge of main at `99b43edb7c`, and F1–F13.
+- **Join:** `compare.py` is a strict two-sided join on (test, body, δ, scale, face).
+  - A **collision** is a key read twice on one side with different values. Every one is listed in `fixpass-*-compare.txt` and none is counted below. The body key hashes points and faces, not stored rows, so a body as built and its minted twin collide; so does a test that meshes one body twice with different settings.
+  - A **one-sided** key is listed by test. It is one of: a test renamed or retired here or added by main, a body that changed, or a body drawn at random per run (`an_annular_tube_through_a_plate`, `review_chamfer_r1_probes`' skewed wedge).
+- **Classes:** "rectangle" is a face the retired lane took. "chart" is a face on the chart lane in both columns. Planes are left out.
+- **Outside the census:** `step-import`, `pncad-py` and the wild corpus mesh through the same route and were not instrumented; their own rows and digests cover them.
+
+**mesh**: keys 154,264 base / 154,498 fix-pass. Collisions 152 / 52. One-sided 5,683 / 5,917.
+
+| class | chart | faces | equal | fewer | greater | refused now | meshes now | refusal changed | both refuse alike |
+|---|---|---|---|---|---|---|---|---|---|
+| rectangle | Cone | 9597 | 9591 | | | | | 6 | |
+| rectangle | Cylinder | 14286 | 14214 | 69 | | | | 3 | |
+| rectangle | Sphere | 6607 | 6519 | | | 19 | | 63 | 6 |
+| rectangle | Spindle | 12 | 12 | | | | | | |
+| rectangle | Torus | 8826 | 8794 | 32 | | | | | |
+| chart | Cone | 3417 | 3213 | 60 | 25 | | | 6 | 113 |
+| chart | Cylinder | 3555 | 2945 | 553 | | | | | 57 |
+| chart | Nurbs | 4596 | 4554 | | | | | | 42 |
+| chart | Sphere | 1170 | 325 | 617 | 3 | | | 15 | 210 |
+| chart | Torus | 501 | 483 | | | | 12 | | 6 |
+
+**sweep** (69 modules): keys 92,187 / 92,721. No collisions. One-sided 1,365 / 1,899.
+
+| class | chart | faces | equal | fewer | greater | refused now | refusal changed |
+|---|---|---|---|---|---|---|---|
+| rectangle | Cone | 594 | 594 | | | | |
+| rectangle | Cylinder | 7866 | 7849 | 14 | | 3 | |
+| rectangle | Sphere | 1575 | 1575 | | | | |
+| rectangle | Spindle | 216 | 216 | | | | |
+| rectangle | Torus | 603 | 603 | | | | |
+| chart | Cylinder | 6501 | 6498 | | | | 3 |
+| chart | Sphere | 3447 | 1624 | 1810 | 13 | | |
+| chart | Cone, Nurbs, Torus, Approx | 5847 | 5847 | | | | |
+
+**tour** (base against the pre-merge after column): 4,818 keys each side. No collisions, no one-sided keys, every face equal. That is 1,606 keys per scale: 1,065 plane and 541 curved, 426 of them rectangle. An earlier note gave a figure of 1,221 equal tour rows; I could not reproduce 1,221 from the data.
+
+What moved, and why. Corrections to this body's earlier claims: the earlier "no face is greater anywhere" is wrong and comes out, and the thin-lemon wedges are not a greater list of their own here.
+
+- **Rectangle, fewer**:
+  - **mesh torus:** the fillet quarter-bands take 2 rows, not 3. The retired lane ceiled a window of π/2 + 5.6e-14 to 3. This moves the d9 filleted holes 340→228, 353→237, 618→414 and 203→137, and `split_rulings` 34→32.
+  - **mesh cylinder (69):** `reach_probes`' ringed and tilted-ring rows.
+  - **sweep cylinder (14):** `a_tilted_tube`. Its 4v3 sphere face is one of the chart rows below that main moved, and all of that test's per-face counts are equal between main and head.
+  - The mesh cylinder rows were not measured main against head. They come from the same ringed bodies whose chart faces main moved.
+- **Rectangle, refused now.** The three components of at-rest validity are given as validate / closed / geometric.
+  - mesh7r1 `three_rectangles_with_a_seam_sharing_a_pole`: `DomainUnread { Gap }`; at rest ok / no / no.
+  - The d9 slit-witness complement: `TrimLoopOrientation`; at rest ok / no / no.
+  - sweep shell10_r2 `r2_e2e_axial_door…unmintable`: `DomainUnread { Gap }`; at rest ok / ok / no.
+  - `loops_the_meridian_guard_admits`' strutted cap. It meshed on base, 22 triangles at 2δ, and now refuses `DomainUnread { OuterOpen }`. The body is invalid at rest: its loop is open where the strut meets the cap. The retired lane meshed it because it parsed the rims as an iso rectangle without reading whether the loop closes. The lift cannot place an open outer loop, and a body that fails validation should not get a mesh that looks sound, so the refusal is the right answer.
+- **Rectangle, refusal changed:** every `MeridianFree`, `SingleColumn` and `UnsupportedCurved*` refusal is now `DomainUnread { OuterOpen | Gap }` at the lift's door. The one-face ball's slit is `SelfTouchingTrimLoop`.
+- **Chart in both columns, fewer and greater: main's, not this unit's.** Main 720795bab8 and this head were measured with an uncommitted per-face print in `mesh::tessellate`. Each triple below is 539a86a0d0 / main / head:
+  - sweep `a_tube_ending_on_a_ball::a_tilted_tube` 4v3 at δ 0.005: 1502 / 357 / 357.
+  - sweep `snowman::two_cut_ins_on_one_face` 14v3 at δ 0.001: 1058 / 1008 / 1008.
+  - Across both tests, all 228 per-face counts are identical between main and head.
+  - The same print, meshing also at 2δ and δ/2:
+    - sweep `snowman::a_tilted_slab_against_the_lens` (12 of the 13 sweep "greater" rows), 6v1 at δ/2: 1985 / 1996 / 1996. All 324 per-face counts are identical between main and head.
+    - mesh `spline_section_trims::a_ball_centred_inside_a_cylinder_wall` 3v1 at δ 0.001: 292 / 126 / 126. All 252 per-face counts are identical between main and head.
+- **Chart in both columns, between `after` and `539a86a0d0`:** the needle funnels and ringed cones (greater), the lone ring and the memo row's cylinder (now refuse), and the slivered NURBS face (meshes). Each meshes the same with `on_their_rows` switched off: the merged code moved them.
+- **Spheres, cones and walked cylinders:** equal outside the rows above.
+
+### `lattice_candidates` on the thin lemons (F16)
+
+Nothing is dropped. Every thin-lemon face gives `nu` = 5 (the wedge) or 8 (whole) on one row or more: 1–2 rows at δ 0.3, and 11–12 at δ 0.01. The one-row floor is the reason there is always a row. No row was filed against the closed `one-element-grid-axes-drop-schedule`.
+
+## The lemons at each ε, and who owns each refusal
+
+| lemon | ε 1e-6 | ε 1e-9 | ε 1e-12 |
+|---|---|---|---|
+| bulge 0.02, whole | builds, meshes | builds, meshes | builds, meshes |
+| bulge 0.02, π + 0.5 | builds, meshes | builds, meshes | `DescriptionUncertified`: `AnalyticRung3(KernelLimit { operand: Spindle })` on the cap edge (bound 1.9e-12) |
+| bulge 0.002, whole | builds, meshes | builds, meshes | `SliverAxisClearance { ApexEnd }`, margin 4.7e-12 in band [1e-12, 1e-11] |
+| bulge 0.002, π + 0.5 | builds, meshes | builds, meshes | the same `ApexEnd` refusal |
+
+The rows stand down by `test_utils::vacuity::stood_down` on exactly these two refusals at 1e-12 and are red on any other. Neither refusal had a row, so I filed one for each:
+
+- `work/lathe/a-thin-lemons-apex-end-clearance-is-in-band-at-1e-12.md` (the sweep door's apex-end decision);
+- `work/spiricarm/a-thin-lemon-wedges-cap-edge-is-limb-2s-kernel-limit-at-1e-12.md`, which sits beside its `limb-2s-floor-on-a-sheet-reads-the-whole-torus`.
+
+## Rows that moved
+
+Refusals are now raised at the lift's door in these rows:
+- `iso_rectangle_door`; mesh10r1 and mesh10r2 (now they mesh).
+- `mesh11_arc_branch` (→ `…_lifts_door`); mesh12 (minted `OuterOpen`, as built `Gap`); `mesh12_rim_row_reach`; mesh7r1; `meridian_free_face`.
+- `loops_with_no_rim`: by cause. Three rows are renamed `…_refuses_at_the_lifts_door` / `a_hemisphere_pair_refuses_at_the_lifts_door`.
+- `the_one_face_ball`: cap `0xeafa_4aac_a981_9d9a`.
+- `loops_the_meridian_guard_admits`.
+
+Other rows that moved:
+- **`route_rows`:**
+  - three refusals merged into `a_swapped_surface_refuses_at_the_lifts_door`;
+  - the washer pin is `0xdde3_8962_79c8_92a2` (moved by the corner read);
+  - the K stream: frustum 36→24 triangles, `0xfcf5_7c8b_d30c_31ed`; cone run `0x606d_0baf_f125_26f7`;
+  - at ε 1e-6, the ball less a slab turned 0.3 refuses: `k_slab` pins `Escalated` + `SectorSide` + `curve_face_departure` and stands down, and the comparison looks bodies up by name;
+  - nothing refuses at 1e-12.
+- `split_rulings` ε digests `0x9214_57ba_4e7c_0e2b` / `0x0430_0400_b87e_aacf`.
+- **Tests that are new or now assert more:**
+  - `the_one_slit_band`'s revolved-bands row asserts `off_row_meridian_points > 0`;
+  - the fillet row is `a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row`, and its doc says it lays two rows;
+  - `boundary::tests::three_uses_of_an_identified_edge_is_the_defect` is new;
+  - `trimmed::tests::on_one_meridian_reads_both_ends_as_one_meridian` is new;
+  - `a_thin_lemon_takes_one_row_where_its_steps_ask_none` (16 triangles at δ 10, 2 and 1e9) is red with the floor off.
+- **Housekeeping and ported rows:**
+  - the errors roster;
+  - `all.rs`'s ε inventory (OPS 2, PINNED 6);
+  - `k_funnel` on `cone()`;
+  - `patch_memo`'s curved row retired;
+  - `probe_review` z2 `Gap`;
+  - the trimmed tests (cone and torus, 30 faces, all on the chart lane);
+  - the join rows `…_on_the_chart_lane`;
+  - five rows ported from the retired lane's unit tests to `swept_faces_split_and_placed.rs`, totals (238, 0).
+- **Other crates:**
+  - topo `lift_agreement_rows` LISTED 5→4, and it names `on_their_rows` / `one_location_per_branch` among what it cannot see;
+  - sym's copysign table drops `walk.rs`;
+  - step-import's pole-graze row in `wrap_tip_review_witnesses` asserts the mesh and `check_mesh`, where it was pinned before.
+- **Gates:** `bit-identity-debug-only` ("chart lane" row), `bare-rounding-sites`, `display-payload-only` (pncad-py 2→1), `loop-boundary-discards` (path).
+
+Unminted witnesses: keyway, oblique_lens, pole_crossing_half_cap and apex_crossing_bowtie now mint first (the d9 `*_minted` rows). The slit moves, minted, to `iso_rectangle_door`'s `a_zero_width_slit_passes_the_door_and_refuses_at_its_complement`.
+
+- **Goldens:** 22 d9 digests moved.
+- **Tess-budget sheet:** not re-cut. It is byte-identical in every column between base and the pre-merge head (1,585 rows), and between main@1ef08dbb and `539a86a0d0` (1,593 rows).
+
+## Other programs' paths this touches (`work.py territory --base origin/main`)
+
+There are 99 paths: 56 are double claims (mesh src and tests, which TESSLANE also claims) and 43 are crossings. A crossing is **coupled** when its diff changes a line of code, a pin, a count or a path that has to land with this unit. It is **independent** when every changed line is a comment, a doc comment or blank.
+
+**Coupled:**
+
+| program(s) | paths | why |
+|---|---|---|
+| pydoor (with bind on mesh.rs) | `pncad-py/pncad.pyi`, `src/tags.rs`, `src/tests.rs`, `src/py/mesh.rs`, `tests/test_binding_census.py` | the six retired variants |
+| ciw | `scripts/gates/bit-identity-debug-only.sh`, `loop-boundary-discards.sh`, `bare-rounding-sites.tsv`, `display-payload-only.counts` | paths, the gate row, the count |
+| ciw, exch, export, green, importgate | `step-import/tests/wrap_tip_review_witnesses.rs`, `poleguard.rs`, `fixtures/poleguard/gen_poleguard.py` | pins |
+| ciw, green | `geom-core/tests/sym_rule_f_rows.rs` | copysign table |
+| green | `.config/nextest.toml` | slow-set entries |
+| charttail | `topo/src/pcurves/lift_agreement_rows.rs` | LISTED 5→4 |
+| origin | `topo/src/live.rs` | path |
+| ovoid | `demos/tour/src/lily.rs` | a panic message's lane name |
+
+**Independent** (prose only):
+- nearpoint, spiricarm: `geom-brep/src/props/curved.rs`, `props/mod.rs`.
+- encl: `patch_bound.rs`.
+- ciw, green: geom-brep's `cert1_r1_probes`, `cert1_sphere_polar`, `iso_rectangle_door`, `mesh11_arc_branch`.
+- sym: `manifest.rs`.
+- step-import: `split_iso_side.rs`, `tier_gate.rs`.
+- `stl/tests/common/mod.rs`.
+- strut: `sweep/src/test_support.rs`.
+- ten sweep tests.
+- `topo/src/boolean/slit.rs`.
+- boxfinish, measuredoor, tally: `topo/src/props.rs`.
+- instr: the two tess-meter probes.
+
+The owning programs' `log.md` files carry dated lines for the moves (`walk.rs` → `boundary.rs`, the retired names). TESSLANE's own open rows that cited `walk.rs` are re-pointed or carry evidence lines.
+
+## The sweep for what the retirement strands
+
+Filed: `work/tesslane/the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller.md` (P3, M). Its hit list is left in place: these are other crates' public API, read only by tests now, on NEARPOINT's and SPIRICARM's ground.
+- props' `require_iso_rectangle`, `require_one_chart_branch` and `iso_rectangle_sides`;
+- `Pcurve::is_non_iso_form`;
+- topo `chart_iso::{traversal_kind, TravKind, iso_side_starts}`;
+- `loop_points::loop_pinches`;
+- topo `props::loop_edges`, whose doc no longer names mesh;
+- tess-meter's `grid_counts` restatements.
+
+The fix pass then swept every crate's prose for the retired lane, by name and by phrase. The phrases were "curved lane", "rectangle lane", "wrap strip", "band columns", "the walk", "shape door", "meridian guard" and "trimmed lane". The sweep rewrote, in present tense:
+- mesh's `tessellate`, `sizing`, `props` docs and `loop_edges` doc;
+- topo's `lift_agreement_rows`, `props.rs` and `slit.rs`;
+- geom-brep's props (`curved.rs` no longer says mesh cites the doors), `patch_bound` and four tests;
+- step-import's `split_iso_side`;
+- sweep's `test_support` and ten tests;
+- stl's common module;
+- the tour's lily and torusvessel;
+- every `tests/*probes*.rs` header in mesh and geom-brep.
+
+Mesh's lane is "the chart lane" everywhere. Props' own trimmed quadrature lane keeps its name.
+
+**Blind spot:** the patterns match names and set phrases. Prose that describes the retired mechanism in other words ("the strip", "its columns") can still stand, and "the walk" in `planar`, `memo`, `region` and `cdt` means those modules' own walks, which I read and left. `review/` and the `docs/*LOG*` files are left as history.
+
+## Times (local, release)
+
+- **Per face kind, at equal triangle counts:** head over base, best of 20, δ 1e-2 / 1e-3:
+
+  | body | δ 1e-2 | δ 1e-3 |
+  |---|---|---|
+  | cylinder | 0.70 | 0.81 |
+  | cone | 0.98 | 0.91 |
+  | frustum | 0.74 | 0.73 |
+  | ball | 1.18 | 1.23 |
+  | ball wedge | 1.33 | 1.59 |
+  | torus | 1.38 | 1.13 |
+  | lemon | 1.75 | 1.64 |
+
+  Callgrind on the lemon puts head at 214M instructions against base's 153M. The extra is three things: the fold read on every triangle (10%), `emit` sorting each grid point once per incident triangle before dedup (~12%), and hashing (~5%). Filed as `work/tesslane/the-chart-lane-costs-a-doubly-curved-face-more-than-the-retired-lane.md` (P3, E).
+- **`nextest.toml`:**
+  - `winding_rows`' whole frustum is re-timed at 0.72–0.90 s alone; its note said 6.23 s.
+  - `route_rows`' K stream takes 0.10 s alone and leaves the slow set.
+  - Three sweep rows join the slow set: their files were edited for the lane's name, and they are no slower than main's. Fastest of six alone, head against main 720795bab8: 0.331 against 0.404 s, 0.275 against 0.319 s, and 0.246 against 0.263 s.
+- **Mesh suite, `-j 4`, before the merges:** base 537.7 s wall (602 tests) → 514.7 s (559 tests).
+- **Tour tess-budget:** the head 19m29s against main@1ef08dbb58's 18m55s (+3%). Main itself roughly doubled over `33f05eada4..1ef08dbb58`; that was not bisected and is not this unit's.
+
+## Verification
+
+Hosted CI on `97479a8958`:
+- **Green:** lint, app, mesh budget and falsifier, demos (the tour runs through at ε 1e-12 with main's klein fix merged), python, sym, viewer/wasm and corrupt input. The kernel fast-set time check is green.
+- **Red:** `test (kernel)`'s slow set, on three rows that are main's (red on main 720795bab8 by probe run 47829607533):
+  - geom-core `the_copysign_mint_sites_the_tree_holds_are_these`;
+  - topo `production_reads_an_edges_curve_only_through_the_view`, which names `slit.rs:3404` and `census.rs:6826`, code this unit does not change;
+  - topo `no_file_outside_the_mint_pins_a_chart_branch`, where `ops_gate_finding_set_rows` is 2 against 1.
+
+Local:
+- mesh: `errors` and `route_rows` 16/16;
+- the thin-lemon rows;
+- the three sweep rows timed above;
+- the attribution runs: `a_tilted_tube`, the two snowman rows and the spline_section_trims row pass on both main and head.
+
+## Open at review
+
+- The census's body key cannot tell a minted twin from its as-built body. The collisions are listed rather than resolved.
+- tess-meter's probes describe a retired lane (in the filed strand row).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
