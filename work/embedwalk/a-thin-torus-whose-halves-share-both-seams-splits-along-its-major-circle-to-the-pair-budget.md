@@ -28,9 +28,15 @@ What still refuses, measured by the #8722 review (Fable). Head run
   `Budget(Pairs)`, 27,252 / 65,527. That is exactly the receipt with the
   parallel-line plane removed. `planes_through`'s two-line arm asks
   `one_line(d, e)`, and `one_value` holds only where every component of
-  both stored directions is one point value. Read, not yet traced: a
-  turned rod's seam lines carry directions that are not, so the arm offers no plane, and a rigid
-  motion decides whether the rod certifies.
+  both stored directions is one point value. Traced on the #8722 probe
+  (run 47940784901): the turned rod's two seam lines carry the same
+  direction enclosure, `x ∈ [0.3947397981737997, 0.39473979817379984]`
+  and likewise in `y` and `z`, each an ulp wide and not a point. So
+  `one_line` refuses, the arm offers no plane, and a rigid motion
+  decides whether the rod certifies. Two brackets alike are not one
+  value (`one_plane`'s doc): what would part these is an argument that
+  the two lines are parallel in every member, and that is not this
+  arm's reading.
 - **Seams not a half turn apart**
   (`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`
   has the receipts): 170°/190° at `1e-3` cost 11,958 splits; 100°/260°
