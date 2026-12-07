@@ -491,12 +491,10 @@ fn unit_disc() -> AtRestBody<f64> {
 fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
     matches!(
         got,
-        Err(topo::BooleanError::ResultInvalid { findings })
-            if findings.as_slice().iter().all(|e| matches!(
-                e,
-                ValidationError::CensusEscalated { cause }
-                    if cause.predicate == Some("conic_quadric_sub_side")
-            ))
+        Err(topo::BooleanError::Escalated {
+            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+            diag,
+        }) if diag.predicate == Some("conic_quadric_sub_side")
     )
 }
 
