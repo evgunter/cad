@@ -360,6 +360,43 @@ impl<T: geom_core::Real> Default for Hung<T> {
     }
 }
 
+/// **Whether a moved record's ray still names its germ's ray**
+/// ([`PairRecord::ray`]): the ray is a ray of the original pair's line
+/// `m = n_a × n_b`, and the moved pair's line `m′` holds the same germ,
+/// so it carries over where `m′` points along `m` (their cosine, levered
+/// at the moved A sector's reach, decided positive, `bool_moved_ray`).
+/// Where that is not decided the record refuses as the sectors'
+/// coincidence, rather than carry a ray it cannot vouch for. A record
+/// with no ray carries none.
+///
+/// # Errors
+///
+/// [`BooleanError::VertexPairAtConeApex`] where a moved sector is a fan
+/// of a cone's apex; the sectors' coincidence where `m′` is not decided
+/// along `m`.
+fn moved_ray<T: geom_brep::ScalarLanes>(
+    r: &PairRecord,
+    moved: &PairRecord,
+    (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
+    band: Band,
+) -> Result<(), BooleanError> {
+    if r.ray.is_none() {
+        return Ok(());
+    }
+    let line = |i: usize, j: usize| -> Result<Vec3<T>, BooleanError> {
+        let n_a = a[i].plane(super::Operand::A)?.vec();
+        let n_b = b[j].plane(super::Operand::B)?.vec();
+        Ok(n_a.cross(n_b).normalize())
+    };
+    let (m, m_moved) = (line(r.a, r.b)?, line(moved.a, moved.b)?);
+    geom_core::k_stats::decide_positive(
+        "bool_moved_ray",
+        Margin::levered(m.dot(m_moved), a[moved.a].span()),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))
+}
+
 /// **The record of a germ tangent to a bound of its sector**, read in
 /// the sector across that bound where its locus names that sector's
 /// face. The bound is the one `raw` reads On, so it is the moved
@@ -411,6 +448,7 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
             .all(|(k, f)| f == SideCode::On || k == f)
     };
     if stands(moved.sa, fa) && stands(moved.sb, fb) {
+        moved_ray(&r, &moved, (a, b), band)?;
         Ok(moved)
     } else {
         Err(BooleanError::ClassificationInvariant {

@@ -197,24 +197,29 @@ fn a_rim_past_its_rulings_second_meeting_reads_the_side_it_leaves_to() {
     assert_eq!(short, long, "short {short:?} long {long:?}");
 }
 
-/// **The same past a torus parallel's plane**: a parallel `ψ = 0.01` off
-/// the crest of the torus `R = 10`, `r = 1` takes the squarer of its two
-/// walls, and a meridian leaving it toward the crest reads the side it
-/// leaves to, whether its span ends short of the parallel across the crest
-/// (`2ψ` away) or runs past it.
+/// **The same past a torus parallel's plane**: a parallel `θ = 0.2` off
+/// the outer equator of the torus `R = 10`, `r = 1` takes its own plane
+/// (the squarer wall), which meets the torus again at the inner parallel
+/// across the tube. A meridian leaving it upward reads the side it leaves
+/// to, whether its span ends short of the inner parallel or runs past it.
 #[test]
 fn a_meridian_past_a_torus_parallels_second_meeting_reads_the_side_it_leaves_to() {
-    let psi: f64 = 0.01;
-    let (s, c) = (psi.sin(), psi.cos());
-    let n = Vec3::new(s, 0.0, c);
+    let theta: f64 = 0.2;
+    let (s, c) = (theta.sin(), theta.cos());
+    let n = Vec3::new(c, 0.0, s);
     let bound = Curve3::circle(
-        Point3::new(0.0, 0.0, c),
+        Point3::new(0.0, 0.0, s),
         Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(10.0 + s),
+        geom_core::Size::fixture(10.0 + c),
         Vec3::new(1.0, 0.0, 0.0),
     );
-    let meridian = circle([10.0, 0.0, 0.0], [0.0, -1.0, 0.0], [s, 0.0, c]);
-    let short = side(&meridian, (0.0, 0.015), SpanEnd::Start, &bound, n);
-    let long = side(&meridian, (0.0, 0.5), SpanEnd::Start, &bound, n);
-    assert_eq!(short, long, "short {short:?} long {long:?}");
+    assert_eq!(
+        kind(&bound, n, [10.0 + c, 0.0, s]),
+        geom::SurfaceKind::Plane
+    );
+    let meridian = circle([10.0, 0.0, 0.0], [0.0, -1.0, 0.0], [c, 0.0, s]);
+    let short = side(&meridian, (0.0, 0.5), SpanEnd::Start, &bound, n);
+    let long = side(&meridian, (0.0, 3.5), SpanEnd::Start, &bound, n);
+    assert_eq!(short, Leaves::Above);
+    assert_eq!(long, Leaves::Above, "past the inner parallel");
 }

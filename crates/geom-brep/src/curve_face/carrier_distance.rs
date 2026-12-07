@@ -194,8 +194,11 @@ fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
     circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
 }
 
-/// K name: the frame a wall surface is minted on
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]'s site).
+/// K name: the frame a wall surface is minted on: a plane's
+/// ([`geom_core::RigidMotion::from_axis_and_reference`] in
+/// `plane_through`) and a cylinder's
+/// ([`geom_core::RigidMotion::from_aim_and_reference`] in
+/// `cylinder_over`).
 const WALL_FRAME: &str = "curve_face_wall_frame";
 
 /// The cylinder over a circle: its own frame's axis and seam, its radius.
@@ -244,17 +247,19 @@ fn plane_through<T: Decide>(
 /// crosses where it crosses the curve.
 ///
 /// - A line's is the plane through it holding `n`: its positive side is
-///   `n × t` (`t` the line's direction).
+///   `n̂ × t` (`t` the line's direction).
 /// - A circle has two: its own plane (positive along its axis), and the
 ///   cylinder over it (positive outward). Each one's normal at the vertex
 ///   is square to the circle's tangent, so `n` lies between them; the
 ///   wall is the squarer to the face, the one whose normal reads the
 ///   smaller cosine against `n` (`curve_face_wall_kind`, the difference
-///   of the two cosines levered at the circle's radius). A circle in a
-///   plane face has the cylinder; a rim on a cylinder, a circle on a
-///   sphere, a rim on a steep cone, its own plane. Where the two read
-///   alike within the band, both are as square, and the wall is its own
-///   plane.
+///   of the two cosines levered at the circle's radius). So a circle in
+///   a plane face has the cylinder and a rim on a cylinder its own
+///   plane; a circle of latitude `λ` on a sphere has its own plane below
+///   `45°` and the cylinder above it; a rim on a cone has its own plane
+///   where the cone is steep (its half-angle under `45°`) and the
+///   cylinder where it is flat. Where the two read alike within the band,
+///   both are as square, and the wall is its own plane.
 ///
 /// `None` for any other curve, and where the wall's frame or radius is
 /// not decided.
@@ -264,12 +269,12 @@ pub fn wall<T: Decide>(
     at: Point3<T>,
     band: Band,
 ) -> Option<geom::Surface<T>> {
+    let n = n.normalize();
     if let Some(line) = curve.as_line() {
         let dir = line.dir.get();
         return plane_through(line.origin, n.cross(dir), dir, band);
     }
     let circle = curve.as_circle()?;
-    let n = n.normalize();
     let centre = circle_centre(circle);
     let axis = circle.axis_unit().get();
     let radial = (at - centre).normalize();
@@ -339,18 +344,8 @@ pub fn run_on_curve<T: Decide>(
     let Ok(narrow) = Band::new(band.zero() * root_half, band.escalate() * root_half) else {
         return false;
     };
-    let plane = |origin: Point3<T>, normal: Vec3<T>| {
-        move |q: Point3<T>| Some(((q - origin).dot(normal), normal))
-    };
-    let on_plane = |origin: Point3<T>, normal: Vec3<T>| {
-        run_within(
-            plane(origin, normal),
-            MedialDistance::Unbounded,
-            carrier,
-            run,
-            narrow,
-        )
-    };
+    let on_plane =
+        |origin: Point3<T>, normal: Vec3<T>| run_on_plane((origin, normal), carrier, run, narrow);
     if let Some(circle) = other.as_circle() {
         let (centre, n) = (circle_centre(circle), circle.axis_unit().get());
         return on_plane(centre, n)

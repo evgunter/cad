@@ -505,9 +505,7 @@ pub(super) fn star_fault(
             band,
         },
         StarFault::Shape(face, fault) => sector_fault(fault, vertex, face),
-        StarFault::Cut(_, diag) => {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-        }
+        StarFault::Cut(_, diag) => sectors_coincide(DeclarationRead::Moot, diag),
     }
 }
 
@@ -1497,9 +1495,7 @@ pub(super) use crate::star::leaned;
 pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
     use crate::star::OrderFault;
     match fault {
-        OrderFault::Coincident(diag) => {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-        }
+        OrderFault::Coincident(diag) => sectors_coincide(DeclarationRead::Moot, diag),
         OrderFault::Sense(diag) => BooleanError::Escalated {
             decision: BooleanDecision::DirectionSense,
             diag,
@@ -1706,7 +1702,7 @@ fn within_signs<T: Decide>(
         lever(s.start_reach),
     );
     let c2 = Margin::levered(dir.cross(s.end).dot(s.tangent().vec()), lever(s.end_reach));
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, read, diag);
+    let escalate = |diag| sectors_coincide(read, diag);
     Ok((
         decide("bool_sector_within", c1, band).map_err(escalate)?,
         decide("bool_sector_within", c2, band).map_err(escalate)?,
@@ -2485,11 +2481,9 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
             (m - d * m.dot(d)).normalize()
         };
         let entered = geom_brep::parting(k - kb, u, l.min(lb));
-        return Ok(
-            decide("bool_sector_runs_into_bend", entered, band).map_err(|diag| {
-                BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-            })? == Sign::Positive,
-        );
+        return Ok(decide("bool_sector_runs_into_bend", entered, band)
+            .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag))?
+            == Sign::Positive);
     }
     Ok(true)
 }
@@ -2669,7 +2663,7 @@ fn crescent<T: Decide>(
 ) -> Result<bool, BooleanError> {
     let (a, b) = (ca.sector, cb.sector);
     let arm = a.arm.min(b.arm);
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    let escalate = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     // Whether one pair of bounds, `a`'s and `b`'s, opens a crescent.
     let pair = |((a_start, da, ra), (b_start, db, rb)): (CrescentBound<T>, CrescentBound<T>)|
      -> Result<bool, BooleanError> {
@@ -2899,11 +2893,9 @@ fn within_half_turn<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let ahead = Margin::of(dir.normalize().dot(chord));
-    Ok(
-        decide("bool_sector_run_ahead", ahead, band).map_err(|diag| {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-        })? == Sign::Positive,
-    )
+    Ok(decide("bool_sector_run_ahead", ahead, band)
+        .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag))?
+        == Sign::Positive)
 }
 
 /// **A bound's side code against a sector's face** ([`datum_code`]
@@ -3554,7 +3546,7 @@ mod tests {
     fn in_band() -> BooleanError {
         let diag = decide("bool_sector_crescent", Margin::of(gray()), band_witness())
             .expect_err("mid-band");
-        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+        sectors_coincide(DeclarationRead::Moot, diag)
     }
     fn fault() -> BooleanError {
         BooleanError::ClassificationInvariant {
