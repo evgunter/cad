@@ -527,6 +527,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     // the body as it came in that it was minted from, on its carrier.
     let mut edge_from = Minted::<EdgeKey>::new(LineageRows::EdgeDivisions(None));
     let mut face_from = Minted::<FaceKey>::new(LineageRows::FaceDivisions);
+    let mut probe_crossed: std::collections::BTreeSet<EdgeKey> = Default::default();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -568,6 +569,12 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
             let division = divide(body, &mut records, edge, &against, band, tol)?;
             for &row in &division.minted {
+                if row.1 != edge {
+                    probe_crossed.insert(row.0);
+                    if super::ops::probe_on("mut_crossed") {
+                        continue;
+                    }
+                }
                 edge_from.push(row)?;
             }
             pieces.extend(
@@ -639,7 +646,28 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     super::ops::Unspelled::Lineage => EdgeInFaceGap::LineageUnread,
                 })
             };
+            super::ops::PROBE_ALONG.with(|c| c.set(false));
+            if edge_from.root(edge) != edge {
+                let mut at = edge;
+                let mut crossed = probe_crossed.contains(&at);
+                while let Some(up) = edge_from.from(at) {
+                    at = up;
+                    crossed |= probe_crossed.contains(&at);
+                }
+                if super::ops::probe_on("edge_root") {
+                    panic!("PROBE-EDGE-ROOT reached");
+                }
+                if crossed && super::ops::probe_on("crossed") {
+                    panic!("PROBE-CROSSED reached");
+                }
+            }
+            if probe_crossed.contains(&edge) && super::ops::probe_on("crossed") {
+                panic!("PROBE-CROSSED (unrooted) reached");
+            }
             let on_edge = input_end(Cell::Edge(edge_from.root(edge))).map_err(unspelled)?;
+            if super::ops::PROBE_ALONG.with(std::cell::Cell::get) && super::ops::probe_on("along_part") {
+                panic!("PROBE-ALONG-PART reached");
+            }
             let on_face = input_end(Cell::Face(face_from.root(face)))
                 .map_err(|_| refused(EdgeInFaceGap::LineageUnread))?;
             Backed::Own {

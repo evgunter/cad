@@ -5817,9 +5817,22 @@ fn join_input_edge<T: Real>(
     desc: &Descendants,
     inputs: [&Body<T>; 2],
 ) -> Option<crate::RowCell> {
-    output_input_end(Cell::Edge(e), ledger, views, desc, inputs)
-        .ok()
-        .map(|(input, cell)| crate::RowCell::Input { input, cell })
+    PROBE_ALONG.with(|c| c.set(false));
+    let r = output_input_end(Cell::Edge(e), ledger, views, desc, inputs);
+    if r.is_ok() && PROBE_ALONG.with(std::cell::Cell::get) {
+        eprintln!("PROBE-ALONG-JOIN {e:?} -> {r:?}");
+        if probe_on("along_join") {
+            panic!("PROBE-ALONG-JOIN reached");
+        }
+    }
+    r.ok().map(|(input, cell)| crate::RowCell::Input { input, cell })
+}
+
+thread_local! {
+    pub(super) static PROBE_ALONG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+pub(super) fn probe_on(what: &str) -> bool {
+    std::env::var("PROBE").is_ok_and(|v| v.split(',').any(|w| w == what))
 }
 
 /// **Why [`output_input_end`] reads a cell back to no input cell.**
@@ -5873,9 +5886,27 @@ pub(super) fn output_input_end<T: Real>(
                 let along = desc.along[input.index()]
                     .iter()
                     .find_map(|&(edge, chord)| (chord == e).then_some(edge));
+                if along.is_some() {
+                    PROBE_ALONG.with(|c| c.set(true));
+                }
                 Cell::Edge(along.unwrap_or(e))
             }
-            Cell::Face(f) => Cell::Face(desc.fragments[input.index()].root(view.face_from(f)?)),
+            Cell::Face(f) => {
+                let g0 = view.face_from(f)?;
+                let root = desc.fragments[input.index()].root(g0);
+                // (d): the old hand loop over divisions(input, Recut).
+                let from: BTreeMap<FaceKey, FaceKey> =
+                    desc.divisions(input, Keys::Recut).copied().collect();
+                let mut g = g0;
+                while let Some(&up) = from.get(&g) {
+                    g = up;
+                }
+                assert_eq!(g, root, "PROBE-D old loop and Minted::root differ");
+                if root != g0 && probe_on("face_root") {
+                    panic!("PROBE-FACE-ROOT reached");
+                }
+                Cell::Face(root)
+            }
             Cell::Vertex(_) => return None,
         };
         let end = input_end((input, key), &ledger.mints);
