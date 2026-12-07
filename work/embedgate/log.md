@@ -91,3 +91,7 @@
   - The built→refused row is not new: main's corpus gained `path_sweeps`, which shifted the 4-part deal, so the same Plane/Cylinder departure moved from part_1 to part_2 (EMBEDCHART's departure row).
   - Of the 50 ask-off reds, 35 predate the ties and the carry, and 10 are main's on evidence (the corpus pins and rosters that miss `path_sweeps`). 5 are undetermined (viewer windmill story and display budget, two sweep rows, a step-import mesh row). I'm running those 5 on main at the merge's main parent (6ea68761e8).
 - 2026-12-07 (orchestrator): ran the 5 undetermined ask-off reds on main at the merge's main parent (6ea68761e8) here; all 5 fail on main too. So all 50 ask-off reds are main's or predate the branch's work: the gate branch adds no regression.
+- 2026-12-07 (orchestrator): the gate lane confirms the ask-off split from CI.
+  - 49 of the 50 are red in main's own nightly (run 47756289266 at 059359cd12).
+  - The 50th, step-import `a_sphere_face_whose_hole_grazes_its_pole_meshes`, is a stale TESSLANE pin on main: the mesh no longer folds since the near-pole-circle work. The TESSLANE orchestrator has been told.
+  - Not ours. The gate branch adds no regression.
