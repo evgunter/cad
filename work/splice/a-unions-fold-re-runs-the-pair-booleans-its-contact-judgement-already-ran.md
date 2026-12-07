@@ -2,7 +2,8 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: open
+status: parked
+blocked_on: [8684]
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -68,3 +69,10 @@ The lane dispatched on this row stopped before building and reported:
 - **What would gain** is redefining the fold's first step, where pair (0, 1) is judged in operand order, to *be* that judgement. That saves one of the pot's four booleans. But it contradicts the "Contact" docs (the fold "decides none of its own"). It also contradicts `crates/editor-core/REFERENCES.md`'s DM4: the judgement's cost, "if it becomes a measured performance problem, it is raised to Ev, not optimized around the rule".
 
 This is now a design fork for Ev. Two designers are weighing it before an `[ev]` PR.
+
+**2026-12-07: the fork is with Ev on PR 8684.** The two designers converged:
+- a handed verdict builds what deciding it builds;
+- the fold's first step is its first two members' judgement wherever that ran in list order (about 205 s → 115 s on the teapot union at 1e-6);
+- sharing sections across booleans is rejected (about 4 s of a 90 s boolean).
+
+The next cost is the per-step gate, filed as `a-unions-fold-gates-the-whole-accumulation-at-every-step`.

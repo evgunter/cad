@@ -2384,3 +2384,16 @@ re-pinned the two lines. **Please check these dispositions:**
     - the code of `NaryJudgement::body` is right and its doc stale;
     - the per-step gate (about 40%) is the next lever and gets a row.
   - **Round 3 sent to both.** It asks to settle what `bool_connect` measures, and rank vs list order for step 1.
+- 2026-12-07 06:50Z — **Fork 4 converged in round 3**, after splitting in round 1. A conceded both points:
+  - B's 4 s figure for the shared section stands. A's 31.7 s was the whole `bool_connect` join, which is per-operation chord minting.
+  - Reuse by rank recreates the order effect and moves the kept carrier to mint order, against #4323.
+
+  **The agreed recommendation:** a handed verdict builds what deciding it builds, and the fold's first step is its judgement wherever that ran in list order (≈205 s → 115 s on the teapot union at 1e-6). Shared sections are rejected.
+  - **`[ev]` PR 8684 opened** (`splice/ev-nary-union-first-step`). It edits DM4 in `crates/editor-core/REFERENCES.md` by adding one paragraph, the cost sentence kept. The body carries A's and B's final For Ev sections verbatim. I'm subscribed for Ev's comments.
+  - **No DESIGN-FORK-LOG row:** both designers ran on Opus during the Fable outage (Ev's instruction this sitting), so the fork carries no model-comparison data. This follows the spirit of MODEL-COMPARE rule 12. To tell Ev at hand-back.
+  - **Rows:**
+    - the fold-cost row is parked on 8684;
+    - filed P2 `a-unions-fold-gates-the-whole-accumulation-at-every-step` (design: true);
+    - filed P3 `nary-judgement-body-doc-says-no-records-are-carried` (cost E).
+
+    Designers archived.
