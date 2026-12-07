@@ -563,19 +563,15 @@ impl ReplayStructure {
     ///
     /// # Errors
     ///
-    /// [`crate::PathError::UnderdeterminedLeg`] where the walk refuses
-    /// the form, which its kernel refused first.
-    ///
-    /// # Panics
-    ///
-    /// Where the loop's `segments` are not its schedule's pieces: a
-    /// kernel that built other than its schedule.
-    pub fn carrier<T: Real>(
+    /// [`crate::PathError::ScheduleDisagrees`] where the walk refuses the
+    /// form, which its kernel refused first, or the loop's `segments`
+    /// are not its schedule's pieces.
+    pub(crate) fn carrier<T: Real>(
         form: crate::StepForm,
         segments: usize,
     ) -> Result<Self, crate::PathError<T>> {
         let schedule = carrier_schedule(form)?;
-        let (steps, _, pieces) = read_off::<T>(&schedule, &vec![true; segments], &[]);
+        let Filled { steps, pieces, .. } = read_off::<T>(&schedule, &vec![true; segments], &[])?;
         Ok(Self {
             fillets: Vec::new(),
             steps,
@@ -589,39 +585,51 @@ impl ReplayStructure {
 ///
 /// # Errors
 ///
-/// [`crate::PathError::UnderdeterminedLeg`] where the walk refuses it:
+/// [`crate::PathError::ScheduleDisagrees`] where the walk refuses it:
 /// the form's own kernel refused that first.
 pub(crate) fn carrier_schedule<T: Real>(
     form: crate::StepForm,
 ) -> Result<crate::Schedule, crate::PathError<T>> {
     crate::chain_shape(&[form])
         .map(|shape| shape.schedule)
-        .map_err(|_| crate::PathError::UnderdeterminedLeg {
+        .map_err(|fault| crate::PathError::ScheduleDisagrees {
             site: "a complete-loop form its walk refuses",
+            walk: Some(fault),
         })
 }
 
+/// **What a replay filled**: per step the span of segments its drawn
+/// pieces are, every arc an authored radius drew, and the piece each
+/// segment is ([`ReplayStructure`]'s fields of the same names).
+pub(crate) struct Filled {
+    pub(crate) steps: Vec<StepSpan>,
+    pub(crate) radii: Vec<RadiusEmission>,
+    pub(crate) pieces: Vec<Piece>,
+}
+
 /// **What a replay filled, read off the walk's schedule** and, per
-/// piece in its order, whether the replay `drawn` it: per step the
-/// span of segments its drawn pieces are, every arc an authored radius
-/// of `program` drew ([`radius_role`]), and the piece each segment is.
+/// piece in its order, whether the replay `drawn` it: each step's span
+/// is its drawn pieces, each radius emission a drawn piece one of whose
+/// owner's radius arguments drew it ([`radius_role`], `program` holding
+/// the owners).
 ///
-/// # Panics
+/// # Errors
 ///
-/// Where `drawn` does not cover the schedule's pieces, one flag each: a
-/// replay that filled other than its schedule, a kernel bug.
+/// [`crate::PathError::ScheduleDisagrees`] where `drawn` does not hold
+/// one flag per piece the schedule names.
 pub(crate) fn read_off<T: Real>(
     schedule: &crate::Schedule,
     drawn: &[bool],
     program: &[crate::Step<T>],
-) -> (Vec<StepSpan>, Vec<RadiusEmission>, Vec<Piece>) {
+) -> Result<Filled, crate::PathError<T>> {
     let fills: Vec<(usize, Piece)> = schedule.fills().collect();
-    assert_eq!(
-        fills.len(),
-        drawn.len(),
-        "a replay fills each piece its schedule names, drawn or not"
-    );
-    let mut spans = Vec::with_capacity(schedule.len());
+    if fills.len() != drawn.len() {
+        return Err(crate::PathError::ScheduleDisagrees {
+            site: "a replay left a piece its schedule names unfilled",
+            walk: None,
+        });
+    }
+    let mut steps = Vec::with_capacity(schedule.len());
     let (mut radii, mut pieces) = (Vec::new(), Vec::new());
     let mut fills = fills.into_iter().zip(drawn).peekable();
     for step in 0..schedule.len() {
@@ -642,9 +650,13 @@ pub(crate) fn read_off<T: Real>(
             }
             pieces.push(piece);
         }
-        spans.push(StepSpan::new(start, pieces.len()));
+        steps.push(StepSpan::new(start, pieces.len()));
     }
-    (spans, radii, pieces)
+    Ok(Filled {
+        steps,
+        radii,
+        pieces,
+    })
 }
 
 /// A segment's structural shape — the part of a classification that is
@@ -865,7 +877,7 @@ pub enum Decision {
     /// the step alone does not name one of them, and the position is
     /// what both sides of the comparison have in common.
     RadiusEmission {
-        /// The emission's index, in emission order.
+        /// The emission's index, in segment order.
         at: usize,
     },
     /// Which piece one segment is.

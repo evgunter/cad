@@ -133,14 +133,15 @@
 use geom_core::{Point2, Real, Sign, Tol};
 
 use crate::gate::Gate;
+use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
     Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
-    leg_end_tip, linear_band, seam_joint,
+    PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_end_tip,
+    linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -163,16 +164,14 @@ pub(super) fn open_ray<T: geom_core::Decide>(
             radius: super::authored_length(r),
         }
     })?;
-    let meta = PendingMeta {
-        bound_at: core.current_step()?,
-    };
+    let bound_at = core.current_step()?;
     core.open_pending(
         verbs::Pending::Ray(verbs::PendingRay {
             origin: at,
             dir,
             radius,
         }),
-        meta,
+        bound_at,
     );
     Ok(())
 }
@@ -189,10 +188,8 @@ pub(super) fn open_arc<T: ArcCarrierScalar>(
             radius: super::authored_length(r),
         }
     })?;
-    let meta = PendingMeta {
-        bound_at: core.current_step()?,
-    };
-    core.open_pending(verbs::Pending::Arc(arc), meta);
+    let bound_at = core.current_step()?;
+    core.open_pending(verbs::Pending::Arc(arc), bound_at);
     Ok(())
 }
 
@@ -234,12 +231,12 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     });
     let band = linear_band(tol)?;
     let dir = carrier_tangent(anchor, centre, winding, band)?;
-    let (pending, meta) =
+    let (pending, bound_at) =
         core.take_pending("arc-carrier fillet arrival without an opened fillet")?;
-    let trims = core.resolving(meta.bound_at, false, |core| {
+    let trims = core.resolving(bound_at, false, |core| {
         let trims = core.fit_arc_fillet(
             resolver,
-            meta.bound_at,
+            bound_at,
             [
                 pending.side(),
                 arc_fillet::FilletSide {
@@ -256,7 +253,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // declared exactly when that run exists; on an exact fit the
         // fillet arc ends the side at the anchor itself and the
         // outgoing direction stays free.
-        core.emit_fillet_arc(&trims, trims.fit_out == Sign::Positive, meta.bound_at)?;
+        core.emit_fillet_arc(&trims, trims.fit_out == Sign::Positive, bound_at)?;
         Ok(trims)
     })?;
     let tip = if trims.fit_out == Sign::Positive {
@@ -273,7 +270,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             crate::Facts::Registered,
         )
         .through(through);
-        core.push_arc(anchor, arc)?;
+        core.push_arc(anchor, arc, PieceRole::RunOut)?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -285,7 +282,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // fillet arc's — the segment actually behind the tip. The two
         // circles are tangent there by construction, so the direction
         // agrees between them to the band.
-        core.not_drawn()?;
+        core.not_drawn(PieceRole::RunOut)?;
         let head = core.head()?;
         let end_dir = carrier_tangent(head, centre, winding, band)?;
         let chord = (head - trims.t1).norm_squared().sqrt();
@@ -326,11 +323,11 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
     // The arrival's END tangent is the carrier's tangent at the entry
     // point — the incoming half of the seam junction.
     let end_ang = carrier_tangent(start_pos, centre, winding, band)?;
-    let (pending, meta) = core.take_pending("arc-carrier close without an opened fillet")?;
-    let trims = core.resolving(meta.bound_at, true, |core| {
+    let (pending, bound_at) = core.take_pending("arc-carrier close without an opened fillet")?;
+    let trims = core.resolving(bound_at, true, |core| {
         let trims = core.fit_arc_fillet(
             resolver,
-            meta.bound_at,
+            bound_at,
             [
                 pending.side(),
                 arc_fillet::FilletSide {
@@ -348,8 +345,8 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
     if trims.fit_out == Sign::Positive {
         // The arrival still has carrier run left: the fillet arc is an
         // interior segment and the run itself closes the loop.
-        core.resolving(meta.bound_at, true, |core| {
-            core.emit_fillet_arc(&trims, true, meta.bound_at)
+        core.resolving(bound_at, true, |core| {
+            core.emit_fillet_arc(&trims, true, bound_at)
         })?;
         let head = core.head()?;
         let arc = super::side_arc(
@@ -361,7 +358,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             crate::Facts::Registered,
         )
         .through(through);
-        core.close_leaving(Some(arc), FirstSeg::Arc)?;
+        core.close_leaving(Some(arc), FirstSeg::Arc, PieceRole::RunOut)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -379,10 +376,14 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         // other fillet arc, so the close re-reads its STORED form too —
         // the seam junction check below reads the resolver's computed
         // carrier and says nothing about what was stored.
-        let leaving = core.resolving(meta.bound_at, true, |core| {
-            let leaving = core.record_fillet_arc(trims.arc.radius, meta.bound_at)?;
-            core.close_leaving(Some(trims.fillet().decided()), FirstSeg::Arc)?;
-            core.not_drawn()?;
+        let leaving = core.resolving(bound_at, true, |core| {
+            let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
+            core.close_leaving(
+                Some(trims.fillet().decided()),
+                FirstSeg::Arc,
+                PieceRole::Arc,
+            )?;
+            core.not_drawn(PieceRole::RunOut)?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
@@ -1485,6 +1486,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         self.core.push_arc(
             leg.end,
             crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
         Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))

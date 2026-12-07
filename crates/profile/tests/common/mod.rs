@@ -720,13 +720,13 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
 /// step later — a step credited with its NEIGHBOUR's segments — passes
 /// all three, and the row that reds on it is
 /// `editor-core/tests/edit_step_segments.rs`'s attribution section,
-/// which reads each step's own authored endpoint. What this DOES catch
-/// is a span minted outside that reading against a loop it does not
-/// describe: `ReplayStructure::carrier` is built from the carrier
-/// form's schedule at a different site from the loop this compares
-/// against, and a re-shaped reading that broke the partition would
-/// land here on the whole corpus rather than on whichever suite
-/// noticed.
+/// which reads each step's own authored endpoint. A carrier form's
+/// spans are read off its schedule the same way, and its count is
+/// checked where the record is made. So what is left to catch is a
+/// record paired with a loop it was not read against: the closed
+/// loop's program, record and loop travel together from here, and a
+/// re-pairing that broke the partition would land here on the whole
+/// corpus rather than on whichever suite noticed.
 pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
     let spans = &closed.structure.steps;
     assert_eq!(

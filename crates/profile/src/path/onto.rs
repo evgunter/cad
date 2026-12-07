@@ -18,6 +18,7 @@ use super::{
     PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm, leg_end_tip,
     onto_arc_geom, sealed, seam_joint,
 };
+use crate::structure::PieceRole;
 
 /// An [`arc_onto`](PartialPath::arc_onto) target: an authored absolute
 /// point or [`Start`], each then awaiting its one director, or
@@ -208,6 +209,6 @@ fn close<T: Decide>(
     let start_ang = depart(&mut core, pos, departure, tol)?;
     let arriving = Incoming::fresh(arrival, leg_arm(g.carrier, g.chord));
     seam_joint(&mut core, how, &arriving, start_ang, tol)?;
-    core.close_leaving(g.arc, FirstSeg::Arc)?;
+    core.close_leaving(g.arc, FirstSeg::Arc, PieceRole::Leg)?;
     core.build(tol)
 }
