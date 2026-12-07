@@ -407,10 +407,9 @@ pub mod test_support {
     /// that no pair of `recorded` names**: two distinct line edges on
     /// the same two point keys (`census::shared_segments`), against the
     /// edge–edge records a body holds (`ContactRecords::edge_edge`).
-    /// Tier 3′ passes such a pair on its shared bounds today
-    /// (`census::ee_collinear_lane`), an exemption that comes out once
-    /// the doors record the coincident edges they mint (Ev, PR 5967
-    /// decisions 2 and 3); a door that does leaves none.
+    /// Tier 3′ refuses each such pair unrecorded
+    /// (`census::ee_collinear_lane`); a door that records the coincident
+    /// edges it mints leaves none.
     #[must_use]
     pub fn unrecorded_shared_segments<T: Real>(
         body: &Body<T>,
