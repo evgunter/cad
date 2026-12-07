@@ -1007,6 +1007,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     // bounds at `reach`: A's quarter-turn under `y = 0`, B's over it,
     // each with a flank along `x`, B's bounds at the short arm.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,
@@ -1053,6 +1054,7 @@ fn pierce_germ_line() -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1105,6 +1107,7 @@ fn within_a_quarter(dir: Vec3<f64>) -> Result<(), BooleanError> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let s = BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start: x,
         end: y,
@@ -1470,6 +1473,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
     // Each corner's face counterclockwise about its outward normal, its
     // bounds at `reach`.
     let sector = |start: Vec3<f64>, end: Vec3<f64>, reach: f64, face| BoolSector {
+        carried: None,
         he: crate::entity::HalfEdgeKey::default(),
         start,
         end,
@@ -2531,6 +2535,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("insert.rs", "beside_order", "Coincide::Sectors", 1),
     ("insert.rs", "germ_dir", "BooleanDecision::SelfCheck", 1),
     ("insert.rs", "germ_dir", "SelfCheck::GermLine", 1),
+    ("insert.rs", "moved_ray", "Coincide::Sectors", 1),
     ("insert.rs", "record_germ_dir", "Coincide::TangentLocus", 2),
     ("insert.rs", "walk_faces_first", "Coincide::Sectors", 1),
     ("insert.rs", "walks_after", "Coincide::Sectors", 1),
@@ -2606,6 +2611,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "Coincide::Sectors", 1),
+    ("mod.rs", "decision_words", "Coincide::SectorSide", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnFace", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnSection", 1),
     ("mod.rs", "of_lever_rung", "BooleanDecision::of_lever", 1),
@@ -2953,17 +2959,17 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::BisectorSide",
         1,
     ),
-    ("sectors.rs", "star_fault", "Coincide::Sectors", 1),
     (
         "sectors.rs",
         "order_fault",
         "BooleanDecision::DirectionSense",
         1,
     ),
-    ("sectors.rs", "order_fault", "Coincide::Sectors", 1),
     ("sectors.rs", "sector_fault", "BooleanDecision::Corner", 1),
     ("sectors.rs", "coincident_run", "Coincide::Sectors", 1),
-    ("sectors.rs", "crescent", "Coincide::Sectors", 3),
+    ("sectors.rs", "departure_code", "Coincide::SectorSide", 1),
+    ("sectors.rs", "sectors_coincide", "Coincide::Sectors", 1),
+    ("sectors.rs", "crescent", "Coincide::Sectors", 2),
     (
         "sectors.rs",
         "direction_sense",
@@ -2980,7 +2986,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("sectors.rs", "read_refusal", "Coincide::SectorSide", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorCurving", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
-    ("sectors.rs", "runs_into", "Coincide::Sectors", 2),
+    ("sectors.rs", "runs_into", "Coincide::Sectors", 1),
     ("sectors.rs", "first_order_overlap", "Coincide::Sectors", 1),
     ("sectors.rs", "junction_bound_side", "Coincide::Rim", 1),
     ("sectors.rs", "junction_lump", "Coincide::Rim", 1),
@@ -2992,8 +2998,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "LeverArm::SectorCurving",
         1,
     ),
-    ("sectors.rs", "within_half_turn", "Coincide::Sectors", 1),
-    ("sectors.rs", "within_signs", "Coincide::Sectors", 1),
     (
         "slit.rs",
         "crossing_escalated",

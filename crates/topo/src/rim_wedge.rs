@@ -806,7 +806,7 @@ impl<T: Decide> FaceOnLocus<T> {
         // then not cover the point. The ride is kept instead, so it can
         // refuse where its end alone would have passed it.
         let ride = |&(lo, hi, sign): &(T, T, geom_core::Sign), k: i32| {
-            let s = s + tau * T::count(k);
+            let s = s + tau * T::integer(k);
             let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
             Rung::of_reading(covers.map(|covers| covers.then_some(sign)))
         };
@@ -1145,7 +1145,8 @@ fn crossings<T: Decide>(
                             for sgn in [-1_i32, 1] {
                                 candidates.push(
                                     p0 + w
-                                        * ((-qb + root * T::count(sgn)) / (qa * T::from_f64(2.0))),
+                                        * ((-qb + root * T::integer(sgn))
+                                            / (qa * T::from_f64(2.0))),
                                 );
                             }
                         }

@@ -826,5 +826,8 @@ fn render_rat(c: &Rat) -> String {
     if c.den.is_one() {
         return format!("{}·2^{}", c.num, c.exp2);
     }
+    if c.exp2 == 0 {
+        return format!("{}/{}", c.num, c.den);
+    }
     format!("{}/{}·2^{}", c.num, c.den, c.exp2)
 }

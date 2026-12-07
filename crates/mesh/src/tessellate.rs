@@ -615,6 +615,15 @@ impl Routes {
         .0
     }
 
+    /// This table with face `fk` routed to the chart lane, for a row
+    /// whose subject is what that lane does with a face the route hands
+    /// another.
+    #[cfg(test)]
+    pub(crate) fn with_trimmed(mut self, fk: FaceKey) -> Self {
+        self.faces.insert(fk, Entry::Trimmed);
+        self
+    }
+
     /// This table with face `fk` routed to the curved lane on
     /// `rectangle`, for a row whose subject is what that lane does with a
     /// face the route would not hand it.

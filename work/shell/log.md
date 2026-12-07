@@ -1651,3 +1651,12 @@ Ev said go.
   - Dropped the bend guard; the tangency row is re-pinned as served, and a φ=0 `TangentDihedral` row is added.
   - Typed `MovedEdgeCause`; the separating-cylinders NoBranch row; `its_own_reach` deduplicated; `reads_region` kept as a documented census.
   - The focused delta check went to the same reviewer.
+
+## 2026-12-07 11:0xZ — PR 8677 approved, merged
+
+- The focused re-check APPROVED ce46426d.
+  - Wiring: mutants A and B are red.
+  - Dropping the bend guard opens no wrong answer: probed to the separation and to tangency, with typed `NoBranch` or `Tangent` past them.
+  - S1 was kept as a documented census (NOTE: a per-kind-pair row against `NoRegion` would make it mechanical).
+- Closed `the-offset-lane-asks-the-section-value-over-the-old-edges-ball` and `the-offset-lane-reads-plane-cylinder-on-a-second-lever`.
+- With this merge, no SHELL P0/P1 row is open.
