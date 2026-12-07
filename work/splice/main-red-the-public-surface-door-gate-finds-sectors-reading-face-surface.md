@@ -2,10 +2,12 @@
 id: main-red-the-public-surface-door-gate-finds-sectors-reading-face-surface
 kind: issue
 title: Main red: topo's live::tests::the_public_surface_door_is_read_only_outside_the_crate finds boolean/sectors.rs reading Body::face_surface inside the crate
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-12-07
 priority: P2
 cost: E
+pr: 8693
 ---
 
 
@@ -48,3 +50,10 @@ The gate's doc says a face is read inside the crate through a resolved
 `Body::face`'s. Either the two reads in `sectors.rs` go through the
 view, or the gate's list names `sectors.rs` with the reason it reports
 its own miss. Which is SPLICE's call; this row only records the red.
+
+## Closed by PR 8693
+
+`boolean::sectors` (`BoolSector::of_star` and its divider `section`)
+reads a star face's surface through its resolved `FaceView`
+(`body.proven_face(face).surface()`), not `Body::face_surface`. The
+door gate passes, and so does topo's fast set.
