@@ -1,0 +1,26 @@
+---
+id: a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure
+kind: issue
+title: An edge lying within the band of its partner sphere over its whole span refuses its departure (tilted_sphere_pair δ 1e-4), where the uncharged tangent read a side
+status: closed
+opened: 2026-12-06
+priority: P3
+cost: M
+closed: 2026-12-06
+pr: 8579
+---
+
+
+Found by `review-curved-refuses-the-germ-plane-invariant-since-7920`'s lane (branch `splice/germ-plane-since-7920`), which reads a bound's side at a shared vertex by where it goes past the vertex (`geom_brep::curve_face::carrier_distance::departure`).
+
+## What
+
+`sweep`'s `tilted_sphere_pair::a_section_passing_near_a_pole_or_through_it_builds`, at δ = 1e-4 (default ε), refuses `Escalated { Coincidence(SectorSide) }` on `curve_face_departure`, margin 9.61e-9 in the band (1e-9, 1e-8). It built before.
+
+The edge is a circle arc of 1.4e-4 rad (parameters 1.57066 → 1.57080), read against a sphere from its vertex. Its distance from the sphere, at tenths of its span from the vertex: 0, 9.6e-11, 3.8e-10, 8.6e-10, 1.5e-9, 2.4e-9, 3.5e-9, 4.7e-9, 6.1e-9, 7.8e-9, 9.61e-9. So the whole edge stays inside the band. No point of it is decided off the sphere, and the run reading cannot certify it on the sphere either. The tangent-plane reading this replaced decided a side from the arc's first-order departure at its reach. That was a guess the row survived: the edge never stands clear of the sphere by the band.
+
+## Closed: the refusal is right
+
+Main built this row on a guess. Its first-order tangent read a side off a bound that never stands clear of the sphere by the band. The ratified end rule (C5, `crates/geom-brep/README.md`) joins to an end only a run decided *on* the partner. A run that stays in the band's gray zone, `(ε, Kε)`, is neither decided on nor decided off, so the bound has no side the band resolves, and the typed refusal (`Coincidence(SectorSide)`, with the recourse to tighten the tolerance) is the honest answer. Both designers weighing it agreed.
+
+The row moved with the PR that read sides by departure. `tilted_sphere_pair::a_section_passing_near_a_pole_or_through_it_builds` now expects that refusal at δ 1e-4 at ε 1e-9. At ε 1e-6 the edge lies within the zero band, and at 1e-12 it is far past the band.

@@ -101,7 +101,8 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use finish::{
-    FinishDesync, PlanePieces, SplitFinishError, SplitNaming, SplitPart, SplitResult,
+    FinishDesync, HalfSpaceReading, PlanePieces, SplitFinishError, SplitNaming, SplitPart,
+    SplitResult,
 };
 pub use neighborhood::{BoundClass, classify_neighborhood};
 pub use section::{

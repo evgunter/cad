@@ -152,6 +152,8 @@ mod a_move_through_a_neighbour_inverts_the_body;
 mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
+#[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
+mod a_pin_through_a_countersink_reads_both_nappes;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
@@ -551,6 +553,8 @@ mod verbs_shell;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
+#[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
+mod a_thin_tube_cut_by_a_brick_meshes;
 #[path = "a_thin_wall_bounds_the_band.rs"]
 mod a_thin_wall_bounds_the_band;
 #[path = "a_tiny_lune_on_a_wide_sphere_reads_its_own_extent.rs"]

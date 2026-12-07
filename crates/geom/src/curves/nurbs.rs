@@ -1302,8 +1302,8 @@ macro_rules! nurbs_curve {
                 by_span
                     .iter()
                     .flat_map(|(i, pieces)| {
-                        let (start, width, per) = (held[*i], held[*i + 1] - held[*i], pieces.len());
-                        let at = move |j: usize| start + width * T::count_ratio(j, per);
+                        let (start, end, per) = (held[*i], held[*i + 1], pieces.len());
+                        let at = move |j: usize| T::station(start, end, j, per);
                         pieces.iter().enumerate().map(move |(j, piece)| {
                             let covered = hi.min(at(j + 1)) - lo.max(at(j));
                             piece.sup_norm() * covered.max(T::zero())

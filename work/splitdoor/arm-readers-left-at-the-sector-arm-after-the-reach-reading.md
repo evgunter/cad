@@ -91,3 +91,13 @@ the reverse case, first measure which record carries the surviving On
 code in the candidate pose.
 
 **2026-11-01 (ONEREAD, PR 6247):** `bool_cone_arc` and `bool_cone_within` are retired with `sectors::arc_side` and `sectors::in_sector`. The vertex-vertex rows now read through one gathered `link::Cone` (`boolean::vtxfac::cone_classes`); a witness pose that refused at those readings reaches the cone's `link_*` readings instead.
+
+## The reverse case's witness (2026-12-06, SPLICE)
+
+The candidate witness reaches it, and since PR 7920's end rule it is reached on a plain extrude pair. Pose: `review_curved`'s disc slab `r = 0.05` below the boss's long edge (`c = −r`, `θ = 1e-4`).
+- The long edge and the disc's rim run within the band of each other from the vertex to their second crossing at `2rθ`, and the end rule gives that crossing to the vertex. So past the vertex the long edge stands outside the disc, and the rim outside the boss.
+- Read at the arm against the cylinder's tangent plane, the long edge reads `In` by `θ·reach` (4e-6 at 0.04), and the rim's tangent reads inside the boss's top sector. The sector pass planned a germ the reduction's records could not close: `ClassificationInvariant` in `germ_locus` on one order, `UnpairedLooseEnds` on the other.
+
+`review-curved-refuses-the-germ-plane-invariant-since-7920` answers it for the sector passes. A bound with a curve behind it (an edge, a divider's section of its face, a germ's section of its two faces) reads its side by where it goes past the vertex (`departure`), and in a coplanar sector by its departure from the face across the bound. The readers it moved: `pair_codes`, recl's flank keys and line-cone membership, vtxfac's pierce entries, `first_order_overlap`, `rays_within` and `runs_into`.
+
+Still left at the arm here: `crescent` (only `sector_overlap`'s first-order step moved), recl's ray-event grouping, `beside_order` / `walks_after`, and vtxfac's strut anchors.
