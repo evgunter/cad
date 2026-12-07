@@ -75,3 +75,13 @@
   - copy the rows filed on the gate branch to main.
 - 2026-12-07 (orchestrator): gate lane JOB 1: main merged into `embedgate/gate` (4e99a34f35). Only 12 files conflicted; resolutions are listed in its report, both intents kept where both sides changed one function. Build, clippy, fmt and tracker lint are clean. Three script gates are red, the same as before the merge (engine-leaves and bounds-allowlist counts, plus from-computed-sites at the gate's own `solid_embedding_finding`); the lane fixes them alongside the re-census.
 - 2026-12-07 (orchestrator): gate lane JOB 3: PR 8704 (tracker only) merged to main. It brings the 10 rows filed on the gate branch (seven no-tie-reading kinds, two carry rows, one embedchart) and the updated carry and slit rows. JOB 2 re-census is running on `embedgate/gate-measure` d191042abe.
+- 2026-12-07 (orchestrator): the gate lane's interim re-census on the merged gate (4e99a34f35).
+  - Gate-caused reds ≈ 587 workspace-wide, from ≈ 733 on 6 Dec:
+    - vertex–vertex (94) and edge–edge (23) are gone;
+    - BoundaryMeetsItself 155 → 56;
+    - departure ≈ 315 and budget ≈ 50, the engine rows of EMBEDCHART and EMBEDWALK;
+    - VertexFace ≈ 80; VertexEdge ≈ 50; second order ≈ 25.
+  - One test moved from built to refused (editor-core `every_offered_assertion_across_the_corpus_quiets_its_row_part_2`, departure at an edge, Plane/Cylinder), untraced.
+  - Price unchanged at 71% of test time; refusing asks are 66% of gate time.
+  - Tour re-walk pending on main's klein fix.
+- 2026-12-07 (orchestrator): the vertex–edge and vertex–face tie rows rebanded P0 and specced. Dispatched to one Opus lane (session_01BJC3B5PtHizJ4jneKYQarF), vertex–edge first, then vertex–face stacked on it. Dual review each.
