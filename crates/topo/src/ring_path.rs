@@ -2458,7 +2458,7 @@ fn plane_roots<T: geom_brep::ScalarLanes>(
     let meetings = match geom_brep::curve_face::cross(&span, &plane, band) {
         Ok(read) => match read.pose {
             Pose::Apart | Pose::Isolated(_) => read.meetings,
-            Pose::Lies | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),
+            Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => return Ok(PlaneMeet::Along),
         },
         Err(refusal) => {
             // The windows' worst reading: an escalation asks the next path

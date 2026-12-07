@@ -1915,6 +1915,8 @@ fn the_persist_doors_nested_arms_carry_their_own_word() {
         verb: None,
     };
     assert_eq!(program_refusal_tag(&program), "transition");
+    let not_a_path = ProgramRefusal::NotAPath(pncad::document::PathFault::LoopCount { loops: 2 });
+    assert_eq!(program_refusal_tag(&not_a_path), "not_a_path");
 
     let distribution = DistributionFault::NonFinite {
         field: DistributionField::Sigma,
@@ -3083,6 +3085,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &["node"],
     );
+    // A program that is no path's: the fault is the one field of the
+    // nested refusal the carrier publishes, `inner_variant` beside it
+    // still the program refusal's own `not_a_path`.
+    let not_a_path = E::ProfileProgramRefused {
+        node: sp(1),
+        refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
+            pncad::document::PathFault::Closes,
+        )),
+    };
+    carries(&not_a_path, &["node", "path_fault"]);
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",
@@ -4972,6 +4985,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "decision_site_tag",
         values: &[
+            "arc_on_face",
             "battery_joint",
             "battery_support_axis",
             "battery_turn",
@@ -4982,6 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
+            "line_on_curved_face",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -5785,6 +5800,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "path_error_tag",
         values: &[
             "arc_center_not_equidistant",
+            "arc_leg_on_bound_arrival",
             "arc_leg_on_open_fillet",
             "arc_miss_below_scene_resolution",
             "arc_misses_authored_point",
@@ -5814,6 +5830,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "nonpositive_rectangle_side",
             "overdetermined_junction",
             "polygon_too_few_vertices",
+            "schedule_disagrees",
             "seam_arrival_lever_too_short",
             "seam_arrival_off_direction",
             "seam_retrims_arc_first_side",
@@ -5822,6 +5839,23 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_direction",
             "zero_direction",
         ],
+        delegates: &[],
+    },
+    TagEntry {
+        function: "path_fault_tag",
+        values: &[
+            "block",
+            "closes",
+            "complete_loop",
+            "drawn_on",
+            "lattice",
+            "loop_count",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
+        function: "path_place_tag",
+        values: &["corner_after", "leg"],
         delegates: &[],
     },
     TagEntry {
@@ -6945,6 +6979,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // can be. The edit door publishes its fault on `inner_variant`;
     // the load door says it in the message alone.
     ("loft_shape", 2),
+    // A coincidence, on two attributes: a path's program holding other
+    // than one loop (`path_fault_tag`, on `EditError.path_fault`), and
+    // a profile's ids not one list per loop (`step_id_fault_tag`, on
+    // `inner_variant`).
+    ("loop_count", 2),
     // One fact at the edit and load doors: a constraint the per-mate
     // admission refuses, its fault carried whole.
     ("mate_refused", 2),

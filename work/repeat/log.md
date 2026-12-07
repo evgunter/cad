@@ -46,3 +46,13 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
   - Ev's follow-up ("suspicious of this information flow existing at all") went to two designers. They agreed on `[ev]` PR 8600: retire the fillet run-out's takeover of the next leg's name, so a segment is named by the step that draws it.
   - Ev answered "looks good", and asked for structure that makes the flow hard to represent, since it has crept back at least 3 times. That is round 2 with the same designers.
   - Unit 4 (runs) waits on 8561 and 8600.
+
+- 2026-12-06: `[ev]` PR 8600, the one-namer rule. Ev replied "the diff looks good, i think", leaning to designer A on spans (a step's edges are the pieces it owns).
+  - The orchestrator's merge was blocked by a permission check, so the merge is left to Ev.
+  - Filed the five-unit build: `a-fillet-takes-no-legs-segment` → `the-walk-emits-a-per-step-schedule-of-pieces` → `the-replay-fills-the-walks-schedule` → `a-steps-edges-are-the-pieces-it-owns`, plus `no-test-compares-two-namers`. Unit 1 is parked on PR 8600.
+  - Filed Ev's suggestion as a design issue: `a-plain-fillet-might-give-way-to-fused-fillet-verbs`.
+  - Unit 4 (runs) is re-parked on 8561 and `a-steps-edges-are-the-pieces-it-owns`.
+- 2026-12-06: Ev merged `[ev]` PR 8600. Unit `a-fillet-takes-no-legs-segment` is dispatched (Opus implementer, single FULL review).
+- 2026-12-06: PR 8642 merged (unit 1, the run-out takeover gone, both Check-first cases real: case B fixed, case A an interim `ArcLegOnBoundArrival` refusal pending `[ev]` PR 8631). Single FULL review found no MAJOR; fix pass filed `work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`. Fused-fillet question weighed by two designers and put to Ev on `[ev]` PR 8631 (keep `fillet`; an open corner becomes a lattice state). Unit 2 `the-walk-emits-a-per-step-schedule-of-pieces` dispatched.
+- 2026-12-06: PR 8664 merged (unit 2, the walk's schedule; single FULL, no MAJOR; fix pass collapsed the open corner into `Walk::pending`). Unit 3 `the-replay-fills-the-walks-schedule` dispatched.
+- 2026-12-06: PR 8671 merged (unit 3, the replay fills the walk's schedule; dual FULL, no MAJOR; fix pass made every walk/replay disagreement one fault, `ScheduleDisagrees`, and filed `the-walk-and-the-pen-each-refuse-the-order`). Unit 4 `a-steps-edges-are-the-pieces-it-owns` dispatched.

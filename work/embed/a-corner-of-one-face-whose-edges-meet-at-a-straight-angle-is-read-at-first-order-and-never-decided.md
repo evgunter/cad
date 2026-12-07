@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-06
 priority: P1
 cost: M
-design: true
 refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep, a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run]
 ---
 
@@ -79,9 +78,45 @@ a face's corner:
   sphere (`reading_in`'s `Reflex::Unread`). The witness here sits in
   that hole.
 
+## Measured (2026-12-06, `embed/corner-run-probe` @ `8544713ca0`)
+
+**A correction to the finding above.** "A crease of 5.2e-7 rad" is
+wrong. 5.2e-7 rad is the angular span of the arc `20v1`, which is
+5.2e-8 m long. The faces along it (plane `2v1`, cylinder `12v1`) meet
+at a right angle.
+
+- `12v1` is a cylinder (r = 0.1, axis −y). On its chart `20v1` leaves
+  `14v1` along +u and `8v3` along −u. The rise of `8v3` off the line is
+  0.1·(1 − cos t): rate 0.1·sin t, second derivative 0.1·cos t.
+- **The one-run reading does not present this corner**, even with the
+  surface-kind table switched off (`CR_RUN`). `run_from_line` runs and
+  `present_curved` refuses at every cell: the arc's far end `13v1` and
+  the ruling `25v1` are within 5.2e-8 m of the vertex, so the run
+  arm's clearing never passes. Verdicts are identical with the switch
+  off and on.
+- **Read one order up, the pair certifies** (`CR_M`: the piece at the
+  vertex is let through where the least second derivative over it is
+  positive). `2v1` × `12v1` alone is `Embedded` in both fillet orders,
+  presented by the line reading; 21 splits where it took 88 to refuse.
+  The rate at the vertex reads [−5e-324, 5e-324] at every width, the
+  least second derivative 0.1, so the depth is 0 m.
+- **Reach.** Under `CR_M`, 18 walks on 4 bodies are let through; the
+  only verdict that moves is this body's. Three presentation pins that
+  name the run as the reading now present by the line. Under `CR_RUN`,
+  two pins that say a corner is NOT read
+  (`a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line`,
+  `a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line`)
+  now present by the run; whether the run's region is sound there was
+  not measured. No body pinned must-refuse turns `Embedded` under
+  either switch.
+- **The body still refuses**, at a third place:
+  `two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk`.
+
 ## Design
 
-What the certificate should read at such a corner is weighed by three
-designers (draw on
-`analysis/design-fork/a-straight-angle-corner-of-one-face-read-at-first-order`)
-before a lane builds it.
+Decided (Ev, PR 8624, 2026-12-06). The corner is the second case of
+one principle in `[topology.tiers]`: a side is read at its order of
+contact. At this corner the first-order rate vanishes at the vertex, so
+the side is read one order up: the second derivative's one sign over
+the piece, and a depth within ε. Tier 3 keeps no fact. The unit is
+`a-straight-angle-corner-of-one-face-is-read-one-order-up`.

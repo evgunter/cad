@@ -9,7 +9,13 @@
 //! is left a bystander touching the division. It pins the identified
 //! case `chord_join::paths_rung`'s premise rests on. A ring crossed at
 //! its vertices, the division divided there or refusing in the band, is
-//! `a_ring_crossed_at_its_vertices_is_divided_or_refused`.
+//! `a_ring_crossed_at_its_vertices_is_divided_or_refused`. Each Boolean's
+//! result passes the census on its own records, the two edges it leaves
+//! on the pinch line recorded edge–edge (Ev, PR 5967 decision 2), none
+//! resting on the census's shared-bounds exemption. That record is not
+//! the parting's (`boolean::slit::part_riders`): the pin holds with the
+//! parting's record withheld, so it pins the Boolean's other record of
+//! the pair.
 //!
 //! The plate is built raw (`drill_hole`, described, finished): the public
 //! doors refuse its subtract (`LineWedges` overlap at the pinch line).
@@ -22,7 +28,7 @@ use common::{
     prism_ops, prism_z, split_plane,
 };
 use geom_core::{Point3, Tol, Vec3};
-use topo::{Body, ContactRecords, SplitPart, intersect, split, subtract, validate_pseudomanifold};
+use topo::{Body, SplitPart, intersect, split, subtract, validate_pseudomanifold};
 
 fn figure_eight_plate(tol: Tol) -> topo::AtRestBody<f64> {
     let pt = identity_map::<f64>;
@@ -116,11 +122,17 @@ fn a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side() {
         ),
     ] {
         let r = r.unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        let body = &r.body().unwrap_or_else(|| panic!("{what}: empty")).body;
+        let r = r.body().unwrap_or_else(|| panic!("{what}: empty"));
+        let body = &r.body;
         assert_eq!(
-            validate_pseudomanifold(body, &ContactRecords::default(), tol),
+            topo::test_support::unrecorded_shared_segments(body, r.contacts().edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{what}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            validate_pseudomanifold(body, r.contacts(), tol),
             Ok(()),
-            "{what}: the census passes"
+            "{what}: the census passes on its records"
         );
         holds_one_lobe(what, body, kept, gone);
     }

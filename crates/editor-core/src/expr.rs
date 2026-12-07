@@ -2135,7 +2135,7 @@ pub(crate) fn count_to_scalar<T: geom_core::Real>(n: i64) -> Result<T, EvalError
     // i32::try_from is total on i64 (no abs, no panic — i64::MIN is a
     // typed refusal); f64::from(i32) is exact.
     let small = i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
-    Ok(T::count(small))
+    Ok(T::integer(small))
 }
 
 /// **A structural slot's variable evaluated**: [`eval_count`] of a lone

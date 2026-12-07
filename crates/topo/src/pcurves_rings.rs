@@ -529,9 +529,7 @@ fn pick_reference<'a, T: Decide + 'a>(
     let mut best: Option<(f64, Point2<T>)> = None;
     for (pcurve, (entry, exit)) in rows {
         for j in 0..REFERENCE_SAMPLES {
-            #[allow(clippy::cast_precision_loss)] // a handful of samples
-            let s = (2.0 * j as f64 + 1.0) / (2.0 * REFERENCE_SAMPLES as f64);
-            let at = pcurve.eval(entry + (exit - entry) * T::from_f64(s));
+            let at = pcurve.eval(T::station(entry, exit, 2 * j + 1, 2 * REFERENCE_SAMPLES));
             let lever = lever(at);
             if best.as_ref().is_none_or(|(b, _)| lever > *b) {
                 best = Some((lever, at));

@@ -242,7 +242,7 @@ fn iso_arc_rate_box<T: SpanLocate>(
     if spans == 0 || !positive(angle) {
         return Err(NoSpeedBound::NoSubArc);
     }
-    let m = T::count(spans);
+    let m = T::integer(spans);
     let h = angle / m;
     let skew = ends
         .windows(2)
@@ -380,7 +380,7 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
     if controls.len() < 2 || !positive(width) {
         return Err(NoSpeedBound::NetUnbounded);
     }
-    let p = T::count(controls.len() - 1);
+    let p = T::integer(controls.len() - 1);
     let weight = N - 1;
     let fold = |f: &dyn Fn(usize) -> T, n: usize| {
         (1..n).fold((f(0), f(0)), |(lo, hi), i| (lo.min(f(i)), hi.max(f(i))))
