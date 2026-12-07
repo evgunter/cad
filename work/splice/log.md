@@ -2297,3 +2297,12 @@ re-pinned the two lines. **Please check these dispositions:**
     - the nits;
     - the state sync last.
   - The fix pass was sent to lane D. Its slow set is pending in the reviewer's session.
+- 2026-12-07 03:08Z — **PR 8579's second fix pass reported**, frozen at `edd8aada89` (main merged in), CI green.
+  - **The wall:** `wall` mints the wall as a `geom::Surface`, and `departure_from_curve` = `departure` against it. The stretch ends at the first wall meeting, and the two second-sheet probes are rows.
+  - **The squarer wall** is decided by a levered `|axis·n̂| − |radial·n̂|`.
+  - **`PairRecord::ray`** is set from `cut_ray`; `germ_dir` refuses in every build where the codes name the other ray.
+  - **Rows:** the near-parallel `cut_ray` row and the cone kind rows.
+  - **Style:** `charge_tie`, `CREASE_LEVER`, `sectors_coincide`.
+  - **Filed:** P3 `a-tangent-curves-side-of-a-sector-bound-is-read-twice`.
+  - **Probes:** the fast set 10704/10704; 1e-6 slow 25/25; default-ε slow 286/288, the two reds main's.
+  - **The second delta review (Opus)** is dispatched: `session_01BJC3B28EczefAdsQ1aJwyE`.
