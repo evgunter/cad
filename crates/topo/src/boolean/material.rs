@@ -1030,7 +1030,7 @@ impl Through {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let end = |cell: RowCell| match cell {
             RowCell::Input { input, cell } => Some((input, cell)),
-            RowCell::Tool | RowCell::Result { .. } => None,
+            RowCell::Tool => None,
         };
         let names_b = row.every_cell().any(|c| {
             matches!(

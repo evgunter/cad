@@ -59,10 +59,7 @@ pub fn census_finding_solids<T: Real>(
         touch @ E::UnrecordedContact { .. } => {
             let [x, y] = crate::census_contact_row(touch)?
                 .cells
-                .map(|cell| match cell {
-                    crate::RowCell::Result { cell } => crate::census_cell_solid(body, cell),
-                    crate::RowCell::Input { .. } | crate::RowCell::Tool => None,
-                });
+                .map(|cell| crate::census_cell_solid(body, cell));
             (x?, y?)
         }
         E::CoincidentWedgesOverlap { edges: [a, b], .. }
