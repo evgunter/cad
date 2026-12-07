@@ -204,6 +204,8 @@ fn answers(
     for (((label, r), &(_, op, swap)), &w) in six(&t.body, &p.body).into_iter().zip(&SIX).zip(&want)
     {
         let what = format!("{pose}, {label}");
+        // MEASUREMENT ONLY: asks after the six runs, by the body read.
+        topo::tmp_ask(1, &format!("read {label}"));
         match (w, r) {
             (_, Err(BooleanError::Escalated { diag, .. }))
                 if tie && diag.predicate == Some("bool_join_nearest") =>
@@ -583,6 +585,8 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
         for (pose, w) in [("B5", 0.1), ("B5′", 0.3)] {
             let (bar, meet) = corner(big_r, r, w);
             let what = format!("{name}, {pose}");
+            // MEASUREMENT ONLY: label the census door's asks.
+            topo::tmp_ask(0, &what);
             let (bodies, _) = answers(
                 &what,
                 (&t, &bar),

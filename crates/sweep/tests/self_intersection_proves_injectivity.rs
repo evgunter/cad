@@ -11362,3 +11362,199 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+// ------------------------------- MEASUREMENT ONLY (embedcone/cut-remeasure-measure)
+
+/// [`try_split_cone`] with the frustum revolved by `turn` (`None` a full
+/// turn), placed in the pose; never merges.
+fn tmp_split<T: Scalar>(
+    ((r0, r1, h), (q, phi, psi), above): SplitCone,
+    turn: Option<f64>,
+    pose: SplitPose,
+) -> Result<Body<T>, String> {
+    use geom_core::{Affine3, Vec3};
+    use sweep::test_support::finished;
+    use topo::splitting::{SplitPart, SplitPlane, split};
+    let p = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+    let frustum = finished(
+        "the frustum",
+        revolved_about_y_at::<T>(
+            if r1 == 0.0 {
+                vec![p(0.0, 0.0), p(r0, 0.0), p(0.0, h)]
+            } else {
+                vec![p(0.0, 0.0), p(r0, 0.0), p(r1, h), p(0.0, h)]
+            },
+            match turn {
+                None => Revolution::Full,
+                Some(t) => Revolution::Partial(T::from_f64(t)),
+            },
+            tol(),
+        ),
+        tol(),
+    );
+    let normal = Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
+    let plane = SplitPlane {
+        origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
+        normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
+            .expect("a cut normal has a length"),
+    };
+    let result = split(&frustum, &plane, tol()).map_err(|e| format!("split {e:?}"))?;
+    let body = match if above { result.above } else { result.below } {
+        SplitPart::Body(b) => b,
+        SplitPart::Empty => return Err("empty side".into()),
+    };
+    let try_moved = |m: &Affine3<f64>| -> Result<Body<T>, String> {
+        let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+        let image = topo::transform_rigid(&body, &rigid).map_err(|e| format!("map {e:?}"))?;
+        T::finish(topo::Built::of(image), tol())
+            .map(topo::AtRestBody::into_body)
+            .map_err(|e| format!("moved {e:?}"))
+    };
+    match pose {
+        SplitPose::AsBuilt => Ok(body.into_body()),
+        SplitPose::Turned => try_moved(&Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        )),
+        SplitPose::Out => try_moved(&Affine3::translation(Vec3::new(60.0, -70.0, 40.0))),
+        SplitPose::Mirrored => {
+            let across = topo::Reflection::across(
+                Point3::new(0.2, 0.1, -0.3).map(T::from_f64),
+                Vec3::new(3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0).map(T::from_f64),
+                tol(),
+            )
+            .expect("a mirror plane");
+            let image = topo::mirror_body(&body, &across).map_err(|e| format!("mirror {e:?}"))?;
+            topo::test_support::completed(image, tol()).map_err(|e| format!("rows {e:?}"))
+        }
+    }
+}
+
+/// Faces by surface kind of `body`.
+fn tmp_census<T: Scalar>(body: &Body<T>) -> String {
+    let mut faces: Vec<String> = body
+        .faces()
+        .map(|(k, _)| {
+            let s = format!("{:?}", surface(body, k));
+            format!("{k:?}:{}", s.split(['{', ' ', '(']).next().unwrap_or("?"))
+        })
+        .collect();
+    faces.sort();
+    format!("faces={} [{}]", faces.len(), faces.join(" "))
+}
+
+fn tmp_ask<T: Scalar + geom_core::Certifies>(what: &str, body: Result<Body<T>, String>) {
+    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    match body {
+        Err(e) => println!("TMPROW {what} {scalar}: NOT BUILT {e}"),
+        Ok(body) => {
+            eprintln!("TMPBEGIN {what} {scalar}");
+            let t = std::time::Instant::now();
+            let r = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            println!(
+                "TMPROW {what} {scalar}: {:?} receipt={:?} {} ms={}",
+                r.verdict,
+                r.receipt,
+                tmp_census(&body),
+                t.elapsed().as_millis()
+            );
+            eprintln!("TMPEND {what} {scalar}");
+        }
+    }
+}
+
+fn tmp_poses() -> Vec<SplitPose> {
+    if std::env::var_os("TMP_POSES").is_some() {
+        SPLIT_POSES.to_vec()
+    } else {
+        vec![SplitPose::AsBuilt]
+    }
+}
+
+fn tmp_scalars() -> String {
+    std::env::var("TMP_SCALARS").unwrap_or_else(|_| "f64 Interval".into())
+}
+
+fn tmp_both<T: Scalar + geom_core::Certifies + Scalar>(what: &str, cut: SplitCone, turn: Option<f64>, pose: SplitPose) {
+    let scalars = tmp_scalars();
+    if scalars.contains("f64") {
+        tmp_ask::<f64>(what, tmp_split(cut, turn, pose));
+    }
+    if scalars.contains("Interval") {
+        tmp_ask::<Interval>(what, tmp_split(cut, turn, pose));
+    }
+}
+
+/// Row 1: the partial revolve's cut frustum, 4 turns x 4 cuts.
+#[test]
+#[ignore = "MEASUREMENT ONLY"]
+fn tmp_row1_partial_revolve_cuts() {
+    let only = std::env::var("TMP_THETA").ok();
+    let only_cut = std::env::var("TMP_CUT").ok();
+    for theta in [1.2, 2.5, 4.0, 5.5] {
+        if only.as_deref().is_some_and(|o| o != theta.to_string()) {
+            continue;
+        }
+        for (i, (name, cut)) in [
+            ("tilted off, above", ((0.43, 0.3, 0.7), true)),
+            ("tilted off, below", ((0.43, 0.3, 0.7), false)),
+            ("toward, above", ((0.43, 0.3, 0.0), true)),
+            ("cap, below", ((0.86, 0.3, 0.7), false)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if only_cut.as_deref().is_some_and(|o| o != i.to_string()) {
+                continue;
+            }
+            let cut: SplitCone = ((0.7, 0.31, 0.9), cut.0, cut.1);
+            for pose in tmp_poses() {
+                let what = format!("theta={theta} {name} {pose:?}");
+                tmp_both::<f64>(&what, cut, Some(theta), pose);
+            }
+        }
+    }
+}
+
+/// Row 2: cuts through the wall alone, both scalars, four poses.
+#[test]
+#[ignore = "MEASUREMENT ONLY"]
+fn tmp_row2_wall_cuts() {
+    for (grid, shape, q, phi) in [
+        ("on grid", (1.0, 0.5, 1.0), 0.5, 0.25),
+        ("off grid", (0.7, 0.31, 0.9), 0.43, 0.3),
+    ] {
+        for psi in [0.0, 0.7] {
+            for above in [true, false] {
+                let cut: SplitCone = (shape, (q, phi, psi), above);
+                for pose in SPLIT_POSES {
+                    let what = format!("{grid} psi={psi} above={above} {pose:?}");
+                    if let Ok(b) = tmp_split::<f64>(cut, None, pose) {
+                        println!("TMPARCS {what}: {}", section_arcs(&b).len());
+                    }
+                    tmp_both::<f64>(&what, cut, None, pose);
+                }
+            }
+        }
+    }
+}
+
+/// Row 3: cap cuts of a cone and a cylinder (the wall and the cut cap
+/// sharing two arcs and the vertex between them), both scalars, poses.
+#[test]
+#[ignore = "MEASUREMENT ONLY"]
+fn tmp_row3_cap_cuts() {
+    for (name, cut) in [
+        ("cone CAP_CUT", CAP_CUT),
+        ("cone cap toward ruling", ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false)),
+        ("cone THROUGH_BASE", THROUGH_BASE),
+        ("cylinder cap cut", ((0.7, 0.7, 1.9), (1.75, 0.3, 0.7), false)),
+        ("cylinder cap toward", ((0.7, 0.7, 1.9), (1.75, 0.3, 0.0), false)),
+    ] {
+        for pose in tmp_poses() {
+            let what = format!("{name} {pose:?}");
+            tmp_both::<f64>(&what, cut, None, pose);
+        }
+    }
+}
