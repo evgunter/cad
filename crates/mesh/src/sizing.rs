@@ -407,7 +407,9 @@ pub(crate) const PIECES_PER_TURN: f64 = 8.0;
 /// `((N − 1)/N, 1)`, such a window is `k·x` pieces: `k(1 − x)` under
 /// its count's edge `k` and `1 − k(1 − x)` over the edge below.
 /// Balancing the tightest of each, `1 − x = N·x − (N − 1)`, gives
-/// `x = N/(N + 1)` and every margin at least `1/(N + 1)` of a piece.
+/// `x = N/(N + 1)` and every margin at least `1/(N + 1)` of a piece, for
+/// windows up to a whole turn (`k ≤ N`): `N + 1` Nths of a turn is `N`
+/// pieces exactly.
 /// A NURBS parameter is not an angle, and its counts take no cap.
 pub(crate) const MAX_ANGULAR_STEP: f64 =
     core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
@@ -1822,6 +1824,46 @@ pub(crate) mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **The margin the cap's value buys, for every whole eighth of a turn
+    /// up to a whole turn.** A window of `k` eighths is `k − k/9` pieces of
+    /// the cap: `k/9` of a piece under its count `k`, `1 − k/9` over the
+    /// count below. Lengthened by just under the first or shortened by just
+    /// under the second it still counts `k`; by just over either it does
+    /// not. A cap anywhere else in `(turn/8, turn/7)` moves one of the two
+    /// margins by more than this row's `10⁻⁶` of a piece.
+    #[test]
+    fn every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges() {
+        let eighth = core::f64::consts::TAU / PIECES_PER_TURN;
+        let slack = 1e-6;
+        for k in 1..=8_u32 {
+            let window = f64::from(k) * eighth;
+            let (above, below) = (f64::from(k) / 9.0, 1.0 - f64::from(k) / 9.0);
+            let count = |pieces: f64| turn_count(window + pieces * MAX_ANGULAR_STEP, f64::INFINITY);
+            let k = k as usize;
+            assert_eq!(count(0.0), Ok(k), "{k} eighths");
+            assert_eq!(
+                count(above - slack),
+                Ok(k),
+                "{k} eighths, lengthened just under {above}"
+            );
+            assert_eq!(
+                count(above + slack),
+                Ok(k + 1),
+                "{k} eighths, lengthened just over {above}"
+            );
+            assert_eq!(
+                count(-(below - slack)),
+                Ok(k),
+                "{k} eighths, shortened just under {below}"
+            );
+            assert_eq!(
+                count(-(below + slack)),
+                Ok((k - 1).max(1)),
+                "{k} eighths, shortened just over {below}"
+            );
         }
     }
 
