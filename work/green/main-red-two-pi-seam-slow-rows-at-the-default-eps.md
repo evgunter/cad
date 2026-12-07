@@ -2,10 +2,12 @@
 id: main-red-two-pi-seam-slow-rows-at-the-default-eps
 kind: issue
 title: main red: two pi_seam slow rows fail at the default eps on main 35edaedac and 6725808b15, so any PR editing their file reds its gate
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: M
+closed: 2026-12-07
+pr: 8705
 ---
 
 
