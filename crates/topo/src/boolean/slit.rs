@@ -245,7 +245,7 @@ pub enum EdgeInFaceGap {
     Tangent,
     /// The face is no plane, and the partings in it, all made, leave a
     /// slit or a zero-area ring there rather than divide it: the edge's
-    /// two copies bound one face. A slit meshes (the trimmed lane takes a
+    /// two copies bound one face. A slit meshes (the chart lane takes a
     /// face that passes one point at two vertices); a zero-area ring is
     /// not measured by the curved mass-properties lane
     /// (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
