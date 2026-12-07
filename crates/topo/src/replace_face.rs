@@ -5926,20 +5926,26 @@ mod pose_reach_rows {
     }
 
     /// **A ruling moved toward tangency refuses where its place is
-    /// second-order in the move.** At ruling angle `0.1` the first-order
-    /// slide `d / sin φ` holds only while `d / sin² φ` stays under a half
-    /// (`offset_moved_edge_bend`): a move between `½ sin² φ` and `1 − cos φ`,
-    /// past that and still short of the tangent plane, refuses typed, and one whose margin lands in
-    /// the band escalates on that reading, in both orders. A lane that
+    /// second-order in the move.** The first-order slide `d / sin φ`
+    /// holds only while `d / sin² φ` stays under a half
+    /// (`offset_moved_edge_bend`): at ruling angle 0.5 a move between
+    /// `½ sin² φ` and `1 − cos φ`, past that and still short of the
+    /// tangent plane, refuses typed, and at ruling angle 0.1 one whose
+    /// margin lands in the band escalates on that reading, in both
+    /// orders. A lane that
     /// reads the section over a first-order ball past where the slide is
     /// first-order: red.
     #[test]
     fn a_ruling_moved_toward_tangency_refuses_second_order_typed() {
-        let phi: f64 = 0.1;
-        let (sine, zero) = (phi.sin(), band().zero());
-        // Between `½ sin² φ`, where the bend's margin crosses zero, and
-        // `1 − cos φ`, where the plane leaves the cylinder.
-        let (moved, cylinder, old) = ruling_pose(phi, 0.5 * (0.5 * sine * sine + 1.0 - phi.cos()));
+        // At ruling angle 0.5 the window between `½ sin² φ`, where the
+        // bend's margin crosses zero, and `1 − cos φ`, where the plane
+        // leaves the cylinder, puts the margin at about `−8e-3`: definite
+        // at every ε row.
+        let wide: f64 = 0.5;
+        let (moved, cylinder, old) = ruling_pose(
+            wide,
+            0.5 * (0.5 * wide.sin() * wide.sin() + 1.0 - wide.cos()),
+        );
         for (label, a, b) in [
             ("plane, cyl", &moved, &cylinder),
             ("cyl, plane", &cylinder, &moved),
@@ -5951,8 +5957,11 @@ mod pose_reach_rows {
                 got.map(|p| p.spec.carrier)
             );
         }
-        // The bend's margin `½ sin φ − d / sin φ`, levered at the inflated
-        // radius `½ + 2·d / sin φ`, set to three zeros.
+        // At ruling angle 0.1, the bend's margin `½ sin φ − d / sin φ`,
+        // levered at the inflated radius `½ + 2·d / sin φ`, set to three
+        // zeros.
+        let phi: f64 = 0.1;
+        let (sine, zero) = (phi.sin(), band().zero());
         let slide = 0.5 * sine;
         let d = sine * (slide - 3.0 * zero / (0.5 + 2.0 * slide));
         let (moved, cylinder, old) = ruling_pose(phi, d);
