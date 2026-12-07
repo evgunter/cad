@@ -1224,6 +1224,18 @@ pub enum SplitFinishError {
         /// The finish's findings.
         findings: crate::NotFinished,
     },
+    /// A side's gate read a recorded pair of it in the band
+    /// ([`crate::NotFinished::census_escalation`]): every finding is
+    /// such a reading, and `escalation` is the first. `side` is in the
+    /// caller's orientation.
+    ResultEscalated {
+        /// The side whose gate escalated.
+        side: PlaneSide,
+        /// The decision, its predicate and margin.
+        escalation: crate::CensusEscalation,
+        /// Every finding, each an in-band reading.
+        findings: crate::NotFinished,
+    },
     /// The join a side ends with ([`crate::Body::join_edges`](crate::construction::Construct::join_edges)) refused
     /// on that side's body.
     EdgeJoin {
@@ -1240,6 +1252,23 @@ pub enum SplitFinishError {
         /// Why the merge refused.
         error: crate::MergeCoplanarError,
     },
+}
+
+impl SplitFinishError {
+    /// **A side its finish refused**: the escalation it is where every
+    /// finding reads a recorded pair in the band
+    /// ([`Self::ResultEscalated`]), and otherwise every finding
+    /// ([`Self::ResultNotAtRest`]).
+    pub(super) fn at_rest(side: PlaneSide, findings: crate::NotFinished) -> Self {
+        match findings.census_escalation() {
+            Some(escalation) => Self::ResultEscalated {
+                side,
+                escalation,
+                findings,
+            },
+            None => Self::ResultNotAtRest { side, findings },
+        }
+    }
 }
 
 /// **What a side's cell read against its half-space**
@@ -1551,6 +1580,19 @@ impl SplitFinishError {
                 read_at(error, at)
             ),
             Self::Carry { refusal } => refusal.write_at_a_door(f),
+            Self::ResultEscalated {
+                side, escalation, ..
+            } => escalation
+                .cause
+                .undecided(
+                    format_args!(
+                        "on the {} side of the plane, {}",
+                        side.word(),
+                        escalation.decision.subject()
+                    ),
+                    escalation.recourse(),
+                )
+                .fmt(f),
             Self::ResultNotAtRest { side, findings } => write!(
                 f,
                 "the piece on the {} side of the plane is not a finished body, so no body is \

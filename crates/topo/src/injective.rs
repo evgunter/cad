@@ -926,14 +926,11 @@ impl Boundary {
     }
 
     /// The vertices the face's own chart identifies: one its loops start
-    /// two half-edges at, and a null edge's.
+    /// two half-edges at, and a collapsed side's ([`Self::collapsed`]).
     fn self_vertices(&self) -> BTreeSet<VertexKey> {
         let mut starts: BTreeMap<VertexKey, usize> = BTreeMap::new();
         let mut out = BTreeSet::new();
         for e in &self.edges {
-            if e.arc.is_none() {
-                out.extend(e.ends);
-            }
             for u in &e.uses {
                 *starts
                     .entry(if u.plus { e.ends[0] } else { e.ends[1] })
@@ -941,15 +938,22 @@ impl Boundary {
             }
         }
         out.extend(starts.into_iter().filter(|&(_, n)| n > 1).map(|(v, _)| v));
+        out.extend(self.collapsed());
         out
     }
 
-    /// The vertices of null edges.
+    /// **The vertices a side of the chart collapses to**: a null edge's,
+    /// and one tier 3 placed on the chart's singular set
+    /// ([`Facts::singular`]), a spline net's collapsed side among them,
+    /// which its loop may hold with no null edge there. Every point of the
+    /// face on that side is the vertex; a trimmed face may hold one such
+    /// point only.
     fn collapsed(&self) -> BTreeSet<VertexKey> {
         self.edges
             .iter()
             .filter(|e| e.arc.is_none())
             .flat_map(|e| e.ends)
+            .chain(self.facts.iter().flat_map(|f| f.singular.iter().copied()))
             .collect()
     }
 }
@@ -1239,6 +1243,10 @@ pub(crate) fn certify_self(
     band: Band,
     face: &FacePoses,
 ) -> Outcome {
+    // Before the departure, which reads no collapsed side: past it such
+    // a pair would split at every depth. Refused, never certified, so a
+    // crossing near the vertex is not hidden by reading the vertex as
+    // shared; only a meeting at the vertex itself is not a crossing.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
         return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -2622,7 +2630,9 @@ impl<'a> Presentation<'a> {
 
 /// **Where a part is stuck**: the cells of the face's boundary, or the
 /// whole face, such that every cell of the face near one of them is
-/// unpresented against this partner, at any depth. The claim is about
+/// unpresented against this partner, or presented but signed by no arm
+/// left against it ([`unsigned_against`], [`unsigned_by_row`]), at any
+/// depth. The claim is about
 /// those cells, not about the cell it was typed in: a smaller cell that
 /// has shed them may be presented.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2703,6 +2713,16 @@ enum Unpresented {
 }
 
 impl<'a> Presented<'a> {
+    /// **The side read by its chart curve's enclosures alone**
+    /// ([`Form::Row`]), where the zero is one: no separator's value is read
+    /// along it, so the carrier arm signs no piece it bounds.
+    fn row(&self) -> Option<&Curved> {
+        match &self.zero {
+            Zero::Curve(_, c) if matches!(c.form, Form::Row(_)) => Some(c),
+            _ => None,
+        }
+    }
+
     fn chart(&self, x: Interval, y: Interval) -> (Interval, Interval) {
         match self.map {
             Map::Chart => (x, y),
@@ -3323,12 +3343,9 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
 }
 
 /// **Whether a presentation has a side read by its chart curve's
-/// enclosures alone** ([`Form::Row`]): no separator's value is read along
-/// it, so the carrier arm signs no piece it bounds.
+/// enclosures alone** ([`Presented::row`]).
 fn by_enclosure(read: &Presentation<'_>) -> bool {
-    read.pieces()
-        .iter()
-        .any(|p| matches!(&p.zero, Zero::Curve(_, c) if matches!(c.form, Form::Row(_))))
+    read.pieces().iter().any(|p| p.row().is_some())
 }
 
 /// **Why a face is unpresented where its stored chart answered `stored`
@@ -14564,19 +14581,35 @@ fn first_order(
             };
         }
     }
-    // A corner of two shared arcs is stuck only against a part that is
-    // unpresented there ([`unsigned_against`]).
+    // Against a part unpresented at a vertex, the other is stuck there
+    // where its corner is two shared arcs ([`unsigned_against`]) or its
+    // side along an edge ending there is a row read alone
+    // ([`unsigned_by_row`]; that every smaller cell is read so is read
+    // off the code, not shown). A pair stuck together is refused, or read
+    // at a lens's node by the pencil, which may certify it: a certificate
+    // there rests on the pencil's own argument, not on the loci.
     let unpresented =
         |p: &Result<Presentation<'_>, Unpresented>| matches!(p, Err(Unpresented::Structural(_)));
-    let against = |p: &Piece<'_>, edges: &[usize], at: &Stuck, of: &Piece<'_>| {
-        unsigned_against(p, edges, &near.vertices, &at.vertices(of), band)
+    let against = |p: &Piece<'_>,
+                   read: &Result<Presentation<'_>, Unpresented>,
+                   edges: &[usize],
+                   at: &Stuck,
+                   of: &Piece<'_>| {
+        let at = at.vertices(of);
+        let mut vs = unsigned_against(p, edges, &near.vertices, &at, band);
+        for v in unsigned_by_row(p, read, &at) {
+            if !vs.contains(&v) {
+                vs.push(v);
+            }
+        }
+        (!vs.is_empty()).then_some(Stuck::Vertices(vs))
     };
     let (at_x, at_y) = match (stuck(x, &px, near), stuck(y, &py, near)) {
         (Some(a), None) if unpresented(&px) => {
-            let b = against(y, &ey, &a, x);
+            let b = against(y, &py, &ey, &a, x);
             (Some(a), b)
         }
-        (None, Some(b)) if unpresented(&py) => (against(x, &ex, &b, y), Some(b)),
+        (None, Some(b)) if unpresented(&py) => (against(x, &px, &ex, &b, y), Some(b)),
         pair => pair,
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
@@ -15127,10 +15160,9 @@ fn unsigned_against(
     near_vertices: &[VertexKey],
     at: &[VertexKey],
     band: Band,
-) -> Option<Stuck> {
+) -> Vec<VertexKey> {
     let b = piece.boundary;
-    let unsigned: Vec<VertexKey> = at
-        .iter()
+    at.iter()
         .copied()
         .filter(|&v| piece.holds(v))
         .filter(|v| {
@@ -15147,8 +15179,52 @@ fn unsigned_against(
                     )
             })
         })
+        .collect()
+}
+
+/// **Where a face is unsigned against a partner unpresented at `at`
+/// because a side it is presented by is a row** ([`Presented::row`]):
+/// the vertices of `at` the cell holds that end an edge the row lies
+/// along. The row is the edge's own chart curve, read alone: not run on
+/// along the next edge ([`RunOn`]), which is a corner's fallback reading
+/// that a smaller cell at the same vertex may read as a side.
+///
+/// Why such a part is unsigned is [`unsigned_against`]'s argument: the
+/// partner's carrier is the one arm left, and it signs no side a row
+/// bounds. That every smaller cell holding the vertex is read along that
+/// edge's row again, or not at all, is read off the code, not shown: the
+/// row is a fact of the edge's chart curve, not of the cell. Not on a
+/// sphere, whose poses may read a smaller cell beside the row as a
+/// parallel, which a carrier signs ([`present`]).
+fn unsigned_by_row(
+    piece: &Piece<'_>,
+    read: &Result<Presentation<'_>, Unpresented>,
+    at: &[VertexKey],
+) -> Vec<VertexKey> {
+    let Ok(read) = read else {
+        return Vec::new();
+    };
+    if sphere_of(piece.surface).is_some() {
+        return Vec::new();
+    }
+    let rows: Vec<EdgeKey> = read
+        .pieces()
+        .iter()
+        .filter_map(|q| q.row())
+        .filter(|c| c.run.is_none())
+        .flat_map(|c| c.along.edges.iter().copied())
         .collect();
-    (!unsigned.is_empty()).then_some(Stuck::Vertices(unsigned))
+    at.iter()
+        .copied()
+        .filter(|&v| piece.holds(v))
+        .filter(|v| {
+            piece
+                .boundary
+                .edges
+                .iter()
+                .any(|e| e.ends.contains(v) && rows.contains(&e.key))
+        })
+        .collect()
 }
 
 /// **Whether the corner `c` is two walls straight in the chart of `s`
@@ -15726,9 +15802,11 @@ pub(crate) fn pencil_plane_side(
 /// shed its vertex may be presented, and the other's carrier then signs
 /// it. So this is a cost guard that only refuses what exhaustion would,
 /// PROVIDED each part's locus is true: every cell of the face near it is
-/// unpresented against this partner. A locus that is too large refuses a
-/// pair a split would decide; one too small costs the walk. Neither
-/// certifies anything.
+/// unpresented against this partner, or presented and signed by no arm
+/// left ([`Stuck`]). A locus that is too large refuses a pair a split
+/// would decide; one too small costs the walk. A pair stuck together is
+/// still asked of the lens's pencil ([`first_order`]), whose own argument
+/// is what a certificate there rests on.
 fn stuck_together(
     (x, at_x): (&Piece<'_>, &Stuck),
     (y, at_y): (&Piece<'_>, &Stuck),
@@ -26457,6 +26535,163 @@ mod presentation_rows {
         });
     }
 
+    /// [`unsigned_by_row`] of the face `b` on `surface` presented by
+    /// [`present_plane`] in the cell `u × v` against a partner stuck at
+    /// `at`, the cell holding vertex 1 and edges 0 and 1, `near` the
+    /// pair's shared edges and vertices; with `read`'s view of the
+    /// presentation. The cell is typed as holding `held` too, which the
+    /// presentation is not asked about.
+    fn row_unsigned<R>(
+        surface: &Surface<Interval>,
+        b: &Boundary,
+        (u, v): ((f64, f64), (f64, f64)),
+        near: (&[usize], &[VertexKey]),
+        (at, held): (&[VertexKey], &[VertexKey]),
+        read: impl FnOnce(&Result<Presentation<'_>, Unpresented>) -> R,
+    ) -> (Vec<VertexKey>, R) {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        // Presented on the plane's chart whatever `surface` the piece
+        // names: the guard on a sphere is read off the piece.
+        let s = floor();
+        let on_floor = Piece {
+            surface: &s,
+            ..piece
+        };
+        let got = present_plane(&on_floor, near.0, near.1, band());
+        let seen = read(&got);
+        let typed = Local {
+            edges: vec![0, 1],
+            vertices: core::iter::once(vertex(1))
+                .chain(held.iter().copied())
+                .collect(),
+        };
+        let typed = Piece {
+            local: &typed,
+            ..piece
+        };
+        (unsigned_by_row(&typed, &got, at), seen)
+    }
+
+    /// **A row read alone is unsigned against a partner stuck at its
+    /// vertex, and nowhere else** ([`unsigned_by_row`]). [`SPLINE`]'s
+    /// corner with the line from the origin along `v = 0`, about the
+    /// vertex: the curve up to the vertex is the zero, a row read alone.
+    /// Against a partner stuck at vertex 1 it is typed unsigned there;
+    /// against one stuck at vertex 2, which the cell does not hold, it is
+    /// not; against one stuck at vertex 3, held but an end of the line
+    /// only, not of the row's edge, it is not; and on a sphere, whose
+    /// poses may read a smaller cell as a parallel, it is not.
+    ///
+    /// Red if the row is not typed at its vertex, if it is typed at a
+    /// vertex the cell does not hold or the row's edge does not end at,
+    /// or if the sphere guard goes.
+    #[test]
+    fn a_row_read_alone_is_unsigned_against_a_partner_stuck_at_its_vertex_only() {
+        let b = spline_corner(
+            &SPLINE,
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        let cell = ((0.98, 1.02), (-0.02, 0.02));
+        let alone = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_none()),
+            _ => false,
+        };
+        let (typed, read) =
+            row_unsigned(&floor(), &b, cell, (&[0], &[]), (&[vertex(1)], &[]), alone);
+        assert!(read, "the cell is presented by the row read alone");
+        assert_eq!(typed, vec![vertex(1)], "unsigned at the row's vertex");
+        let (elsewhere, _) =
+            row_unsigned(&floor(), &b, cell, (&[0], &[]), (&[vertex(2)], &[]), alone);
+        assert_eq!(elsewhere, Vec::new(), "a vertex the cell does not hold");
+        let (off_row, _) = row_unsigned(
+            &floor(),
+            &b,
+            cell,
+            (&[0], &[]),
+            (&[vertex(3)], &[vertex(3)]),
+            alone,
+        );
+        assert_eq!(off_row, Vec::new(), "a held vertex no row's edge ends at");
+        let (sphere, read) = row_unsigned(
+            &unit_sphere(),
+            &b,
+            cell,
+            (&[0], &[]),
+            (&[vertex(1)], &[]),
+            alone,
+        );
+        assert!(read, "the same presentation, the piece on a sphere");
+        assert_eq!(sphere, Vec::new(), "on a sphere");
+    }
+
+    /// **A row run on along its next edge is not typed unsigned**
+    /// ([`unsigned_by_row`]). [`SPLINE`]'s corner with the line from
+    /// `(0.5, −0.5)`: a cell wide enough to hold the line's far side reads
+    /// the curve run on along the line, a row, while a smaller cell at the
+    /// same vertex reads the line as a side, which a carrier holding the
+    /// line signs. So the run's row is no locus of every smaller cell.
+    ///
+    /// Red if the run is typed unsigned, or if the fixture stops reading
+    /// the run in the wide cell or the signed side in the smaller one.
+    #[test]
+    fn a_row_run_on_along_its_next_edge_is_not_typed_unsigned() {
+        let b = spline_corner(
+            &SPLINE,
+            segment(20, [3, 1], (0.5, -0.5), (1.0, 0.0)),
+            Vec::new(),
+        );
+        // A carrier holding the line (edge 20).
+        let psi = Psi::Carrier(Implicit::Plane {
+            o: Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            n: Vec3::new(iv0(-1.0), iv0(1.0), iv0(1.0)),
+        });
+        let (typed, run) = row_unsigned(
+            &floor(),
+            &b,
+            ((0.5, 1.1), (-0.1, 0.6)),
+            (&[1], &[vertex(1)]),
+            (&[vertex(1)], &[]),
+            |p| match p {
+                Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_some()),
+                _ => false,
+            },
+        );
+        assert!(run, "the wide cell reads the row run on along the line");
+        assert_eq!(typed, Vec::new(), "a run is not typed unsigned");
+        let (_, signed) = row_unsigned(
+            &floor(),
+            &b,
+            ((0.6, 1.1), (-0.1, 0.4)),
+            (&[1], &[vertex(1)]),
+            (&[vertex(1)], &[]),
+            |p| match p {
+                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..)) => {
+                    sign_on(&psi, None, q, None, band()).map(|d| d.side())
+                }
+                _ => None,
+            },
+        );
+        assert_eq!(
+            signed,
+            Some(Sign::Positive),
+            "a smaller cell reads the line as a side the carrier signs"
+        );
+    }
+
     /// **The curve run on along a line past the vertex's column, for a row
     /// with no form past it** ([`graph_read`], one run). [`SPLINE`]'s
     /// corner with a line leaving the vertex down and to the right onto
@@ -28243,7 +28478,7 @@ mod presentation_rows {
     fn two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner() {
         let s = floor();
         let local = both_arcs();
-        let stuck = Some(Stuck::Vertices(vec![vertex(1)]));
+        let stuck = vec![vertex(1)];
         let stuck_at = |b: &Boundary| {
             unsigned_against(
                 &piece_on(&s, b, &local, 1),
@@ -28296,7 +28531,7 @@ mod presentation_rows {
         };
         assert_eq!(
             stuck_at(&two_lines((0.0, 1.0))),
-            None,
+            Vec::new(),
             "two shared lines at a straight angle"
         );
         assert_eq!(
@@ -28384,7 +28619,7 @@ mod presentation_rows {
             ],
             [(1.0, 0.0), (1.0, 1.0)],
         );
-        assert_eq!(on_cylinder(&rulings), None, "two collinear rulings");
+        assert_eq!(on_cylinder(&rulings), Vec::new(), "two collinear rulings");
         let parallel = Rim {
             stated: None,
             key: edge(11),
@@ -29537,6 +29772,62 @@ mod presentation_rows {
                     if matches!(&q.zero, Zero::Side(_, a) if a.vertex == Some(vertex(3)))
             ),
             "a vertex check 6 placed no pole at is not read as one"
+        );
+    }
+
+    /// **A face against itself touches at its collapsed side's vertex**
+    /// where its loop holds no null edge there: the octant's pole, placed
+    /// by check 6, is a point the chart reaches along the whole side
+    /// `v = π/2`, so two cells of the face reaching that side apart in
+    /// `u` share it ([`Shared::of`]) and refuse `CollapsedChart` naming
+    /// it ([`certify_self`]), never left to the distance test, which
+    /// reads the two chart points of that one point at distance zero.
+    /// Where check 6 placed no pole the face shares nothing with itself.
+    /// Red if the placed vertex is not self-identified, or if the pair is
+    /// read past it.
+    #[test]
+    fn a_collapsed_sides_vertex_is_one_the_face_shares_with_itself() {
+        let (s, b) = octant();
+        let top = Interval::pi().hi() * 0.5;
+        let local = Local {
+            edges: vec![1, 2],
+            vertices: vec![vertex(3)],
+        };
+        let piece = |b, u| Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v: (1.5, top),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let shared = Shared::of(&b, &b, true);
+        let near = Near::of(&shared, &local, &local);
+        assert_eq!(
+            near.vertices,
+            vec![vertex(3)],
+            "the pole is shared: {shared:?}"
+        );
+        let got = certify_self(
+            &piece(&b, (0.0, 0.2)),
+            &piece(&b, (1.2, 1.5)),
+            &near,
+            band(),
+            &FacePoses::default(),
+        );
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. }) if v == vertex(3)
+            ),
+            "two cells at the pole apart in u refuse naming it: {got:?}"
+        );
+        let unplaced = b.clone().with_singular(&[]);
+        assert!(
+            Shared::of(&unplaced, &unplaced, true).is_empty(),
+            "an unplaced vertex the loop starts once is not self-identified"
         );
     }
 

@@ -103,12 +103,9 @@ more than the work of running it.
   edge, each at its own count and never more chords in all than its
   roots at one count each: the whole edge, or each sub-arc between its
   crease joints, whose carrier share is `n/m` of the edge's `n`
-  (`schedule.rs`), so a boundary is chorded
-  finely only where its image is fast. The image is the one the
-  face's lane reads: on the curved lane an iso circle, which moves at
-  unit speed along its own axis; on the trimmed lane's cone, sphere,
-  torus and spindle arms and the NURBS lane the stored row, whose speed
-  is `geom_brep::Pcurve::speed_bound`.
+  (`schedule.rs`), so a boundary is chorded finely only where its
+  image is fast. The image is the face's stored row, whose speed is
+  `geom_brep::Pcurve::speed_bound`.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice

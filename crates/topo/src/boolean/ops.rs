@@ -7138,7 +7138,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map(|_| ())
             .map_err(crate::NotFinished::as_slice),
     ));
-    let finished = finished.map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    let finished = finished.map_err(BooleanError::result_refused)?;
     line?;
     Ok(finished)
 }

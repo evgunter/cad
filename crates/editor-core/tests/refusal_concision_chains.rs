@@ -1005,7 +1005,7 @@ mod kernel {
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
             CellOffItsSide, ResultInvalid,
-            ResultNotAtRest, Carry, EdgeJoin, Merge,
+            ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
 
@@ -3183,6 +3183,19 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 side: topo::PlaneSide::Above,
                 findings: topo::NotFinished::for_tests(vec![
                     topo::ValidationError::JoinableVertexAtRest { vertex },
+                ]),
+            },
+        ),
+        (
+            "ResultEscalated",
+            F::ResultEscalated {
+                side: topo::PlaneSide::Above,
+                escalation: topo::CensusEscalation {
+                    decision: topo::CensusDecision::Touch,
+                    cause: diag(),
+                },
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::CensusEscalated { cause: diag() },
                 ]),
             },
         ),
