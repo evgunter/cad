@@ -65,3 +65,4 @@
   - `across` and the carry guard are dropped as untested or unreachable; the tangent-walls row moves to EmbeddingUncertified.
   - No re-reds locally. Main's `a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate` is fixed here; it closes when the gate takes main.
   - Delta check sent to both reviewers.
+- 2026-12-07 (orchestrator): reviewer A's delta check on PR 8650 (9bb5ee9885): B1 confirmed fixed; B2's sides reading confirmed right (catches the nested corner). New blocking: any held record in the body turns off the point-key sides reading silently (A's probe: held gives sides=[] and unread=[]). Plus: no gate-level pin of the sides wiring, and `read_ties` drops non-crossing findings silently. Sent back for a second fix pass.
