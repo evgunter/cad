@@ -1571,7 +1571,7 @@ pub(crate) mod tests {
     /// between the centres before it is placed: the same circle, its
     /// carrier's parameter starting elsewhere on it.
     ///
-    /// The union is the kernel's at the run's ε, and two poses do not
+    /// The union is the kernel's at the run's ε, and three poses do not
     /// answer at an ε row, each pinned to refuse there with its own
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
@@ -1579,7 +1579,10 @@ pub(crate) mod tests {
     /// (`bool_vertex_face_side`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`pcurve_azimuth_period`,
-    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`).
+    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
+    /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
+    /// of its partner over its whole span (`curve_face_departure`,
+    /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
         let tol = geom_core::Tol::witness();
@@ -1605,6 +1608,8 @@ pub(crate) mod tests {
             Some("bool_vertex_face_side")
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
             Some("pcurve_azimuth_period")
+        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
+            Some("curve_face_departure")
         } else {
             None
         };
@@ -1997,6 +2002,58 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    /// **A side whose image's bound does not read a piece asks `∞` there,
+    /// and floors it at nothing.** The projected image of a rational
+    /// quarter of the unit sphere's equator, by the chart's own door, read
+    /// on `Side::over` itself over a piece reaching past the image's
+    /// domain, where its bound refuses (no image the door makes refuses on
+    /// a piece inside its own span: one through the pole is refused at the
+    /// door): `(∞, 0)`; over a piece inside the domain, a finite count.
+    ///
+    /// *Breaks if* the unread arm asks anything finite.
+    #[test]
+    fn a_side_asks_infinity_of_a_piece_its_bound_does_not_read() {
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let quarter = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+            ],
+            vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+        )
+        .unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let image =
+            geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
+                .expect("a spline arc of the equator has a projected image");
+        let reader = image
+            .speed_reader()
+            .expect("a projected image has a reader");
+        let speeds = reader.bound(0.0, 1.0).expect("its own span reads");
+        let side = Side {
+            steps: (0.05, 0.05),
+            span: (0.0, 1.0),
+            speeds,
+            image: Some((&image, reader)),
+        };
+        let past = side.over(0.5, 1.5).unwrap();
+        assert!(
+            past.0.is_infinite() && past.1 == 0.0,
+            "a piece past the domain asks (∞, 0): {past:?}"
+        );
+        let inside = side.over(0.0, 0.5).unwrap();
+        assert!(inside.0.is_finite(), "a piece inside it reads: {inside:?}");
     }
 
     /// **An edge's total is what `MAX_COUNT` caps.** A side asking

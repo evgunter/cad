@@ -418,6 +418,23 @@ fn budget(rounds: usize) -> usize {
     rounds
 }
 
+/// **A refusal of face `fk`'s attempt, as the face refuses**: while a
+/// fold's split is being tried (`curing`), the cure's own debris (a
+/// triangle of this face inside the rounding, `UnresolvedWinding` on
+/// `fk`: the splits multiplied the folds until one stood edge-on) refuses
+/// as the fold, which asked for the rebuild. Any other refusal is its
+/// own, and keeps its type: nothing else is the cure's to rename. Only
+/// that debris and the fold reach a cure today (measured over `mesh` and
+/// `sweep`'s meshing modules at the three ε rows).
+fn mid_cure(e: TessellateError, fk: FaceKey, curing: bool) -> TessellateError {
+    let debris = matches!(e, TessellateError::UnresolvedWinding { face, .. } if face == fk);
+    if curing && debris {
+        TessellateError::FoldedTriangle { face: fk }
+    } else {
+        e
+    }
+}
+
 /// The rebuilds one face has spent, by cause.
 #[derive(Default)]
 struct Rounds {
@@ -749,21 +766,8 @@ pub(crate) fn tessellate_trimmed(
                 outcome = Some(Ok(patch));
                 break;
             }
-            // An attempt that refuses while a fold's split is being
-            // tried with the cure's own debris refuses as the fold: the
-            // splits multiplied the folds until one of this face's
-            // triangles stood inside the rounding, and the fold is what
-            // asked for the rebuild. Any other refusal is its own.
             Err(e) => {
-                let debris = matches!(
-                    e,
-                    TessellateError::UnresolvedWinding { face, .. } if face == fk
-                );
-                outcome = Some(Err(if rounds.curing_a_fold && debris {
-                    TessellateError::FoldedTriangle { face: fk }
-                } else {
-                    e
-                }));
+                outcome = Some(Err(mid_cure(e, fk, rounds.curing_a_fold)));
                 break;
             }
         }
@@ -3864,6 +3868,49 @@ pub(super) mod tests {
         ChordPass, Creases, FixedVertexHandle, Node, SpadePoint, TessellateError, TrimPolygon,
         chain_creases, one_location_per_branch,
     };
+
+    /// **Mid-cure, only the cure's own debris is renamed the fold.** An
+    /// `UnresolvedWinding` on the curing face refuses as `FoldedTriangle`;
+    /// the same on another face, any other refusal, and any refusal while
+    /// no fold is being cured keep their own type.
+    ///
+    /// *Breaks if* the rename reaches past its debris.
+    #[test]
+    fn mid_cure_renames_only_the_cures_own_debris() {
+        let brick = sweep::test_support::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            geom_core::Tol::witness(),
+        );
+        let mut faces = brick.faces().map(|(k, _)| k);
+        let (fk, other) = (faces.next().unwrap(), faces.next().unwrap());
+        let unresolved = |face| TessellateError::UnresolvedWinding {
+            face,
+            unresolved: Box::new(crate::validate::Unresolved {
+                corners: [[0.0; 3]; 3],
+                height: 0.0,
+                allowance: 1.0,
+            }),
+        };
+        let missing = TessellateError::MissingEntity { what: "a row" };
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, true),
+            TessellateError::FoldedTriangle { face } if face == fk
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(other), fk, true),
+            TessellateError::UnresolvedWinding { face, .. } if face == other
+        ));
+        assert!(matches!(
+            super::mid_cure(missing, fk, true),
+            TessellateError::MissingEntity { .. }
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, false),
+            TessellateError::UnresolvedWinding { .. }
+        ));
+    }
 
     /// Whether any mesh id appears at two DIFFERENT UV locations in the
     /// trim polygon — the second ingredient of #678's non-manifold fan

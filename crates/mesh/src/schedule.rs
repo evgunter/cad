@@ -491,4 +491,23 @@ mod tests {
         let finite = found.total == 7.0;
         assert!(finite, "the total is the pieces', finite: {}", found.total);
     }
+
+    /// **A root whose count does not read is a leaf.** A root asking `∞`
+    /// is asked once and not cut: its halves could ask nothing it does not.
+    ///
+    /// *Breaks if* an unread root is cut.
+    #[test]
+    fn a_root_whose_count_does_not_read_is_a_leaf() {
+        let found = search(0.0, 1.0, 64, &mut |_, _| PieceAsk {
+            count: f64::INFINITY,
+            floor: 0.0,
+        });
+        assert_eq!(found.asks, 1, "the root alone is asked");
+        assert_eq!(found.pieces.len(), 1, "one piece, the root");
+        assert!(
+            found.total.is_infinite(),
+            "its count, unread: {}",
+            found.total
+        );
+    }
 }
