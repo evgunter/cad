@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
-use super::carrier_distance::{Leaves, departure_from_curve};
+use super::carrier_distance::{Leaves, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -38,15 +38,22 @@ fn circle(centre: [f64; 3], axis: [f64; 3], u: [f64; 3]) -> Curve3<f64> {
 }
 
 /// The side `curve` over `params` leaves its end `from` to, against
-/// `bound`'s wall over `window` in the face with normal `n`.
+/// `bound`'s wall in the face with normal `n`.
 fn side(
     curve: &Curve3<f64>,
     params: (f64, f64),
     from: SpanEnd,
-    bound: (&Curve3<f64>, (f64, f64)),
+    bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
     departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+}
+
+/// The kind of `bound`'s wall at `at` in the face with normal `n`.
+fn kind(bound: &Curve3<f64>, n: Vec3<f64>, at: [f64; 3]) -> geom::SurfaceKind {
+    wall(bound, n, Point3::new(at[0], at[1], at[2]), band())
+        .unwrap()
+        .kind()
 }
 
 /// The unit circle about the z axis through `(1, 0, 0)`, whole.
@@ -61,46 +68,49 @@ fn rim() -> Curve3<f64> {
 fn a_line_in_a_plane_face_reads_its_two_sides() {
     let n = Vec3::unit_z();
     let bound = line([0.0; 3], [1.0, 0.0, 0.0]);
-    let window = (&bound, (-2.0, 2.0));
+    assert_eq!(kind(&bound, n, [0.0; 3]), geom::SurfaceKind::Plane);
     let left = line([0.0; 3], [1.0, 1.0, 0.0]);
     let right = line([0.0; 3], [1.0, -1.0, 0.0]);
     assert_eq!(
-        side(&left, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&left, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Above
     );
     assert_eq!(
-        side(&right, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&right, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Below
     );
     // Arcs of radius 1 through the vertex leaving along (0.8, ±0.6).
     let up = circle([-0.6, 0.8, 0.0], [0.0, 0.0, 1.0], [0.6, -0.8, 0.0]);
     let down = circle([-0.6, -0.8, 0.0], [0.0, 0.0, -1.0], [0.6, 0.8, 0.0]);
     assert_eq!(
-        side(&up, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&up, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Above
     );
     assert_eq!(
-        side(&down, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&down, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Below
     );
 }
 
 /// A circle in a plane face (its axis along the face's normal) has the
 /// cylinder over it: a line leaving it outward reads `Above`, inward
-/// `Below`, its second meeting with the circle the stretch's end.
+/// `Below`, its second meeting with the circle past the stretch.
 #[test]
 fn a_circle_in_a_plane_face_reads_outside_and_inside() {
     let n = Vec3::unit_z();
     let bound = rim();
-    let window = (&bound, (-PI, PI));
+    assert_eq!(
+        kind(&bound, n, [1.0, 0.0, 0.0]),
+        geom::SurfaceKind::Cylinder
+    );
     let out = line([1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
     let inward = line([1.0, 0.0, 0.0], [-1.0, 0.3, 0.0]);
     assert_eq!(
-        side(&out, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&out, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Above
     );
     assert_eq!(
-        side(&inward, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&inward, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Below
     );
 }
@@ -113,15 +123,15 @@ fn a_circle_in_a_plane_face_reads_outside_and_inside() {
 fn a_rim_on_a_cylinder_reads_a_ruling_up_and_down() {
     let n = Vec3::unit_x();
     let bound = rim();
-    let window = (&bound, (-PI, PI));
+    assert_eq!(kind(&bound, n, [1.0, 0.0, 0.0]), geom::SurfaceKind::Plane);
     let up = line([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let down = line([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
     assert_eq!(
-        side(&up, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&up, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Above
     );
     assert_eq!(
-        side(&down, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&down, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Below
     );
 }
@@ -133,37 +143,78 @@ fn a_rim_on_a_cylinder_reads_a_ruling_up_and_down() {
 fn an_equator_on_a_sphere_reads_a_meridian_up_and_down() {
     let n = Vec3::unit_x();
     let bound = rim();
-    let window = (&bound, (-PI, PI));
     // Through (1, 0, 0) at 0, rising with its parameter.
     let meridian = circle([0.0; 3], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
     assert_eq!(
-        side(&meridian, (0.0, 0.5), SpanEnd::Start, window, n),
+        side(&meridian, (0.0, 0.5), SpanEnd::Start, &bound, n),
         Leaves::Above
     );
     assert_eq!(
-        side(&meridian, (-0.5, 0.0), SpanEnd::Stop, window, n),
+        side(&meridian, (-0.5, 0.0), SpanEnd::Stop, &bound, n),
         Leaves::Below
     );
 }
 
-/// A rim on a cone (its axis neither along nor square to the face's
-/// normal) has its own plane: a ruling toward the apex reads `Above`,
-/// away from it `Below`.
+/// A rim on a cone takes the squarer of its two walls: on a steep cone
+/// (apex `(0, 0, 2)`) its own plane, a ruling toward the apex reading
+/// `Above`; on a flat one (apex `(0, 0, 0.5)`) the cylinder over it, a
+/// ruling toward the apex, inward, reading `Below`.
 #[test]
-fn a_rim_on_a_cone_reads_a_ruling_toward_and_away_from_the_apex() {
-    // The cone with apex (0, 0, 1) through the rim: its normal at
-    // (1, 0, 0) is square to the ruling (-1, 0, 1) and to the rim.
-    let n = Vec3::new(1.0, 0.0, 1.0).normalize();
+fn a_rim_on_a_cone_takes_the_squarer_wall() {
     let bound = rim();
-    let window = (&bound, (-PI, PI));
-    let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, 1.0]);
-    let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -1.0]);
-    assert_eq!(
-        side(&toward, (0.0, 0.5), SpanEnd::Start, window, n),
-        Leaves::Above
+    let (at, p) = ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    for (h, kind_is, toward_reads) in [
+        (2.0, geom::SurfaceKind::Plane, Leaves::Above),
+        (0.5, geom::SurfaceKind::Cylinder, Leaves::Below),
+    ] {
+        // The cone's normal at (1, 0, 0) is square to its ruling
+        // (-1, 0, h) and to the rim.
+        let n = Vec3::new(h, 0.0, 1.0).normalize();
+        assert_eq!(kind(&bound, n, at), kind_is, "apex height {h}");
+        let toward = line(p, [-1.0, 0.0, h]);
+        let away = line(p, [1.0, 0.0, -h]);
+        let (t, a) = (
+            side(&toward, (0.0, 0.5), SpanEnd::Start, &bound, n),
+            side(&away, (0.0, 0.5), SpanEnd::Start, &bound, n),
+        );
+        assert_eq!(t, toward_reads, "apex height {h}");
+        assert_ne!(t, a, "apex height {h}");
+    }
+}
+
+/// **A wall's second meeting with the face is past the departure**: a
+/// ruling's wall, the plane through it holding the cylinder's normal,
+/// holds the axis and meets the cylinder again at the opposite ruling. A
+/// rim leaving the ruling reads the side it leaves to, whether its span
+/// ends short of that ruling or runs three quarters round past it.
+#[test]
+fn a_rim_past_its_rulings_second_meeting_reads_the_side_it_leaves_to() {
+    let n = Vec3::unit_x();
+    let bound = line([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    let r = rim();
+    let short = side(&r, (0.0, 0.5), SpanEnd::Start, &bound, n);
+    let long = side(&r, (0.0, 1.5 * PI), SpanEnd::Start, &bound, n);
+    assert_eq!(short, long, "short {short:?} long {long:?}");
+}
+
+/// **The same past a torus parallel's plane**: a parallel `ψ = 0.01` off
+/// the crest of the torus `R = 10`, `r = 1` takes the squarer of its two
+/// walls, and a meridian leaving it toward the crest reads the side it
+/// leaves to, whether its span ends short of the parallel across the crest
+/// (`2ψ` away) or runs past it.
+#[test]
+fn a_meridian_past_a_torus_parallels_second_meeting_reads_the_side_it_leaves_to() {
+    let psi: f64 = 0.01;
+    let (s, c) = (psi.sin(), psi.cos());
+    let n = Vec3::new(s, 0.0, c);
+    let bound = Curve3::circle(
+        Point3::new(0.0, 0.0, c),
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(10.0 + s),
+        Vec3::new(1.0, 0.0, 0.0),
     );
-    assert_eq!(
-        side(&away, (0.0, 0.5), SpanEnd::Start, window, n),
-        Leaves::Below
-    );
+    let meridian = circle([10.0, 0.0, 0.0], [0.0, -1.0, 0.0], [s, 0.0, c]);
+    let short = side(&meridian, (0.0, 0.015), SpanEnd::Start, &bound, n);
+    let long = side(&meridian, (0.0, 0.5), SpanEnd::Start, &bound, n);
+    assert_eq!(short, long, "short {short:?} long {long:?}");
 }

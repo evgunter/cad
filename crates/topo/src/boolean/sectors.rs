@@ -1574,13 +1574,14 @@ fn leaving<T: Decide>(bound: &BoundCurve<T>) -> (T, Vec3<T>) {
 
 /// **Which side of `bound` a curve leaving the vertex `at` in the plane
 /// with normal `n` goes, read against the bound's wall**
-/// ([`geom_brep::curve_face::carrier_distance::departure_from_curve`],
-/// [`geom_brep::curve_face::carrier_distance::wall`]): the surface through
-/// the bound that a curve in the face crosses where it crosses the bound.
-/// The wall's positive side is the bound's left or right as its normal
-/// at the vertex reads against the bound's left about `n`, a cosine
-/// levered at the bound's `arm`. `None` where the bound has no wall, its
-/// sense is decided zero, or the departure reads none.
+/// ([`geom_brep::curve_face::carrier_distance::wall`]): the curve's
+/// [`departure`](geom_brep::curve_face::carrier_distance::departure)
+/// from the wall, up to its first meeting with it past the vertex. The
+/// wall's positive side is the bound's left or right as its normal at the
+/// vertex reads against the bound's left about `n`, a cosine levered at
+/// the bound's `arm`. `None` where the bound has no wall, that sense is
+/// decided zero, or the departure reads no meeting of the vertex; a
+/// departure in band escalates.
 fn wall_side<T: geom_brep::ScalarLanes>(
     curve: &BoundCurve<T>,
     bound: &BoundCurve<T>,
@@ -1590,18 +1591,17 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Option<Sign>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{
-        DepartureRefusal, Leaves, departure_from_curve, wall,
+        DepartureRefusal, Leaves, departure, distance, wall,
     };
     use geom_brep::curve_pair::Span;
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    let Some((dist, _)) = wall(&bound.carrier, n, band).map_err(escalate)? else {
+    let escalate = |diag| sectors_coincide(DeclarationRead::Moot, diag);
+    let Some(surface) = wall(&bound.carrier, n, at, band) else {
         return Ok(None);
     };
-    let Some((_, normal)) = dist(at) else {
+    let Some((_, _, normal)) = distance(&surface, at) else {
         return Ok(None);
     };
-    let (t_at, leaves_along) = leaving(bound);
-    let left = n.normalize().cross(leaves_along.normalize());
+    let left = n.normalize().cross(leaving(bound).1.normalize());
     let above_is_left = match decide(
         "bool_sector_wall",
         Margin::levered(normal.dot(left), arm),
@@ -1613,30 +1613,8 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         Sign::Negative => false,
         Sign::Zero => return Ok(None),
     };
-    // The stretch of the bound the span's meetings are read against: a
-    // circle whole; a line out to twice the farthest of the span's ends
-    // and middle from the vertex, which for a line or circle span is past
-    // every point of it (an arc's distance from its end rises to the
-    // antipode, which its middle reads within `√2` of past a half turn),
-    // and twice that again, so no meeting falls at the window's ends,
-    // where the pair reader reads an end of the bound.
-    let window = if bound.carrier.as_line().is_some() {
-        let far = [
-            curve.params.0,
-            geom::mid_param(curve.params.0, curve.params.1),
-            curve.params.1,
-        ]
-        .into_iter()
-        .map(|t| (curve.carrier.eval(t) - at).norm())
-        .fold(T::zero(), |x, y| x.max(y));
-        let reach = far * T::from_f64(4.0);
-        (t_at - reach, t_at + reach)
-    } else {
-        let half = T::from_f64(core::f64::consts::PI);
-        (t_at - half, t_at + half)
-    };
     let span = Span::new(&curve.carrier, curve.params);
-    let leaves = match departure_from_curve(&span, curve.from, (&bound.carrier, window), n, band) {
+    let leaves = match departure(&span, curve.from, &surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
         Err(_) => return Ok(None),
@@ -1646,6 +1624,13 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         (Leaves::Above, true) | (Leaves::Below, false) => Sign::Positive,
         _ => Sign::Negative,
     }))
+}
+
+/// **The sectors' coincidence**, the refusal a sector reading in band
+/// escalates as ([`Coincide::Sectors`]), with what the reading's door read
+/// of the declaration.
+fn sectors_coincide(read: DeclarationRead, diag: geom_core::Indeterminate) -> BooleanError {
+    BooleanError::coincidence(Coincide::Sectors, read, diag)
 }
 
 /// **A curve's side of a bound where no wall reads it** ([`curve_side`]):
@@ -2970,7 +2955,7 @@ fn cut_ray<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_core::{SizedPass, k_stats};
-    let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    let refuse = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     let (d, reach) = match codes {
         (SideCode::On, SideCode::On) => {
             // The start bound's side of `other`'s plane, which a ray would
@@ -6228,13 +6213,32 @@ mod wall_side_rows {
         assert_eq!(read(meridian(1.0), &rim(), n), Some(Sign::Negative));
     }
 
+    /// A rim on a cone: a ruling toward and away from the apex reads
+    /// opposite signs on a steep cone and a flat one, whose walls are the
+    /// rim's own plane and the cylinder over it (the squarer to the face).
     #[test]
     fn a_rim_on_a_cone_reads_a_ruling_toward_and_away_from_the_apex() {
-        let n = Vec3::new(1.0, 0.0, 1.0).normalize();
-        let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, 1.0]);
-        let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -1.0]);
-        assert_eq!(read(toward, &rim(), n), Some(Sign::Positive));
-        assert_eq!(read(away, &rim(), n), Some(Sign::Negative));
+        for (h, kind) in [
+            (2.0, geom::SurfaceKind::Plane),
+            (0.5, geom::SurfaceKind::Cylinder),
+        ] {
+            let n = Vec3::new(h, 0.0, 1.0).normalize();
+            let at = Point3::new(1.0, 0.0, 0.0);
+            let wall = geom_brep::curve_face::carrier_distance::wall(&rim().carrier, n, at, band());
+            assert_eq!(wall.map(|w| w.kind()), Some(kind), "apex height {h}");
+            let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, h]);
+            let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -h]);
+            assert_eq!(
+                read(toward, &rim(), n),
+                Some(Sign::Positive),
+                "apex height {h}"
+            );
+            assert_eq!(
+                read(away, &rim(), n),
+                Some(Sign::Negative),
+                "apex height {h}"
+            );
+        }
     }
 }
 
@@ -6298,5 +6302,37 @@ mod cut_ray_rows {
             band(),
         );
         assert!(sectors_coincide(both), "both bounds On");
+    }
+
+    /// **The line is read by its lean**: faces `10°` apart, the floor's
+    /// bound standing half the zero off the wall's plane at its reach.
+    /// Off the leaned line (`|m| = sin 10°`) it reads that departure, in
+    /// the zero, and names `+m`; off the unit line it would read
+    /// `1/sin 10°` more, in the band's gap, and refuse.
+    #[test]
+    fn a_bound_within_the_zero_of_a_near_parallel_face_names_its_ray() {
+        let (s, c) = 10f64.to_radians().sin_cos();
+        let z = Vec3::unit_z();
+        let n_b = Vec3::new(0.0, -s, c);
+        let wall = hand_sector(
+            (Vec3::unit_x(), -Vec3::unit_x()),
+            n_b,
+            1.0,
+            2,
+            FaceBend::Plane,
+        );
+        let m = z.cross(n_b);
+        let delta = 0.5 * band().zero() / s;
+        let start = Vec3::new(1.0, delta, 0.0).normalize();
+        let floor = hand_sector((start, Vec3::unit_y()), z, 1.0, 1, FaceBend::Plane);
+        let got = cut_ray(
+            &floor,
+            &wall,
+            (SideCode::On, SideCode::Out),
+            m,
+            true,
+            band(),
+        );
+        assert_eq!(got.ok(), Some(true));
     }
 }

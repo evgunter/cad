@@ -194,158 +194,126 @@ fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
     circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
 }
 
-/// A wall's signed distance from a point, with the unit normal at its
-/// foot, and its reach.
-type Wall<'a, T> = (
-    Box<dyn Fn(Point3<T>) -> Option<(T, Vec3<T>)> + 'a>,
-    MedialDistance<T>,
-);
+/// K name: the frame a wall surface is minted on
+/// ([`geom_core::RigidMotion::from_axis_and_reference`]'s site).
+const WALL_FRAME: &str = "curve_face_wall_frame";
 
-/// The cylinder over a circle: a point's distance outward from its axis,
-/// less its radius. Its reach is the radius.
-fn cylinder_over<T: Real>(circle: &geom::Circle<T>) -> Wall<'static, T> {
-    let (centre, axis, radius) = (
+/// The cylinder over a circle: its own frame's axis and seam, its radius.
+/// `None` where the frame or the radius is not decided.
+fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom::Surface<T>> {
+    let motion = geom_core::RigidMotion::from_aim_and_reference(
         circle_centre(circle),
-        circle.axis_unit().get(),
-        circle.radius(),
-    );
-    (
-        Box::new(move |q: Point3<T>| {
-            let across = (q - centre).cross(axis);
-            Some((across.norm() - radius, axis.cross(across).normalize()))
-        }),
-        MedialDistance::Bounded(radius),
+        circle.axis_unit(),
+        circle.u_ref(),
+        WALL_FRAME,
+        band,
     )
+    .ok()?;
+    let radius = geom::Radius::of_size(
+        circle.radius_size(),
+        geom::RadiusMint::Convention.site(),
+        band,
+    )
+    .ok()?;
+    Some(geom::Surface::Cylinder {
+        frame: geom::Frame::of_motion(&motion),
+        radius,
+    })
 }
 
-/// A circle's own plane: a point's distance along its axis.
-fn own_plane<T: Real>(circle: &geom::Circle<T>) -> Wall<'static, T> {
-    let (centre, axis) = (circle_centre(circle), circle.axis_unit().get());
-    (
-        Box::new(move |q: Point3<T>| Some(((q - centre).dot(axis), axis))),
-        MedialDistance::Unbounded,
+/// The plane through `origin` with normal along `normal`, `reference` its
+/// seam. `None` where the frame is not decided.
+fn plane_through<T: Decide>(
+    origin: Point3<T>,
+    normal: Vec3<T>,
+    reference: Vec3<T>,
+    band: Band,
+) -> Option<geom::Surface<T>> {
+    let motion = geom_core::RigidMotion::from_axis_and_reference(
+        origin, normal, reference, WALL_FRAME, band,
     )
+    .ok()?;
+    Some(geom::Surface::Plane {
+        frame: geom::Frame::of_motion(&motion),
+    })
 }
 
-/// **A curve's wall against a face whose unit normal at the vertex is
-/// `n`**: the surface through the curve that a curve leaving the vertex
-/// in the face crosses where it crosses the curve, as a point's signed
-/// distance from it with the unit normal at its foot, and its reach.
+/// **A curve's wall against a face whose normal at the vertex `at` is
+/// `n`**: a surface through the curve, square to the face there as far
+/// as the curve allows, which a curve leaving the vertex in the face
+/// crosses where it crosses the curve.
 ///
-/// - A line's is the plane through it holding `n`, its distance along
+/// - A line's is the plane through it holding `n`: its positive side is
 ///   `n × t` (`t` the line's direction).
-/// - A circle lying in the face's tangent plane (its axis along `n`, its
-///   plane's tilt off the tangent plane decided zero at its radius,
-///   `curve_face_wall_kind`) has the cylinder over it, its distance
-///   outward from its axis: a circle in a plane face.
-/// - Any other circle (a rim on a cylinder or cone, a circle on a
-///   sphere) has its own plane, its distance along its axis: a curve in
-///   the face crosses the circle where it crosses that plane.
+/// - A circle has two: its own plane (positive along its axis), and the
+///   cylinder over it (positive outward). Each one's normal at the vertex
+///   is square to the circle's tangent, so `n` lies between them; the
+///   wall is the squarer to the face, the one whose normal reads the
+///   smaller cosine against `n` (`curve_face_wall_kind`, the difference
+///   of the two cosines levered at the circle's radius). A circle in a
+///   plane face has the cylinder; a rim on a cylinder, a circle on a
+///   sphere, a rim on a steep cone, its own plane. Where the two read
+///   alike within the band, both are as square, and the wall is its own
+///   plane.
 ///
-/// `Ok(None)` for any other curve.
-///
-/// # Errors
-///
-/// The tilt's decision in band.
+/// `None` for any other curve, and where the wall's frame or radius is
+/// not decided.
 pub fn wall<T: Decide>(
     curve: &geom::Curve3<T>,
     n: Vec3<T>,
+    at: Point3<T>,
     band: Band,
-) -> Result<Option<Wall<'static, T>>, geom_core::Indeterminate> {
+) -> Option<geom::Surface<T>> {
     if let Some(line) = curve.as_line() {
-        let (origin, across) = (line.origin, n.cross(line.dir.get()).normalize());
-        return Ok(Some((
-            Box::new(move |q: Point3<T>| Some(((q - origin).dot(across), across))),
-            MedialDistance::Unbounded,
-        )));
+        let dir = line.dir.get();
+        return plane_through(line.origin, n.cross(dir), dir, band);
     }
-    let Some(circle) = curve.as_circle() else {
-        return Ok(None);
-    };
-    // The sine of the circle's plane's tilt off the tangent plane, levered
-    // at its radius: how far its points stand off the tangent plane.
-    let tilt = circle.axis_unit().get().cross(n.normalize()).norm();
+    let circle = curve.as_circle()?;
+    let n = n.normalize();
+    let centre = circle_centre(circle);
+    let axis = circle.axis_unit().get();
+    let radial = (at - centre).normalize();
     let arm = crate::curvature_arm::circle_curvature_arm(circle);
-    Ok(Some(
-        match decide("curve_face_wall_kind", Margin::levered(tilt, arm), band)? {
-            Sign::Zero | Sign::Negative => cylinder_over(circle),
-            Sign::Positive => own_plane(circle),
-        },
-    ))
+    let tilt = axis.dot(n).abs() - radial.dot(n).abs();
+    match decide("curve_face_wall_kind", Margin::levered(tilt, arm), band) {
+        Ok(Sign::Positive) => cylinder_over(circle, band),
+        _ => plane_through(centre, axis, circle.u_ref(), band),
+    }
 }
 
 /// **The side of a curve `bound`'s wall against the face with normal `n`
-/// a span leaves its end `from` to** ([`wall`]): [`departure`]'s reading,
-/// the span's meetings with the bound read by
-/// [`crate::curve_pair::meet`] (end rule included) against `bound` over
-/// `window`, a stretch of it past every point the span reaches. `Above`
-/// is the wall's positive side: a line's left about `n`, a circle's
-/// outside or, on its own plane, along its axis. The span leaves the
-/// vertex in the face, and the bound runs through the vertex.
+/// a span leaves its end `from` to** ([`wall`]): [`departure`] against
+/// the wall. `Above` is the wall's positive side.
 ///
-/// The stretch read is from the span's end `from` to its next meeting
-/// with the bound, or its other end. A meeting the end rule joins to the
-/// end leaves no root behind ([`crate::curve_pair::Meetings`] keeps
-/// none), so where such a run reaches past the stretch's middle the
-/// middle reads within the band and the stretch reads no side, where
-/// [`departure`] would read past the run: the caller's reading then
-/// stands in.
+/// **The premise, enforced**: the side is the one the span leaves the
+/// vertex to, read up to its first meeting with the wall past the
+/// vertex, not with the bound. A wall can meet the face again away from
+/// the bound (a ruling's plane holds the cylinder's axis and meets it
+/// again at the opposite ruling; a torus parallel's plane meets the torus
+/// again at the parallel across its crest), and a span reaching that far
+/// would read the side past the second meeting. [`departure`] reads the
+/// span's crossings with the wall itself, so its stretch ends at the
+/// first. A crossing joined to the vertex by a run decided on the wall is
+/// the vertex's (the end rule), and the stretch starts past the run.
 ///
 /// # Errors
 ///
-/// [`DepartureRefusal::Unread`] where `bound` has no wall or `meet`
-/// reads no answer; [`DepartureRefusal::InBand`] as [`departure`], and
-/// where the wall's kind is not decided.
+/// [`DepartureRefusal::Unread`] where `bound` has no wall; otherwise
+/// [`departure`]'s.
 pub fn departure_from_curve<T: crate::ScalarLanes>(
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
-    bound: (&geom::Curve3<T>, (T, T)),
+    bound: &geom::Curve3<T>,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal> {
-    use crate::curve_pair::{Hit, Span, SpanEnd, meet};
-    let Some((dist, rho)) =
-        wall(bound.0, n, band).map_err(|diag| DepartureRefusal::InBand(Some(diag)))?
-    else {
-        return Err(DepartureRefusal::Unread);
-    };
-    let Ok(met) = meet(span, &Span::new(bound.0, bound.1), band) else {
-        return Err(DepartureRefusal::Unread);
-    };
-    let forward = from == SpanEnd::Start;
     let (t0, t1) = span.params();
-    let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
-    let next = met
-        .points
-        .iter()
-        .filter_map(|m| match m.on_a {
-            Hit::On { t, .. } => Some(t),
-            Hit::End(_) => None,
-        })
-        .reduce(|x, y| if forward { x.min(y) } else { x.max(y) });
-    let stop = next.unwrap_or(other);
-    let carrier = span.carrier();
-    let mut samples = Vec::with_capacity(2);
-    if next.is_none() {
-        samples.push(stop);
-    }
-    samples.push(geom::mid_param(end, stop));
-    let mut in_band = None;
-    for t in samples {
-        let Some((d, _)) = dist(carrier.eval(t)) else {
-            return Err(DepartureRefusal::Unread);
-        };
-        match decide("curve_face_departure", Margin::of(d), band) {
-            Ok(Sign::Positive) => return Ok(Leaves::Above),
-            Ok(Sign::Negative) => return Ok(Leaves::Below),
-            Ok(Sign::Zero) => {}
-            Err(diag) => in_band = in_band.or(Some(diag)),
-        }
-    }
-    if in_band.is_none() && run_within(dist, rho, carrier, (end, stop), band) {
-        return Ok(Leaves::On);
-    }
-    Err(DepartureRefusal::InBand(in_band))
+    let at = span.carrier().eval(match from {
+        crate::curve_pair::SpanEnd::Start => t0,
+        crate::curve_pair::SpanEnd::Stop => t1,
+    });
+    let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
+    departure(span, from, &surface, band)
 }
 
 /// **Whether every point of `carrier` over the parameters `run`, in
@@ -385,8 +353,8 @@ pub fn run_on_curve<T: Decide>(
     };
     if let Some(circle) = other.as_circle() {
         let (centre, n) = (circle_centre(circle), circle.axis_unit().get());
-        let (wall, rho) = cylinder_over(circle);
-        return on_plane(centre, n) && run_within(wall, rho, carrier, run, narrow);
+        return on_plane(centre, n)
+            && cylinder_over(circle, band).is_some_and(|wall| run_on(&wall, carrier, run, narrow));
     }
     let Some(line) = other.as_line() else {
         return false;
