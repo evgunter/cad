@@ -863,6 +863,11 @@ failure-output = "immediate-final"
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
+# A crossing touch outranking an escalation read before it, in a file PR
+# 8687 edited (its helper reads a census row's cells as the body's); timed
+# alone by that PR's gate, scaled to the median runner (0.279 s alone on a
+# runner at 0.845x the median one):
+#    0.330 s  topo::all a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it
 # Four mate-solve and family reads whose files PR 8505 edited (a locator
 # now cloned where it was copied); timed alone by that PR's gate, scaled to
 # the median runner (fastest alone on a runner at 1.225x the median one):
@@ -897,6 +902,7 @@ not (
   (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties))) |
   (binary_id(sweep::all) & (test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_curved_keel_on_the_floor_refuses_its_slit_form) | test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor))) |
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
+  (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
