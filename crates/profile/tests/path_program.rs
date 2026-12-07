@@ -1830,8 +1830,8 @@ fn the_leg_after_a_bound_arrival_is_its_own_step_s() {
 /// at the replay and in the shape alike, as
 /// [`PathError::ArcLegOnBoundArrival`], at every value, the point on the
 /// tangent point included. The recourse the refusal names, the far-end
-/// anchor `.angle(θ).to(p)` before the arc, builds the same chain with
-/// that run drawn.
+/// anchor departing tangent, `.angle(θ).to(p).tangent()` before the arc,
+/// builds the same chain with that run drawn.
 #[test]
 fn an_arc_leg_cannot_leave_a_bound_arrival() {
     use profile::{ArcData, ArcSide, Target};
@@ -1886,6 +1886,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
             Step::Fillet { radius: 1.0 },
             Step::Angle(core::f64::consts::FRAC_PI_2),
             Step::FarEndTo(Point2::new(2.0, 1.5)),
+            Step::Tangent,
             *arc,
             Step::LineTo(Target::Start),
         ];

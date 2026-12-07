@@ -1603,8 +1603,9 @@ pub enum PathError<T: Real> {
     /// straight arrival. The fillet's resolution ends at its tangent
     /// point, short of `p`, and no step draws the straight run between
     /// them: the arc would start at `p` while the chain ends at the
-    /// tangent point. The far-end anchor (`.angle(θ).to(p)`) authors
-    /// the same chain with that run drawn as its leg.
+    /// tangent point. The far-end anchor departing tangent
+    /// (`.angle(θ).to(p).tangent()`) authors the same chain with that
+    /// run drawn as its leg.
     ///
     /// Interim: the refusal stands until Ev rules on `[ev]` PR 8631
     /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`).
@@ -2501,9 +2502,9 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this arc leaves a point placed on a fillet's straight arrival, and nothing \
                  draws the run from the fillet's tangent point to that point. Recourse: end \
-                 the arrival at the point with the far-end anchor, .angle(θ).to(p) in place \
-                 of .at(p).angle(θ), then the arc; fillet_arc(r, spec) is a different shape, \
-                 the arc arriving at the fillet itself"
+                 the arrival at the point with the far-end anchor and depart tangent, \
+                 .angle(θ).to(p).tangent() in place of .at(p).angle(θ), then the arc; \
+                 fillet_arc(r, spec) is a different shape, the arc arriving at the fillet itself"
             ),
             Self::DegenerateArcSpec { value } => write!(
                 f,

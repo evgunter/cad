@@ -57,8 +57,8 @@ pub(crate) mod site {
     pub(crate) const ARC_FILLET: &str = "an arc incoming to a second fillet from a fillet's \
         arrival anchor would claim that arrival a second time — author the first fillet's \
         arrival arc with it (fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2)), or end its \
-        straight arrival at the point with the far-end anchor (.angle(θ).to(p)) before the \
-        next fillet";
+        straight arrival at the point with the far-end anchor and depart tangent \
+        (.angle(θ).to(p).tangent()) before the next fillet";
     /// `arc_onto` from the arrival anchor.
     pub(crate) const ARC_ONTO: &str = "an arc that arrives along a direction from a fillet's \
         arrival anchor is the fillet's ARC ARRIVAL — fillet_arc(r, spec) / \
