@@ -29072,6 +29072,154 @@ mod presentation_rows {
         read(present_chart(&piece, &[0], &[vertex(1)], band()))
     }
 
+    /// [`leaves_line`] off the line `v = 0` (face side `+v`) on a
+    /// unit-speed plane, from the vertex at the origin, of the harmonic
+    /// `h` over `span` from its `end`; the line's own edge leaves the
+    /// vertex along `line_away` on `u`, and `reach` is the square of
+    /// half-side `half` about the vertex.
+    fn off_the_line(
+        h: Harmonic,
+        span: (f64, f64),
+        end: End,
+        line_away: f64,
+        half: f64,
+    ) -> Result<(), Unpresented> {
+        let plane = floor();
+        let reach = Presented {
+            surface: &plane,
+            map: Map::Chart,
+            x: (-half, half),
+            y: (-half, half),
+            zero: Zero::None,
+            corner: true,
+            cache: Cache::default(),
+        };
+        leaves_line(
+            vertex(1),
+            &reach,
+            false,
+            &ChartCurve::harmonic_for_tests(h),
+            span,
+            end,
+            (Axis::V, 1.0),
+            Some(line_away),
+            [iv0(0.0); 2],
+            band(),
+        )
+    }
+
+    /// `u = s·t`, `v = A(1 − cos t) + b·sin t + l·t`.
+    fn bending(s: f64, a: f64, b: Interval, l: f64) -> Harmonic {
+        Harmonic {
+            p0: [iv0(0.0), iv0(a)],
+            pa: [iv0(0.0), iv0(-a)],
+            pb: [iv0(0.0), b],
+            pl: [iv0(s), iv0(l)],
+        }
+    }
+
+    /// **A straight angle off a line is read at order two by the bend's
+    /// side over the piece** ([`leaves_line`], [`side_at_order_two`]): the
+    /// curve `v = A(1 − cos t)` leaves the vertex along the line's
+    /// continuation, its rate there zero. Bending onto the face's side
+    /// (`A > 0`) it is read, from its start and from its finish alike (the
+    /// bend is even in the distance from the vertex, so it is signed by
+    /// the face's side alone); bending away it is not. Leaving along the
+    /// line's own ray (the horn, a tied vertex) it is not read at either
+    /// bend. Red if the face's side is flipped, the bend is signed by the
+    /// end's direction, or the horn is read.
+    #[test]
+    fn a_straight_angle_off_a_line_is_read_by_its_bend_over_the_piece() {
+        let a = 0.1;
+        let from_start = |a: f64, line_away: f64| {
+            off_the_line(
+                bending(1.0, a, iv0(0.0), 0.0),
+                (0.0, 4.0),
+                End::Start,
+                line_away,
+                0.5,
+            )
+        };
+        assert_eq!(
+            from_start(a, -1.0),
+            Ok(()),
+            "bending onto the face's side, from its start"
+        );
+        assert_eq!(
+            off_the_line(
+                bending(-1.0, a, iv0(0.0), 0.0),
+                (-4.0, 0.0),
+                End::Finish,
+                -1.0,
+                0.5
+            ),
+            Ok(()),
+            "bending onto the face's side, from its finish"
+        );
+        assert_eq!(
+            from_start(-a, -1.0),
+            Err(Unpresented::Local),
+            "bending off the face's side"
+        );
+        for bend in [a, -a] {
+            assert_eq!(
+                from_start(bend, 1.0),
+                Err(Unpresented::Local),
+                "the horn, bending {bend}: along the line's own ray"
+            );
+        }
+    }
+
+    /// **The bend is read over the piece, not at the vertex**: the curve
+    /// `v = A(1 − cos t) − B(t − sin t)`, `A = 0.01`, `B = 10`, bends onto
+    /// the face's side at the vertex (`v″(0) = A`) but turns over at
+    /// `t = atan(A/B) ≈ 0.001` and crosses the line at `t ≈ 3A/B`, well
+    /// inside the first of the walk's pieces (`4/64`) and inside `R`
+    /// (half-side `0.01`), past the band by far. Red if the first piece is
+    /// let through on the bend at the vertex's own parameter.
+    #[test]
+    fn a_bend_that_turns_over_inside_the_piece_is_not_read() {
+        let (a, b) = (0.01, 10.0);
+        let h = Harmonic {
+            p0: [iv0(0.0), iv0(a)],
+            pa: [iv0(0.0), iv0(-a)],
+            pb: [iv0(0.0), iv0(b)],
+            pl: [iv0(1.0), iv0(-b)],
+        };
+        assert_eq!(
+            off_the_line(h, (0.0, 4.0), End::Start, -1.0, 0.01),
+            Err(Unpresented::Local),
+            "it crosses the line inside the first piece"
+        );
+    }
+
+    /// **The depth is decided within the band**: the curve
+    /// `v = A(1 − cos t) + b·sin t + C·t`, `b` an enclosure `[−C − d,
+    /// −C + d]`, so its rate at the vertex is `[−d, d]` and holds zero,
+    /// its bend `A·cos t − b·sin t` at least `A` near the vertex and
+    /// growing from it. The depth `d²/(2A)` (unit speed) at half the
+    /// band's zero is conceded and the corner read; at 1.15 of it, the
+    /// curve may stand that far across the line beside the vertex, and it
+    /// is not read. Red if the depth's bound is dropped, or if the least
+    /// bend over the piece is replaced by the bend at its midpoint (about
+    /// `A + C·w/2`, which concedes the second).
+    #[test]
+    fn a_depth_past_the_band_is_not_conceded() {
+        let (a, c) = (0.1, 1.0);
+        let z = band().zero();
+        let at_depth = |depth: f64| {
+            let d = (2.0 * a * depth).sqrt();
+            let b = Interval::from_bounds(-c - d, -c + d);
+            off_the_line(bending(1.0, a, b, c), (0.0, 4.0), End::Start, -1.0, 0.5)
+        };
+        assert_eq!(at_depth(0.5 * z), Ok(()), "half the band's zero: conceded");
+        assert_eq!(
+            at_depth(1.15 * z),
+            Err(Unpresented::Local),
+            "1.15 of the band's zero: not conceded"
+        );
+    }
+
     /// **A corner's other edge is read as leaving the line only from the
     /// vertex, within the band in metres** ([`leaves_line`],
     /// [`on_vertex`]): on a unit-speed plane, a curve leaving into the
