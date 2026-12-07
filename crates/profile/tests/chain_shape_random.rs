@@ -1442,7 +1442,7 @@ fn fillet_renames_nothing(
         else {
             continue;
         };
-        if (o.x == p.x && o.y == p.y) || (p.x == q.x && p.y == q.y) {
+        if o.equals_exactly(p) || p.equals_exactly(q) {
             continue;
         }
         let mut filleted = steps.to_vec();
