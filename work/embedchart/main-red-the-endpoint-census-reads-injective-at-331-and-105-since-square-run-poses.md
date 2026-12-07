@@ -2,8 +2,11 @@
 id: main-red-the-endpoint-census-reads-injective-at-331-and-105-since-square-run-poses
 kind: issue
 title: Main red: certified_endpoint_census reads topo injective.rs at (331, 105) where the roster pins (317, 99), since PR 8575
-status: open
+status: dispatched
+branch: embedchart/endpoint-census-injective
 opened: 2026-12-06
+priority: P0
+cost: M
 ---
 
 
@@ -22,3 +25,7 @@ PR 8623 touches no production code. The last commits on main to `crates/topo/src
 ## Owed
 
 Of the 14 new reads in `injective.rs`, 6 ask `is_certified()` and 8 do not. Each of the 8 is to be argued safe at its site, with the file's remainder note extended, or made to ask. Then re-pin the row. The test's message says the count is "not a number to silence", so PR 8623 does not re-pin it.
+
+## Re-measured (2026-12-07, main after PR 8681)
+
+Still red, and wider: the tree reads `("crates/topo/src/injective.rs", 335, 109)` against the roster's `(317, 99)`, so 18 new reads, of which 8 do not ask. PRs 8636, 8667 and 8681 added to the drift since filing. Banded P0, because main is red whenever the slow set runs. The brief also asks why a PR adding reads to injective.rs does not run this census.

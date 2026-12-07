@@ -2,7 +2,8 @@
 id: a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero
 kind: issue
 title: A pinned-corner loft's walls beside a collapsed side read as crossing at distance 0 at the at-rest gate
-status: open
+status: dispatched
+branch: embedchart/pinned-corner-loft-walls
 opened: 2026-12-06
 priority: P1
 cost: M
