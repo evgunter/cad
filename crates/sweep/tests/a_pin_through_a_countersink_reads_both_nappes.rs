@@ -125,3 +125,40 @@ fn a_countersunk_hole_is_the_block_less_the_tool() {
         want,
     );
 }
+
+/// **The same pin through a frustum flaring downward**: the frustum from
+/// radius 1.5 at `y = −½` to ½ at `y = ½` (apex at `y = 1`), and the pin
+/// over `y ∈ [−1, hi]`, `hi ∈ {3, 1}`. Which of the cone frame's nappes
+/// holds the face turns with the cone's orientation, so this row needs
+/// the circle the upward frustum does not, and the two rows together
+/// need both. A section value that drops either nappe's circle: red in
+/// one of the two.
+#[test]
+fn a_pin_through_a_downward_countersink_reads_the_other_nappe() {
+    let frustum_volume = PI / 3.0 * (1.5f64.powi(3) - 0.5f64.powi(3));
+    let common = PI / 3.0 * (0.8f64.powi(3) - 0.5f64.powi(3)) + PI * 0.64 * 0.7;
+    let fr = revolved(
+        "the downward frustum",
+        &[(0.0, -0.5), (1.5, -0.5), (0.5, 0.5), (0.0, 0.5)],
+    );
+    for hi in [3.0, 1.0] {
+        let p = revolved("the pin", &[(0.0, -1.0), (0.8, -1.0), (0.8, hi), (0.0, hi)]);
+        let pin_volume = PI * 0.64 * (hi + 1.0);
+        let tol = Tol::witness();
+        volume_of(
+            &format!("hi {hi}: fr ∪ pin"),
+            topo::union(&fr, &p, tol),
+            frustum_volume + pin_volume - common,
+        );
+        volume_of(
+            &format!("hi {hi}: fr − pin"),
+            topo::subtract(&fr, &p, tol),
+            frustum_volume - common,
+        );
+        volume_of(
+            &format!("hi {hi}: pin − fr"),
+            topo::subtract(&p, &fr, tol),
+            pin_volume - common,
+        );
+    }
+}

@@ -873,6 +873,7 @@ failure-output = "immediate-final"
 # A pin through a countersink, twelve booleans against their closed forms
 # (PR 8639, this box, alone, dev profile):
 #    1.15 s  sweep::all a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes
+#    0.66 s  sweep::all a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe
 # The coaxial and parallel walls against the unit cone, each pinned against
 # a dense ruling trace (PR 8639 renamed it; this box, alone, dev profile):
 #    0.285 s  geom-brep::all cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops
@@ -897,6 +898,7 @@ not (
   (binary_id(sweep::all) & (test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_curved_keel_on_the_floor_refuses_its_slit_form) | test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_keel_across_the_floor_names_the_piece_its_arc_bounds))) |
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes)) |
+  (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
   (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |

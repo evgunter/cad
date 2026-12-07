@@ -103,13 +103,22 @@ impl<'r, T: Real> DoorReach<'r, T> {
     fn about(self, a: &Surface<T>, b: &Surface<T>) -> LeverBounds<T> {
         match self {
             Self::Edge { lever, .. } => lever,
-            Self::Region(reach) => [a, b]
-                .into_iter()
-                .filter_map(Surface::frame)
-                .map(|frame| reach.lever_from(frame.origin()))
-                .reduce(Lever::max)
-                .unwrap_or_else(|| unreachable!("a coaxial door reads two placed surfaces"))
-                .into(),
+            Self::Region(reach) => {
+                debug_assert!(
+                    [a, b].iter().all(|s| matches!(
+                        s,
+                        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+                    )),
+                    "a coaxial door reads a cone and a sphere or a torus"
+                );
+                [a, b]
+                    .into_iter()
+                    .filter_map(Surface::frame)
+                    .map(|frame| reach.lever_from(frame.origin()))
+                    .reduce(Lever::max)
+                    .unwrap_or_else(|| unreachable!("a coaxial door reads two placed surfaces"))
+                    .into()
+            }
         }
     }
 }
