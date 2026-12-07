@@ -97,3 +97,8 @@
   - Not ours. The gate branch adds no regression.
 - 2026-12-07 (orchestrator): TESSLANE owns the step-import pole-graze red and is fixing it in PR 8725 (the pin becomes the assertion; its row closes). Until that merges, the red on the gate branch is inherited from main.
 - 2026-12-07 (orchestrator): TESSLANE PR 8725 merged to main (8b621de6f2e). The gate branch's next main merge clears the pole-graze red.
+- 2026-12-07 (orchestrator): vertex–edge ties: PR 8729 is open into `embedgate/gate` (head a5c23df01e).
+  - The census in the named groups: VertexEdge 28 → 0; 24 now refuse EdgeSpan; none goes built → refused.
+  - The lane was asked to merge the gate's head (456839ad10, the script-gate fixes).
+  - Dual Opus review dispatched: A session_01BJC3B3BDEJgnWbtLxQ53dg, B session_01BJC3B3kQ1jW7oPe4kjSvAf.
+  - The lane filed a new row for a vertex on a curved or tied edge.

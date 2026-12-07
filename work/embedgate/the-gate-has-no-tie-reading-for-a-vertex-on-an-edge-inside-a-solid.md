@@ -2,12 +2,13 @@
 id: the-gate-has-no-tie-reading-for-a-vertex-on-an-edge-inside-a-solid
 kind: issue
 title: The at-rest gate has no tie reading for a vertex resting on an edge of its own solid, and refuses SelfContactUnread (VertexEdge)
-status: dispatched
+status: review
 opened: 2026-12-07
 priority: P0
 cost: H
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 branch: embedgate/vertex-edge-ties
+pr: 8729
 ---
 
 
