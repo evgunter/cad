@@ -2,8 +2,9 @@
 id: a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation
 kind: issue
 title: A torus run's sharp notch at its vertex (other edge advancing ~0.02 at V, undecided over its piece) is left at graph_run under any t: it needs the cell presented as two pieces split along the shared edge's continuation
-status: review
-branch: embedchart/sharp-notch-two-piece
+status: closed
+closed: 2026-12-07
+pr: 8681
 opened: 2026-12-05
 priority: P2
 cost: M
@@ -58,3 +59,16 @@ two walls (`present_quadrant`).
 
 Its sweep filed
 `a-reflex-corner-read-only-as-one-run-or-typed-unread-could-be-read-as-a-notch`.
+
+## Closed (2026-12-07, PR 8681)
+
+The torus notch at a reflex wall-image corner is presented in two pieces: G above E ∪ Econt, and the quadrant at V read over G. Each piece is parted by a new departure arm, `notch_apart`, read only where the departure would otherwise Split, after the cusp check, or on a presentation Err.
+- No new concession.
+- Fat-bar census 191/74 → 197/68. B5's six `T ∖ P` asks are Embedded; the other 253 asks are identical.
+- The narrow-bar body is Embedded in 5 poses × 2 scalars.
+- One wide-bar pose is re-pinned from refusing to Embedded.
+
+Dual Opus review, both APPROVE-WITH-FIXES with all fixes applied.
+- The fast row `a_notch_is_certified_where_its_one_run_is_not_read` guards the `continued` widening and the Err exit.
+- The piece checks have no crossing witness: `a-notchs-second-piece-check-has-no-crossing-witness`, P3.
+- The sweep is filed as `a-reflex-corner-read-only-as-one-run-or-typed-unread-could-be-read-as-a-notch`, P2.

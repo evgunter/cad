@@ -1957,3 +1957,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
   - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
   - Check-ins drop to hourly.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
