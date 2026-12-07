@@ -52,3 +52,4 @@
   - Kinds left: VF 14, VE 9, EF 1, EdgeSides 1; one row filed per kind, plus the vertex–vertex sides gap.
   - Departure from spec: the README doesn't claim sides are read at vertex or point-key ties (the code reads only coincidence there) and names the gap rows instead.
   - Dual Opus review dispatched (A session_01BJC3B1pKcDo6nmm5818fur, B session_01BJC3B2VMcQFCfNyLq75KkF).
+- 2026-12-07 (orchestrator): the record-ties lane merged PR 8645 into PR 8650 (head 95392d7483). A trial merge of main into the branch conflicts in 274 files, almost all of it `embedgate/gate`'s own distance from main (merge base 136648b158, 5 Dec). So the gate branch takes main as its own job after PR 8650 lands (the gate lane, session_01BJC3B33XsXCM7tptdryWJ1, which built the branch), followed by the re-census with PRs 7481, 8660 and 8628. The vertex–edge reading is about one M–H unit (split the edge's rim at the vertex, and a run from a point inside an edge); it stays its own row.
