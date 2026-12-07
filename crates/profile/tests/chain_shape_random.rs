@@ -20,7 +20,7 @@
 //!   redraw tells them apart;
 //! - where the replay leaves the tip at a state, or closes, the shape
 //!   lands there too; a chain's schedule, closed or ended open at a leg
-//!   end, fills the record's pieces, each at the step whose span holds
+//!   end, fills the record's pieces, each in the span of the step that owns
 //!   it, and leaves out only a piece a fit leaves undrawn ([`filled`]);
 //!   and where every fillet fits `Positive`, a piece continues the one
 //!   before it where the replay constructed their joint onto one
@@ -468,8 +468,8 @@ fn joint_agrees(
 }
 
 /// **The schedule's pieces are the record's**: each piece the record
-/// holds, in order, is the schedule's next, filled at the step whose
-/// span holds its segment; and the record leaves out exactly the pieces
+/// holds, in order, is the schedule's next, in the span of the step that
+/// owns it; and the record leaves out exactly the pieces
 /// the fits leave undrawn:
 ///
 /// - a fillet's run in at a `Zero` fit, except where its item trails a
@@ -574,11 +574,11 @@ pub(crate) fn filled(
             ));
         }
         if drawn {
-            let span = record.steps.get(at).map(|s| s.start()..s.end());
+            let span = record.steps.get(piece.step).map(|s| s.start()..s.end());
             if !span.as_ref().is_some_and(|s| s.contains(&next)) {
                 return Err(format!(
                     "{piece} is segment {next}, which step {at} fills in the schedule, and the \
-                     record's span for that step is {span:?}"
+                     record's span for its owner is {span:?}"
                 ));
             }
             next += 1;

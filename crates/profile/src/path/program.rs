@@ -3328,8 +3328,8 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
 /// [`PathError::Structure`] for a decision that could not be
 /// reproduced. A record describing a different number of resolutions
 /// than the program reaches is refused the same way, and so is one
-/// whose per-step segment spans — or whose per-radius emissions, or whose
-/// per-segment pieces — this pass did not reproduce.
+/// whose step count, per-radius emissions or per-segment pieces this
+/// pass did not reproduce.
 pub fn replay_guided<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
@@ -3360,30 +3360,18 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
     }
-    // The spans are checked HERE rather than inside the guide because
-    // the complete-loop carrier forms never take a guide at all: a
-    // record and an elaboration that disagree about `circle_split`'s
-    // subdivision count would otherwise pass unread. What a lane can
-    // move is which ARM ran — a fit gate that suppresses a zero-length
-    // straight piece emits one segment where the record says two — and
-    // that is the disagreement this reports.
+    // A record of another step count is not this program's. Each
+    // step's span is read off the pieces, which are checked below, so it
+    // is not a decision of its own.
     if structure.steps.len() != found.steps.len() {
         return Err(refuse(StructureRefusal::shape(
             structure.steps.len(),
             found.steps.len(),
         )));
     }
-    for (step, (recorded, found)) in structure.steps.iter().zip(&found.steps).enumerate() {
-        if recorded != found {
-            return Err(refuse(StructureRefusal::flipped(
-                Decision::StepSpan { step },
-                DecisionValue::Span(*recorded),
-                DecisionValue::Span(*found),
-            )));
-        }
-    }
-    // The radius emissions, checked here for the reason the spans are:
-    // this pass reports what IT emitted, so the record is consumed
+    // The radius emissions, checked here rather than inside the guide
+    // because the complete-loop carrier forms never take a guide: this
+    // pass reports what IT emitted, so the record is consumed
     // rather than carried along unread, and a pass that emitted an arc
     // from a different authored radius than the record names says so.
     if structure.radii.len() != found.radii.len() {
@@ -3401,10 +3389,11 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
             )));
         }
     }
-    // The pieces, for the same reason: which step and role each
-    // segment is follows from which arm ran, and a pass that drew a
-    // run as its own segment where the record merged it into a leg
-    // names every later segment differently.
+    // The pieces, for the same reason: which of them a pass drew
+    // follows from which arm ran — a fit gate that suppresses a
+    // zero-length run draws one segment where the record says two — and
+    // a pass that drew a different set names every later segment
+    // differently.
     if structure.pieces.len() != found.pieces.len() {
         return Err(refuse(StructureRefusal::shape(
             structure.pieces.len(),

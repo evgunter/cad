@@ -1158,9 +1158,13 @@ enum Claim {
     /// An entry verb: it seeds the chain at this authored point and
     /// produces no segment of its own.
     Seeds(Point2<f64>),
-    /// A tip-state verb — a direction, a declared tangency, opening a
-    /// fillet — which produces no segment.
+    /// A tip-state verb — a direction, a declared tangency, a binder
+    /// resolving a corner — which owns no segment.
     Binds,
+    /// A `fillet`: it owns its arc and, where the run into it is drawn,
+    /// the straight run before it, though the step that resolves its
+    /// corner fills them.
+    Rounds,
     /// The step's LAST segment arrives at this authored point.
     EndsAt(Point2<f64>),
     /// The step targets `Start`: its last segment arrives at vertex 0.
@@ -1193,17 +1197,16 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         None => Claim::Unread,
     };
     match step {
-        // Only the ENTRY `at` seeds; on a fillet arrival the same verb
-        // resolves the corner and emits, and what it ends at is the
-        // trimmed tangency rather than the anchor it authored.
+        // Only the ENTRY `at` seeds; a later one binds an arrival anchor,
+        // and the pieces a corner it resolves fills are the fillet's.
         Step::At(p) if j == 0 => Claim::Seeds(*p),
-        Step::At(_) => Claim::Unread,
-        Step::Angle(_)
+        Step::At(_)
+        | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
         | Step::Cusp
-        | Step::Turn(_)
-        | Step::Fillet { .. } => Claim::Binds,
+        | Step::Turn(_) => Claim::Binds,
+        Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
         Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
             of_target(t)
@@ -1230,13 +1233,14 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
 struct Tally {
     seeds: usize,
     binds: usize,
+    rounds: usize,
     ends_at: usize,
     closes: usize,
     straight: usize,
     carrier: usize,
     unread: usize,
-    /// Steps credited with TWO OR MORE segments — a fillet's trimmed
-    /// leg, its arc and its arrival, the `k != 1` case.
+    /// Steps credited with TWO OR MORE segments — a fillet's run in
+    /// and its arc, the `k != 1` case.
     multi: usize,
     /// Steps credited with at least one ARC segment.
     arcs: usize,
@@ -1287,9 +1291,19 @@ fn assert_attribution(
                 tally.binds += 1;
                 assert!(
                     edges.is_empty(),
-                    "{what} step {j} ({:?}) binds tip state and emits nothing, but \
+                    "{what} step {j} ({:?}) binds tip state and owns nothing, but \
                      the door credited it with {edges:?}",
                     step.verb()
+                );
+            }
+            Claim::Rounds => {
+                tally.rounds += 1;
+                let shapes: Vec<bool> = edges.iter().map(|e| verts[seg(e)].1).collect();
+                assert!(
+                    matches!(shapes[..], [true] | [false, true]),
+                    "{what} step {j} is a fillet: it owns its arc, after the straight run \
+                     into it where that is drawn; the door credited it with {edges:?}, \
+                     arcs {shapes:?}"
                 );
             }
             Claim::EndsAt(p) => {
@@ -1428,6 +1442,7 @@ fn every_corpus_step_is_answered_against_its_own_authored_geometry() {
     for (what, got) in [
         ("an entry verb", tally.seeds),
         ("a state-binding verb", tally.binds),
+        ("a fillet", tally.rounds),
         ("an arrival at an authored point", tally.ends_at),
         ("a close", tally.closes),
         ("a length-authored leg", tally.straight),
@@ -2047,11 +2062,10 @@ fn a_step_with_several_radii_answers_each_of_them() {
     );
 }
 
-/// Which authored step EMITTED a segment — the step whose recorded
-/// span contains it, which is a different question from which step's
-/// radius drew it and is the whole reason the emission record exists.
-fn emitter_of(r: &Records, segment: u32) -> usize {
-    let segment = segment as usize;
+/// Which authored step of loop 0 OWNS the canonical segment `edge` — the
+/// step whose recorded span contains it.
+fn owner_of(r: &Records, edge: &CanonicalSegment) -> usize {
+    let segment = r.prog(0, edge);
     r.structure.replay[0]
         .steps
         .iter()
@@ -2060,17 +2074,16 @@ fn emitter_of(r: &Records, segment: u32) -> usize {
 }
 
 /// **A `fillet(r)`'s radius reaches the wall its arc drew**, though
-/// the step it is authored on emitted no segment at all.
+/// the step that resolves its corner fills it.
 ///
-/// `fillet` is a tip-state binder: it holds the radius and its
-/// recorded span is EMPTY, and the arc it opens is emitted by the
-/// ARRIVAL step, which holds no radius of its own. So the pairing
-/// cannot come from the spans, and it does not: the replay records
-/// which segment each authored radius drew as it emits, and the door
-/// reads that. The row measures the answer against the extruded
-/// solid — the answered edge's wall is a cylinder at the authored
-/// radius — so a door crediting the arc to the arrival step, or
-/// shifting the segment by one, names a plane here and reds.
+/// `fillet` holds the radius and owns its run in and its arc, which
+/// the ARRIVAL step fills. Its span holds both, so the pairing cannot
+/// come from the span alone, and it does not: the replay records which
+/// segment each authored radius drew, and the door reads that. The row
+/// measures the answer against the extruded solid — the answered
+/// edge's wall is a cylinder at the authored radius — so a door
+/// answering the run in, or shifting the segment by one, names a plane
+/// here and reds.
 #[test]
 fn a_fillets_radius_reaches_its_arcs_wall() {
     let radius = len(0.5);
@@ -2120,11 +2133,16 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
-    assert!(
-        r.structure.replay[0].steps[4].is_empty(),
-        "the fixture's fillet is the binder shape this row is about: it emitted \
-         {}",
+    assert_eq!(
+        r.structure.replay[0].steps[4].len(),
+        2,
+        "the fixture's fillet owns its run in and its arc: {}",
         r.structure.replay[0].steps[4]
+    );
+    assert!(
+        r.structure.replay[0].steps[6].len() == 1,
+        "and the far-end arrival that fills them owns only its own leg: {}",
+        r.structure.replay[0].steps[6]
     );
     let answer = program
         .segment_radii(&r.structure, &r.written, 0)
@@ -2137,21 +2155,10 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         radius,
         "the pair carries the fillet's own spelling"
     );
-    let emitter = emitter_of(&r, edge.segment);
-    assert_ne!(
-        emitter, 4,
-        "the arc it names was emitted by the ARRIVAL step and credited to the \
-         BINDER, which is why the credit cannot be read off a span"
-    );
-    let LoopProgram::Chain(steps) = &program.loops[0] else {
-        panic!("the fixture is a chain");
-    };
-    assert!(
-        LoopProgram::Chain(vec![steps[emitter].clone()])
-            .step_radii()
-            .is_empty(),
-        "and that arrival step holds no radius of its own: {:?}",
-        steps[emitter]
+    assert_eq!(
+        owner_of(&r, &edge),
+        4,
+        "the arc it names is the fillet's own piece"
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall, so it is not the arc's"));
@@ -2174,10 +2181,10 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
 /// **A closed chain whose fillet arc is authored by the ARRIVAL
 /// step** — the one shape of the finding nothing pinned.
 ///
-/// `fillet_arc(r, spec)` emits the fillet arc AND the arrival spec's
+/// `fillet_arc(r, spec)` owns the fillet arc AND the arrival spec's
 /// arc, so its span is longer than one segment and the old "one
 /// radius, one segment" rule dropped it. Here the arrival is a `Via`
-/// close: the fillet arc is credited to the arrival step and carries
+/// close: the fillet arc is credited to the fused step and carries
 /// `r`, and the `Via` arc carries nothing, because a through-point is
 /// not a radius argument. The filed row could not author this shape
 /// inside its budget — its attempts refused `NoCornerForFillet` — and
@@ -2244,12 +2251,12 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
         panic!("one of the step's two arcs was drawn by a radius — got {answer:?}");
     };
     assert_eq!(written(&doc, *expr), radius);
-    let emitter = emitter_of(&r, edge.segment);
+    let owner = owner_of(&r, &edge);
     assert!(
-        r.structure.replay[0].steps[emitter].len() > 1,
-        "one step emitted the fillet arc AND the Via arc — telling those two apart \
-         is what this row is about, and step {emitter} emitted {}",
-        r.structure.replay[0].steps[emitter]
+        owner == 3 && r.structure.replay[0].steps[owner].len() > 1,
+        "the fused step 3 owns the fillet arc AND the Via arc — telling those two \
+         apart is what this row is about, and step {owner} owns {}",
+        r.structure.replay[0].steps[owner]
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall"));
@@ -2832,15 +2839,13 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
     );
 }
 
-/// **A one-radius FUSED step attaches to its fillet arc**, on a step
-/// whose own span is empty.
+/// **A one-radius FUSED step attaches to its fillet arc**, one of the
+/// two arcs it owns.
 ///
 /// `arc_fillet(spec, r)` authors an incoming arc carrier AND opens a
-/// fillet off it in one act, and the step is a BINDER: its recorded
-/// span is EMPTY, and the incoming arc, the fillet arc and the
-/// arrival leg are all emitted by later steps, which hold no radius
-/// of their own. The emission record is what pairs the radius with
-/// the one of those segments it drew.
+/// fillet off it in one act: it owns the incoming arc and the fillet
+/// arc, which a later step fills. The emission record is what pairs
+/// the radius with the one of those segments it drew.
 ///
 /// The fixture's incoming spec is a BULGE, which bears no radius role
 /// at all — so the step holds exactly one radius and the row is about
@@ -2904,9 +2909,10 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
-    assert!(
-        r.structure.replay[0].steps[1].is_empty(),
-        "the fused step is the binder shape this row is about: it emitted {}",
+    assert_eq!(
+        r.structure.replay[0].steps[1].len(),
+        2,
+        "the fused step owns its incoming arc and its fillet arc: {}",
         r.structure.replay[0].steps[1]
     );
     let answer = program
@@ -2916,10 +2922,10 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         panic!("the step's one radius drew one arc — got {answer:?}");
     };
     assert_eq!(written(&doc, *expr), radius);
-    assert_ne!(
-        emitter_of(&r, edge.segment),
+    assert_eq!(
+        owner_of(&r, &edge),
         1,
-        "and the step that drew it is not the step that emitted it"
+        "and the step whose radius drew it owns it"
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall"));
@@ -2945,7 +2951,7 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
 /// carrier, the fillet off it and the arrival arc carrier in one act,
 /// each from its own argument — and, because a `Radius` arrival binds
 /// its anchor and its director on later steps, ALL THREE arcs are
-/// emitted by a step that holds no radius at all. Every wall is
+/// filled by a step that holds no radius at all. Every wall is
 /// measured against the extruded solid, so a record that swapped the
 /// incoming and arrival roles, or shifted a segment by one, stamps two
 /// walls with the wrong expression and reds here.
@@ -3051,9 +3057,9 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
 
 /// A closed chain with a `fillet(r)` BINDER, authored from a vertex
 /// that is not its lexicographic minimum ((0,0) is not vertex 0) and,
-/// under `s = -1` (a mirror in y), REVERSED as well. The binder's arc
-/// is emitted by the far-end arrival, so the emission record is the
-/// only thing pairing it.
+/// under `s = -1` (a mirror in y), REVERSED as well. The fillet owns
+/// its run in and its arc, which the far-end arrival fills, so the
+/// emission record is the only thing pairing the radius with the arc.
 fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let radius = len(0.5);
@@ -3091,9 +3097,10 @@ fn assert_rotated_fillet_is_answered(id: &str, s: f64, want_reversed: bool) {
     let r = records(&row.doc, program);
     let c = &r.structure.canonical.loops[0];
     assert_eq!(c.reversed, want_reversed, "{id}: the winding case");
-    assert!(
-        r.structure.replay[0].steps[3].is_empty(),
-        "{id}: the binder emitted nothing"
+    assert_eq!(
+        r.structure.replay[0].steps[3].len(),
+        2,
+        "{id}: the fillet owns its run in and its arc"
     );
     let answer = program
         .segment_radii(&r.structure, &r.written, 0)
@@ -3102,10 +3109,10 @@ fn assert_rotated_fillet_is_answered(id: &str, s: f64, want_reversed: bool) {
         panic!("{id}: one binder, one arc, one pair — got {answer:?}");
     };
     assert_eq!(written(&row.doc, *expr), radius);
-    assert_ne!(
-        emitter_of(&r, edge.segment),
+    assert_eq!(
+        owner_of(&r, &edge),
         3,
-        "{id}: credited to the binder, emitted elsewhere"
+        "{id}: credited to the fillet, which owns it"
     );
     let got = wall_radius(&row.ev, row.ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{id}: {edge:?} names no cylindrical wall — the neighbour"));

@@ -1158,16 +1158,15 @@ fn radii(closed: &ClosedLoop<f64>) -> Vec<(usize, RadiusRole, usize)> {
 }
 
 /// **A fillet arc is credited to the step that BINDS its radius**, not
-/// to the step that emits it.
+/// to the step that fills it.
 ///
 /// The composite §2c walk is the fixture because it holds three binder
-/// shapes at once: a `fillet(r)` whose arc a later arrival emits, a
-/// `fillet_arc(r, spec)` that emits its own, and an
-/// `arc_fillet(spec, r)` whose arc a later straight arrival emits. Each
-/// records at the step holding the radius a reader would edit, and the
-/// row asserts the binders' SPANS are empty beside it — which is what
-/// makes the credit unobtainable from the spans and the reason this
-/// record exists.
+/// shapes at once: a `fillet(r)` whose arc a later arrival fills, a
+/// `fillet_arc(r, spec)` that fills its own, and an
+/// `arc_fillet(spec, r)` whose arc a later straight arrival fills. Each
+/// records at the step holding the radius a reader would edit, which
+/// owns the arc: its span holds the segment, and the span of the
+/// binder that filled it holds nothing.
 ///
 /// The `Sweep` leg records its carrier radius on its own step, and the
 /// `arc_fillet(Radius { .. })` extension records its incoming carrier on
@@ -1233,17 +1232,16 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         ],
         "each radius names the segment its own arc drew"
     );
-    for step in [3, 7] {
+    for (step, arc) in [(3, 2), (7, 7)] {
+        let span = walk.structure.steps[step];
         assert!(
-            walk.structure.steps[step].is_empty(),
-            "step {step} is a BINDER — it emitted {}, so the segment credited to its \
-             radius cannot have come from its span",
-            walk.structure.steps[step]
+            span.start() <= arc && arc < span.end(),
+            "step {step} owns the arc its radius drew, segment {arc}: its span is {span}"
         );
     }
     assert!(
-        walk.structure.steps[5].start() <= 2 && 2 < walk.structure.steps[5].end(),
-        "and segment 2 was emitted by the ARRIVAL step 5, which holds no radius: {}",
+        walk.structure.steps[5].is_empty(),
+        "and the binder step 5 that filled segment 2 owns none of it: {}",
         walk.structure.steps[5]
     );
 }
@@ -1302,19 +1300,18 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         ],
         "one step, three radius arguments, three segments — each on its own"
     );
-    assert!(
-        three.structure.steps[4].is_empty(),
-        "and the fused step emitted {} of them: a `Radius` arrival binds its anchor \
-         and its director on later steps, so all three arcs are emitted by the \
-         binder that completes it",
-        three.structure.steps[4]
-    );
-    let emitter = three.structure.steps[6];
+    let owner = three.structure.steps[4];
     assert_eq!(
-        (emitter.start(), emitter.end()),
+        (owner.start(), owner.end()),
         (1, 4),
-        "step 6 is the director binding that emitted them, and it holds no radius \
-         at all — which is why the SPANS alone cannot say which radius drew which"
+        "the fused step owns all three arcs, so its SPAN alone cannot say which \
+         radius drew which"
+    );
+    assert!(
+        three.structure.steps[6].is_empty(),
+        "and the director binding step 6, which filled them (a `Radius` arrival binds \
+         its anchor and its director on later steps), owns none: {}",
+        three.structure.steps[6]
     );
 }
 
@@ -1446,7 +1443,7 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
             exact.structure.steps[3].end()
         ),
         (1, last + 1),
-        "the arrival step emitted the trimmed incoming run and the closing arc"
+        "the fused step owns the trimmed incoming run and the closing arc"
     );
     let got = stored_radius(&exact, last).expect("the closing segment is an arc");
     assert!(
@@ -1526,8 +1523,10 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
          director binding that emitted the arcs and holds none"
     );
     assert!(
-        closed.structure.steps[4].len() > 1,
-        "step 4 emitted the fillet arc AND the Via arc — {} of them",
+        closed.structure.steps[3].len() > 1 && closed.structure.steps[4].is_empty(),
+        "step 3 owns the fillet arc AND the Via arc ({}), and step 4, which filled \
+         them, owns none ({})",
+        closed.structure.steps[3],
         closed.structure.steps[4]
     );
     let got = stored_radius(&closed, segment).expect("the named segment is an arc");
