@@ -9611,13 +9611,40 @@ fn reading_in(
         if wall_image(s, e).is_some() {
             tmp_stamp("reading:both-walls");
         }
+        // MEASUREMENT ONLY (PROBE): TMP_PBS_LIFT lifts the periodic gate.
+        let lift = std::env::var_os("TMP_PBS_LIFT").is_some();
+        let conic = |r: &Rim| {
+            matches!(
+                r.arc.as_ref(),
+                Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))
+            )
+        };
+        let periodic_ok = lift
+            && ((matches!(s, Surface::Cylinder { .. }) && conic(e) && conic(o) && under_a_turn(o))
+                || walls_run(s, e, o));
+        let walls_ok = wall_image(s, e).is_none() || (lift && walls_run(s, e, o));
+        if std::env::var_os("TMP_PBS").is_some() {
+            let name = |r: &Rim| {
+                r.arc.as_ref().map_or("none".to_string(), |(c, _)| {
+                    format!("{c:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+                })
+            };
+            tmp_once(format!(
+                "TMPPBS both {} whole={whole} v={:?} e={:?}/{}/span{:?} o={:?}/{}/span{:?} curved={},{} reads={},{} wall={},{} lies_back={} runs_through={} walls_run={} lean={:?} one_conic={:?} under_turn={} away={:?} periodic_ok={periodic_ok}",
+                tmp_kind(s), c.vertex, e.key, name(e), e.arc.as_ref().map(|a| span_width(a.1)), o.key, name(o), o.arc.as_ref().map(|a| span_width(a.1)),
+                curved(e), curved(o), reads_curve(s, e, band), reads_curve(s, o, band),
+                wall_image(s, e).is_some(), wall_image(s, o).is_some(), lies_back(e, o, c.vertex),
+                runs_through(s), walls_run(s, e, o), lean(), one_conic_read(e, o), under_a_turn(o),
+                away_product(e, o, c.vertex)
+            ));
+        }
         let run = curved(e)
             && reads_curve(s, e, band)
-            && wall_image(s, e).is_none()
+            && walls_ok
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
-            && runs_through(s)
+            && (runs_through(s) || periodic_ok)
             && lean() == Some(Lean::Undecided);
         return run.then_some(Reading::Curve);
     }
@@ -12634,6 +12661,8 @@ fn graph_read(
                     }));
                 }
                 let runs_on = runs_through(surface)
+                    || (std::env::var_os("TMP_PBS_LIFT").is_some()
+                        && th.corner.on == OnShared::Both)
                     || th.corner.on == OnShared::Alone
                     || piece
                         .boundary
@@ -50268,5 +50297,16 @@ fn tmp_res(p: &Result<Presentation<'_>, Unpresented>) -> String {
         Err(Unpresented::Structural(s)) => format!("Structural({s:?})"),
         Err(Unpresented::Local) => "Local".into(),
         Err(_) => "Other".into(),
+    }
+}
+
+/// MEASUREMENT ONLY: print a line once per process.
+fn tmp_once(line: String) {
+    static SEEN: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+        std::sync::Mutex::new(None);
+    if let Ok(mut g) = SEEN.lock() {
+        if g.get_or_insert_with(Default::default).insert(line.clone()) {
+            eprintln!("{line}");
+        }
     }
 }
