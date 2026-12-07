@@ -5258,14 +5258,15 @@ enum Axes {
     /// — the relative rule instead: there the length across shrinks with
     /// the length along, so metres alone would only ever halve toward
     /// the collapse and never narrow the turn the certificates need.
-    /// Where the cell turns a [`QUARTER_TURN`] or more along an axis, the
-    /// axis it turns most along instead, whatever its metres.
+    /// Where the cell turns a [`QUARTER_TURN`] or more along one axis
+    /// only, that axis, whatever its metres.
     Metric,
 }
 
-/// **The turn a cell is halved across first**, in radians: a cell whose
-/// chart line along an axis turns this much or more ([`turn`]) is halved
-/// on that axis before metres are read ([`Axes::Metric`]).
+/// **The turn a cell is halved across first**, in radians: where a
+/// cell's chart line turns this much or more along one axis and less
+/// along the other ([`turn`]), it is halved on the axis that turns,
+/// whatever its metres ([`Axes::Metric`]).
 ///
 /// A touching pair is read across its shared side by the derivative of a
 /// separator through the shared cell over the whole cell, and the face
@@ -5274,10 +5275,11 @@ enum Axes {
 /// turn from that heading, and halving the other axis never narrows that
 /// turn. So a cell long in metres but turning a quarter turn or more
 /// across never certifies along its length, however short it is cut: a
-/// half tube of a torus thin against its major circle, whose cell holds
-/// both of the face's seams as opposite sides, which no presentation
-/// reads at all ([`injective`]'s `zero_of`), until it is cut between
-/// them.
+/// half tube thin against its length, whose cell holds both of the
+/// face's seams as opposite sides, which no presentation reads at all
+/// (`injective`'s `zero_of`), until it is cut between them. Where both
+/// axes turn that much, or neither does, metres choose: halving either
+/// narrows a turn there.
 const QUARTER_TURN: f64 = core::f64::consts::FRAC_PI_2;
 
 /// **How far `cell`'s chart line along an axis turns** (`axis_v` for
@@ -5296,15 +5298,13 @@ fn turn<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
         let (u, v) = if axis_v { (um, t) } else { (t, vm) };
         let j = root.surface.point_jet(u, v);
         let d = if axis_v { j.dv } else { j.du };
-        let [x, y, z] = [d.x, d.y, d.z].map(|c| 0.5 * (c.lo() + c.hi()));
-        let n = (x * x + y * y + z * z).sqrt();
+        let [x, y, z] = [d.x, d.y, d.z].map(|c| geom::mid_param(c.lo(), c.hi()));
+        let n = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
         [x / n, y / n, z / n]
     };
     let ds = [lo, geom::mid_param(lo, hi), hi].map(direction);
     let angle = |a: [f64; 3], b: [f64; 3]| {
-        (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
-            .clamp(-1.0, 1.0)
-            .acos()
+        Real::acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0))
     };
     let t = angle(ds[0], ds[1]) + angle(ds[1], ds[2]);
     if t.is_finite() { t } else { 0.0 }
@@ -5327,7 +5327,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
                 }
             }
             let (tu, tv) = (turn(cell, root, false), turn(cell, root, true));
-            if tu.max(tv) >= QUARTER_TURN {
+            if (tu >= QUARTER_TURN) != (tv >= QUARTER_TURN) {
                 (tu, tv)
             } else if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
                 cell.relative(root)
