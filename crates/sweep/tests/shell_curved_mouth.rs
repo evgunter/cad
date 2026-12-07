@@ -327,7 +327,7 @@ fn a_bulging_cap_whose_cavity_meets_the_sphere_below_the_wall_refuses_typed() {
 /// D-section's curved face does not wrap, so the cavity's counterpart is
 /// glued on as a ring, exactly as on a plane. Tier 3 passes — props reads
 /// a cylinder wall bounded by rims and rulings — and the volume is the
-/// closed form; the trimmed lane meshes the ringed wall, and the mesh
+/// closed form; the chart lane meshes the ringed wall, and the mesh
 /// closes and holds that volume to within its chordal deficit.
 #[test]
 fn a_d_section_window_opens_to_a_ring_and_meshes() {

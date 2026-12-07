@@ -1817,7 +1817,7 @@ pub use chart_region::{
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
-    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, Relation, RowCell,
+    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
 pub use geom::Curve3;
 pub use geom::Surface;
@@ -1896,9 +1896,10 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
-    FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, points_in_session_box, session_box_at, take,
+    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, CensusedLeaf,
+    Completed, CompletedAssembled, FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody,
+    MoveError, NotFinished, Replay, finish, finish_assembled, points_in_session_box,
+    session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
@@ -1909,7 +1910,7 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

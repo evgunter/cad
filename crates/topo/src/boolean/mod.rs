@@ -388,8 +388,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_fate_corner_side_straddle"
         | "bool_fate_corner_straddle"
         | "bool_fate_corner_bend"
-        | "bool_fate_corner_bend_straddle"
-        | "bool_rim_face_opposed" => Coincide::Sectors.subject(),
+        | "bool_fate_corner_bend_straddle" => Coincide::Sectors.subject(),
         // The census's edge-edge reading, which the result gate takes of
         // the result and ∖ of an operand part it reverts unjoined
         // (`census::collinear_overlaps`).
@@ -408,6 +407,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             BooleanDecision::PartingOrder.subject()
         }
         slit::RIDER_CLOSED_DISC => BooleanDecision::ClosedDisc.subject(),
+        "bool_rider_pass_after_leaving"
+        | "bool_rider_pass_before_arriving"
+        | "bool_rider_pass_turn"
+        | "bool_rider_pass_straight"
+        | "bool_rider_pass_straddle"
+        | "bool_rider_pass_bend"
+        | "bool_rider_pass_bend_straddle" => BooleanDecision::RiderPass.subject(),
         // The line's wedges the result gate reads (`census::line_wedges`),
         // tier 3's pinch-corner reading under names of its own.
         crate::census::LINE_WEDGE_AFTER_LEAVING
@@ -4835,11 +4841,14 @@ pub enum BooleanError {
     /// finished bodies, so no finding is carried in from an operand:
     /// each is a defect in what the door built, a wrong verdict of the
     /// validator's own, or a reading in band its family's lever reaches.
+    /// A refusal every finding of which is the census reading a recorded
+    /// pair in band is not this but [`Self::Escalated`] with
+    /// [`BooleanDecision::Census`] ([`crate::NotFinished::census_escalation`]).
     ///
     /// No ladder reads it (raised by the result's gate, after the reduction where every reader of
     /// [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in for a class it does not
-    /// have: its findings mix readings in band and kernel faults. The first ladder that reads one
-    /// splits it by cause.
+    /// have: its findings mix tier 3's readings in band and kernel faults. The first ladder that
+    /// reads one splits it by cause.
     ResultInvalid {
         /// The finish's findings.
         findings: crate::NotFinished,
@@ -5251,6 +5260,19 @@ impl BooleanError {
         Self::Escalated {
             decision: BooleanDecision::Coincidence(which, read),
             diag,
+        }
+    }
+
+    /// **A result its finish refused**: the census reading in band it is
+    /// where every finding is one ([`crate::NotFinished::census_escalation`]),
+    /// and otherwise every finding ([`Self::ResultInvalid`]).
+    pub(in crate::boolean) fn result_refused(findings: crate::NotFinished) -> Self {
+        match findings.census_escalation() {
+            Some(crate::CensusEscalation { decision, cause }) => Self::Escalated {
+                decision: BooleanDecision::Census(decision),
+                diag: cause,
+            },
+            None => Self::ResultInvalid { findings },
         }
     }
 
@@ -11358,5 +11380,53 @@ mod tests {
             let message = err.render(geom_brep::recourse::Reading::Build);
             assert!(!message.contains("  "), "{message:?}");
         }
+    }
+}
+
+/// **The result's finish refuses as the census's escalation through the
+/// one reading** ([`crate::NotFinished::census_escalation`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod result_refused_rows {
+    use super::{BooleanDecision, BooleanError};
+    use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
+    use crate::{CensusDecision, NotFinished};
+
+    /// Red where the Boolean's finish folds an in-band reading into
+    /// [`BooleanError::ResultInvalid`], drops its decision or margin, or
+    /// takes it over a fault beside it.
+    #[test]
+    fn a_finish_read_in_band_refuses_as_the_census_decision() {
+        let diag = geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some("contact_gap"),
+            terminal_sliver: false,
+        };
+        let faces = ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause: CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::Escalated {
+                diag,
+            }),
+        };
+        let refused = BooleanError::result_refused(NotFinished::for_tests(vec![faces.clone()]));
+        assert!(
+            matches!(
+                refused,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::Census(CensusDecision::FacesTouch),
+                    diag: d,
+                } if d == diag
+            ),
+            "in band alone: the escalation: {refused:?}"
+        );
+        let fault = ValidationError::NegativeVolume {
+            solid: Default::default(),
+        };
+        let refused = BooleanError::result_refused(NotFinished::for_tests(vec![faces, fault]));
+        assert!(
+            matches!(refused, BooleanError::ResultInvalid { ref findings } if findings.len() == 2),
+            "a fault beside it: every finding: {refused:?}"
+        );
     }
 }
