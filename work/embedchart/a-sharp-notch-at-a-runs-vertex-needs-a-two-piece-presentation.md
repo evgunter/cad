@@ -2,7 +2,7 @@
 id: a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation
 kind: issue
 title: A torus run's sharp notch at its vertex (other edge advancing ~0.02 at V, undecided over its piece) is left at graph_run under any t: it needs the cell presented as two pieces split along the shared edge's continuation
-status: dispatched
+status: review
 branch: embedchart/sharp-notch-two-piece
 opened: 2026-12-05
 priority: P2
@@ -25,3 +25,36 @@ What needs an argument:
 - It refuses where the continuation leaves the cell's `R` or meets the other face again.
 
 It is a new presentation, a region between two curves leaving `V`, with its wiring into `pieces()`. It is a unit, not a probe. Because it avoids the kink, its sine should not fall with the turn angle.
+
+## 2026-12-07: the two-piece notch (`embedchart/sharp-notch-two-piece`)
+
+**Re-measured on main with PR 8636.** The fat bar is 191 / 74, and the
+same 12 asks end at the separator. All 12 are B5 `T ∖ P` and `T ∪ P`,
+on the fat torus and the one-face torus with its vertex at 0 and at 1,
+each as built and as read. `leaves_curve` decides `Reflex` at every one.
+The torus face outside the bar's corner is a 324° notch at the bar's
+vertex: 35.8° is cut out between the end square's oval and the side's
+wall.
+
+**Read.** `present_notch` and `notch_apart` take it in two pieces, on a
+torus wedge of two wall images. The departure reaches them only where
+it would otherwise split. The fat bar goes to 197 / 68:
+- the 6 `T ∖ P` asks are embedded;
+- the 6 `T ∪ P` asks go on to the vertex-alone two-wall corner
+  (`a-torus-corner-of-two-wall-images-at-a-vertex-alone-reads-no-run`);
+- no other ask's verdict moves.
+
+**The two exits the direction named** are not refusals of this reading,
+and its argument does not need them:
+- *The continuation leaves `R`*: the first piece's graph runs across
+  all of its rectangle's columns by `graph_read`'s step 1.
+- *The continuation meets the other edge again*: that point would be
+  on the other edge `O` and on the curve continued `Econt`, which only
+  `V` is (`present_notch`'s docs).
+
+What it does refuse: a second piece whose legs leave the quadrant
+within the first piece's rectangle, or whose reach holds more than the
+two walls (`present_quadrant`).
+
+Its sweep filed
+`a-reflex-corner-read-only-as-one-run-or-typed-unread-could-be-read-as-a-notch`.

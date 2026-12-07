@@ -2585,7 +2585,8 @@ enum Presentation<'a> {
     Of(Box<Presented<'a>>),
     /// Two pieces that together hold the face's part of the cell: a
     /// plane face's sector at a two-line corner, cut by a ray into the
-    /// face ([`present_plane`]).
+    /// face ([`present_plane`]), or a torus face's notch, cut by its
+    /// shared edge continued ([`present_notch`]).
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
 }
 
@@ -11123,9 +11124,9 @@ fn present_curves_corner<'a>(
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
 /// vertex `V` between the shared edge `E` continued past it (`Econt`)
-/// and the other edge `O`, as [`present_curves_corner`] reads two
-/// curves, its `R` inside the first piece's `g` (the graph's
-/// rectangle, `x × y`).
+/// and the other edge `O`, its axes leaning off their tangents as
+/// [`present_curves_corner`]'s do, read over `g`, the first piece's
+/// rectangle.
 fn notch_wedge<'a>(
     piece: &Piece<'a>,
     th: &Through,
@@ -11221,10 +11222,43 @@ fn notch_wedge<'a>(
 }
 
 /// **A torus face at a reflex corner of two wall images, presented in
-/// two pieces** ([`departure`]'s last arm): the corner of the cell's
-/// two walls, read as a torus's wedge ([`Reading::Wedge`]), the shared
-/// one continued past the vertex. `None` where the cell holds no such
-/// corner or the notch is not read.
+/// two pieces** ([`notch_apart`]): the corner of the cell's two walls,
+/// a torus's wedge ([`Reading::Wedge`]) whose other edge `O` leaves the
+/// shared edge `E` onto the far side of `E` continued past the vertex
+/// `V` (`Econt`, [`leaves_curve`]'s `Reflex`). `None` where the cell
+/// holds no such corner or the notch is not read.
+///
+/// - **The first piece** is `G` above `g`. `G` is the rectangle
+///   [`graph_read`] reads `E` in through `V`, and `g` is `E` and `Econt`,
+///   one graph across `G`'s columns (step 1) with the face above it
+///   (step 3). Its zero is the curve, read `past` `V` with no run, so
+///   [`past_read`] admits it only against a partner whose zero is on
+///   the shared cell. A point where both are zero has the shared edge's
+///   image, so the torus's chart, one-to-one, puts it on `E`, and on
+///   `Econt` only at `V`: a wall image's `v` moves with its parameter at
+///   unit rate, and [`through_of`] reads the curve continued over less
+///   than a turn. The graph separator holds the curve's parameters
+///   past the edge's span ([`graph_of`]): the carrier, a spiric,
+///   continues there.
+/// - **The second piece** is the quadrant `Q` at `V`
+///   ([`present_quadrant`]) between `Econt` and `O`, read over `G`, so
+///   its `R` holds `G`. In that `R` nothing bounds the face but `E` and
+///   `O`, and both legs, `Econt` and `O`, stay in `Q`. Its zero is `V`
+///   alone.
+///
+/// **Why the two hold the face's part of the cell.** Let `p` be a face
+/// point of the cell below `g` and outside `Q`. The segment from `p` to
+/// `V` lies in `G` (convex, holding the cell and `V`) and outside `Q`
+/// (a cone at `V`), so it meets neither `Econt` nor `O`. If it meets `E`
+/// first at `e ≠ V`, it reaches `e` from below `g` without crossing the
+/// boundary, so points just below `E` at `e` are the face's. They are
+/// not: the face is above `E`. Otherwise it reaches `V` below `g`,
+/// within the face. Near `V`, the points below `g` and outside `Q` lie
+/// between `O` and `E`, outside the face, since `Q` holds `O`'s tangent
+/// strictly. So no such `p` exists, and the face's part of the cell is
+/// in the first piece, the second, or on `g`, which is the first's zero.
+/// The `Reflex` decision fixes the scope: where `O` leaves onto the
+/// face's side, `E` continued holds the face alone ([`leaves_curve`]).
 fn present_notch<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
