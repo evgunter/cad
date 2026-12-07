@@ -1620,3 +1620,8 @@ Ev said go.
   - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
 - Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.
 - 02:5xZ: PR 8639 merged with CI green.
+- 02:58Z: Ruling on the region fork for P1 `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`: option (2), staged toward (1).
+  - What lands: the old ball inflated by |d|/sinθ at the edge middle, with a typed escalation guard near tangency (sinθ in band, or |d|κ/sin²θ not small); the sibling rule for the coaxial circles; the plane×cylinder bypass deleted, closing its P2.
+  - Measured: (a), (b) and a larger ball are indistinguishable on every suite row; only the two filed rows and one sub-check discriminate. One region serves all 11 pair kinds the lane reads.
+  - Condition: the PR must argue, and probe, that an under-sized region refuses and never answers wrongly. If it cannot, (1) lands first.
+  - The certified min-dihedral-sine reading (1) is filed as its own item: P2 if the argument holds, P1 if not.
