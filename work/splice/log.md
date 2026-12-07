@@ -2322,3 +2322,15 @@ re-pinned the two lines. **Please check these dispositions:**
     - Lane D will confirm the 03:00 items, replay the three tests, re-run the fast set and `review_curved`, then do the state sync.
   - **Teapot on the trimmed tree:** walls and the gallery row pass at 1e-6 and 1e-9, with 40 coincidences.
   - **A new `square_search` fuzzer seed** (surface-only) was added to the germ row.
+- 2026-12-07 04:30Z — **PR 8579 MERGED** (`34ebbacc2e`), from frozen head `4dc6e7dfa2`, CI green. Lane A is archived.
+  - **I read the third pass diff myself:**
+    - the torus row is re-posed to the outer equator (its wall asserts Plane; red under the stretch revert, per the lane);
+    - `moved_ray` refuses a moved record unless m′·m is decided positive (`bool_moved_ray`);
+    - link.rs matches on `taken`;
+    - every inline `Coincide::Sectors` goes through `sectors_coincide`;
+    - the wall doc gives the 45° rule.
+  - **Probes:** fast 10719/10719; `review_curved` and `review_curved_plate` pass at the default ε.
+  - **Rows:** the P0 row `review-curved-refuses-the-germ-plane-invariant-since-7920` closed with it.
+- 2026-12-07 04:31Z — **Fork 3 dispatched**, for the P1 `the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions` (design: true).
+  - Two Opus designers (outage rule; no draw): A `session_01BJC3B4fimN8RcupqrQ5Ega`, B `session_01BJC3B1sy8QRZmH9WjxHx4a`. Each got the problem statement, with no candidates beyond the row's own text.
+  - **The fold-cost P1** is still held until PR 8653 lands: both touch the union fold.
