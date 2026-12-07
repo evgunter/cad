@@ -20257,6 +20257,203 @@ mod presentation_rows {
         ));
     }
 
+    // ---- REVIEW PROBES (reviewer A, PR 8651): not for merge ----
+
+    /// The coverage samples of `a_pinched_plane_face_is_presented_as_its_two_sectors`,
+    /// on a face built by `f` from the witness's convex sectors and a
+    /// reflex pair.
+    fn probe_covers(what: &str, f: impl Fn([(f64, f64); 2]) -> (Surface<Interval>, Boundary)) {
+        let local = four_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        for (sectors, gaps) in [
+            ([(35.0, 90.0), (-90.0, -35.0)], [0.0, 180.0]),
+            ([(90.0, 300.0), (320.0, 60.0)], [310.0, 75.0]),
+        ] {
+            let face = f(sectors);
+            let x = cell_of(&face, &local, about, about);
+            let read = present_plane(&x, &[], &[], band())
+                .unwrap_or_else(|e| panic!("{what} {sectors:?}: presented, not {e:?}"));
+            assert!(
+                matches!(read, Presentation::Sectors(ref ps) if ps.len() == 4),
+                "{what} {sectors:?}: four pieces"
+            );
+            let at = |deg: f64, r: f64| {
+                let t = deg.to_radians();
+                (r * t.cos(), r * t.sin())
+            };
+            for (from, to) in sectors {
+                let span = (to - from).rem_euclid(360.0);
+                for frac in [0.1, 0.25, 0.5, 0.75, 0.9] {
+                    for r in [0.01, 0.1, 0.3, 0.45] {
+                        let p = at(from + frac * span, r);
+                        assert!(in_some_piece(&read, p), "{what} {sectors:?}: {p:?} in no piece");
+                    }
+                }
+            }
+            for gap in gaps {
+                let p = at(gap, 0.3);
+                assert!(!in_some_piece(&read, p), "{what} {sectors:?}: gap {p:?} in a piece");
+            }
+        }
+    }
+
+    fn probe_pinched(sectors: [(f64, f64); 2]) -> (Surface<Interval>, Boundary) {
+        pinched_at_vertex_1(
+            PZ,
+            PX,
+            sectors.map(|(a, b)| (heading(a), heading(b))),
+            [1, 2, 3, 4],
+            true,
+        )
+    }
+
+    /// A walk that starts mid-visit: the first visit wraps the walk's end.
+    #[test]
+    fn probe_a_walk_starting_mid_visit_reads_both_sectors() {
+        probe_covers("rotated walk", |s| {
+            let mut f = probe_pinched(s);
+            f.1.outer = Some(vec![(1, true), (2, false), (3, true), (0, false)]);
+            f
+        });
+    }
+
+    /// The same face with its sense flipped and its loop run backward.
+    #[test]
+    fn probe_a_reversed_face_reads_both_sectors() {
+        probe_covers("reversed", |s| {
+            let mut f = probe_pinched(s);
+            f.1.sense = false;
+            for r in &mut f.1.edges {
+                r.uses[0].plus = !r.uses[0].plus;
+            }
+            f.1.outer = Some(vec![(3, false), (2, true), (1, false), (0, true)]);
+            f
+        });
+    }
+
+    /// The walk's two visits listed in the other order.
+    #[test]
+    fn probe_visits_in_the_other_order_read_both_sectors() {
+        probe_covers("visits swapped", |s| {
+            let mut f = probe_pinched(s);
+            f.1.outer = Some(vec![(2, false), (3, true), (0, false), (1, true)]);
+            f
+        });
+    }
+
+    /// A walk that does not pass the vertex as two visits (one rim's use
+    /// run the wrong way in the walk): Structural, never a mispairing.
+    #[test]
+    fn probe_a_walk_with_a_bad_step_is_structural() {
+        let mut f = probe_pinched([(35.0, 90.0), (-90.0, -35.0)]);
+        f.1.outer = Some(vec![(0, false), (1, false), (2, false), (3, true)]);
+        let local = four_rims_and_vertex_1();
+        let got = present_plane(
+            &cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5)),
+            &[],
+            &[],
+            band(),
+        );
+        assert!(matches!(got, Err(Unpresented::Structural(_))), "{:?}", got.map(|_| ()));
+    }
+
+    /// A face crossing the pinched face's first sector along its 60°
+    /// ray, sharing the vertex alone: must not certify.
+    #[test]
+    fn probe_a_face_through_a_sector_is_not_parted() {
+        let floor = probe_pinched([(35.0, 90.0), (-90.0, -35.0)]);
+        let h = heading(60.0);
+        let c = 85f64.to_radians();
+        let d1 = [c.cos() * h[0], c.cos() * h[1], -c.sin()];
+        let d2 = [c.cos() * h[0], c.cos() * h[1], c.sin()];
+        // normal: d1 x d2, so the sector runs d1 → d2 through h.
+        let n = [
+            d1[1] * d2[2] - d1[2] * d2[1],
+            d1[2] * d2[0] - d1[0] * d2[2],
+            d1[0] * d2[1] - d1[1] * d2[0],
+        ];
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let through = sector_at_vertex_1(n.map(|x| x / l), d1, d2, (7, 8));
+        assert!(!certifies_pinched(
+            &floor,
+            &through,
+            &both_rims_and_vertex_1(),
+            &[]
+        ));
+        // And the same partner through the second sector, at −60°.
+        let h = heading(-60.0);
+        let d1 = [c.cos() * h[0], c.cos() * h[1], -c.sin()];
+        let d2 = [c.cos() * h[0], c.cos() * h[1], c.sin()];
+        let n = [
+            d1[1] * d2[2] - d1[2] * d2[1],
+            d1[2] * d2[0] - d1[0] * d2[2],
+            d1[0] * d2[1] - d1[1] * d2[0],
+        ];
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let through = sector_at_vertex_1(n.map(|x| x / l), d1, d2, (7, 8));
+        assert!(!certifies_pinched(
+            &floor,
+            &through,
+            &both_rims_and_vertex_1(),
+            &[]
+        ));
+    }
+
+    /// Control for the above: the same partner standing in the gap at
+    /// 0° (it misses both sectors), sharing the vertex alone, certifies.
+    #[test]
+    fn probe_a_face_in_the_gap_is_parted() {
+        let floor = probe_pinched([(35.0, 90.0), (-90.0, -35.0)]);
+        let h = heading(0.0);
+        let c = 85f64.to_radians();
+        let d1 = [c.cos() * h[0], c.cos() * h[1], -c.sin()];
+        let d2 = [c.cos() * h[0], c.cos() * h[1], c.sin()];
+        let n = [
+            d1[1] * d2[2] - d1[2] * d2[1],
+            d1[2] * d2[0] - d1[0] * d2[2],
+            d1[0] * d2[1] - d1[1] * d2[0],
+        ];
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let gap = sector_at_vertex_1(n.map(|x| x / l), d1, d2, (7, 8));
+        eprintln!(
+            "PROBE gap partner certifies: {}",
+            certifies_pinched(&floor, &gap, &both_rims_and_vertex_1(), &[])
+        );
+    }
+
+    /// Six line edges at the vertex (three visits): Structural in a cell
+    /// about the vertex, whatever else it holds.
+    #[test]
+    fn probe_six_edges_at_the_vertex_is_structural() {
+        let (s, mut b) = probe_pinched([(35.0, 90.0), (-90.0, -35.0)]);
+        let extra = |key: u64, deg: f64, plus: bool| {
+            let mut r = b.edges[0].clone();
+            r.key = edge(key);
+            let d = heading(deg);
+            let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+            r.arc = Some(chord_segment(origin(), origin() + v3(d) * iv0(4.0)));
+            r.ends = [vertex(1), vertex(key + 100)];
+            r.uses[0].plus = plus;
+            r
+        };
+        let (e5, e6) = (extra(5, 190.0, false), extra(6, 150.0, true));
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        b.vertices.insert(vertex(105), origin() + v3(heading(190.0)) * iv0(4.0));
+        b.vertices.insert(vertex(106), origin() + v3(heading(150.0)) * iv0(4.0));
+        b.edges.push(e5);
+        b.edges.push(e6);
+        b.outer = None;
+        let f = (s, b);
+        let local = Local {
+            edges: vec![0, 1, 2, 3, 4, 5],
+            vertices: vec![vertex(1)],
+        };
+        let got = present_plane(&cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5)), &[], &[], band());
+        assert!(matches!(got, Err(Unpresented::Structural(_))), "{:?}", got.map(|_| ()));
+    }
+
+    // ---- END REVIEW PROBES ----
+
     /// **A piece the carrier does not sign leaves the face uncertified.**
     /// The floor's reflex sector from `+x` round to 240° against a face
     /// folded off its `+x` rim by half a radian: the rim's piece, from
