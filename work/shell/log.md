@@ -1610,3 +1610,12 @@ Ev said go.
   - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
 - 01:26Z: The PR 8639 focused re-check APPROVED 37eb329e. The deleted `at_the_farther_anchor` is equivalent, since `Surface::frame` is the same stored anchor, and the about-min mutant is red.
   - One NOTE: the countersink row pins only c1, and an inverted frustum makes c2 matter (demonstrated). The lane adds that fixture before the merge, with the drop-c2 mutant run red. No further review is needed for one test fixture with a known mutant.
+
+## 2026-12-07 02:06Z — PR 8639 merged
+
+- The lane's last commit (98f7dd60) adds the downward-countersink row, red under drop-c2, plus a `debug_assert!` in `DoorReach::about`.
+- State commit:
+  - row `the-section-value-decides-coaxial-cone-cylinder` closed;
+  - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
+  - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
+- Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.

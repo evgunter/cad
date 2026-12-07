@@ -96,44 +96,31 @@ impl<'r, T: Real> DoorReach<'r, T> {
         }
     }
 
-    /// The coaxial doors' lever: the edge's, or [`at_the_farther_anchor`] over the
-    /// region.
+    /// The coaxial doors' lever: the edge's, or the region's far side from
+    /// the farther of the two anchors. A coaxial door's operands are a
+    /// cone and a sphere or a torus, each placed at its anchor (the apex,
+    /// the centre), so each one's frame origin is its anchor.
     fn about(self, a: &Surface<T>, b: &Surface<T>) -> LeverBounds<T> {
         match self {
             Self::Edge { lever, .. } => lever,
-            Self::Region(region) => at_the_farther_anchor(region, a, b).into(),
+            Self::Region(reach) => {
+                debug_assert!(
+                    [a, b].iter().all(|s| matches!(
+                        s,
+                        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+                    )),
+                    "a coaxial door reads a cone and a sphere or a torus"
+                );
+                [a, b]
+                    .into_iter()
+                    .filter_map(Surface::frame)
+                    .map(|frame| reach.lever_from(frame.origin()))
+                    .reduce(Lever::max)
+                    .unwrap_or_else(|| unreachable!("a coaxial door reads two placed surfaces"))
+                    .into()
+            }
         }
     }
-}
-
-/// **The lever a pose read at an anchor takes across `region`**: the
-/// region's far side from the farther anchor of `a` and `b` (a cone's
-/// apex, a sphere's, torus's or spindle sheet's centre). A plane, a
-/// cylinder and a spline have none.
-///
-/// # Panics
-///
-/// Where neither surface has an anchor: its callers read a pair with a
-/// cone side.
-pub(crate) fn at_the_farther_anchor<T: Real>(
-    region: &Reach<T>,
-    a: &Surface<T>,
-    b: &Surface<T>,
-) -> Lever<T> {
-    [a, b]
-        .into_iter()
-        .filter_map(|s| match *s {
-            Surface::Cone { frame, .. }
-            | Surface::Sphere { frame, .. }
-            | Surface::Torus { frame, .. }
-            | Surface::Spindle { frame, .. } => Some(region.lever_from(frame.origin())),
-            Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
-        })
-        .reduce(Lever::max)
-        .unwrap_or_else(|| unreachable!("a pair read at an anchor has a cone side"))
 }
 
 impl<T: Decide> ClosedDoor<T> {
