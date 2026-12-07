@@ -803,6 +803,7 @@ fn review_probe_punctures() {
         ("crossing 0.03 away", vec![away(0.5, 0.5), blk([0.45, 0.45, -0.05], 0.03, 0.1)], vec![0], 0.0, vec![], false),
         ("crossing 0.005 away", vec![away(0.5, 0.5), blk([0.49, 0.49, -0.05], 0.005, 0.1)], vec![0], 0.0, vec![], false),
         ("crossing far", vec![away(0.5, 0.5), blk([0.1, 0.1, -0.05], 0.05, 0.1)], vec![0], 0.0, vec![], false),
+        ("two punctures 0.028 apart", vec![away(0.5, 0.5), ([0.48, 0.48, 0.0], [0.0, -0.3, -0.1], [-0.3, 0.0, -0.1], [0.0, 0.0, -0.3])], vec![0, 1], 0.0, vec![], true),
         ("near rim, tied", vec![away(0.02, 0.5)], vec![0], 0.0, vec![], true),
         ("near vertex, tied", vec![away(0.01, 0.01)], vec![0], 0.0, vec![], true),
         ("near rim, edge pierces wall x=0", vec![with_a(0.02, 0.5, [-0.3, 0.3, 0.1])], vec![0], 0.0, vec![], false),
