@@ -1368,7 +1368,7 @@ fn the_split_top(h: f64) -> Built {
 /// (`docs/DESIGN.md` `[topology.tiers]`: where a face has no part beside
 /// what two faces share, one point of it certified more than the band
 /// from the other). The split top ([`the_split_top`]), read by the two
-/// asks alone ([`crate::clearance::asks_of`], no walk: the two faces lie
+/// asks alone ([`crate::clearance::AsksOf`], no walk: the two faces lie
 /// in one plane, which tier 3 and the walk read as faces to merge): at
 /// `h` half a band no point of `B` stands more than the band from `A`,
 /// and the asks refuse on the run-cut budget (the wholeness refusal's
@@ -1379,7 +1379,7 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
     let band_ = Band::linear(tol()).unwrap();
     let ask = |h: f64| {
         let built = the_split_top(h);
-        crate::clearance::asks_of(&built.body, [built.faces["A"], built.faces["B"]], band_)
+        crate::clearance::AsksOf::asks_of(&built.body, [built.faces["A"], built.faces["B"]], band_)
             .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"))
     };
     let thin = ask(0.5 * band());

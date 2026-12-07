@@ -931,7 +931,10 @@ mod rows {
         let got = by_placement(
             &crate::injective::near_run::PartAt::Edge(
                 &part,
-                (Interval::from_bounds(0.0, 0.0), Interval::from_bounds(3.0, 3.0)),
+                (
+                    Interval::from_bounds(0.0, 0.0),
+                    Interval::from_bounds(3.0, 3.0),
+                ),
             ),
             &w,
             0.5,

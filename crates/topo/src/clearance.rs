@@ -219,34 +219,59 @@ impl Regions<'_> {
     }
 }
 
-/// **The two asks of the pair `faces` of `body`, alone** (test support):
-/// the pair's windows, what they share, and [`part_distance::ask`] over a
-/// fresh region memo at `band`, with no walk. `Err` where a window is not
-/// built.
+/// **The two asks of a pair of faces, alone** (test support): the pair's
+/// windows, what they share, and [`part_distance::ask`] over a fresh
+/// region memo at the band, with no walk; `Err` where a window is not
+/// built. One door per scalar, so no bound is spelled for it.
 #[cfg(test)]
-pub(crate) fn asks_of<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    body: &Body<T>,
-    faces: [FaceKey; 2],
-    band: Band,
-) -> Result<Option<EngineRefusal>, EngineRefusal> {
-    let x = window_of(body, faces[0], Which::First, None)?;
-    let y = window_of(body, faces[1], Which::Second, None)?;
-    let sh = Shared::of(&x.boundary, &y.boundary, false);
-    let mut memo = RegionMemo::at(band);
-    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
-        let w = if of.side_b { &y } else { &x };
-        match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
+pub(crate) trait AsksOf {
+    /// The two asks of `faces` of this body at `band`.
+    fn asks_of(
+        &self,
+        faces: [FaceKey; 2],
+        band: Band,
+    ) -> Result<Option<EngineRefusal>, EngineRefusal>;
+}
+
+#[cfg(test)]
+macro_rules! asks_of_at {
+    ($t:ty) => {
+        impl AsksOf for Body<$t> {
+            fn asks_of(
+                &self,
+                faces: [FaceKey; 2],
+                band: Band,
+            ) -> Result<Option<EngineRefusal>, EngineRefusal> {
+                let x = window_of(self, faces[0], Which::First, None)?;
+                let y = window_of(self, faces[1], Which::Second, None)?;
+                let sh = Shared::of(&x.boundary, &y.boundary, false);
+                let mut memo = RegionMemo::at(band);
+                let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                    let w = if of.side_b { &y } else { &x };
+                    match ask {
+                        RegionAsk::Cell(cell) => {
+                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
+                        }
+                        RegionAsk::Station(uv) => {
+                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
+                        }
+                    }
+                };
+                Ok(part_distance::ask(
+                    (&x.read_as(false), &y.read_as(true)),
+                    &sh,
+                    &mut Regions { read: &mut read },
+                    band,
+                ))
+            }
         }
     };
-    Ok(part_distance::ask(
-        (&x.read_as(false), &y.read_as(true)),
-        &sh,
-        &mut Regions { read: &mut read },
-        band,
-    ))
 }
+
+#[cfg(test)]
+asks_of_at!(f64);
+#[cfg(test)]
+asks_of_at!(Interval);
 
 impl<'w, T: Real> Window<'w, T> {
     /// This window as the part reading reads it, on side `side_b`.
