@@ -1,0 +1,8 @@
+(angular-cap implementer) NOW group done. FROZEN: 7ab2b94411.
+D1 DONE: one predicate, `sizing::is_length` (private); `turn_step` and `a_length` both ask it. turn_step's minimum line is unchanged, so the gate's skip text stands (gate OK).
+D2 DONE: the shortened-past-the-lower-margin assert starts at k = 2 (one eighth shortened past 8/9 of a piece is no window; a comment says so).
+D3 DONE, CORRECTED: measured the steps against the cap 0.8836: at δ 0.5 every step is still past it (cylinder 2.094, cone 2.547, sphere (1.445, 1.445)), so the sentence was false. At δ 0.05 all three are their theorem's (0.635, 0.757, (0.448, 0.448)). The row now runs δ 10³ and 0.05, its doc states those figures, and each mesh is `check_mesh`ed. Still red at π/4 (cylinder ¼ turn at δ 10³: 12 triangles exact vs 16 at +3 ulp and +1e-13); 0.86 s, stays in the slow filter.
+D4 DONE: turn_step's doc says what it returns and why a non-length passes, and points at README `[mesh.sizing]` for its readers; no census in the code.
+D5: perf1 cannot reach `turn_step` (pub(crate), integration test), so the comment says π/4 is a sufficient bound under the cap, not the cap.
+NOTED: no TESSLANE row covers the step functions' theorem rows as such. Nearest: `the-spiric-carrier-step-asks-thirteen-times-its-sampled-curvature` (the spiric bound's slack) and `the-sphere-cell-aspect-cap-was-chosen-for-a-raw-uv-cdt` (the aspect lemma's premise); neither is about a row restating its function. Your call whether it is a row; I added nothing.
+Ran: mesh lib + those rows locally green, clippy clean. No hosted run on 7ab2b94411 (say if you want one). Holding the branch until you tell me unit 6 is on main; D6–D8, C10, C14, the walk/curved-lane body sentences, the moved-row re-measure and D9 then.
