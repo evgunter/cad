@@ -894,7 +894,7 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
+        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"

@@ -1965,3 +1965,10 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
   - `leaned_axes` is now the one home of the quadrant axes.
   - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 12:58Z — **8188 re-merged main three times while it waited on Ev**: at 01:55Z, 04:58Z and 12:11Z, each time on `scripts/gates/lever-fixtures.counts`.
+  - That file is a running count, and every main merge adding a topo fixture lever bumps it. The lane sets it each time from the gate's own reading.
+  - **The last merge brought EMBEDCHART's PR 8681** (`notch_apart` in `departure`, among others; see EMBEDCHART's note above). The lane re-ran 440 topo rows, the four witnesses and the plate row: no verdict moved.
+  - One fix outside the conflict: 8681's notch row now builds its `Corner` with `lens: false`.
+  - Head `ed25b5ddbd`, CI green, commented for Ev.
+  - When 8195 and 8191 restack after Ev's merge, their lanes re-run against 8681 too, and say what moved.

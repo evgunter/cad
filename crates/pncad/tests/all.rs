@@ -1462,7 +1462,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
-    named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
+    named::<Vec<pncad::document::coincidence::OwnRow>>(coincidences.clone());
     assert!(
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"

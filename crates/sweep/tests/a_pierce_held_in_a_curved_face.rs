@@ -410,13 +410,12 @@ fn holds(body: &topo::Body<f64>, cell: topo::Cell) -> bool {
     }
 }
 
-/// The body a row's cell is keyed in, of the op's `inputs` (A's, then
-/// B's) and its `result`, with the cell; `None` for the cutting tool.
-fn keyed_in<'b>(
+/// The input a row's cell is keyed in, of the op's `inputs` (A's, then
+/// B's), with the cell; `None` for the cutting tool.
+fn keyed_in(
     c: topo::RowCell,
-    inputs: [&'b topo::Body<f64>; 2],
-    result: &'b topo::Body<f64>,
-) -> Option<(&'b topo::Body<f64>, topo::Cell)> {
+    inputs: [&topo::Body<f64>; 2],
+) -> Option<(&topo::Body<f64>, topo::Cell)> {
     match c {
         topo::RowCell::Input { input, cell } => Some((
             match input {
@@ -425,7 +424,6 @@ fn keyed_in<'b>(
             },
             cell,
         )),
-        topo::RowCell::Result { cell } => Some((result, cell)),
         topo::RowCell::Tool => None,
     }
 }
@@ -446,7 +444,7 @@ fn live_records(what: &str, r: &topo::BooleanBody<f64>, inputs: [&topo::Body<f64
     }
     for row in &r.coincidences {
         for c in row.every_cell() {
-            if let Some((at, cell)) = keyed_in(c, inputs, body) {
+            if let Some((at, cell)) = keyed_in(c, inputs) {
                 assert!(
                     holds(at, cell),
                     "{what}: the row {row:?} names {c:?}, a cell its body does not hold"
