@@ -7930,7 +7930,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 15 | `coaxial-cone-walls-a-thin-gap-apart-have-no-depth-that-parts-them` | embedwalk | open | Two coaxial cone walls a thin gap apart propose an axis with no level, so a conical wall's faces are parted by supports alone, in about 3,100 splits |
 | 15 | `cover-kind-match-cannot-tell-a-size-read-from-a-region-read` | ciw | open | cover-kind-match counts a conic's semi_axes() read as a region read, and its no-raise-above-base rule has no way to re-baseline a field read that became an accessor |
 | 15 | `crossings-at-one-point-take-one-key-three-ways-with-no-shared-home` | heldrecords | open | Crossings at one point share one key three ways, keyed three ways, with no shared home |
-| 15 | `demos-tours-lockfile-is-stale-against-its-manifest` | green | open | demos/tour/Cargo.lock is stale against its manifest: any build of the tour rewrites it, and cargo --locked refuses |
 | 15 | `door-table-reason-strings-are-unguarded-prose` | ciw | open | Read each reason string in review_m1_pr5_internal's ALLOWED table against its door's body, and fix the wrong ones |
 | 15 | `dual-tangent-is-unpinned-for-seven-recipe-verbs` | ciw | open | One table-driven Dual64 tangent row over the recipe verbs no tangent row reads, under the fast-set bar |
 | 15 | `embedded-python-readers-are-copied-between-gates-and-unlinted` | ciw | open | Three gates embed a python reader in a heredoc: copied rather than shared, and outside ruff.toml's population |
