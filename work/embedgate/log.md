@@ -85,3 +85,4 @@
   - Price unchanged at 71% of test time; refusing asks are 66% of gate time.
   - Tour re-walk pending on main's klein fix.
 - 2026-12-07 (orchestrator): the vertex–edge and vertex–face tie rows rebanded P0 and specced. Dispatched to one Opus lane (session_01BJC3B5PtHizJ4jneKYQarF), vertex–edge first, then vertex–face stacked on it. Dual review each.
+- 2026-12-07 (orchestrator): gate lane JOB 2 done; the census is in the gate row on `embedgate/gate` (2da3c23100). Tour: 13,633 asks plus 10,453 solids carried whole; the gate is 14% of the walk (39% on 6 Dec). The same 2 of 34 sections stop: the teapot's lid and joined pot on departure, and projectbox's spring on Budget(Pairs). demos/wild is all embedded. Follow-ups sent: fix the three script gates; split the 50 ask-off reds against main; trace the one built→refused row.
