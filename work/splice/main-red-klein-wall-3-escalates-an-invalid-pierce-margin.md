@@ -2,11 +2,12 @@
 id: main-red-klein-wall-3-escalates-an-invalid-pierce-margin
 kind: issue
 title: "Main red: klein wall 3 answers Escalated PierceCurvature with an Invalid margin on bool_pierce_sector_side_curved, so the tour panics (the wall MOVED) at 1e-9 and 1e-12"
-status: open
+status: dispatched
 opened: 2026-12-07
 priority: P0
 cost: M
-refs: [curved-demo-joins-build]
+refs: [curved-demo-joins-build, 8579]
+branch: splice/klein-wall-3-invalid-pierce-margin
 ---
 
 Reported by TESSLANE on `curved-demo-joins-build` (2026-12-07); that row

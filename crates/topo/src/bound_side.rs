@@ -1315,6 +1315,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real> {
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
+    /// What a bound's side of that carrier is charged at
+    /// (`boolean::sectors::charge_lever`), `None` with no carrier.
+    pub lever: Option<crate::boolean::sectors::FaceLever<T>>,
     /// The base vertex's point.
     pub at: Point3<T>,
 }
