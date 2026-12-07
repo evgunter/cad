@@ -2769,8 +2769,8 @@ impl<T: Real> Tell for PathError<T> {
             ),
             Self::ScheduleDisagrees { site, walk } => {
                 write!(f, "the replay disagrees with the walk's schedule: {site}")?;
-                if let Some(fault) = walk {
-                    write!(f, " (the walk refuses step {})", fault.step)?;
+                if let Some(ShapeFault { step: refused, .. }) = walk {
+                    write!(f, " (the walk refuses step {refused})")?;
                 }
                 f.write_str(", which the authoring surface should rule out (a kernel bug)")
             }
