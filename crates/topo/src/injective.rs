@@ -138,9 +138,13 @@
 //!   speed there, so on a parallel a few ε from a pole or an apex it
 //!   may be a large part of a turn of azimuth while still `4ε` of
 //!   boundary. A face that truly came through a gap that narrow goes
-//!   unread by the cover. The distance arm reads it: pieces of the
-//!   boundary that share no cell are more than the band apart, or the
-//!   pair is `Violated`.
+//!   unread by the cover. On a curved face the distance arm reads it:
+//!   pieces of the boundary that share no cell are more than the band
+//!   apart, or the pair is `Violated`. On a plane face under the
+//!   injectivity question it does not: the distance path reads this
+//!   presentation of the cell too ([`plane_part_corners`]), so the face
+//!   through the gap goes unread there as well, and the pair rests on
+//!   this bound alone (`clearance`'s *Where a verdict is loose*).
 //!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
@@ -3286,6 +3290,41 @@ fn present<'a: 'h, 'h>(
     }
 }
 
+/// **The corners of a plane face's part of a cell**, the whole part: the
+/// images of the corners of the rectangles presenting it with nothing
+/// held out for a shared cell ([`present_plane`] with no near edge or
+/// vertex). It depends on the one cell alone, so it may be read against
+/// any other, sharing something with it or not. Each rectangle's image
+/// holds the face's points in its piece, and a plane's chart is affine,
+/// so that image is the parallelogram its four corners span: every
+/// point of the face in the cell that the presentation keeps lies in the
+/// convex hull of the corners, and those it drops are its ε concessions
+/// (the module docs). Empty where the face has no point in the cell. `None` off a plane, where the cell's ball is
+/// clear of the face's boundary (the part is then the cell or nothing,
+/// which the cell's own reading holds), and where no presentation reads
+/// the cell.
+pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
+    let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
+    if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
+        return None;
+    }
+    let read = present_plane(piece, &[], &[], band).ok()?;
+    Some(
+        read.pieces()
+            .iter()
+            .flat_map(|p| {
+                [
+                    (p.x.0, p.y.0),
+                    (p.x.1, p.y.0),
+                    (p.x.0, p.y.1),
+                    (p.x.1, p.y.1),
+                ]
+                .map(|(x, y)| p.image((x, x), (y, y)))
+            })
+            .collect(),
+    )
+}
+
 /// **Whether a presentation has a side read by its chart curve's
 /// enclosures alone** ([`Form::Row`]): no separator's value is read along
 /// it, so the carrier arm signs no piece it bounds.
@@ -3513,7 +3552,8 @@ fn on_nappe(
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
 /// bound of the face on the canonical sheet the cells are read on.
 /// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]).
+/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
+/// singular latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool {
     let (low, high) = match surface {
         Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
@@ -3524,6 +3564,9 @@ fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool
         }
         _ => return true,
     };
+    if !(low.is_certified() && high.is_certified()) {
+        return false;
+    }
     let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
     low.lo() - slack <= lo && hi <= high.hi() + slack
 }
@@ -7447,7 +7490,8 @@ fn unread_corners(
 /// gives anyway.
 ///
 /// Two longitudes are apart where their difference is decided off the
-/// whole number of half turns nearest it, whatever their range.
+/// whole number of half turns nearest it, whatever their range; a
+/// difference that does not certify decides nothing.
 fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
     let meridians: Vec<Interval> = walls
         .iter()
@@ -7461,7 +7505,7 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
         let d = x - y;
         let k = (0.5 * (d.lo() + d.hi()) / (0.5 * TURN)).round();
         let off = d - half_turn * at(k);
-        off.lo() > 0.0 || off.hi() < 0.0
+        off.is_certified() && (off.lo() > 0.0 || off.hi() < 0.0)
     };
     meridians
         .iter()
@@ -43889,6 +43933,41 @@ mod posed_rows {
                 );
             }
         }
+    }
+
+    /// **Meridians whose longitudes do not certify are not decided apart**
+    /// ([`at_its_pole`]): the cap circle's pose of the exact pie holds its
+    /// two walls as meridians a generic angle apart, so they meet at its
+    /// pole; the same walls with each held longitude crossed under `Trv`,
+    /// its endpoints intact, decide nothing. Red if `apart` reads the
+    /// difference's ends without asking it to certify.
+    #[test]
+    fn meridians_that_do_not_certify_are_not_decided_apart() {
+        let b = pie_turned(1.1, 0.3, 0.0);
+        let face_poses = FacePoses::default();
+        let pose = face_poses
+            .get(&sphere(), &b, band())
+            .iter()
+            .find(|p| p.edges.contains(&0))
+            .map(|p| p.boundary.clone())
+            .expect("the cap circle's pose");
+        assert!(
+            at_its_pole(&pose, &[1, 2]),
+            "the certified meridians meet at the pose's pole"
+        );
+        let mut refused = pose;
+        for i in [1, 2] {
+            for u in &mut refused.edges[i].uses {
+                if let Some(iso) = u.iso.as_mut() {
+                    iso.at = iso.at + Interval::from_bounds(-1.0, 0.0).sqrt();
+                    assert!(!iso.at.is_certified(), "wall {i}'s longitude is refused");
+                }
+            }
+        }
+        assert!(
+            !at_its_pole(&refused, &[1, 2]),
+            "meridians whose longitudes do not certify are not decided apart"
+        );
     }
 
     /// **The pie with perpendicular walls is read at its apex**: each wall

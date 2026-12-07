@@ -486,12 +486,13 @@ _BARE_PUB_FIELD = re.compile(r"^\s*(?:#\[[^]]*\]\s*)*pub\s")
 class Decl:
     """One `pub enum` / `pub struct` declaration in the dependency set."""
 
-    __slots__ = ("body", "crate", "kind", "line", "module", "name", "path")
+    __slots__ = ("body", "crate", "defaults", "kind", "line", "module", "name", "path")
 
-    def __init__(self, name, kind, crate, path, line, body, module=()):
+    def __init__(self, name, kind, crate, path, line, body, module=(), defaults=frozenset()):
         self.name, self.kind, self.crate = name, kind, crate
         self.path, self.line, self.body = path, line, body
         self.module = module
+        self.defaults = defaults
 
     @property
     def site(self) -> str:
@@ -533,6 +534,35 @@ def _body_after(code: str, at: int) -> tuple[str, str]:
     return "unit", ""
 
 
+def _generic_defaults(code: str, at: int) -> frozenset[str]:
+    """The identifiers of each generic parameter's default, where the
+    declaration at `at` (just past the type's name) opens a `<…>` list:
+    `pub struct Row<C = Cell>` is a `Row<Cell>` wherever a caller does not
+    spell `C`, so `Cell` is a payload of it as a field's type would be."""
+    i = at
+    while i < len(code) and code[i] in " \t\n":
+        i += 1
+    if i >= len(code) or code[i] != "<":
+        return frozenset()
+    depth, j = 0, i
+    while j < len(code):
+        if code[j : j + 2] == "->":
+            j += 2
+            continue
+        if code[j] == "<":
+            depth += 1
+        elif code[j] == ">":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    names: set[str] = set()
+    for param in _split_top(code[i + 1 : j]):
+        if "=" in param:
+            names.update(_IDENT.findall(param.split("=", 1)[1]))
+    return frozenset(names)
+
+
 def _split_top(text: str) -> list[str]:
     """`text` split on commas at nesting depth zero."""
     parts, depth, cur = [], 0, []
@@ -572,12 +602,14 @@ def payload_identifiers(decl: Decl) -> set[str]:
     BLIND SPOT (d), OPEN: a generic parameter instantiated to an uncurated
     type. What is read here is the declaration as written, so a field typed
     `Slot<T>` names `Slot` and `T`, and the type `T` is actually instantiated
-    to at the call sites is not in this text at all.
+    to at the call sites is not in this text at all. A parameter's DEFAULT is
+    read (`decl.defaults`, [`_generic_defaults`]): it is what the carrier means
+    where a caller spells no argument, so it is a payload as a field's type is.
     """
     shape, text = decl.body
+    names: set[str] = set(decl.defaults)
     if shape == "unit":
-        return set()
-    names: set[str] = set()
+        return names
     for chunk in _split_top(text):
         if decl.kind == "enum":
             m = _IDENT.search(chunk)
@@ -721,7 +753,16 @@ def declarations(root: Path, crates: dict[str, Path]) -> dict[str, list[Decl]]:
                 line = code.count("\n", 0, m.start()) + 1
                 body = _body_after(code, m.end())
                 index.setdefault(name, []).append(
-                    Decl(name, kind, ident, rel, line, body, module_of(src_dir, path))
+                    Decl(
+                        name,
+                        kind,
+                        ident,
+                        rel,
+                        line,
+                        body,
+                        module_of(src_dir, path),
+                        _generic_defaults(code, m.end()),
+                    )
                 )
     return index
 
@@ -1277,6 +1318,23 @@ def selftest() -> int:
 
         crates = dependency_set(root)
         want("the path closure is transitive", sorted(crates), ["abeta", "alpha", "pncad"])
+        want(
+            "blind spot (d): a generic parameter's default is read as a payload",
+            sorted(
+                payload_identifiers(
+                    Decl(
+                        "Row",
+                        "struct",
+                        "alpha",
+                        "x.rs",
+                        1,
+                        ("brace", "pub cells: [C; 2], pub more: Option<C>"),
+                        defaults=_generic_defaults("<C: Copy = Cell, D = Vec<Rung>> {", 0),
+                    )
+                )
+            ),
+            ["C", "Cell", "Option", "Rung", "Vec", "cells", "more", "pub"],
+        )
 
         result = sweep(root, ALL_LISTS)
         counts = result["counts"]

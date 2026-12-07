@@ -1671,12 +1671,9 @@ pub(crate) fn arrival_rows<T: geom_core::Real>(
     names: &NameTable,
     arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
     read_of: &dyn Fn(u32) -> VarId,
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<ArrivalRow> {
-    let named = |cell: topo::RowCell| {
-        let topo::RowCell::Result { cell } = cell else {
-            return None;
-        };
+    let named = |cell: topo::Cell| {
         let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
         Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
@@ -1709,7 +1706,7 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     names: &NameTable,
     copies: &[GatheredCopy<T>],
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<AtRestRow> {
     let groups = copy_groups(copies);
     let rows = arrival_rows(
