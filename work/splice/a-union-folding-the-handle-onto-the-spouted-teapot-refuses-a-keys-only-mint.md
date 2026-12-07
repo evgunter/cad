@@ -66,8 +66,9 @@ join's own ring re-homing: `chord_join::ChordJoiner::rehome_rings`,
 called by `ChordJoiner::join` after its first `mef` divides the belly
 face, moved a ring of that face onto the divided-off face through the
 keys-only `Body::ring_move`, and that face owed a re-mint. The join now
-re-homes through `ring_move_minting`. Its siblings of the same shape,
-which no fixture reaches, are
+re-homes through `ring_move_minting`. Four more sites of the same shape
+take their band-taking twins too, as unpinned extensions no fixture yet
+reaches with rows owed:
 `keys-only-euler-doors-inside-the-boolean-join-no-fixture-reaches`.
 Pinned at the door by
 `chord_join::sphere_island_rows::a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there`;

@@ -1371,7 +1371,8 @@ impl ChordJoiner {
     /// connects it to its own polygon, so it belongs in the face of
     /// the ring it meets. Refuses when that ring is pending in another
     /// face, or when the two halves share a pending loop (a polygon
-    /// completing inside a ring nothing has placed).
+    /// completing inside a ring nothing has placed). The move
+    /// (`ring_move_minting`) mints the rows the destination owes.
     ///
     /// Every lane runs it on a match's halves before anything reads
     /// which loop or face they are in: the role order, the
@@ -1380,6 +1381,7 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+        tol: Tol,
     ) -> Result<(), JoinError> {
         let ((l1, f1), (l2, f2)) = (he_loop(body, h1)?, he_loop(body, h2)?);
         let (p1, p2) = (self.pending.contains_key(l1), self.pending.contains_key(l2));
@@ -1399,7 +1401,7 @@ impl ChordJoiner {
             (true, false) | (false, true) => {
                 let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
                 if f1 != f2 {
-                    body.ring_move(ring, to)?;
+                    body.ring_move_minting(ring, to, tol)?;
                 }
                 self.pending.remove(ring);
             }
@@ -5742,24 +5744,24 @@ impl ChordJoiner {
             ));
         }
         let cut = self.cut_hole(body, oldf, lone, tol)?;
-        let enclosed = self.promote_ring(body, oldf, held)?;
+        let enclosed = self.promote_ring(body, oldf, held, tol)?;
         self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
 
-    /// **`ring` of `oldf` promoted to a face of its own** (`mfkrh`), a
-    /// fragment of `oldf` lying in its region with its material on the
-    /// same side, where `mfkrh` derives a promoted ring's face as facing
-    /// the other way. No door states the bit: `mfkrh` refuses a stated
-    /// sense on the old face's chart that disagrees with the one it
-    /// derives (`SenseContradictsChart`), so the bit is set after.
+    /// **`ring` of `oldf` promoted to a face of its own**, a fragment of
+    /// `oldf` lying in its region with its material on the same side:
+    /// `mfkrh_piece_minting` keeps `oldf`'s sense, where `mfkrh` derives
+    /// a promoted ring's face as facing the other way, and mints the
+    /// rows the new face owes.
     fn promote_ring<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
         ring: LoopKey,
+        tol: Tol,
     ) -> Result<FaceKey, JoinError> {
         body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
-        let promoted = body.mfkrh_piece(ring)?.face;
+        let promoted = body.mfkrh_piece_minting(ring, tol)?.face;
         self.slivers.insert(promoted, ());
         self.fragments
             .push((promoted, oldf))
@@ -5829,7 +5831,7 @@ impl ChordJoiner {
         // disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
-        self.promote_ring(body, oldf, ring)?;
+        self.promote_ring(body, oldf, ring, tol)?;
         let replan = JoinPlan::of(body, plan.halves, SegmentEdge::Locus(plan.locus), self.band)?;
         let walled_from = self.fragments.rows().len();
         // The halves' loop is now the promoted face's outer, which
@@ -5899,6 +5901,9 @@ impl ChordJoiner {
     /// the point-in-face door ([`strut_in_run`]), the reading
     /// `boolean::fate::rehome` re-homes its rings by. Any other ring no
     /// reading places refuses.
+    ///
+    /// A ring moves through `ring_move_minting`, which mints the rows
+    /// `newf` owes where the ring's own rows do not stand on it.
     fn rehome_rings<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
@@ -7638,7 +7643,7 @@ mod pending_ring_tests {
         h1: HalfEdgeKey,
         h2: HalfEdgeKey,
     ) -> Result<Vec<EdgeKey>, JoinError> {
-        j.place_pending(body, (h1, h2))?;
+        j.place_pending(body, (h1, h2), tol())?;
         let plan = j.plan(body, (h1, h2), SegmentEdge::Locus(None))?;
         let (p1, p2) = (
             body.half_edge_start_point(h1).unwrap(),

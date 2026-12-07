@@ -812,16 +812,14 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
     let strut = body
         .mev(MevSite::Lone { r#loop: ring }, p(0.1, 0.3), e, tol())
         .unwrap();
-    let corners = [p(-0.5, 0.2), p(0.5, 0.2), p(0.5, 0.5), p(-0.5, 0.5)];
-    let vias = [p(0.0, 0.2), p(0.5, 0.35), p(0.0, 0.5), p(-0.5, 0.35)];
-    let rring = empty_ring(&mut body, face, corners[0]);
+    let island = Island {
+        corners: vec![p(-0.5, 0.2), p(0.5, 0.2), p(0.5, 0.5), p(-0.5, 0.5)],
+        vias: vec![p(0.0, 0.2), p(0.5, 0.35), p(0.0, 0.5), p(-0.5, 0.35)],
+    };
+    let rring = empty_ring(&mut body, face, island.corners[0]);
     let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
     for k in 0..3 {
-        let e = spec(
-            &mut body,
-            key,
-            &arc3(s, corners[k], vias[k], corners[k + 1]),
-        );
+        let e = spec(&mut body, key, &island.edge(s, k));
         let site = match halves.last() {
             None => MevSite::Lone { r#loop: rring },
             Some(h) => MevSite::Fan {
@@ -829,10 +827,12 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
                 he2: h.he_minus,
             },
         };
-        halves.push(body.mev(site, corners[k + 1], e, tol()).unwrap());
+        halves.push(body.mev(site, island.corners[k + 1], e, tol()).unwrap());
     }
     let after = body.get_half_edge(halves[2].he_plus).unwrap().next;
-    let cs = spec(&mut body, key, &arc3(s, corners[0], vias[3], corners[3]));
+    // The closing chord runs from corner 0 back to corner 3: the
+    // reversed island's edge from its corner 0.
+    let cs = spec(&mut body, key, &island.reversed().edge(s, 0));
     let made = body
         .mef(
             MefSite::Chords {
@@ -869,5 +869,10 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
     assert!(
         ring_halves.iter().all(|&he| body.pcurve(he).is_some()),
         "the ring's halves are minted on the island's face"
+    );
+    assert_eq!(
+        crate::pcurves::validate_pcurves(&body, band()),
+        Vec::new(),
+        "every stored row validates at tier 3 after the re-home"
     );
 }

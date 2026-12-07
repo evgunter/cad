@@ -827,7 +827,7 @@ pub struct Recipe {
     /// The pot with its spout joined: at ε 1e-6 and 1e-9 it builds and
     /// meshes; at 1e-12 it refuses (wall 3).
     spout_union: RecipeNodeId,
-    /// The vessel, its handle and its spout in ONE union: where the
+    /// The vessel, its spout and its handle in ONE union: where the
     /// spout joins ([`spout_joins`]) this is the pot the montage draws.
     joined: RecipeNodeId,
 }
@@ -1804,10 +1804,10 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         Tol::witness(),
     );
 
-    // The teapot JOINED: the vessel, its handle and its spout in one
+    // The teapot JOINED: the vessel, its spout and its handle in one
     // `Node::Union`, the body the montage draws where the spout joins.
     // Where it does not, the three-member union stops where wall 3 does.
-    let what = "join the vessel, its handle and its spout (one union)";
+    let what = "join the vessel, its spout and its handle (one union)";
     if spout_joins(tol) {
         if let Err(e) = join_outcome(ev, r.joined) {
             panic!("{what}: the joined teapot refuses where the spout joins: {e:?}");
@@ -1816,7 +1816,7 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         assert_eq!(
             (joined.solids().count(), joined.shells().count()),
             (1, 1),
-            "{what}: the vessel, the handle and the spout are ONE solid with one boundary"
+            "{what}: the vessel, the spout and the handle are ONE solid with one boundary"
         );
         // The handle is the one loop: the spout's bore, plugged by the
         // belly wall, makes none.
@@ -2958,7 +2958,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             .to_owned(),
     };
     let caption = if joined.is_some() {
-        "THE TEAPOT (TWO solids drawn: the pot, its handle and its spout JOINED in one \
+        "THE TEAPOT (TWO solids drawn: the pot, its spout and its handle JOINED in one \
          union, and the lid lifted)"
     } else {
         "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the handle and the \

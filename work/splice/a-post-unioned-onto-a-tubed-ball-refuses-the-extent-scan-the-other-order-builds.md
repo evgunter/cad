@@ -32,7 +32,7 @@ the sphere lies inside the tube's.
 | order | outcome |
 |---|---|
 | `(ball ∪ post) ∪ tube` | builds |
-| `(ball ∪ tube) ∪ post` | refuses: `FallbackExtentUnsupported { operand: A, face: FaceKey(3v3), what: <SectionUnplaced::Unread's text> }` (`crates/topo/src/boolean/section_cert.rs`, "has a component that winds about the face's surface … the face's boundary … could not be read") |
+| `(ball ∪ tube) ∪ post` | refuses: `FallbackExtentUnsupported { operand: A, face: FaceKey(3v3), what: <boolean::section_cert::Refusal::Unread's text> }` (`crates/topo/src/boolean/section_cert.rs`, "has a component that winds about the face's surface … the face's boundary … could not be read") |
 
 The same probe's other placements built in both orders: two posts
 side by side, a centred or off-axis post inside a centred tube, and a
