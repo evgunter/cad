@@ -3013,9 +3013,11 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
-    assert!(
-        r.structure.replay[0].steps[4].is_empty(),
-        "the fused step emitted {} — the `Radius` arrival's binders emit its arcs",
+    assert_eq!(
+        r.structure.replay[0].steps[4].len(),
+        3,
+        "the fused step owns its three arcs, though the `Radius` arrival's binders \
+         fill them: {}",
         r.structure.replay[0].steps[4]
     );
     let answer = program
