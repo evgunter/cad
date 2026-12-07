@@ -2513,6 +2513,13 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if std::env::var_os("TMP_GATE").is_some() {
+                            eprintln!(
+                                "TMPREFUSE site=refuse depth={} r={r:?} :: {}",
+                                pair.depth,
+                                String::new()
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Cusp { .. } => {
@@ -2542,6 +2549,15 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_GATE").is_some() {
+                                eprintln!(
+                                    "TMPREFUSE site=budget depth={} stop={stop:?} arm={arm:?} a={:?} b={:?} :: {}",
+                                    pair.depth,
+                                    x.face,
+                                    y.face,
+                                    String::new()
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -9847,6 +9863,55 @@ mod lens_pencil_rows {
         refuses_at_the_node("moved past the band", &ask(&done, r, past, None));
         let straddle = Band::new(delta, 4.0 * delta).unwrap();
         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
+    }
+}
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    band: Band,
+    door: &str,
+) {
+    let body = of.body();
+    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let started = std::time::Instant::now();
+        let r = embedded(
+            of,
+            faces.clone(),
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        );
+        eprintln!(
+            "TMPGATE test={test} ask=[{}|{}] door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?} ms={}",
+            TMP_ASK.lock().map(|a| a[0].clone()).unwrap_or_default(),
+            TMP_ASK.lock().map(|a| a[1].clone()).unwrap_or_default(),
+            faces.len(),
+            r.verdict,
+            r.receipt,
+            started.elapsed().as_millis()
+        );
+    }
+}
+
+/// MEASUREMENT ONLY: the census door's ask label, `[pose, op]`.
+static TMP_ASK: std::sync::Mutex<[String; 2]> = std::sync::Mutex::new([String::new(), String::new()]);
+
+/// MEASUREMENT ONLY: set part `i` of the census door's ask label.
+pub fn tmp_ask(i: usize, s: &str) {
+    if let Ok(mut a) = TMP_ASK.lock() {
+        a[i] = s.to_string();
     }
 }
 

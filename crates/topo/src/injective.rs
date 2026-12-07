@@ -7818,7 +7818,7 @@ fn present_curved_as<'a>(
                             stops: Vec::new(),
                             open: false,
                         },
-                        past: Some(th.corner.vertex),
+                        past: if mutant("MUT_PAST") { None } else { Some(th.corner.vertex) },
                         run: None,
                     }),
                 ),
@@ -12479,7 +12479,7 @@ fn graph_read(
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
                     // its far side ([`present_notch`]).
-                    let notch = leaves == Some(Leaves::Reflex)
+                    let notch = (mutant("MUT_REFLEX") || leaves == Some(Leaves::Reflex))
                         && th.corner.on == OnShared::Read
                         && !th.stops
                         && piece
@@ -14562,7 +14562,8 @@ fn first_order(
     };
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
-        if notched() {
+        if !mutant("MUT_ERR") && notched() {
+            if mutant("NOTCH_TRACE") { eprintln!("NOTCHFIRE err px_ok={} py_ok={}", px.is_ok(), py.is_ok()); }
             return Outcome::Certified { corner: true };
         }
         return Outcome::Split {
@@ -14673,7 +14674,12 @@ fn first_order(
     }
     // Where tier 3 read no class, the engine's own reading of opposed
     // normals is the only one.
-    if notched() {
+    if !mutant("MUT_LATE") && notched() {
+        if mutant("NOTCH_TRACE") {
+            let would_cusp = classes.iter().all(|(_, class)| class.is_none())
+                && qxs.iter().any(|qx| qys.iter().any(|qy| cusp(x, near, qx, qy, y.boundary.sense, band).is_some()));
+            eprintln!("NOTCHFIRE late would_cusp={would_cusp}");
+        }
         return Outcome::Certified { corner: true };
     }
     if classes.iter().all(|(_, class)| class.is_none())
@@ -14724,6 +14730,11 @@ fn pieces_parted(
 /// by a plane through `v` ([`planes_through`]). A coincidence with the
 /// face in the cell is one with a piece, and each presentation of the
 /// partner holds its part of the cell.
+/// REVIEW-B probe: an env-gated mutant switch.
+fn mutant(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
 fn notch_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -14757,18 +14768,18 @@ fn notch_apart(
         })
     };
     if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
-        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
+        && (mutant("MUT_P1") || every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band)))
+        && (mutant("MUT_P2") || every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
             wedge(&p2, r)
-        })
+        }))
     {
         return true;
     }
     if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
-        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
+        && (mutant("MUT_P1") || every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band)))
+        && (mutant("MUT_P2") || every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
             wedge(r, &p2)
-        })
+        }))
     {
         return true;
     }
@@ -16314,7 +16325,7 @@ fn graph_pieces<'a>(
             // no run, is on that carrier over its parameters too
             // ([`present_notch`]'s first piece; a conic's is whole).
             let (along, continued) = match &p.zero {
-                Zero::Curve(_, c) => (&c.along, c.past.is_some() && c.run.is_none()),
+                Zero::Curve(_, c) => (&c.along, !mutant("MUT_CONT") && c.past.is_some() && c.run.is_none()),
                 Zero::Side(_, a) => (a, false),
                 // No side of these is read under the graph.
                 Zero::None
