@@ -63,7 +63,10 @@
 //! Which finding is first is fixed by the walk's order
 //! ([`Sweep::run`]).
 //!
-//! # The one place a verdict is loose, stated at the door
+//! # Where a verdict is loose, stated at the door
+//!
+//! A verdict is loose in two places: the window, read one way, and a
+//! plane face's part of a cell, read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -82,8 +85,8 @@
 //! `Inside` and its stations are admitted with neither door asked
 //! (`Region::Whole`).
 //!
-//! So the looseness runs one way, and it is the safe way for a defect
-//! gate. `Holds` covers strictly more than the faces and is therefore
+//! So the window's looseness runs one way, and it is the safe way for a
+//! defect gate. `Holds` covers strictly more than the faces and is therefore
 //! sound about them. A violation's candidate offers the verifier only
 //! stations the faces' point doors place on the faces
 //! ([`Candidate::on_face_stations`]), so a witness is a pair of face
@@ -92,6 +95,26 @@
 //! cells, and the cells of a face whose point door does not read its
 //! region. [`BoundReport::decided`] counts the cells and witness
 //! stations the doors decided.
+//!
+//! **The second looseness runs the other way.** Under the injectivity
+//! question, a pair the cells' own supports leave open is read once
+//! more with each plane face's cell narrowed to the face's part of it
+//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! carrier past the corner too, which may reach a face the face itself
+//! stands clear of. That part is the injectivity arms' presentation of
+//! the cell, and a presentation drops points of the face
+//! ([`crate::injective`]'s *The ε concessions*): each within a few ulps,
+//! in the chart, of a line the boundary is placed on, within the band
+//! of a corner's other edge or of a vertex, or within `4ε` of a joint.
+//! So a pair this reading parts may hold face points that close to the
+//! boundary which the hull it read leaves out, and the verdict leans
+//! toward `Embedded` by that much: two faces whose dropped points come
+//! within a few ε of each other may read parted. The pair is parted only
+//! where the hulls' gap is decided `Positive` at the band
+//! ([`CLEARANCE_SUPPORT_GAP`]), so the faces' true separation is that
+//! gap less those few ε. Nothing in this reading checks the
+//! concessions: they are the presentation's, granted there, and a
+//! touching pair's certificate leans on them the same way.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -129,6 +152,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
+use std::rc::Rc;
 
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
@@ -747,9 +771,9 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
-    /// A face whose chart collapses an edge to a point (a null edge's
-    /// vertex) near a touching pair: the monotone arm reads no
-    /// collapsed spline chart.
+    /// A face whose chart collapses a side to a point (a null edge's
+    /// vertex, or one tier 3 placed on the chart's singular set) near a
+    /// touching pair: the monotone arm reads no collapsed spline chart.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -1001,7 +1025,7 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses an edge to its vertex {vertex:?} near a touching pair, and the \
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
                      monotone certificate reads no collapsed chart"
                 )
             }
@@ -2649,7 +2673,9 @@ where
         // faces' depths. Those are a fact of the faces, the same at
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
-        // split has made (`depth` counts the splits above a pair).
+        // split has made (`depth` counts the splits above a pair). The
+        // injectivity question then reads a plane face's part of its cell
+        // ([`parted_on_faces`]).
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2657,7 +2683,8 @@ where
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
-            && along.unwrap_or_else(|| support(lo))
+            && (along.unwrap_or_else(|| support(lo))
+                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
         {
             r.below = Some(Reading::Clear);
         }
@@ -2981,7 +3008,17 @@ fn meeting_stations<T: Real>(
 /// question depends only on the face and the cell.
 #[derive(Default)]
 struct LocalMemo {
-    seen: BTreeMap<(bool, usize, u64, u64, u64, u64), Local>,
+    seen: BTreeMap<CellKey, Local>,
+    /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
+    parts: BTreeMap<CellKey, Option<Rc<[Point3<Interval>]>>>,
+}
+
+/// A cell of one side's window: the side, the window's index on it, and
+/// the cell's own bits ([`Cell::bits`]).
+type CellKey = (bool, usize, [u64; 4]);
+
+fn cell_key(side_b: bool, index: usize, c: Cell) -> CellKey {
+    (side_b, index, c.bits())
 }
 
 impl LocalMemo {
@@ -2993,18 +3030,35 @@ impl LocalMemo {
         c: Cell,
         band: Band,
     ) -> Local {
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
         self.seen
-            .entry(key)
+            .entry(cell_key(side_b, index, c))
             .or_insert_with(|| Local::of(&w.boundary, ball_of(&w.surface, c), band))
             .clone()
+    }
+
+    /// The corners of a plane face's part of the cell
+    /// ([`injective::plane_part_corners`]), read once per cell; `None`
+    /// off a plane, and wherever that reader reads none.
+    fn part<T: Real>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        c: Cell,
+        band: Band,
+    ) -> Option<Rc<[Point3<Interval>]>> {
+        // Off a plane nothing is read, so nothing is kept.
+        if !matches!(w.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let key = cell_key(side_b, index, c);
+        if let Some(part) = self.parts.get(&key) {
+            return part.clone();
+        }
+        let local = self.get(side_b, index, w, c, band);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from);
+        self.parts.insert(key, part.clone());
+        part
     }
 }
 
@@ -3738,7 +3792,7 @@ enum Region {
 struct RegionMemo {
     /// The band every cell and station is decided at: the sweep's.
     band: Band,
-    seen: BTreeMap<(bool, usize, u64, u64, u64, u64), CellRegion>,
+    seen: BTreeMap<CellKey, CellRegion>,
     /// The witness stations the point doors were asked to place, by the
     /// same bitwise key, and where they placed them.
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
@@ -3764,14 +3818,7 @@ impl RegionMemo {
         w: &Window<'_, T>,
         c: Cell,
     ) -> CellRegion {
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
+        let key = cell_key(side_b, index, c);
         if let Some(&known) = self.seen.get(&key) {
             return known;
         }
@@ -5348,15 +5395,19 @@ impl Cell {
 
     /// Whether two cells are one: the split rule's own bits.
     fn same_cell(&self, other: &Self) -> bool {
-        let bits = |c: &Self| {
-            [
-                c.u.0.to_bits(),
-                c.u.1.to_bits(),
-                c.v.0.to_bits(),
-                c.v.1.to_bits(),
-            ]
-        };
-        bits(self) == bits(other)
+        self.bits() == other.bits()
+    }
+
+    /// The cell's bounds' bits, which name it: every cell is a split of
+    /// its root window by the one rule, so two cells of a window with
+    /// one set of bits are one cell.
+    fn bits(&self) -> [u64; 4] {
+        [
+            self.u.0.to_bits(),
+            self.u.1.to_bits(),
+            self.v.0.to_bits(),
+            self.v.1.to_bits(),
+        ]
     }
 
     /// The relative width of each axis against the root window — the
@@ -5439,12 +5490,67 @@ fn separated_by_support<T: Real>(
     c: Interval,
     band: Band,
 ) -> bool {
-    support_separation((x, pair.a), (y, pair.b)).is_some_and(|d| {
+    let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+}
+
+/// [`separated_by_support`] over the hulls `ha` and `hb` of what is
+/// read of each cell.
+fn apart_by_support<T: Real>(
+    (x, a, ha): (&Window<'_, T>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, T>, Cell, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    support_separation((x, a, ha), (y, b, hb)).is_some_and(|d| {
         matches!(
             decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
             Ok(Sign::Positive)
         )
     })
+}
+
+/// **Whether two cells are apart by more than `c` along a direction,
+/// each plane face's cell read as the face's part of it**:
+/// [`apart_by_support`] over the corners of each plane face's part of
+/// its cell ([`injective::plane_part_corners`]). A side whose part is
+/// not read (a curved face, a cell whose ball is clear of its face's
+/// boundary, an unpresented cell) is read as its whole cell, as
+/// [`separated_by_support`] reads it, so a plane face's part may be read
+/// against a curved face's cell. Where neither side's part is read it
+/// is [`separated_by_support`]'s reading, which the caller has taken,
+/// and this answers `false`. A side whose face has no point in its cell
+/// parts the pair, and the other side is not read.
+///
+/// A face's part is read in its body's frame, the frame its boundary is
+/// lifted in, so only the injectivity question reads it: its two sides
+/// are one body. What the part leaves out is the presentation's ε
+/// concessions (the module docs' *Where a verdict is loose*).
+fn parted_on_faces<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let pair = task.pair;
+    let pa = locals.part(false, task.i, x, pair.a, band);
+    if pa.as_ref().is_some_and(|p| p.is_empty()) {
+        return true;
+    }
+    let pb = locals.part(true, task.j, y, pair.b, band);
+    if pb.as_ref().is_some_and(|p| p.is_empty()) {
+        return true;
+    }
+    if pa.is_none() && pb.is_none() {
+        return false;
+    }
+    let hull = |p: Option<Rc<[Point3<Interval>]>>, w: &Window<'_, T>, cell: Cell| {
+        p.and_then(Hull::part)
+            .unwrap_or_else(|| Hull::of(&w.surface, cell))
+    };
+    let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
 }
 
 /// **Whether two faces' depths part them by more than `c`**: a gap
@@ -5502,9 +5608,15 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
 /// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box.
+/// [`NurbsSurface::rect_net`] refuses, the cell's box; or the corners of
+/// a plane face's part of it ([`parted_on_faces`]).
 enum Hull {
+    /// Points whose convex hull holds what is read of the cell; never
+    /// empty, since only [`Hull::net`] builds one.
     Net(Vec<Point3<Interval>>),
+    /// The corners of a plane face's part of the cell, shared with the
+    /// walk's memo; never empty, since only [`Hull::part`] builds one.
+    Part(Rc<[Point3<Interval>]>),
     /// The carrier's point at the cell's centre, its two partials
     /// enclosed over the whole cell, and the cell's offset from the
     /// centre along each axis.
@@ -5519,6 +5631,18 @@ enum Hull {
 }
 
 impl Hull {
+    /// A net of `points`; `None` where there are none, which hold no
+    /// cell.
+    fn net(points: Vec<Point3<Interval>>) -> Option<Self> {
+        (!points.is_empty()).then_some(Self::Net(points))
+    }
+
+    /// A face's part of a cell read off its `corners`; `None` where there
+    /// are none, a cell holding no point of its face.
+    fn part(corners: Rc<[Point3<Interval>]>) -> Option<Self> {
+        (!corners.is_empty()).then_some(Self::Part(corners))
+    }
+
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
         let Some(net) = surface.spline_chart() else {
             let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
@@ -5533,10 +5657,9 @@ impl Hull {
                 v: span(c.v) - point(mv),
             };
         };
-        match net.rect_net(c.u, c.v) {
-            Some(points) => Self::Net(points),
-            None => Self::Box(c.enc),
-        }
+        net.rect_net(c.u, c.v)
+            .and_then(Self::net)
+            .unwrap_or(Self::Box(c.enc))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5544,7 +5667,8 @@ impl Hull {
     /// With every restricted weight certified positive (which
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
-    /// linear `⟨P, n⟩` lies in the hull of its values at them.
+    /// linear `⟨P, n⟩` lies in the hull of its values at them; so does
+    /// each point of a plane face's part of the cell, of its corners.
     ///
     /// An analytic chart is smooth, and the cell is convex, so for each
     /// `(u, v)` of the cell the mean-value theorem, applied to
@@ -5565,7 +5689,12 @@ impl Hull {
                 .iter()
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("`rect_net` answers no empty net")),
+                .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
+            Self::Part(ref corners) => corners
+                .iter()
+                .map(|&p| at(p))
+                .reduce(geom_core::SpanLocate::enclosure_hull)
+                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
             Self::Jet {
                 at: p,
                 du,
@@ -5587,10 +5716,11 @@ impl Hull {
 /// line between the two boxes' centres — and only chooses: the bound is
 /// true along any `n`, so `n` itself is not certified. The raw compares
 /// here are that choice and each direction's choice of orientation;
-/// neither decides anything. `None` where no direction is finite.
+/// neither decides anything. `None` where no direction is finite. Each
+/// support is read off the cell's hull as the caller hands it.
 fn support_separation(
-    (x, a): (&Window<'_, impl Real>, Cell),
-    (y, b): (&Window<'_, impl Real>, Cell),
+    (x, a, ha): (&Window<'_, impl Real>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, impl Real>, Cell, &Hull),
 ) -> Option<Interval> {
     let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let normal = |s: &Surface<Interval>, c: Cell| {
@@ -5603,7 +5733,6 @@ fn support_separation(
         mid(b.enc.y) - mid(a.enc.y),
         mid(b.enc.z) - mid(a.enc.z),
     );
-    let (ha, hb) = (Hull::of(&x.surface, a), Hull::of(&y.surface, b));
     [normal(&x.surface, a), normal(&y.surface, b), centres]
         .into_iter()
         .filter(|n| n.checked_nonzero_length().is_ok())
@@ -6187,6 +6316,17 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
 
 /// **The width that blocked a refusal of the injectivity question**
 /// ([`blocking_width`]): what would answer it.
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its
+/// disposition table cites this paragraph). A Rust caller names and
+/// matches it through `pncad::topo`; what the prelude would add is the
+/// CUR3 matchability row over a new payload and a Python word for which
+/// width blocked, both the façade crate's to write. The falsifier is a
+/// Python caller that must choose between narrowing the parameter box
+/// and reporting a kernel limit without reading the sentence's
+/// recourse; when the façade carries it, delete this paragraph and the
+/// disposition row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockingWidth {
     /// The family's: a stored point of the body is held wider than the

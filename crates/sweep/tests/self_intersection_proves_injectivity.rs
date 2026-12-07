@@ -1120,36 +1120,59 @@ fn footballs_through_one_another_never_read_embedded() {
 /// **Footballs crossing a hair from an apex never read embedded**, at
 /// both scalars: a football and a copy moved up its axis by just short
 /// of the sum of their apex heights, so their sheets meet on a small
-/// circle beside the first's upper apex and the copy's lower one, at
-/// `v` within a few thousandths of `±v*`. Each reads `Crosses`. Red if
-/// a sheet's window falls short of its apexes by more than that.
+/// circle beside the first's upper apex and the copy's lower one. Each
+/// reads `Crosses` where its circle stands farther than the band's
+/// escalation from both apexes, and at least one case does at every ε.
+/// Red if a sheet's window falls short of its apexes by more than the
+/// nearest such circle stands from them.
+///
+/// Within the escalation of an apex the point door places no station of
+/// the circle (its vertex contact is indeterminate there), so the
+/// verifier has no witness to confirm and the case is held only to never
+/// read `Embedded`.
 #[test]
 fn footballs_crossing_beside_an_apex_never_read_embedded() {
-    // Pinned red at 1e-6: one crossing's walk runs out of cell pairs
-    // (`work/embedwalk/footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "footballs crossing beside an apex",
-        &[
-            "footballs of R = -0.9 and -0.5 moved 1.3019022789855246 read their crossing at f64",
-            "Refused(Budget { stop: Pairs { max_cell_pairs: 1024 }",
-        ],
-        footballs_crossing_beside_an_apex_never_read_embedded_row,
-    );
-}
-
-/// The row [`footballs_crossing_beside_an_apex_never_read_embedded`] runs, under its pin.
-fn footballs_crossing_beside_an_apex_never_read_embedded_row() {
-    let h = |big: f64| ((1.0 - big) * (1.0 + big)).sqrt();
-    for (first, copy, short) in [(-0.5, -0.5, 1e-3), (-0.5, -0.9, 1e-3), (-0.9, -0.5, 1e-5)] {
+    let h = |big: f64| crate::revolve_common::half_length(big, 1.0);
+    let mut read = 0;
+    for (first, copy, short) in [
+        (-0.5, -0.5, 1e-3),
+        (-0.5, -0.9, 1e-3),
+        (-0.9, -0.5, 1e-4),
+        (-0.9, -0.5, 1e-5),
+    ] {
         let by = (h(first) + h(copy)) * (1.0 - short);
+        let (off, apex) = meeting_off_the_apexes(first, copy, by);
+        let clear = off > band().escalate();
+        read += usize::from(clear);
         crosses_at_both(
-            &format!("footballs of R = {first} and {copy} moved {by}"),
-            true,
+            &format!("footballs of R = {first} and {copy} moved {by}, meeting {off:e} off {apex}"),
+            clear,
             &footballs_through(first, copy, by),
             &footballs_through(first, copy, by),
         );
+    }
+    assert!(
+        read > 0,
+        "no case's crossing stands clear of the band's escalation {:e}, so none is asked to read `Crosses`",
+        band().escalate()
+    );
+}
+
+/// How far the circle where [`footballs_through`]`(first, copy, by)`
+/// meets stands from the nearer of the first's upper apex and the
+/// copy's lower one, and which that is: the meridians' crossing on the
+/// positive side, each the unit circle about `(R, 0)` and `(R, by)`.
+fn meeting_off_the_apexes(first: f64, copy: f64, by: f64) -> (f64, &'static str) {
+    let h = |big: f64| crate::revolve_common::half_length(big, 1.0);
+    let (dx, dy) = (copy - first, by);
+    let d = dx.hypot(dy);
+    let off = (1.0 - (d / 2.0).powi(2)).sqrt() / d;
+    let (x, y) = ((first + copy) / 2.0 + dy * off, by / 2.0 - dx * off);
+    let (upper, lower) = (x.hypot(y - h(first)), x.hypot(y - (by - h(copy))));
+    if upper <= lower {
+        (upper, "the first's upper apex")
+    } else {
+        (lower, "the copy's lower apex")
     }
 }
 

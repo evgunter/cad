@@ -37,3 +37,16 @@ per-kind contact structs, `Cell`, `reduce::index`, the census's record
 confirm), so the cut between what a record is and how the Boolean
 carries one in has to be drawn first. The pins fall to what the root
 legitimately names once it is.
+
+## 2026-12-07 — the coincidence rows key `Cell` too
+
+Folded in from `heldrecords/spell-parting` (PR 8687), whose type split
+pays a rise of this row's kind on `coincidence.rs`
+(`scripts/gates/engine-leaves.counts`, `names-boolean` 14 → 15, cited
+here). `crates/topo/src/coincidence.rs` reads `Cell` and `Operand`
+through `crate::boolean` for `RowCell::Input`, `RowCell::face`/`edge`
+and `Coincidence::face_pair`, and now for `OwnRow = Coincidence<Cell>`
+(the census's and a sweep's rows about a body's own cells) and its
+constructor `OwnRow::of_faces`. Moving `Cell` to the root, as Owed
+already names, takes these too; `Operand`, which `RowCell` names, goes
+with it.
