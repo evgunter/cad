@@ -2442,3 +2442,13 @@ sites, added by this program's commits of 2026-12-06. Read on main,
 not run there. Filed as
 `work/splice/main-red-the-public-surface-door-gate-finds-sectors-reading-face-surface.md`
 (P2, E). Nothing else of SPLICE's was touched.
+- 2026-12-07 12:55Z — **PR 8693 MERGED** (`d3e7d02b1f`), from frozen head `9a56cc2811`, CI green. This fixes the klein wall 3 main red.
+  - **I read the fix-round diff:**
+    - `charge_clears` passes the charge's own refusals on;
+    - `(Some(spline), None)` is now an invariant refusal;
+    - `ChartLever` owns its chart and point;
+    - a degraded-lever row was added, red under the `Everywhere(MAX)` mutant.
+  - **Filed** P2 `a-spline-faces-lever-has-two-spellings`.
+  - **Still pending:**
+    - the `face_surface` gate fix, as lane F's follow-up PR on `splice/sectors-reads-faces-through-the-door`;
+    - the reviewer's teapot and gallery rows at the default ε.
