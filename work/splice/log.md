@@ -2404,3 +2404,4 @@ re-pinned the two lines. **Please check these dispositions:**
   - Where they disagree, the judgement decided b∪a, and handing its reading on keeps b's carrier while `Union[a,b]` keeps a's. Convergence can't close that.
 
   I answered on the PR and corrected the body: the decisions are re-ordered, and decision 1 (convergence) is re-labelled as code health, separable from the cache. **The designers overclaimed it, and I didn't catch it.**
+- 2026-12-07 07:45Z — PR 8685 (the NaryJudgement::body doc) merged on green.
