@@ -317,15 +317,6 @@ mod live {
         })
     }
 
-    /// Runs `f` with this thread's meter set aside and puts it back
-    /// after: the face census's extra runs record nothing here.
-    pub(crate) fn unarmed<R>(f: impl FnOnce() -> R) -> R {
-        let saved = STATE.with(|s| s.borrow_mut().take());
-        let r = f();
-        STATE.with(|s| *s.borrow_mut() = saved);
-        r
-    }
-
     /// Takes the accumulated measurements and DISARMS. Empty when
     /// never armed — which is a real answer ("nothing was
     /// tessellated"), not an error.
@@ -557,11 +548,6 @@ mod inert {
 
     /// No-op, per [`record`].
     pub(crate) fn absorb(_recording: FaceRecording) {}
-
-    /// Runs `f`: there is no meter to set aside in this build.
-    pub(crate) fn unarmed<R>(f: impl FnOnce() -> R) -> R {
-        f()
-    }
 }
 
 #[cfg(not(feature = "budget"))]

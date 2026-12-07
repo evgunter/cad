@@ -626,7 +626,6 @@ pub(crate) fn tessellate_trimmed(
     if let ChartRow::Analytic(ref a) = row
         && walkable(body, surface, lift, tol.band)?
     {
-        crate::face_census::walked();
         return walk_face(body, fk, a, lift, &polygon, &singular, shared, tol);
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes

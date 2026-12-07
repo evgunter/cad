@@ -455,8 +455,6 @@ fn tessellate_impl(
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
-    let census =
-        crate::face_census::nested().or_else(|| crate::face_census::enter(body, chordal, tol));
     let ambient = tol;
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
@@ -593,12 +591,7 @@ fn tessellate_impl(
                     };
                     let route = match route {
                         Ok(route) => route,
-                        Err(error) => {
-                            if let Some(c) = census {
-                                crate::face_census::record(c, body, fk, None, Err(&error));
-                            }
-                            return (None, Err(error));
-                        }
+                        Err(error) => return (None, Err(error)),
                     };
                     let lane = route.lane();
                     // The lanes, each over `shared`, the mesh positions
@@ -610,7 +603,7 @@ fn tessellate_impl(
                     // passed: imported axes carry translator noise that
                     // projects valid boundaries below spade's
                     // coordinate domain.
-                    let run_lane = || match &route {
+                    let run = || match &route {
                         Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
                             body,
                             fk,
@@ -623,19 +616,6 @@ fn tessellate_impl(
                             crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
                         Route::Planar => tessellate_planar(body, fk, &chords.ids, shared),
-                    };
-                    let run = || {
-                        let ran = run_lane();
-                        if let Some(c) = census {
-                            crate::face_census::record(
-                                c,
-                                body,
-                                fk,
-                                Some(lane),
-                                ran.as_ref().map(|p| p.triangles.len()),
-                            );
-                        }
-                        ran
                     };
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));

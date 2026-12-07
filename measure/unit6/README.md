@@ -8,8 +8,10 @@ vertex points and faces), `delta` (the call's δ), `scale` (the run at δ,
 variant, with `DomainUnread`'s cause) and `at_rest` (on a refusal,
 `topo::validate` / `validate_closed` / `validate_geometric`).
 
-The instrument is `crates/mesh/src/face_census.rs` (feature
-`face-census`, armed by `CAD_FACE_CENSUS=<dir>`).
+The instrument was `crates/mesh/src/face_census.rs` (feature
+`face-census`, armed by `CAD_FACE_CENSUS=<dir>`), removed after the
+runs: `git show 539a86a0d0:crates/mesh/src/face_census.rs` reads it, and
+the tour's runs add `mesh/face-census` to `demos/tour/Cargo.toml`.
 
 - `base-*.jsonl.gz`: the curved lane's column, taken on `5aa54eaf2d`
   (the branch base plus the instrument).
