@@ -46,6 +46,13 @@ read `k`."
   reads none.
 - **Names.** Copy 7's flank piece is `Piece { step, role, member: [(k, 7)] }`,
   and its swept wall names it.
+- **Names outside the braces hold still across copies.** In the
+  property test over random chains beside
+  `a_fillet_inserted_renames_no_other_steps_piece`
+  (`crates/profile/tests/chain_shape_random.rs`), every piece a step
+  outside the braces owns is named alike at N = 1, 2 and 3. (Carried from
+  `no-test-compares-two-namers`, which could not write it before runs
+  exist.)
 - **Written addresses.** A braced step has one written index in its
   loop, counted in written order with the braces flattened. Its
   `SlotId::Profile` and its id are those of the written step, and an
