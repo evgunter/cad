@@ -2069,8 +2069,79 @@ pub(crate) mod tests {
         periodic_chart_window(
             &face_window_steps(body, face),
             ChartChannels::ring(major, minor),
+            band_allowance(),
         )
         .and_then(ChartWindow::both)
+    }
+
+    /// The allowance the face cover's torus arm hands the window at
+    /// [`witness_band`].
+    fn band_allowance() -> RowAllowance<f64> {
+        RowAllowance::decided_within(witness_band().zero_width())
+    }
+
+    /// **A torus face's window is widened by the band its rows were
+    /// certified on, and by nothing their certificates measured.** The
+    /// wall's rows are exact harmonic images, so what they measured is
+    /// orders below the band: each window end is the rows' hull end moved
+    /// out by `π·ε/ρ` exactly, and the face cover, which is handed the
+    /// band alone, grows with it. A cover that widened by the measured
+    /// envelopes would give one box at both bands.
+    #[test]
+    fn a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured() {
+        use core::f64::consts::PI;
+        let (major, minor) = (2.0, 0.5);
+        let (body, face) = torus_wall(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            major,
+            minor,
+            (0.3, 1.9),
+            (-0.7, 0.8),
+        );
+        let eps = witness_band().zero();
+        let measured = body
+            .pcurves
+            .values()
+            .map(|row| row.certificate().envelope)
+            .fold(0.0, f64::max);
+        assert!(
+            measured < 1e-3 * eps,
+            "the fixture's rows measured {measured}, which is not far below the band's {eps}"
+        );
+        let steps = face_window_steps(&body, face);
+        let ring = ChartChannels::ring(major, minor);
+        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
+            .and_then(ChartWindow::both)
+            .expect("the wall's hull");
+        let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
+        let (su, sv) = (PI * eps / (major - minor), PI * eps / minor);
+        for (what, got, want) in [
+            ("u lo", u.lo, hu.lo - su),
+            ("u hi", u.hi, hu.hi + su),
+            ("v lo", v.lo, hv.lo - sv),
+            ("v hi", v.hi, hv.hi + sv),
+        ] {
+            assert!(
+                got.to_bits() == want.to_bits(),
+                "the {what} window end is {got}, the hull's moved out by the band's slack {want}"
+            );
+        }
+        // Through the cover's own door: a band of a millimetre, inside
+        // the guard and far above every ε, moves the wall's box where its
+        // `u = 1.9` end sets it.
+        let coarse = Band::new(1e-3, 1e-2).unwrap();
+        let fine = face_box(&body, face, 0.0, witness_band());
+        let wide = face_box(&body, face, 0.0, coarse);
+        let moved = (major + minor) * 1.9_f64.sin() * (PI * (1e-3 - eps) / (major - minor));
+        assert!(
+            ((fine.min_x - wide.min_x) - moved).abs() < 0.01 * moved,
+            "the cover's box did not grow with the band it was handed: \
+             min_x {} at ε, {} at a millimetre, where the window's slack moves it by {moved}",
+            fine.min_x,
+            wide.min_x
+        );
     }
 
     /// A torus face bounded by two LONE full-meridian circles
@@ -2224,8 +2295,12 @@ pub(crate) mod tests {
             // them one at a time, on real caches.
             let steps = face_window_steps(&body, face);
             assert!(
-                periodic_chart_window(&[steps[0].clone()], ChartChannels::ring(major, minor))
-                    .is_none(),
+                periodic_chart_window(
+                    &[steps[0].clone()],
+                    ChartChannels::ring(major, minor),
+                    band_allowance()
+                )
+                .is_none(),
                 "the WRAP guard alone must refuse the outer loop, which closes by \
                  going once round `v` (forward={forward})"
             );
@@ -2233,14 +2308,19 @@ pub(crate) mod tests {
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
             assert!(
-                periodic_chart_window(&[ok[0].clone()], ChartChannels::ring(major, minor))
-                    .is_some(),
+                periodic_chart_window(
+                    &[ok[0].clone()],
+                    ChartChannels::ring(major, minor),
+                    band_allowance()
+                )
+                .is_some(),
                 "that same wall windows as ONE loop"
             );
             assert!(
                 periodic_chart_window(
                     &[ok[0].clone(), ok[0].clone()],
-                    ChartChannels::ring(major, minor)
+                    ChartChannels::ring(major, minor),
+                    band_allowance()
                 )
                 .is_none(),
                 "the RING guard alone must refuse it as TWO — a second loop can be \
@@ -2330,16 +2410,17 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The certificate slack, and the bound it holds under.** The
-    /// slack is the chord bound, `π·envelope/(R − r)` in `u` and
-    /// `π·envelope/r` in `v`, and an envelope past `r/2` or `(R − r)/2`
-    /// gets NO window. At the guard's edge the slack still holds the
-    /// angle a chord of `2·envelope` spans, `2·asin(envelope/ρ)`, which
-    /// the arc-length slack `2·envelope/ρ` falls short of by 4.7%.
+    /// **The window's slack, and the bound it holds under.** The
+    /// slack is the chord bound, `π·a/(R − r)` in `u` and `π·a/r` in
+    /// `v` at an allowance `a`, and an allowance past `r/2` or
+    /// `(R − r)/2` gets NO window. At the guard's edge the slack still
+    /// holds the angle a chord of `2a` spans, `2·asin(a/ρ)`, which the
+    /// arc-length slack `2a/ρ` falls short of by 4.7%.
     ///
-    /// The guard is unobservable on any minted fixture (an exact
-    /// harmonic image certifies at ~1e-16 m), so the row plants the
-    /// large envelope directly on the function that owns it.
+    /// The guard is unobservable on any minted fixture (a ring's radii
+    /// are decided at least `K·ε`, and the allowance is at most `ε`),
+    /// so the row plants the large allowance directly on the function
+    /// that owns it.
     #[test]
     fn a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on() {
         use core::f64::consts::PI;
@@ -2378,10 +2459,18 @@ pub(crate) mod tests {
     /// against the face's own locus and the §Geometry oracle rather
     /// than against the read that produced it: the box holds the locus,
     /// and each side IS the oracle's extreme to within the window's
-    /// certified slack.
+    /// slack at the band.
     ///
     /// The ceiling rows restate the construction; this one does not
     /// look at it at all.
+    ///
+    /// It does not guard the allowance: the fixture's rows sit `1e-15`
+    /// off their carriers, so the box holds its locus at any allowance,
+    /// and the row passes with the window widened by nothing and with
+    /// it widened by the rows' own envelopes. The allowance is guarded
+    /// by `a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured`
+    /// here and, for the clearance engine's reading, by
+    /// `the_depth_gaps_cover_holds_a_torus_face_whose_rows_sit_half_an_eps_off`.
     #[test]
     fn a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle() {
         test_utils::kernel_limit::pinned_row(
@@ -2413,8 +2502,12 @@ pub(crate) mod tests {
                         );
                     }
                 }
-                // The window's certified slack and the extent's rounding.
-                let tight = 1e-9;
+                // How far the band's slack moves a point of the tube,
+                // `(R + r)·π·ε/(R − r)` round the axis and `r·π·ε/r`
+                // round the tube, and the extent's rounding.
+                let eps = witness_band().zero();
+                let tight =
+                    core::f64::consts::PI * eps * ((major + minor) / (major - minor) + 1.0) + 1e-12;
                 for (e, lo, hi) in [
                     (Vec3::unit_x(), b.min_x, b.max_x),
                     (Vec3::unit_y(), b.min_y, b.max_y),
@@ -2701,29 +2794,32 @@ pub(crate) mod tests {
                     .into_iter()
                     .flat_map(|lp| lp.steps)
                     .map(|step| {
-                        let (cache, image, _) =
+                        let ((t0, t1), image, _) =
                             step.expect("every half-edge stores a certified cache");
-                        let (t0, t1) = cache.params();
                         image.chart_box(t0, t1)
                     })
                     .reduce(geom_brep::ChartWindow::hull)
                     .expect("the face has half-edges");
-                // The slack is `2·envelope/(R − r)` and `2·envelope/r` on a
-                // fixture whose images are exact, so it is at the mint's own
-                // residual scale — orders below the spans themselves.
-                let slack = 1e-6;
-                for (got, span_end, boxed, what) in [
-                    (u.lo, u0, hull.u_min, "u lo"),
-                    (u.hi, u1, hull.u_max, "u hi"),
-                    (v.lo, v0, hull.v_min, "v lo"),
-                    (v.hi, v1, hull.v_max, "v hi"),
+                // The slack is the band's, `π·ε/(R − r)` and `π·ε/r`; the
+                // images are exact, so each end sits that far past its span
+                // end and its hull end, to rounding.
+                let eps = witness_band().zero();
+                let (su, sv) = (
+                    core::f64::consts::PI * eps / (major - minor),
+                    core::f64::consts::PI * eps / minor,
+                );
+                for (got, span_end, boxed, slack, what) in [
+                    (u.lo, u0, hull.u_min, su + 1e-12, "u lo"),
+                    (u.hi, u1, hull.u_max, su + 1e-12, "u hi"),
+                    (v.lo, v0, hull.v_min, sv + 1e-12, "v lo"),
+                    (v.hi, v1, hull.v_max, sv + 1e-12, "v hi"),
                 ] {
                     assert!(
-                        (got - span_end).abs() < slack,
+                        (got - span_end).abs() <= slack,
                         "the {what} window end is {got}, the edge's own span end {span_end}"
                     );
                     assert!(
-                        (got - boxed).abs() < slack,
+                        (got - boxed).abs() <= slack,
                         "the {what} window end is {got}, the rows' chart_box hull end {boxed}"
                     );
                 }
