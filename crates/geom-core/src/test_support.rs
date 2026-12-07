@@ -1,7 +1,8 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
 use crate::{
-    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, RigidMotion, Tol, Told,
+    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
+    Told,
 };
 
 /// The upper end of a reporting margin: the point margin, or the
@@ -140,6 +141,25 @@ pub fn offered_tolerance(text: &str) -> Option<f64> {
         .strip_suffix(" m")?
         .parse()
         .ok()
+}
+
+/// **A test's number, at the scalar the test states it at**: the door
+/// a fixture's coordinate, radius or parameter enters by (the crate
+/// README, DL5.2, the table's last row). The number at `f64`, its point
+/// at an enclosure scalar, a literal at [`Sym`](crate::Sym), a zero
+/// tangent at a dual: true because a test is the author of its fixture
+/// and has no document unknown to move it.
+///
+/// It takes an `f64` and checks nothing, so only test builds compile
+/// it: this module stands behind `cfg(any(test, feature =
+/// "test-support"))`, no non-dev dependency edge enables that feature
+/// (`scripts/gates/test-features-dev-only.sh`), and the constant gate
+/// holds the `cfg` (`scripts/gates/from-f64-allowlist.sh`). It enters
+/// numbers: a claim built on them (a frame, a unit direction, a rigid
+/// motion) is built at `T` through that claim's own door ([`rigid`]).
+#[must_use]
+pub fn fixture<T: Real>(x: f64) -> T {
+    T::from_f64(x)
 }
 
 /// **A matrix a suite holds, admitted as the rigid motion it is** at

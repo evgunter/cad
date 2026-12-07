@@ -74,8 +74,8 @@ mod a_carried_record_no_reading_covers;
 mod a_circle_of_one_radius_elsewhere_is_no_rim;
 #[path = "a_closed_cut_leaves_each_ball_one_face.rs"]
 mod a_closed_cut_leaves_each_ball_one_face;
-#[path = "a_closed_rider_lying_in_a_face_refuses_its_slit_form.rs"]
-mod a_closed_rider_lying_in_a_face_refuses_its_slit_form;
+#[path = "a_closed_rider_lying_in_a_face.rs"]
+mod a_closed_rider_lying_in_a_face;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
@@ -152,6 +152,8 @@ mod a_move_through_a_neighbour_inverts_the_body;
 mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
+#[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
+mod a_pin_through_a_countersink_reads_both_nappes;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
@@ -510,6 +512,8 @@ mod spiric_faces_fuzz;
 mod sym11_far_placement_rows;
 #[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
 mod the_door_reads_seam_regions_as_tier_3_does;
+#[path = "the_lift_reads_one_held_line.rs"]
+mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
 #[path = "tilted_sphere_pair.rs"]

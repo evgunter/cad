@@ -1709,25 +1709,25 @@ fn zero_fit_chain(r: f64) -> ClosedLoop<f64> {
         .unwrap()
 }
 
-/// **A fillet draws its run in, its arc and its run out, all credited
-/// to the step its radius is authored on.** The far end's own leg is
-/// the run out drawn as one segment with it; the fillet is authored
-/// first, so the segment is the fillet's run out and the far-end step
-/// draws nothing of its own.
+/// **A fillet draws its run in and its arc, both credited to the step
+/// its radius is authored on, and the segment after its arc is the
+/// step's that draws it**: here the far end's own leg (N1, "a segment
+/// is named by the step that draws it").
 #[test]
-fn a_fillet_draws_its_run_in_its_arc_and_its_run_out() {
-    use profile::PieceRole::{Arc, Leg, RunIn, RunOut};
+fn a_fillet_draws_its_run_in_and_its_arc_and_the_far_end_its_leg() {
+    use profile::PieceRole::{Arc, Leg, RunIn};
     let closed = zero_fit_chain(0.3);
     assert_eq!(
         pieces_of(&closed),
-        vec![(2, RunIn), (2, Arc), (2, RunOut), (5, Leg), (6, Leg)]
+        vec![(2, RunIn), (2, Arc), (4, Leg), (5, Leg), (6, Leg)]
     );
     pinned(closed);
 }
 
 /// **A run a `Zero` fit suppresses is no piece, and nothing else moves**:
 /// at `r = 2` both runs have no length, the arc spans the whole corner,
-/// and every other segment keeps the piece it was.
+/// the far end's leg is not drawn, and every other segment keeps the
+/// piece it was.
 #[test]
 fn a_zero_fit_run_is_no_piece_and_every_other_keeps_its_own() {
     use profile::PieceRole::{Arc, Leg};
@@ -1741,7 +1741,7 @@ fn a_zero_fit_run_is_no_piece_and_every_other_keeps_its_own() {
 /// segment of its own after it, credited to the fillet.
 #[test]
 fn a_leg_a_run_continues_keeps_its_own_segment() {
-    use profile::PieceRole::{Arc, Leg, RunIn, RunOut};
+    use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
     let closed = Open
         .at(Point2::new(0.0, 0.0))
@@ -1761,24 +1761,18 @@ fn a_leg_a_run_continues_keeps_its_own_segment() {
         .unwrap();
     assert_eq!(
         pieces_of(&closed),
-        vec![
-            (2, Leg),
-            (3, RunIn),
-            (3, Arc),
-            (3, RunOut),
-            (6, Leg),
-            (7, Leg)
-        ]
+        vec![(2, Leg), (3, RunIn), (3, Arc), (5, Leg), (6, Leg), (7, Leg)]
     );
     pinned(closed);
 }
 
-/// `at`, `toward(+x)`, `fillet(1)`, `toward(+y)`, `at(2, 1)` — a corner
-/// fillet whose arrival point is exactly its tangent point, so the
-/// chain's next segment is the first one after the arc, drawn by
-/// whichever step comes next.
-fn corner_then()
--> profile::PartialPath<f64, profile::path::HasPos<profile::path::Plain>, profile::path::HasAng> {
+/// `at`, `toward(+x)`, `fillet(1)`, `toward(+y)`, `at(2, y)`: a corner
+/// fillet at (2, 0) whose arrival a binder resolves, its tangent point
+/// at (2, 1), so the arrival's straight run goes on from there to the
+/// bound point.
+fn corner_then(
+    y: f64,
+) -> profile::PartialPath<f64, profile::path::HasPos<profile::path::Plain>, profile::path::HasAng> {
     let t = Tol::witness();
     Open.at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
@@ -1787,51 +1781,185 @@ fn corner_then()
         .unwrap()
         .toward(0.0, 1.0, t)
         .unwrap()
-        .at(Point2::new(2.0, 1.0), t)
+        .at(Point2::new(2.0, y), t)
         .unwrap()
 }
 
-/// **A fillet's run out is only a segment on its arrival carrier.** A
-/// straight leg up the arrival ray after the fillet is its run out,
-/// drawn as one segment with the leg; a tangent arc there rides a
-/// circle, so it is the tangent arc's own leg and the fillet's run out
-/// is not drawn. Crediting the arc to the fillet would let a name on it
-/// move onto whatever straight run the fillet draws once the tangent
-/// arc's step is dropped.
+/// Whether two vertices agree to the rounding of their construction.
+fn near(a: Point2<f64>, b: Point2<f64>) -> bool {
+    a.distance(b) <= 1e-12
+}
+
+/// **The straight leg after a bound arrival is its own step's, and
+/// draws the arrival's run with it.** From the fillet arc's end, the
+/// `line` is one segment through the bound point to its own end, named
+/// the `line` step's `Leg` wherever the point sits on the ray: at the
+/// tangent point, or past it.
 #[test]
-fn a_run_out_is_only_a_segment_on_the_arrival_carrier() {
-    use profile::PieceRole::{Arc, Leg, RunIn, RunOut};
+fn the_leg_after_a_bound_arrival_is_its_own_step_s() {
+    use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
-    let straight = corner_then()
-        .line(1.0, t)
-        .unwrap()
-        .line_to(Point2::new(0.0, 2.0), t)
-        .unwrap()
-        .line_to(Start, t)
-        .unwrap();
-    assert_eq!(
-        pieces_of(&straight),
-        vec![(2, RunIn), (2, Arc), (2, RunOut), (6, Leg), (7, Leg)]
-    );
-    pinned(straight);
-    let arc = corner_then()
-        .tangent_arc_to(Point2::new(0.0, 2.0), t)
-        .unwrap()
-        .line_to(Start, t)
-        .unwrap();
-    assert_eq!(
-        pieces_of(&arc),
-        vec![(2, RunIn), (2, Arc), (5, Leg), (6, Leg)]
-    );
-    pinned(arc);
+    for y in [1.0, 1.5] {
+        let closed = corner_then(y)
+            .line(1.0, t)
+            .unwrap()
+            .line_to(Point2::new(0.0, 2.0 + y), t)
+            .unwrap()
+            .line_to(Start, t)
+            .unwrap();
+        assert_eq!(
+            pieces_of(&closed),
+            vec![(2, RunIn), (2, Arc), (5, Leg), (6, Leg), (7, Leg)],
+            "the point at y = {y}"
+        );
+        let v = closed.loop_.vertices();
+        assert!(
+            near(v[2], Point2::new(2.0, 1.0)) && near(v[3], Point2::new(2.0, 1.0 + y)),
+            "the point at y = {y}: the leg leaves the arc's end and ends a length past the \
+             point, {v:?}"
+        );
+        pinned(closed);
+    }
+}
+
+/// **An arc leg cannot leave a bound arrival** (interim, until the
+/// lattice states the line arrival): after `fillet, …, at(p)` with the
+/// direction bound, the chain's head is the fillet's tangent point, and
+/// the straight run from there to `p` would be no piece of any step. So
+/// `arc_to`, `tangent_arc_to` and a fused incoming arc refuse there,
+/// at the replay and in the shape alike, as
+/// [`PathError::ArcLegOnBoundArrival`], at every value, the point on the
+/// tangent point included. The recourse the refusal names, the far-end
+/// anchor departing tangent, `.angle(θ).to(p).tangent()` before the arc,
+/// builds the same chain with that run drawn.
+#[test]
+fn an_arc_leg_cannot_leave_a_bound_arrival() {
+    use profile::{ArcData, ArcSide, Target};
+    let at = |y| {
+        vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::Toward { dx: 1.0, dy: 0.0 },
+            Step::Fillet { radius: 1.0 },
+            Step::At(Point2::new(2.0, y)),
+            Step::Angle(core::f64::consts::FRAC_PI_2),
+        ]
+    };
+    let sweep = ArcData::Sweep {
+        r: 1.0,
+        side: ArcSide::Left,
+        angle: 1.0,
+    };
+    let arcs = [
+        Step::ArcTo(sweep),
+        Step::TangentArcTo(Target::Point(Point2::new(0.0, 3.0))),
+        Step::ArcFillet {
+            spec: sweep,
+            radius: 0.2,
+        },
+    ];
+    for y in [1.0, 1.5] {
+        for arc in arcs {
+            let mut steps = at(y);
+            steps.push(arc);
+            steps.push(Step::LineTo(Target::Start));
+            let refused = replay(&steps, Tol::witness()).expect_err("the arc leg refuses");
+            assert!(
+                refused.raised_at() == 5
+                    && matches!(
+                        refused.kind,
+                        ReplayErrorKind::Path(PathError::ArcLegOnBoundArrival)
+                    ),
+                "y = {y}, {arc:?}: {refused:?}"
+            );
+            let forms: Vec<profile::StepForm> = steps.iter().map(Step::form).collect();
+            let shape = profile::chain_shape(&forms).expect_err("the shape refuses the order");
+            assert!(
+                shape.step == 5 && matches!(shape.kind, profile::ShapeFaultKind::Order(_)),
+                "y = {y}, {arc:?}: {shape:?}"
+            );
+        }
+    }
+    for arc in &arcs[..2] {
+        let steps = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::Toward { dx: 1.0, dy: 0.0 },
+            Step::Fillet { radius: 1.0 },
+            Step::Angle(core::f64::consts::FRAC_PI_2),
+            Step::FarEndTo(Point2::new(2.0, 1.5)),
+            Step::Tangent,
+            *arc,
+            Step::LineTo(Target::Start),
+        ];
+        let lp = replay(&steps, Tol::witness()).expect("the far-end anchor recourse builds");
+        let v = lp.vertices();
+        assert!(
+            near(v[2], Point2::new(2.0, 1.0)) && near(v[3], Point2::new(2.0, 1.5)),
+            "{arc:?}: the run to the point is drawn: {v:?}"
+        );
+    }
+}
+
+/// **The side between two fillets is the second's run in, drawn from
+/// the first's arc**, whichever of the two fits leaves it its length.
+/// The first fillet's arc ends at (2, 0.5); the side runs up `x = 2`
+/// through the bound point (2, 1) to the second fillet's tangent point.
+/// Where the second's run in fits `Zero` (radius 2, its tangent point
+/// on the bound point) the first's run out still has length, so the
+/// side is drawn, as the second fillet's `RunIn`.
+#[test]
+fn the_side_between_two_fillets_is_the_seconds_run_in() {
+    use profile::PieceRole::{Arc, Leg, RunIn};
+    let t = Tol::witness();
+    for r2 in [1.0, 2.0] {
+        let closed = Open
+            .at(Point2::new(0.0, 0.0))
+            .toward(1.0, 0.0, t)
+            .unwrap()
+            .fillet(0.5, t)
+            .unwrap()
+            .at(Point2::new(2.0, 1.0), t)
+            .unwrap()
+            .angle(core::f64::consts::FRAC_PI_2, t)
+            .unwrap()
+            .fillet(r2, t)
+            .unwrap()
+            .toward(-1.0, 0.0, t)
+            .unwrap()
+            .at(Point2::new(-1.0, 3.0), t)
+            .unwrap()
+            .line(1.0, t)
+            .unwrap()
+            .line_to(Start, t)
+            .unwrap_or_else(|e| panic!("r2 = {r2}: {e:?}"));
+        assert_eq!(
+            pieces_of(&closed),
+            vec![
+                (2, RunIn),
+                (2, Arc),
+                (5, RunIn),
+                (5, Arc),
+                (8, Leg),
+                (9, Leg)
+            ],
+            "r2 = {r2}"
+        );
+        let v = closed.loop_.vertices();
+        assert!(
+            near(v[2], Point2::new(2.0, 0.5)) && near(v[3], Point2::new(2.0, 3.0 - r2)),
+            "r2 = {r2}: the run in leaves the first arc's end for the second's tangent \
+             point, {v:?}"
+        );
+        pinned(closed);
+    }
 }
 
 /// **A fused verb's authored arc carrier is its run**: `arc_fillet`'s
-/// incoming arc is its run in, drawn by the fused step itself.
+/// incoming arc is its run in, drawn by the fused step itself, and its
+/// straight arrival's run is the far end's leg.
 #[test]
 fn a_fused_verbs_incoming_arc_is_its_run_in() {
     use profile::Bulge;
-    use profile::PieceRole::{Arc, Leg, RunIn, RunOut};
+    use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
     let closed = Open
         .at(Point2::new(0.0, 0.0))
@@ -1854,7 +1982,7 @@ fn a_fused_verbs_incoming_arc_is_its_run_in() {
         .unwrap();
     assert_eq!(
         pieces_of(&closed),
-        vec![(1, RunIn), (1, Arc), (1, RunOut), (4, Leg), (5, Leg)]
+        vec![(1, RunIn), (1, Arc), (3, Leg), (4, Leg), (5, Leg)]
     );
     pinned(closed);
 }
@@ -1883,8 +2011,9 @@ fn a_carrier_form_draws_piece_k_for_its_segment_k() {
 }
 
 /// **The role lists admit what their verbs draw and nothing else**: a
-/// fillet's three roles, a leg's one, a carrier's `Piece(k)` below its
-/// count, and nothing on a binder.
+/// fillet's run in and arc, and a run out only where its step authors
+/// the arrival arc; a leg's one; a carrier's `Piece(k)` below its
+/// count; and nothing on a binder.
 #[test]
 fn a_role_list_admits_its_verbs_roles_only() {
     use profile::PieceRole::{Arc, Leg, Piece, RunIn, RunOut};
@@ -1895,6 +2024,9 @@ fn a_role_list_admits_its_verbs_roles_only() {
         RoleList::of(Verb::ArcFilletArc).named(),
         &[RunIn, Arc, RunOut]
     );
+    assert_eq!(RoleList::of(Verb::FilletArc).named(), &[RunIn, Arc, RunOut]);
+    assert_eq!(RoleList::of(Verb::Fillet).named(), &[RunIn, Arc]);
+    assert_eq!(RoleList::of(Verb::ArcFillet).named(), &[RunIn, Arc]);
     assert!(
         !RoleList::of(Verb::Line).admits(Arc, 0),
         "a leg verb draws no arc"

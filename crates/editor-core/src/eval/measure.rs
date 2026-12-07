@@ -787,8 +787,66 @@ fn distance<T: Decide>(
             }
             Ok(la.distance(lb.origin))
         }
+        // A plane pose (a split's tool) and a line edge: `gap`'s, unsigned
+        // ([`line_off_plane`]).
+        (
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+        )
+        | (
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) => line_off_plane("distance", (*through, *normal), *ends, (a, b), band)
+            .map(|()| magnitude(line_offset((*through, *normal), *ends))),
         _ => pose_distance(a, b, band),
     }
+}
+
+/// **A line edge's offset from a plane is one number only where the line
+/// runs parallel to it**: its two ends' offsets along the unit `normal`
+/// decided apart by no more than the band
+/// (`measure_line_parallel_to_plane`, the difference a length). A line
+/// that tilts across the plane, crossing it or not, has no one offset,
+/// and refuses `NotParallel`, as two planes that are not parallel have no
+/// distance. A difference in the band's gap escalates.
+fn line_off_plane<T: Decide>(
+    verb: &'static str,
+    (_, normal): (Point3<T>, Vec3<T>),
+    [start, end]: [Point3<T>; 2],
+    (a, b): (&Carrier<'_, T>, &Carrier<'_, T>),
+    band: Band,
+) -> Result<(), PrimitiveRefusal> {
+    match geom_core::k_stats::decide(
+        "measure_line_parallel_to_plane",
+        geom_core::Margin::of(normal.dot(end - start)),
+        band,
+    ) {
+        Ok(geom_core::Sign::Zero) => Ok(()),
+        Ok(_) => not_parallel(verb, "measure_line_parallel_to_plane", a, b),
+        Err(diag) => Err(PrimitiveRefusal::Escalated(diag)),
+    }
+}
+
+/// The signed offset of a line edge parallel to a plane
+/// ([`line_off_plane`]), read at its midpoint along the plane's unit
+/// `normal`: one number however the ends differ in the band, and zero
+/// exactly where both ends are.
+fn line_offset<T: Decide>(
+    (through, normal): (Point3<T>, Vec3<T>),
+    [start, end]: [Point3<T>; 2],
+) -> T {
+    let half = T::from_f64(0.5);
+    (normal.dot(start - through) + normal.dot(end - through)) * half
 }
 
 /// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
@@ -974,6 +1032,28 @@ fn gap<T: geom_brep::ScalarLanes>(
                 ..
             },
         ) => Ok(normal.dot(*at - *through)),
+        // A plane pose (a split's tool) and a line edge: the line's
+        // signed offset, defined only where it runs parallel to the plane
+        // ([`line_off_plane`]), as two planes' distance is.
+        (
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+        )
+        | (
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) => line_off_plane("gap", (*through, *normal), *ends, (outer, inner), band)
+            .map(|()| line_offset((*through, *normal), *ends)),
         // An edge whose ends do not read is a body this evaluation
         // built wrong; no cell arm reads it.
         (Carrier::Line { ends: None, .. }, other) | (other, Carrier::Line { ends: None, .. }) => {
@@ -1561,6 +1641,52 @@ mod tests {
     /// arms read no cell's link.
     fn nobody() -> &'static Body<f64> {
         Box::leak(Box::new(Body::new()))
+    }
+
+    /// **A split's tool reads a line edge parallel to it by its signed
+    /// offset, and refuses one that tilts across it**: the line in the
+    /// plane reads zero by `gap` and `distance`, in either seat; a
+    /// parallel line a quarter above reads `+0.25` by `gap` and `0.25` by
+    /// `distance`, one a quarter below `-0.25` and `0.25`; a line with
+    /// one end on the plane and one off, and a line crossing it, refuse
+    /// `NotParallel` by both. *Breaks if* a line touching the plane at
+    /// one end reads zero, a crossing line reads a number, or the gap
+    /// loses its sign.
+    #[test]
+    fn a_tool_plane_reads_a_parallel_line_by_its_signed_offset_and_refuses_a_tilted_one() {
+        let tool = Carrier::Pose {
+            pose: Pose::Plane {
+                through: p(4.0, 1.0, 0.0),
+                normal: v(0.0, 1.0, 0.0),
+            },
+            reach: None,
+        };
+        for (what, y0, y1, want) in [
+            ("in the plane", 1.0, 1.0, Some(0.0)),
+            ("a quarter above", 1.25, 1.25, Some(0.25)),
+            ("a quarter below", 0.75, 0.75, Some(-0.25)),
+            ("one end off", 1.0, 1.5, None),
+            ("crossing", 0.5, 1.5, None),
+        ] {
+            let l = line(p(4.0, y0, 0.0), p(4.0, y1, 1.0));
+            for (seat, a, b) in [("tool first", &tool, &l), ("line first", &l, &tool)] {
+                let (g, d) = (gap(a, b, band()), distance(a, b, band()));
+                match want {
+                    Some(w) => {
+                        let (g, d) = (g.expect("a parallel line reads"), d.expect("reads"));
+                        assert!((g - w).abs() < 1e-12, "{what}, {seat}: gap {g}, not {w}");
+                        assert!((d - w.abs()).abs() < 1e-12, "{what}, {seat}: distance {d}");
+                    }
+                    None => {
+                        assert!(
+                            matches!(g, Err(PrimitiveRefusal::NotParallel { .. }))
+                                && matches!(d, Err(PrimitiveRefusal::NotParallel { .. })),
+                            "{what}, {seat}: {g:?}, {d:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     fn line(start: Point3<f64>, end: Point3<f64>) -> Carrier<'static, f64> {

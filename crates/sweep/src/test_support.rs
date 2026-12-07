@@ -538,7 +538,12 @@ fn square<T: Decide>(l: f64) -> Vec<(Point2<T>, T)> {
 /// `f64` whatever the lane's arithmetic is.
 pub fn corners<T: Decide>(pts: &[(f64, f64)]) -> Vec<(Point2<T>, T)> {
     pts.iter()
-        .map(|&(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+        .map(|&(x, y)| {
+            (
+                Point2::new(x, y).map(geom_core::test_support::fixture::<T>),
+                T::zero(),
+            )
+        })
         .collect()
 }
 
@@ -1375,7 +1380,11 @@ pub fn rigid_places(ms: &[geom_core::Affine3<f64>], tol: geom_core::Tol) -> Vec<
 pub fn lift_sections<T: Real>(sections: &[Section]) -> Vec<Section<ProfileLoop<T>>> {
     sections
         .iter()
-        .map(|s| s.iter().map(|lp| lp.map_scalar(T::from_f64)).collect())
+        .map(|s| {
+            s.iter()
+                .map(|lp| lp.map_scalar(geom_core::test_support::fixture::<T>))
+                .collect()
+        })
         .collect()
 }
 
@@ -1392,7 +1401,7 @@ pub fn lift_places<T: Decide>(places: &[SketchPlane<f64>], tol: Tol) -> Vec<Sket
         .iter()
         .map(|p| {
             SketchPlane::from_frame(geom_core::test_support::rigid(
-                &p.placement().map(T::from_f64),
+                &p.placement().map(geom_core::test_support::fixture::<T>),
                 tol,
             ))
         })
@@ -1491,6 +1500,13 @@ pub fn faces_around<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<FaceKey> {
     out
 }
 
+/// **A blend record no surgery wrote**, for a row that plants its own
+/// rows to reach a reading no blend run makes.
+#[must_use]
+pub fn unwritten_blend_naming() -> crate::blend::BlendNaming {
+    crate::blend::BlendNaming::unwritten()
+}
+
 /// **Naming totality on any blend result — open bands, corners and
 /// closed-rim bands — in every direction the birth records owe.**
 ///
@@ -1518,10 +1534,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
     requested: &[EdgeKey],
     what: &str,
 ) {
-    let rec = out
-        .naming
-        .as_ref()
-        .unwrap_or_else(|| panic!("{what}: the surgery records its births"));
+    let rec = &out.naming;
     // Every birth row of every band — the blank phase's, the ruled
     // band's and the rim phase's — so the walk is total over whatever
     // the request carved.
@@ -2237,7 +2250,7 @@ pub fn rod_d_profile_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
 /// a length other than [`ROD_L`], which the prism factor `A · L` and
 /// the cap lever are pinned on.
 pub fn rod_d_profile_of_length_at<T: Decide + topo::AtRestPolicy>(len: f64, tol: Tol) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let c = rod_chord_at(ROD_FLAT);
     let lp = bulge_loop(vec![
         (Point2::new(f(ROD_FLAT), f(c.half)), f(c.wall_bulge)),
@@ -2416,7 +2429,7 @@ pub fn cylinder_of_arcs_in<T: Decide + topo::AtRestPolicy>(
     h: f64,
     tol: Tol,
 ) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let verts = arc_polygon(n, r, c)
         .into_iter()
         .map(|(p, bulge)| (p.map(f), f(bulge)))

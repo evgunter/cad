@@ -1036,8 +1036,8 @@ BOUND_AS = {
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
     # refusal crosses as `not_a_path` at the carrier's second word, and
-    # which fault it was in the message.
-    "PathFault": "EditError.inner_variant",
+    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    "PathFault": "EditError.path_fault",
     # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
     # refusal crosses as `stray_index_read` at the carrier's second
     # word, and which seat read the index in the message.
@@ -1594,8 +1594,8 @@ GAP = "gap"
 #: scene exercises them — the census's own founding finding, and the
 #: reason the module docstring's id-space section splits the two
 #: spaces the way it does. Where the audit page DOES define an id, an
-#: entry cites that instead and nothing is minted here: `G2` (sweep
-#: and tube), `G18` (the
+#: entry cites that instead and nothing is minted here: `G2` (the
+#: out-of-plane sweep), `G18` (the
 #: whole Python assembly series, whose row enumerates `assemble`,
 #: `solve_document`, `product`, `split` and `inline` by name), and
 #: `G1` for the Formula-in-a-profile-step residue its row records.
@@ -2005,12 +2005,13 @@ FAMILIES: dict[str, str] = {
 #: time at the paragraph that describes the rosters rather than at
 #: the one that describes the mapping rule.
 #:
-#: - **G2 — the SWEEP half only.** `sweep_body`. The family used to
-#:   hold five names; the tube half closed at LIB-TUBE (see the
-#:   paragraph below) and `sweep_body` is what is left. Banked, not
-#:   merely unbound: `wire_sweep` refuses unconditionally (U4/LQ3,
-#:   kernel-owned), so a binding would add a door that cannot
-#:   succeed.
+#: - **G2 — the out-of-plane sweep.** `sweep_body`. The family used
+#:   to hold five names; the tube half closed at LIB-TUBE (see the
+#:   paragraph below), and a sweep along a planar chain of lines and
+#:   arcs is `Node.path` and `Node.sweep`. `sweep_body` is what is
+#:   left: the kernel's sweep along a NURBS spine, which a document
+#:   path cannot carry, because a path is planar and holds no
+#:   interpolated or 3-D leg.
 #: **G2's TUBE half is CLOSED** (LIB-TUBE). It held
 #: `tube_along_arc`, `tube_along_arc_hollow`, `TubeError` and
 #: `TubeWindow`, and its own row said what would close it: a
@@ -2530,14 +2531,12 @@ NOT_BOUND = {
     # bullet's `UnitVec3Error` records, one level in.
     "DirectionRefusal": SHAPE,
     # A path sweep's refusal (`NodeErrorKind::PathSweep`'s payload): a
-    # cusp, or the kernel's chain sweep refusing. It crosses as the node
-    # error it is carried in, the tag `path_sweep` on
-    # `EvaluationError.kind`, its prose the failure's own `str()`.
+    # cusp, a corner, or the kernel's chain sweep refusing. It crosses as
+    # the node error it is carried in, the tag `path_sweep` on
+    # `EvaluationError.kind` with its arm on `inner_kind`, the leg or
+    # corner it names on `EvaluationError.place` (`PathPlace`), and its
+    # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
-    # Where along the path a path sweep refused: a drawn leg, or the
-    # corner after one. It crosses inside its refusal's message, which
-    # spells the leg in the author's count.
-    "PathPlace": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -2694,10 +2693,6 @@ NOT_BOUND = {
     # `FreeVar.__repr__` prints.
     "UnitSym": SHAPE,
     "PartialPath": SHAPE,
-    # An ended path's result (`crate::profile`): Python reads a path's
-    # chain through the sweep and profile doors that consume it, never as
-    # a value of its own, as `PartialPath`.
-    "OpenPath": SHAPE,
     # The fillet refusal envelope's entry types. A Python caller reads
     # the same content off `PathError.corners` — one `(x, y, reason)`
     # row per refusing corner, the reason its stable tag — so the Rust
@@ -3121,8 +3116,10 @@ NOT_BOUND = {
     # instrument, as `EvalOptions.parallel`'s schedule is.
     "EvalCounters": INTERIOR,
     # A second computing frame (`EvalOptions::computing_twist`): a test
-    # row's instrument, answer-preserving up to rounding, as
-    # `parallel` is, so no Python caller has a question it answers.
+    # row's instrument, which only a test build of the façade exports
+    # (`pncad`'s `test-support`). The shipped façade has neither the
+    # option nor this type; the entry stands because this census reads
+    # `pub use` text and no `cfg`.
     "ComputingTwist": INTERIOR,
     "NameTable": INTERIOR,
     "Operand": INTERIOR,
@@ -3374,13 +3371,12 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
-    # --- gap: the SWEEP half of G2, still banked -------------------
-    # The tube half closed at LIB-TUBE; `sweep_body` did not, and the
-    # reason is not "no binding was written" — `wire_sweep` refuses
-    # unconditionally (U4/LQ3, kernel-owned). Binding a door that
-    # cannot succeed would move a name out of this list without
-    # moving anything a caller can do.
-    "sweep_body": f"{GAP}: G2 sweep (wire_sweep banked on U4/LQ3)",
+    # --- gap: G2, the out-of-plane sweep ----------------------------
+    # A sweep along a planar chain of lines and arcs is bound
+    # (`Node.path`, `Node.sweep`). `sweep_body` sweeps along a NURBS
+    # spine, and a document path is planar with no interpolated or 3-D
+    # leg (LIBRARY-DESIGN §L7 LQ3(a)), so no node carries its spine.
+    "sweep_body": f"{GAP}: G2 sweep along a NURBS spine, which no document path carries",
     # --- gap: the MC lane's draws ---------------------------------
     # UNLIKE the entry above, this one is not blocked on anything:
     # `mc::sample_offsets` exists, succeeds, and returns a map a
@@ -4076,6 +4072,7 @@ MEMBERS_BOUND_AS = {
     "PathError::FilletArcFlattenedInStorage": "PathError.variant",
     "PathError::FilletCarrierBelowSceneResolution": "PathError.variant",
     "PathError::ArcLegOnOpenFillet": "PathError.variant",
+    "PathError::ArcLegOnBoundArrival": "PathError.variant",
     "PathError::SeamRetrimsArcFirstSide": "PathError.variant",
     "PathError::NonpositiveLeg": "PathError.variant",
     "PathError::NonpositiveFilletRadius": "PathError.variant",
@@ -4387,6 +4384,10 @@ MEMBERS_BOUND_AS = {
     "RangeRefusal::MoreThanOneAxisVaries": "RangeRefusal.variant",
     "RangeRefusal::EvaluationOfAnotherDocument": "RangeRefusal.variant",
     "RangeRefusal::Drive": "RangeRefusal.variant",
+    # A place's arm crosses as its word (`"leg"`, `"corner_after"`),
+    # its leg as `index`.
+    "PathPlace::Leg": "PathPlace.variant",
+    "PathPlace::CornerAfter": "PathPlace.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the
     # field is `dim` in the kernel and the reader is `dimension`, the
@@ -4397,6 +4398,9 @@ MEMBERS_BOUND_AS = {
     # read back only as two counts.
     "ClosedLoop::loop_": "ClosedLoop.vertex_count",
     "ClosedLoop::program": "ClosedLoop.step_count",
+    # An ended path is handed to `Node.path` the same way.
+    "OpenPath::chain": "OpenPath.leg_count",
+    "OpenPath::program": "OpenPath.step_count",
     # `Tied` is the arm the namesake spells; `Unique` is that attribute
     # being false.
     "Denotation::Unique": "Denotation.tied",
@@ -4495,10 +4499,9 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #: `different-shape` and `behind-a-door` read as they do above. A `gap:`
 #: entry is OWED WORK and names the id that owns it. One of the ids here
 #: is chartered in `FAMILIES` by this rule's first run — the five
-#: `DocEdit` arms no Python constructor builds; the rule's other two
-#: findings, the two `Datum` arms and the `Mesh` field, are bound and
-#: gone from this table. The remaining entry cites `G2`, the audit's,
-#: beside `sweep_body` above.
+#: `DocEdit` arms no Python constructor builds; the rule's other
+#: findings, the two `Datum` arms, the `Mesh` field and the `Sweep` and
+#: `Path` node arms, are bound and gone from this table.
 MEMBERS_NOT_BOUND = {
     # A `⊔`'s piece as an evaluation holds it (`editor_core::Piece`),
     # which shares its name with Python's profile `Piece` and nothing
@@ -4551,6 +4554,7 @@ MEMBERS_NOT_BOUND = {
     # The replay structure is the lattice's own bookkeeping; no Python
     # value is ever one.
     "ClosedLoop::structure": INTERIOR,
+    "OpenPath::structure": INTERIOR,
     # THE THREE EDITS STILL WITH NO PYTHON DOOR, and each is a
     # different sentence now that LIB-EDITS has built the two that
     # were only missing. Those two left this roster ENTIRELY rather
@@ -4606,14 +4610,6 @@ MEMBERS_NOT_BOUND = {
     # caller reads a part's value, never its scope's record.
     "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
-    # The one recipe node kind with no Python constructor, and it is not
-    # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,
-    # kernel-owned), so the door could not succeed. `sweep_body` carries
-    # the same citation in `NOT_BOUND`.
-    "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
-    # The path a sweep reads: bound with the sweep, which reads it, and
-    # not before, since a path alone builds nothing.
-    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 

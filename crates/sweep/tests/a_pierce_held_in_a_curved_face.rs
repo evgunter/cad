@@ -409,11 +409,11 @@ type RunSet = dyn Fn(&str, bool) -> bool;
 /// contact an op `drops_line` names leaves unrecorded. Each that
 /// `meshes` names for its op and order tessellates to a mesh
 /// `check_mesh` passes, or refuses typed; the others meet a known
-/// tessellator panic. Each op and order `parts_curved` names refuses
-/// `EdgeInFace` (`CurvedFace`) instead: its result keeps an edge lying
-/// in a curved face with both the edge's faces leaving into the face's
-/// material, two coincident edges a curved face does not yet carry
-/// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
+/// tessellator panic. Each op and order `unmerged` names refuses
+/// `ResultInvalid` with mergeable face pairs alone: the parting of the
+/// edge lying in the curved face runs after the output's merge, and
+/// leaves two planar faces tier 3's check 12 reads as one
+/// (`work/heldrecords/a-boolean-parting-after-the-output-merge-leaves-a-mergeable-pair.md`).
 /// Where `decides` is given, the ops it names, and only those, carry the
 /// carry door's row: the meeting of a held record's own two cells.
 #[allow(clippy::too_many_arguments)] // the row's closed forms and its four pinned run sets
@@ -425,7 +425,7 @@ fn every_op(
     read_pct: usize,
     meshes: &dyn Fn(&str, bool) -> bool,
     drops_line: &dyn Fn(&str, bool) -> bool,
-    parts_curved: &dyn Fn(&str, bool) -> bool,
+    unmerged: &RunSet,
     decides: Option<&RunSet>,
 ) {
     for (name, op, material) in OPS {
@@ -436,18 +436,25 @@ fn every_op(
             } else {
                 (other, held)
             };
-            let r = match topo::boolean_op_with(
-                op,
-                x.body,
-                y.body,
-                topo::SweepStrategy::Realized,
-                tol(),
-            ) {
-                Err(topo::BooleanError::EdgeInFace {
-                    gap: topo::EdgeInFaceGap::CurvedFace,
-                    ..
-                }) if parts_curved(name, held_first) => continue,
-                Ok(BooleanResult::Body(r)) if !parts_curved(name, held_first) => r,
+            let got =
+                topo::boolean_op_with(op, x.body, y.body, topo::SweepStrategy::Realized, tol());
+            if unmerged(name, held_first) {
+                assert!(
+                    matches!(
+                        &got,
+                        Err(topo::BooleanError::ResultInvalid { findings })
+                            if !findings.as_slice().is_empty()
+                                && findings.as_slice().iter().all(|e| matches!(
+                                    e,
+                                    topo::ValidationError::MergeableFacesAtRest { .. }
+                                ))
+                    ),
+                    "{what}: {got:?}, not the parting's mergeable pairs alone"
+                );
+                continue;
+            }
+            let r = match got {
+                Ok(BooleanResult::Body(r)) => r,
                 other => panic!("{what}: {other:?}"),
             };
             let body = &r.body;
@@ -579,8 +586,7 @@ fn every_order(
 /// round, either operand first; and every member order of the fold.
 /// The plate less the pair keeps the square's edge along the ruling
 /// lying in the rod's wall, both its faces leaving into the wall's
-/// material, and refuses `EdgeInFace` (`CurvedFace`) rather than ship
-/// one edge there.
+/// material: two coincident edges, which divide the wall's face.
 #[test]
 fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
     let plate = finished(
@@ -613,6 +619,8 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
                 99,
                 &|_, _| true,
                 &|_, _| false,
+                // The cut through the held edge leaves the faces it
+                // parts unmerged (module docs).
                 &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
@@ -789,8 +797,8 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
 /// the second does not read the first's strut as a ring. Every op of the
 /// pair and the slab, the pair joined either way round, either operand
 /// first, and every member order of the fold, at the three turns. The
-/// slab less the pair refuses `EdgeInFace` (`CurvedFace`), as the plate
-/// less the pair does
+/// slab less the pair divides the rod's wall along the square's edge, as
+/// the plate less the pair does
 /// ([`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order`]).
 #[test]
 fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
@@ -839,6 +847,8 @@ fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
                 // held pierces.
                 &|name, held_first| !(name == "subtraction" && !held_first),
                 &|_, _| false,
+                // The cut through the held edge leaves the faces it
+                // parts unmerged (module docs).
                 &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
