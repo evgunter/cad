@@ -1439,3 +1439,15 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
         "a needle in it"
     );
 }
+
+/// REVIEW PROBE (A): with some record held (`held = true`), a solid
+/// whose only tie is a shared point key reaching into its own material.
+#[test]
+fn probe_review_a_held_skips_point_key_sides() {
+    let into = ([0.5, 0.1, 0.1], [0.1, 0.5, 0.1], [0.1, 0.1, 0.5]);
+    let (body, records) = cube_and_corner(Seat::Shared, into.0, into.1, into.2);
+    let free = super::self_ties(&body, &records, false, band());
+    let held = super::self_ties(&body, &records, true, band());
+    eprintln!("NOT HELD: sides={:?} unread={:?}", free.sides, free.unread);
+    eprintln!("HELD:     sides={:?} unread={:?}", held.sides, held.unread);
+}

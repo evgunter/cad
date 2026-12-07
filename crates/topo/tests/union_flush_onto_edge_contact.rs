@@ -2708,3 +2708,108 @@ fn a_pinch_lines_end_joins_where_the_next_union_straightens_it() {
         "the two orders' bodies"
     );
 }
+
+/// REVIEW PROBE (A): three wedges on one line, every pair recorded by the
+/// Boolean; drop one edge-edge record and refinish. No record then states
+/// the dropped pair as a tie.
+#[test]
+fn probe_review_a_transitive_edge_tie() {
+    let tol = Tol::witness();
+    let spans = [(0.0, 60.0), (90.0, 120.0), (150.0, 210.0)];
+    let wedges: Vec<AtRestBody<f64>> = spans
+        .iter()
+        .map(|&(d0, d1)| wedge(d0, d1, (0.5, 1.5), tol))
+        .collect();
+    let BooleanResult::Body(two) = union(&wedges[0], &wedges[1], tol).unwrap() else {
+        panic!()
+    };
+    let decls = BooleanInputs {
+        records_a: carried_rows(two.contacts()),
+        ..BooleanInputs::default()
+    };
+    let BooleanResult::Body(three) = union_in(&two.body, &wedges[2], &decls, tol).unwrap() else {
+        panic!()
+    };
+    let records = three.contacts().clone();
+    let body = three.body.clone().into_body();
+    eprintln!("solids: {} shells: {}", body.solids().count(), body.shells().count());
+    eprintln!("rows: {:?}", records.rows().iter().map(|r| r.record.kind()).collect::<Vec<_>>());
+    let all = topo::finish(topo::Built::of(body.clone()).recording(records.clone()), tol);
+    eprintln!("ALL RECORDS: ok={}", all.is_ok());
+    let ee: Vec<_> = records.edge_edge().collect();
+    for drop in &ee {
+        let kept: topo::ContactRecords = records
+            .rows()
+            .iter()
+            .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(a, b) if (a, b) == *drop))
+            .cloned()
+            .collect();
+        let got = topo::finish(topo::Built::of(body.clone()).recording(kept), tol);
+        eprintln!("DROP {drop:?}: {:?}", got.as_ref().map(|_| ()).map_err(|e| format!("{e:?}").chars().take(400).collect::<String>()));
+    }
+    let none: topo::ContactRecords = records
+        .rows()
+        .iter()
+        .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(..)))
+        .cloned()
+        .collect();
+    let got = topo::finish(topo::Built::of(body.clone()).recording(none), tol);
+    eprintln!("DROP ALL EE: {:?}", got.as_ref().map(|_| ()).map_err(|e| format!("{e:?}").chars().take(400).collect::<String>()));
+}
+
+fn probe_dump(tag: &str, body: &Body<f64>, records: &topo::ContactRecords, tol: Tol) {
+    let got = topo::finish(topo::Built::of(body.clone()).recording(records.clone()), tol);
+    eprintln!("{tag}: {:?}", got.as_ref().map(|_| ()).map_err(|e| format!("{e:?}").chars().take(600).collect::<String>()));
+}
+
+/// REVIEW PROBE (A): the three-wedge pinch united with the cutter: one
+/// solid holding three edges on the pinch line above the cutter.
+#[test]
+fn probe_review_a_transitive_edge_tie_in_one_solid() {
+    let tol = Tol::witness();
+    let spans = [(0.0, 60.0), (90.0, 120.0), (150.0, 210.0)];
+    let wedges: Vec<AtRestBody<f64>> = spans
+        .iter()
+        .map(|&(d0, d1)| wedge(d0, d1, (0.5, 1.5), tol))
+        .collect();
+    let BooleanResult::Body(two) = union(&wedges[0], &wedges[1], tol).unwrap() else {
+        panic!()
+    };
+    let decls = BooleanInputs {
+        records_a: carried_rows(two.contacts()),
+        ..BooleanInputs::default()
+    };
+    let BooleanResult::Body(three) = union_in(&two.body, &wedges[2], &decls, tol).unwrap() else {
+        panic!()
+    };
+    let cutter = wedge(50.0, 160.0, (0.5, 1.0), tol);
+    let decls = BooleanInputs {
+        records_a: carried_rows(three.contacts()),
+        ..BooleanInputs::default()
+    };
+    let BooleanResult::Body(out) = union_in(&three.body, &cutter, &decls, tol).unwrap() else {
+        panic!()
+    };
+    let records = out.contacts().clone();
+    let body = out.body.clone().into_body();
+    eprintln!("solids: {}", body.solids().count());
+    eprintln!("rows: {:?}", records.rows().iter().map(|r| r.record.kind()).collect::<Vec<_>>());
+    probe_dump("ALL", &body, &records, tol);
+    let ee: Vec<_> = records.edge_edge().collect();
+    for drop in &ee {
+        let kept: topo::ContactRecords = records
+            .rows()
+            .iter()
+            .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(a, b) if (a, b) == *drop))
+            .cloned()
+            .collect();
+        probe_dump(&format!("DROP {drop:?}"), &body, &kept, tol);
+    }
+    let none: topo::ContactRecords = records
+        .rows()
+        .iter()
+        .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(..)))
+        .cloned()
+        .collect();
+    probe_dump("DROP ALL EE", &body, &none, tol);
+}
