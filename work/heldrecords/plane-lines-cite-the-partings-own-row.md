@@ -49,4 +49,4 @@ answer for `Structure`, scheduled by then.
   `EdgeInFaceGap::Unbacked`.
 - `slit.rs:1848` `holding`, its `Placed::On(lies)` arm at `:1877`.
 - `slit.rs:3019` `edge_on_face`.
-- `crates/topo/src/census.rs:6662` `ee_collinear_lane`, the exemption.
+- `crates/topo/src/census.rs:6677` `ee_collinear_lane`, the exemption.

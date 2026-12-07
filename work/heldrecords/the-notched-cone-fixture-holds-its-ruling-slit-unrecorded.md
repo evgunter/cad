@@ -20,7 +20,7 @@ builds its operand by hand, through the Euler doors: `notched_cone`
 apex. It is finished with no contact records
 (`topo::test_support::finished`), so the pair rests on the census's
 shared-bounds exemption (`crates/topo/src/census.rs` `ee_collinear_lane`,
-`:6662`).
+`:6677`).
 
 Three rows lean on it:
 - `the_cone_carries_the_ruling_as_a_slit_to_its_apex` (the fixture
