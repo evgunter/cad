@@ -76,6 +76,8 @@ struct BandReading {
     rows: usize,
     /// The fewest chords on one of the band's meridian edges.
     meridian_chords: usize,
+    /// Meridian points strictly between two of the lattice's rows.
+    off_row_meridian_points: usize,
     /// The largest triangle `u` extent over the column width, and `v`
     /// extent over the row gap.
     reach: [f64; 2],
@@ -155,6 +157,14 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         vspan / (rows.len() + 1) as f64,
         uspan / (columns.len() + 1) as f64,
     );
+    let on =
+        |x: f64, lines: &[f64], span: f64| lines.iter().any(|l| (x - l).abs() <= CHART_READ * span);
+    let inside = |b: &mesh::BoundaryPolyline| b.points[1..b.points.len() - 1].to_vec();
+    let off_row_meridian_points = meridians
+        .iter()
+        .flat_map(|b| inside(b))
+        .filter(|&i| !on(at(i)[1], &rows, vspan))
+        .count();
     let meridian_chords = meridians.iter().map(|b| b.points.len() - 1).min().unwrap();
     let mut reach = [0.0f64; 2];
     let mut deviation = 0.0f64;
@@ -170,6 +180,7 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
     BandReading {
         rows: rows.len() + 1,
         meridian_chords,
+        off_row_meridian_points,
         reach,
         deviation,
     }
@@ -181,7 +192,7 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 /// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
 /// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
 /// and the triangles beside it reach no further (measured).
-fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
+fn assert_band(what: &str, body: &Body<f64>, delta: f64) -> BandReading {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
     assert_eq!(
@@ -205,6 +216,7 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
         band.rows,
         band.meridian_chords
     );
+    band
 }
 
 /// **Revolved bands, at the δ their raw-UV CDT refused**: a whole turn
@@ -222,21 +234,29 @@ fn a_revolved_band_meshes_with_its_meridian_points_between_rows() {
     ] {
         let body = revolved_band(0.6, 5e-3, turn);
         for delta in [3e-3, 1e-3] {
-            assert_band(what, &body, delta);
+            let band = assert_band(what, &body, delta);
+            assert!(
+                band.off_row_meridian_points > 0,
+                "{what}, δ = {delta}: a meridian carries a chord point between two rows"
+            );
         }
     }
 }
 
 /// **The fillet door's band on a hole of three and of five arcs**: the
-/// slit takes two chords where the band lays three rows.
+/// band's window is a half turn of its tube read off its stored rows, so it
+/// lays two rows, and its slit's two chords meet the row at its middle: no
+/// slit point lies between rows. The row holds the band's relation where
+/// they meet (a triangle beside the slit reaches one row gap); the class
+/// of a meridian point between rows is the revolved bands' row.
 #[test]
-fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows() {
+fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row() {
     let three = filleted_plate(0.3, 1e-3, 3);
     for delta in [1e-3, 3e-4] {
-        assert_band("three arcs, r = 1e-3", &three, delta);
+        let _ = assert_band("three arcs, r = 1e-3", &three, delta);
     }
     let five = filleted_plate(0.3, 5e-3, 5);
     for delta in [3e-3, 1e-3] {
-        assert_band("five arcs, r = 5e-3", &five, delta);
+        let _ = assert_band("five arcs, r = 5e-3", &five, delta);
     }
 }
