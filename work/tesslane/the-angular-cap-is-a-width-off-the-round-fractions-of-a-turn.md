@@ -2,9 +2,9 @@
 id: the-angular-cap-is-a-width-off-the-round-fractions-of-a-turn
 kind: unit
 title: the angular cap is a width off the round fractions of a turn, applied once where a window is counted
-status: open
+status: dispatched
 opened: 2026-12-07
-priority: P1
+priority: P2
 cost: M
 design: true
 pr: 8683
@@ -14,15 +14,14 @@ branch: tesslane/ev-angular-cap
 
 ## What
 
-`sizing::MAX_ANGULAR_STEP` is π/4, exactly an eighth of a turn, and it is applied inside the step functions (`cap_angular`, and `sagitta_step`'s vacuous branch). Wherever δ is large against the radius the cap is the step, and a quarter, a half or a whole turn is then a whole number of steps: `ceil_count` is asked for the ceiling of exactly 2, 4 or 8, and the last bit of how the window was read decides between n and n + 1 pieces.
+`sizing::MAX_ANGULAR_STEP` is π/4, exactly an eighth of a turn, and it is applied inside the step functions (`cap_angular`, and `sagitta_step`'s vacuous branch). Wherever δ is large against the radius the cap is the step, and a quarter, a half or a whole turn is then a whole number of steps: `ceil_count` is asked for the ceiling of exactly 2, 4 or 8, and the window's last bit decides between n and n + 1 pieces.
 
 Measured, each a window of two capped steps:
 
-- **An edge** (`a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`, 2026-11-23): two builds of one fillet slit store π/2 and π/2 + 5 ulp; the second chords 3 where 2 serve.
-- **A face's rows, one way** (`rectangle-faces-move-to-the-chart-lane`'s table): on 7 fillet quarter-bands the curved lane's window reads a quarter turn plus 5.6e-14 and lays 3 rows; the stored lift reads π/2 exactly and lays 2.
-- **A face's rows, the other way** (unit 6's review, 2026-12-07, through the public doors): on the hemisphere of `union(block 4×4×1, ball_poled_z(0.5, (2, 2, 1)))` the chart lane's window in v reads (−2.2e-16, π/2), `(v1 − v0)/(π/4) = 2.0000000000000004`, three cells where the curved lane laid two: the sphere face takes 40 triangles where it took 26, at every δ from 0.1 to 3. Both meshes are closed, wound and within δ.
+- **A stored span** (`a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`, 2026-11-23): two builds of one fillet slit store edge spans of π/2 and π/2 + 5 ulp; the second chords 3 where 2 serve, and the face beside it lays 2 rows. The span is the carrier's parameter interval, which the builder computed: no reader can make it exact.
+- **A read** (`rectangle-faces-move-to-the-chart-lane`'s table): on 7 fillet quarter-bands the curved lane's window, inverted from carrier points, reads a quarter turn plus 5.6e-14 and lays 3 rows; the stored lift reads π/2 exactly and lays 2.
 
-No read of a window is exact on every body: the rounding belongs to whoever built the body (1 ulp on the boolean's equator, 5 on the fillet slit, about 250 on the retired chart inversion). A step solved from δ varies continuously and meets a whole-multiple window only by coincidence. The cap is the one step that is a constant, and it was typed at the fraction of a turn that bodies are built in.
+**Not evidence for this unit:** the hemisphere of `union(block 4×4×1, ball_poled_z(0.5, (2, 2, 1)))`, 40 sphere triangles on unit 6's frozen head against 26, which first raised the question. Its window of (−2.2e-16, π/2) is the chart lane's own read: the body stores the rim's line exactly and `Lift::joint_point` answers the corners exactly, while `trimmed`'s polygon evaluates each image at its ends. That is a second place for a joint's chart point (DESIGN `[one-way.places]`) and is fixed in unit 6. This unit is still owed after it: a window the kernel computes rather than holds (a stored span, a solved section, an image that holds no line) carries its builder's rounding, and the cap is the one step that is a constant, typed at the fraction of a turn that bodies are built in. A step solved from δ varies continuously and meets a whole-multiple window only by coincidence.
 
 ## The final state
 
@@ -39,12 +38,14 @@ No ε is read and no slack enters a count. `[tolerance.chordal]` is unchanged.
 ## Acceptance
 
 - A quarter, a half and a whole turn take 2, 4 and 8 pieces whether the window reads the fraction exactly or a rounding either side of it: rows, columns and chords alike, pinned on windows a few ulps and 1e-9 either side.
-- The hemisphere above takes 26 triangles; the fillet slit's two builds chord alike; the 7 fillet quarter-bands keep 2 rows.
+- The fillet slit's two builds chord alike, and its edge and the face beside it agree (2 and 2); the 7 fillet quarter-bands keep 2 rows.
 - `cert.rs`'s bounds are read for a premise on angular width (pieces reach 50.625° where they reached 45°), and the PR says what was found.
 - Every count and golden that moves is named with its cause. A capped arc between 45° and 50.625° takes one piece fewer; steps that were capped while their theorem was live become theorem-sized; cone lattices move with the realized column width.
 - It closes `a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`.
 
-**Not this unit:** `trimmed::reach_graded`'s quarter-turn threshold (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`); whether 8 pieces a turn is the right density.
+**Order:** after unit 6's corner read is fixed and its table re-measured, so that a moved cap does not hide that defect on the bodies that showed it; any lane comparison is taken with the cap moved on both sides.
+
+**Not this unit:** the chart lane's corner read (unit 6); `trimmed::reach_graded`'s quarter-turn threshold (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`); whether 8 pieces a turn is the right density.
 
 ## Tier
 

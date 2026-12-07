@@ -90,9 +90,9 @@ more than the work of running it.
   exactly as the promise says ("honestly δ + ε").
 - **A count is the ceiling of a window over a step, with nothing
   added.** No slack is added for rounding, and no ε is read. A window
-  that is a whole number of steps is counted by the last bit of how it
-  was read, so two builds of one geometry may differ there by one
-  piece, and both keep the promise. A step solved from δ meets such a
+  that is a whole number of steps is counted by its last bit, so two
+  builds of one geometry whose stored spans differ by a rounding may
+  differ there by one piece, and both keep the promise. A step solved from δ meets such a
   window only by coincidence. A constant that a window is compared
   with would meet one by construction if it were a round fraction of a
   turn, because a quarter, a half and a whole turn are the windows
