@@ -2585,8 +2585,9 @@ enum Presentation<'a> {
     Of(Box<Presented<'a>>),
     /// Two pieces that together hold the face's part of the cell: a
     /// plane face's sector at a two-line corner, cut by a ray into the
-    /// face ([`present_plane`]), or a torus face's notch, cut by its
-    /// shared edge continued ([`present_notch`]).
+    /// face ([`present_plane`]). [`present_curved_as`] returns a torus
+    /// notch's two pieces in one too, to [`present_notch`] alone, which
+    /// unwraps it: no caller of [`present`] sees a notch.
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
     /// The pieces of a plane face's two sectors at a vertex its loop
     /// passes twice, each sector a two-line corner ([`present_plane`]).
@@ -11212,34 +11213,20 @@ fn present_curves_corner<'a>(
     ];
     let raw = charts[0].at(first.1);
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
-    let jet = surface.jet(vc[0], vc[1]);
-    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
-    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
-    let unit2 = |w: [Interval; 2]| {
-        let w = [mid(w[0]), mid(w[1])];
-        let l = length(w);
-        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
-    };
-    let d1 = tangent_away(&charts[0], first.0, first.1);
-    let d2 = tangent_away(&charts[1], second.0, second.1);
-    let (u1, u2) = (
-        unit2(d1).ok_or(Unpresented::Local)?,
-        unit2(d2).ok_or(Unpresented::Local)?,
-    );
-    let len = length([mid(d1[0]), mid(d1[1])]);
-    let axis = |p: [f64; 2], q: [f64; 2], lean: f64| {
-        [
-            at((p[0] - lean * q[0]) * len),
-            at((p[1] - lean * q[1]) * len),
-        ]
-    };
+    let axes = leaned_axes(
+        surface,
+        vc,
+        tangent_away(&charts[0], first.0, first.1),
+        tangent_away(&charts[1], second.0, second.1),
+    )
+    .ok_or(Unpresented::Local)?;
     let [c1, c2] = charts;
     present_quadrant(
         piece,
         v,
         &walls,
         vc,
-        |lean| (axis(u1, u2, lean), axis(u2, u1, lean)),
+        axes,
         &[
             Leg {
                 chart: c1,
@@ -11260,9 +11247,8 @@ fn present_curves_corner<'a>(
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
 /// vertex `V` between the shared edge `E` continued past it (`Econt`)
-/// and the other edge `O`, its axes leaning off their tangents as
-/// [`present_curves_corner`]'s do, read over `rect`, the first piece's
-/// rectangle `G`.
+/// and the other edge `O`, its axes leaning off their tangents
+/// ([`leaned_axes`]), read over `rect`, the first piece's rectangle `G`.
 fn notch_wedge<'a>(
     piece: &Piece<'a>,
     th: &Through,
@@ -11308,33 +11294,19 @@ fn notch_wedge<'a>(
     ];
     let raw = chart.at(tv);
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
-    let jet = surface.jet(vc[0], vc[1]);
-    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
-    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
-    let unit2 = |w: [Interval; 2]| {
-        let w = [mid(w[0]), mid(w[1])];
-        let l = length(w);
-        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
-    };
-    let d1 = tangent_away(chart, cend, tv);
-    let d2 = tangent_away(&oc, oend, ot);
-    let (u1, u2) = (
-        unit2(d1).ok_or(Unpresented::Local)?,
-        unit2(d2).ok_or(Unpresented::Local)?,
-    );
-    let len = length([mid(d1[0]), mid(d1[1])]);
-    let axis = |p: [f64; 2], q: [f64; 2], lean: f64| {
-        [
-            at((p[0] - lean * q[0]) * len),
-            at((p[1] - lean * q[1]) * len),
-        ]
-    };
+    let axes = leaned_axes(
+        surface,
+        vc,
+        tangent_away(chart, cend, tv),
+        tangent_away(&oc, oend, ot),
+    )
+    .ok_or(Unpresented::Local)?;
     let read = present_quadrant(
         &over,
         v,
         &[th.corner.read, th.corner.other],
         vc,
-        |lean| (axis(u1, u2, lean), axis(u2, u1, lean)),
+        axes,
         &[
             Leg {
                 chart: chart.clone(),
@@ -11368,8 +11340,10 @@ fn notch_wedge<'a>(
 ///
 /// - **The first piece** is `G` above `g`. `G` is the rectangle
 ///   [`graph_read`] reads `E` in through `V`, and `g` is `E` and `Econt`,
-///   one graph across `G`'s columns (step 1) with the face above it
-///   (step 3). Its zero is the curve, read `past` `V` with no run, so
+///   one graph across `G`'s columns ([`present_curved`]'s step 1) with
+///   the face above it (its step 3). No other copy of `E` by whole
+///   turns meets `G` (its step 2, [`apart`], which reads the copies a
+///   turn either side), and the cover below reads `E` only in `G`. Its zero is the curve, read `past` `V` with no run, so
 ///   [`past_read`] admits it only against a partner whose zero is on
 ///   the shared cell. A point where both are zero has the shared edge's
 ///   image, so the torus's chart, one-to-one, puts it on `E`, and on
@@ -11398,8 +11372,16 @@ fn notch_wedge<'a>(
 /// The `Reflex` decision fixes the scope: where `O` leaves onto the
 /// face's side, `E` continued holds the face alone ([`leaves_curve`]).
 /// No arc's advance along `u` at `V` is read ([`wedge_advances`]): `g`
-/// is monotone across `G`'s columns by step 1, and `O` is a leg of the
-/// quadrant, held in it by [`leaves_line`], not a graph over `u`.
+/// is monotone across `G`'s columns by [`present_curved`]'s step 1, and
+/// `O` is a leg of the quadrant, held in it by [`leaves_line`], not a
+/// graph over `u`.
+///
+/// **No sheet is chosen** ([`present_chart_in`]'s [`sheets`] gate): a
+/// sheet only narrows where a chart presentation looks, and neither
+/// piece needs it. Both are read on the cover of the chart: `G` by
+/// [`graph_read`]'s runs and their copies by whole turns, and `Q` by
+/// [`present_quadrant`], whose footprint [`wraps`] refuses past a turn
+/// and whose legs' other copies [`copy_misses`] shuts out.
 fn present_notch<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -11434,6 +11416,38 @@ fn present_notch<'a>(
     }
 }
 
+/// **A quadrant's axes leaning off two curves' chart tangents at its
+/// corner `vc`** ([`present_quadrant`]'s `axes`): `A = d₁ − λd₂` and
+/// `B = d₂ − λd₁` for a lean `λ`, the `dᵢ` the tangents away from the
+/// corner unit in the surface's metric at `vc`, scaled to the first's
+/// chart length, so each tangent is a positive mix of the two and
+/// strictly inside `Q`. `None` where a tangent has no length. The one
+/// home of [`present_curves_corner`]'s and [`notch_wedge`]'s axes.
+fn leaned_axes(
+    surface: &Surface<Interval>,
+    vc: [Interval; 2],
+    d1: [Interval; 2],
+    d2: [Interval; 2],
+) -> Option<impl Fn(f64) -> ([Interval; 2], [Interval; 2])> {
+    let jet = surface.jet(vc[0], vc[1]);
+    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
+    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
+    let unit2 = |w: [Interval; 2]| {
+        let w = [mid(w[0]), mid(w[1])];
+        let l = length(w);
+        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
+    };
+    let (u1, u2) = (unit2(d1)?, unit2(d2)?);
+    let len = length([mid(d1[0]), mid(d1[1])]);
+    let axis = move |p: [f64; 2], q: [f64; 2], lean: f64| {
+        [
+            at((p[0] - lean * q[0]) * len),
+            at((p[1] - lean * q[1]) * len),
+        ]
+    };
+    Some(move |lean| (axis(u1, u2, lean), axis(u2, u1, lean)))
+}
+
 /// One curve a quadrant reads leaving its corner ([`present_quadrant`]):
 /// its chart curve, its end at the corner and its parameter there, and
 /// the span its pieces are read over.
@@ -11444,13 +11458,21 @@ struct Leg {
     span: (f64, f64),
 }
 
-/// **Present a cell at a corner `V` the pair shares alone as the
-/// quadrant `Q` (`x ≥ 0, y ≥ 0`) of the affine chart about `V` with
-/// axes `A` and `B`**, its corner the zero ([`Zero::Point`]): the one
-/// home of [`present_vertex_corner`] and [`present_curves_corner`],
-/// which differ only in how they choose `A` and `B` and decide which
-/// sector at `V` is the face, each before calling this.
+/// **Present a cell at a corner `V` as the quadrant `Q` (`x ≥ 0,
+/// y ≥ 0`) of the affine chart about `V` with axes `A` and `B`**, its
+/// corner the zero ([`Zero::Point`]). Its callers choose `A` and `B`,
+/// and argue which part of the face `Q` holds, each before calling
+/// this:
+/// - [`present_vertex_corner`] and [`present_curves_corner`], at a
+///   corner the pair shares alone, whose walls are its legs (or a
+///   straight wall on `y = 0`): the face's part of the cell, argued
+///   below;
+/// - [`notch_wedge`], at a notch whose shared edge `E` is a wall but
+///   not a leg (`legs = [Econt, O]`, `walls = [E, O]`): `E` lies in `R`
+///   off `Q`, so the argument below is not this caller's, and
+///   [`present_notch`] argues its own cover from what `Q` guarantees.
 ///
+/// **What `Q` guarantees, to every caller:**
 /// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
 /// line on an axis the cell does not reach past it ([`past_line`]), its
 /// chart footprint narrower than a turn on each periodic axis. Nothing
@@ -11464,7 +11486,8 @@ struct Leg {
 /// A straight wall is the side `y = 0` and needs no scan
 /// ([`present_vertex_corner`] argues it).
 ///
-/// **Why the face's part of the cell lies in `Q`**: in `R` the face's
+/// **Why the face's part of the cell lies in `Q`**, where the walls are
+/// the legs: in `R` the face's
 /// boundary is the walls' copies through `V`, on `Q`'s side `y = 0` or
 /// in its interior off `V`. So `R` off `Q`, which is connected, holds
 /// none of it, and it meets the outside of the face near `V` (the
@@ -14718,15 +14741,16 @@ fn pieces_parted(
 /// piece is read against the posed presentation
 /// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
 ///
-/// **The second check is all but redundant on a valid pair.** The
-/// partner is a plane ([`first_order`]'s wall-image gate refuses a
-/// shared spiric between two faces neither of which is a plane), and
-/// the one plane holding the shared spiric is its cutting plane, which
-/// meets the torus on the spiric alone: the first piece's zero `g` in
-/// `G`, and the spiric's other oval. The second piece is off `g` but at
-/// `V`, so it meets the partner's carrier only where the other oval
-/// passes through it. The check is what keeps that case sound; no
-/// cell measured reaches it
+/// **Each check is all but redundant on a valid pair.** The partner is
+/// a plane ([`first_order`]'s wall-image gate refuses a shared spiric
+/// between two faces neither of which is a plane), and the one plane
+/// holding the shared spiric is its cutting plane, which meets the torus
+/// on the spiric alone: in `G`, the first piece's zero `g`, and the
+/// spiric's other oval. The first piece meets it on `g`, the shared edge
+/// or its continuation, which is off the partner's face; the second is
+/// off `g` but at `V`. So off the shared cell a piece meets the partner
+/// only where the other oval passes through it. The checks are what keep
+/// that case sound; no cell measured reaches it
 /// (`work/embedchart/a-notchs-second-piece-check-has-no-crossing-witness.md`).
 fn notch_apart(
     x: &Piece<'_>,
@@ -37725,6 +37749,261 @@ mod presentation_rows {
             q[0] > 0.0 && q[1] > 0.0 && held(q),
             "a face point between the arcs at {q:?}"
         );
+    }
+
+    /// Tier 3's facts on either face of the notch: the shared wall's run.
+    fn notch_facts() -> Facts {
+        Facts {
+            edge_runs: BTreeMap::from([(edge(1), geom_core::predicate::fixture_lever(iv0(1.0)))]),
+            ..Facts::default()
+        }
+    }
+
+    /// **The fat bar's notch**: the torus `(1, 0.6)` about `z`, less the
+    /// bar `|x| ≤ w`, `|z| ≤ w`, `|y| ≤ y_e` whose corners lie on it
+    /// (`germ_plane_torus_spiric`'s B5, its axis `y` taken to `z`).
+    mod fat {
+        use super::*;
+
+        pub(super) const W: f64 = 0.1;
+        pub(super) const R: f64 = 1.0;
+        pub(super) const MINOR: f64 = 0.6;
+
+        /// The end square's stand-off `y_e`.
+        pub(super) fn ye() -> f64 {
+            let rho = R - (MINOR * MINOR - W * W).sqrt();
+            (rho * rho - W * W).sqrt()
+        }
+
+        /// The corner's minor angle.
+        pub(super) fn tv() -> f64 {
+            core::f64::consts::PI - (W / MINOR).asin()
+        }
+
+        pub(super) fn torus() -> Surface<Interval> {
+            Surface::Torus {
+                frame: geom::Frame::new(origin(), ez(), ex()),
+                ring: geom::RingTorus::fixture(iv0(R), iv0(MINOR), geom_core::Tol::witness()),
+            }
+        }
+
+        fn ey() -> Vec3<Interval> {
+            Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0))
+        }
+
+        pub(super) fn p(x: f64, y: f64, z: f64) -> Point3<Interval> {
+            Point3::new(iv0(x), iv0(y), iv0(z))
+        }
+
+        /// The end square's spiric (`y = y_e`, the `+x` oval) and the
+        /// side's (`x = w`, the `+y` oval), with their wall images.
+        pub(super) fn end() -> (Curve3<Interval>, Wall) {
+            let c = Curve3::Spiric {
+                frame: geom::Frame::new(origin(), -ez(), ey()),
+                ring: geom::RingTorus::fixture(iv0(R), iv0(MINOR), geom_core::Tol::witness()),
+                offset: iv0(ye()),
+            };
+            let w = Wall {
+                u0: iv0(core::f64::consts::FRAC_PI_2),
+                v0: iv0(0.0),
+                sigma: -1.0,
+                kappa: -1.0,
+                major: iv0(R),
+                minor: iv0(MINOR),
+                offset: iv0(ye()),
+            };
+            (c, w)
+        }
+
+        pub(super) fn side() -> (Curve3<Interval>, Wall) {
+            let c = Curve3::Spiric {
+                frame: geom::Frame::new(origin(), ez(), ex()),
+                ring: geom::RingTorus::fixture(iv0(R), iv0(MINOR), geom_core::Tol::witness()),
+                offset: iv0(W),
+            };
+            let w = Wall {
+                u0: iv0(0.0),
+                v0: iv0(0.0),
+                sigma: 1.0,
+                kappa: 1.0,
+                major: iv0(R),
+                minor: iv0(MINOR),
+                offset: iv0(W),
+            };
+            (c, w)
+        }
+
+        /// A wall rim over `t` from vertex `ends[0]`.
+        pub(super) fn rim(
+            n: u64,
+            ends: [u64; 2],
+            (c, w): (Curve3<Interval>, Wall),
+            t: (f64, f64),
+            plus: bool,
+        ) -> Rim {
+            let at = |t: f64| {
+                let [u, v] = ChartCurve::wall_for_tests(w).at(iv0(t));
+                (mid(u), mid(v))
+            };
+            Rim {
+                stated: None,
+                key: edge(n),
+                arc: Some((c, (iv0(t.0), iv0(t.1)))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: Some([p2(at(t.0)), p2(at(t.1))]),
+                    iso: None,
+                    curve: Some(ChartCurve::wall_for_tests(w)),
+                }],
+            }
+        }
+
+        /// The torus face outside the bar at its corner `V = (w, y_e, w)`
+        /// (vertex 1): the end square's arc to `V′ = (w, y_e, −w)`
+        /// (vertex 2) and the side's.
+        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: bool) -> Boundary {
+            let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
+            let mut f = walled(
+                vec![
+                    rim(1, [2, 1], end(), (-b, -a), e_plus),
+                    rim(3, [1, 2], side(), (a, b), o_plus),
+                ],
+                &[(1, p(W, ye(), W)), (2, p(W, ye(), -W))],
+                sense,
+            );
+            f.facts = Some(notch_facts());
+            f
+        }
+
+        /// The end square `y = y_e`, charted `(x, −z)`.
+        pub(super) fn square() -> Surface<Interval> {
+            Surface::Plane {
+                frame: geom::Frame::new(p(0.0, ye(), 0.0), ey(), ex()),
+            }
+        }
+
+        /// The end square's face inside the tube at `V`: the spiric and
+        /// the square's edge `x = w` down from `V`.
+        pub(super) fn square_face(e_plus: bool, l_plus: bool, sense: bool) -> Boundary {
+            let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
+            let at = |t: f64| {
+                let rho = R + MINOR * t.cos();
+                ((rho * rho - ye() * ye()).sqrt(), MINOR * t.sin())
+            };
+            let image = geom_brep::Pcurve::Spiric {
+                major: iv0(R),
+                minor: iv0(MINOR),
+                offset: iv0(ye()),
+                image: geom_brep::SpiricImage::Cap {
+                    p0: Point2::new(iv0(0.0), iv0(0.0)),
+                    pm: geom_core::Vec2::new(iv0(1.0), iv0(0.0)),
+                    pa: geom_core::Vec2::new(iv0(0.0), iv0(MINOR)),
+                },
+            };
+            let e = Rim {
+                stated: None,
+                key: edge(1),
+                arc: Some((end().0, (iv0(-b), iv0(-a)))),
+                ends: [vertex(2), vertex(1)],
+                uses: vec![Use {
+                    plus: e_plus,
+                    image: Some([p2(at(-b)), p2(at(-a))]),
+                    iso: None,
+                    curve: ChartCurve::of(image, (-b, -a), false),
+                }],
+            };
+            let l = Rim {
+                stated: None,
+                key: edge(5),
+                arc: Some((
+                    Curve3::line(p(W, ye(), W), geom_core::UnitVec3::checked(-ez())),
+                    (iv0(0.0), iv0(2.0 * W)),
+                )),
+                ends: [vertex(1), vertex(2)],
+                uses: vec![Use {
+                    plus: l_plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+            };
+            let mut f = walled(
+                vec![e, l],
+                &[(1, p(W, ye(), W)), (2, p(W, ye(), -W))],
+                sense,
+            );
+            f.facts = Some(notch_facts());
+            f
+        }
+    }
+
+    /// **The fat bar's notch is certified against its end square where
+    /// its one run is not read** ([`notch_apart`] on [`first_order`]'s
+    /// exit past an unpresented face): [`fat`]'s torus face at the bar's
+    /// corner, in a cell `0.01` about it in the chart, whose one run is
+    /// `Local`, against the end square's face in a cell `0.001` about
+    /// the corner, sharing the end square's spiric. The notch's first
+    /// piece is parted from the square by the shared spiric's graph,
+    /// which holds the spiric continued past the corner; its second, by
+    /// a plane through the corner, from the square presented there
+    /// alone. Asked either way. Red if the arm is not read where a face
+    /// is unpresented, or if the graph's piece does not hold a zero read
+    /// past its vertex with no run (the first piece is not signed).
+    #[test]
+    fn a_notch_is_certified_where_its_one_run_is_not_read() {
+        let s = fat::torus();
+        let plane = fat::square();
+        let local = at_the_corner();
+        let none = FacePoses::default();
+        let b = fat::notched(false, false, false);
+        let pb = fat::square_face(false, false, false);
+        let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
+        let (d, w) = (0.01, 0.001);
+        let x = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (u - d, u + d),
+            v: (v - d, v + d),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let y = Piece {
+            face: face(2),
+            surface: &plane,
+            whole: false,
+            boundary: &pb,
+            u: (fat::W - w, fat::W + w),
+            v: (-fat::W - w, -fat::W + w),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let unposed = Poses::of(Box::leak(Box::default()));
+        assert!(
+            matches!(
+                present(&x, &[0], &[vertex(1)], band(), &unposed),
+                Err(Unpresented::Local)
+            ),
+            "the torus's one run is not read in this cell"
+        );
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        for (what, got) in [
+            (
+                "torus first",
+                departure(&x, &y, &near, band(), true, (&none, &none)),
+            ),
+            (
+                "square first",
+                departure(&y, &x, &near, band(), true, (&none, &none)),
+            ),
+        ] {
+            assert!(matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+        }
     }
 
     /// **A wedge whose face is the wedge is no notch** ([`present_notch`]):

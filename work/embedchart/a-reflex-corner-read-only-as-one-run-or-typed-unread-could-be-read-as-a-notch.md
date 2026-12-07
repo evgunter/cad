@@ -4,6 +4,8 @@ kind: issue
 title: A reflex corner off the torus wedge is read only as one run or typed unread: the two-piece notch reads only a torus wedge of two wall images
 status: open
 opened: 2026-12-07
+priority: P2
+cost: H
 ---
 
 
