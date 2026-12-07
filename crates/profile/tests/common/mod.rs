@@ -712,21 +712,21 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
 /// over every typed chain the suites author rather than a sampled few.
 ///
 /// **What it can and cannot catch, measured.** On a CHAIN the three
-/// clauses are what `Core::step_spans` makes true by construction: it
-/// derives every boundary from one non-decreasing `step_starts` vector
-/// and ends the last span at the closed chain's own length, so
-/// contiguity, the cover and the count hold however wrong the
-/// boundaries themselves are. A mutant that shifts every boundary one
+/// clauses are true by construction: the spans are read off the walk's
+/// schedule, each step's the drawn pieces it fills, in order, and the
+/// replay asserts their count is the chain's own, so contiguity, the
+/// cover and the count hold however wrong the boundaries themselves
+/// are. A mutant that shifts every boundary one
 /// step later — a step credited with its NEIGHBOUR's segments — passes
 /// all three, and the row that reds on it is
 /// `editor-core/tests/edit_step_segments.rs`'s attribution section,
-/// which reads each step's own authored endpoint. What this DOES catch
-/// is a span minted outside that arithmetic against a loop it does not
-/// describe: `ReplayStructure::carrier(n)` is built from the carrier
-/// kernel's own vertex count at a different site from the loop this
-/// compares against, and a re-shaped `step_spans` that broke the
-/// partition would land here on the whole corpus rather than on
-/// whichever suite noticed.
+/// which reads each step's own authored endpoint. A carrier form's
+/// spans are read off its schedule the same way, and its count is
+/// checked where the record is made. So what is left to catch is a
+/// record paired with a loop it was not read against: the closed
+/// loop's program, record and loop travel together from here, and a
+/// re-pairing that broke the partition would land here on the whole
+/// corpus rather than on whichever suite noticed.
 pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
     let spans = &closed.structure.steps;
     assert_eq!(

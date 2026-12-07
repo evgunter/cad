@@ -1481,7 +1481,12 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. The meeting's place is
+surface is that end's meeting and no inside one. Two spans' meetings
+take the rule too (`curve_pair::meet`): a meeting inside one span that a
+run of it, from an end holding a meeting, joins to that end, the run
+certified on the other span's carrier (a line or a circle,
+`curve_face::carrier_distance::run_on_curve`), is that end's meeting and
+leaves no root of its own. The meeting's place is
 the run's one root's (a proposal where a search found it), and the run
 is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
