@@ -1817,7 +1817,7 @@ pub use chart_region::{
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
-    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, Relation, RowCell,
+    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
 pub use geom::Curve3;
 pub use geom::Surface;
