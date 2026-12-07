@@ -1935,3 +1935,65 @@ mod tests {
         );
     }
 }
+
+/// Review probe rows (claim 1).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod review_probe_rows {
+    use super::{CensusDecision, NotFinished};
+    use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
+    fn cause(predicate: &'static str) -> geom_core::Indeterminate {
+        geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some(predicate),
+            terminal_sliver: false,
+        }
+    }
+    fn touch() -> ValidationError {
+        ValidationError::CensusEscalated { cause: cause("plane_eq_offset") }
+    }
+    fn read(f: Vec<ValidationError>) -> Option<super::CensusEscalation> {
+        NotFinished::for_tests(f).census_escalation()
+    }
+    #[test]
+    fn probe_marginless_wedges_in_band_beside_escalation_is_none() {
+        let wedges = ValidationError::CoincidentWedgesOverlapUndecided {
+            edges: [Default::default(), Default::default()],
+            unread: None,
+            witness: String::new(),
+            why: crate::link::TouchUnread::InBand,
+        };
+        assert_eq!(read(vec![touch(), wedges.clone()]), None);
+        assert_eq!(read(vec![wedges, touch()]), None);
+    }
+    #[test]
+    fn probe_ray_exhausted_beside_escalation_is_none() {
+        let ray = ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause: CensusUnsupportedCause::ChartRegion(crate::ChartRegionError::RayExhausted),
+        };
+        assert_eq!(read(vec![touch(), ray]), None);
+    }
+    #[test]
+    fn probe_tier3_escalation_beside_escalation_is_none() {
+        let t3 = ValidationError::PlanarFaceEscalated {
+            face: Default::default(),
+            vertex: Default::default(),
+            cause: cause("planar"),
+        };
+        assert_eq!(read(vec![touch(), t3.clone()]), None);
+        assert_eq!(read(vec![t3]), None);
+    }
+    #[test]
+    fn probe_mixed_decisions_carry_only_first() {
+        let faces = ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause: CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::Escalated {
+                diag: cause("contact_gap"),
+            }),
+        };
+        assert_eq!(read(vec![touch(), faces.clone()]).unwrap().decision, CensusDecision::Touch);
+        assert_eq!(read(vec![faces, touch()]).unwrap().decision, CensusDecision::FacesTouch);
+    }
+}
