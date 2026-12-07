@@ -9,7 +9,7 @@
 //!   boundary chord to one step;
 //! - on an analytic chart, the **lattice** a lane lays from those steps
 //!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max` times the
-//!   realized column on a cone, square in 3-D at the face's widest
+//!   columns' counted width on a cone, square in 3-D at the face's widest
 //!   radius), the rows the trimmed lane lays over a
 //!   face's `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the
 //!   cone graded to the row's own radius, and none on the cylinder) and the
@@ -360,13 +360,13 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// The steps a lane's lattice lays, `(column, row step)`, from the
-    /// width of its realized columns and the cell step `hv`
+    /// width its columns are counted at (`sizing::turn_step`, the lesser of
+    /// the cell step `hu` and the angular cap) and the cell step `hv`
     /// ([`Self::steps`]): on a cone, rows every `ρ_max·column` metres,
-    /// square in 3-D at the face's largest radius, which shape the
-    /// triangulation and move no bound; elsewhere `hv` as it is (a
-    /// cylinder's unbounded: [`Self::lattice_rows`] lays no row there).
-    /// A cone's row step reads the column a lane laid, not the step it
-    /// counted it from, which may be wider or `+∞`.
+    /// square in 3-D at the face's largest radius at that width, which
+    /// shape the triangulation and move no bound; elsewhere `hv` as it is
+    /// (a cylinder's unbounded: [`Self::lattice_rows`] lays no row there).
+    /// The width is finite where `hu` is `+∞`.
     ///
     /// A cone's row step has one reader: the trimmed lane lays
     /// [`Self::lattice_rows`] from it, graded. The curved lane lays no

@@ -377,7 +377,7 @@ use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
 use crate::region::{Crossings, classify_faces, edge_key};
-use crate::sizing::{SizingTols, ceil_count, turn_count};
+use crate::sizing::{SizingTols, ceil_count, turn_count, turn_step};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
 
@@ -650,12 +650,12 @@ pub(crate) fn tessellate_trimmed(
         ChartRow::Analytic(ref a) => {
             // The row's steps at the face's target, the steps the chord
             // pass bounded this face's boundary UV steps by (`arm_steps`),
-            // and the lattice the row lays from them and its columns.
+            // and the lattice the row lays from them: its columns counted at
+            // the angular width, its rows from that width.
             let (hu, hv) = arm_steps(a, tol.delta);
             let nu = repeat_columns(&polygon, (u0, u1), turn_count(u1 - u0, hu)?)?;
-            #[allow(clippy::cast_precision_loss)]
-            let column = (u1 - u0) / nu as f64;
-            let rows = a.lattice_rows((v0, v1), a.lattice_steps(column, hv))?;
+            let width = turn_step(u1 - u0, hu)?;
+            let rows = a.lattice_rows((v0, v1), a.lattice_steps(width, hv))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
