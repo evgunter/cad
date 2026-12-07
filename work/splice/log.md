@@ -2399,3 +2399,8 @@ re-pinned the two lines. **Please check these dispositions:**
     Designers archived.
 - 2026-12-07 06:58Z — **PR 8685** (doc-only): `NaryJudgement::body`'s doc fixed; it closes the P3 doc-drift row. The row lives on that branch, so it is removed from this one. I merge on green.
 - 2026-12-07 07:13Z — Ev asked on PR 8684 what is special about the first pair. I answered: step 1 is the only fold step whose operands are both members (from step 2 on, operand A is an accumulation, which no judgement computed), so it alone repeats a judgement. That holds where the judgement's rank order matches the list order.
+- 2026-12-07 07:20Z — **Ev challenged PR 8684:** does decision 1 really stop `Union[a,b]` and `Union[a,b,c far]` building a∪b differently? From `run_members`: **no, not fully.**
+  - Where the ranks agree with the list order, decision 2 alone closes the gap by construction.
+  - Where they disagree, the judgement decided b∪a, and handing its reading on keeps b's carrier while `Union[a,b]` keeps a's. Convergence can't close that.
+
+  I answered on the PR and corrected the body: the decisions are re-ordered, and decision 1 (convergence) is re-labelled as code health, separable from the cache. **The designers overclaimed it, and I didn't catch it.**
