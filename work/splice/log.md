@@ -2496,3 +2496,5 @@ R2 also corrects my brief: `charged_side` does not read 8693's `ChartLever`. Hol
 - **F6:** rows for the wall-less flush rim and the identity clause. **F7:** correct the body's claims 3, 4 and 5.
 
 Not taken (style): the reader triplication (P3 row exists), mutants.py (dated), the splitdoor row wording, Q7 (body only). Fix pass sent to lane G, after its demo-tour run.
+
+2026-12-07 14:52Z — Lane G's demo-tour on 8706 at dab204d45. The binary ran through klein, every later scene and the whole teapot section with no panic; G's 40-minute cap stopped it in project-box after its wall 1 RETIRED line. klein:: is all green, including the bottle's two-walls row (green since 8693), and the gallery rows finished so far are green. The teapot probes were still running; I told G to stop waiting, start F1–F7 now, and re-run demo-tour on the fixed head.
