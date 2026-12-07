@@ -59,3 +59,5 @@ For whoever picks this track up (it is `ready`, with nobody on it): EMBED has cu
 ## 2026-12-06 23:50Z: picked up (EMBEDWALK orchestrator)
 
 Track set `active`. The box is shared and loaded, so this sitting runs at most one lane that builds locally at a time; other lanes measure on hosted CI (`probe.yml`) and push for the gate. First dispatch: the two P0 rows — `a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget` as the local lane (it blocks EMBEDGATE's f64 cavity switch), `a-refusing-departure-ask-spends-minutes-before-it-refuses` on hosted CI only.
+
+Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FULL review on Fable 5.2: a change to how the walk splits or reads a pair sharing two edges carries a real chance of a wrong verdict. `departure-budget` (embedwalk/departure-budget) — single FULL review on Fable 5.2, re-tiered to dual if the rule it lands changes when asks refuse across the suites (it would then be a walk-wide policy, hard to change later). The departure lane compiles nothing locally (CI and `probe.yml` only).
