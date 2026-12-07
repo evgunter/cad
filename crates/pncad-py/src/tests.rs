@@ -5800,6 +5800,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "path_error_tag",
         values: &[
             "arc_center_not_equidistant",
+            "arc_leg_on_bound_arrival",
             "arc_leg_on_open_fillet",
             "arc_miss_below_scene_resolution",
             "arc_misses_authored_point",

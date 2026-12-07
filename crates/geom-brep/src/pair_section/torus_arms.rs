@@ -647,7 +647,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
     let y_lo = if own_bottom { -r } else { h - r2 };
     let run = y_hi - y_lo;
     // The station at the start of a loop's `n`th strand.
-    let runs = |n: usize| run * T::count(n);
+    let runs = |n: usize| run * T::integer(n);
     // The loops of `W`, each its strands in order: a strand's sheet on
     // the tube owning the end it runs into turns there.
     let loops: Vec<Vec<Strand>> = match (own_top, own_bottom) {
