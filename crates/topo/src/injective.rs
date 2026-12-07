@@ -11150,7 +11150,7 @@ fn notch_wedge<'a>(
         End::Start => (End::Finish, (th.span.0, th.t)),
         End::Finish => (End::Start, (th.t, th.span.1)),
     };
-    if !(cspan.0 < cspan.1) {
+    if !((cspan.1 - cspan.0).is_finite() && cspan.0 < cspan.1) {
         return Err(Unpresented::Local);
     }
     let tv = at(th.t);
@@ -11282,7 +11282,15 @@ fn present_notch<'a>(
     {
         return None;
     }
-    match present_curved_as(piece, corner.read, Some(corner), near_edges, near_vertices, band, true) {
+    match present_curved_as(
+        piece,
+        corner.read,
+        Some(corner),
+        near_edges,
+        near_vertices,
+        band,
+        true,
+    ) {
         Ok(Presentation::Pair(p, w)) => Some((*p, *w)),
         _ => None,
     }
@@ -14615,13 +14623,17 @@ fn notch_apart(
     };
     if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
         && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
-        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| wedge(&p2, r))
+        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
+            wedge(&p2, r)
+        })
     {
         return true;
     }
     if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
         && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
-        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| wedge(r, &p2))
+        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
+            wedge(r, &p2)
+        })
     {
         return true;
     }
@@ -36985,15 +36997,18 @@ mod presentation_rows {
         };
         assert_eq!(c.past, Some(vertex(1)), "read past the vertex");
         assert!(c.run.is_none(), "no run: {:?}", c.run);
-        assert!(c.t.0 < 1.0 && 1.0 < c.t.1, "the curve on both sides of the vertex: {:?}", c.t);
+        assert!(
+            c.t.0 < 1.0 && 1.0 < c.t.1,
+            "the curve on both sides of the vertex: {:?}",
+            c.t
+        );
         assert!(
             matches!(second.zero, Zero::Point(_, _, v) if v == vertex(1)),
             "the second piece's zero: {:?}",
             second.zero
         );
-        let held = |q: [f64; 2]| {
-            (q[0] < 0.0 || q[1] < 0.0) || (q[0] <= second.x.1 && q[1] <= second.y.1)
-        };
+        let held =
+            |q: [f64; 2]| (q[0] < 0.0 || q[1] < 0.0) || (q[0] <= second.x.1 && q[1] <= second.y.1);
         for c in [
             [first.x.0, first.y.0],
             [first.x.0, first.y.1],
@@ -37001,7 +37016,10 @@ mod presentation_rows {
             [first.x.1, first.y.1],
         ] {
             let q = in_frame(&second, c);
-            assert!(held(q), "the first piece's corner {c:?} at {q:?} in the quadrant");
+            assert!(
+                held(q),
+                "the first piece's corner {c:?} at {q:?} in the quadrant"
+            );
         }
         // Between the wall continued and the other arc, a little off the
         // vertex: the face, in the second piece.
