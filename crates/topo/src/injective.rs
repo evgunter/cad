@@ -15434,6 +15434,11 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - through two line edges with a common end, at a shared vertex: `n`
 ///   their stored directions' cross product, `q` a point of the first.
 ///   It lists both and their ends;
+/// - through two parallel line edges, their stored directions one line
+///   as one value ([`one_line`]), as a half tube's two seams are: `n`
+///   that direction's cross product with the run from a point of the
+///   first to a point of the second, `q` the first's point. It lists
+///   both and their ends;
 /// - at a shared vertex alone, through the vertex, listing the vertex:
 ///   where both parts are presented as corners there, `n` the plane
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
@@ -15637,6 +15642,13 @@ fn planes_through(
                     through(&[*r, *s]),
                 ))
             }
+            ([(q, d), (p, e)], [r, s]) if one_line(*d, *e) => Some((
+                Psi::Linear {
+                    n: d.cross(*p - *q),
+                    q: *q,
+                },
+                through(&[*r, *s]),
+            )),
             _ => None,
         }
     };

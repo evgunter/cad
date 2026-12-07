@@ -11384,29 +11384,53 @@ fn tube_torus(minor: f64) -> Body<f64> {
     .into_body()
 }
 
-/// **A torus thin against its major circle is embedded**, its two
-/// half-tube faces read across both seams they share: the shelled
-/// torus's cavity at a wall a micrometre short of its tube. A cell of a
-/// half tube holds both seams as opposite sides until it is cut between
-/// them, and no presentation reads such a cell, so its pairs certify only
-/// once the tube is cut across. Red where a touching pair is halved by
-/// metres alone: the major circle is the longer axis until a cell is
-/// about as long as the tube is round, and the walk cuts slices of the
-/// tube until the pair budget runs out (`1e-6`: 65,533 splits, none
-/// certified).
+/// A rod of radius `r` and length 1 along `z`: two half-cylinder faces
+/// sharing both seam lines, and two caps.
+fn thin_rod(r: f64) -> Body<f64> {
+    let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: 1.0,
+        side: sweep::ExtrudeSide::Along,
+    };
+    extrude(&profile, depth, tol()).unwrap().body.into_body()
+}
+
+/// **A tube thin against its length is embedded**, its two half-tube
+/// faces read across both seams they share: a torus thin against its
+/// major circle (the shelled torus's cavity at a wall a micrometre short
+/// of its tube), and a rod thin against its length. A cell of a half tube
+/// holds both seams as opposite sides until it is cut between them, and
+/// no presentation reads such a cell, so its pairs certify only once the
+/// tube is cut across; past that a long cell near both seams certifies
+/// under the plane through them, the torus's equator plane or the plane
+/// through the rod's two seam lines. Red where a touching pair is halved
+/// by metres alone: the length is the longer axis until a cell is about
+/// as long as the tube is round, and the walk cuts slices of the tube
+/// until the pair budget runs out (the torus at `1e-6`: 65,533 splits,
+/// none certified); and red for the rod where two parallel shared lines
+/// have no plane through them (65,527 splits at `1e-6`).
 #[test]
-fn a_thin_torus_whose_halves_share_both_seams_is_embedded() {
-    for minor in [1e-2, 1e-4, 1e-6] {
-        let body = tube_torus(minor);
-        assert_eq!(body.faces().count(), 2, "two half tubes");
+fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
+    let tori =
+        [1e-2, 1e-4, 1e-6].map(|r| (format!("the torus of tube radius {r}"), tube_torus(r), 2));
+    let rods = [1e-3, 1e-6].map(|r| (format!("the rod of radius {r}"), thin_rod(r), 4));
+    for (what, body, faces) in tori.into_iter().chain(rods) {
+        assert_eq!(
+            body.faces().count(),
+            faces,
+            "{what}: two half tubes, and a rod's caps"
+        );
         let report = embedding(&body);
         println!(
-            "[thintorus] minor {minor}: {:?} {:?}",
+            "[thintube] {what}: {:?} {:?}",
             report.verdict, report.receipt
         );
         assert!(
             matches!(report.verdict, topo::clearance::Embedding::Embedded),
-            "the torus of tube radius {minor} is embedded: {:?} {:?}",
+            "{what} is embedded: {:?} {:?}",
             report.verdict,
             report.receipt
         );
