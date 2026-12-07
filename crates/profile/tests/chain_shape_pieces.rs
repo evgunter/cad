@@ -4,7 +4,7 @@
 //! `chain_shape` says the structure draws are the replay record's, in
 //! order, where every fillet's runs fit `Positive`; where one fits
 //! `Zero` the record draws a subset, and what it leaves out is that
-//! fillet's run in or run out.
+//! fillet's run in, or the far-end leg its run out leaves no length.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::coverage_corpus;
@@ -19,7 +19,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
     let up = Step::Toward { dx: 0.0, dy: 1.0 };
     let east = Step::Toward { dx: 1.0, dy: 0.0 };
     vec![
-        // The far-end anchor's own segment is the run out.
+        // The far-end anchor's own segment is its leg.
         (
             "far end",
             vec![
@@ -45,7 +45,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // A riding arrival: the next straight leg is the run out.
+        // A riding arrival: the next straight leg draws the run out, as
+        // its own leg.
         (
             "rides on",
             vec![
@@ -59,7 +60,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // The arrival bound by `line_to` from its anchor: that leg is the run out.
+        // The arrival bound by `line_to` from its anchor: that leg draws
+        // the run out.
         (
             "line_to arrival",
             vec![
@@ -72,7 +74,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // Two fillets in a row: the second's run in is the first's run out.
+        // Two fillets in a row: the side between them is the second's
+        // run in.
         (
             "two fillets",
             vec![
@@ -104,7 +107,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // A fillet at the seam is the closing segment; it draws no run out.
+        // A fillet at the seam is the closing segment.
         (
             "seam",
             vec![
@@ -176,7 +179,9 @@ fn a_chains_shape_draws_what_its_replay_draws() {
         }
         for piece in &shape.pieces {
             assert!(
-                drawn.contains(piece) || matches!(piece.role, PieceRole::RunIn | PieceRole::RunOut),
+                drawn.contains(piece)
+                    || piece.role == PieceRole::RunIn
+                    || matches!(steps[piece.step], Step::FarEndTo(_)),
                 "{name}: the record leaves out {piece:?}, which no fit suppresses",
             );
         }

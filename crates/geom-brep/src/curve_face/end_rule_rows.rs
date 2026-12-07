@@ -260,7 +260,7 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     assert!(placed.refused.is_empty(), "{:?}", placed.refused);
     let got = cross(&Span::new(&c, span.params()), &plane, band());
     assert!(
-        matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies)),
+        matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies(_))),
         "{got:?}"
     );
 }

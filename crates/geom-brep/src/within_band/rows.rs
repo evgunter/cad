@@ -54,7 +54,7 @@ fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(&'static str, Sign)>) {
 
 fn class<T: crate::ScalarLanes>(c: &Curve3<T>, p: (T, T), s: &Surface<T>, band: Band) -> String {
     match pose(&Span::new(c, p), s, band) {
-        Ok(Pose::Lies) => "Lies".into(),
+        Ok(Pose::Lies(_)) => "Lies".into(),
         Ok(Pose::Apart) => "Apart".into(),
         Ok(Pose::Tangent(_)) => "Tangent".into(),
         Ok(Pose::Through(_)) => "Through".into(),
@@ -419,12 +419,12 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
                     "{label} at {o:?}, radius {k}, tube {thinness}, scalar {at}: the enclosure alone {alone:?}"
                 );
                 match (limit, reader) {
-                    (false, got) => assert_eq!(
-                        got,
-                        Ok(BandReading::Within),
-                        "{label} at {o:?}, radius {k}: the reader where the enclosure answers"
+                    (false, got) => assert!(
+                        matches!(got, Ok(BandReading::Within { .. })),
+                        "{label} at {o:?}, radius {k}: the reader where the enclosure answers, \
+                         {got:?}"
                     ),
-                    (true, Ok(BandReading::Within)) => found[0][at].push(label),
+                    (true, Ok(BandReading::Within { .. })) => found[0][at].push(label),
                     (true, _) => found[1][at].push(label),
                 }
             }
@@ -453,7 +453,7 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
     p: (T, T),
     s: &Surface<T>,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<geom_core::MarginDiag, AnalyticRung3Refusal> {
     crate::edge_nurbs::limb2(
         c,
         p,
@@ -486,10 +486,13 @@ fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
             Vec3::unit_x(),
         );
         assert!(
-            !super::closed_form_lies(&Span::new(&c, (0.0, TAU)), &s, band),
+            super::closed_form_lies(&Span::new(&c, (0.0, TAU)), &s, band).is_none(),
             "stage (a) at {d:e}"
         );
         let got = read(&c, (0.0, TAU), &s, Limb2Locus::Carrier, band);
-        assert_ne!(got, Ok(BandReading::Within), "the reader at {d:e}");
+        assert!(
+            !matches!(got, Ok(BandReading::Within { .. })),
+            "the reader at {d:e}: {got:?}"
+        );
     }
 }
