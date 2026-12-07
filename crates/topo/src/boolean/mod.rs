@@ -9108,8 +9108,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 }
                 (
                     line.carrier,
-                    line.span.0,
-                    line.span.1,
+                    line.overlap.0,
+                    line.overlap.1,
                     None,
                     line.gap,
                     Some(line.overlap),

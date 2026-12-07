@@ -750,3 +750,82 @@ fn a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet() {
         "ε/2.4: the cap edges in band refuse typed: {refused:?}"
     );
 }
+
+// ---- review probes (heldrecords/review-glued-meet), not for merge ----
+fn rv_rod(doc: ProfileDoc, plate: RecipeNodeId, cx: f64, z0: f64, length: f64, lean: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, body) = upright_rod(doc, cx, length);
+    against(
+        doc,
+        plate,
+        body,
+        &axes_at([0.0, -z0 * lean.sin(), z0 * lean.cos()], [1.0, 0.0, 0.0], [0.0, lean.cos(), lean.sin()]),
+    )
+}
+
+fn rv_outcome(doc: &ProfileDoc, members: &[RecipeNodeId]) -> String {
+    let (doc, u) = union_over(doc.clone(), members);
+    let ev = run(&doc);
+    if let Some(e) = failure(&ev, u) {
+        let s = format!("{e:?}");
+        return format!("REFUSED {}", &s[..s.len().min(2000)]);
+    }
+    let Some(value) = ev.value(u) else { return "member refused".into() };
+    let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else { return "not a body".into() };
+    let ff = value.contacts().rows().iter().filter(|c| matches!(c.record.kind(), topo::ContactKind::FaceFace(..))).count();
+    let vol = topo::test_support::pinned_volume(
+        "m",
+        &topo::test_support::finished("m", topo::Body::clone(body.body()), Tol::witness()),
+        Tol::witness(),
+    )
+    .volume;
+    match body.holding().finished(Tol::witness()) {
+        Ok(f) => format!("BUILT solids={} ff={ff} vol={vol:.12} bar={:?}", body.body().solids().count(), f.bar()),
+        Err(e) => {
+            let s = format!("{e:?}");
+            format!("BUILT-BUT-UNFINISHED ff={ff} vol={vol:.12} {}", &s[..s.len().min(2000)])
+        }
+    }
+}
+
+#[test]
+fn rv_probe_table() {
+    let eps = Tol::witness().eps();
+    let sel = std::env::var("RV").unwrap_or_default();
+    let fresh = || ProfileDoc::empty_derived("fold-ff", Tol::witness());
+    let ks = [600.0, 300.0, 150.0, 50.0, 10.0, 3.4, 3.2, 3.0, 2.6, 2.4, 2.0, 1.5, 1.2];
+    if sel.is_empty() || sel.contains("window") {
+        for k in ks {
+            let (doc, plate) = block(fresh(), (-2.0, 298.0), (-2.0, 2.0), 1.0);
+            let (doc, rod) = rv_rod(doc, plate, 0.0, 0.0, 1.0, eps / k);
+            println!("RV window lean=eps/{k}: {}", rv_outcome(&doc, &[plate, rod]));
+        }
+    }
+    if sel.is_empty() || sel.contains("cross") {
+        for k in [150.0, 3.4] {
+            let (doc, plate) = block(fresh(), (-2.0, 2.0), (-2.0, 2.0), 1.0);
+            let (doc, rod) = rv_rod(doc, plate, 0.0, 0.0, 300.0, eps / k);
+            println!("RV cross shortplate+rod300 lean=eps/{k}: {}", rv_outcome(&doc, &[plate, rod]));
+            let (doc, plate) = block(fresh(), (-2.0, 298.0), (-2.0, 2.0), 1.0);
+            let (doc, rod) = rv_rod(doc, plate, 0.0, 0.0, 300.0, eps / k);
+            println!("RV cross longplate+rod300 lean=eps/{k}: {}", rv_outcome(&doc, &[plate, rod]));
+        }
+    }
+    if sel.is_empty() || sel.contains("overhang") {
+        for cx in [297.8, 298.0, -1.9] {
+            for k in [150.0, 3.4] {
+                let (doc, plate) = block(fresh(), (-2.0, 298.0), (-2.0, 2.0), 1.0);
+                let (doc, rod) = rv_rod(doc, plate, cx, 0.0, 1.0, eps / k);
+                println!("RV overhang cx={cx} lean=eps/{k}: {}", rv_outcome(&doc, &[plate, rod]));
+            }
+        }
+    }
+    if sel.is_empty() || sel.contains("merge") {
+        for k in [150.0, 3.4] {
+            let (doc, plate) = block(fresh(), (-2.0, 298.0), (-2.0, 2.0), 1.0);
+            let (doc, a) = rv_rod(doc, plate, 0.0, 0.0, 1.0, eps / k);
+            let (doc, b) = rv_rod(doc, plate, 0.0, 1.0, 300.0, eps / k);
+            println!("RV merge plate,rodA,rodB lean=eps/{k}: {}", rv_outcome(&doc, &[plate, a, b]));
+            println!("RV merge rodA,rodB lean=eps/{k}: {}", rv_outcome(&doc, &[a, b]));
+        }
+    }
+}

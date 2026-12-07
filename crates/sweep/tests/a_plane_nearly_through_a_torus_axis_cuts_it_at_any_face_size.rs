@@ -64,3 +64,34 @@ fn a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size() {
         );
     }
 }
+
+// ---- review probe (heldrecords/review-glued-meet), not for merge ----
+#[test]
+fn rv_torus_probe() {
+    let tol = Tol::witness();
+    let lp = bulge_loop(vec![(Point2::new(2.0, -1.0), 1.0), (Point2::new(2.0, 1.0), 1.0)]);
+    let vp = Profile::new(SketchPlane::xy(), vec![lp]).validate(tol).unwrap();
+    let torus = revolve(&vp, axis_y(), Revolution::Full, tol).expect("revolves").body;
+    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 0.7);
+    let torus = finished("t", topo::transform_rigid(&torus, &geom_core::test_support::rigid(&spin, tol)).unwrap(), tol);
+    let half_torus = PI * PI * 2.0;
+    for half in [5.0, 30.0] {
+        for tilt in [3e-11, 1.5e-10, 2e-10, 3e-10, 5e-10, 1e-9, 3e-9, 1e-7, 1e-3] {
+            let slab = brick::<f64>((-half, half), (-half, half), (0.0, half), tol);
+            let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), tilt);
+            let slab = finished("s", topo::transform_rigid(&slab, &geom_core::test_support::rigid(&turn, tol)).unwrap(), tol);
+            let line = match topo::intersect(&torus, &slab, tol) {
+                Err(e) => { let s = format!("{e:?}"); format!("REFUSED {}", &s[..s.len().min(220)]) }
+                Ok(got) => match got.body() {
+                    None => "EMPTY".into(),
+                    Some(body) => {
+                        let m = topo::mass_properties(&body.body, tol, topo::test_support::pinned_resolution(tol));
+                        let vol = match m { Ok(m) => format!("vol-half={:.3e} pad={:.3e}", m.enclosure.volume - half_torus, m.enclosure.volume_pad), Err(e) => format!("unmeasured {e:?}") };
+                        format!("BUILT {vol} bar={:?} coincidences={} verdicts={}", body.body.bar(), body.coincidences.len(), body.verdicts.len())
+                    }
+                },
+            };
+            println!("RVT half={half} tilt={tilt:e}: {line}");
+        }
+    }
+}
