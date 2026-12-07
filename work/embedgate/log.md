@@ -162,3 +162,8 @@
   - The same lane (session_01BJC3B5PtHizJ4jneKYQarF) takes EdgeSpan first, then EdgeFace.
   - It writes each Spec section into the row and sends it to the orchestrator before coding.
   - Each gets a dual Opus review, as before.
+- 2026-12-07 (orchestrator): EdgeSpan spec approved (`embedgate/edge-span-ties` 081af2dbb).
+  - The reading: 8729's cut applied to each edge at the other's ends, with the overlap pieces tied as one shared edge.
+  - The call: each span end strictly inside the other edge must be a confirmed vertex–edge record, else it refuses EdgeSpanEndUnrecorded. Reading the ends out of the edge–edge record would infer a tie (PR 8574).
+  - Any EdgeSpanEndUnrecorded on a valid body is a door row under heldrecords, not a gate loosening.
+  - Added: a mutant that skips the span-middle sides on a partial overlap.
