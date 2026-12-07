@@ -2398,3 +2398,4 @@ re-pinned the two lines. **Please check these dispositions:**
 
     Designers archived.
 - 2026-12-07 06:58Z — **PR 8685** (doc-only): `NaryJudgement::body`'s doc fixed; it closes the P3 doc-drift row. The row lives on that branch, so it is removed from this one. I merge on green.
+- 2026-12-07 07:13Z — Ev asked on PR 8684 what is special about the first pair. I answered: step 1 is the only fold step whose operands are both members (from step 2 on, operand A is an accumulation, which no judgement computed), so it alone repeats a judgement. That holds where the judgement's rank order matches the list order.
