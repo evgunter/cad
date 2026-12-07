@@ -855,29 +855,10 @@ fn closed_candidates<T: Decide>(
 ) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
-    // `region` is the old edge's, which the plane×cylinder and plane×cone
-    // arms read the pose over. A line pair through a cone's apex is read
-    // again over the new edge's span once its ends are known
-    // (`replace_face`'s `pair_over_its_span`).
-    if let (Surface::Plane { .. }, Surface::Cylinder { .. })
-    | (Surface::Cylinder { .. }, Surface::Plane { .. }) = (new, held)
-    {
-        let (plane, cylinder) = if matches!(new, Surface::Plane { .. }) {
-            (new, held)
-        } else {
-            (held, new)
-        };
-        return Ok(
-            match c5::plane_cylinder_section(plane, cylinder, region, band)? {
-                c5::PlaneCylinderSection::TiltedEllipse(c) | c5::PlaneCylinderSection::Rim(c) => {
-                    Ok(vec![c])
-                }
-                c5::PlaneCylinderSection::ParallelLines { l1, l2 } => Ok(vec![l1, l2]),
-                c5::PlaneCylinderSection::TangentLine(_) => Err(SectionVerdict::Tangent),
-                c5::PlaneCylinderSection::Empty => Err(SectionVerdict::NoBranch),
-            },
-        );
-    }
+    // `region` is the ball the moved edge can occupy (`replace_face`'s
+    // `moved_region`), which the plane×cone door reads its pose over. A
+    // line pair through a cone's apex is read again over the new edge's
+    // span once its ends are known (`replace_face`'s `pair_over_its_span`).
     let lever = geom_brep::LeverBounds::Between {
         below: extent,
         above: geom_brep::edge_extent_sup(old, span.0, span.1),
