@@ -72,7 +72,7 @@ use core::num::NonZeroUsize;
 use geom_core::linalg::lsq::{self, LsqError};
 use geom_core::spline::{Built, KnotAlgebraError, KnotVector, KnotVectorIssue, SplineError, basis};
 use geom_core::spline::{KnotSpan, Knots, SpanLocate};
-use geom_core::{KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE, Point2, Point3, Readable};
+use geom_core::{KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE, Point2, Point3, Readable, Share};
 
 use crate::curves::banded::{self, BandedLu};
 use crate::curves::{NurbsCurve2, NurbsCurve3};
@@ -349,27 +349,42 @@ fn averaged_knots(params: &[f64], degree: usize) -> Result<KnotVector, FitError>
     KnotVector::clamped(knots, degree).map_err(|e| FitError::Assembly(Built::new(e)))
 }
 
-/// The averaged knot vector this stack builds for `params` at
-/// `degree` (Book Eq. 9.8) — **exposed for consumers that must
-/// interpolate on a parameterization the curve stack does not own**.
+/// **The averaged knots (Book Eq. 9.8) of `count` uniform shares**
+/// `i / (count − 1)` at `degree`, each knot a [`Share`]: the mean of
+/// `degree` consecutive shares is the one quotient
+/// `(Σi) / (degree · (count − 1))`, so each interior knot is a point at
+/// every scalar and the same bits the `f64` structure reads, a literal
+/// at `Sym`.
 ///
-/// That is M5 PR 10's §10.3 skinning need: a lofted surface's
-/// v-direction structure is one knot vector shared by EVERY u-column,
-/// so the surface builder chooses the parameters once, asks for the
-/// knots once, and hands both to [`interpolate_columns`].
+/// For a parameterization that is structure (a station count's
+/// fractions, read from no value of the model), whose knots are
+/// constants of the construction; [`interpolate_columns_over`] takes
+/// them. Parameters read from the model average at `T`
+/// ([`interpolate_columns_in`]).
 ///
 /// # Errors
 ///
-/// [`FitError::TooFewPoints`] when `params.len() < degree + 1`;
-/// [`FitError::Structure`] for degree zero;
-/// [`FitError::ParamCountMismatch`] for parameters that are not a
-/// clamped ascending `0 → 1` parameterization; and
-/// [`FitError::Assembly`] if the averaged vector of valid parameters is
-/// not a valid clamped knot vector.
-pub fn averaged_knot_vector(params: &[f64], degree: usize) -> Result<KnotVector, FitError> {
-    check_degree(params.len(), degree)?;
-    check_ordered(params)?;
-    averaged_knots(params, degree)
+/// [`FitError::TooFewPoints`] when `count < degree + 1`;
+/// [`FitError::Structure`] for degree zero; and
+/// [`FitError::Assembly`] where the shares' averages are not a valid
+/// clamped knot vector (a count so large that neighbours round onto one
+/// `f64`).
+pub fn uniform_averaged_knots<T: SpanLocate>(
+    count: usize,
+    degree: usize,
+) -> Result<Knots<T>, FitError> {
+    check_degree(count, degree)?;
+    let end = NonZeroUsize::new(degree + 1).unwrap_or(NonZeroUsize::MIN);
+    let whole = degree * (count - 1);
+    let interior = (1..(count - degree)).map(|j| {
+        let sum: usize = (j..j + degree).sum();
+        (T::share(Share::of(sum, whole)), NonZeroUsize::MIN)
+    });
+    let runs = core::iter::once((T::zero(), end))
+        .chain(interior)
+        .chain(core::iter::once((T::one(), end)))
+        .collect();
+    Knots::new(runs, degree).map_err(|e| FitError::Assembly(Built::new(e)))
 }
 
 /// A refusal of the linear system the fit built.
@@ -406,7 +421,7 @@ fn check_degree(n: usize, degree: usize) -> Result<(), FitError> {
 /// or per section): a mismatch and a misordering are both
 /// [`FitError::ParamCountMismatch`], whose counts tell them apart. The
 /// one check of a caller's parameterization, read by every door that
-/// takes one (the fits here, `averaged_knot_vector`, and `sweep`'s
+/// takes one (the fits here, and `sweep`'s
 /// explicit-parameter skin and loft doors).
 ///
 /// # Errors
@@ -543,8 +558,8 @@ pub fn interpolate_columns_in<T: SpanLocate>(
 /// [`interpolate_columns_in`] over knots the caller states in place of
 /// the averages formed in `T`: for a parameterization that is structure
 /// (a count's fractions, read from no value of the model), whose
-/// averaged knots ([`averaged_knot_vector`], at `f64`) are constants of
-/// the construction and enter `T` as points at every scalar.
+/// averaged knots ([`uniform_averaged_knots`]) are constants of the
+/// construction, points at every scalar.
 ///
 /// # Errors
 ///
@@ -619,7 +634,7 @@ fn averaged_knots_in<T: SpanLocate>(params: &[T], degree: usize) -> Result<Knots
     let n = params.len();
     let end = NonZeroUsize::new(degree + 1).unwrap_or(NonZeroUsize::MIN);
     let mut runs = vec![(T::zero(), end)];
-    let p = T::count(degree);
+    let p = T::integer(degree);
     for j in 1..(n - degree) {
         let mut s = T::zero();
         for u in &params[j..j + degree] {

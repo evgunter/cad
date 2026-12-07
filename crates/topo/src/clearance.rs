@@ -417,7 +417,7 @@ pub struct Side<'b, T: Real> {
     pub faces: Vec<FaceKey>,
 }
 
-impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
+impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// The side's faces read into carrier windows for [`Sweep::run`],
     /// in the order of [`Self::faces`]. `which` is the side this one is
     /// of its question, which a refusal names the face by.
@@ -3602,6 +3602,11 @@ struct Window<'b, T: Real> {
     /// The face's boundary, lifted: what the injectivity question reads
     /// two faces' shared cells and a cell's local boundary off.
     boundary: Boundary,
+    /// How far the boundary's stored rows sit off their carriers
+    /// ([`measured_allowance`]): what every reading of the face's chart
+    /// window in this engine widens by, the window's own and its
+    /// cover's in depth ([`parted_in_depth`]).
+    allowance: crate::cover::RowAllowance<T>,
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
@@ -3799,6 +3804,30 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
     (-apex, apex)
 }
 
+/// **The allowance this engine widens a face's chart window by**: the
+/// largest envelope the stored rows of its boundary measured
+/// ([`geom_brep::PcurveCertificate::envelope`]), each row's carrier
+/// sitting no farther than that off the row's chart image. A
+/// certificate's measure, read here because the engine certifies; the
+/// band of a clearance question is the question's own and need not be
+/// the band the rows were certified on, so it is no bound on them.
+fn measured_allowance<T: geom_core::Certifies>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+) -> crate::cover::RowAllowance<T> {
+    let envelope = f
+        .boundary_by_loop()
+        .flat_map(|(_, members, _)| members)
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { he, .. } => body.pcurve(he),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .fold(T::zero(), |widest, row| {
+            widest.max(row.certificate().envelope)
+        });
+    crate::cover::RowAllowance::measured(envelope)
+}
+
 /// **Which carriers are admitted, and the argument for each window.**
 ///
 /// A window must be a SUPERSET of the face's region in carrier
@@ -3814,8 +3843,9 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// - **Cylinder**: `v` is the axial coordinate, affine, and takes the
 ///   boundary's range. `u` is the azimuth: where the face is the side
 ///   of its one loop that the loop bounds in the chart, it takes the
-///   range its boundary's chart images span, widened by their
-///   certificate slack ([`crate::cover::bounded_chart_window`]). The
+///   range its boundary's chart images span, widened by the slack of
+///   the envelopes their rows measured ([`measured_allowance`],
+///   [`crate::cover::bounded_chart_window`]). The
 ///   face then lies inside its boundary's lifted span, and each boundary
 ///   point pulls back to within the chord slack of its image, both
 ///   points on circles of the one radius about the axis; any other face,
@@ -3837,7 +3867,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// - **Torus**: both coordinates are periodic, so no box bounds either.
 ///   The boundary's stored chart images do, where the face is the side
 ///   of its one loop that the loop bounds in the chart: the window is
-///   their rectangle, widened by its certificate slack
+///   their rectangle, widened by the same slack
 ///   ([`crate::cover::bounded_chart_window`]), each channel the whole
 ///   turn where that spans a period or an end does not certify
 ///   ([`lifted_ends`]). Any other face takes the whole tube.
@@ -3863,7 +3893,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// `newell_plane` (a swept segment, the sketch's `x` axis), read as
 /// stored. `refines` is the door that refuses a chart subdivision
 /// cannot narrow, whatever made it wide.
-fn window_of<'b, T: Decide + CertifiedBounds>(
+fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
     side: Which,
@@ -3904,9 +3934,10 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
+    let allowance = measured_allowance(body, f);
     // The chart window a torus, sheet or cylinder face's boundary
     // reads, in the channels its carrier reads; `None` off those.
-    let chart = || crate::cover::bounded_chart_window(body, face);
+    let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -4010,6 +4041,7 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         v,
         body,
         boundary,
+        allowance,
         poses: injective::FacePoses::default(),
     })
 }
@@ -5046,12 +5078,24 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
     band: Band,
     lift: impl Fn(T) -> Interval,
 ) -> bool {
-    let read = |w: &Window<'_, T>| depth_gap::face_read(w.body, w.face, band);
+    let read = |w: &Window<'_, T>| depth_read(w, band);
     let (Some(rx), Some(ry)) = (read(x), read(y)) else {
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
         .any(|gap| definitely_positive(CLEARANCE_DEPTH_GAP, lift(gap) - c, band))
+}
+
+/// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
+/// Its cover widens the face's chart window by the window's own
+/// allowance ([`measured_allowance`]) and not by `band`'s zero width:
+/// the question's band is no bound on the rows, and the engine's two
+/// readings of one window rest on one allowance.
+fn depth_read<T: geom_brep::ScalarLanes>(
+    w: &Window<'_, T>,
+    band: Band,
+) -> Option<depth_gap::Read<T>> {
+    depth_gap::face_read_within(w.body, w.face, band, w.allowance)
 }
 
 /// **What a cell's support along a direction is read off**: the
@@ -6993,6 +7037,119 @@ mod winding_rate {
                 h.pl[0]
             );
         }
+    }
+}
+
+/// The engine's depth read of a torus face whose rows sit off their
+/// carriers, at a question finer than the rows' band.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod depth_read_rows {
+    use geom_brep::{Channel, EdgeCurve, Pcurve, PcurveCache};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{Which, depth_read, window_of};
+    use crate::live::BoundaryMember;
+
+    /// **The depth gap's cover of a torus face holds the face at a
+    /// question finer than its rows' band.** A wall's four stored rows
+    /// are certified again with their images turned back about the axis
+    /// by `0.5 ε` of arc at the outer equator, so each sits up to half
+    /// an ε off its carrier, inside the band it is certified on, and
+    /// the images' hull ends that far short of the face's `u = 1.9`
+    /// end. The engine is asked at a band a thousand times finer. Its
+    /// cover's box must still hold the point of the face's boundary at
+    /// that end on the outer equator, which sets the box's least `x`.
+    ///
+    /// Red where the cover widens by the question band's zero width
+    /// (the box then ends `0.47 ε` short of the point), and red where
+    /// the read hands the cover no allowance.
+    #[test]
+    fn the_depth_gaps_cover_holds_a_torus_face_whose_rows_sit_half_an_eps_off() {
+        let (major, minor) = (2.0_f64, 0.5_f64);
+        let (u1, us, vs) = (1.9_f64, (0.3, 1.9), (-0.7, 0.8));
+        let (mut body, face) = crate::boxes::tests::torus_wall(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            major,
+            minor,
+            us,
+            vs,
+        );
+        let rows_band = Band::linear(Tol::witness()).unwrap();
+        let eps = rows_band.zero();
+        let turned = 0.5 * eps / (major + minor);
+        let rows: Vec<_> = {
+            let f = body.proven_face(face);
+            let surface = f.surface().unwrap().clone();
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|(he, edge)| {
+                    let stored = body.pcurve(he).expect("the mint stored the row");
+                    let (t0, t1) = stored.params();
+                    let image = match *stored.pcurve() {
+                        Pcurve::Harmonic {
+                            u: Channel::Angle { phase, winding },
+                            v,
+                        } => Pcurve::Harmonic {
+                            u: Channel::Angle {
+                                phase: phase - turned,
+                                winding,
+                            },
+                            v,
+                        },
+                        ref other => panic!("a torus row's azimuth is an angle: {other:?}"),
+                    };
+                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
+                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, rows_band)
+                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
+                    (he, row)
+                })
+                .collect()
+        };
+        assert_eq!(rows.len(), 4, "the wall's four rows");
+        let widest = rows
+            .iter()
+            .map(|(_, row)| row.certificate().envelope)
+            .fold(0.0, f64::max);
+        assert!(
+            0.4 * eps < widest && widest <= eps,
+            "the turned rows measured {widest}, not about half of {eps}"
+        );
+        for (he, row) in rows {
+            body.attach_pcurve(he, row);
+        }
+        let question = Band::new(1e-3 * eps, 1e-2 * eps).unwrap();
+        let w = window_of(&body, face, Which::First, None)
+            .unwrap_or_else(|e| panic!("the wall windows: {e:?}"));
+        let end = (major + minor) * u1.cos();
+        let read = depth_read(&w, question).expect("the wall is read in depth");
+        let held = read.cover().aabb(0.0);
+        assert!(
+            held.min_x <= end,
+            "the depth gap's box starts at x = {}, {} past the face's end at {end}",
+            held.min_x,
+            held.min_x - end
+        );
+        // The control: the same box with no allowance misses that point,
+        // so the row reads a box the allowance is what moves.
+        let bare = crate::cover::face_cover_within(
+            &body,
+            face,
+            question,
+            crate::cover::RowAllowance::none(),
+        )
+        .unwrap()
+        .aabb(0.0);
+        assert!(
+            bare.min_x > end,
+            "the control: with no allowance the box ends at {}, which already holds {end}",
+            bare.min_x
+        );
     }
 }
 
