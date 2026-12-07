@@ -2488,3 +2488,11 @@ Minors:
 - m4: wall-less flush rims are unguarded and unwitnessed.
 
 R2 also corrects my brief: `charged_side` does not read 8693's `ChartLever`. Holding adjudication for R1.
+
+2026-12-07 14:10Z — PR 8706 R1 (Opus) reports APPROVE-WITH-FIXES. Its MAJOR is the same as R2's M2: a mutant that removes the wall reading survives. Adjudication of the union:
+- **F1, R2 M1 upheld over R1.** R1 read the ∩ census as D1's two cusp edges. The PR's own TANG note (tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md:103) says they are each wall's seam, "not the two cusp edges D1 tier 3 asks for". README:587 (Ev, PR 5395) and main's typed refusal stand. Ruling: the aligned ∩ and p1 ∩ refuse typed until the cusp form is built. File the tier 3′ blind-spot row. If no clean refusal site exists, lane G stops and reports; the `[ev]` route is my call.
+- **F2:** witness the wall reading with a row the direction-only mutant turns red; if none can be built, report before deleting (fork 3 put it in).
+- **F3:** gate `crescent` on a wall-less tie, per fork 3. **F4:** `Answering::Any` climb in `bounds_overlap`. **F5:** docs (spline, non-plane, "narrowing", note at `coincident_run`).
+- **F6:** rows for the wall-less flush rim and the identity clause. **F7:** correct the body's claims 3, 4 and 5.
+
+Not taken (style): the reader triplication (P3 row exists), mutants.py (dated), the splitdoor row wording, Q7 (body only). Fix pass sent to lane G, after its demo-tour run.
