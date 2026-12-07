@@ -2976,17 +2976,16 @@ impl LocalMemo {
         c: Cell,
         band: Band,
     ) -> Option<Rc<[Point3<Interval>]>> {
+        // Off a plane nothing is read, so nothing is kept.
+        if !matches!(w.surface, Surface::Plane { .. }) {
+            return None;
+        }
         let key = cell_key(side_b, index, c);
         if let Some(part) = self.parts.get(&key) {
             return part.clone();
         }
-        let part = match w.surface {
-            Surface::Plane { .. } => {
-                let local = self.get(side_b, index, w, c, band);
-                injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from)
-            }
-            _ => None,
-        };
+        let local = self.get(side_b, index, w, c, band);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from);
         self.parts.insert(key, part.clone());
         part
     }
@@ -5146,7 +5145,7 @@ fn parted_on_faces<T: Real>(
         return false;
     }
     let hull = |p: Option<Rc<[Point3<Interval>]>>, w: &Window<'_, T>, cell: Cell| {
-        p.and_then(Hull::net)
+        p.and_then(Hull::part)
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
     let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
@@ -5213,7 +5212,10 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
-    Net(Rc<[Point3<Interval>]>),
+    Net(Vec<Point3<Interval>>),
+    /// The corners of a plane face's part of the cell, shared with the
+    /// walk's memo; never empty, since only [`Hull::part`] builds one.
+    Part(Rc<[Point3<Interval>]>),
     /// The carrier's point at the cell's centre, its two partials
     /// enclosed over the whole cell, and the cell's offset from the
     /// centre along each axis.
@@ -5230,9 +5232,14 @@ enum Hull {
 impl Hull {
     /// A net of `points`; `None` where there are none, which hold no
     /// cell.
-    fn net(points: impl Into<Rc<[Point3<Interval>]>>) -> Option<Self> {
-        let points = points.into();
+    fn net(points: Vec<Point3<Interval>>) -> Option<Self> {
         (!points.is_empty()).then_some(Self::Net(points))
+    }
+
+    /// A face's part of a cell read off its `corners`; `None` where there
+    /// are none, a cell holding no point of its face.
+    fn part(corners: Rc<[Point3<Interval>]>) -> Option<Self> {
+        (!corners.is_empty()).then_some(Self::Part(corners))
     }
 
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
@@ -5282,6 +5289,11 @@ impl Hull {
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
+            Self::Part(ref corners) => corners
+                .iter()
+                .map(|&p| at(p))
+                .reduce(geom_core::SpanLocate::enclosure_hull)
+                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
             Self::Jet {
                 at: p,
                 du,

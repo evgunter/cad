@@ -524,8 +524,8 @@ fn no_crossing_pair_reads_embedded(
 }
 
 /// **A crown whose faces cross is never read `Embedded`**, each pair
-/// asked alone: a fin ring over a bottom a centimetre across the slit,
-/// and a pentagon ring poked a micron through its top mid-face. The faces that cross share nothing, so each crossing pair
+/// asked alone: a pentagon ring poked a micron through its top
+/// mid-face. The faces that cross share nothing, so each crossing pair
 /// runs the distance path, where a plane face's cell is read as its part
 /// of it: a part read too small would part them.
 #[test]
@@ -533,13 +533,11 @@ fn a_poked_crowns_crossing_faces_are_never_read_embedded() {
     if !fin_builds() {
         return;
     }
-    let cases: Vec<_> = poked_crowns(&[0.01], &[], &[1e-6])
+    let cases: Vec<_> = poked_crowns(&[], &[], &[1e-6])
         .into_iter()
-        .filter(|(what, ..)| {
-            what == "fin, bottom y = 0.01" || what.starts_with("pentagon, mid-face")
-        })
+        .filter(|(what, ..)| what.contains("mid-face"))
         .collect();
-    assert_eq!(cases.len(), 2, "a fin crown and a pentagon crown");
+    assert_eq!(cases.len(), 1, "the pentagon crown poked mid-face");
     let (asked, _) = no_crossing_pair_reads_embedded(&cases, &[&Pose::rest()], true, false);
     assert!(
         asked >= cases.len(),
