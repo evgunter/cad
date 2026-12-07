@@ -3281,6 +3281,36 @@ fn present<'a: 'h, 'h>(
     }
 }
 
+/// **The corners of a plane face's part of a cell**, for a cell that
+/// shares nothing with the cell it is read against: the images of the
+/// corners of the rectangles presenting it with no shared cell
+/// ([`present_plane`]). Each rectangle's image holds the face's points
+/// in its piece, and a plane's chart is affine, so that image is the
+/// parallelogram its four corners span: every point of the face in the
+/// cell lies in the convex hull of the corners. Empty where the face has
+/// no point in the cell. `None` off a plane, and where no presentation
+/// reads the cell.
+pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
+    if !matches!(piece.surface, Surface::Plane { .. }) {
+        return None;
+    }
+    let read = present_plane(piece, &[], &[], band).ok()?;
+    Some(
+        read.pieces()
+            .iter()
+            .flat_map(|p| {
+                [
+                    (p.x.0, p.y.0),
+                    (p.x.1, p.y.0),
+                    (p.x.0, p.y.1),
+                    (p.x.1, p.y.1),
+                ]
+                .map(|(x, y)| p.image((x, x), (y, y)))
+            })
+            .collect(),
+    )
+}
+
 /// **Whether a presentation has a side read by its chart curve's
 /// enclosures alone** ([`Form::Row`]): no separator's value is read along
 /// it, so the carrier arm signs no piece it bounds.

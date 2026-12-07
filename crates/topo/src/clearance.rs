@@ -2578,7 +2578,11 @@ where
         // faces' depths. Those are a fact of the faces, the same at
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
-        // split has made (`depth` counts the splits above a pair).
+        // split has made (`depth` counts the splits above a pair). The
+        // injectivity question reads a plane face's part of its cell
+        // last, where the cell's own support leaves the pair open: a
+        // cell holding the face's corner holds its carrier beyond it too,
+        // which may reach the other face where the face does not.
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2586,7 +2590,8 @@ where
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
-            && along.unwrap_or_else(|| support(lo))
+            && (along.unwrap_or_else(|| support(lo))
+                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
         {
             r.below = Some(Reading::Clear);
         }
@@ -2725,7 +2730,8 @@ where
         }) {
             {
                 let sep = separation(&pair.a.enc, &pair.b.enc);
-                let sup = support_separation((x, pair.a), (y, pair.b));
+                let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
+                let sup = support_separation((x, pair.a, &ha), (y, pair.b, &hb));
                 eprintln!(
                     "TMP_TRACE floor stop={stop:?} faces=({:?},{:?}) depth={} below={} above={} \
                      sh={sh:?} along={along:?} sep=[{:e},{:e}] support={:?} a.u={:?} a.v={:?} \
@@ -5068,12 +5074,67 @@ fn separated_by_support<T: Real>(
     c: Interval,
     band: Band,
 ) -> bool {
-    support_separation((x, pair.a), (y, pair.b)).is_some_and(|d| {
+    let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+}
+
+/// [`separated_by_support`] over the hulls `ha` and `hb` of what is
+/// read of each cell.
+fn apart_by_support<T: Real>(
+    (x, a, ha): (&Window<'_, T>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, T>, Cell, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    support_separation((x, a, ha), (y, b, hb)).is_some_and(|d| {
         matches!(
             decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
             Ok(Sign::Positive)
         )
     })
+}
+
+/// **Whether two plane faces' parts of their cells are apart by more
+/// than `c` along a direction**: [`apart_by_support`] over each plane
+/// face's part of its cell ([`injective::plane_part_corners`]) in place
+/// of the cell, where a face's part is read, and the cell where it is
+/// not. A cell holding no point of its face parts the pair. Where
+/// neither part is read it is [`separated_by_support`]'s reading, which
+/// the caller has taken.
+///
+/// A face's part is read in its body's frame, the frame its boundary is
+/// lifted in, so only the injectivity question reads it: its two sides
+/// are one body.
+fn parted_on_faces<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let pair = task.pair;
+    let mut part = |second: bool, index: usize, w: &Window<'_, T>, cell: Cell| {
+        if !matches!(w.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let local = locals.get(second, index, w, cell, band);
+        injective::plane_part_corners(&piece_of(w, cell, &local), band)
+    };
+    let (pa, pb) = (
+        part(false, task.i, x, pair.a),
+        part(true, task.j, y, pair.b),
+    );
+    if pa.is_none() && pb.is_none() {
+        return false;
+    }
+    if pa.as_ref().is_some_and(Vec::is_empty) || pb.as_ref().is_some_and(Vec::is_empty) {
+        return true;
+    }
+    let hull = |p: Option<Vec<Point3<Interval>>>, w: &Window<'_, T>, cell: Cell| {
+        p.map_or_else(|| Hull::of(&w.surface, cell), Hull::Net)
+    };
+    let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
 }
 
 /// **Whether two faces' depths part them by more than `c`**: a gap
@@ -5131,8 +5192,10 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
 /// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box.
+/// [`NurbsSurface::rect_net`] refuses, the cell's box; or the corners of
+/// a plane face's part of it ([`parted_on_faces`]).
 enum Hull {
+    /// Points whose convex hull holds what is read of the cell.
     Net(Vec<Point3<Interval>>),
     /// The carrier's point at the cell's centre, its two partials
     /// enclosed over the whole cell, and the cell's offset from the
@@ -5173,7 +5236,8 @@ impl Hull {
     /// With every restricted weight certified positive (which
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
-    /// linear `⟨P, n⟩` lies in the hull of its values at them.
+    /// linear `⟨P, n⟩` lies in the hull of its values at them; so does
+    /// each point of a plane face's part of the cell, of its corners.
     ///
     /// An analytic chart is smooth, and the cell is convex, so for each
     /// `(u, v)` of the cell the mean-value theorem, applied to
@@ -5194,7 +5258,7 @@ impl Hull {
                 .iter()
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("`rect_net` answers no empty net")),
+                .unwrap_or_else(|| unreachable!("no net and no face's part read is empty")),
             Self::Jet {
                 at: p,
                 du,
@@ -5216,10 +5280,11 @@ impl Hull {
 /// line between the two boxes' centres — and only chooses: the bound is
 /// true along any `n`, so `n` itself is not certified. The raw compares
 /// here are that choice and each direction's choice of orientation;
-/// neither decides anything. `None` where no direction is finite.
+/// neither decides anything. `None` where no direction is finite. Each
+/// support is read off the cell's hull as the caller hands it.
 fn support_separation(
-    (x, a): (&Window<'_, impl Real>, Cell),
-    (y, b): (&Window<'_, impl Real>, Cell),
+    (x, a, ha): (&Window<'_, impl Real>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, impl Real>, Cell, &Hull),
 ) -> Option<Interval> {
     let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let normal = |s: &Surface<Interval>, c: Cell| {
@@ -5232,7 +5297,6 @@ fn support_separation(
         mid(b.enc.y) - mid(a.enc.y),
         mid(b.enc.z) - mid(a.enc.z),
     );
-    let (ha, hb) = (Hull::of(&x.surface, a), Hull::of(&y.surface, b));
     [normal(&x.surface, a), normal(&y.surface, b), centres]
         .into_iter()
         .filter(|n| n.checked_nonzero_length().is_ok())
