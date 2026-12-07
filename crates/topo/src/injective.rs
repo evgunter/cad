@@ -13243,8 +13243,8 @@ impl On {
 /// **What is read.** Each derivative is read as the sine of the angle
 /// at which the face leaves the separator, `∇ψ·Φ_a / (|∇ψ|·|Φ_a|)` over
 /// the rectangle: its sign is the face's own side ([`departing`]), and its
-/// magnitude is the face's share of how the pair parts, which the
-/// caller sums and bands ([`parts`]). A face with no zero side is read
+/// magnitude is read by no separator past its sign: no length of the
+/// faces gates the certificate. A face with no zero side is read
 /// by `ψ`'s value over it, a distance, at the band.
 ///
 /// With the other face's carrier as `ψ` and the zero side on the shared
@@ -14555,8 +14555,9 @@ fn plane_side(
 ///   its axis) is decided within the band at [`SELF_INTERSECTION_PENCIL`].
 ///   Where it is not, the carriers are not one pencil to within the
 ///   band: the node has opened or crosses, and the pencil reads nothing.
-/// - **The parting** ([`curves_off`], at the second-order arm's site). Near `v`, along a unit direction `t` of the faces'
-///   common tangent plane, `sep`'s carrier over `other` is
+/// - **The parting** ([`curves_off`], at the second-order arm's site).
+///   Near `v`, along a unit direction `t` of the faces' common tangent
+///   plane, `sep`'s carrier over `other` is
 ///   `κ(t)·s²/2 + O(s³)`, `κ(t) = 2μ·(n_e·t)(n_f·t)/(ρ + r)`: the
 ///   relative curvature along `t`. It is read along one direction, `t`
 ///   the bisector of the two arcs' directions out of `v`
@@ -14565,9 +14566,12 @@ fn plane_side(
 ///   plane was read on the face. `ρ + r ≤ 3r` wherever the carrier is
 ///   within a radius, so `2|μ|·|n_e·t|·|n_f·t| / 3r` is no more than
 ///   `κ(t)`, which is no more than the relative curvature's greatest
-///   over the corner. Its sagitta at the pair's extent ([`extent_of`])
-///   is decided past the band: the curvatures decided apart, levered as
-///   `[topology.tiers]` reads a contact leaving along one tangent ray.
+///   over the corner. It is decided one strict sign against no band
+///   ([`curves_off`]): the curvatures apart. No depth is read at the
+///   node: the residual below is the zeroth-order distance that holds
+///   the crossing beside the node within ε, so `κ`'s lower bound sets
+///   only the ball, `√(2·band/κ)`, that routes an unparted cell to
+///   refuse at once or to split.
 /// - **The turn** each arc's carrier sign reads is tier 3's
 ///   ([`held_to_turns`], separator 1's spelling); a contradiction is
 ///   refused as separator 1 refuses it.
@@ -14579,7 +14583,7 @@ fn plane_side(
 /// the band in metres of `sep`'s carrier, so it is the set where moving
 /// `sep`'s carrier by no more than the band would put the point on it,
 /// a sliver along each arc and the ball of radius about `√(band/κ)`
-/// about `v` (the carrier moved by ε, [`parts`]).
+/// about `v` (the carrier moved by ε).
 ///
 /// Cylinders only: a cone's carrier is a quadric on one nappe, and no
 /// witness asks it
@@ -15594,10 +15598,9 @@ fn graph_run(
 /// carrier over the piece, which [`sign_on`] reads by membership. The
 /// magnitude is not dropped: each edge's slope `m·c′ / advance` is
 /// hulled into [`Psi::Graph`]'s `slope`, which sets `ψ`'s gradient
-/// ([`Psi::gradient_norm`], [`Psi::lipschitz`]). That divides
-/// [`sign_on`]'s rate and is the worth [`parts`]' banded sum is read at,
-/// so a near-zero advance widens the slope and makes both harder, never
-/// easier. That path is what keeps the band: a slope taken out of the
+/// ([`Psi::gradient_norm`]). That divides [`sign_on`]'s rate, so a
+/// near-zero advance widens the slope and makes the reading harder,
+/// never easier. That path is what keeps the band: a slope taken out of the
 /// hull would read a steep graph as a gentle one. Where `m·c′` is zero
 /// the slope does not carry the advance's magnitude, and needs not: `ψ`
 /// is then `m·p` over the piece, whatever `γ` is.
