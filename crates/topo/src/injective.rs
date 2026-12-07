@@ -582,11 +582,6 @@ pub(crate) struct Facts {
     /// **The face's own edges behind each name** its boundary holds for
     /// edges a record ties end to end.
     owns: Owns<EdgeKey>,
-    /// **How each face across a tie stands from this one's side**, by
-    /// the tie's name and the other face: tier 3′'s class in place of
-    /// tier 3's where the two faces share no edge of the tie
-    /// ([`class_of`]).
-    across: BTreeMap<(EdgeKey, FaceKey), crate::EdgeClass>,
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
@@ -660,26 +655,6 @@ impl Facts {
             let run = run.certified();
             run.length().is_certified().then_some(run)
         };
-        // A tie's rows from this face, under the name its boundary holds
-        // the tie's edges by.
-        let across = kept
-            .record_ties()
-            .edges
-            .iter()
-            .filter_map(|tie| {
-                let name = edges
-                    .iter()
-                    .find(|e| own_edges(e.key).iter().any(|o| tie.edges.contains(o)))?
-                    .key;
-                Some(
-                    tie.across
-                        .iter()
-                        .filter(move |((from, _), _)| *from == face)
-                        .map(move |&((_, other), class)| ((name, other), class)),
-                )
-            })
-            .flatten()
-            .collect();
         Self {
             classes: edges
                 .iter()
@@ -687,7 +662,6 @@ impl Facts {
                 .filter_map(|o| Some((o, kept.class(o)?)))
                 .collect(),
             owns: owns.clone(),
-            across,
             // A name for two tied edges runs from the nearer: the lesser
             // of the face's runs from each.
             edge_runs: edges
@@ -820,7 +794,6 @@ impl Boundary {
         self.facts = Some(Facts {
             classes: BTreeMap::new(),
             owns: BTreeMap::new(),
-            across: BTreeMap::new(),
             edge_runs: self
                 .edges
                 .iter()
@@ -13579,15 +13552,8 @@ fn first_order(
         .iter()
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
-    // Each side holds the other to its own turns: across a tie the two
-    // faces' classes need not agree ([`class_of`]).
-    let classes_y: Vec<(EdgeKey, Option<crate::EdgeClass>)> = ey
-        .iter()
-        .filter_map(|&i| y.boundary.edges.get(i))
-        .map(|e| (e.key, class_of(y, x, e.key)))
-        .collect();
     if two && creased {
-        for (sep, other, classes) in [(x, &py, &classes), (y, &px, &classes_y)] {
+        for (sep, other) in [(x, &py), (y, &px)] {
             let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
                 continue;
             };
@@ -13635,7 +13601,7 @@ fn first_order(
                 // through the vertex. Holding every zero near two meeting
                 // creases to both turns is wrong: two creases of a corner
                 // may turn apart while the cell lies along one.
-                match held_to_turns(classes, |e| p.zero.along(e), &psi, sep, read.side()) {
+                match held_to_turns(&classes, |e| p.zero.along(e), &psi, sep, read.side()) {
                     Ok(()) => {}
                     Err(Held::Contradicted(edge)) => {
                         return Outcome::Refuse(EngineRefusal::TurnContradicted {
@@ -13955,10 +13921,11 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
 }
 
 /// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
-/// the edge the two faces share under that name, as kept on `x`'s face;
-/// where the name is a tie and the two hold no edge of it in common,
-/// tier 3′'s reading of `y`'s face from `x`'s side ([`Facts::across`]).
-/// `None` where neither read one, or `x`'s face holds no facts.
+/// the edge the two faces share under that name, as kept on `x`'s face.
+/// Where the name is a tie and the two hold no edge of it in common, no
+/// class is read: the faces are not two sides of one edge's wedge, and a
+/// separator holds them to no turn. `None` there, where tier 3 read
+/// none, or where `x`'s face holds no facts.
 fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
     let fx = x.boundary.facts.as_ref()?;
     let owns = |f: Option<&Facts>| -> Vec<EdgeKey> {
@@ -13966,10 +13933,8 @@ fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeCl
             .map_or_else(|| vec![edge], |o| o.iter().copied().collect())
     };
     let theirs = owns(y.boundary.facts.as_ref());
-    match owns(Some(fx)).into_iter().find(|o| theirs.contains(o)) {
-        Some(shared) => fx.classes.get(&shared).copied(),
-        None => fx.across.get(&(edge, y.face)).copied(),
-    }
+    let shared = owns(Some(fx)).into_iter().find(|o| theirs.contains(o))?;
+    fx.classes.get(&shared).copied()
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of

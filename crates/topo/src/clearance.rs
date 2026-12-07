@@ -4432,28 +4432,12 @@ impl PointTies {
             .filter_map(|c| Some((c.first().copied()?, c)))
             .flat_map(|(least, c)| c.into_iter().map(move |v| (v, least)))
             .collect();
-        // Every pair of a class of tied edges is a tie, so each edge's
-        // sense against its class's least edge is its own tie with it.
-        let mut least: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
-        for tie in &records.edges {
-            for e in tie.edges {
-                let l = least.entry(e).or_insert(e);
-                *l = (*l).min(tie.edges[0]).min(tie.edges[1]);
-            }
-        }
-        let mut edges = BTreeMap::new();
-        for tie in &records.edges {
-            let [a, b] = tie.edges;
-            for (e, o) in [(a, b), (b, a)] {
-                let l = least[&e];
-                if o == l {
-                    edges.insert(e, (l, tie.reversed));
-                }
-                if e == l {
-                    edges.insert(e, (l, false));
-                }
-            }
-        }
+        let edges = records
+            .edges
+            .iter()
+            .filter_map(|class| Some((class.first()?.0, class)))
+            .flat_map(|(least, class)| class.iter().map(move |&(e, o)| (e, (least, o))))
+            .collect();
         Self { vertices, edges }
     }
 

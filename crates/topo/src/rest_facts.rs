@@ -181,42 +181,17 @@ pub struct Tier3Facts<T: geom_core::Real> {
 
 /// **The ties a solid's confirmed records make, as the injectivity
 /// question reads them** (`[topology.tiers]`, the finished body): two
-/// vertices one shared vertex, two line edges end to end one shared
+/// vertices one shared vertex, line edges tied end to end one shared
 /// edge. Derived at each finish from the records it confirmed; the
 /// records store no witness.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RecordTies {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
-    pub(crate) edges: Vec<EdgeTie>,
-}
-
-impl RecordTies {
-    /// Whether `face` holds a cell of one of these ties: a tied vertex or
-    /// a tied edge on its boundary.
-    pub(crate) fn touch<T: geom_core::Real>(&self, body: &Body<T>, face: FaceKey) -> bool {
-        if self.vertices.is_empty() && self.edges.is_empty() {
-            return false;
-        }
-        body.face(face).is_some_and(|f| {
-            f.boundary().any(|m| {
-                self.vertices.iter().flatten().any(|&v| v == m.vertex())
-                    || matches!(m, crate::live::BoundaryMember::Edge { edge, .. }
-                        if self.edges.iter().any(|t| t.edges.contains(&edge.key())))
-            })
-        })
-    }
-}
-
-/// **Two line edges a record ties end to end**: the second runs from the
-/// first's end to its start where `reversed`. Each face of either is
-/// read against each face of the other as two faces across one edge
-/// are, from its own side: `((face, other), class)`. A face of both
-/// edges holds no row against itself.
-#[derive(Clone, Debug)]
-pub(crate) struct EdgeTie {
-    pub(crate) edges: [EdgeKey; 2],
-    pub(crate) reversed: bool,
-    pub(crate) across: Vec<((FaceKey, FaceKey), EdgeClass)>,
+    /// **Each class of line edges tied end to end**, the least edge first,
+    /// each with whether it runs the other way from the least. Every pair
+    /// of a class is a confirmed record of its own
+    /// (`census::self_ties`).
+    pub(crate) edges: Vec<Vec<(EdgeKey, bool)>>,
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {

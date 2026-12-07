@@ -767,6 +767,50 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
     }
 }
 
+/// **The gate reads the sides at every tied point** (`[topology.tiers]`,
+/// the finished body; `self_ties`): a corner of one solid on its own
+/// corner, on one point key or on two a vertex–vertex record ties,
+/// reaching into the cube's material refuses at the tie reading
+/// (`BoundaryCrossesItself`), so no shared-vertex reading excuses it;
+/// turned away it rests, and the vertex record is a tie. Each body is
+/// one solid of two shells, which tier 3 refuses (`SolidOuterShells`), so
+/// the rows read the gate's tie reading itself.
+#[test]
+fn the_gate_reads_the_sides_at_every_tied_point() {
+    let into = ([0.5, 0.1, 0.1], [0.1, 0.5, 0.1], [0.1, 0.1, 0.5]);
+    let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
+    for (seat, (a, b, c), crosses) in [
+        (Seat::Shared, into, true),
+        (Seat::Shared, away, false),
+        (Seat::Tied, into, true),
+        (Seat::Tied, away, false),
+    ] {
+        let (body, records) = cube_and_corner(seat, a, b, c);
+        let read = super::self_ties(&body, &records, false, band());
+        if crosses {
+            assert!(
+                matches!(
+                    &read.sides[..],
+                    [ValidationError::BoundaryCrossesItself { .. }]
+                ),
+                "{seat:?}, reaching in: {:?}",
+                read.sides
+            );
+        } else {
+            assert!(
+                read.sides.is_empty(),
+                "{seat:?}, turned away: {:?}",
+                read.sides
+            );
+        }
+        assert_eq!(
+            read.ties.vertices.len(),
+            usize::from(matches!(seat, Seat::Tied)),
+            "{seat:?}: a record ties the two vertices, a shared key needs none"
+        );
+    }
+}
+
 /// **A solid crossing itself blocks its pairs in arm 2**: the crossing
 /// tetrahedra with their touches recorded, beside a block in their reach
 /// that touches nothing, read as a crossing of that solid's boundary.

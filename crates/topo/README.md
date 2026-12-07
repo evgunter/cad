@@ -924,20 +924,22 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
    meeting alone. Inside one solid a confirmed record and a shared
-   point key are ties. The gate keeps, beside tier 3's facts, what the
-   embedding question reads at each: each face's run from a tied
-   vertex, and for two line edges tied end to end, besides their two
-   wedges' sides, how each face of one leaves their line from the side
-   of each face of the other. The question reads each tie as shared,
-   from those facts, and examines everything else of both faces: two
+   point key are ties, and the gate reads the sides at every one, point
+   keys included: at a tied point the solid's whole link there is read
+   for one material, as the census reads a self-touch, and a point whose
+   sides cross or do not read refuses (`BoundaryCrossesItself`); two
+   edges' wedges are read where their record is confirmed. The gate
+   keeps, beside tier 3's facts, what the embedding question reads at
+   each tie (each face's run from a tied vertex), and the question reads
+   each tie as shared and examines everything else of both faces: two
    vertices on one point key or tied by a record are one shared vertex,
    and two line edges a record ties end to end are one shared edge.
-   A tie of any other kind refuses typed at the gate, naming its kind,
-   as a record held on its citation does (`SelfContactUnread`). At a
-   tied vertex the gate does not yet read the sides, how the material
-   about the point lies
-   (`work/embedgate/a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate.md`,
-   `work/embedgate/a-vertex-vertex-record-inside-a-solid-gets-no-sides-reading-at-the-gate.md`).
+   Edges tied pairwise are named as one only where every pair of them is
+   a record of its own; the gate infers no tie from two others. Across a
+   tie no edge's class holds: the faces of two tied edges are not two
+   sides of one wedge, and no separator holds them to a turn. A tie of
+   any other kind refuses typed at the gate, naming its kind, as a record
+   held on its citation does (`SelfContactUnread`).
    A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no

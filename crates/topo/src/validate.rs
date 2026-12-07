@@ -2959,12 +2959,15 @@ pub enum UnreadTie {
     VertexFace,
     /// Two edges whose interiors cross at a point.
     EdgeCrossing,
-    /// Two edges along one carrier that do not run end to end between
-    /// the same two vertices (a span of part of either, or a curve's).
+    /// Two line edges on one line that do not run end to end between the
+    /// same two vertices: the span they share is part of either.
     EdgeSpan,
-    /// Two line edges end to end whose faces' sides about the line did
-    /// not read.
-    EdgeSides,
+    /// Two edges along one curve.
+    EdgeCurve,
+    /// Two line edges end to end that the class of tied edges names as
+    /// one, but no record of their own states: a tie is never inferred
+    /// from two others.
+    EdgeUnrecordedPair,
     /// An edge whose interior meets a face's.
     EdgeFace,
     /// Two faces whose interiors meet.
@@ -2980,8 +2983,9 @@ impl UnreadTie {
             Self::VertexEdge => "a vertex on an edge",
             Self::VertexFace => "a vertex on a face",
             Self::EdgeCrossing => "two edges crossing at a point",
-            Self::EdgeSpan => "two edges along part of one carrier",
-            Self::EdgeSides => "two edges on one segment whose sides did not read",
+            Self::EdgeSpan => "two edges along part of one line",
+            Self::EdgeCurve => "two edges along one curve",
+            Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
             Self::EdgeFace => "an edge on a face",
             Self::FaceFace => "two faces against each other",
         }
@@ -11300,8 +11304,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// **Tier 3′'s ties** (`[topology.tiers]`, the finished body): the
     /// ties the confirmed `records` make inside each solid, kept in
     /// `facts` for the injectivity question to read
-    /// ([`crate::census::self_ties`]), and the solids whose records it
-    /// cannot read, each with its first such record's refusal.
+    /// ([`crate::census::self_ties`]), and the solids it refuses, each
+    /// with one finding: the sides at a tied point crossing or unread
+    /// first, else its first record no tie reads.
     fn read_ties(
         body: &Body<T>,
         records: &crate::boolean::ContactRecords,
@@ -11309,10 +11314,20 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         facts: &mut crate::Tier3Facts<T>,
         band: Band,
     ) -> std::collections::BTreeMap<SolidKey, ValidationError> {
-        let crate::census::SelfTies { ties, unread } =
-            crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
+        let crate::census::SelfTies {
+            ties,
+            unread,
+            sides,
+        } = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
         facts.keep_record_ties(body, ties, band);
         let mut refused = std::collections::BTreeMap::new();
+        for finding in sides {
+            if let ValidationError::BoundaryCrossesItself { solid, .. }
+            | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } = finding
+            {
+                refused.entry(solid).or_insert(finding);
+            }
+        }
         for (solid, cells, kind) in unread {
             refused
                 .entry(solid)
@@ -11336,7 +11351,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// kind the question has no reading for is not asked, and refuses
     /// (`unread`, [`ValidationError::SelfContactUnread`]); one holding a
     /// tie is asked whole, its pairs carried from no operand, since what
-    /// an operand certified it certified beside the ties it held.
+    /// an operand certified it certified beside the ties it held. That is
+    /// the one thing keeping a tie off the carry: a pair across a tie that
+    /// an operand held unchanged held its record too, which the carry of
+    /// records lands, so its solid here holds a tie and is asked whole.
     ///
     /// **It asks only what it does not carry** ([`crate::FinishedOperand`]): the
     /// face pairs of each solid that no operand holds unchanged, and

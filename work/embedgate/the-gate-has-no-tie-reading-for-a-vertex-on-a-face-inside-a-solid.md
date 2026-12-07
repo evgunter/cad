@@ -4,6 +4,9 @@ kind: issue
 title: The at-rest gate has no tie reading for a vertex resting on a face of its own solid, and refuses SelfContactUnread (VertexFace)
 status: open
 opened: 2026-12-07
+priority: P1
+cost: H
+refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 ---
 
 

@@ -4,6 +4,9 @@ kind: issue
 title: The at-rest gate has no tie reading for two faces of one solid against each other, and refuses SelfContactUnread (FaceFace)
 status: open
 opened: 2026-12-07
+priority: P2
+cost: H
+refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 ---
 
 
