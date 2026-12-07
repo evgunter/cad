@@ -116,3 +116,8 @@
   - Disclose 4.1, and add a tie-plus-crossing pin for 4.2.
   - Small items: name the cut in the piece_key refusal, one spelling of "line edge", the `cuts` name clash, a doc wrap.
   - The two reviewers' sessions are archived.
+- 2026-12-07 (orchestrator): PR 8729 fix pass is in (head 49d6b645e, after merging the gate head).
+  - Sort and foot check are pinned, with a tie plus a crossing on either piece.
+  - Per-piece images, rows and walk are removed, not pinned. To make that hold, tier 3′ now cuts only a line edge between two planes; anything else refuses `VertexEdgeOffPlanes`, which replaces VertexCurvedEdge.
+  - Spec pin 4.1 is disclosed as a deviation.
+- CI on 49d6b645e: lint is red on payload-rung-sweep (BlockingWidth, UnreadTie, LoftedFace), which is red on `embedgate/gate` 456839ad10 itself and green on main; mesh collapsed_rows is red, owner not yet known. Both sent to the gate lane: merge main, write the dispositions, and find who owns the mesh reds.
