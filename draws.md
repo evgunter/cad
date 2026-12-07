@@ -12,3 +12,14 @@ Bytes: 188, 244.
 |---|---|---|
 | A | Opus | Opus 5.5 |
 | B | Fable (substituted) | Opus 5.5 |
+
+## Outcome (2026-12-07)
+
+- **First reports:**
+  - A: a made-cell NamedCell variant, with [coincidence.door] amended.
+  - B: input keying, enforced by type, with no ratified change.
+- **Round 1:** the positions crossed.
+- **Round 2:** they crossed back.
+- **Further designer C** (Opus 5.5, session dispatched 05:20Z), shown both latest positions. C recommended input keying through the Boolean's existing `spell` door, enforced by type, with no new variant (the caps take `Entity{own_read, Cap(..)}`).
+- **Round 3:** A and B both adopted C's state.
+- **Converged.** The fork was not put to Ev, since nothing ratified changes on this row. So there is no DESIGN-FORK-LOG row.
