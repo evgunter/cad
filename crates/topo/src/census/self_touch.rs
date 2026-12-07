@@ -1462,3 +1462,212 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
         "a needle in it"
     );
 }
+
+/// Review probes (reviewer B, PR 8729). Not for merge.
+mod review_b_probes {
+    use super::*;
+
+    type Part = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+
+    /// The unit cube and parallelepipeds `o + u·a + v·b + w·c`, one solid;
+    /// a vertex–edge record for each part in `tied` (by index), its corner
+    /// `o` onto the cube's edge `y = z = 0`, in the order given.
+    fn cube_and_parts(parts: &[Part], tied: &[usize]) -> (Body<f64>, ContactRecords) {
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let first = *body.vertices.keys().collect::<Vec<_>>().first().unwrap();
+        let keep = census_entity_solid(&body, EntityId::Vertex(first)).unwrap();
+        let geo = snapshot(&body);
+        let edge = line_edges(&body)
+            .into_iter()
+            .find(|e| {
+                let (p0, p1) = (geo.vmap[&e.v0], geo.vmap[&e.v1]);
+                p0.y.abs() + p0.z.abs() + p1.y.abs() + p1.z.abs() < 1e-12
+            })
+            .unwrap()
+            .key;
+        let mut corners = Vec::new();
+        for &(o, a, b, c) in parts {
+            let part = crate::test_support_fixtures::mapped_cube::<f64>(
+                move |u, v, w| {
+                    let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                    P::new(k(0), k(1), k(2))
+                },
+                tol(),
+            );
+            let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+            let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+            for sh in body.solids.remove(gone).unwrap().shells {
+                body.shells[sh].solid = keep;
+                body.solids[keep].shells.push(sh);
+            }
+            body.solid_provenance.remove(gone);
+            let corner = body
+                .vertices
+                .keys()
+                .find(|v| {
+                    !before.contains(v) && (at(&body, *v) - P::new(o[0], o[1], o[2])).norm() < 1e-12
+                })
+                .unwrap();
+            corners.push(corner);
+        }
+        let records = tied
+            .iter()
+            .map(|&i| {
+                crate::Cited::new(
+                    crate::Contact::of(crate::Cell::Vertex(corners[i]), crate::Cell::Edge(edge))
+                        .unwrap(),
+                    crate::Cites::decided(0),
+                )
+            })
+            .collect();
+        (body, records)
+    }
+
+    /// Census findings (confirm, stale, self-touch), tier 3' ties, and the
+    /// question's verdict over the ties tier 3' read.
+    fn gate(parts: &[Part], tied: &[usize]) -> Result<(), String> {
+        let (body, records) = cube_and_parts(parts, tied);
+        let census: Vec<String> = census_and_certify(&body, &records, band(), tol(), None)
+            .into_iter()
+            .filter(|e| !matches!(e, ValidationError::SolidOuterShells { .. }))
+            .map(|e| format!("{e:?}").chars().take(160).collect())
+            .collect();
+        let read = crate::census::self_ties(&body, &records, false, band());
+        let fixture = crate::Geometric::fixture(&body);
+        let mut facts = fixture.facts().clone();
+        let n = read.ties.on_edges.len();
+        facts.keep_record_ties(&body, read.ties.clone(), band());
+        let of = crate::Geometric::new(&body, std::sync::Arc::new(facts));
+        let solid = body.solids().next().unwrap().0;
+        let faces = body.faces_of_solid(solid).unwrap();
+        let v = crate::clearance::embedded(&of, faces, band(), crate::clearance::GATE_BUDGETS).verdict;
+        let vs = format!("{v:?}");
+        eprintln!("  question[{}]: {}", census.len(), vs.chars().take(110).collect::<String>());
+        let msg = format!(
+            "census={census:?} unread={:?} sides={} on_edges={n} question={}",
+            read.unread.iter().map(|x| x.2).collect::<Vec<_>>(),
+            read.sides.len(),
+            vs.chars().take(200).collect::<String>()
+        );
+        if census.is_empty() && read.unread.is_empty() && read.sides.is_empty()
+            && matches!(v, crate::clearance::Embedding::Embedded)
+        {
+            eprintln!("  detail: {msg}");
+            Ok(())
+        } else {
+            Err(msg)
+        }
+    }
+
+    const AWAY: ([f64; 3], [f64; 3], [f64; 3]) =
+        ([0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]);
+    fn away(o: [f64; 3]) -> Part {
+        (o, AWAY.0, AWAY.1, AWAY.2)
+    }
+    fn report(name: &str, r: &Result<(), String>) {
+        let s = match r {
+            Ok(()) => "OK".to_string(),
+            Err(e) => e.chars().take(400).collect(),
+        };
+        eprintln!("PROBE {name}: {s}");
+    }
+
+    #[test]
+    fn probes() {
+        let mut rows: Vec<(&str, Vec<Part>, Vec<usize>, bool)> = Vec::new();
+        // (name, parts, tied, must refuse)
+        rows.push(("p0 baseline away", vec![away([0.5, 0.0, 0.0])], vec![0], false));
+        rows.push(("p0b away untied", vec![away([0.5, 0.0, 0.0])], vec![], true));
+        // e: cone whose arms are all outside, whose interior enters.
+        rows.push((
+            "e1 cone interior enters",
+            vec![([0.5, 0.0, 0.0], [0.0, -0.3, 0.6], [0.0, 0.6, -0.3], [0.3, -0.1, -0.1])],
+            vec![0],
+            true,
+        ));
+        rows.push((
+            "e2 into near the edge's end",
+            vec![([0.05, 0.0, 0.0], [0.1, 0.3, 0.3], [-0.1, 0.3, 0.3], [0.0, 0.2, 0.5])],
+            vec![0],
+            true,
+        ));
+        rows.push((
+            "e3 hugging: a+b along the edge into",
+            vec![([0.5, 0.0, 0.0], [0.4, 0.06, -0.05], [0.4, -0.05, 0.06], [0.0, -0.3, -0.3])],
+            vec![0],
+            true,
+        ));
+        // c: foot at or near an end.
+        rows.push(("c1 away at x=1e-3", vec![away([1e-3, 0.0, 0.0])], vec![0], false));
+        rows.push(("c2 away at x=1e-9", vec![away([1e-9, 0.0, 0.0])], vec![0], false));
+        rows.push(("c3 away at x=1-1e-9", vec![away([1.0 - 1e-9, 0.0, 0.0])], vec![0], false));
+        // b: off the edge.
+        rows.push(("b1 off by 1e-3 outside", vec![away([0.5, -1e-3, -1e-3])], vec![0], true));
+        rows.push(("b2 off by 1e-3 inside", vec![away([0.5, 1e-3, 1e-3])], vec![0], true));
+        rows.push(("b3 off by 1e-10 inside", vec![away([0.5, 1e-10, 1e-10])], vec![0], false));
+        // a: crossings of the edge's faces away from the foot.
+        let q_face = ([0.7, -0.1, 0.3], [0.1, 0.0, 0.0], [0.0, 0.3, 0.0], [0.0, 0.0, 0.2]);
+        let q_edge1 = ([0.55, -0.1, -0.1], [0.05, 0.0, 0.0], [0.0, 0.2, 0.0], [0.0, 0.0, 0.2]);
+        let q_edge0 = ([0.4, -0.1, -0.1], [0.05, 0.0, 0.0], [0.0, 0.2, 0.0], [0.0, 0.0, 0.2]);
+        rows.push(("a1 tied + crossing face y=0", vec![away([0.5, 0.0, 0.0]), q_face], vec![0], true));
+        rows.push(("a2 tied + crossing piece 1", vec![away([0.5, 0.0, 0.0]), q_edge1], vec![0], true));
+        rows.push(("a3 tied + crossing piece 0", vec![away([0.5, 0.0, 0.0]), q_edge0], vec![0], true));
+        // the vertex's own part touching edge's face elsewhere: arm a lies on face z=0? no:
+        // the part's face meets face y=0 along a segment away from the foot.
+        rows.push((
+            "a4 part face lies on face y=0 from the foot",
+            vec![([0.5, 0.0, 0.0], [0.0, 0.0, 0.5], [0.0, -0.3, 0.0], [0.2, -0.1, -0.1])],
+            vec![0],
+            true,
+        ));
+        // d: several on one edge, out of order.
+        rows.push((
+            "d1 two, records out of order",
+            vec![away([0.25, 0.0, 0.0]), away([0.75, 0.0, 0.0])],
+            vec![1, 0],
+            false,
+        ));
+        rows.push((
+            "d2 three, out of order",
+            vec![away([0.25, 0.0, 0.0]), away([0.75, 0.0, 0.0]), away([0.5, 0.0, 0.0])],
+            vec![1, 2, 0],
+            false,
+        ));
+        rows.push((
+            "d3 three, middle wrong-sided",
+            vec![
+                away([0.25, 0.0, 0.0]),
+                away([0.75, 0.0, 0.0]),
+                ([0.5, 0.0, 0.0], [0.1, 0.3, 0.3], [-0.1, 0.3, 0.3], [0.0, 0.2, 0.5]),
+            ],
+            vec![1, 2, 0],
+            true,
+        ));
+        rows.push((
+            "d4 two, one untied",
+            vec![away([0.25, 0.0, 0.0]), away([0.75, 0.0, 0.0])],
+            vec![1],
+            true,
+        ));
+        rows.push((
+            "d5 two close",
+            vec![away([0.5, 0.0, 0.0]), away([0.5 + 1e-6, 0.0, 0.0])],
+            vec![0, 1],
+            false,
+        ));
+        let mut bad = Vec::new();
+        let mut lost = Vec::new();
+        for (name, parts, tied, must_refuse) in rows {
+            let r = gate(&parts, &tied);
+            report(name, &r);
+            if must_refuse && r.is_ok() {
+                bad.push(name);
+            }
+            if !must_refuse && r.is_err() && !name.starts_with("c2") && !name.starts_with("c3") && !name.starts_with("d5") {
+                lost.push(name);
+            }
+        }
+        assert!(bad.is_empty(), "UNSOUND: passed {bad:?}");
+        assert!(lost.is_empty(), "LOST: refused {lost:?}");
+    }
+}
