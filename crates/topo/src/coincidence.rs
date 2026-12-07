@@ -490,6 +490,21 @@ impl<R> Cited<R> {
     }
 }
 
+/// **The vertex–face record of `vertex` on `face` of `body`**, citing
+/// row `row` of the producing op's own list ([`Backing::Decided`]): a
+/// vertex an op decided lies inside a face it does not bound. `None`
+/// where it bounds it.
+pub(crate) fn decided_vertex_on_face<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    vertex: crate::entity::VertexKey,
+    face: crate::entity::FaceKey,
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    crate::Contact::new(body, Cell::Vertex(vertex), Cell::Face(face))
+        .ok()
+        .map(|pair| Cited::new(pair, Cites::decided(row)))
+}
+
 impl<R> core::ops::Deref for Cited<R> {
     type Target = R;
 

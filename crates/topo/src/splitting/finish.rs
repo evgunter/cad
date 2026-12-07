@@ -355,20 +355,13 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                         continue;
                     }
                     let row = super::split_on_row(rows, v, margin);
-                    let record =
-                        crate::boolean::Contact::new(body, Cell::Vertex(v), Cell::Face(face))
-                            .map(|pair| {
-                                crate::coincidence::Cited::new(
-                                    pair,
-                                    crate::coincidence::Cites::decided(row),
-                                )
-                            })
-                            .unwrap_or_else(|e| {
-                                unreachable!(
-                                    "vertex {v:?} bounds no face of its side it lies inside, \
-                                 {face:?}: {e:?}"
-                                )
-                            });
+                    let record = crate::coincidence::decided_vertex_on_face(body, v, face, row)
+                        .unwrap_or_else(|| {
+                            unreachable!(
+                                "vertex {v:?} bounds {face:?}, a face it was read inside, \
+                                 off that face's boundary"
+                            )
+                        });
                     match side {
                         PlaneSide::Above => out.above.push(record),
                         _ => out.below.push(record),
