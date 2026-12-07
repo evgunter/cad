@@ -2,10 +2,12 @@
 id: a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm
 kind: issue
 title: a sphere face whose tilted circle passes near a chart pole refuses at the trimmed lane's sphere arm
-status: dispatched
+status: closed
 opened: 2026-10-28
 priority: P1
 cost: M
+closed: 2026-12-07
+pr: 8331
 ---
 
 
@@ -318,3 +320,12 @@ The review found three MAJORs and five MINORs; the fix list (`briefs/PR-8331-fix
 - **The fold budget is 32**, and a refusal mid-cure is the fold's. This is a cover; the plane is `work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`, which carries the rounds measured and the cells that still fold.
 - **What still refuses** on this head: the circle 1e-7 from the pole at δ 5e-2, 2e-2 and 5e-3 under each union and `a ∖ b` (`FoldedTriangle`); `ThroughPole`; the tilted pair at d 1e-7 (the union's own refusal).
 - **On the push's head** (main merged again at `23b86d3d7f`): `mesh` whole 614/614 at ε 1e-9 with the slow set, `sweep`'s two touched files 30/30, `geom-brep`'s speed rows 46/46. The measurements above were taken with main at `ef8ec2442a`.
+
+## Closed (2026-12-07, PR 8331)
+
+A rim chord's count is stated per chord, and the chord pass grades its schedule along the edge (`mesh::schedule`), so a circle beside a sphere's pole meshes at a count that grows as the log of its distance from the pole and not as its inverse. What is left, each on its own row:
+
+- The fold budget of 32 rounds is a cover; the cure is `the-sphere-arm-triangulates-in-one-affine-image-of-its-chart`. The circle 1e-7 from the pole still refuses `FoldedTriangle` at some δ.
+- The join's split refuses a point that is a vertex the patch holds, where a cure is possible and no body through a public door was found to need one: `a-split-point-on-its-own-triangles-apex-refuses-where-a-cure-is-possible`; and `a-split-point-1e-13-from-a-held-vertex-is-minted-as-a-second-vertex`.
+- The search's cost on spline-section images: `the-chord-schedules-search-costs-near-half-a-small-bodys-meshing-call`. The two spellings of the step-to-count rule: `chords-axis-count-and-sizings-ceil-count-are-two-spellings-of-one-count`.
+- At ε 1e-9 the boolean refuses the d 1e-4 tilted pair and the circle 1e-5 from the pole (SPLICE's `a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure`, ruled right there); the rows pin that refusal and their meshing at those two poses is read at no ε until it builds again.
