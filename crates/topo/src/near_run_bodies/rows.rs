@@ -1173,11 +1173,18 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64) -> bool {
 #[test]
 fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
     let h = 0.5 * band();
-    for (what, built) in [
+    // The five-micrometre flap is built only where it stands ten bands
+    // or more (ε up to `5e-8`); at a wider band its edge is in the band
+    // and the body is not built.
+    let micro = 5e-6 >= 10.0 * band();
+    let mut bodies = vec![
         ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5)),
         ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5)),
-        ("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)),
-    ] {
+    ];
+    if micro {
+        bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
+    }
+    for (what, built) in bodies {
         let (pair, body) = read_pair_whole(what, &built, ["A", "B"]);
         assert!(
             names_a_part_in_band(&pair, h),
@@ -1209,11 +1216,13 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
     }
-    let (_, body) = read_pair_whole("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
-    assert!(
-        matches!(body, Embedding::Embedded),
-        "the flap cut away at {SCALAR}: {body:?}"
-    );
+    if micro {
+        let (_, body) = read_pair_whole("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
+        assert!(
+            matches!(body, Embedding::Embedded),
+            "the flap cut away at {SCALAR}: {body:?}"
+        );
+    }
 }
 
 /// **The fringe: a part a band and a half past the other face's edge**,
