@@ -2348,3 +2348,6 @@ re-pinned the two lines. **Please check these dispositions:**
     No new rows.
   - **The SPLICE P0 rows are all closed or parked.**
 - 2026-12-07 05:26Z — **Lane E dispatched** for the P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran` (`session_01BJC3B5HtdMgTJBdcRxzjwj`), branch `splice/union-fold-reuses-judged-pairs`. The spelling is the lane's choice: reuse must equal the fold step by construction. The render timeout is lowered with it.
+- 2026-12-07 05:31Z — **Lane E stopped before building, with a finding** (archived; nothing pushed). The fold cannot reuse a judgement by construction: a fold step runs `Verdicts::Given` and a judgement runs `Verdicts::Decided`, which are different code (section rows, the GluedPair origin, the census kept side). The only real gain is redefining step 1 as the judgement, which contradicts ratified DM4 ("raised to Ev, not optimized around the rule").
+  - **Fork 4 is dispatched** with two Opus designers: A `session_01BJC3B46ffia2c36bfpwy76`, B `session_01BJC3B4cF9tgkiQaQ1MNLC5`. It goes to an `[ev]` PR after reconciliation, because it changes ratified text.
+  - **The finding is written into the row.** The row stays open: lint parks only on an item or a PR, so it parks on the `[ev]` PR once that exists.
