@@ -169,3 +169,88 @@ multiplies it by the two faces' sines off the separator, SUMMED
 Letter H. Tier: dual, because it changes what a certifying reading
 accepts beside every shared edge of every body and the lever's lower
 bound is the kind of logic that is easy to get subtly wrong.
+
+## 2026-12-01: built on `embed/near-run`
+
+What the Spec expected and what was measured, where they differ:
+
+- **The near run's door** (retired 2026-12-06: the question now
+  measures the run itself, `geom_brep::NearRun`, below) was
+  `geom_brep::Strangers` in `extent.rs`:
+  every edge in pieces, each a chord with a bulge, read differences
+  first; an arc of a circle also about its whole circle. It is
+  `T: SpanLocate` and cannot `decide`, and the Sym floor holds (4 of 4).
+  Each stranger edge's whole cover is NOT what is read, as the Spec
+  said: a cover's near distance from a line reads zero for an arc in
+  its own plane and does not certify for a parallel segment at a box
+  scalar (the PR body's three dropped readings).
+- **Piece counts carried verdicts** (retired 2026-12-06: no fixed count
+  is left; below): a line 1 as the shared edge and 16
+  as a stranger, a circle's arc 8 and 16, an ellipse or spiric 32, a
+  spline 64. A spline at 32 refused the tour's spring; at 16 a long
+  helical sweep. Filed P1:
+  `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run`.
+- **"What they share" is pair-wide** (every edge and vertex on both
+  faces), not the shared edge's own two ends.
+- **The slot held `Run { near, far }`** (retired 2026-12-06: tier 3
+  keeps the far run alone again), not one number: the spanned
+  raise is the question's, and `min(near, max(far, spanned))` is no
+  function of `min(near, far)`.
+- **The carrier arm past a right angle** reads `sin θ`, not one: the
+  1.5·K·ε strip at 2.6 rad is certified by the plane arm alone. Filed:
+  `a-pair-only-the-carrier-arm-reads-at-an-obtuse-wedge-is-read-at-its-sine`.
+- **A vertex shared alone** composes the two faces' sines as across an
+  edge. The text does not state that angle. Filed for Ev:
+  `the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated`.
+- **The 20ε sector sliver reads `Embedded` in the one pose the row
+  builds** (`the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_embedded_as_built`,
+  130 splits), since `embed/verdict-read` at `a60dc87b17` was merged
+  in; on the unit's first base that pose ran out of depth. The body is
+  not certified in general: in other poses it is refused at the depth
+  floor, which
+  `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`
+  holds.
+- **The run-probe bodies** are `crates/topo/src/near_run_bodies/`: the
+  L, the notch, the taper and the notch revolved, each never
+  `Embedded` in band by the pair holding the shared edge, in five
+  poses at `f64` and `Interval`. Their whole-body controls that the
+  base refuses stay refused (the taper in every pose, the L and the
+  notch turned or mirrored: `work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
+- **Newly refused valid bodies: none on the head reported.** The suite
+  set at ε 1e-9, 1e-6 and 1e-12 fails only the rows the base fails, by
+  name; the tour walk's 87 lines are the base's. Topo's and sweep's
+  slow sets were not run whole (orchestrator's ruling): the suite
+  file's slow rows were.
+
+## 2026-12-06: the two asks, built before the walk
+
+What landed on `embed/near-run` against `briefs/brief-part-distance.md`
+(the lever this section described before the re-aim is gone; main's
+gate, tier 3's kept far run, is unchanged on this head):
+
+- **The parts** (`injective::near_run::Keyed::parts_beside`): what two
+  faces share is every edge and vertex on both; a part is an edge with
+  no vertex among them, or a vertex off them.
+- **The part reading** (`clearance::part_distance::distance_to_face`):
+  first `geom_brep::NearRun` from the part to every edge and vertex of
+  the other face's boundary (points on the face, so its high end is a
+  distance to the face), stepped up to `RUN_CUTS / 4` until it decides;
+  then best-first over pairs of a piece of the part and a cell of the
+  other face's window, each cell its region decides `Outside` dropped,
+  `Undecided` kept, `Inside` adding to the high end a point certainly on
+  the face (a chart point near the foot, never an undecided cell's
+  station). The low end of a pair is the greatest of the enclosures'
+  box separation, the parent's low and, where the face's carrier has a
+  closed form (plane, sphere, cylinder, torus, spindle sheet), the
+  piece's distance to the whole carrier. Past the band it clears;
+  inside it it refuses `Sliver { near: Some(NearPart) }`; at
+  `RUN_CUTS` or at the rounding's floor it refuses
+  `Budget { RunCuts }`.
+- **Wholeness** (`a_point_clear_of`), for a face with no part: its
+  vertices, edge middles and the centre stations of the cells of a
+  three-halving grid on its own window decided `Inside`, farthest from
+  what the two share first, each read as a part until one clears; none
+  clear refuses `Budget { RunCuts }`.
+- **Where**: `Engine::run` asks both of each pair of distinct faces that
+  share a cell, under the injectivity question, before the pair's first
+  task.

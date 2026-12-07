@@ -816,6 +816,28 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
+# The bodies with a face in the band beyond its first end, and their
+# controls, once at f64 and once at Interval: each pair's refusal is a
+# walk to its budget, in five poses (a local run, opt-level 1; the
+# Interval twin of each within a second or two of it, and of the
+# controls 3.9 s):
+#   19.4 s  topo near_run_bodies::at_f64::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
+#   12.6 s  topo near_run_bodies::at_f64::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
+#   17.6 s  topo near_run_bodies::at_f64::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified
+#    0.4 s  topo near_run_bodies::at_f64::rows::the_controls_are_embedded_whole
+# Each body above read from two, four and eight first pieces (each alone
+# in the gate's profile, at f64 and at Interval):
+#   33.9 s  topo near_run_bodies::at_f64::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces
+#   37.7 s  topo near_run_bodies::at_interval::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces
+# The two asks' bodies (the tongue and its set-back and micrometre kin,
+# the notched tongue, the plane sliver, the fins, the fringe), at f64 and
+# at Interval; times under the whole topo suite's load, gate profile
+# (alone each is lower):
+#   12.3 s  topo near_run_bodies::at_f64::rows::a_part_within_the_band_of_the_other_face_refuses_by_name
+#    7.8 s  topo near_run_bodies::at_interval::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds
+#    5.7 s  topo near_run_bodies::at_interval::rows::a_plane_sliver_is_refused_by_its_far_part_by_name
+#    1.7 s  topo near_run_bodies::at_interval::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin
+#    0.5 s  topo near_run_bodies::at_interval::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear
 # A finished revolved body under random rigid motions, each finished
 # afresh and measured against its home volume (this box, debug opt 1,
 # alone; 0.48 s at 1e-6, 0.97 s at 1e-12):
@@ -891,6 +913,7 @@ failure-output = "immediate-final"
 #    0.40 s  sweep::all the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines
 default-filter = """
 not (
+  (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_f64::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_interval::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_interval::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_f64::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_interval::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_f64::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_interval::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_f64::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_interval::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_f64::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_interval::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_f64::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_interval::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_f64::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear) | test(=near_run_bodies::at_interval::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear))) |
   (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |

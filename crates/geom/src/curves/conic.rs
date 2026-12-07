@@ -1241,7 +1241,8 @@ impl<T: Real> Ellipse<T> {
     /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
     /// [`Conic::point_at`] reads every point from: perpendicular by
     /// construction, and no centre is derived.
-    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+    #[must_use]
+    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         EllipseGauge::through(
             self.point_at(theta),
             theta,

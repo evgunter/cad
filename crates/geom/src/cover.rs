@@ -40,9 +40,14 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+mod carrier;
 mod gauge;
 mod readings;
-pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub use carrier::{
+    carrier_distance, carrier_floor, carrier_piece_floor, carrier_reach, carrier_signed_forms,
+};
+pub use gauge::EllipseGauge;
+pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;
