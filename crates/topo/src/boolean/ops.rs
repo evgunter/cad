@@ -1411,6 +1411,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let (merged, output, edge_joins) = match remerge {
         None => (merged, output, edge_joins),
         Some(remerge) => {
+            if std::env::var("RV_HIT").is_err() { panic!("RV-HIT pairwise"); }
             coincidences.extend(join_rows(&remerge.class_zeros, &ledger, views, [a, b]));
             let (mut output, mut edge_joins) = (output, edge_joins);
             let merged = remerge.after(merged, &mut output, &mut edge_joins)?;
@@ -1698,6 +1699,7 @@ impl Remerge {
                 .into_iter()
                 .partition(|f| f.kept == g.kept || g.absorbed.contains(&f.kept));
             earlier = rest;
+            if !into.is_empty() { panic!("RV-HIT fold"); }
             for f in into.into_iter().rev() {
                 g.absorbed.splice(0..0, f.absorbed);
                 g.killed_edges.splice(0..0, f.killed_edges);
@@ -8918,6 +8920,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let (merged, output, edge_joins) = match remerge {
                 None => (merged, output, edge_joins),
                 Some(remerge) => {
+                    if std::env::var("RV_HIT").is_err() { panic!("RV-HIT fallback"); }
                     coincidences.extend(join_rows(
                         &remerge.class_zeros,
                         &ledger,
