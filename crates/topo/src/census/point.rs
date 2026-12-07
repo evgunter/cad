@@ -692,7 +692,8 @@ impl<T: Real> Skew<T> {
     }
 
     /// The first wall's point on the perpendicular toward the second,
-    /// read once `sin²φ` and the axes' distance are decided positive.
+    /// read once `sin²φ` is decided positive and the gap Zero, which puts
+    /// the axes' distance within the band of `r₁ + r₂`, positive.
     pub(crate) fn at(&self) -> Point3<T> {
         let (d1, e) = (-self.a1.dot(self.w), -self.a2.dot(self.w));
         let s = (self.c * e - d1) / self.sin2;

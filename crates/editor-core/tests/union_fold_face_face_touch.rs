@@ -653,8 +653,8 @@ fn a_cut_whose_crescent_is_material_refuses_its_missing_cusp_edges_at_the_node()
 /// and the union names tier 3′** (`[topology.tiers]`). The leaning rod
 /// on the plate alone, and with the 298-long neighbour merged into the
 /// plate's face: the census reads the two carriers where both faces
-/// can meet, the common part of their boxes, which the neighbour does
-/// not lengthen, so the tangency it confirms over the pair's own extent
+/// can meet, a ball about their covers' meet's box centre out to the
+/// nearer face's far point, which the neighbour does not lengthen, so the tangency it confirms over the pair's own extent
 /// it confirms over the merged face too. Red where the carriers are read
 /// across the merged face's whole length: there the rod's lean reads as
 /// a definite tilt and the record is contradicted.

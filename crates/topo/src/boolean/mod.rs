@@ -8829,11 +8829,12 @@ fn common_reach<T: geom_brep::ScalarLanes>(
     let a = crate::cover::face_cover(body, fa, band).ok()?;
     let b = crate::cover::face_cover(body, fb, band).ok()?;
     let meet = a.meet(b);
-    // About the meet's box centre, out to the meet's far distance from
-    // it: the meet's own ball takes the narrower of its parts' balls, and
-    // at a scalar that cannot order two equal radii it holds both
-    // centres, which a carrier reading levered from the centre reads as
-    // a swing the pair does not have.
+    // A ball about the meet's box centre, out to the nearer of the two
+    // faces' far points from it. The meet's own ball (the narrower of its
+    // parts' balls, narrowed by its box) is not read: at a scalar that
+    // cannot order two equal radii it holds both centres, which a carrier
+    // reading levered from the centre reads as a swing the pair does not
+    // have.
     let (lo, hi) = meet.box_in(&geom::cover::BoxAxes::World);
     let at = lo.mid(hi);
     geom_brep::ExtentBall::of_cover_from(Some(&meet), at).readable()
