@@ -2923,6 +2923,8 @@ fn meeting_stations<T: Real>(
 #[derive(Default)]
 struct LocalMemo {
     seen: BTreeMap<(bool, usize, u64, u64, u64, u64), Local>,
+    /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
+    parts: BTreeMap<(bool, usize, u64, u64, u64, u64), Option<Vec<Point3<Interval>>>>,
 }
 
 impl LocalMemo {
@@ -2946,6 +2948,36 @@ impl LocalMemo {
             .entry(key)
             .or_insert_with(|| Local::of(&w.boundary, ball_of(&w.surface, c), band))
             .clone()
+    }
+
+    /// The corners of a plane face's part of the cell
+    /// ([`injective::plane_part_corners`]), read once per cell.
+    fn part<T: Real>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        c: Cell,
+        band: Band,
+    ) -> Option<Vec<Point3<Interval>>> {
+        if !matches!(w.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let key = (
+            side_b,
+            index,
+            c.u.0.to_bits(),
+            c.u.1.to_bits(),
+            c.v.0.to_bits(),
+            c.v.1.to_bits(),
+        );
+        if let Some(part) = self.parts.get(&key) {
+            return part.clone();
+        }
+        let local = self.get(side_b, index, w, c, band);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band);
+        self.parts.insert(key, part.clone());
+        part
     }
 }
 
@@ -5089,16 +5121,9 @@ fn parted_on_faces<T: Real>(
     band: Band,
 ) -> bool {
     let pair = task.pair;
-    let mut part = |second: bool, index: usize, w: &Window<'_, T>, cell: Cell| {
-        if !matches!(w.surface, Surface::Plane { .. }) {
-            return None;
-        }
-        let local = locals.get(second, index, w, cell, band);
-        injective::plane_part_corners(&piece_of(w, cell, &local), band)
-    };
     let (pa, pb) = (
-        part(false, task.i, x, pair.a),
-        part(true, task.j, y, pair.b),
+        locals.part(false, task.i, x, pair.a, band),
+        locals.part(true, task.j, y, pair.b, band),
     );
     if pa.is_none() && pb.is_none() {
         return false;

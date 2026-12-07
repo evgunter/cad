@@ -3288,10 +3288,13 @@ fn present<'a: 'h, 'h>(
 /// in its piece, and a plane's chart is affine, so that image is the
 /// parallelogram its four corners span: every point of the face in the
 /// cell lies in the convex hull of the corners. Empty where the face has
-/// no point in the cell. `None` off a plane, and where no presentation
-/// reads the cell.
+/// no point in the cell. `None` off a plane, where the cell's ball is
+/// clear of the face's boundary (the part is then the cell or nothing,
+/// which the cell's own reading holds), and where no presentation reads
+/// the cell.
 pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
-    if !matches!(piece.surface, Surface::Plane { .. }) {
+    let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
+    if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
     }
     let read = present_plane(piece, &[], &[], band).ok()?;
