@@ -7293,6 +7293,24 @@ fn beside_wall<'a>(
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
+    if std::env::var_os("TMP_PFW_ADMIT").is_some() && walls.len() == 4 {
+        let pairs: Vec<[usize; 2]> = (0..4)
+            .flat_map(|a| ((a + 1)..4).map(move |c| (a, c)))
+            .map(|(a, c)| [walls[a], walls[c]])
+            .collect();
+        let r = pairs
+            .into_iter()
+            .filter_map(|pair| {
+                corner_of(b, &pair, near_edges, near_vertices, &piece.local.vertices)
+            })
+            .find_map(|c| {
+                present_corner(piece, c, sheet, near_edges, near_vertices, band)
+                    .and_then(Result::ok)
+            })
+            .ok_or(Unpresented::Local);
+        eprintln!("TMPADMIT four-walls presented={}", r.is_ok());
+        return r;
+    }
     if let &[i, j, k] = walls {
         // A corner of two of the three, the third beside it.
         return [[i, j], [i, k], [j, k]]
@@ -7461,6 +7479,17 @@ fn unread_corners(
             let reads = |s: &Surface<Interval>, cb: &Boundary, whole: bool| {
                 lines(cb, &at_v)
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || (std::env::var_os("TMP_PFW_ADMIT").is_some()
+                        && at_v.len() == 4
+                        && {
+                            let shared: Vec<usize> = at_v
+                                .iter()
+                                .copied()
+                                .filter(|i| near_edges.contains(i))
+                                .collect();
+                            shared.len() == 2
+                                && corner_read(s, cb, whole, &shared, near_edges, near_vertices, v, band)
+                        })
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -12483,7 +12512,20 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    if !beside.iter().all(|&w| graph_beside(piece, &read, w, band)) {
+    let at_through = |w: usize| {
+        std::env::var_os("TMP_PFW_ADMIT").is_some()
+            && through.is_some_and(|th| {
+                piece
+                    .boundary
+                    .edges
+                    .get(w)
+                    .is_some_and(|r| r.ends.contains(&th.corner.vertex))
+            })
+    };
+    if !beside
+        .iter()
+        .all(|&w| at_through(w) || graph_beside(piece, &read, w, band))
+    {
         return None;
     }
     if let Some(th) = through {

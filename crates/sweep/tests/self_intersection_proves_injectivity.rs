@@ -5057,6 +5057,10 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
         for (what, float, twin) in poses {
             assert_holds(&what, &injective(&float, None, BUDGET), &float);
             let at_interval = injective(&twin, None, BUDGET).verdict;
+            eprintln!("TMPW2 {what}: {at_interval:?}");
+            if std::env::var_os("TMP_PFW_ADMIT").is_some() {
+                continue;
+            }
             let BoundVerdict::Refused(EngineRefusal::Uncertified {
                 a,
                 b,
