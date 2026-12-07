@@ -202,8 +202,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
 use geom_brep::PolygonOrientation;
+#[cfg(test)]
+use geom_core::Lever;
 use geom_core::interval::Interval;
-use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
@@ -665,20 +667,14 @@ struct Tie {
 }
 
 impl Facts {
-    /// `face`'s facts off `kept`, each length crossed onto this lane
-    /// ([`Lever::certified`]; a length that does not cross is not kept,
-    /// so its reading decides nothing), over the face's lifted `edges`
-    /// and `vertices`.
+    /// `face`'s facts off `kept`, over the face's lifted `edges` and
+    /// `vertices`: a tie's directions crossed onto this lane.
     pub(crate) fn of<T: geom_core::CertifiedBounds>(
         kept: &crate::Tier3Facts<T>,
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
     ) -> Self {
-        let lever = |arm: Lever<T>| -> Option<Lever<Interval>> {
-            let arm = arm.certified();
-            arm.length().is_certified().then_some(arm)
-        };
         Self {
             classes: edges
                 .iter()
@@ -43997,8 +43993,8 @@ mod margin_reach_rows {
     }
 
     /// **A zero arm and an arm that does not certify decide nothing**
-    /// ([`parts`], which a tie's parting is levered at). Red if a zero or
-    /// uncertified arm is replaced by a default.
+    /// ([`parts`]). Red if a zero or uncertified arm is replaced by a
+    /// default.
     #[test]
     fn a_zero_arm_and_an_uncertified_arm_decide_nothing() {
         let o = [0.0; 3];

@@ -62,3 +62,33 @@ measure holds, and a verdict that moves stops the unit.
 
 Stacked on `embed/contact-depth`, which is stacked on
 `embed/no-run-gate` and `embed/near-run`; it lands after them.
+
+## Measured and landed (2026-12-07, lane `embed/tier3-keeps-no-run`)
+
+- **Measure first, at `ca3125e738`.** Tier 3's runs were computed by
+  check 2 (`WedgeReach::runs_from_edge`) and `keep_fan_runs`, stored in
+  `Tier3Facts`, crossed into `injective::Facts` and read there by nothing
+  outside tests; the spanned raise (`Facts::raised`) fed only those
+  fields. No verdict tier 3 gives read any of it: its checks lever at
+  `WedgeReach`'s reach, a separate cache, and the tie's arm is
+  `tied_vertex`'s own edge extent. Every far-run door (`EdgeLocus::of`,
+  `BoundaryStations::run_from_edge`, `run_from_edge_by_covers`,
+  `WedgeReach::run_from_edge`, `runs_from_edge`) had only the question
+  or its rows as callers, so all five go.
+- **Landed** on the stack with `embed/near-run` @ `8e9da37e97` merged in
+  first: the kept runs, their doors, the spanned raise, `BoundaryStations`,
+  `EdgeLocus`, `Locus`, `oval_clearance` and the span pieces; 24 files,
+  −3121 lines. What stays: `wedge_reach`'s reach (tier 3's checks),
+  `centre_line`, `Chord`, `piece_below` and `NearRun` (the near run).
+- **The two ellipse rows of `extent.rs`** held the gauge's lower side
+  through a run. `EllipseGauge::distance_below` × 0.5 reds 11 of geom's
+  `cover::tests::gauge_rows`, × (1 − 1e-7) still 4, so they went with
+  their door.
+- **Populations** (dev profile), the stack `59c98a4020` (contact-depth
+  `ca3125e738` ⊕ near-run `8e9da37e97`) against the lane's `972af7c634`:
+  topo whole and the sweep's embedding rows at the default
+  ε and at 1e-12, verdicts and panic texts diffed by name, and the tour's
+  embedding walk at release (83 bodies): no verdict and no receipt
+  moves; the only differences are the rows deleted or renamed, and the
+  lens curvature row, red on the stack, whose stated-run arms were cut
+  (`embed/contact-depth` re-states it).
