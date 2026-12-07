@@ -15573,10 +15573,12 @@ fn edge_piece(
 /// under any one of them: a graph square to both that builds may still
 /// leave a face unsigned where the carrier's direction signs it (a
 /// torus's side spanning a wide arc of its meridian, square to `t` at
-/// the vertex only). Each is read for its signs: on the tie bar as built
-/// neither signs the plane against the torus, and the three ops that
-/// meet it refuse (`germ_plane_torus_frame`'s
-/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`).
+/// the vertex only). Each is read for its own signs ([`graphs_part`]):
+/// on the tie bar as built neither signs the plane against the torus,
+/// and the three ops that meet it keep their pinned refusal
+/// (`germ_plane_torus_frame`'s
+/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`); a
+/// graph taken without its own reading would move that pinned refusal.
 /// Where `t·c′` is
 /// decided positive over the piece, the projected piece is the graph of
 /// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
@@ -15636,9 +15638,11 @@ fn graph_of<'a>(
     graphs_of(x, y, near, px, py).next()
 }
 
-/// [`graphs_of`], `None` where the shared edge reads no graph at all:
-/// what every graph shares is read here once, and each graph is built
-/// only when the iterator reaches it.
+/// [`graphs_of`]'s graphs. What every graph shares (the edge, its
+/// piece, the run's end, both faces' headings) is read here once, and
+/// `None` is any of it unread; the iterator then builds each graph only
+/// when it is reached, and yields none where no direction builds one.
+/// [`graphs_of`] reads the two alike: no graph.
 fn graph_pieces<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -15773,9 +15777,10 @@ fn graph_pieces<'a>(
     )
 }
 
-/// **The graph over each direction it reads over**, in order: `first`'s
-/// where there is one and the graph over it builds, then `then`'s
-/// ([`graphs_of`]: square to both faces, then the carrier's direction).
+/// **The graph over each direction where the graph over it builds**, in
+/// order: `first`'s where there is one and the graph over it builds,
+/// then `then`'s where the graph over it builds ([`graphs_of`]: square
+/// to both faces, then the carrier's direction).
 /// A graph that builds over `first` does not withdraw `then`'s: which
 /// one parts a pair is read by the departure, not here. Lazy: `then`'s
 /// graph is built only when the reader asks past `first`'s
@@ -38376,24 +38381,30 @@ mod presentation_rows {
         assert_eq!(over_each(Some(y), Some(x), lazy).next(), Some(1.0), "lazy");
     }
 
-    /// **Each graph at a run is read for its own signs** ([`graphs_part`]):
-    /// the unit circle's arc from 30° to 90° on the floor, its face inside
-    /// the circle, run on at its 30° vertex along a line continuing its
-    /// tangent, against a cylinder wall's side over the arc. Both graphs
-    /// build there (square to both faces, and the arc's direction), and
-    /// under each the floor and the wall sign on opposite sides, each at a
-    /// sine. With a lever arm over the pair they are parted; with none,
-    /// [`parts`] reads no sine as a parting, and neither graph parts the
-    /// pair. Red if a graph is taken without its own reading: a second
-    /// graph read as parting unsigned would part the pair with no lever.
+    /// **Each graph at a run is read for its own signs** ([`graphs_part`]),
+    /// in the shape traced on the four-arc barrel's turned caps: the unit
+    /// circle's arc from 30° to 90° on the floor, its face inside the
+    /// circle, run on at its 30° vertex along a line continuing its
+    /// tangent, against a fillet torus (tube `0.05`) whose crest is the
+    /// arc, presented by its crest side ([`Zero::Side`] `YHi`). Over a
+    /// quarter of its meridian (`v ∈ [π/4, π/2]`) both graphs build: the
+    /// graph square to both faces leaves the torus unsigned (its leaving
+    /// direction swings with the meridian across the cell), and the graph
+    /// over the arc's direction signs the two apart, so the pair is read
+    /// apart. Over the whole quarter turn down to the tube's outer equator
+    /// (`v ∈ [0, π/2]`) both build and neither signs the torus, and the
+    /// pair is not read apart. Red if the square graph's refusal to part
+    /// is final, if the carrier's graph is built only where the square one
+    /// is not, or if a graph is taken without its own reading.
     #[test]
     fn each_graph_at_a_run_is_read_for_its_own_signs() {
         let a = core::f64::consts::FRAC_PI_6;
+        let half = core::f64::consts::FRAC_PI_2;
         let (vx, vy) = (a.cos(), a.sin());
         let back = (vx + 0.5 * vy, vy - 0.5 * vx);
         let mut b = quarter(segment(20, [3, 1], back, (vx, vy)), Vec::new());
         let (carrier, _) = b.edges[0].arc.clone().expect("the arc");
-        b.edges[0].arc = Some((carrier, (iv0(a), iv0(core::f64::consts::FRAC_PI_2))));
+        b.edges[0].arc = Some((carrier, (iv0(a), iv0(half))));
         b.vertices
             .insert(vertex(1), Point3::new(iv0(vx), iv0(vy), iv0(0.0)));
         let s = floor();
@@ -38411,20 +38422,28 @@ mod presentation_rows {
             panic!("not a curve: {:?}", p.zero);
         };
         assert!(c.run.is_some(), "the joint is one run");
-        let cyl = cylinder();
-        let wall = Presented {
-            surface: &cyl,
+        let rho = 0.05;
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(-rho)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            ring: geom::RingTorus::fixture(iv0(1.0), iv0(rho), geom_core::Tol::witness()),
+        };
+        let crest = |from: f64| Presented {
+            surface: &torus,
             map: Map::Chart,
-            x: (a, a + 0.02),
-            y: (0.0, 0.02),
+            x: (a, a + 0.03),
+            y: (from, half),
             zero: Zero::Side(
-                Side::YLo,
+                Side::YHi,
                 Along {
                     edges: vec![edge(10)],
                     vertex: None,
                     whole: true,
                     params: Some(Params {
-                        t: (a, a + 0.02),
+                        t: (a, a + 0.03),
                         periodic: true,
                     }),
                     on_edges: true,
@@ -38439,26 +38458,37 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: Vec::new(),
         };
-        let graphs: Vec<_> = graphs_of(&x, &x, &near, &p, &wall).collect();
-        assert_eq!(graphs.len(), 2, "both graphs build: {graphs:?}");
-        for (psi, on) in &graphs {
-            let (sx, sy) = (
-                sign_on(psi, Some(on), &p, Some(&wall), band()),
-                sign_on(psi, Some(on), &wall, Some(&p), band()),
-            );
-            assert!(
-                matches!((sx, sy), (Some(Departs::At(f, _)), Some(Departs::At(w, _))) if f == flip(w)),
-                "each graph signs both faces apart, at a sine: {sx:?} {sy:?}"
-            );
-        }
         let lever = Some(geom_core::test_support::fixture_lever(at(1e-3)));
-        assert!(
-            graphs_part(&x, &x, &near, &p, &wall, lever, band()),
-            "parted over a lever arm"
+        let signs = |patch: &Presented<'_>| -> Vec<(bool, bool)> {
+            graphs_of(&x, &x, &near, &p, patch)
+                .map(|(psi, on)| {
+                    let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
+                    (
+                        torus_signed,
+                        read_apart(&p, patch, (psi, on), lever, band()),
+                    )
+                })
+                .collect()
+        };
+        let quarter_meridian = crest(core::f64::consts::FRAC_PI_4);
+        assert_eq!(
+            signs(&quarter_meridian),
+            [(false, false), (true, true)],
+            "square to both the torus is unsigned; over the arc's direction it signs and parts"
         );
         assert!(
-            !graphs_part(&x, &x, &near, &p, &wall, None, band()),
-            "with no lever arm neither graph parts the pair"
+            graphs_part(&x, &x, &near, &p, &quarter_meridian, lever, band()),
+            "read apart under the arc's direction"
+        );
+        let to_the_equator = crest(0.0);
+        assert_eq!(
+            signs(&to_the_equator),
+            [(false, false), (false, false)],
+            "both graphs build, neither signs the torus"
+        );
+        assert!(
+            !graphs_part(&x, &x, &near, &p, &to_the_equator, lever, band()),
+            "neither graph parts the pair"
         );
     }
 
