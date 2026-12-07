@@ -1,0 +1,44 @@
+---
+id: the-notched-cone-fixture-holds-its-ruling-slit-unrecorded
+kind: issue
+title: The hand-built notched_cone fixture holds its ruling slit's two coincident edges with no edge-edge record, so its Boolean row leans on the census's shared-bounds exemption
+status: open
+opened: 2026-12-07
+priority: P1
+cost: M
+refs: [the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record]
+---
+
+Found by PR 8628's review (finding C), measuring the census with the
+shared-bounds exemption off.
+
+## What
+
+`crates/topo/tests/a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs`
+builds its operand by hand, through the Euler doors: `notched_cone`
+(`:59`), a cone whose ruling is a slit, two coincident line edges to the
+apex. It is finished with no contact records
+(`topo::test_support::finished`), so the pair rests on the census's
+shared-bounds exemption (`crates/topo/src/census.rs` `ee_collinear_lane`,
+`:6662`).
+
+Three rows lean on it:
+- `the_cone_carries_the_ruling_as_a_slit_to_its_apex` (the fixture
+  itself);
+- the two splits, `a_split_through_the_apex_at_the_slits_tip_builds` and
+  `a_split_through_the_apex_reversed_or_near_the_slit_builds`;
+- the Boolean row
+  `a_boolean_through_the_apex_at_the_slits_tip_builds` (`:446`), which
+  carries the fixture's unrecorded pair through each op.
+
+With the exemption off, all of them refuse `UnrecordedContact {
+EdgeEdgeOverlap }` on the ruling.
+
+## Owed (before HELDRECORDS step 3 removes the exemption)
+
+The fixture records its own slit: an edge–edge record of the ruling's
+two edges, finished through the door that takes records (`Built` with
+its records). Its rows then read their bodies' records. Otherwise the
+exemption's removal turns these four rows red, and the Boolean row's
+red would be the fixture's, not the Boolean's.
+

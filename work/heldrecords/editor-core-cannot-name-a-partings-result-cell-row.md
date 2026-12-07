@@ -68,3 +68,13 @@ Until one of them lands, a parting's own row reaching editor-core
 panics rather than refusing typed. The interim could be a typed
 `NamingError` in place of the `unreachable!`.
 
+## Citations (at `ef2df52531`)
+
+- `crates/editor-core/src/coincide.rs:1702` `name_rows`; its
+  `unreachable!` on `RowCell::Result`, `:1717`; `NamedCell`, `:216`.
+- `crates/editor-core/src/eval/wire.rs:172` `recording`, which calls it.
+- `crates/topo/src/boolean/slit.rs:3019` `edge_on_face`, which mints the
+  row; `crates/topo/src/coincidence.rs:248` `ArcOnFace`, `:255`
+  `LineOnCurvedFace`.
+- The test reached under the WIP:
+  `crates/editor-core/tests/a_keel_on_the_floor_names_its_two_edges.rs:18`.

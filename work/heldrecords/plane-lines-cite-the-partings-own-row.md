@@ -42,3 +42,11 @@ own loops, and no record of any kind, **unrecorded**. So the census
 exemption's removal (HELDRECORDS step 3) needs this row, or another
 answer for `Structure`, scheduled by then.
 
+## Citations (at `ef2df52531`)
+
+- `crates/topo/src/boolean/slit.rs:835` `line_backing`, `:822`
+  `LineBacking::Unbacked` (with `Structure` beside it), `:289`
+  `EdgeInFaceGap::Unbacked`.
+- `slit.rs:1848` `holding`, its `Placed::On(lies)` arm at `:1877`.
+- `slit.rs:3019` `edge_on_face`.
+- `crates/topo/src/census.rs:6662` `ee_collinear_lane`, the exemption.

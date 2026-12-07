@@ -55,3 +55,13 @@ ruling can lean on, or a cone, or the finish's mergeable-faces reading
 of a wall divided by a parting), and pin there the `LineOnCurvedFace` row on a
 ruling: the record cites it, and its edge and face are live.
 
+## Citations (at `ef2df52531`)
+
+- `crates/topo/src/boolean/slit.rs:464` `part_riders`, `:3019`
+  `edge_on_face`; `crates/topo/src/coincidence.rs:255`
+  `LineOnCurvedFace`.
+- Reaching rows: `crates/sweep/tests/a_keel_on_a_bores_ruling.rs:206`
+  `a_keel_on_the_bores_ruling_refuses_its_one_edge_form_typed`;
+  `crates/sweep/tests/verbs_ga_r2_probes.rs:197`
+  `r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_typed`.
+- The rod fixture: `verbs_ga_r2_probes.rs:19` `cyl`.
