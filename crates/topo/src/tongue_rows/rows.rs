@@ -372,25 +372,21 @@ const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
 fn the_pair_read(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
-    let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)) {
-        Ok(built) => built,
-        Err(panic) => {
-            let text = panic
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-                .unwrap_or_default();
-            let named = [
-                ("dihedral_wedge", Unbuilt::DihedralWedge),
-                ("newell_plane_residual", Unbuilt::NewellPlaneResidual),
-                ("SurfaceResidual", Unbuilt::SurfaceResidual),
-            ];
-            match named.iter().find(|(name, _)| text.contains(name)) {
-                Some(&(_, why)) => return Err(why),
-                None => std::panic::resume_unwind(panic),
-            }
-        }
-    };
+    let mut built = None;
+    if let Some(message) =
+        crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
+    {
+        let named = [
+            ("dihedral_wedge", Unbuilt::DihedralWedge),
+            ("newell_plane_residual", Unbuilt::NewellPlaneResidual),
+            ("SurfaceResidual", Unbuilt::SurfaceResidual),
+        ];
+        return match named.iter().find(|(name, _)| message.contains(name)) {
+            Some(&(_, why)) => Err(why),
+            None => panic!("the fixture builds or fails by a named failure: {message}"),
+        };
+    }
+    let built = built.expect("a build that does not panic returns its body");
     let geometric = match crate::geometric(&built.body, tol()) {
         Ok(geometric) => geometric,
         Err(errors)
