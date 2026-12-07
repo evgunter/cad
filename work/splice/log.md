@@ -2452,3 +2452,19 @@ not run there. Filed as
   - **Still pending:**
     - the `face_surface` gate fix, as lane F's follow-up PR on `splice/sectors-reads-faces-through-the-door`;
     - the reviewer's teapot and gallery rows at the default ε.
+- 2026-12-07 12:58Z — **Lane G reported PR 8706** (fork 3, sense-free coplanar overlap), head `3910b6c19c`.
+  - **All five items are in.**
+    - `bounds_overlap` reads through `within_curve_signs`;
+    - the sense guard is gone;
+    - `stands_on` and `bool_rim_face_opposed` are deleted;
+    - `crescent` is kept, measured as needed for the ellipse;
+    - its `coincident_run` clause is measured inert, kept for the general form.
+  - **Re-pinned to closed forms:**
+    - the boss aligned 12 cells (∩ pinched along the ruling, seams welded, cited to TANG's cusp-edges row);
+    - the flush rows;
+    - review_4831 p1.
+  - **The gate is red on one test,** `a_hole_sharing_the_rim…`. It is main's, held by EMBEDCORNER's parked P1, and runs only because the PR edits its file. I'll merge past it on judgement (orchestration-model: "Merging is your judgement").
+  - **The 1e-12 slow set can't complete hosted** (the runner loses communication, on main too).
+  - **Asked lane G** to merge main (8693 overlaps in sectors.rs) and run demo-tour past klein (gallery, teapot). The dual review follows on that head.
+  - **Throwaway refs** `splice/measure-no-crescent`, `splice/measure-no-coincident-run`, `splice/sense-free-coplanar-overlap-{rc,e12}` are to be deleted, or listed for Ev.
+  - **For GREEN:** lane G's probe.yml dispatch on `main` cancelled a main probe through per-ref concurrency (run 47786656882).
