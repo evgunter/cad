@@ -409,14 +409,9 @@ type RunSet = dyn Fn(&str, bool) -> bool;
 /// contact an op `drops_line` names leaves unrecorded. Each that
 /// `meshes` names for its op and order tessellates to a mesh
 /// `check_mesh` passes, or refuses typed; the others meet a known
-/// tessellator panic. Each op and order `unmerged` names refuses
-/// `ResultInvalid` with mergeable face pairs alone: the parting of the
-/// edge lying in the curved face runs after the output's merge, and
-/// leaves two planar faces tier 3's check 12 reads as one
-/// (`work/heldrecords/a-boolean-parting-after-the-output-merge-leaves-a-mergeable-pair.md`).
-/// Where `decides` is given, the ops it names, and only those, carry the
+/// tessellator panic. Where `decides` is given, the ops it names, and only those, carry the
 /// carry door's row: the meeting of a held record's own two cells.
-#[allow(clippy::too_many_arguments)] // the row's closed forms and its four pinned run sets
+#[allow(clippy::too_many_arguments)] // the row's closed forms and its three pinned run sets
 fn every_op(
     what: &str,
     held: &Closed,
@@ -425,7 +420,6 @@ fn every_op(
     read_pct: usize,
     meshes: &dyn Fn(&str, bool) -> bool,
     drops_line: &dyn Fn(&str, bool) -> bool,
-    unmerged: &RunSet,
     decides: Option<&RunSet>,
 ) {
     for (name, op, material) in OPS {
@@ -438,21 +432,6 @@ fn every_op(
             };
             let got =
                 topo::boolean_op_with(op, x.body, y.body, topo::SweepStrategy::Realized, tol());
-            if unmerged(name, held_first) {
-                assert!(
-                    matches!(
-                        &got,
-                        Err(topo::BooleanError::ResultInvalid { findings })
-                            if !findings.as_slice().is_empty()
-                                && findings.as_slice().iter().all(|e| matches!(
-                                    e,
-                                    topo::ValidationError::MergeableFacesAtRest { .. }
-                                ))
-                    ),
-                    "{what}: {got:?}, not the parting's mergeable pairs alone"
-                );
-                continue;
-            }
             let r = match got {
                 Ok(BooleanResult::Body(r)) => r,
                 other => panic!("{what}: {other:?}"),
@@ -619,9 +598,6 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
                 99,
                 &|_, _| true,
                 &|_, _| false,
-                // The cut through the held edge leaves the faces it
-                // parts unmerged (module docs).
-                &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
         }
@@ -682,7 +658,6 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
                 read_pct,
                 &|_, _| true,
                 &|name, held_first| name == "intersection" || (name == "subtraction" && held_first),
-                &|_, _| false,
                 // The cut splits the held edge inside the section it
                 // mints in the face holding it.
                 Some(&|name, held_first| {
@@ -847,9 +822,6 @@ fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
                 // held pierces.
                 &|name, held_first| !(name == "subtraction" && !held_first),
                 &|_, _| false,
-                // The cut through the held edge leaves the faces it
-                // parts unmerged (module docs).
-                &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
         }
