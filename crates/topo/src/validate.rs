@@ -11926,10 +11926,7 @@ where
         Embedding::Crosses(crossing) => crossing,
     };
     let (a, b) = crossing.faces;
-    let at = |f: FaceKey, (u, v): (f64, f64)| {
-        body.face_surface(f)
-            .map(|s| s.eval(T::from_computed(u), T::from_computed(v)))
-    };
+    let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
     let (Ok(pa), Ok(pb)) = (at(a, crossing.stations[0]), at(b, crossing.stations[1])) else {
         unreachable!("the engine names faces of the body it was asked about")
     };
