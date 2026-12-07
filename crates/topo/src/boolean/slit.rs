@@ -3729,7 +3729,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     for (&g, on_g) in &crossed_edges {
         let mut minted = Vec::new();
         for &(at, k) in on_g {
-            let split = body.split_edge_onto(g, at, ordered[k].point, tol)?;
+            let split = body.split_edge_at(g, at, ordered[k].point, tol)?;
             minted.push(split.new_edge);
             division_minted.push((split.new_edge, g));
             on_loops.insert(k, split.vertex);
@@ -3746,7 +3746,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             Crossed::Edge(..) => *on_loops.get(&k).ok_or_else(desync)?,
             Crossed::Corner(corner) => corner,
         };
-        let split = body.split_edge_onto(edge, crossing.at, crossing.point, tol)?;
+        let split = body.split_edge_onto(edge, crossing.at, on_boundary, tol)?;
         pieces.push(split.new_edge);
         division_minted.push((split.new_edge, edge));
         ends.push(split.vertex);
@@ -3909,7 +3909,9 @@ fn slot_from_far_end<T: Decide>(
 struct Crossing<T: geom_core::Real> {
     /// The edge's parameter there.
     at: T,
-    /// The point both of the crossing's vertices hold.
+    /// Where the two meet: the bits a crossed edge's vertex is minted at.
+    /// The edge's own vertex there lands on the key of the vertex it
+    /// joins, the crossed edge's or the corner ([`Body::split_edge_onto`]).
     point: Point3<T>,
     /// What the edge crosses.
     crossed: Crossed<T>,
@@ -4079,8 +4081,8 @@ fn touches_boundary_between<T: Decide>(
 }
 
 /// **Rests vertex `v` on a vertex of `face`'s loops**, where one record
-/// puts it inside edge `g` of `face`'s boundary: `g` is divided at `v`'s
-/// point, and the record becomes a vertex-vertex record of `v` and the
+/// puts it inside edge `g` of `face`'s boundary: `g` is divided on `v`'s
+/// point key ([`Body::split_edge_onto`]), and the record becomes a vertex-vertex record of `v` and the
 /// new vertex, citing what it cited, which the parting joins ([`part`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
@@ -4150,7 +4152,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             _ => return Err(refused(EdgeInFaceGap::Unplaced)),
         }
     }
-    let split = body.split_edge_onto(g, at, point, tol)?;
+    let split = body.split_edge_onto(g, at, v, tol)?;
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
     for row in records.rows() {
