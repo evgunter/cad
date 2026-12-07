@@ -2419,3 +2419,14 @@ re-pinned the two lines. **Please check these dispositions:**
     - BAND P3 `radius-headroom-on-a-spline-support-builds-its-margin-from-poison`.
   - **A single FULL review (Opus)** is dispatched: `session_01BJC3B2MrQj7AwvF6syrT8E`. It was asked to run the teapot rows too.
   - **Lesson confirmed:** 8579's margin read a known-poison radius. The reviewers checked the wall readers, but not the lever source that `charge_lever` takes.
+- 2026-12-07 11:33Z — **PR 8693 FULL review: APPROVE-WITH-FIXES** (`session_01BJC3B2MrQj7AwvF6syrT8E`).
+  - **Confirmed:** the cause and the fix; the pin rows bite under the mutant.
+  - **MAJOR (pre-existing, from 8579's branch):** `charge_clears` swallows `PierceLeverUnread`, leaving a fail-open first-order side.
+  - **MINOR:**
+    - `(Some(spline), None)` falls back to the poison lever;
+    - the pin rows don't detect a degraded lever.
+  - **Style:**
+    - the spline-lever rule is spelled twice (vtxfac and ChartLever);
+    - `ChartLever::arm` ignores its arguments after the first call;
+    - the doc overclaims the reach.
+  - **The fix pass is sent to lane F,** time-boxed because main is red. Propagate the refusal, falling back to a P1 row if it reds rows. Make the fallback an invariant refusal; fix the API and doc. File a P2 for unifying `PierceLever` and a P3 for a degraded-lever row. I read the diff, then merge; the teapot and gallery rows are pending from the reviewer.
