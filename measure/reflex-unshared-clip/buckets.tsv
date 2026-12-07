@@ -1,0 +1,60 @@
+binary	test	kinds (first refusing gate row)	base refusal	TMP_REFLEX refusal
+editor-core::all	a_check_carries_the_assertion_that_quiets_it::every_offered_assertion_across_the_corpus_quiets_its_row_part_2	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	coincidence_door::a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+editor-core::all	intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	Plane/Sphere	Refused Uncertified Departure at vertex	Refused Uncertified Departure at vertex
+editor-core::all	intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_boss_on_a_revolved_band_is_unproven	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_boss_traced_off_the_walls_axis_is_tangent_by_construction	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_boss_traced_on_one_cylinder_is_unproven_against_its_image	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_boss_traced_on_the_walls_other_half_proves	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_frame_read_off_a_rim_proves_by_its_heading	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_frame_slid_spun_or_flipped_along_the_axis_still_proves	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_frame_spun_by_a_variable_keeps_its_heading_only_about_its_z	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_heading_typed_along_the_tangent_is_unproven	Plane/Cylinder	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves	Cylinder/Cylinder	Refused Uncertified Departure at edge	Refused Budget Depth { max_cell_depth: 40 }
+editor-core::all	intent_s6_e_traced_on_a_face::a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Budget Depth { max_cell_depth: 40 }
+editor-core::all	intent_s6_e_traced_on_a_face::a_boss_on_the_bottom_cap_stands_outward_and_its_pocket_runs_up_the_wall	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_boss_on_the_top_cap_stands_on_the_top	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	Plane/Cylinder	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+editor-core::all	intent_s6_e_traced_on_a_face::a_cylinder_tilted_on_a_frame_read_off_a_corner_is_tangent_for_every_tilt	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_frame_turned_in_radians_asks_for_the_axis_read_off_the_face	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_hole_parallel_to_the_face_by_value_only_asks_for_the_axis	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::a_tilted_cylinders_boss_is_tangent_for_every_tilt	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	intent_s6_e_traced_on_a_face::an_offset_cylinder_keeps_its_boss_through_a_centre_edit	Cylinder/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind	Nurbs/Nurbs	Refused Uncertified SecondOrder at edge	Refused Uncertified SecondOrder at edge
+editor-core::all	name_invariance::a_far_feature_moves_no_other_name	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	name_invariance::a_member_order_moves_no_name	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	name_invariance::an_authoring_history_moves_no_name	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	split_pinch_keeps::a_notched_blocks_three_sections_keep_their_names_under_a_tilt	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+editor-core::all	union_pinch_member_order::a_subtract_against_the_wedges_union_names_their_meeting_alike_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	union_pinch_member_order::holes_with_a_reflex_sector_at_their_vertex_build_one_body_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	union_pinch_member_order::the_junction_where_the_wedges_meet_has_one_name_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	union_pinch_member_order::wedges_meeting_at_a_vertex_build_one_body_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+editor-core::all	witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named	Plane/Plane	Refused Budget Pairs { max_cell_pairs: 65536 }	Refused Budget Pairs { max_cell_pairs: 65536 }
+topo::all	a_corner_flat_at_its_short_bounds::a_long_edge_beside_a_corner_flat_at_its_short_bounds_is_classed_where_it_runs	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds	Plane/Plane	Refused Budget Pairs { max_cell_pairs: 65536 }	Refused Budget Pairs { max_cell_pairs: 65536 }
+topo::all	a_vertex_read_by_two_sector_passes::a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed	Plane/Plane	Refused Uncertified Departure at vertex	Refused Uncertified Departure at vertex
+topo::all	contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	contact9_side_codes::a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	contact9_side_codes::the_splitting_twin_reads_the_dipping_edge_at_its_far_vertex	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	holes_meeting_at_a_vertex::every_four_hole_grid_configuration_builds_p_minus_u_sound	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	holes_meeting_at_a_vertex::every_root_of_the_ring_builds_in_every_op	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	holes_meeting_at_a_vertex::every_three_hole_grid_configuration_builds_p_minus_u_sound	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	holes_meeting_at_a_vertex::holes_with_a_reflex_sector_at_their_vertex_build_one_body_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	holes_meeting_at_a_vertex::runs_one_between_others_build_in_every_op	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	holes_meeting_at_a_vertex::the_plate_against_the_holes_union_builds_sound_in_every_op	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	holes_meeting_at_a_vertex::wedges_meeting_at_a_vertex_build_one_body_in_every_member_order	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	records_cite_their_decision::an_operands_copies_on_one_key_stay_on_one_key_at_every_normal	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	review_cleave_nurbs_lane::a_disjoint_union_with_the_m7_8_cube_grafts_its_carriers	Plane/Nurbs	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	review_cleave_nurbs_lane::subtracting_an_enclosed_m7_8_cube_refuses_before_the_void_door	Plane/Nurbs	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	sliver_shell_role::a_needle_reads_every_pair_of_its_cells_definite	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	sliver_shell_role::a_wedge_beside_a_lump_is_a_solid_of_its_own	Plane/Plane	Refused Uncertified Departure at edge	Refused Uncertified Departure at edge
+topo::all	split_through_an_apex::germs_within_the_band_or_on_one_line_refuse_typed	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	the_fin_crown_winds_as_a_solid::every_union_of_the_fin_crown_with_its_probes_winds_as_a_solid	Plane/Plane	Refused Budget Depth { max_cell_depth: 40 }	Refused Budget Depth { max_cell_depth: 40 }
+topo::all	union_flush_onto_edge_contact::three_corners_alternating_round_the_cube_build_every_op	Plane/Plane	Refused Uncertified Departure at vertex	Refused Uncertified Departure at vertex
+topo::all	vertex_on_edge_records::a_split_at_the_crossing_records_its_vertex_on_the_other_edge	Plane/Plane	Refused Uncertified Departure at vertex	Refused Uncertified Departure at vertex
