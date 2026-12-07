@@ -422,13 +422,18 @@ struct Opened {
     along: bool,
 }
 
-/// **A fill a later step makes for an earlier owner**, pending.
+/// **Fills a later step makes for an earlier owner**, pending. At most
+/// one is pending at a time ([`Walk::defer`]).
 #[derive(Clone, Copy, Debug)]
-enum Deferred {
+enum Pending {
+    /// An open corner, filled at the step that resolves it
+    /// ([`Walk::resolve`]).
+    Corner(Opened),
     /// A fused verb's fillet and its authored arrival arc, filled at the
-    /// step that lands the arrival at a leg end or closes it.
+    /// step that lands the arrival at a leg end or closes it
+    /// ([`Walk::land`]).
     Arrival(Opened),
-    /// An `arc_onto`'s leg, filled at its director.
+    /// An `arc_onto`'s leg, filled at its director ([`Walk::land`]).
     Onto(usize),
 }
 
@@ -440,7 +445,7 @@ struct Walk {
     at: usize,
     /// The first step whose values bind the pen since the last fill.
     since: usize,
-    /// The first piece, and the steps its fill read.
+    /// The first piece, and its fill's window.
     head: Option<(Piece, Vec<usize>)>,
     /// How many pieces are scheduled.
     filled: usize,
@@ -451,8 +456,7 @@ struct Walk {
     /// Whether the director that bound the tip's heading was
     /// `.tangent()`, which keeps the incoming segment's own ray.
     tangent: bool,
-    opened: Option<Opened>,
-    deferred: Option<Deferred>,
+    pending: Option<Pending>,
     /// Whether a binder resolved the last fillet and nothing has been
     /// drawn since: its straight arrival runs on from the arc's
     /// tangent point to the bound point, and the next segment leaves
@@ -475,16 +479,15 @@ impl Walk {
             last: None,
             seam_continues: false,
             tangent: false,
-            opened: None,
-            deferred: None,
+            pending: None,
             bound_arrival: false,
             onto_start_drawn: false,
         }
     }
 
-    /// The steps an item settled at the current step reads: the
-    /// binders since the last fill, through this step.
-    fn reads(&self) -> Vec<usize> {
+    /// The window of an item settled at the current step: the binders
+    /// since the last fill, through this step.
+    fn window(&self) -> Vec<usize> {
         (self.since..=self.at).collect()
     }
 
@@ -496,26 +499,26 @@ impl Walk {
     }
 
     /// Schedules `settles` at the current step.
-    fn settle(&mut self, settles: Settles, reads: Vec<usize>) {
-        self.schedule.push(self.at, Scheduled { settles, reads });
+    fn settle(&mut self, settles: Settles, window: Vec<usize>) {
+        self.schedule.push(self.at, Scheduled { settles, window });
     }
 
     /// Fills `piece` at the current step, and settles the joint where
     /// it starts; a chain's first piece's is the seam, settled at the
     /// close.
     fn fill(&mut self, piece: Piece, continues: bool) {
-        let reads = self.reads();
-        self.settle(Settles::Fill(piece), reads.clone());
+        let window = self.window();
+        self.settle(Settles::Fill(piece), window.clone());
         if self.head.is_some() {
             self.settle(
                 Settles::Joint {
                     at: piece,
                     continues,
                 },
-                reads,
+                window,
             );
         } else {
-            self.head = Some((piece, reads));
+            self.head = Some((piece, window));
         }
         self.filled += 1;
     }
@@ -562,18 +565,40 @@ impl Walk {
     /// tangent to that arc, which its junction check refuses.)
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
-            self.schedule.continue_every_joint();
+            self.schedule.continue_the_one_joint();
             self.seam_continues = true;
         }
     }
 
     /// A fillet opened at a tip in `state`.
-    fn open(&mut self, step: usize, run_in: Seg, state: TipState) -> Opened {
+    fn open(&self, step: usize, run_in: Seg, state: TipState) -> Opened {
         Opened {
             step,
             run_in,
             along: self.along(state),
         }
+    }
+
+    /// Leaves `pending` to a later step.
+    ///
+    /// # Panics
+    ///
+    /// If a fill is pending already: the transition table admits no
+    /// step that defers a fill while another waits, and one that did
+    /// would drop the first.
+    fn defer(&mut self, pending: Pending) {
+        assert!(
+            self.pending.is_none(),
+            "the walk deferred {pending:?} at step {} over the pending {:?}",
+            self.at,
+            self.pending
+        );
+        self.pending = Some(pending);
+    }
+
+    /// Whether a corner is open.
+    fn corner_open(&self) -> bool {
+        matches!(self.pending, Some(Pending::Corner(_)))
     }
 
     fn drawn(&self) -> bool {
@@ -583,14 +608,15 @@ impl Walk {
     /// The open corner's run in and arc, where a corner is open;
     /// whether one was.
     fn resolve(&mut self) -> bool {
-        let Some(Opened {
+        let Some(Pending::Corner(Opened {
             step,
             run_in,
             along,
-        }) = self.opened.take()
+        })) = self.pending
         else {
             return false;
         };
+        self.pending = None;
         self.fillet_runs(step, run_in, along);
         true
     }
@@ -627,12 +653,13 @@ impl Walk {
         if !matches!(state, TipState::DirectedPoint | TipState::Closed) {
             return;
         }
-        match self.deferred.take() {
-            Some(Deferred::Arrival(Opened {
+        match self.pending {
+            Some(Pending::Arrival(Opened {
                 step,
                 run_in,
                 along,
             })) => {
+                self.pending = None;
                 self.fillet_runs(step, run_in, along);
                 self.emit(
                     Piece {
@@ -643,8 +670,11 @@ impl Walk {
                     false,
                 );
             }
-            Some(Deferred::Onto(step)) => self.leg(step, Seg::Arc, false),
-            None => {}
+            Some(Pending::Onto(step)) => {
+                self.pending = None;
+                self.leg(step, Seg::Arc, false);
+            }
+            Some(Pending::Corner(_)) | None => {}
         }
     }
 
@@ -652,22 +682,21 @@ impl Walk {
     /// where a fillet was resolved there, its retrim of that piece's
     /// start.
     fn seam(&mut self, retrims: bool) {
-        let Some((first, head_reads)) = self.head.clone() else {
+        let Some((first, mut window)) = self.head.clone() else {
             return;
         };
-        let mut reads = head_reads;
-        reads.extend(self.reads());
-        reads.sort_unstable();
-        reads.dedup();
+        window.extend(self.window());
+        window.sort_unstable();
+        window.dedup();
         self.settle(
             Settles::Joint {
                 at: first,
                 continues: self.seam_continues,
             },
-            reads.clone(),
+            window.clone(),
         );
         if retrims {
-            self.settle(Settles::Retrim(first), reads);
+            self.settle(Settles::Retrim(first), window);
         }
     }
 
@@ -861,7 +890,7 @@ fn walk_chain(
                     TargetKind::Point => order::site::ARC_TO,
                     TargetKind::Start | TargetKind::StartArriving => order::site::ARC_TO_START,
                 };
-                order::arc_leg_leaves_no_open_fillet(walk.opened.is_some(), site).map_err(order)?;
+                order::arc_leg_leaves_no_open_fillet(walk.corner_open(), site).map_err(order)?;
                 walk.classified_close(target, Seg::Arc).map_err(order)?;
                 walk.leg(i, Seg::Arc, false);
                 reaches(target, S::DirectedPoint)
@@ -875,11 +904,11 @@ fn walk_chain(
                 reaches(target, S::DirectedPoint)
             }
             (_, StepForm::ArcOnto(target)) => {
-                order::arc_leg_leaves_no_open_fillet(walk.opened.is_some(), order::site::ARC_ONTO)
+                order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_ONTO)
                     .map_err(order)?;
                 let drawn = walk.drawn();
                 walk.onto_start_drawn = drawn;
-                walk.deferred = Some(Deferred::Onto(i));
+                walk.defer(Pending::Onto(i));
                 match target {
                     TargetKind::Point => S::ArcOnto,
                     TargetKind::Start => S::ArcOntoStart,
@@ -890,27 +919,27 @@ fn walk_chain(
                 }
             }
             (_, StepForm::Fillet) => {
-                walk.opened = Some(walk.open(i, Seg::Straight, state));
+                walk.defer(Pending::Corner(walk.open(i, Seg::Straight, state)));
                 S::Open
             }
             (_, StepForm::ArcFillet(_)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
                 order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.opened = Some(walk.open(i, Seg::Arc, state));
+                walk.defer(Pending::Corner(walk.open(i, Seg::Arc, state)));
                 S::Open
             }
             (_, StepForm::FilletArc(spec)) => {
-                walk.deferred = Some(Deferred::Arrival(walk.open(i, Seg::Straight, state)));
+                walk.defer(Pending::Arrival(walk.open(i, Seg::Straight, state)));
                 arrival_lands(spec)
             }
             (_, StepForm::ArcFilletArc(_, spec2)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
                 order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.deferred = Some(Deferred::Arrival(walk.open(i, Seg::Arc, state)));
+                walk.defer(Pending::Arrival(walk.open(i, Seg::Arc, state)));
                 arrival_lands(spec2)
             }
             (_, StepForm::FarEndTo) => {
-                order::far_end_ends_an_open_fillet(walk.opened.is_some()).map_err(order)?;
+                order::far_end_ends_an_open_fillet(walk.corner_open()).map_err(order)?;
                 walk.resolve();
                 walk.leg(i, Seg::Straight, false);
                 S::DirectedPoint
@@ -956,7 +985,7 @@ fn fused_leaves_no_open_fillet(walk: &Walk, state: TipState) -> Result<(), Order
     if state != TipState::PlainPoint {
         return Ok(());
     }
-    order::arc_leg_leaves_no_open_fillet(walk.opened.is_some(), order::site::ARC_FILLET)
+    order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_FILLET)
 }
 
 /// A complete-loop form's `pieces`, drawn whole: the chain is closed.

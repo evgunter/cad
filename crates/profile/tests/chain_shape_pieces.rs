@@ -120,6 +120,24 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
+        // The fused verb's arrival arc is consumed whole by its fillet:
+        // its run out fits `Zero` and is not drawn.
+        (
+            "fused arrival, exact fit",
+            vec![
+                Step::At(p(0.0, 2.0)),
+                lt(0.0, 0.0),
+                Step::Toward { dx: 2.0, dy: 0.0 },
+                Step::FilletArc {
+                    radius: 1.0,
+                    spec: ArcData::Center {
+                        c: p(0.0, 0.0),
+                        winding: profile::ArcSweep::Ccw,
+                        target: Target::Start,
+                    },
+                },
+            ],
+        ),
         // A fillet on an arc leg's end runs in along its tangent ray.
         (
             "arc leg, fillet",
@@ -195,7 +213,7 @@ fn a_chains_shape_draws_what_its_replay_draws() {
         }
     }
     assert!(
-        compared >= 10 && undrawn >= 2,
+        compared >= 10 && undrawn >= 4,
         "{compared} compared whole, {undrawn} pieces a fit left undrawn"
     );
     for verb in [
@@ -212,18 +230,18 @@ fn a_chains_shape_draws_what_its_replay_draws() {
 }
 
 /// **A seam fillet's close fills its run in and arc, settles the seam
-/// and retrims the first piece's start**, each item reading the steps
-/// since the last fill and the seam's the first piece's too; an
-/// `arc_onto`'s leg is filled at its director, reading both.
+/// and retrims the first piece's start**, each item's window the steps
+/// since the last fill, the seam's and the retrim's the first piece's
+/// too; an `arc_onto`'s leg is filled at its director, its window both.
 #[test]
 fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     use profile::{Piece, PieceRole as R, Scheduled, Settles};
     let p = Point2::new;
     let lt = |x, y| Step::LineTo(Target::Point(p(x, y)));
     let piece = |step, role| Piece { step, role };
-    let item = |settles, reads: &[usize]| Scheduled {
+    let item = |settles, window: &[usize]| Scheduled {
         settles,
-        reads: reads.to_vec(),
+        window: window.to_vec(),
     };
     let seam: Vec<Step<f64>> = vec![
         Step::At(p(4.0, 0.0)),

@@ -21,6 +21,10 @@ The replay (`Core`, `crates/profile/src/path.rs`, `path/family.rs`, `path/onto.r
 - **The replay's recording.** Fused verbs whose rows lower through `fillet` or `arc_fillet` (and the dyn arms that record a step and then overwrite it) record the step they lower only through `Core::rerecord` (PR 8642, `program.rs` `recorded_as`). When the replay's recording becomes the schedule's, that patch goes with it.
 - **The lanes** (f64, interval, dual) share the one generic pen and the one schedule.
 
+**From unit 2's review (PR 8664).**
+- The walk holds some per-item facts as window state, "since the last fill": `bound_arrival`, `onto_start_drawn` and `head` in `path/shape.rs` `Walk`. When the replay moves onto the schedule, those facts become facts on the item. An example is the run in that trails a binder-resolved arrival, which the oracle now re-derives from the previous fill's step form (`chain_shape_random::binder`).
+- The oracle (`chain_shape_random::filled`) checks pieces, drawn-ness and filling steps. Its only check on `window` is that a fill's window runs from its owner through its filler. It should also check the schedule's other outputs against the replay's own record of them: `continues` per joint item, `window` against the steps a deferred refusal is filed across, and `Retrim`.
+
 ## Done when
 - No emission site names a piece; a grep for `Piece {` in the replay finds only the schedule's.
 - Every existing suite is green.

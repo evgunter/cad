@@ -43,7 +43,8 @@ use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, PathErrorKind, ReplayErrorKind, Segment,
     ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState, Verb,
-    arc_specs_at, chain_shape, path_shape, replay, replay_open_recording, replay_recording,
+    arc_specs_at, chain_shape, path_shape, replay, replay_open, replay_open_recording,
+    replay_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -270,24 +271,41 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
     }
 }
 
+/// How a compared chain ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// Closed: [`chain_shape`] against [`replay`].
+    Loop,
+    /// Open at a leg end: [`path_shape`] against `replay_open`.
+    Path,
+}
+
+/// The replay's refusal of `steps` read as ending at `end`: where it
+/// was raised, and what.
+fn refusal(steps: &[Step<f64>], end: End) -> Option<(usize, ReplayErrorKind<f64>)> {
+    let refused = match end {
+        End::Loop => replay(steps, Tol::witness()).err(),
+        End::Path => replay_open(steps, Tol::witness()).err(),
+    };
+    refused.map(|e| (e.raised_at(), e.kind))
+}
+
 /// How many redraws of a chain's values a refusal is read at.
 const REDRAWS: usize = 8;
 
 /// The replay's refusal of `steps` with their values redrawn and their
 /// forms kept, [`REDRAWS`] times.
-fn redraws(r: &mut Rng, steps: &[Step<f64>]) -> Vec<Option<(usize, profile::PathError<f64>)>> {
+fn redraws(
+    r: &mut Rng,
+    steps: &[Step<f64>],
+    end: End,
+) -> Vec<Option<(usize, profile::PathError<f64>)>> {
     (0..REDRAWS)
         .map(|_| {
             let again: Vec<Step<f64>> = steps.iter().map(|s| redrawn(r, s)).collect();
-            match replay(&again, Tol::witness()) {
-                Err(error) => {
-                    let at = error.raised_at();
-                    match error.kind {
-                        ReplayErrorKind::Path(e) => Some((at, e)),
-                        ReplayErrorKind::Transition { .. } => None,
-                    }
-                }
-                Ok(_) => None,
+            match refusal(&again, end) {
+                Some((at, ReplayErrorKind::Path(e))) => Some((at, e)),
+                Some((_, ReplayErrorKind::Transition { .. })) | None => None,
             }
         })
         .collect()
@@ -303,10 +321,10 @@ fn zero_chord(e: &profile::PathError<f64>) -> bool {
 /// What one prefix's comparison reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Compared {
-    /// Both closed the chain, and their pieces were compared; the
-    /// continuing joints a generic one held against the replay, by
-    /// construction ([`Kind`]).
-    Closed([usize; KINDS], usize),
+    /// Both drew the chain, and their pieces were compared: the
+    /// continuing joints a generic loop held against the replay, by
+    /// construction ([`Kind`]), and the pieces a fit left undrawn.
+    Drawn([usize; KINDS], usize),
     /// Both refused the step order, at one step in one class.
     Order,
     /// Both refused on the lattice (`true` where the chain merely ended
@@ -468,13 +486,25 @@ fn binder(steps: &[Step<f64>], step: usize) -> bool {
 ///   arrival `Zero`.
 ///
 /// A fillet's decision is the record's in resolution order, which is
-/// the order of the schedule's run ins.
+/// the order of the schedule's run ins. Each fill's window runs from a
+/// step at or before its owner through the step that fills it.
 pub(crate) fn filled(
     steps: &[Step<f64>],
     shape: &profile::ChainShape,
     record: &profile::ReplayStructure,
 ) -> Result<usize, String> {
     use profile::PieceRole as R;
+    for (at, item) in shape.schedule.items() {
+        if let profile::Settles::Fill(piece) = item.settles
+            && !(item.window.contains(&piece.step) && item.window.last() == Some(&at))
+        {
+            return Err(format!(
+                "the window {:?} of {piece}, filled at step {at}, does not run from its owner \
+                 through its filling step",
+                item.window
+            ));
+        }
+    }
     let fills: Vec<(usize, profile::Piece)> = shape.schedule.fills().collect();
     let mut fillet: Option<usize> = None;
     let (mut next, mut left) = (0, 0);
@@ -543,41 +573,69 @@ pub(crate) fn filled(
     Ok(left)
 }
 
-/// **An open chain's schedule against its replay as a path**, where
-/// the chain ends at a leg end: `None` where it does not, or the replay
-/// refuses it for a value.
-fn compare_open(steps: &[Step<f64>]) -> Option<Result<usize, String>> {
-    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
-    let shape = path_shape(&forms).ok()?;
-    match replay_open_recording(steps, Tol::witness()) {
-        Ok((_, record)) => {
-            Some(filled(steps, &shape, &record).map_err(|what| format!("{what}: {steps:?}")))
+/// **Joint `k` of a generic path against the replay's**, its legs
+/// `k - 1` and `k`: the first piece starts at the path's end and
+/// continues nothing; between two pieces straight by construction, it
+/// continues exactly where the replay constructed the joint tangent and
+/// they run one way, unless a leg has no length; elsewhere it
+/// continues nothing, since only a loop's close puts two arcs on one
+/// circle by construction.
+fn path_joint_agrees(
+    steps: &[Step<f64>],
+    shape: &profile::ChainShape,
+    chain: &profile::PlanarChain<f64>,
+    k: usize,
+) -> bool {
+    let (pieces, continues) = (shape.pieces(), shape.continues()[k]);
+    let Some(j) = k.checked_sub(1) else {
+        return !continues;
+    };
+    let legs: Vec<profile::Leg<f64>> = chain.legs().collect();
+    let joint = chain.joints().nth(j).map(|joint| joint.kind);
+    match (&legs[j].segment, &legs[k].segment) {
+        (Segment::Line, Segment::Line)
+            if straight(steps, pieces[j]) && straight(steps, pieces[k]) =>
+        {
+            let (a, b) = (legs[j].to - legs[j].from, legs[k].to - legs[k].from);
+            // A zero-length leg (`line_to` the point the tip holds) has no
+            // way to run, so its joints say nothing here; the replay
+            // keeping one is `work/profile/chain-shape-random-a-closing-
+            // tangent-arc-chain-reads-piece-0-against-its-replay`.
+            let zero = |x: f64, y: f64| x == 0.0 && y == 0.0;
+            let tangent = matches!(joint, Some(profile::JointKind::Tangent));
+            zero(a.x, a.y)
+                || zero(b.x, b.y)
+                || continues == (tangent && a.x * b.x + a.y * b.y > 0.0)
         }
-        Err(e) => match e.kind {
-            ReplayErrorKind::Path(e) if ORDER.contains(&e.kind()) => Some(Err(format!(
-                "the path's replay refuses the order the shape walks ({e:?}): {steps:?}"
-            ))),
-            _ => None,
-        },
+        _ => !continues,
     }
 }
 
 /// One prefix compared: `Err` with what disagreed.
-fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
+fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, String> {
     let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
-    let shape = chain_shape(&forms);
-    let replayed = replay_recording(steps, Tol::witness());
+    let (shape, replayed) = match end {
+        End::Loop => (
+            chain_shape(&forms),
+            replay_recording(steps, Tol::witness()).map(|(lp, record)| (Ok(lp), record)),
+        ),
+        End::Path => (
+            path_shape(&forms),
+            replay_open_recording(steps, Tol::witness())
+                .map(|(chain, record)| (Err(chain), record)),
+        ),
+    };
     // Each refusal at the step the replay was applying, which is the
     // step the shape walk reached.
     let replayed_at = replayed.as_ref().map_err(|e| (e.raised_at(), &e.kind));
     let say = |what: &str| {
         Err(format!(
-            "{what}: {steps:?}\nshape {shape:?}\nreplay {:?}",
+            "{what} ({end:?}): {steps:?}\nshape {shape:?}\nreplay {:?}",
             replayed.as_ref().map(|_| ())
         ))
     };
     match (&shape, &replayed_at) {
-        (Ok(shape), Ok((lp, record))) => {
+        (Ok(shape), Ok((drawn, record))) => {
             let generic = record
                 .fillets
                 .iter()
@@ -587,9 +645,13 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
                 Err(what) => return say(&what),
             };
             let continues = shape.continues();
-            let disagrees =
-                || (0..continues.len()).find(|&k| !joint_agrees(r, steps, shape, lp, k));
-            if let Some(k) = generic.then(disagrees).flatten() {
+            let mut disagrees = || {
+                (0..continues.len()).find(|&k| match drawn {
+                    Ok(lp) => !joint_agrees(r, steps, shape, lp, k),
+                    Err(chain) => !path_joint_agrees(steps, shape, chain, k),
+                })
+            };
+            if let Some(k) = generic.then(&mut disagrees).flatten() {
                 return say(&format!(
                     "the shape says piece {k} continues the one before it ({}), against the \
                      replay's construction: {continues:?}",
@@ -603,7 +665,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
                     kinds[kind(steps, pieces[k]) as usize] += 1;
                 }
             }
-            Ok(Compared::Closed(kinds, left))
+            Ok(Compared::Drawn(kinds, left))
         }
         (_, Err((step, ReplayErrorKind::Transition { state, verb }))) => match shape {
             Err(ShapeFault {
@@ -638,7 +700,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
             // asked; at some other values the order refusal stands.
             Err((s, ReplayErrorKind::Path(_)))
                 if s == step
-                    && redraws(r, steps)
+                    && redraws(r, steps, end)
                         .iter()
                         .flatten()
                         .any(|(s, e)| s == step && e.kind() == f.kind()) =>
@@ -649,7 +711,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
         },
         (Ok(_) | Err(ShapeFault { .. }), Err((step, ReplayErrorKind::Path(e))))
             if zero_chord(e)
-                && redraws(r, steps)
+                && redraws(r, steps, end)
                     .iter()
                     .all(|at| at.as_ref().is_some_and(|(s, e)| s == step && zero_chord(e))) =>
         {
@@ -661,7 +723,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
                 ..
             }),
             Ok(_),
-        ) => say("the shape refuses a chain that closes"),
+        ) => say("the shape refuses a chain that the replay draws"),
         // A geometry refusal: nothing to compare.
         _ => Ok(Compared::Geometry),
     }
@@ -671,7 +733,7 @@ fn compare(r: &mut Rng, steps: &[Step<f64>]) -> Result<Compared, String> {
 fn a_chains_shape_walks_what_its_replay_walks() {
     let mut r = test_utils::fuzz::start("chain-shape-random");
     let chains = test_utils::fuzz::scaled(4_000);
-    let (mut closed, mut orders, mut open, mut undrawn) = (0, 0, 0, 0);
+    let (mut closed, mut orders, mut open, mut open_orders, mut undrawn) = (0, 0, 0, 0, 0);
     let mut continuing_joints = [0; KINDS];
     for _ in 0..chains {
         let mut steps: Vec<Step<f64>> = Vec::new();
@@ -691,16 +753,17 @@ fn a_chains_shape_walks_what_its_replay_walks() {
                 }
             };
             steps.push(next);
-            match compare_open(&steps) {
-                Some(Ok(left)) => {
+            match compare(&mut r, &steps, End::Path) {
+                Ok(Compared::Drawn(_, left)) => {
                     open += 1;
                     undrawn += left;
                 }
-                Some(Err(what)) => panic!("{what}\n{}", test_utils::fuzz::replay()),
-                None => {}
+                Ok(Compared::Order) => open_orders += 1,
+                Ok(Compared::Lattice(_) | Compared::Geometry) => {}
+                Err(what) => panic!("{what}\n{}", test_utils::fuzz::replay()),
             }
-            match compare(&mut r, &steps) {
-                Ok(Compared::Closed(kinds, left)) => {
+            match compare(&mut r, &steps, End::Loop) {
+                Ok(Compared::Drawn(kinds, left)) => {
                     closed += 1;
                     undrawn += left;
                     for (n, k) in continuing_joints.iter_mut().zip(kinds) {
@@ -734,7 +797,7 @@ fn a_chains_shape_walks_what_its_replay_walks() {
     );
     eprintln!(
         "[chain-shape-random] continuing joints held, by construction: {continuing_joints:?}; \
-         scheduled pieces a fit left undrawn: {undrawn}"
+         scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}"
     );
 }
 

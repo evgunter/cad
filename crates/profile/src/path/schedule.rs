@@ -15,8 +15,10 @@
 //! closing step the seam, the joint where the first piece starts. A seam
 //! fillet's close retrims the first piece's start.
 //!
-//! Each item names the steps whose values it reads ([`Scheduled::reads`]),
-//! so a refusal it raises can be filed by its recourse.
+//! Each item names its window ([`Scheduled::window`]): the steps from
+//! the first whose values it binds through the step that settles it,
+//! across which a refusal it raises is filed by its recourse
+//! (`PathError::deferred`).
 //!
 //! The schedule lists every piece the structure can draw, whatever the
 //! values; at some values the replay draws one of them as nothing (a
@@ -43,16 +45,18 @@ pub enum Settles {
     Retrim(Piece),
 }
 
-/// **One item of a step's schedule**: what it settles, and the steps
-/// whose values it reads, ascending.
+/// **One item of a step's schedule**: what it settles, and its window.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Scheduled {
     /// What the item does.
     pub settles: Settles,
-    /// The written steps whose values the item reads, ascending: the
-    /// owner's and the binders' since the last fill, the filling step
-    /// included.
-    pub reads: Vec<usize>,
+    /// The written steps a refusal the item raises is filed across,
+    /// ascending: the binders since the last fill (a deferred fill's
+    /// owner among them) through the settling step. A seam and a retrim
+    /// add the first piece's window. It is not every step the item's
+    /// value depends on: the pen carries what steps before the window
+    /// left, so a run in's length also hangs on the legs before it.
+    pub window: Vec<usize>,
 }
 
 /// **A chain's schedule**: per written step, in program order, the
@@ -75,13 +79,26 @@ impl Schedule {
         self.steps[step].push(item);
     }
 
-    /// Every joint marked as continuing its carrier.
-    pub(super) fn continue_every_joint(&mut self) {
-        for item in self.steps.iter_mut().flatten() {
-            if let Settles::Joint { continues, .. } = &mut item.settles {
-                *continues = true;
-            }
-        }
+    /// A two-piece loop's one interior joint marked as continuing its
+    /// carrier; the seam is not yet settled.
+    ///
+    /// # Panics
+    ///
+    /// If the schedule settles any other number of joints: the walk
+    /// asks this only of a loop of two pieces, before its close.
+    pub(super) fn continue_the_one_joint(&mut self) {
+        let mut joints =
+            self.steps
+                .iter_mut()
+                .flatten()
+                .filter_map(|item| match &mut item.settles {
+                    Settles::Joint { continues, .. } => Some(continues),
+                    _ => None,
+                });
+        let (Some(continues), None) = (joints.next(), joints.next()) else {
+            unreachable!("a loop of two pieces settles one joint before its seam")
+        };
+        *continues = true;
     }
 
     /// How many written steps the schedule covers.
@@ -151,7 +168,7 @@ impl Schedule {
     /// chain's first) does not.
     #[must_use]
     pub fn continues(&self) -> Vec<bool> {
-        let joints: Vec<(Piece, bool)> = self
+        let joints: std::collections::HashMap<Piece, bool> = self
             .items()
             .filter_map(|(_, item)| match item.settles {
                 Settles::Joint { at, continues } => Some((at, continues)),
@@ -159,12 +176,7 @@ impl Schedule {
             })
             .collect();
         self.fills()
-            .map(|(_, piece)| {
-                joints
-                    .iter()
-                    .find(|(at, _)| *at == piece)
-                    .is_some_and(|&(_, continues)| continues)
-            })
+            .map(|(_, piece)| joints.get(&piece).copied().unwrap_or(false))
             .collect()
     }
 }
