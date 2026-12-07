@@ -729,15 +729,15 @@ fn each_fillet_step_lights_its_own_arc() {
             );
         }
     }
-    // What else each step lights is the runs the profile attributes to
-    // it: a run is drawn by the earliest step whose piece lies on it, so
-    // the first fillet holds both runs beside its arc and the last holds
-    // neither. A change to that attribution moves these counts.
+    // What else each fillet lights is its run in: the side between two
+    // fillets, bound by binders alone, is the run in of the fillet it
+    // runs into (N1), so each holds one side beside its arc. A change to
+    // that attribution moves these counts.
     let counts: Vec<usize> = by_step.iter().map(BTreeSet::len).collect();
     assert_eq!(
         counts,
-        [0, 0, 3, 0, 0, 2, 0, 0, 2, 0, 0, 1, 0],
-        "each fillet lights its arc and the runs attributed to it: {by_step:?}"
+        [0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0],
+        "each fillet lights its arc and its run in: {by_step:?}"
     );
     let union: BTreeSet<u32> = by_step.iter().flatten().copied().collect();
     let body = marks::focus(&index, session.doc(), &Selection::Node(profile));

@@ -254,8 +254,10 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
 /// this body is `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Each
 /// bar plane's corner there is its extreme across the spiric
 /// (`corner_extreme`), its other edge a line read within the vertex's
-/// reading. Red if the graph takes the shared edge's tangent there (the
-/// as-built and non-dyadic poses refuse), if that line is placed by its
+/// reading. Red if the graph square to both is not offered there, the
+/// graph over the shared edge's tangent alone (the as-built and
+/// non-dyadic poses refuse: that graph, offered beside it, does not
+/// read them apart), if that line is placed by its
 /// direction's exact zero (turned and mirrored refuse, the zero a
 /// rounding), if the graph's gradient norm is read per component (turned
 /// and mirrored refuse), or if a pose's refusal moves off a pair holding
