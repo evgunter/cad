@@ -20749,7 +20749,7 @@ mod lone_vertex_ring_ladder {
 
 /// SCRATCH (not for merge): `false` refuses every census finding (i);
 /// `true` exempts a finding between two different solids (ii).
-const GATE_FLIP_WHOLE_CENSUS_ONLY_ONE_SOLID: bool = false;
+const GATE_FLIP_WHOLE_CENSUS_ONLY_ONE_SOLID: bool = true;
 
 /// SCRATCH (not for merge): the finding names two different solids.
 fn scratch_between_solids<T: Real>(body: &Body<T>, f: &ValidationError) -> bool {
