@@ -128,9 +128,9 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 /// **A thin rod by a ball's pole**: its wall 0.01 short of the pole, the
 /// section 0.077 from the pole axis at its nearest. At ε `10⁻¹²` it is
 /// read at three coarser δ too, `2·10⁻¹` to `7·10⁻²`: there, and at
-/// `2·10⁻²`, the ball's cap lays a side between two chord points across
-/// the pole axis whose foot is the pole vertex the cap holds, and the
-/// join splits it there (`join::landing`).
+/// `2·10⁻²`, the ball's cap lays a triangle on two chord points across
+/// the pole axis and the pole vertex, which reads as a fold, and the
+/// fold's cure re-lays the cap before the patches join.
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(1e-2);

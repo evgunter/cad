@@ -27,10 +27,10 @@
 //!   is meshed again, no patch is chosen and nothing reads storage order.
 //! - **The split is the face's** ([`split`]): at the foot on its own
 //!   surface of the side's straight midpoint, a pure function of the face,
-//!   δ and the side; at the apex of one of the side's triangles where
-//!   the foot is that apex to f64 ([`landing`]), so it mints no second
-//!   copy of a point the patch has. Every piece it makes is held as a triangle of
-//!   its face is: on the face's own certificate and, on an analytic face,
+//!   δ and the side. A foot that is a vertex the patch already holds to
+//!   f64 ([`landing`]) is refused, typed, before any side is cut: a
+//!   second copy of it would be a piece on two copies of one point.
+//!   Every piece it makes is held as a triangle of its face is: on the face's own certificate and, on an analytic face,
 //!   its fold, typed as the lane's own refusal; and to the winding read
 //!   where the face joins the mesh (`[mesh.winding]`).
 
@@ -310,8 +310,12 @@ pub(crate) struct Run<'a> {
 /// two sides split is split twice. Then every piece is held as a triangle
 /// of its face is ([`held`]).
 ///
-/// Where that point is a vertex the patch already holds ([`landing`]), the
-/// split is at that vertex and appends nothing ([`flip`]).
+/// Every side's point is read against the vertices the patch holds
+/// ([`landing`]) before any side is cut, so the answer does not turn on
+/// the order the sides come in. A point that is a held vertex is refused:
+/// no face that reads folds on its own triangles reaches it (the triangle
+/// that would hold it reads as a fold first, and the fold's cure re-lays
+/// the face), and no body built through the public doors does.
 ///
 /// On a plane the foot of a side's straight midpoint is that midpoint, and
 /// a piece lies in its triangle's plane, inside it: it can neither fold
@@ -319,8 +323,8 @@ pub(crate) struct Run<'a> {
 ///
 /// # Errors
 ///
-/// [`TessellateError::Triangulation`] where the split point is a held
-/// vertex in a way no split can join ([`landing`]); the
+/// [`TessellateError::Triangulation`] where a side's split point is a
+/// vertex the patch holds ([`landing`]), before any side is cut; the
 /// face's refusal where a piece fails: [`TessellateError::FoldedTriangle`],
 /// then the certificate's ([`cert::FaceVerdict::refusal`]).
 pub(crate) fn split(
@@ -358,11 +362,9 @@ pub(crate) fn split(
         }));
     }
     let mut pieces = vec![false; triangles.len()];
-    // One side: split at its apex where it lands on one (`landing`), else,
-    // unless `landing_only`, at its point. Answers whether it was split; in
-    // `landing_only` a side that does not land, or whose landing refuses,
-    // is left for later.
-    let mut step = |(a, b): Side, landing_only: bool| -> Result<bool, TessellateError> {
+    // One side: with `read_only`, whether its point is a vertex the patch
+    // holds (`landing`), refused if it is; else split at its point.
+    let mut step = |(a, b): Side, read_only: bool| -> Result<(), TessellateError> {
         // The side's two triangles, as the census counted them: one scan
         // of the patch per side (and `cut` scans it again), so sides times
         // triangles. Measured, not guarded: on the crossing rods at δ 0.1,
@@ -420,31 +422,11 @@ pub(crate) fn split(
             eb,
         );
         let point = surface.eval(m[0], m[1]);
-        let landed = match landing(face, (a, b), positions, triangles, point) {
-            Ok(landed) => landed,
-            Err(_) if landing_only => None,
-            Err(e) => return Err(e),
-        };
-        if let Some(apex) = landed {
-            let [(i, q), (j, r)] = flip(face, (a, b), apex, triangles);
-            let (Some(c), Some(d)) = (charts[i], charts[j]) else {
-                unreachable!(
-                    "face {face:?}: both triangles on side {:?} are noted, read above",
-                    (a, b)
-                );
+        if read_only {
+            return match landing(face, (a, b), positions, triangles, point)? {
+                Some(_) => Err(TessellateError::Triangulation { face }),
+                None => Ok(()),
             };
-            // The apex triangle's corner at the apex, with its chart point
-            // and flag; the other triangle's corners as it holds them.
-            let h = c[(q + 2) % 3];
-            let (x, y, z) = (d[r], d[(r + 1) % 3], d[(r + 2) % 3]);
-            charts[j] = Some([x, h, z]);
-            charts[i] = Some([h, y, z]);
-            pieces[i] = true;
-            pieces[j] = true;
-            return Ok(true);
-        }
-        if landing_only {
-            return Ok(false);
         }
         #[allow(clippy::cast_possible_truncation)]
         let mid = Corner {
@@ -467,29 +449,15 @@ pub(crate) fn split(
             charts.push(Some([mid, y, z]));
             pieces.push(true);
         });
-        Ok(true)
+        Ok(())
     };
-    // Every side that lands on an apex first, until none does, then the
-    // rest in order: a cut moves the apex of the triangles it cuts to its
-    // own point, so a side cut before one that lands could take that
-    // side's apex away (and leave it a held vertex that is no corner), and
-    // a flip mints nothing and moves no side's point. A flip does change
-    // the triangles on four other sides, so which sides land is read
-    // again after each.
-    let mut rest = sides.to_vec();
-    while let Some(k) = {
-        let mut landed = None;
-        for (k, &side) in rest.iter().enumerate() {
-            if step(side, true)? {
-                landed = Some(k);
-                break;
-            }
-        }
-        landed
-    } {
-        rest.remove(k);
+    // Every side is read before any is cut, so the answer cannot turn on
+    // the order the sides come in: a cut moves the apex of the triangles it
+    // cuts to its own point.
+    for &side in sides {
+        step(side, true)?;
     }
-    for &side in &rest {
+    for &side in sides {
         step(side, false)?;
     }
     let made = triangles
@@ -691,15 +659,16 @@ fn straight_midpoint(pa: Point3<f64>, pb: Point3<f64>) -> Point3<f64> {
     )
 }
 
-/// **The vertex the patch holds that a side's split point lands on**:
-/// the apex of one of the side's two triangles where a half of that
+/// **The vertex the patch holds that a side's split point lands on**,
+/// which [`split`] refuses: the apex of one of the side's two triangles
+/// where a half of that
 /// triangle on `point` is one whose winding f64 cannot read
 /// (`validate::resolved_normal`, the read the face joins the mesh by):
 /// `point` is then that apex to the rounding of its coordinates, and a
 /// second copy of it would be a piece on two copies of one point. `None`
 /// where every half the split makes can be wound.
 ///
-/// That read takes no ε, so whether a side is split at its apex is a
+/// That read takes no ε, so whether a side's point is its apex is a
 /// function of the patch alone, as the rest of the split is. Symmetry is
 /// what puts an apex at the foot: a side across a sphere's pole whose
 /// third corner is the pole; at a regular vertex, a triangle whose apex
@@ -717,9 +686,9 @@ fn straight_midpoint(pa: Point3<f64>, pb: Point3<f64>) -> Point3<f64> {
 /// cannot be wound, or where `point` is within the rounding allowance of
 /// a vertex the patch holds that is no corner of the side's triangles:
 /// the face's triangulation cannot be joined there. The one way known
-/// into it is the split's own: a side cut first takes an apex that a
-/// later side's point lands on out of that side's triangles, which
-/// [`split`] forestalls by taking every side that lands first.
+/// into it is a side cut first taking an apex that a later side's point
+/// is out of that side's triangles, which [`split`] forestalls by reading
+/// every side before it cuts any.
 fn landing(
     face: FaceKey,
     (a, b): Side,
@@ -750,35 +719,6 @@ fn landing(
         [z] => Ok(Some(z)),
         _ => Err(TessellateError::Triangulation { face }),
     }
-}
-
-/// **Splits side `(a, b)` at `apex`**, the third corner of one of its two
-/// triangles: that triangle's two halves would hold the apex twice and
-/// are no triangles, so the other triangle's two halves take their places,
-/// both wound as it was, and nothing is appended. The side is then a side
-/// of no triangle of the patch, as after [`cut`]. Answers the apex
-/// triangle's index and the side's first corner in it, then the other's,
-/// before the split; the apex triangle's index holds the half on the
-/// side's second end, the other's the half on its first.
-fn flip(face: FaceKey, (a, b): Side, apex: u32, triangles: &mut [[u32; 3]]) -> [(usize, usize); 2] {
-    let on = on_side(triangles, (a, b));
-    let [one, two] = on[..] else {
-        unreachable!(
-            "face {face:?}: the census splits side {:?}, which two of its triangles have, and {} have it",
-            (a, b),
-            on.len()
-        );
-    };
-    let [(i, q), (j, r)] = if triangles[one.0][(one.1 + 2) % 3] == apex {
-        [one, two]
-    } else {
-        [two, one]
-    };
-    let t = triangles[j];
-    let (x, y, z) = (t[r], t[(r + 1) % 3], t[(r + 2) % 3]);
-    triangles[j] = [x, apex, z];
-    triangles[i] = [apex, y, z];
-    [(i, q), (j, r)]
 }
 
 /// **The triangles on side `(a, b)`**: each one's index and the index in
@@ -1504,18 +1444,18 @@ mod tests {
         (got, positions, triangles)
     }
 
-    /// **A side whose foot is a vertex the patch holds splits there, and
-    /// mints no second copy of it.** On the unit ball's sphere, the side
-    /// (0, 1) between two points at latitude 1.31 just under half a turn
-    /// apart passes through the pole axis, and the foot of its midpoint is the pole, the
-    /// apex 2 of the side's first triangle; then the same at a regular
-    /// vertex, two points at latitude 0.3 either side of `u` 1 with the
-    /// apex at the foot of their midpoint. Each time the split appends no
-    /// point and leaves two triangles, both on the apex, neither on the
-    /// side, each wound f64 can read; minting the foot instead leaves a
-    /// piece on two copies of the apex.
+    /// **A side whose foot is a vertex the patch holds is refused, and
+    /// nothing is cut.** On the unit ball's sphere, the side (0, 1)
+    /// between two points at latitude 1.31 just under half a turn apart
+    /// passes through the pole axis, and the foot of its midpoint is the
+    /// pole, the apex 2 of the side's first triangle; then the same at a
+    /// regular vertex, two points at latitude 0.3 either side of `u` 1 with
+    /// the apex at the foot of their midpoint. Each time the split refuses
+    /// `Triangulation` and leaves the patch as it was; minting the foot
+    /// instead leaves a piece on two copies of the apex (a fin, or
+    /// `FoldedTriangle` where the fold read takes it).
     #[test]
-    fn a_split_at_a_held_vertex_mints_no_second_copy() {
+    fn a_split_at_a_held_vertex_is_refused() {
         use core::f64::consts::{FRAC_PI_2, PI};
         let (_, _, surface) = the_ball_sphere();
         let (a, b) = ([1.0 - 0.2, 0.3], [1.0 + 0.2, 0.3]);
@@ -1548,21 +1488,14 @@ mod tests {
         ] {
             let (got, positions, triangles) = split_beside(uv, singular, &[]);
             assert!(
-                got.is_ok(),
-                "{what}: the split holds its pieces, got {got:?}"
+                matches!(got, Err(TessellateError::Triangulation { .. })),
+                "{what}: the split refuses Triangulation, got {got:?}"
             );
             assert_eq!(positions.len(), 5, "{what}: no point is appended");
-            assert_eq!(triangles.len(), 2, "{what}: two triangles, the side's");
-            for t in &triangles {
-                assert!(
-                    t.contains(&2) && !(t.contains(&0) && t.contains(&1)),
-                    "{what}: {t:?} is on the apex and not on the side"
-                );
-            }
             assert_eq!(
-                crate::validate::first_unresolved(&positions, &triangles).map(|(t, _)| t),
-                None,
-                "{what}: every triangle's winding resolves"
+                triangles,
+                vec![[0, 1, 2], [1, 0, 3]],
+                "{what}: nothing is cut"
             );
         }
     }
@@ -1611,16 +1544,18 @@ mod tests {
 
     /// **The split's answer does not turn on the order of its sides.** The
     /// reviewer's patch, with the side from the pole (0, 1) and the side
-    /// across it (1, 2) both split. In id order the pole side was cut
-    /// first, which took the pole out of the across side's triangles, and
-    /// the across side's point then landed on the pole as a vertex that
-    /// is no corner: `Triangulation`; reversed, it meshed. Now both orders
-    /// split the across side at the pole first: one point appended, the
-    /// same triangles, every one wound.
+    /// across it (1, 2), whose point is the pole, both split. Every side is
+    /// read before any is cut, so both orders refuse `Triangulation` with
+    /// the patch as it was; cutting the pole side first would take the pole
+    /// out of the across side's triangles and leave its point a held
+    /// vertex that is no corner. The pole side alone, whose point is no
+    /// held vertex, is cut, and its piece on the pole and the across side's
+    /// ends reads as a fold: `FoldedTriangle`.
     ///
-    /// *Breaks if* the sides are split in the order given whatever lands.
+    /// *Breaks if* a side is cut before every side is read, or either
+    /// refusal is answered by the other.
     #[test]
-    fn a_split_lands_its_sides_on_their_apexes_before_it_mints() {
+    fn a_split_reads_every_side_before_it_cuts_any() {
         let (body, face, _) = the_ball_sphere();
         let bounds = FaceBounds::new();
         let run = Run {
@@ -1629,25 +1564,35 @@ mod tests {
             delta: 0.1,
             eps: Eps::at(Tol::witness()),
         };
-        let mut got = Vec::new();
         for order in [[side(0, 1), side(1, 2)], [side(1, 2), side(0, 1)]] {
             let (mut positions, mut triangles, splits) = across_the_pole();
-            super::split(face, &order, &splits, &run, &mut positions, &mut triangles)
-                .unwrap_or_else(|e| panic!("{order:?}: the patch splits, got {e:?}"));
-            assert_eq!(positions.len(), 6, "{order:?}: one point appended");
-            assert_eq!(
-                crate::validate::first_unresolved(&positions, &triangles),
-                None,
-                "{order:?}: every triangle wound"
+            let before = as_set(&triangles);
+            let got = super::split(face, &order, &splits, &run, &mut positions, &mut triangles);
+            assert!(
+                matches!(got, Err(TessellateError::Triangulation { .. })),
+                "{order:?}: refuses Triangulation, got {got:?}"
             );
-            got.push(as_set(&triangles));
+            assert_eq!(positions.len(), 5, "{order:?}: no point appended");
+            assert_eq!(as_set(&triangles), before, "{order:?}: nothing cut");
         }
-        assert_eq!(got[0], got[1], "both orders make the same triangles");
+        let (mut positions, mut triangles, splits) = across_the_pole();
+        let got = super::split(
+            face,
+            &[side(0, 1)],
+            &splits,
+            &run,
+            &mut positions,
+            &mut triangles,
+        );
+        assert!(
+            matches!(got, Err(TessellateError::FoldedTriangle { .. })),
+            "the pole side alone is cut and folds, got {got:?}"
+        );
     }
 
     /// **`landing`'s refusing arms and its second half, read directly.**
-    /// - *A stray vertex*, in the shape the split made before it took the
-    ///   sides that land first: the reviewer's patch with the pole side
+    /// - *A stray vertex*, in the shape a split made before it read every
+    ///   side first: the reviewer's patch with the pole side
     ///   cut first, so the across side's point lands on the pole, which
     ///   is no corner of that side's triangles any more: `Triangulation`.
     /// - *Two apexes*: a side whose two triangles' apexes are both at its
