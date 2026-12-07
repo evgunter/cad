@@ -237,14 +237,19 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// `0x3291_1c0a_47a1_aeaa` and `0x018d_08e3_72f2_6f85`, measured against
 /// main with nothing else changed): in each, one vertex by 2.2e-16 m, and
 /// in three of them three to eight triangles of the slab face's fan
-/// turned, the same 185 vertices, 366 triangles and volume.
+/// turned, the same 185 vertices, 366 triangles and volume. The chord
+/// schedule graded along the edge (`chords::Schedule`) moved them again
+/// (from `0x1ca5_e8f5_8fa7_0021`, `0x335c_ddf2_7d3d_222f`,
+/// `0xd2d2_25d0_bfce_e0a8` and `0xba07_6588_2d96_f092`): the section
+/// passes near the ball's pole, and its edges are chorded finely only
+/// there (102 vertices and 200 triangles at θ `2·10⁻⁹`).
 #[test]
 fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
     const PINNED: [(f64, f64, u64); 8] = [
-        (0.3, 2e-9, 0x1ca5_e8f5_8fa7_0021),
-        (0.3, 3e-9, 0x335c_ddf2_7d3d_222f),
-        (0.3, 5e-9, 0xd2d2_25d0_bfce_e0a8),
-        (0.3, 8e-9, 0xba07_6588_2d96_f092),
+        (0.3, 2e-9, 0xffb5_90c2_cec7_fa1e),
+        (0.3, 3e-9, 0x9fb2_4d95_9912_6ce1),
+        (0.3, 5e-9, 0x720c_0a24_41db_c9ec),
+        (0.3, 8e-9, 0xda1e_2003_96af_2788),
         (0.6, 2e-9, 0xc343_e71b_c639_267c),
         (0.6, 3e-9, 0x2394_9130_d927_b25f),
         (0.6, 5e-9, 0xb758_56a8_ff6e_db43),
@@ -321,6 +326,12 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// the sphere now meshes without it (4203, 4368 sphere triangles for
 /// 4370); the join splits nothing on this body, nor does the foot move
 /// anything (the bytes are the same with either switched off).
+/// The chord schedule graded along the edge (`chords::Schedule`) moves
+/// the bytes of the ball less a slab turned 0.3 and of the one at 0.3
+/// turned 2e-9 (from `0xf24f_715c_540d_01bf` and `0x1ca5_e8f5_8fa7_0021`):
+/// each section passes near a sphere's pole, and its edges are chorded
+/// finely only there (153 vertices and 302 triangles, and 102 and 200).
+/// Their K streams are main's.
 #[test]
 fn a_body_that_meshes_records_mains_k_stream() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -358,7 +369,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab turned 0.3",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0xf24f_715c_540d_01bf,
+            0x8ee4_d278_72cf_6709,
         ),
         (
             "pipe cut on a tilt",
@@ -370,7 +381,7 @@ fn a_body_that_meshes_records_mains_k_stream() {
             "ball less a slab at 0.3 turned 2e-9",
             0x1587_ba3b_91f0_f3a5,
             0xcbf2_9ce4_8422_2325,
-            0x1ca5_e8f5_8fa7_0021,
+            0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",

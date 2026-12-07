@@ -3747,13 +3747,9 @@ impl<T: Real> Core<T> {
     /// tangent, ascending; and the structure record. The program stays
     /// in the core for the caller to move out.
     fn lower(&mut self, ends: Ends, tol: Tol) -> Result<Lowered<T>, PathError<T>> {
-        let crate::structure::Filled {
-            steps,
-            radii,
-            pieces,
-        } = self.filled(ends)?;
+        let crate::structure::Filled { radii, pieces } = self.filled(ends)?;
         let structure = self.take_structure();
-        let structure = structure.into_record(steps, radii, pieces);
+        let structure = structure.into_record(self.program.len(), radii, pieces);
         structure.check_role_lists(&self.program);
         let mut joints = core::mem::take(&mut self.tangent);
         joints.sort_unstable();
