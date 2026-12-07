@@ -5971,33 +5971,27 @@ fn zero_of(
             }
         }
     }
+    let holding =
+        |v: &VertexKey| -> Vec<&Clip> { clips.iter().filter(|c| ends_of(c).contains(v)).collect() };
     // A rectangle's corner where no two clips make one: a loose vertex at
     // a corner adds a zero and never cancels the clips'. Read only where
-    // `zeros` is empty, so every listed vertex is loose there.
-    //
-    // A clip holding the vertex must lie on one of the corner's sides:
-    // then it is the vertex's own line there, and the corner is the
-    // vertex. The corner's lines are at the cell's sides or outside them
-    // by the touch ([`rect_corners`]), so the cell lies on the
-    // rectangle's side of the vertex and holds no other point of the
-    // shared edge. Those two are what the point's reading rests on
-    // ([`sign_on`]: `ψ` zero at the corner, both axes leaving it to one
-    // side over the whole rectangle). That the clip's edges are not
-    // shared is rule 1's and 2's order, not soundness: a shared one would
-    // be zero along the side, which no strict derivative signs. Nor need
-    // the face be the whole rectangle: a superset of it is read. With no
-    // edge shared in reach the vertex's clip is the side through it.
+    // `zeros` is empty, so every listed vertex is loose there. The
+    // corner's lines are the vertex's own, each at the cell's side or
+    // outside it by the touch ([`rect_corners`]): the corner is the
+    // vertex and the cell lies on the rectangle's side of it, which is
+    // what the point's reading rests on ([`sign_on`]). A clip holding the
+    // vertex carries one of those lines' edges, so its side is one of the
+    // corner's but where the cell spans a whole period, the vertex then
+    // at two corners, which no strict reading signs: asking it is hygiene.
+    // Its edges are unshared by rule 1's and 2's order, not soundness.
+    // With no edge shared in reach the clip is read as the side through
+    // the vertex instead, for liveness.
     if points.is_empty() {
         for c in corners {
             let v = c.vertex;
-            let holding: Vec<&Clip> = clips.iter().filter(|d| ends_of(d).contains(&v)).collect();
-            let on_a_side = match holding.as_slice() {
+            let on_a_side = match holding(&v).as_slice() {
                 [] => true,
-                [d] => {
-                    !near_edges.is_empty()
-                        && d.collapsed.is_none()
-                        && (d.side == c.sides.0 || d.side == c.sides.1)
-                }
+                [d] => !near_edges.is_empty() && (d.side == c.sides.0 || d.side == c.sides.1),
                 _ => false,
             };
             if on_a_side {
@@ -6006,8 +6000,7 @@ fn zero_of(
         }
     }
     let side_through = |v: &VertexKey| {
-        let on: Vec<&Clip> = clips.iter().filter(|c| ends_of(c).contains(v)).collect();
-        match on.as_slice() {
+        match holding(v).as_slice() {
             [c] if near_edges.is_empty() && c.collapsed.is_none() => {
                 let circle = iso_is_circle(surface, c.side.axis());
                 c.edges
@@ -40819,11 +40812,13 @@ mod presentation_rows {
     }
 
     /// **A clip holding the vertex off the corner's sides names no
-    /// corner** ([`zero_of`]): [`notched`]'s vertex 4 on a clip at the
-    /// rectangle's `XLo` side (edge 2's end, as a clip's far end a turn
-    /// away is), against a corner `(XHi, YLo)` at it, edge 3 shared. The
-    /// clip is not the vertex's line on either of the corner's sides, so
-    /// the corner is not the vertex. Red if the clip's side is not asked.
+    /// corner** ([`zero_of`]'s hygiene, on a constructed state):
+    /// [`notched`]'s vertex 4 on a clip at the rectangle's `XLo` side
+    /// (edge 2's end), against a corner `(XHi, YLo)` at it, edge 3 shared.
+    /// A presentation reaches this only where its cell spans a whole
+    /// period, the vertex at two corners, which no strict reading signs;
+    /// `zero_of` names no corner there rather than lean on that. Red if
+    /// the clip's side is not asked.
     #[test]
     fn a_clip_holding_the_vertex_off_the_corners_sides_names_no_corner() {
         let b = notched();
@@ -40875,6 +40870,33 @@ mod presentation_rows {
             },
         );
         assert_eq!(got, Some(Sign::Positive), "the corner beside the notch");
+    }
+
+    /// **A cell beside a reflex corner an ulp short of the shared line
+    /// names the corner, its rectangle moved out to the line**
+    /// ([`rect_corners`], [`present_chart_in`]): [`notched`]'s cell below
+    /// the notch starting an ulp past `u = ½` (edge 3's line, shared, on
+    /// the cell's `XLo` side by the touch) names the corner `(XLo, YHi)`,
+    /// and the rectangle's `XLo` side is moved out to `½`, so the corner
+    /// is the vertex. Red if the side stays where the cell has it.
+    #[test]
+    fn beside_a_reflex_corner_an_ulp_short_names_the_corner_moved_out() {
+        let cell = ((0.5f64.next_up(), 0.75), (0.25, 0.5));
+        let got = presented_near(
+            &sheet(),
+            &notched(),
+            &[2, 3],
+            (&[3], &[vertex(4)]),
+            cell,
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                _ => None,
+            },
+        );
+        assert!(
+            matches!(got, Some((Zero::Point(Side::XLo, Side::YHi, _), r)) if r == ((0.5, 0.75), (0.25, 0.5))),
+            "{got:?}"
+        );
     }
 
     /// **A cylinder face's reflex corner of a ruling and a parallel**, at
@@ -40958,8 +40980,8 @@ mod presentation_rows {
     /// 45° off the tangent plane, outside the cylinder, on the side of the
     /// ruling the face is not. The cylinder's zero is the corner point
     /// and the pair is certified, either face first. Red if a vertex on a
-    /// clip is never the corner: the cylinder has no zero, every
-    /// separator vanishes at `V` in its rectangle, and the pair splits.
+    /// clip is never the corner: the cylinder has no zero, which the
+    /// zero's assertion reads before the pair is asked.
     #[test]
     fn a_cylinders_cell_beside_its_reflex_corner_is_parted_from_a_plane_on_its_ruling() {
         let s = cylinder();
