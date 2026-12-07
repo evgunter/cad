@@ -32,6 +32,10 @@ should have handed the body). Under variant (ii):
   `crates/sweep/tests/a_profile_swept_along_a_chain_is_one_body.rs`
   `a_chain_whose_legs_meet_refuses_at_its_finish` (`:328`, pinned to
   stop on "legs that meet do not finish: Ok(PathSwept", now refuses);
+- a row pinning which finding a failing body is told:
+  `crates/sweep/tests/self_intersection_proves_injectivity.rs`
+  `a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds`
+  (1e-6: the finish now refuses it `VertexOnFace` first);
 - a spine curled past a full turn, pinned to build a body that revisits
   itself: `crates/sweep/tests/bool6_per_slab_stacking.rs`
   `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`
