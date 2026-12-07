@@ -2999,22 +2999,25 @@ fn cut_ray<T: Decide>(
         _ => return Ok(cut_above(codes) == a_side),
     };
     let arm = reach.lever();
-    // The charge less the bound's sine off the line, at the reach: not
-    // negative where the bound lies along the line.
-    let charge = arm.length() / charge_lever(other, arm.length());
-    let along = k_stats::decide_reported(
-        "bool_cut_on_ray",
-        Margin::levered(charge - d.cross(m).norm(), arm),
-        band,
-    )
-    .map_err(refuse)?;
-    if along.sign == Sign::Negative {
-        return Err(refuse(k_stats::gate_rejection(
-            "bool_cut_on_ray",
-            along,
-            band,
-            SizedPass::NonNegative,
-        )));
+    let sine = d.cross(m).norm();
+    // Along the line within the band: the bound's sine off it at its reach
+    // decided zero. Past the band, within the charge too: the charge
+    // `L/R` less the sine, at the reach, not negative.
+    let within_band = k_stats::decide_reported("bool_cut_on_ray", Margin::levered(sine, arm), band)
+        .is_ok_and(|read| read.sign == Sign::Zero);
+    if !within_band {
+        let charge = arm.length() / charge_lever(other, arm.length());
+        let off =
+            k_stats::decide_reported("bool_cut_on_ray", Margin::levered(charge - sine, arm), band)
+                .map_err(refuse)?;
+        if off.sign == Sign::Negative {
+            return Err(refuse(k_stats::gate_rejection(
+                "bool_cut_on_ray",
+                off,
+                band,
+                SizedPass::NonNegative,
+            )));
+        }
     }
     match k_stats::decide_nonzero("bool_cut_on_ray", Margin::levered(d.dot(m), arm), band)
         .map_err(refuse)?
