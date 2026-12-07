@@ -679,9 +679,9 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
-    /// A face whose chart collapses an edge to a point (a null edge's
-    /// vertex) near a touching pair: the monotone arm reads no
-    /// collapsed spline chart.
+    /// A face whose chart collapses a side to a point (a null edge's
+    /// vertex, or one tier 3 placed on the chart's singular set) near a
+    /// touching pair: the monotone arm reads no collapsed spline chart.
     CollapsedChart {
         /// The face.
         face: FaceKey,
