@@ -971,6 +971,17 @@ impl Through {
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }
+        for row in &out.coincidences {
+            for c in row.every_cell() {
+                if let RowCell::Result { cell } = c {
+                    panic!(
+                        "PROBE material: a result-keyed row passed respell, cell {cell:?} live in \
+                         the final body: {}; {row:?}",
+                        super::records::holds(&out.body, cell)
+                    );
+                }
+            }
+        }
         out.holdings = self.holdings(&out.holdings);
         if out
             .holdings

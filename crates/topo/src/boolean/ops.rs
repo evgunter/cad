@@ -1796,6 +1796,17 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
+        for row in &out.coincidences {
+            for c in row.every_cell() {
+                if let crate::RowCell::Result { cell } = c {
+                    panic!(
+                        "PROBE cut-in: a result-keyed row passed respell_through_cuts, \
+                         cell {cell:?} live in the final body: {}; {row:?}",
+                        super::records::holds(&out.body, cell)
+                    );
+                }
+            }
+        }
         // The output stage closed every cut, so no row reads a cut
         // as an edge. A row's edge is the cut operand's edge the
         // classified piece lies on, never a piece the join split off
