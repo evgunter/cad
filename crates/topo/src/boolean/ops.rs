@@ -5821,8 +5821,12 @@ fn join_input_edge<T: Real>(
     desc: &Descendants,
     inputs: [&Body<T>; 2],
 ) -> Option<crate::RowCell> {
-    output_input_end(Cell::Edge(e), ledger, views, desc, inputs)
-        .ok()
+    let read = output_input_end(Cell::Edge(e), ledger, views, desc, inputs);
+    #[allow(clippy::panic)]
+    if let Err(Unspelled::Lineage) = read {
+        panic!("PROBE-JOIN-LINEAGE edge {e:?}");
+    }
+    read.ok()
         .map(|(input, cell)| crate::RowCell::Input { input, cell })
 }
 

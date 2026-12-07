@@ -498,6 +498,33 @@ pub(super) struct Parted {
     pub(super) fused: Fusions,
 }
 
+#[allow(clippy::panic)]
+fn probe_lineage<T: Real>(
+    body: &Body<T>,
+    input_end: &InputEnd<'_>,
+    (edge_from, face_from): (&Minted<EdgeKey>, &Minted<FaceKey>),
+    iter: usize,
+) {
+    for (e, _) in body.edges() {
+        if let Err(super::ops::Unspelled::Lineage) = input_end(Cell::Edge(edge_from.root(e))) {
+            panic!(
+                "PROBE-LINEAGE edge {e:?} (root {:?}) at parting iteration {iter}: provenance {:?}",
+                edge_from.root(e),
+                body.edge_provenance_of(edge_from.root(e))
+            );
+        }
+    }
+    for (f, _) in body.faces() {
+        if input_end(Cell::Face(face_from.root(f))).is_err() {
+            panic!(
+                "PROBE-LINEAGE face {f:?} (root {:?}) at parting iteration {iter}: provenance {:?}",
+                face_from.root(f),
+                body.face_provenance_of(face_from.root(f))
+            );
+        }
+    }
+}
+
 /// **Parts every edge of `body` lying in one of its faces whose material
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
@@ -560,10 +587,14 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
     // `Recorded` below.
+    let mut probe_iter = 0usize;
+    probe_lineage(body, input_end, (&edge_from, &face_from), usize::MAX);
     while let Some((edge, faces)) = riders(body, &records, band)?
         .into_iter()
         .find(|(e, _)| !read.contains(e))
     {
+        probe_lineage(body, input_end, (&edge_from, &face_from), probe_iter);
+        probe_iter += 1;
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
