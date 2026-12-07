@@ -2368,3 +2368,12 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Brief error (mine):** `tang/a-crescent-between-aligned-faces-is-read-as-a-touch` is open, not closed.
   - **Also red on main, cited by B:** `germ_coplanar_conic::every_op…`. GREEN's open row `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` holds it.
   - Waiting on designer A.
+- 2026-12-07 06:29Z — **Fork 3 converged in round 1.** Both designers recommend the same final state, A:
+  - one sense-free overlap reading: `within_curve`'s strict signs in `first_order_overlap`;
+  - `sector_overlap`'s opposite-sense guard deleted;
+  - `join::stands_on` and `bool_rim_face_opposed` deleted (measured stale: its refused cells build SOUND at closed form on main);
+  - `crescent` kept only for wall-less bounds (the ellipse row needs it).
+
+  No ratified text changes, so there's no `[ev]` PR. One unconfirmed difference: whether aligned ∩ is pinched along a ruling (B) or SOUND (A). Lane G re-measures it.
+  - **Lane G dispatched:** `session_01BJC3B3viNYk2YY6A5LfUiB`, branch `splice/sense-free-coplanar-overlap`. It closes TANG's `a-crescent-between-aligned-faces-is-read-as-a-touch` and `a-flush-closed-rim-at-its-vertex-is-joined-reversed` with it, and notes the general form (A′) on the P3 double-reading row. Its gate includes `demo-tour`. A dual review follows. Designers archived.
+  - **For GREEN/Ev:** designer A saw 10 slow rows red on main in its container. Most are probably already held (e.g. `a_hole_sharing…`, `germ_coplanar_conic…`); unchecked are `a_rim_arc_beside_a_bent_spline_wall…`, `a_sheath_on_its_blade…`, `bisector_nodes` ×2, `cylinder_sphere_frame…r_0_1_across_the_rim`, `pi_seam_and_kiss…`, `ellipse_torus::a_torus_crossing_the_rim…` and `spheres_crossing_off_every_edge::a_trimmed_face…`. These are GREEN's to triage against the nightly.
