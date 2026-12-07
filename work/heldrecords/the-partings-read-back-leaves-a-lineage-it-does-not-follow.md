@@ -2,11 +2,12 @@
 id: the-partings-read-back-leaves-a-lineage-it-does-not-follow
 kind: issue
 title: The parting's read-back to input cells follows the clone views, the join's chords and divisions and the parting's own mints; a cell any other stage minted refuses LineageUnread
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: M
 refs: [editor-core-cannot-name-a-partings-result-cell-row, the-input-spelled-partings-arms-no-suite-reaches]
+closed: 2026-12-07
 ---
 
 Filed by `heldrecords/spell-parting` (PR 8687), at its dual review
