@@ -2537,6 +2537,11 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
 /// copy of a periodic `v` (`geom_core::Period::near`): a horn's cusp row
 /// at `π` is the same point as a vertex read at `−π`, and the vertex stays
 /// at `−π`.
+///
+/// This is a place where the mesh, not the lift, decides a chart point:
+/// `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`
+/// is the row for moving it into the lift. Without it a thin lemon's
+/// poles refuse `PastPole` (`tests/a_thin_lemons_poles_are_its_rows.rs`).
 fn on_their_rows(
     polygon: &mut TrimPolygon,
     singular: &HashSet<u32>,
