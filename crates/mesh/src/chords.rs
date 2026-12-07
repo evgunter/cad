@@ -55,7 +55,7 @@
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the trimmed lane cuts its triangles
 //! along those creases, so every joint is a chord point at the joint's own
-//! parameter, `t₀ + Δt·geom_brep::sub_arc_joint(k, m)`, the expression
+//! parameter, `t₀ + Δt·geom_brep::sub_arc_joint(k, m).get()`, the expression
 //! `sweep::skin::segment_curve` places the joint knot with: a cut of the
 //! schedule's pieces.
 //!
@@ -568,7 +568,7 @@ fn reads_the_span(image: &Pcurve<f64>) -> bool {
 ///
 /// The pieces are [`crate::schedule`]'s dyadic partition of the span's
 /// sub-arcs, searched as one, the sub-arcs cut at the crease joints
-/// `t₀ + Δt·geom_brep::sub_arc_joint(k, m)` for the least common multiple
+/// `t₀ + Δt·geom_brep::sub_arc_joint(k, m).get()` for the least common multiple
 /// `m` of the sides' sub-arc counts. An edge with no joint is one root,
 /// the whole span, which asks the carrier's `n` itself and each side's
 /// ask at its speed over the whole span; where no cut asks fewer it is one
@@ -629,7 +629,7 @@ impl Schedule {
             let at = |k: usize| match k {
                 0 => t0,
                 k if k == joints => t1,
-                k => t0 + span * geom_brep::sub_arc_joint(k, joints),
+                k => t0 + span * geom_brep::sub_arc_joint(k, joints).get(),
             };
             (0..joints)
                 .map(|k| {
@@ -664,7 +664,7 @@ impl Schedule {
             if j > 0 {
                 ts.push(a);
             }
-            ts.extend((1..k).map(|i| a + (b - a) * geom_brep::sub_arc_joint(i, k)));
+            ts.extend((1..k).map(|i| a + (b - a) * geom_brep::sub_arc_joint(i, k).get()));
         }
         ts
     }
@@ -1191,7 +1191,9 @@ pub(crate) mod tests {
         );
         let joint = Schedule::of((0.0, 1.0), 3, 2, &[flat((5.0, 0.0))]).unwrap();
         assert!(
-            joint.interior().contains(&geom_brep::sub_arc_joint(1, 2)),
+            joint
+                .interior()
+                .contains(&geom_brep::sub_arc_joint(1, 2).get()),
             "a chord point on the joint"
         );
     }
@@ -1486,7 +1488,7 @@ pub(crate) mod tests {
                 }
             }
             for k in 1..joints {
-                let joint = t0 + span * geom_brep::sub_arc_joint(k, joints);
+                let joint = t0 + span * geom_brep::sub_arc_joint(k, joints).get();
                 assert!(
                     pass.params[&ek].contains(&joint),
                     "{ek:?}: joint {k} of {joints}"

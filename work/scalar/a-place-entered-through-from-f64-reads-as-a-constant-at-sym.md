@@ -36,6 +36,8 @@ Not done there, and why: giving the gate a `place` class would bless the spellin
 
 Off this row: `projected.rs` `f64::from(k) / f64::from(cuts)` is `Real::count_ratio(k, cuts)` now. It is a dyadic fraction of a count, the same at every valuation, where `a`, `b`, `s0`, `s1` beside it are breaks a partition chose from values.
 
+2026-12-04, PR 8169: `Real::count_ratio` is gone; that cut is `T::integer(k) / T::integer(cuts)`, the share formed at `T`.
+
 ## Sites main added while PR 7721 was open (its merge of main, 2026-12-02)
 
 Main still filed these as `constant`; each is a place, listed `owed` here:
@@ -43,6 +45,7 @@ Main still filed these as `constant`; each is a place, listed `owed` here:
 - `geom-brep/src/pcurve_cache/projected.rs` `clip` (`k_lo`, `k_hi`): a projected image's piece breaks on its unit piece parameter, the clip of a span to its piece.
 - `sweep/src/loft.rs` `segment_pieces` (`u`, `s`): a crease value of the compatible strip's `u` knots where a line section is cut, and a crease's place on its sub-arc, `u·m − k`.
 - `topo/src/pcurves_rings.rs` `pick_reference` (`s`): a ring's sample on its row's span, the middle of one of `REFERENCE_SAMPLES` equal parts. It is the fraction `(2j + 1) / (2n)`, so `Real::count_ratio` would take it if question 1 of `the-from-f64-split-leaves-five-questions-dl5-2-does-not-settle` keeps that door for stations.
+  - 2026-12-04, PR 8169: done, off this row. It is `T::station(entry, exit, 2j + 1, 2·REFERENCE_SAMPLES)`, a station of the row's span formed at `T`.
 
 ## 2026-12-04: the same two sites at a dual (PR 8165's chain trace)
 
