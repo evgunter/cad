@@ -2468,3 +2468,7 @@ not run there. Filed as
   - **Asked lane G** to merge main (8693 overlaps in sectors.rs) and run demo-tour past klein (gallery, teapot). The dual review follows on that head.
   - **Throwaway refs** `splice/measure-no-crescent`, `splice/measure-no-coincident-run`, `splice/sense-free-coplanar-overlap-{rc,e12}` are to be deleted, or listed for Ev.
   - **For GREEN:** lane G's probe.yml dispatch on `main` cancelled a main probe through per-ref concurrency (run 47786656882).
+- 2026-12-07 13:08Z — **PR 8706 dual review dispatched** on frozen head `dab204d454` (main with 8693 merged in clean; topo fast 4835/4835).
+  - **Reviewers:** R1 `session_01BJC3B2ZtxspncZmdHkRWR2` and R2 `session_01BJC3B2Hjs5mNcPU2pR7gEv`, both Opus, with identical briefs, concurrent.
+  - **No SECOND-REVIEWER-PROTOCOL draw or row:** its first reviewer must be Fable, which is out. This follows this sitting's outage practice.
+  - **Lane G** confirmed its diff adds no `face_surface` reader. Its demo-tour run past klein is in flight.
