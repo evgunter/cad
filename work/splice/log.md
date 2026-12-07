@@ -2377,3 +2377,10 @@ re-pinned the two lines. **Please check these dispositions:**
   No ratified text changes, so there's no `[ev]` PR. One unconfirmed difference: whether aligned ∩ is pinched along a ruling (B) or SOUND (A). Lane G re-measures it.
   - **Lane G dispatched:** `session_01BJC3B3viNYk2YY6A5LfUiB`, branch `splice/sense-free-coplanar-overlap`. It closes TANG's `a-crescent-between-aligned-faces-is-read-as-a-touch` and `a-flush-closed-rim-at-its-vertex-is-joined-reversed` with it, and notes the general form (A′) on the P3 double-reading row. Its gate includes `demo-tour`. A dual review follows. Designers archived.
   - **For GREEN/Ev:** designer A saw 10 slow rows red on main in its container. Most are probably already held (e.g. `a_hole_sharing…`, `germ_coplanar_conic…`); unchecked are `a_rim_arc_beside_a_bent_spline_wall…`, `a_sheath_on_its_blade…`, `bisector_nodes` ×2, `cylinder_sphere_frame…r_0_1_across_the_rim`, `pi_seam_and_kiss…`, `ellipse_torus::a_torus_crossing_the_rim…` and `spheres_crossing_off_every_edge::a_trimmed_face…`. These are GREEN's to triage against the nightly.
+- 2026-12-07 06:40Z — **Fork 4, round 2: narrowed, not met.**
+  - **B withdrew C:** the shared section table is about 4 s of a 90 s pair boolean, and `bool_connect` is per-operation chord minting. B now recommends convergence (given == decided), then step-1 reuse as a cache only where the judgement ran in list order (#4323).
+  - **A conceded the order point** but recommends C plus step 1 by rank plus convergence. A's C estimate (31.7 s) rests on attributing `bool_connect` to the section.
+  - **Both agree:**
+    - the code of `NaryJudgement::body` is right and its doc stale;
+    - the per-step gate (about 40%) is the next lever and gets a row.
+  - **Round 3 sent to both.** It asks to settle what `bool_connect` measures, and rank vs list order for step 1.
