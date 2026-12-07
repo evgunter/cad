@@ -136,47 +136,7 @@ pub(crate) fn compute_chords(
     let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
         let curve = crate::walk::edge_curve(body, ek)?;
-        let (t0, t1) = curve.params();
-        let span = t1 - t0;
-        let n = match *curve.carrier() {
-            Curve3::Line(_) => 1,
-            Curve3::Circle(..) => {
-                ceil_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
-            }
-            // Ellipse arcs (curved-cut boundaries, M5 PR 5): the
-            // certified-conservative curvature-bound step.
-            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(delta, e))?,
-            // Spiric arcs (the hollowed partial revolve's torus rim):
-            // the curvature-bound step from the closed-form `sup|C″|`
-            // (`spiric_step`).
-            Curve3::Spiric { ring, offset, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                ceil_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
-            }
-            // B-spline carriers (rung-3 edges at rest, M5 PR 9):
-            // the hull-bounded sagitta generalization (C9/PR 11) —
-            // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
-            // (Taylor with integral remainder; needs C¹, i.e. interior
-            // multiplicities ≤ p − 1), and sup|C″| is a control-
-            // coefficient convexity fact via iterated derivative
-            // hulls — on the CONTROL NET directly for an integral
-            // carrier, through the second-order quotient statement
-            // for a RATIONAL one (M8-5; a
-            // rational-walled body's seam edges read back rational,
-            // so this gate is what makes the face bound reachable).
-            Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
-            // An edge on a periodic cubic is read on its clamped view
-            // over the edge's span (`EdgeCurve::carrier`), the arm
-            // above; the loop itself is no edge's reading.
-            Curve3::Periodic(_) => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: ek,
-                    note: "a periodic B-spline carrier read whole: an edge reads its clamped \
-                           view over its own span",
-                });
-            }
-        };
+        let n = carrier_count(curve, delta, ek)?;
         // The one rule (module docs), on every carrier kind: a straight
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
@@ -387,6 +347,62 @@ fn rational_carrier_m_bound(
 /// most its speed bound times its parameter step, so no boundary chord
 /// spans more than one of those lattice steps on either axis. The pieces
 /// are [`Schedule::of`]'s.
+/// **The chords an edge's carrier asks of its own span at `delta`**: its
+/// sagitta's or curvature bound's count, before any face's lattice is
+/// read (`tighten` raises it).
+///
+/// # Errors
+///
+/// The step's refusal, or [`TessellateError::UnsupportedCurve`] for a
+/// periodic carrier read whole.
+fn carrier_count(
+    curve: &geom_brep::EdgeCurve<f64>,
+    delta: f64,
+    ek: EdgeKey,
+) -> Result<usize, TessellateError> {
+    let (t0, t1) = curve.params();
+    let span = t1 - t0;
+    Ok(match *curve.carrier() {
+        Curve3::Line(_) => 1,
+        Curve3::Circle(..) => {
+            ceil_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
+        }
+        // Ellipse arcs (curved-cut boundaries, M5 PR 5): the
+        // certified-conservative curvature-bound step.
+        Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(delta, e))?,
+        // Spiric arcs (the hollowed partial revolve's torus rim):
+        // the curvature-bound step from the closed-form `sup|C″|`
+        // (`spiric_step`).
+        Curve3::Spiric { ring, offset, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            ceil_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
+        }
+        // B-spline carriers (rung-3 edges at rest, M5 PR 9):
+        // the hull-bounded sagitta generalization (C9/PR 11) —
+        // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
+        // (Taylor with integral remainder; needs C¹, i.e. interior
+        // multiplicities ≤ p − 1), and sup|C″| is a control-
+        // coefficient convexity fact via iterated derivative
+        // hulls — on the CONTROL NET directly for an integral
+        // carrier, through the second-order quotient statement
+        // for a RATIONAL one (M8-5; a
+        // rational-walled body's seam edges read back rational,
+        // so this gate is what makes the face bound reachable).
+        Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
+        // An edge on a periodic cubic is read on its clamped view
+        // over the edge's span (`EdgeCurve::carrier`), the arm
+        // above; the loop itself is no edge's reading.
+        Curve3::Periodic(_) => {
+            return Err(TessellateError::UnsupportedCurve {
+                edge: ek,
+                note: "a periodic B-spline carrier read whole: an edge reads its clamped \
+                       view over its own span",
+            });
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn tighten(
     body: &Body<f64>,
@@ -604,7 +620,9 @@ impl Schedule {
         let mut piece = |a: f64, b: f64| asked((b - a) * own / span, &|s| s.over(a, b));
         // The roots: the whole span, whose share is `n` itself (`Δt·n/Δt`
         // may round above it) and whose sides read their speeds over all
-        // of it, or each sub-arc between the crease joints.
+        // of it, or each sub-arc between the crease joints, equal shares of
+        // the span whose share is `n/m` (`(b − a)·n/Δt` may round above it,
+        // and its ceiling a whole chord above `⌈n/m⌉`).
         let roots = if joints <= 1 {
             vec![(t0, t1, asked(own, &|s| s.whole())?)]
         } else {
@@ -616,7 +634,9 @@ impl Schedule {
             (0..joints)
                 .map(|k| {
                     let (a, b) = (at(k), at(k + 1));
-                    Ok((a, b, piece(a, b)?))
+                    #[allow(clippy::cast_precision_loss)]
+                    let share = own / joints as f64;
+                    Ok((a, b, asked(share, &|s| s.over(a, b))?))
                 })
                 .collect::<Result<Vec<_>, TessellateError>>()?
         };
@@ -1448,27 +1468,13 @@ pub(crate) mod tests {
                     );
                 }
             }
-            let own = match *curve.carrier() {
-                Curve3::Line(_) => Some(1),
-                Curve3::Circle(circle) => {
-                    let radius = circle.radius();
-                    Some(ceil_count(span, sagitta_step(delta, radius)).unwrap())
-                }
-                _ => None,
-            };
+            let own = matches!(*curve.carrier(), Curve3::Line(_) | Curve3::Circle(_)).then(|| {
+                carrier_count(crate::walk::edge_curve(body, ek).unwrap(), delta, ek).unwrap()
+            });
             // Never finer than its sub-arcs uncut, each at its own count,
             // and every crease joint a chord point.
             if let Some(own) = own {
-                let (sides, _) = rule_sides(
-                    body,
-                    &routes,
-                    curve,
-                    ek,
-                    delta,
-                    &mut bounds,
-                    &mut HashMap::new(),
-                )
-                .unwrap();
+                let (sides, _, _) = sides_on(body, ek, delta);
                 let (uncut, _) = Schedule::searched((t0, t1), own, joints, &sides, 0).unwrap();
                 assert!(
                     n <= uncut.count(),
@@ -1626,18 +1632,34 @@ pub(crate) mod tests {
         }
     }
 
-    /// The edge of `body` whose schedule asks the most chords at `delta`,
-    /// with its sides and sub-arc count, and the schedule.
-    fn busiest(body: &Body<f64>, delta: f64) -> (EdgeKey, Schedule, usize) {
+    /// The sides of edge `ek` of `body` the rule reads at `delta`, its
+    /// sub-arc count, and the chords its carrier asks of itself
+    /// ([`carrier_count`]): what `tighten` hands `Schedule::of`.
+    fn sides_on(body: &Body<f64>, ek: EdgeKey, delta: f64) -> (Vec<Side<'_>>, usize, usize) {
         let routes = crate::tessellate::Routes::witness(body);
-        let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
+        let curve = crate::walk::edge_curve(body, ek).unwrap();
+        let (sides, joints) = rule_sides(
+            body,
+            &routes,
+            curve,
+            ek,
+            delta,
+            &mut FaceBounds::new(),
+            &mut HashMap::new(),
+        )
+        .unwrap();
+        (sides, joints, carrier_count(curve, delta, ek).unwrap())
+    }
+
+    /// The edge of `body` whose schedule asks the most chords at `delta`,
+    /// with its schedule (at its carrier's own count) and how many sides
+    /// the rule read.
+    fn busiest(body: &Body<f64>, delta: f64) -> (EdgeKey, Schedule, usize) {
         body.edges()
             .map(|(ek, _)| {
                 let curve = crate::walk::edge_curve(body, ek).unwrap();
-                let (sides, joints) =
-                    rule_sides(body, &routes, curve, ek, delta, &mut bounds, &mut lattices)
-                        .unwrap();
-                let schedule = Schedule::of(curve.params(), 1, joints, &sides).unwrap();
+                let (sides, joints, own) = sides_on(body, ek, delta);
+                let schedule = Schedule::of(curve.params(), own, joints, &sides).unwrap();
                 (ek, schedule, sides.len())
             })
             .max_by_key(|(_, schedule, _)| schedule.count())
@@ -1657,18 +1679,15 @@ pub(crate) mod tests {
         let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
-        let routes = crate::tessellate::Routes::witness(&body);
-        let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
         let curve = crate::walk::edge_curve(&body, ek).unwrap();
-        let (sides, joints) =
-            rule_sides(&body, &routes, curve, ek, 1e-2, &mut bounds, &mut lattices).unwrap();
+        let (sides, joints, own) = sides_on(&body, ek, 1e-2);
         for side in &sides {
             let whole = side.whole().unwrap().0;
             assert!(whole > 1e4, "each face reads the approach: {whole}");
         }
-        let forward = Schedule::of(curve.params(), 1, joints, &sides).unwrap();
+        let forward = Schedule::of(curve.params(), own, joints, &sides).unwrap();
         let backward: Vec<Side<'_>> = sides.into_iter().rev().collect();
-        let backward = Schedule::of(curve.params(), 1, joints, &backward).unwrap();
+        let backward = Schedule::of(curve.params(), own, joints, &backward).unwrap();
         assert!(forward.pieces.len() > 1, "the circle is graded");
         assert_eq!(forward.pieces, backward.pieces);
     }
@@ -1738,7 +1757,7 @@ pub(crate) mod tests {
             .unwrap()
             .unwrap();
             let per_level = 4.0 * (core::f64::consts::FRAC_PI_2 / lattice.steps.0).ceil();
-            premise_holds(&body, 1e-2);
+            assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             counts.push((d, schedule.count(), per_level));
         }
         assert!(
@@ -1773,12 +1792,20 @@ pub(crate) mod tests {
     ///   edges meets the approach at its end and closes in on it from one
     ///   side, one chain where an edge through it needs two: the count is
     ///   under six tenths of the least other spin's.
+    ///
+    /// At every spin every chord keeps the rule's premise
+    /// ([`premise_holds`]), so the counts are a schedule's that holds it:
+    /// one coarser than the rule cannot pass.
     #[test]
     fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
         let circle_chords = |k: u32| {
             let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
                 .expect("the pair at d 1e-5 builds at every ε row");
             let pass = chords_of(&body, 1e-2);
+            assert!(
+                premise_holds(&body, 1e-2) > 0,
+                "spin {k}: the premise is read"
+            );
             let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
             let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
             let count = body
@@ -1861,7 +1888,7 @@ pub(crate) mod tests {
                 .into_body();
             crate::tessellate(&body, 1e-2, tol)
                 .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
-            premise_holds(&body, 1e-2);
+            assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             busiest(&body, 1e-2).1.count()
         };
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
@@ -1909,22 +1936,23 @@ pub(crate) mod tests {
             let Some(body) = tilted_pair(d) else {
                 continue;
             };
+            assert!(
+                premise_holds(&body, 1e-4) > 0,
+                "d {d:e}: the premise is read"
+            );
             let (ek, _, _) = busiest(&body, 1e-4);
-            let routes = crate::tessellate::Routes::witness(&body);
-            let (mut bounds, mut lattices) = (FaceBounds::new(), HashMap::new());
             let curve = crate::walk::edge_curve(&body, ek).unwrap();
-            let (sides, joints) =
-                rule_sides(&body, &routes, curve, ek, 1e-4, &mut bounds, &mut lattices).unwrap();
+            let (sides, joints, own) = sides_on(&body, ek, 1e-4);
             let (capped, asks) = Schedule::searched(
                 curve.params(),
-                1,
+                own,
                 joints,
                 &sides,
                 crate::schedule::MAX_PIECE_ASKS,
             )
             .unwrap();
             let (finished, _) =
-                Schedule::searched(curve.params(), 1, joints, &sides, 1 << 20).unwrap();
+                Schedule::searched(curve.params(), own, joints, &sides, 1 << 20).unwrap();
             #[allow(clippy::float_cmp)]
             if d == 1e-5 {
                 assert!(
@@ -1942,12 +1970,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The carrier's share is its own count.** A whole circle `[0, 2π]`
-    /// with no side asks exactly the `n` its carrier asks, for every `n` to
-    /// 2,000 (`2π·n/2π` rounds above `n` for some, a chord too many where
-    /// the share was read through the span). And a span cut into `k` equal
-    /// pieces: their shares sum to between `n` and `n + k`, each rounded
-    /// up.
+    /// **The carrier's share is its own count, on a whole span and on
+    /// each sub-arc.** A whole circle `[0, 2π]` with no side asks exactly
+    /// the `n` its carrier asks, for every `n` to 2,000 (`2π·n/2π` rounds
+    /// above `n` for some, a chord too many where the share was read
+    /// through the span). An edge cut at `m` crease joints with no side
+    /// asks exactly `m·⌈n/m⌉`, over four spans, every `n` to 300 and `m`
+    /// to 6: each sub-arc's share is `n/m`, not its width times `n` over
+    /// the span, whose ceiling rounds a whole chord up (`(0, 2π)` at
+    /// `n = 26`, `m = 2` asked 28).
     #[test]
     fn the_carriers_share_is_its_own_count() {
         let tau = core::f64::consts::TAU;
@@ -1955,17 +1986,14 @@ pub(crate) mod tests {
             let schedule = Schedule::of((0.0, tau), n, 1, &[]).unwrap();
             assert_eq!(schedule.count(), n, "n {n}");
         }
-        for (n, k) in [(13usize, 4usize), (26, 8), (99, 16), (1000, 32)] {
-            #[allow(clippy::cast_precision_loss)]
-            let shares: f64 = (0..k)
-                .map(|i| {
-                    let (a, b) = (tau * i as f64 / k as f64, tau * (i + 1) as f64 / k as f64);
-                    ((b - a) * n as f64 / tau).ceil()
-                })
-                .sum();
-            #[allow(clippy::cast_precision_loss)]
-            let (lo, hi) = (n as f64, (n + k) as f64);
-            assert!(lo <= shares && shares <= hi, "n {n}, k {k}: {shares}");
+        assert_eq!(Schedule::of((0.0, tau), 26, 2, &[]).unwrap().count(), 26);
+        for span in [(0.0, tau), (0.0, 1.0), (-0.3, 2.9), (1e-3, 7.1)] {
+            for n in 1..=300 {
+                for m in 2..=6 {
+                    let count = Schedule::of(span, n, m, &[]).unwrap().count();
+                    assert_eq!(count, m * n.div_ceil(m), "{span:?}, n {n}, m {m}");
+                }
+            }
         }
     }
 

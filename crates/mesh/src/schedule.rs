@@ -41,8 +41,10 @@
 //! root are one frontier, so the work runs out on the smallest pieces the
 //! search would have cut, never on one side of the edge or one sub-arc
 //! before another. A piece whose midpoint is not strictly inside it in
-//! `f64` is a leaf, and so is a piece whose count does not read (`∞`, no
-//! bound on that piece), whose parent keeps its own count. Every leaf is
+//! `f64` is a leaf, and so is a root whose count does not read (`∞`, no
+//! bound on it). A half whose count does not read takes half its piece's,
+//! as every half's count is at most that: the piece's count holds over
+//! the half. Every leaf is
 //! chorded at its own count, so stopping anywhere leaves a schedule that
 //! keeps the rule, no finer than its roots' own counts.
 //!
@@ -187,6 +189,22 @@ mod tests {
             .unwrap()
     }
 
+    /// **Every piece keeps the premise**: its count is at least its
+    /// floor, the chart displacement across it in steps, which no
+    /// partition of it covers in fewer chords. A half's cap at half its
+    /// parent's count cannot break it: the parent's count is at least its
+    /// sup speed times its length over the step, half of which bounds the
+    /// half's displacement.
+    fn keeps(found: &Partition, ask: &mut dyn FnMut(f64, f64) -> PieceAsk) {
+        for &(a, b, c) in &found.pieces {
+            let floor = ask(a, b).floor;
+            assert!(
+                c >= floor * (1.0 - 1e-12),
+                "[{a}, {b}] at {c} chords, under its displacement {floor}"
+            );
+        }
+    }
+
     /// A speed profile `s(t)` with its sup over `[a, b]` read exactly at
     /// the nearest point to `peak` (a single extremum), chorded at step
     /// `h`: the piece's count, and its floor from the exact integral.
@@ -216,7 +234,9 @@ mod tests {
         let whole = ask(0.0, 1.0).count;
         let halves = ask(0.0, 0.5).count + ask(0.5, 1.0).count;
         assert!(halves >= whole, "the plateau: {halves} against {whole}");
-        let Partition { total, pieces, .. } = search(0.0, 1.0, MAX_PIECE_ASKS, &mut ask);
+        let found = search(0.0, 1.0, MAX_PIECE_ASKS, &mut ask);
+        keeps(&found, &mut ask);
+        let Partition { total, pieces, .. } = found;
         assert!(total * 20.0 < whole, "cut through: {total} against {whole}");
         assert_eq!(pieces.first().unwrap().0, 0.0);
         assert_eq!(pieces.last().unwrap().1, 1.0);
@@ -254,7 +274,9 @@ mod tests {
         let totals: Vec<f64> = (0..512)
             .map(|k| {
                 let at = 0.4375 + 0.125 * f64::from(k) / 512.0;
-                search(0.0, 1.0, MAX_PIECE_ASKS, &mut near_pole(at, d, h)).total
+                let found = search(0.0, 1.0, MAX_PIECE_ASKS, &mut near_pole(at, d, h));
+                keeps(&found, &mut near_pole(at, d, h));
+                found.total
             })
             .collect();
         let least = totals.iter().copied().fold(f64::INFINITY, f64::min);
@@ -355,6 +377,7 @@ mod tests {
             p
         };
         let capped = search(0.0, 1.0, 1 << 10, &mut ask);
+        keeps(&capped, &mut loose_near_pole(at, d, h));
         assert!(
             capped.asks + 2 > 1 << 10 && capped.asks <= 1 << 10,
             "the budget runs out, and is not overspent: {} asks",
@@ -470,5 +493,30 @@ mod tests {
             1,
             "the first sub-arc stays one piece"
         );
+    }
+
+    /// **A half whose count does not read takes half its piece's.** A
+    /// root of count 8 whose right half asks `∞` (no bound reads there)
+    /// and whose left half asks 3: the right half is one piece at 4, half
+    /// its root's count, the left one at 3, and the total is 7, finite.
+    ///
+    /// *Breaks if* an unread half keeps `∞` (the total is then infinite)
+    /// or is dropped from the partition.
+    #[test]
+    fn a_half_whose_count_does_not_read_takes_half_its_pieces() {
+        let found = search(0.0, 1.0, 64, &mut |a, b| PieceAsk {
+            count: if (a, b) == (0.0, 1.0) {
+                8.0
+            } else if a >= 0.5 {
+                f64::INFINITY
+            } else {
+                3.0
+            },
+            floor: 0.0,
+        });
+        assert_eq!(found.pieces, vec![(0.0, 0.5, 3.0), (0.5, 1.0, 4.0)]);
+        #[allow(clippy::float_cmp)]
+        let finite = found.total == 7.0;
+        assert!(finite, "the total is the pieces', finite: {}", found.total);
     }
 }

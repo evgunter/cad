@@ -100,8 +100,10 @@ more than the work of running it.
   edge that reads a lattice, spans at most one lattice step on each
   chart axis, certified per piece of the edge from the image's speed
   bound over that piece. The pieces are a dyadic partition of the
-  edge, each at its own count and never more chords in all than the
-  whole edge at one count (`schedule.rs`), so a boundary is chorded
+  edge, each at its own count and never more chords in all than its
+  roots at one count each: the whole edge, or each sub-arc between its
+  crease joints, whose carrier share is `n/m` of the edge's `n`
+  (`schedule.rs`), so a boundary is chorded
   finely only where its image is fast. The image is the one the
   face's lane reads: on the curved lane an iso circle, which moves at
   unit speed along its own axis; on the trimmed lane's cone, sphere,
