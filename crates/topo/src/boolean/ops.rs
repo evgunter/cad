@@ -1371,7 +1371,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         merged,
         slivers,
         edge_joins,
-        killed_lineage,
+        mut killed_lineage,
         class_zeros,
     } = finish_output(
         &mut body,
@@ -1405,6 +1405,21 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+    let (contacts, remerge) = merge_after_parting(
+        &mut body,
+        &parted,
+        contacts,
+        &mut seam_edges,
+        &mut killed_lineage,
+        band,
+        tol,
+    )?;
+    let (merged, output, edge_joins) = Remerge::fold(
+        remerge,
+        (merged, output, edge_joins),
+        &mut coincidences,
+        |zeros| join_rows(zeros, &ledger, views, [a, b]),
+    )?;
     body.sweep_and_close();
     let body = gate(
         finished,
@@ -1511,6 +1526,196 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// **The output stage's merge and join, again after the parting**
+/// ([`super::slit::part_riders`]). The merge is the op's final stage
+/// (`docs/DESIGN.md`, the merge stage), and a parting comes after the
+/// output's first one: dividing a face along an edge lying in it can
+/// leave pieces the merge glues, a curved wall's run round its period
+/// opened along the parted edge among them. Where anything was parted,
+/// the faces are merged and the edges joined once more
+/// ([`finish_output`]'s merge, re-description and join, the join
+/// leaving every vertex a record names,
+/// where the first stage leaves those its carry lands records on), and
+/// the records are carried onto the merged faces with their own
+/// citations. The op's rows name its inputs' cells, which no merge
+/// moves.
+///
+/// Returns the records, and the second stage where it merged a group.
+///
+/// # Errors
+///
+/// The merge's, the description's and the join's, as
+/// [`finish_output`]'s; [`BooleanError::CarryRefused`]
+/// ([`super::RefusedRow::PartingMerge`]) for a record the carry onto
+/// the merged faces cannot place; [`BooleanError::JoinDesync`] for a
+/// record landing on two cells the merge minted.
+#[allow(clippy::too_many_arguments)] // the stage's inputs, as `finish_output`'s
+fn merge_after_parting<T: Decide + AtRestPolicy>(
+    body: &mut Body<T>,
+    parted: &[super::slit::Parted],
+    contacts: ContactRecords,
+    seam_edges: &mut SeamEdges,
+    killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    band: Band,
+    tol: Tol,
+) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
+    if parted.is_empty() {
+        return Ok((contacts, None));
+    }
+    let split_from = super::edge_join::split_records(body);
+    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
+    if merged.groups.is_empty() {
+        return Ok((contacts, None));
+    }
+    super::edge_join::record_killed_lineage(
+        killed_lineage,
+        &split_from,
+        merged
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied()),
+    );
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    let recorded: BTreeSet<VertexKey> = contacts
+        .rows()
+        .iter()
+        .flat_map(|r| r.record.cells())
+        .filter_map(|c| match c {
+            Cell::Vertex(v) => Some(v),
+            Cell::Edge(_) | Cell::Face(_) => None,
+        })
+        .collect();
+    let (joins, class_zeros) = join_stage(
+        body,
+        &mut Descendants::default(),
+        &recorded,
+        &split_from,
+        killed_lineage,
+        band,
+        tol,
+    )?;
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    merged.joins = joins;
+    let lineage = merged.lineage();
+    let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
+    let landed = super::records::landings(
+        &cells,
+        &lineage,
+        (&[&*body], None),
+        &mut super::records::Confirms::new(1),
+        band,
+        T::region_lane(),
+    )
+    .map_err(|refusal| BooleanError::CarryRefused {
+        row: super::RefusedRow::PartingMerge,
+        refusal,
+    })?;
+    let mut carried = ContactRecords::default();
+    for l in landed {
+        // A merge's lineage mints nothing, so no landing reads as a
+        // minted meeting: a guard, failing loud.
+        if l.minted {
+            return Err(BooleanError::JoinDesync {
+                what: "a record carried onto the faces merged after the parting landed on two \
+                       cells the merge minted",
+            });
+        }
+        carried.push(Cited::new(l.pair, contacts.rows()[l.row].cites.clone()));
+    }
+    Ok((
+        carried,
+        Some(Remerge {
+            merged,
+            class_zeros,
+        }),
+    ))
+}
+
+/// **What the merge after the parting made** ([`merge_after_parting`]):
+/// its groups, with the joins after it in [`MergeCoplanarOutcome::joins`](crate::merge_faces::MergeCoplanarOutcome::joins),
+/// and the class Zeros those joins acted on ([`join_rows`]).
+struct Remerge {
+    merged: crate::merge_faces::MergeCoplanarOutcome,
+    class_zeros: Vec<super::edge_join::ClassZero>,
+}
+
+/// The output stage's naming rows: its merge, its substitutions and its
+/// joins ([`BooleanNaming`]).
+type OutputRows = (
+    crate::merge_faces::MergeCoplanarOutcome,
+    crate::lineage::Substitutions,
+    Vec<super::EdgeJoin>,
+);
+
+impl Remerge {
+    /// `first`, the output stage's rows, with the merge after the
+    /// parting's after them where it ran ([`Self::after`]); the rows of
+    /// the class Zeros its joins acted on, as `zero_rows` reads them,
+    /// added to `coincidences`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::after`].
+    fn fold(
+        remerge: Option<Self>,
+        (merged, mut output, mut joins): OutputRows,
+        coincidences: &mut Vec<crate::Coincidence>,
+        zero_rows: impl FnOnce(&[super::edge_join::ClassZero]) -> Vec<crate::Coincidence>,
+    ) -> Result<OutputRows, BooleanError> {
+        let Some(remerge) = remerge else {
+            return Ok((merged, output, joins));
+        };
+        coincidences.extend(zero_rows(&remerge.class_zeros));
+        let merged = remerge.after(merged, &mut output, &mut joins)?;
+        Ok((merged, output, joins))
+    }
+
+    /// The output stage's naming rows with this stage's after them:
+    /// `first`'s groups, each one this stage absorbed or kept again
+    /// folded into this stage's group, so each live face's group names
+    /// every face it holds; `output`'s substitutions, then this stage's
+    /// ([`output_substitutions`]); `joins`, then this stage's. The skips
+    /// are this stage's, which read the whole body again.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::LineageRow`] at the first row the substitutions
+    /// refuse.
+    fn after(
+        self,
+        first: crate::merge_faces::MergeCoplanarOutcome,
+        output: &mut crate::lineage::Substitutions,
+        joins: &mut Vec<super::EdgeJoin>,
+    ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
+        let Self { merged, .. } = self;
+        output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
+        joins.extend(merged.joins.iter().copied());
+        let mut earlier = first.groups;
+        let mut groups = Vec::new();
+        for mut g in merged.groups {
+            let (into, rest): (Vec<_>, Vec<_>) = earlier
+                .into_iter()
+                .partition(|f| f.kept == g.kept || g.absorbed.contains(&f.kept));
+            earlier = rest;
+            for f in into.into_iter().rev() {
+                g.absorbed.splice(0..0, f.absorbed);
+                g.killed_edges.splice(0..0, f.killed_edges);
+                g.rings_made.splice(0..0, f.rings_made);
+                g.killed_vertices.splice(0..0, f.killed_vertices);
+            }
+            groups.push(g);
+        }
+        earlier.extend(groups);
+        Ok(crate::merge_faces::MergeCoplanarOutcome {
+            groups: earlier,
+            joins: Vec::new(),
+            skipped: merged.skipped,
+            placeholders: merged.placeholders,
+        })
+    }
 }
 
 /// `map` with each vertex on either side read as the vertex a zip's
@@ -3283,7 +3488,9 @@ pub(super) struct OutputStage {
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
 /// op's one `desc`. The result then has maximal faces and maximal edges,
-/// and its records are carried over `desc` after. `seam_edges` loses the
+/// and its records are carried over `desc` after; where a parting then
+/// divides a face, [`merge_after_parting`] merges and joins again, and
+/// only after it are the faces maximal. `seam_edges` loses the
 /// edges the closing and the slivers' merge kill.
 ///
 /// # Errors
@@ -8722,7 +8929,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 merged,
                 slivers,
                 edge_joins,
-                killed_lineage,
+                mut killed_lineage,
                 class_zeros,
             } = finish_output(
                 &mut body,
@@ -8762,6 +8969,23 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }),
                 band,
                 tol,
+            )?;
+            let mut seam_edges = SeamEdges::default();
+            seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+            let (contacts, remerge) = merge_after_parting(
+                &mut body,
+                &parted,
+                contacts,
+                &mut seam_edges,
+                &mut killed_lineage,
+                band,
+                tol,
+            )?;
+            let (merged, output, edge_joins) = Remerge::fold(
+                remerge,
+                (merged, output, edge_joins),
+                &mut coincidences,
+                |zeros| join_rows(zeros, &ledger, views, [a_pristine, b_pristine]),
             )?;
             let body = gate(
                 body,
@@ -8816,7 +9040,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 null_copies: super::null_copy_rows(&red.null_edges),
                 edge_joins,
                 killed_lineage,
-                seam_edges: parted.iter().flat_map(|p| [p.kept, p.minted]).collect(),
+                seam_edges: seam_edges.listed,
                 face_fragments_a,
                 face_fragments_b,
                 cone_splits,
