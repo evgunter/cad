@@ -762,3 +762,76 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
         }
     }
 }
+
+/// REVIEW PROBES (reviewer A, PR 8737).
+#[test]
+fn review_probe_punctures() {
+    let away = |x: f64, y: f64| -> Part {
+        ([x, y, 0.0], [0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3])
+    };
+    let with_a = |x: f64, y: f64, a: [f64; 3]| -> Part {
+        ([x, y, 0.0], a, [0.3, 0.0, -0.1], [0.0, 0.0, -0.3])
+    };
+    let blk = |o: [f64; 3], s: f64, h: f64| -> Part {
+        (o, [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, h])
+    };
+    let floor_of = |body: &Body<f64>, corners: &[VertexKey], z: f64| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                body.face(f).is_some_and(|face| {
+                    face.boundary().all(|m| {
+                        body.vertex_points().any(|(v, p)| {
+                            v == m.vertex() && p.z == z && p.x >= 0.0 && p.y >= 0.0
+                        })
+                    })
+                }) && corners.iter().all(|&c| {
+                    !body
+                        .face(f)
+                        .is_some_and(|face| face.boundary().any(|m| m.vertex() == c))
+                })
+            })
+            .expect("the cube's face")
+    };
+    // (name, parts, tied indices, tie face z, edge-tied indices, expect embedded)
+    let rows: Vec<(&str, Vec<Part>, Vec<usize>, f64, Vec<usize>, bool)> = vec![
+        ("control one tied", vec![away(0.5, 0.5)], vec![0], 0.0, vec![], true),
+        ("own edge up 0.1", vec![with_a(0.5, 0.5, [0.0, 0.3, 0.1])], vec![0], 0.0, vec![], false),
+        ("own edge up 0.01", vec![with_a(0.5, 0.5, [0.0, 0.3, 0.01])], vec![0], 0.0, vec![], false),
+        ("own edge up 1e-4", vec![with_a(0.5, 0.5, [0.0, 0.3, 1e-4])], vec![0], 0.0, vec![], false),
+        ("own edge in plane", vec![with_a(0.5, 0.5, [0.0, 0.3, 0.0])], vec![0], 0.0, vec![], false),
+        ("crossing 0.03 away", vec![away(0.5, 0.5), blk([0.45, 0.45, -0.05], 0.03, 0.1)], vec![0], 0.0, vec![], false),
+        ("crossing 0.005 away", vec![away(0.5, 0.5), blk([0.49, 0.49, -0.05], 0.005, 0.1)], vec![0], 0.0, vec![], false),
+        ("crossing far", vec![away(0.5, 0.5), blk([0.1, 0.1, -0.05], 0.05, 0.1)], vec![0], 0.0, vec![], false),
+        ("near rim, tied", vec![away(0.02, 0.5)], vec![0], 0.0, vec![], true),
+        ("near vertex, tied", vec![away(0.01, 0.01)], vec![0], 0.0, vec![], true),
+        ("near rim, edge pierces wall x=0", vec![with_a(0.02, 0.5, [-0.3, 0.3, 0.1])], vec![0], 0.0, vec![], false),
+        ("tied to the wrong face (top)", vec![away(0.5, 0.5)], vec![0], 1.0, vec![], false),
+        ("two at one point, each tied to face only", vec![away(0.5, 0.5), ([0.5, 0.5, 0.0], [0.0, -0.3, -0.1], [-0.3, 0.0, -0.1], [0.0, 0.0, -0.3])], vec![0, 1], 0.0, vec![], false),
+        ("two at one point, one tied", vec![away(0.5, 0.5), ([0.5, 0.5, 0.0], [0.0, -0.3, -0.1], [-0.3, 0.0, -0.1], [0.0, 0.0, -0.3])], vec![0], 0.0, vec![], false),
+        ("puncture + edge cut, both tied", vec![away(0.5, 0.5), ([0.3, 0.0, 0.0], [0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5])], vec![0], 0.0, vec![1], true),
+        ("puncture + edge cut, cut untied", vec![away(0.5, 0.5), ([0.3, 0.0, 0.0], [0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5])], vec![0], 0.0, vec![], false),
+        ("puncture + edge cut + crossing near cut", vec![away(0.5, 0.5), ([0.3, 0.0, 0.0], [0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]), blk([0.36, 0.02, -0.05], 0.02, 0.1)], vec![0], 0.0, vec![1], false),
+    ];
+    let mut bad = Vec::new();
+    for (what, parts, tied, z, on_edge, embeds) in rows {
+        let (body, corners, edge) = cube_and_parts(&parts);
+        let face = floor_of(&body, &corners, z);
+        let ties = RecordTies {
+            on_faces: tied.iter().map(|&i| (corners[i], face)).collect(),
+            on_edges: on_edge.iter().map(|&i| (corners[i], edge)).collect(),
+            ..RecordTies::default()
+        };
+        let got = verdict_tied(&body, ties);
+        eprintln!("PROBE {what}: {got:?}");
+        let ok = if embeds {
+            matches!(got, Embedding::Embedded)
+        } else {
+            !matches!(got, Embedding::Embedded)
+        };
+        if !ok {
+            bad.push(format!("{what}: {got:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
