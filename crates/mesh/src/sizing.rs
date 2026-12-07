@@ -379,38 +379,30 @@ pub(crate) struct SizingTols {
 
 /// The fewest pieces a whole turn is cut into, `N`. **Structural**: the
 /// angular cap is derived from it ([`MAX_ANGULAR_STEP`]).
-pub(crate) const PIECES_PER_TURN: f64 = 8.0;
+const PIECES_PER_TURN: f64 = 8.0;
 
 /// **The widest piece of an angular window**, `turn·(N + 1)/N²` with
 /// `N` = [`PIECES_PER_TURN`]: 9/64 of a turn. **Structural.** It is
-/// applied once, in [`turn_step`]: a face's lattice counts through
-/// [`turn_count`] and a chord schedule's pieces read their width there.
+/// applied once, in [`turn_step`].
 ///
-/// What rests on it is that a whole turn takes at least `N` pieces
-/// (`turn/cap = N²/(N + 1)` lies in `(N − 1, N)`), however its edges
-/// divide it, since the sum of the ceilings is at least the ceiling of
-/// the sum: a closed rim is a polygon of at least eight chords; a
-/// vertex seen at both ends of a period (a seam walked out and back) has
-/// seven lattice columns between its copies (`trimmed::repeat_columns`,
-/// `curved::pole_columns`), and a torus face's `v` period seven rows; a
-/// sphere's wrap strip, half a turn in `v`, takes four rows
-/// (`curved::grid_counts`). Every piece is also narrower than a quarter
-/// turn, which is more than the boundary walk's unwrapping by
-/// continuity needs (half a turn, `walk`) and the horn cusp's copysign
-/// read assumes (`geom_core::sym::manifest`); `join`'s foot read tests
-/// its own range.
+/// A whole turn is then at least `N` pieces however its edges divide it
+/// (`turn/cap = N²/(N + 1)` lies in `(N − 1, N)`, and the sum of the
+/// ceilings is at least the ceiling of the sum). What the code assumes
+/// of that and does not test is three or more pieces a turn: the walk's
+/// unwrapping by continuity, a full revolve's seam kept off `nu = 2`
+/// (`curved::pole_columns`), a torus face's copies a `v` period apart,
+/// and the horn cusp's copysign read (`geom_core::sym::manifest`). The
+/// sites, and what each needs, are
+/// `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`'s.
 ///
-/// **Why this width and not an eighth of a turn.** A window of `k`
-/// whole `N`ths of a turn is what bodies are built of (a quarter, a
-/// half, a whole turn), and the last bit of how it was read decides a
-/// ceiling at a whole multiple of the step. With `x = (turn/N)/cap` in
-/// `((N − 1)/N, 1)`, such a window is `k·x` pieces: `k(1 − x)` under
-/// its count's edge `k` and `1 − k(1 − x)` over the edge below.
-/// Balancing the tightest of each, `1 − x = N·x − (N − 1)`, gives
-/// `x = N/(N + 1)` and every margin at least `1/(N + 1)` of a piece, for
-/// windows up to a whole turn (`k ≤ N`): `N + 1` Nths of a turn is `N`
-/// pieces exactly.
-/// A NURBS parameter is not an angle, and its counts take no cap.
+/// **Why this width.** With `x = (turn/N)/cap` in `((N − 1)/N, 1)`, a
+/// window of `k` `N`ths of a turn is `k·x` pieces: `k(1 − x)` under its
+/// count's edge `k` and `1 − k(1 − x)` over the edge below. Balancing
+/// the tightest of each, `1 − x = N·x − (N − 1)`, gives `x = N/(N + 1)`
+/// and every margin at least `1/(N + 1)` of a piece, for windows up to
+/// a whole turn (`k ≤ N`; `N + 1` `N`ths of a turn is `N` pieces
+/// exactly). A NURBS parameter is not an angle, and its counts take no
+/// cap.
 pub(crate) const MAX_ANGULAR_STEP: f64 =
     core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
 
@@ -503,9 +495,10 @@ pub(crate) fn ellipse_step(target: f64, ellipse: &geom::Ellipse<f64>) -> f64 {
 /// [`geom::spiric_curvature_sup`], the one spelling of the kind's
 /// closed-form `sup|C″|`. Plain `f64` like [`ellipse_step`] — a sizing quantity,
 /// conservative by the bound's slack rather than by rounding. An
-/// off-regime carrier's poisoned bound is a NaN step, which
-/// [`turn_count`] refuses; certification refuses such a carrier before
-/// a mesh is asked for.
+/// off-regime carrier's bound is no finite positive: a NaN bound is a
+/// NaN step, which [`turn_count`] refuses `StepNotPositive`, and an
+/// infinite one a step of `+0`, which it refuses `ResolutionOverflow`.
+/// Certification refuses such a carrier before a mesh is asked for.
 pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f64 {
     curvature_step(target, geom::spiric_curvature_sup(major, minor, offset))
 }
@@ -969,17 +962,15 @@ pub(crate) fn capped_count(count: f64) -> Result<usize, TessellateError> {
     Ok(count as usize)
 }
 
-/// **The count of an angular window**: [`ceil_count`] over the lesser of
-/// `step` and [`MAX_ANGULAR_STEP`], the one place the cap is applied.
-/// `step` is the theorem's, `+∞` where nothing constrains it.
+/// **The count of an angular window**: [`ceil_count`] over
+/// [`turn_step`]. `step` is the theorem's, `+∞` where nothing
+/// constrains it.
 ///
 /// # Errors
 ///
-/// [`ceil_count`]'s, read on `step` before the lesser is taken:
-/// `f64::min` answers its other operand for a NaN, so a poisoned step
-/// would otherwise be counted at the cap.
+/// [`ceil_count`]'s, which a step that is not a length reaches as it is.
 pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError> {
-    ceil_count(span, turn_step(span, step)?)
+    ceil_count(span, turn_step(step))
 }
 
 /// The count of a window of `span` at `step` on a chart axis: the
@@ -997,20 +988,31 @@ pub(crate) fn window_count(span: f64, step: f64, angle: bool) -> Result<usize, T
     }
 }
 
-/// The widest piece an angular window of `span` is cut into at `step`:
-/// the lesser of `step` and [`MAX_ANGULAR_STEP`], what [`turn_count`]
-/// counts with.
-///
-/// # Errors
-///
-/// [`turn_count`]'s refusal of a step that is not a length.
-pub(crate) fn turn_step(span: f64, step: f64) -> Result<f64, TessellateError> {
-    Ok(a_length(span, step)?.min(MAX_ANGULAR_STEP))
+/// **The widest piece of an angular window at the theorem's step
+/// `step`**: the lesser of `step` and [`MAX_ANGULAR_STEP`], the one place
+/// the cap is applied. Three readers take it: a face's lattice counts
+/// through [`turn_count`], a chord schedule's pieces on an angle's axis
+/// (`chords::FaceLattice::widths`), and a cone's rows
+/// (`chart_table::AnalyticRow::lattice_steps`). A step that is not a
+/// length (NaN, or its sign bit set) is returned as it is, for the count
+/// that reads it to refuse with its own span: `f64::min` would answer
+/// the cap for a NaN.
+pub(crate) fn turn_step(step: f64) -> f64 {
+    if step.is_nan() || step.is_sign_negative() {
+        step
+    } else {
+        step.min(MAX_ANGULAR_STEP)
+    }
 }
 
 /// `step`, unless its sign bit is set or it is NaN: [`ceil_count`]'s
-/// first refusal.
-fn a_length(span: f64, step: f64) -> Result<f64, TessellateError> {
+/// first refusal, which the chord schedule's per-piece count also reads
+/// (`chords::axis_count`).
+///
+/// # Errors
+///
+/// [`TessellateError::StepNotPositive`] for such a step.
+pub(crate) fn a_length(span: f64, step: f64) -> Result<f64, TessellateError> {
     if step.is_nan() || step.is_sign_negative() {
         Err(TessellateError::StepNotPositive { span, step })
     } else {

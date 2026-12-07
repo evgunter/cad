@@ -34,7 +34,7 @@ gate_exact_skip --skip-cfg-test \
   --repair "If the cap moved, move this skip with it in the same change; if a second line now applies it, route that count through \`sizing::turn_step\` instead of widening the skip." \
   "$HOME_FILE" \
   'pub(crate) const MAX_ANGULAR_STEP: f64 =' \
-  '    Ok(a_length(span, step)?.min(MAX_ANGULAR_STEP))'
+  '        step.min(MAX_ANGULAR_STEP)'
 
 gate() {
   gate_require_crate_sources

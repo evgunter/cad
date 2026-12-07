@@ -654,7 +654,7 @@ pub(crate) fn tessellate_trimmed(
             // the angular width, its rows from that width.
             let (hu, hv) = arm_steps(a, tol.delta);
             let nu = repeat_columns(&polygon, (u0, u1), turn_count(u1 - u0, hu)?)?;
-            let width = turn_step(u1 - u0, hu)?;
+            let width = turn_step(hu);
             let rows = a.lattice_rows((v0, v1), a.lattice_steps(width, hv))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {

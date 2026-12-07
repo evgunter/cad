@@ -467,7 +467,7 @@ fn rule_sides<'a>(
         let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
         joints = lcm(joints, ask.joints);
         sides.push(Side {
-            steps: lattice.widths(t1 - t0)?,
+            steps: lattice.widths(),
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
@@ -543,12 +543,10 @@ impl Side<'_> {
 /// # Errors
 ///
 /// [`TessellateError::StepNotPositive`] for a step with its sign bit set
-/// or NaN, as [`crate::sizing::ceil_count`] refuses it;
+/// or NaN (`crate::sizing::a_length`, `ceil_count`'s first refusal);
 /// [`TessellateError::ResolutionOverflow`] for a NaN count (a NaN speed).
 fn axis_count(extent: f64, step: f64) -> Result<f64, TessellateError> {
-    if step.is_nan() || step.is_sign_negative() {
-        return Err(TessellateError::StepNotPositive { span: extent, step });
-    }
+    let step = crate::sizing::a_length(extent, step)?;
     let count = (extent / step).ceil();
     if count.is_nan() {
         return Err(TessellateError::ResolutionOverflow { count });
@@ -791,27 +789,17 @@ impl FaceLattice {
         })
     }
 
-    /// The widest a chord's image may step on each chart axis, for an
-    /// edge of parameter span `span`: the lattice step, on an angle's axis
-    /// no wider than the angular cap ([`turn_step`]), the width every
-    /// angular count of the lattice is taken at.
-    ///
-    /// # Errors
-    ///
-    /// [`turn_step`]'s refusal of a step on an angle's axis that is not a
-    /// length; any other axis's step is refused where it is counted.
-    fn widths(&self, span: f64) -> Result<(f64, f64), TessellateError> {
-        let width = |step: f64, angle: bool| {
-            if angle {
-                turn_step(span, step)
-            } else {
-                Ok(step)
-            }
-        };
-        Ok((
-            width(self.steps.0, self.angular.0)?,
-            width(self.steps.1, self.angular.1)?,
-        ))
+    /// The widest a chord's image may step on each chart axis: the
+    /// lattice step, on an angle's axis no wider than the angular cap
+    /// ([`turn_step`]), the width every angular count of the lattice is
+    /// taken at. A step that is not a length passes as it is, and
+    /// [`axis_count`] refuses it on the piece it was asked of.
+    fn widths(&self) -> (f64, f64) {
+        let width = |step: f64, angle: bool| if angle { turn_step(step) } else { step };
+        (
+            width(self.steps.0, self.angular.0),
+            width(self.steps.1, self.angular.1),
+        )
     }
 
     /// What this face asks of the half-edge `hek`'s edge: the per-axis
