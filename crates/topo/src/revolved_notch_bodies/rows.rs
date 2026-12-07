@@ -580,17 +580,18 @@ impl Reads {
     }
 }
 
-/// The notch with `T`'s rim `bands` bands over `P` (the control's is
-/// five), finished in every pose and mirrored across a generic plane,
-/// each named, with whether it is the mirror.
-fn every_pose(
-    bands: f64,
-) -> Vec<(
+/// A body named, with its faces by name and whether it is the mirror.
+type Posed = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
     bool,
-)> {
+);
+
+/// The notch with `T`'s rim `bands` bands over `P` (the control's is
+/// five), finished in every pose and mirrored across a generic plane,
+/// each named, with whether it is the mirror.
+fn every_pose(bands: f64) -> Vec<Posed> {
     let width = bands * band() / sine();
     let mut bodies: Vec<_> = POSES
         .iter()
