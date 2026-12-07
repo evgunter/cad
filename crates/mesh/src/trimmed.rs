@@ -1,7 +1,8 @@
 //! **The chart lane**: every face that is not a plane. The face's
 //! **domain** provides the trim polygon in its chart: every loop's lift,
 //! the rings placed in the outer loop's sheet (`topo::Body::face_lift`),
-//! each half-edge's image evaluated at exactly the shared per-edge chord
+//! each half-edge's ends its lift's corners (`topo::pcurves::Lift::joint_point`)
+//! and its image evaluated at exactly the shared per-edge interior chord
 //! parameters; and the CDT + even-odd machinery of the planar lane (#116:
 //! combinatorial flood fill, no geometric classification) picks the
 //! interior, which is the outer loop's region less each ring's. A face
@@ -3037,7 +3038,9 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 
 /// The pcurve-driven UV polygon of the face's domain, every loop of it,
 /// each as the door places it (`lift`, [`topo::Body::face_lift`]): per
-/// half-edge, `pcurve.eval` at the shared chord parameters (module
+/// half-edge, its two ends the lift's corners (`Lift::joint_point`,
+/// `Lift::exit_point`) and `pcurve.eval` at the interior shared chord
+/// parameters (module
 /// docs; each traversal contributes all but its last point, and its last
 /// point too where that is a `singular` vertex the next traversal leaves
 /// from another chart location, so the singular point's row (a pole's
@@ -3210,12 +3213,20 @@ fn loop_polygon(
             })?;
         // Traversal order: forward keeps he_plus order, reversed walks
         // backwards; drop the traversal's LAST entry (the next
-        // traversal owns the junction).
+        // traversal owns the junction). Its two ends are the lift's
+        // corners (`Lift::joint_point`, `Lift::exit_point`); the image
+        // is read at the interior chord parameters alone.
         let n = ids.len();
+        let row_index = travs.len();
         let points: Vec<(f64, f64)> = (0..n)
             .map(|k| {
-                let idx = if forward { k } else { n - 1 - k };
-                let uv = image.eval(ts[idx]);
+                let uv = if k == 0 {
+                    lift.joint_point(row_index)
+                } else if k == n - 1 {
+                    lift.exit_point(row_index)
+                } else {
+                    image.eval(ts[if forward { k } else { n - 1 - k }])
+                };
                 creases.map_or((uv.x, uv.y), |c| c.snap((uv.x, uv.y)))
             })
             .collect();
