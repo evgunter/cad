@@ -141,3 +141,4 @@
 - Changed only on files main refused:
   - Lane `NoBranch` on a value-built pair now refuses at `file.agree_at(STEP_EDGE_ON_DESCRIPTION, ∞)`, where main refused `NotYetSupported(SECTION_LANE)`.
   - A lane tie now takes `served_pair`'s choice by the printed middle, so such a file can now import as a body.
+- 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) Pins on this ground moved with the curved mesh lane's retirement: `crates/step-import/tests/poleguard.rs` with `fixtures/poleguard/gen_poleguard.py` carry the counts the chart lane gives. `wrap_tip_review_witnesses.rs` (its pole-graze row was re-pinned on main by PR 8725), `split_iso_side.rs` and `tier_gate.rs` changed in comments only.

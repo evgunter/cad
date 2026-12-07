@@ -1,14 +1,15 @@
 //! **The walk of a ruled face's two rows**: how the chart lane writes the
-//! triangles of a cylinder or cone face whose straight side holds a
-//! point (`walk::splits_a_straight_side`). No lattice and no
-//! triangulation step: the face is straight along its rulings, so its
-//! triangles join its two rows (its rims, or a rim and the apex) in order
-//! of angle, and a point on a side divides the one triangle on that side.
+//! triangles of a cylinder or cone face whose lift is two rows
+//! (`trimmed::walkable`). No lattice and no triangulation step: the face
+//! is straight along its rulings, so its triangles join its two rows (its
+//! rims, or a rim and the apex) in order of angle, and a point on a side
+//! divides the one triangle on that side; a bare side holds none.
 //!
 //! # The rows
 //!
-//! The face's loop is a cycle of rims (circle traversals) and straight
-//! sides (line traversals), and its shape is one of two: two runs of rims
+//! The face's lift is a cycle of rims (images that hold the chart's `v`)
+//! and straight sides (images that hold its `u`), and its shape is one of
+//! two: two runs of rims
 //! with a run of sides between them each way (a cylinder face, a frustum
 //! face, a one-face full turn whose seam is both of its sides), or one
 //! run of rims whose sides meet at the cone's apex, the second row then

@@ -1,5 +1,5 @@
 //! **Which CDT faces a face's loops bound**: the even-odd reading the
-//! planar and trimmed lanes classify their triangles by, and the one
+//! planar and chart lanes classify their triangles by, and the one
 //! refusal it implies, for loops that bound nothing.
 //!
 //! The reading is combinatorial: a boundary side's crossing count is how
