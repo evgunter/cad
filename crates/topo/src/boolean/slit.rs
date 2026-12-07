@@ -4082,8 +4082,9 @@ fn touches_boundary_between<T: Decide>(
 
 /// **Rests vertex `v` on a vertex of `face`'s loops**, where one record
 /// puts it inside edge `g` of `face`'s boundary: `g` is divided on `v`'s
-/// point key ([`Body::split_edge_onto`]), and the record becomes a vertex-vertex record of `v` and the
-/// new vertex, citing what it cited, which the parting joins ([`part`]).
+/// point key ([`Body::split_edge_onto`]), and the record becomes a
+/// vertex-vertex record of `v` and the new vertex, citing what it cited,
+/// which the parting joins ([`part`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
 /// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one.
