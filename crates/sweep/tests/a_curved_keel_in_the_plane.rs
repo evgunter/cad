@@ -347,3 +347,75 @@ fn a_round_keel_in_the_plane_reads_the_side_it_is_read_from_row() {
         }
     }
 }
+
+/// **A round keel's two circles are recorded on the V's side.** The
+/// [`keeled_round`] body, its tip on `y = 1` and `0.6 ε` either side,
+/// split by that plane either way up. The V's side (the plane's normal
+/// `−y` below it, `+y` above it) is two pieces touching along the keel's
+/// circle, each holding its own closed circle edge there; the split
+/// records the pair, one edge–edge record, citing the keel's `SplitOn`
+/// row. Tier 3′ against the side's records then finds no unrecorded
+/// contact: what it still finds is the census's cross-solid curved reading
+/// alone, `CensusUndecidable { MayOverlap }` between the two pieces'
+/// curved faces
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// The side under the keel holds no record and passes tier 3′.
+///
+/// Red where the split records no pair: the V's side holds no record and
+/// tier 3′ finds `UnrecordedContact { EdgeEdgeOverlap }` on the circles.
+#[test]
+fn a_round_keels_two_circles_are_recorded_on_the_vs_side() {
+    for s in [0.0, 0.6, -0.6] {
+        let body = finished("the body", keeled_round(s), tol());
+        for up in [1.0, -1.0] {
+            let what = format!("the V's tip {s} ε off the plane, the plane's normal {up} y");
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                tol(),
+            );
+            let cut = topo::split(&body, &plane, tol())
+                .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
+            let (v_side, under) = if up > 0.0 {
+                (cut.above, cut.below)
+            } else {
+                (cut.below, cut.above)
+            };
+            let (topo::SplitPart::Body(v_side), topo::SplitPart::Body(under)) = (v_side, under)
+            else {
+                panic!("{what}: a side is empty");
+            };
+            let records = topo::FinishedBody::records(&v_side);
+            assert!(
+                matches!(
+                    records.rows(),
+                    [r] if matches!(r.kind(), topo::ContactKind::EdgeEdge(..))
+                ),
+                "{what}: the V's side records {records:?}, not the circles' one edge pair"
+            );
+            let findings = topo::validate_pseudomanifold(&v_side, records, tol())
+                .expect_err("the census reads the two pieces' curved faces as undecidable");
+            assert!(
+                findings.iter().all(|f| matches!(
+                    f,
+                    ValidationError::CensusUndecidable {
+                        reason: topo::Undecidable::MayOverlap,
+                        ..
+                    }
+                )),
+                "{what}: the V's side's tier 3′ finds more than the census's curved \
+                 reading: {findings:?}"
+            );
+            assert!(
+                topo::FinishedBody::records(&under).is_empty(),
+                "{what}: the side under the keel records {:?}",
+                topo::FinishedBody::records(&under)
+            );
+            assert_eq!(
+                topo::validate_pseudomanifold(&under, topo::FinishedBody::records(&under), tol()),
+                Ok(()),
+                "{what}: the side under the keel"
+            );
+        }
+    }
+}

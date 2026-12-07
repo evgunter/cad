@@ -64,7 +64,9 @@
 //! (`nest_slit`), so that side carries each edge as two coincident
 //! distinct edges of a zero-area ring (`crates/topo/README.md`, tier 3).
 //! Every slit's two edges, an area polygon's or a trace's, straight or
-//! curved, are recorded on their side ([`Sides::minted_contacts`]).
+//! curved, are recorded on their side ([`Sides::minted_contacts`]), and
+//! so are the two closed edges two pieces of one side hold along a closed
+//! keel of the operand lying in the plane (`keel_pairs`).
 //!
 //! # Maximal faces (F7)
 //!
@@ -1708,7 +1710,10 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
                 row: rows.edge_on(pair.on, pair.ends.map(original), pair.line)?,
             })
         })
-        .collect::<Result<_, SplitFinishError>>()?;
+        .collect::<Result<Vec<_>, SplitFinishError>>()?
+        .into_iter()
+        .chain(keel_pairs(&red.body, completed, &mut rows)?)
+        .collect();
     let mut reassembled = red.body;
     let mut body = reassembled.begin_surgery();
     let solid = operand_solid(&body)?;
@@ -2043,6 +2048,85 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
         naming.sections.retain(|&(f, _)| f != hole);
     }
     Ok(())
+}
+
+/// **The coincident pairs along a closed keel**: an operand edge closed
+/// on one vertex and lying in the plane (`rows`' `Lies` reading) on one
+/// loop of a completed section, faced on that polygon's other loop by
+/// the one closed edge there on its point key. Where the loops of one
+/// role face the keel with two distinct edges, two pieces of that side
+/// touch along them, each holding its own copy of the keel: a pair owed
+/// an edge–edge record citing the keel's row, as a slit's two edges are
+/// ([`Sides::minted_contacts`]).
+///
+/// # Errors
+///
+/// [`FinishDesync::Unresolved`] on a torn loop or edge.
+fn keel_pairs<T: Real>(
+    body: &Body<T>,
+    completed: &[CompletedSection],
+    rows: &mut super::ReducedRows,
+) -> Result<Vec<Coincident>, SplitFinishError> {
+    // Each closed edge of loop `l`, with the point key of its one vertex.
+    let closed = |l| -> Result<Vec<(EdgeKey, crate::PointKey, VertexKey)>, SplitFinishError> {
+        let mut out = Vec::new();
+        for he in body
+            .loop_halves(l)
+            .ok_or_else(|| unresolved(EntityId::Loop(l)))?
+        {
+            let edge = body
+                .get_half_edge(he)
+                .ok_or_else(|| unresolved(EntityId::HalfEdge(he)))?
+                .edge;
+            let (a, b) = body
+                .edge_vertices(edge)
+                .ok_or_else(|| unresolved(EntityId::Edge(edge)))?;
+            let point = body
+                .get_vertex(a)
+                .ok_or_else(|| unresolved(EntityId::Vertex(a)))?
+                .point;
+            if a == b && !out.iter().any(|&(e, _, _)| e == edge) {
+                out.push((edge, point, a));
+            }
+        }
+        Ok(out)
+    };
+    let mut facing: std::collections::BTreeMap<(EdgeKey, bool), (VertexKey, Vec<EdgeKey>)> =
+        std::collections::BTreeMap::new();
+    for section in completed {
+        let [above, below] = [section.above_loop, section.below_loop].map(closed);
+        let (above, below) = (above?, below?);
+        for (keels, other, other_above) in [(&above, &below, false), (&below, &above, true)] {
+            for &(keel, point, at) in keels.iter().filter(|(e, _, _)| rows.lies.contains_key(e)) {
+                let [(over, _, _)] = other
+                    .iter()
+                    .filter(|&&(e, p, _)| p == point && e != keel)
+                    .copied()
+                    .collect::<Vec<_>>()[..]
+                else {
+                    continue;
+                };
+                let (_, edges) = facing
+                    .entry((keel, other_above))
+                    .or_insert((at, Vec::new()));
+                if !edges.contains(&over) {
+                    edges.push(over);
+                }
+            }
+        }
+    }
+    let mut pairs = Vec::new();
+    for ((keel, _), (at, edges)) in facing {
+        for (i, &a) in edges.iter().enumerate() {
+            for &b in &edges[i + 1..] {
+                pairs.push(Coincident {
+                    edges: [a, b],
+                    row: rows.edge_on(keel, [at, at], false)?,
+                });
+            }
+        }
+    }
+    Ok(pairs)
 }
 
 /// The section faces of `side`, in section order.
