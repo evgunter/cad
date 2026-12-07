@@ -54,3 +54,9 @@ On `tesslane/angular-cap` at 4112c97e6a (the cap applied once in `sizing::turn_s
 - **N = 4, a refusal**: `Triangulation { face }` in `review_m2_pr6_cert_oracle::survives_chordal_hunt_mirror_nappe_cones`; `UnsupportedCurvedDomain` (the rectangle lane's spatial check, a point off its box by 0.325) in `join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9 and in `a_shell_thinner_than_delta_meshes_split_or_unsplit` at δ 3.
 
 None of the failures at N = 4 is read past its message, and no site above predicts them: the reading says 3 or 4 pieces a turn, and the running says the lanes have premises at 4 that the reading did not find (a planar face emitting no triangle along a 90°-plus chord is the likeliest shape of the first kind; not measured).
+
+### Added from the cap's review (2026-12-07)
+
+- `walk::unwrap_tie` and `walk::band_columns` read a QUARTER turn: a column within a quarter turn of its reference is taken as its copy, and one farther is a tie zone or a refusal (`LiftedColumnOff`). A piece passes a quarter turn at N = 4 (112.5°) and not at N = 5 (86.4°): a candidate for the N = 4 failures above. Read, not run.
+- `trimmed::reach_graded` exempts a cone face whose `u` span is at most a quarter turn from grading (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`): its premise is a triangle reaching no further than a quarter turn, which a column wider than a quarter turn breaks at N ≤ 4. Read, not run.
+- `curved::pole_columns` and `trimmed::repeat_columns`: a quarter turn is 2 pieces at every cap in (¼, ½) of a turn, so at N = 8 (and any N from 5 to 8) the commonest window, a quarter turn whose step is vacuous, always arrives at the `nu == 2` shape and is lifted to 3. Read, and measured once: the needle funnel's half below its cut (2 counted, 3 laid).

@@ -20,3 +20,5 @@ Found by a designer weighing `the-angular-cap-is-a-width-off-the-round-fractions
 ## What closing it takes
 
 A threshold between a quarter and a half turn that is no round fraction, which is a measured choice like `GAP_TURNS` beside it: that constant's doc records the needle funnels a quarter turn and one radian round as folding nowhere ungraded (504 cells), and nothing between a quarter and a half turn. So the funnel measurement is redone at the candidate threshold before it moves, and the row runs windows a rounding either side of a quarter turn.
+
+**Evidence from the angular cap's review (2026-12-07, PR 8686).** The README's new `[mesh.sizing]` sentence, that a constant a window is compared with sits off the round fractions of a turn, is contradicted by `trimmed::reach_graded`'s `span <= FRAC_PI_2` (crates/mesh/src/trimmed.rs, `reach_graded`); the cap's unit leaves it, as ruled, and this row is where it is answered.
