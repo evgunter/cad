@@ -104,3 +104,44 @@ ignores its operands' bars: the op's gate confirms the records it is
 handed and searches for no meeting they do not state. Same population
 as the section above. Probes: `heldrecords/review-records-on-operand-4577bf`
 @ `c6b1973d1`.
+
+## 2026-12-07 — the split's census is scoped to what the split made
+
+The split's census reads only what the split made. Ev's PR 7068
+decision 3 (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`)
+rules that an op over an assembly answers only for what it made: cells
+carried unchanged between two pieces keep their meeting unread. So
+the split's door runs its census over the cells the split made against
+the rest, as a `⊔`'s gate censuses only between its arrivals
+(`AtRestBody::validate_assembled`). It does not run a search over each
+whole side. A whole-side search re-raises the assembly's own overlap on
+the split's side. Measured 2026-12-07 (`heldrecords/split-3prime-gate-measure`,
+every ε): editor-core `ops_over_an_overlapping_assemble`
+`a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding`,
+`a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today`
+and `a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses`
+refuse `InstanceInterference`, `SameSideInterference` and
+`UnrecordedContact { EdgeFacePierce }` between the two bars.
+
+## 2026-12-07 — blockers before the flip at the split's door
+
+Measured by `heldrecords/split-3prime-gate` (that row's 2026-12-07
+section has the slate).
+Each is open, banded P1 or above (a blocker takes the band of the row
+that waits on it):
+
+- the operand fixture that touches itself and is finished bare:
+  `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`;
+- the vertex-on-face record for a one-run ON vertex inside a section
+  face (cause B's residue):
+  `a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded`;
+- the curved pinch's two closed circles, recorded:
+  `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair`;
+- E, curved faces of two solids within reach:
+  `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`;
+- C, a curved edge pair on ordinary curved sections as well as slivers:
+  `work/atrest/the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides.md`;
+- D, an in-band escalation typed as an escalation:
+  `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`;
+- the verdict log's class:
+  `a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`.
