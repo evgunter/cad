@@ -404,7 +404,7 @@ fn near_tangent_join_escalates() {
 /// deterministically.
 #[test]
 fn forced_first_ray_graze_retries_deterministically() {
-    let (s, c) = 0.5f64.sin_cos(); // ray 0 direction, bit-identical to validate's
+    let (c, s) = profile::test_support::ray_directions()[0]; // ray 0, validate's own
     let graze_v = Point2::new(3.0 * c, 3.0 * s); // exactly on ray 0 from (0,0)
     let outer = ProfileLoop::polygon([
         Point2::new(-2.0, -2.0),
@@ -426,26 +426,11 @@ fn forced_first_ray_graze_retries_deterministically() {
 /// the typed RayCastingExhausted, never a guess.
 #[test]
 fn sixteen_spoke_alignment_exhausts_ray_casting() {
-    const RAY_BASE: f64 = 0.5;
-    const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
-    let mut spokes: Vec<(f64, f64)> = (0..16)
-        .map(|k| {
-            let (s, c) = (RAY_BASE + (k as f64) * RAY_STEP).sin_cos();
-            (
-                (RAY_BASE + (k as f64) * RAY_STEP).rem_euclid(std::f64::consts::TAU),
-                {
-                    let _ = (s, c);
-                    0.0
-                },
-            )
-        })
-        .collect();
-    // Sort spoke angles so the polygon is convex/simple.
-    spokes.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-    let outer = ProfileLoop::polygon(spokes.iter().map(|&(ang, _)| {
-        let (s, c) = ang.sin_cos();
-        Point2::new(3.0 * c, 3.0 * s)
-    }));
+    // Validate's own sixteen directions, a vertex on each.
+    let mut spokes = profile::test_support::ray_directions();
+    // Sort the spokes by angle so the polygon is convex/simple.
+    spokes.sort_by(|a, b| a.1.atan2(a.0).partial_cmp(&b.1.atan2(b.0)).unwrap());
+    let outer = ProfileLoop::polygon(spokes.iter().map(|&(c, s)| Point2::new(3.0 * c, 3.0 * s)));
     let hole = rect(0.0, 0.0, 0.1, 0.1); // rep (0,0): every ray grazes a spoke
     match err(&profile(vec![outer, hole])) {
         ProfileError::RayCastingExhausted {
