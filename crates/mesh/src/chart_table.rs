@@ -21,8 +21,8 @@
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
-//!   ([`AnalyticRow::singular_points`], below), its **outward normal**
-//!   ([`AnalyticRow::outward`]).
+//!   ([`AnalyticRow::singular_points`], below), and its **fold read**
+//!   ([`AnalyticRow::folded`]).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
 //! cone's largest radius and a sphere's latitude nearest the equator
@@ -55,10 +55,9 @@
 //! `Chart::poles` at `eps`).
 
 use geom::Surface;
-use geom_brep::OutwardNormal;
 use geom_core::Indeterminate;
-use geom_core::Point3;
 use geom_core::predicate::Band;
+use geom_core::{Point3, Vec3};
 use topo::{Body, FaceKey};
 
 use crate::cert;
@@ -609,11 +608,30 @@ impl<'a> AnalyticRow<'a> {
         at_a_singular_point(self.singular.iter().map(|s| s.point), p, band)
     }
 
-    /// The face's outward normal at the foot of `p` on its chart, from the
-    /// chart's implicit form (`geom_brep::implicit_outward_normal`), folded
-    /// through the face's `sense`; poison where the foot is not one point.
-    pub(crate) fn outward(&self, sense: bool, p: Point3<f64>) -> OutwardNormal<f64> {
-        geom_brep::implicit_outward_normal(self.surface, sense, p)
+    /// Whether a triangle with `normal` and corners `tri` is folded
+    /// against its face on this chart under `sense`
+    /// ([`crate::validate::folded`]), `singular` marking the corners the
+    /// lane decided are on a singular point: such a corner is not read
+    /// where the chart has no normal at its singular points
+    /// ([`Self::normal_at_singular_points`]).
+    pub(crate) fn folded(
+        &self,
+        sense: bool,
+        normal: Vec3<f64>,
+        tri: [Point3<f64>; 3],
+        singular: [bool; 3],
+    ) -> bool {
+        let none = !self.normal_at_singular_points();
+        let no_normal = singular.map(|s| s && none);
+        crate::validate::folded(self.surface, sense, normal, tri, no_normal)
+    }
+
+    /// **Whether the surface has an outward normal at its chart's singular
+    /// points**, one fact for every singular point of a chart: a sphere's
+    /// poles have one; a cone's apex and a spindle sheet's apexes, where
+    /// the implicit form's gradient vanishes, do not.
+    pub(crate) fn normal_at_singular_points(&self) -> bool {
+        matches!(self.surface, Surface::Sphere { .. })
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary
@@ -706,7 +724,7 @@ pub(crate) fn at_a_pole(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{Analytic, AnalyticRow};
+    use super::AnalyticRow;
     use geom::Surface;
     use geom_core::{Point3, Vec3};
 
@@ -990,95 +1008,5 @@ mod tests {
             Vec::<f64>::new(),
             "a cylinder lays no row"
         );
-    }
-
-    /// **The fold check reads the face's side through the bit.** On each
-    /// analytic row, at a point off the carrier on either side of it,
-    /// `outward` points away from the point it is measured from exactly when
-    /// `sense` is set: the foot on the axis for a cylinder and a cone, the
-    /// centre for a sphere, the centre of the meridian circle through the
-    /// point for a torus.
-    #[test]
-    fn outward_points_off_the_axis_exactly_when_sense_is_set() {
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let z = Vec3::new(0.0, 0.0, 1.0);
-        let x = Vec3::new(1.0, 0.0, 0.0);
-        let foot = |p: Point3<f64>| Point3::new(0.0, 0.0, p.z);
-        let core = |p: Point3<f64>| {
-            let rho = (p.x * p.x + p.y * p.y).sqrt();
-            Point3::new(p.x / rho, p.y / rho, 0.0)
-        };
-        type From = fn(Point3<f64>) -> Point3<f64>;
-        type Case = (&'static str, Surface<f64>, Analytic, From, [Point3<f64>; 2]);
-        let cases: [Case; 4] = [
-            (
-                "cylinder",
-                Surface::Cylinder {
-                    frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-                },
-                Analytic::Cylinder { radius: 1.0 },
-                foot,
-                [Point3::new(0.6, 0.3, 0.2), Point3::new(1.2, 0.6, 0.4)],
-            ),
-            (
-                "sphere",
-                Surface::Sphere {
-                    frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-                },
-                Analytic::Sphere {
-                    radius: 1.0,
-                    widest: 1.0,
-                },
-                |_| Point3::new(0.0, 0.0, 0.0),
-                [Point3::new(0.6, 0.3, 0.2), Point3::new(1.2, 0.6, 0.4)],
-            ),
-            (
-                "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-                },
-                Analytic::Cone {
-                    half_angle: core::f64::consts::FRAC_PI_4,
-                    rho_max: 1.0,
-                },
-                foot,
-                [Point3::new(0.2, 0.1, 0.5), Point3::new(0.6, 0.3, 0.4)],
-            ),
-            (
-                "torus",
-                Surface::Torus {
-                    frame: geom::Frame::new(o, z, x),
-                    ring: geom::RingTorus::fixture(1.0, 0.5, geom_core::Tol::witness()),
-                },
-                Analytic::Torus {
-                    major: 1.0,
-                    minor: 0.5,
-                },
-                core,
-                [Point3::new(1.1, 0.0, 0.1), Point3::new(1.5, 0.4, 0.3)],
-            ),
-        ];
-        for (name, surface, kind, from, points) in &cases {
-            let row = AnalyticRow::new(surface, 1.0).unwrap();
-            assert_eq!(
-                std::mem::discriminant(&row.kind()),
-                std::mem::discriminant(kind),
-                "{name}: the row's kind is its surface's"
-            );
-            for sense in [true, false] {
-                for (side, p) in ["inside", "outside"].into_iter().zip(*points) {
-                    let n = row.outward(sense, p).vec();
-                    assert_eq!(
-                        n.dot(p - from(p)) > 0.0,
-                        sense,
-                        "{name}, sense {sense}, {side} the carrier: outward {n:?} must point \
-                         away from the axis exactly when sense is set"
-                    );
-                }
-            }
-        }
     }
 }
