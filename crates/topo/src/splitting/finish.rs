@@ -65,8 +65,8 @@
 //! distinct edges of a zero-area ring (`crates/topo/README.md`, tier 3).
 //! Every slit's two edges, an area polygon's or a trace's, straight or
 //! curved, are recorded on their side ([`Sides::minted_contacts`]), and
-//! so are the two closed edges two pieces of one side hold along a closed
-//! keel of the operand lying in the plane (`keel_pairs`).
+//! so are the two curved edges two pieces of one side hold along a curved
+//! keel of the operand lying in the plane, closed or open (`keel_pairs`).
 //!
 //! # Maximal faces (F7)
 //!
@@ -2153,14 +2153,16 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **The coincident pairs along a closed keel**: an operand edge closed
-/// on one vertex and lying in the plane (`rows`' `Lies` reading) on one
-/// loop of a completed section, faced on that polygon's other loop by
-/// the one closed edge there on its point key. Where the loops of one
-/// role face the keel with two distinct edges, two pieces of that side
-/// touch along them, each holding its own copy of the keel: a pair owed
-/// an edge–edge record citing the keel's row, as a slit's two edges are
-/// ([`Sides::minted_contacts`]).
+/// **The coincident pairs along a curved keel**: a curved operand edge
+/// lying in the plane (`rows`' `Lies` reading), closed or open, on one
+/// loop of a completed section, faced on that polygon's other loop by the
+/// one curved edge there on its segment ([`crate::census::segment_key`]:
+/// copies of a vertex share its point key). Where the loops of one role
+/// face the keel with two distinct edges, two pieces of that side touch
+/// along them, each holding its own copy of the keel: a pair owed an
+/// edge–edge record citing the keel's row, as a slit's two edges are
+/// ([`Sides::minted_contacts`]). A keel faced by two edges on one loop is
+/// a slit's tree edge, whose pair [`super::join`] reads.
 ///
 /// # Errors
 ///
@@ -2170,8 +2172,8 @@ fn keel_pairs<T: Real>(
     completed: &[CompletedSection],
     rows: &mut super::ReducedRows,
 ) -> Result<Vec<Coincident>, SplitFinishError> {
-    // Each closed edge of loop `l`, with the point key of its one vertex.
-    let closed = |l| -> Result<Vec<(EdgeKey, crate::PointKey, VertexKey)>, SplitFinishError> {
+    // Each curved edge of loop `l`, with its segment key and an end.
+    let curved = |l| -> Result<Vec<(EdgeKey, [crate::PointKey; 2], VertexKey)>, SplitFinishError> {
         let mut out = Vec::new();
         for he in body
             .loop_halves(l)
@@ -2181,15 +2183,11 @@ fn keel_pairs<T: Real>(
                 .get_half_edge(he)
                 .ok_or_else(|| unresolved(EntityId::HalfEdge(he)))?
                 .edge;
-            let (a, b) = body
+            let (a, _) = body
                 .edge_vertices(edge)
                 .ok_or_else(|| unresolved(EntityId::Edge(edge)))?;
-            let point = body
-                .get_vertex(a)
-                .ok_or_else(|| unresolved(EntityId::Vertex(a)))?
-                .point;
-            if a == b && !out.iter().any(|&(e, _, _)| e == edge) {
-                out.push((edge, point, a));
+            if !crate::census::edge_is_line(body, edge) && !out.iter().any(|&(e, _, _)| e == edge) {
+                out.push((edge, crate::census::edge_segment_key(body, edge), a));
             }
         }
         Ok(out)
@@ -2197,13 +2195,13 @@ fn keel_pairs<T: Real>(
     let mut facing: std::collections::BTreeMap<(EdgeKey, bool), (VertexKey, Vec<EdgeKey>)> =
         std::collections::BTreeMap::new();
     for section in completed {
-        let [above, below] = [section.above_loop, section.below_loop].map(closed);
+        let [above, below] = [section.above_loop, section.below_loop].map(curved);
         let (above, below) = (above?, below?);
         for (keels, other, other_above) in [(&above, &below, false), (&below, &above, true)] {
-            for &(keel, point, at) in keels.iter().filter(|(e, _, _)| rows.lies.contains_key(e)) {
+            for &(keel, key, at) in keels.iter().filter(|(e, _, _)| rows.lies.contains_key(e)) {
                 let [(over, _, _)] = other
                     .iter()
-                    .filter(|&&(e, p, _)| p == point && e != keel)
+                    .filter(|&&(e, k, _)| k == key && e != keel)
                     .copied()
                     .collect::<Vec<_>>()[..]
                 else {

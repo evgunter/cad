@@ -1484,8 +1484,8 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// runs on round (a pit's apex), is recorded on it, a vertex–face record
 /// citing its ON row. Two coincident
 /// edges the split mints over an operand edge lying in the plane, a
-/// slit's (straight or curved), a straight pinch's or the two circles
-/// of a closed keel's two pieces (`finish::keel_pairs`), are recorded on
+/// slit's (straight or curved), a straight pinch's or a curved keel's
+/// two pieces' (`finish::keel_pairs`), are recorded on
 /// their side, an edge–edge record citing that edge's ON row there
 /// ([`crate::DecisionSite::SplitOn`]). Where the cut
 /// crosses two line edges that are one segment (their ends on one pair

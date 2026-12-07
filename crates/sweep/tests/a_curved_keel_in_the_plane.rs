@@ -234,10 +234,22 @@ fn a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties() {
 /// The full-revolution twin of [`keeled`]: the whole annulus less the
 /// whole V, so the keel is one closed circle of radius 2 in `y = 1`.
 fn keeled_round(s: f64) -> Body<f64> {
+    keeled_whole_v(s, Revolution::Full)
+}
+
+/// The 270° annulus less the whole V: the keel is an arc of radius 2 in
+/// `y = 1` open at both of the annulus's end faces.
+fn keeled_open(s: f64) -> Body<f64> {
+    keeled_whole_v(s, Revolution::Partial(1.5 * PI))
+}
+
+/// The annulus turned `ring` less the whole V, its tip `s·ε` above
+/// `y = 1`.
+fn keeled_whole_v(s: f64, ring: Revolution<f64>) -> Body<f64> {
     let loop_of = |pts: &[(f64, f64)]| pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
     let ring = revolved_about_y(
         loop_of(&[(0.5, 0.0), (3.0, 0.0), (3.0, 2.0), (0.5, 2.0)]),
-        Revolution::Full,
+        ring,
         tol(),
     );
     let tip = 1.0 + s * tol().eps();
@@ -348,27 +360,34 @@ fn a_round_keel_in_the_plane_reads_the_side_it_is_read_from_row() {
     }
 }
 
-/// **A round keel's two circles are recorded on the V's side.** The
-/// [`keeled_round`] body, its tip on `y = 1` and `0.6 ε` either side,
-/// split by that plane either way up. The V's side (the plane's normal
-/// `−y` below it, `+y` above it) is two pieces touching along the keel's
-/// circle, each holding its own closed circle edge there; the split
-/// records the pair, one edge–edge record, citing the keel's `SplitOn`
-/// row. Tier 3′ against the side's records then finds no unrecorded
-/// contact: what it still finds is the census's cross-solid curved reading
-/// alone, `CensusUndecidable { MayOverlap }` between the two pieces'
-/// curved faces
+/// **A curved keel's two copies are recorded on the V's side.** The
+/// [`keeled_round`] body (the keel one closed circle), and the 270°
+/// annulus less the whole V ([`keeled_open`], the keel an arc open at
+/// both of the annulus's end faces), each with its tip on `y = 1` and
+/// `0.6 ε` either side, split by that plane either way up. The V's side
+/// (the plane's normal `−y` below it, `+y` above it) is two pieces
+/// touching along the keel, each holding its own curved edge there; the
+/// split records the pair, one edge–edge record, citing the keel's
+/// `SplitOn` row. Tier 3′ against the side's records then finds no
+/// unrecorded contact: what it still finds is the census's cross-solid
+/// curved reading alone, `CensusUndecidable { MayOverlap }` between the
+/// two pieces' curved faces
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// The side under the keel holds no record and passes tier 3′.
 ///
 /// Red where the split records no pair: the V's side holds no record and
-/// tier 3′ finds `UnrecordedContact { EdgeEdgeOverlap }` on the circles.
+/// tier 3′ finds `UnrecordedContact { EdgeEdgeOverlap }` on the keel.
 #[test]
-fn a_round_keels_two_circles_are_recorded_on_the_vs_side() {
-    for s in [0.0, 0.6, -0.6] {
-        let body = finished("the body", keeled_round(s), tol());
+fn a_curved_keels_two_copies_are_recorded_on_the_vs_side() {
+    for (keel, s, body) in [0.0, 0.6, -0.6]
+        .into_iter()
+        .flat_map(|s| [("round", s, keeled_round(s)), ("open", s, keeled_open(s))])
+    {
+        let body = finished("the body", body, tol());
         for up in [1.0, -1.0] {
-            let what = format!("the V's tip {s} ε off the plane, the plane's normal {up} y");
+            let what = format!(
+                "the {keel} keel, the V's tip {s} ε off the plane, the plane's normal {up} y"
+            );
             let plane = topo::test_support::split_plane(
                 Point3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, up, 0.0),
@@ -391,7 +410,7 @@ fn a_round_keels_two_circles_are_recorded_on_the_vs_side() {
                     records.rows(),
                     [r] if matches!(r.kind(), topo::ContactKind::EdgeEdge(..))
                 ),
-                "{what}: the V's side records {records:?}, not the circles' one edge pair"
+                "{what}: the V's side records {records:?}, not the keel's one edge pair"
             );
             let findings = topo::validate_pseudomanifold(&v_side, records, tol())
                 .expect_err("the census reads the two pieces' curved faces as undecidable");
