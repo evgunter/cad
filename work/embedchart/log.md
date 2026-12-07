@@ -816,3 +816,4 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
     - corner-curves-return: a guard pinned by no row.
   - P3/M: departure-ends-on-one-separators-unread-turn. No witness.
   - P3/H: lens-of-a-cone-or-sphere. No witness.
+- 2026-12-07 13:55Z: PR 8716 merged at 4bb0b4dd6f (P0 main red: the endpoint census re-pinned to 335/117, 6 reads made to ask). One Opus reviewer. Its one SHOULD, a wrong reason in the PR body for "unpinnable", was fixed in the body before merge. Row closed.
