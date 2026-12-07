@@ -345,6 +345,211 @@ fn the_nearest_distance_from_a_point_of_a_short_far_arc_is_zero_to_its_rounding(
         "the cover's nearest distance from a point of its own arc overshoots by {worst:e}, past {own:e}"
     );
 }
+/// **A far arc-held ellipse's near reading of a point of its own arc is
+/// zero to that point's rounding, at `f64` and at `Interval`.** Semi-axes
+/// `2.2·10⁵` to `2.2·10⁷` (`b/a` 0.8 and 3), anchored 41 m from the
+/// origin, over a short window at the anchor, one off it and a 1 m one
+/// off it; each piece's middle and the window's, as the stored curve
+/// puts it (double-double) and rounded. The cover reads the chords and
+/// the ellipse's gauge from the window's middle (`Ellipse::gauge_at`):
+/// `f64` within 8 ulps of the point's own scale (the anchor's, 41 m,
+/// or the point's coordinates off it) of the rounding, and the
+/// `Interval` low end at most the rounding. Red if the gauge is read
+/// about the derived centre, `2.2·10⁷` off: `1 − g` then cancels at the
+/// centre's scale, `6·10⁻⁹` past the arc.
+#[test]
+fn a_far_arc_held_ellipse_reads_a_point_of_its_arc_at_its_rounding() {
+    let (mut worst, mut worst_at) = (f64::NEG_INFINITY, String::new());
+    for a in [2.2e5, 2.2e6, 2.2e7] {
+        for ratio in [0.8, 3.0] {
+            let (stored, e, ie) = anchored(a, ratio * a);
+            let half = 3.0 / a;
+            let metre = 1.0 / (ratio * a).max(a);
+            for (lo, hi) in [(-half, half), (0.4, 0.4 + 2.0 * half), (0.0, metre)] {
+                let cover = Curve3::Ellipse(e)
+                    .cover_over(ParamWindow::new(lo, hi))
+                    .unwrap();
+                let icover = Curve3::Ellipse(ie)
+                    .cover_over(ParamWindow::new(iv(lo), iv(hi)))
+                    .unwrap();
+                let q = (hi - lo) / 4.0;
+                for t in [0.5, 1.5, 2.0, 2.5, 3.5].map(|k| lo + q * k) {
+                    let p = stored.point(t);
+                    let site = round(p);
+                    let d = from(p, site).norm();
+                    let near = cover.distance_range(&Site::Point(site)).0;
+                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    assert!(
+                        Bounds::lo(inear) <= d,
+                        "a {a:e}, b/a {ratio}, window ({lo:e}, {hi:e}), t {t:e}: the Interval \
+                         cover reads {inear:?} past the rounding {d:e}"
+                    );
+                    let scale = site.x.abs().max(site.y.abs()).max(site.z.abs()).max(41.0);
+                    let r = (near - d) / (8.0 * f64::EPSILON * 0.5 * scale);
+                    if r > worst {
+                        worst = r;
+                        worst_at =
+                            format!("a {a:e}, b/a {ratio}, window ({lo:e}, {hi:e}), t {t:e}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        worst <= 1.0,
+        "the f64 cover reads a point of its own arc {worst:.2}× past 8 ulps of its scale, at {worst_at}"
+    );
+}
+
+/// **A large centre-held ellipse far from the origin reads its own
+/// points at their rounding.** The gauge of a centre-held cover is read
+/// about its centre, at the scale of the site's offset from it, which on
+/// the curve is the semi-axes': the scale every other reading of a
+/// centre-held cover is at (its annulus, its ends). Semi-axes `10³` to
+/// `2.2·10⁷` (`b/a` 0.8, 3 and `10⁻³`) about centres up to `10⁷` m off
+/// the origin, one whose arc passes the origin and a 5 m one `10⁹` off,
+/// in a tilted frame, over the whole turn and short windows at 0.7 and
+/// `π`: the stored curve's points (double-double, its own frame's
+/// vectors) rounded and read. `f64` within 16 ulps of `|c| + max(a, b)`
+/// of the rounding, the `Interval` low end at most it.
+#[test]
+fn a_large_far_centre_held_ellipse_reads_its_points_at_their_rounding() {
+    let (mut worst, mut worst_at) = (f64::NEG_INFINITY, String::new());
+    for (c, a) in [
+        (Point3::new(1.0e7, -3.0e6, 2.5e5), 1.0e3),
+        (Point3::new(1.0e7, -3.0e6, 2.5e5), 2.2e5),
+        (Point3::new(-4.0e5, 7.0e5, 1.0e6), 2.2e7),
+        (Point3::new(40.25, -7.5, 3.125), 2.2e7),
+        // The arc through the origin: the centre `2.2·10⁷` off along `u_ref`,
+        // read over a short window about `π`.
+        (
+            Point3::origin() + Vec3::new(2.0, 1.0, -2.0) / 3.0 * 2.2e7,
+            2.2e7,
+        ),
+        (Point3::new(1.0e9, -3.0e8, 2.5e7), 5.0),
+    ] {
+        for ratio in [0.8, 3.0, 1e-3] {
+            let b = ratio * a;
+            let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+            let toward = Vec3::new(2.0, 1.0, -2.0) / 3.0;
+            let frame = crate::Frame::new(c, n, toward);
+            let e = Ellipse::new(
+                frame,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            );
+            let ie = Ellipse::new(
+                crate::Frame::new(ipt(c), ivec(n), ivec(toward)),
+                geom_core::Size::fixture(iv(a)),
+                geom_core::Size::fixture(iv(b)),
+            );
+            let stored = Stored {
+                anchor: c,
+                u: frame.u_ref(),
+                n: frame.axis(),
+                ab: (a, b),
+                phase: (0.0, 0.0),
+            };
+            let scale = c.x.abs().max(c.y.abs()).max(c.z.abs()) + a.max(b);
+            let own = 16.0 * f64::EPSILON * 0.5 * scale;
+            let half = 3.0 / a.max(b);
+            for (lo, hi) in [(0.0, TAU), (0.7 - half, 0.7 + half), (PI - half, PI + half)] {
+                let cover = Curve3::Ellipse(e)
+                    .cover_over(ParamWindow::new(lo, hi))
+                    .unwrap();
+                let icover = Curve3::Ellipse(ie)
+                    .cover_over(ParamWindow::new(iv(lo), iv(hi)))
+                    .unwrap();
+                for k in 0..9 {
+                    let t = lo + (hi - lo) * (f64::from(k) + 0.5) / 9.0;
+                    let p = stored.point(t);
+                    let site = round(p);
+                    let d = from(p, site).norm();
+                    let near = cover.distance_range(&Site::Point(site)).0;
+                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    assert!(
+                        Bounds::lo(inear) <= d,
+                        "c {c:?}, a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t}: the Interval \
+                         cover reads {inear:?} past the rounding {d:e}"
+                    );
+                    let r = (near - d) / own;
+                    if r > worst {
+                        worst = r;
+                        worst_at =
+                            format!("c {c:?}, a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        worst <= 1.0,
+        "the f64 cover reads a point of its own curve {worst:.2}× past 16 ulps of its scale, at {worst_at}"
+    );
+}
+
+/// **A far arc-held ellipse read over a long window reads its own arc
+/// to the rounding of its offset from the window's middle.** The gauge
+/// of an arc-held cover is read from the ellipse's point at the window's
+/// middle, so a site of the arc is read at ulps of its offset from that
+/// point: the window's length, not the arc's distance from the anchor.
+/// Semi-axes `2.2·10³` to `2.2·10⁷` (`b/a` 0.8, 0.999 and 3), anchored
+/// 41 m out, windows from a whole turn to `10⁻³`, the stored arc's own
+/// points beside the anchor (double-double, rounded): at `f64` within
+/// 16 ulps of `max(|p − x|, |x|, 41)` of the rounding, `x` the window's
+/// middle point (`9.6·10⁻⁹` at `a = 2.2·10⁷` over the whole turn), and
+/// the `Interval` low end at most the rounding.
+#[test]
+fn a_far_arc_held_ellipse_over_a_long_window_reads_its_arc_at_its_offset_from_the_middle() {
+    let (mut worst, mut worst_at) = (f64::NEG_INFINITY, String::new());
+    let inf = |v: Vec3<f64>| v.x.abs().max(v.y.abs()).max(v.z.abs());
+    for a in [2.2e3, 2.2e5, 2.2e7] {
+        for ratio in [0.8, 0.999, 3.0] {
+            let (stored, e, ie) = anchored(a, ratio * a);
+            for (lo, hi) in [
+                (-1.0, 2.0),
+                (0.0, TAU),
+                (0.0, 1.0),
+                (-0.01, 0.03),
+                (0.0, 1e-3),
+            ] {
+                let cover = Curve3::Ellipse(e)
+                    .cover_over(ParamWindow::new(lo, hi))
+                    .unwrap();
+                let icover = Curve3::Ellipse(ie)
+                    .cover_over(ParamWindow::new(iv(lo), iv(hi)))
+                    .unwrap();
+                let x = round(stored.point(0.5 * (lo + hi)));
+                for t in [0.0, 1.0 / a, 3.0 / a, 10.0 / a, 1e-4] {
+                    if t < lo || t > hi {
+                        continue;
+                    }
+                    let p = stored.point(t);
+                    let site = round(p);
+                    let d = from(p, site).norm();
+                    let near = cover.distance_range(&Site::Point(site)).0;
+                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    assert!(
+                        Bounds::lo(inear) <= d,
+                        "a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t:e}: the Interval cover \
+                         reads {inear:?} past the rounding {d:e}"
+                    );
+                    let scale = inf(site - x).max(inf(x - Point3::origin())).max(41.0);
+                    let r = (near - d) / (16.0 * f64::EPSILON * 0.5 * scale);
+                    if r > worst {
+                        worst = r;
+                        worst_at = format!("a {a:e}, b/a {ratio}, window ({lo}, {hi}), t {t:e}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        worst <= 1.0,
+        "the f64 cover reads a point of its own arc {worst:.2}× past 16 ulps of its offset from the window's middle, at {worst_at}"
+    );
+}
+
 /// **an arc-held ellipse in the plane `z = 3` reads an
 /// Interval box `1e280`-tall along `z`.** The cover's world box at
 /// `Interval`, and the certified ellipse-arc box of `boxes.rs`.

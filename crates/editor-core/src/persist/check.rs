@@ -229,10 +229,14 @@ pub(crate) enum Walk {
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
     /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs and the path programs' open walk of it
-    /// ([`crate::ProfilePayload::path_fault`]), the one question the edit
-    /// door asks a program too (`[recipe.doors]`): a violation is the corrupt-file class, which
-    /// no authoring surface produces. No value is read, so a program
+    /// verbs and their blocks' indices against the document's variable
+    /// table (`Doc::block_fault`: an index that is no index, a read of
+    /// it outside its block), and the path programs' open walk of the
+    /// lattice ([`crate::ProfilePayload::path_fault`]) — the questions
+    /// the edit door asks a program too (`[recipe.doors]`): a violation
+    /// is the corrupt-file class, which no authoring surface produces.
+    /// A block whose index was deleted loads, as every reader of a
+    /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
@@ -2551,14 +2555,17 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// The first program fault in the document's profile and path nodes
 /// (module docs): a step order the program's shape refuses at every
 /// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), and a
-/// path's program that is not one chain drawn on no frame
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// a profile's blocks' faults in the document (`Doc::block_fault`); and
+/// a path's program that is not one chain drawn on no frame
 /// ([`crate::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     use crate::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => program.lattice(),
+            Node::Profile(program) => program
+                .lattice()
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
         };

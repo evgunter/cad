@@ -3074,10 +3074,6 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    // Unsourced lever: the ball about the pierce out to its runs'
-    // shortest arm, a neighbourhood the arm names rather than a region
-    // the extent home reads off the runs' geometry.
-    let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::unsourced(p, arm.length()));
     let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
@@ -3112,7 +3108,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 // the point outside.
                 if own
                     .iter()
-                    .any(|&o| one_carrier(piercing_body, o, face, &extent, band))
+                    .any(|&o| one_carrier(piercing_body, o, face, band))
                 {
                     return Ok(None);
                 }
@@ -3384,15 +3380,16 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// Whether faces `a` and `b` of `body` lie on one carrier, decided: by
-/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over `extent` where it has
-/// an arm for both, else datum by datum on their stored descriptions,
-/// each within the band (`bool_held_carrier_datum`). Anything undecided
-/// is `false`, which reads the face rather than passing it over.
-fn one_carrier<T: Decide>(
+/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over the ball enclosing
+/// both faces ([`super::carrier_pair::pair_extent`]) where it has an arm
+/// for both, else datum by datum on their stored descriptions, each
+/// within the band (`bool_held_carrier_datum`). Anything undecided, an
+/// extent that does not read included, is `false`, which reads the face
+/// rather than passing it over.
+fn one_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: crate::entity::FaceKey,
     b: crate::entity::FaceKey,
-    extent: &geom_brep::ConsumedExtent<T>,
     band: Band,
 ) -> bool {
     use geom_brep::{CarrierRelation, carrier_eq};
@@ -3400,8 +3397,11 @@ fn one_carrier<T: Decide>(
         crate::face_normal::face_carrier_desc(body, a),
         crate::face_normal::face_carrier_desc(body, b),
     ) {
+        let Ok(extent) = super::carrier_pair::pair_extent(body, a, body, b, band) else {
+            return false;
+        };
         return matches!(
-            carrier_eq(&x, &y, extent, band),
+            carrier_eq(&x, &y, &extent.consumed(), band),
             Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
         );
     }
@@ -5433,3 +5433,7 @@ mod vtxfac_spline_rows;
 #[cfg(test)]
 #[path = "vtxfac_review_rows.rs"]
 mod vtxfac_review_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_held_carrier_rows.rs"]
+mod vtxfac_held_carrier_rows;

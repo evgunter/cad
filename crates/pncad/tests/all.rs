@@ -6114,7 +6114,9 @@ fn asm_r2a_mated_assembly(
         Mate {
             on: plane(ids[1]).into(),
             to: plane(ids[0]).into(),
-            orient: pncad::document::Orientation::IDENTITY,
+            sensed: Some(pncad::document::Sensed::new(
+                pncad::document::MateSense::Same,
+            )),
         },
         values,
     );
@@ -7203,7 +7205,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 95] = [
+const NOT_CARRIED: [&str; 96] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7307,6 +7309,10 @@ const NOT_CARRIED: [&str; 95] = [
     // runs for a caller drawing a face's trace in a frame's plane.
     "traced_faces",
     "trace_marks",
+    // How a program's resolution lists a block's members: the
+    // evaluation hands it the document, and a modeller writes the
+    // block (`LoopProgram::Each`, carried) and never lists members.
+    "BlockMembers",
 ];
 
 /// Every name a `pub use` statement of `src` introduces, restricted
