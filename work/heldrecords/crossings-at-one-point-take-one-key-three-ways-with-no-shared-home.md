@@ -2,10 +2,11 @@
 id: crossings-at-one-point-take-one-key-three-ways-with-no-shared-home
 kind: issue
 title: Crossings at one point share one key three ways, keyed three ways, with no shared home
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
+closed: 2026-12-07
 ---
 
 Found by the review of PR 7421 (`heldrecords/split-keys`). The fact is
