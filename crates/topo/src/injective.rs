@@ -138,9 +138,13 @@
 //!   speed there, so on a parallel a few ε from a pole or an apex it
 //!   may be a large part of a turn of azimuth while still `4ε` of
 //!   boundary. A face that truly came through a gap that narrow goes
-//!   unread by the cover. The distance arm reads it: pieces of the
-//!   boundary that share no cell are more than the band apart, or the
-//!   pair is `Violated`.
+//!   unread by the cover. On a curved face the distance arm reads it:
+//!   pieces of the boundary that share no cell are more than the band
+//!   apart, or the pair is `Violated`. On a plane face under the
+//!   injectivity question it does not: the distance path reads this
+//!   presentation of the cell too ([`plane_part_corners`]), so the face
+//!   through the gap goes unread there as well, and the pair rests on
+//!   this bound alone (`clearance`'s *Where a verdict is loose*).
 //!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
@@ -3281,6 +3285,41 @@ fn present<'a: 'h, 'h>(
         // No chart is read on an approximated carrier, in any cell.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
+}
+
+/// **The corners of a plane face's part of a cell**, the whole part: the
+/// images of the corners of the rectangles presenting it with nothing
+/// held out for a shared cell ([`present_plane`] with no near edge or
+/// vertex). It depends on the one cell alone, so it may be read against
+/// any other, sharing something with it or not. Each rectangle's image
+/// holds the face's points in its piece, and a plane's chart is affine,
+/// so that image is the parallelogram its four corners span: every
+/// point of the face in the cell that the presentation keeps lies in the
+/// convex hull of the corners, and those it drops are its ε concessions
+/// (the module docs). Empty where the face has no point in the cell. `None` off a plane, where the cell's ball is
+/// clear of the face's boundary (the part is then the cell or nothing,
+/// which the cell's own reading holds), and where no presentation reads
+/// the cell.
+pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
+    let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
+    if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
+        return None;
+    }
+    let read = present_plane(piece, &[], &[], band).ok()?;
+    Some(
+        read.pieces()
+            .iter()
+            .flat_map(|p| {
+                [
+                    (p.x.0, p.y.0),
+                    (p.x.1, p.y.0),
+                    (p.x.0, p.y.1),
+                    (p.x.1, p.y.1),
+                ]
+                .map(|(x, y)| p.image((x, x), (y, y)))
+            })
+            .collect(),
+    )
 }
 
 /// **Whether a presentation has a side read by its chart curve's
