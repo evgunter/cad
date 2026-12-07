@@ -7933,9 +7933,11 @@ mod support_rows {
     /// other directions, meets the enclosure of `⟨S(u, v), n⟩` at each
     /// point of an 11 × 11 grid of the cell, which both hold; a cell a
     /// quarter turn wide is held too. Along the centre normal a small
-    /// cell's support is under a quarter of its box's. Red if an
-    /// analytic cell is read by its box; how close the cover's reading
-    /// is to the true range, in every pose, is
+    /// cell's support is under a quarter of its box's. This is topo's
+    /// guard on the distance arm's live path, `Hull::of` through
+    /// `Hull::support`: red if an analytic cell is read by its box, or
+    /// its cover is not read over the cell; how close the cover's
+    /// reading is to the true range, in every pose, is
     /// [`Surface::cover_over`]'s rows'.
     #[test]
     fn an_analytic_cells_support_holds_its_points_and_is_narrower_than_its_box() {
