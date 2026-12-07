@@ -15,8 +15,8 @@
 //! fragments). A row a body or a construction decides about its own
 //! cells ([`OwnRow`]: the at-rest census's, and a sweep's two faces
 //! decided one carrier across a smooth join) is keyed in that body's
-//! arena. The two are two types, so an operation's rows cannot name a
-//! cell of its own result.
+//! arena. Both are one generic struct, [`Coincidence`], at two cell
+//! types, so an operation's rows cannot name a cell of its own result.
 //!
 //! What is recorded is what a ladder decides from a margin and the
 //! result holds. A pair on one surface key is structure, or the trace

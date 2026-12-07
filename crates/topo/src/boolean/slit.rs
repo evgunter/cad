@@ -194,7 +194,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::lineage::{Fusions, LineageRows};
+use crate::lineage::{Fusions, LineageRows, Minted};
 use crate::live::proven;
 
 /// Why an edge of the result lying in one of its faces is not parted
@@ -291,11 +291,19 @@ pub enum EdgeInFaceGap {
     /// with no record of any kind, so it is pinned only at
     /// [`line_backing`]'s own reading.
     Unbacked,
-    /// The edge lies on no edge of the op's inputs: the op minted it (a
-    /// section edge of two faces, read lying in a third), so the
-    /// parting's row of it in the face has no input cell to name it by
-    /// ([`crate::coincidence`]).
+    /// The edge lies on no edge of the op's inputs: the op minted it in
+    /// an operand's clone (a chord or a section edge the insertion
+    /// minted), so the parting's row of it in the face has no input cell
+    /// to name it by ([`crate::coincidence`]). No suite reaches it, and
+    /// it is plausibly unreachable from operands at rest: such an edge
+    /// lying in a third face is three faces of the two operands meeting
+    /// along one line.
     MintedEdge,
+    /// The edge, or the face it lies in, reads back to no cell of the
+    /// op's inputs, and the op minted no such edge in an operand's
+    /// clone: a later stage minted it on an input cell along a lineage
+    /// the parting's reading does not follow. A kernel defect.
+    LineageUnread,
     /// An end of the edge touches the face's boundary inside one of its
     /// edges.
     EndOnBoundary,
@@ -335,7 +343,10 @@ impl EdgeInFaceGap {
     /// Whether the case is the kernel's own defect rather than a
     /// parting not built: no Boolean result holds it.
     pub const fn is_defect(&self) -> bool {
-        matches!(self, Self::Crossed | Self::TwinIncident | Self::Redivided)
+        matches!(
+            self,
+            Self::Crossed | Self::TwinIncident | Self::Redivided | Self::LineageUnread
+        )
     }
 
     /// The words a refusal says it in: after "where" for a construction
@@ -399,6 +410,10 @@ impl EdgeInFaceGap {
                 "the edge is one the operation minted, on no edge of its inputs, so the row of it \
                  lying in the face names no cell the operation read"
             }
+            Self::LineageUnread => {
+                "the edge or the face reads back to no cell of the operation's inputs along the \
+                 lineage the parting follows"
+            }
             Self::EndOnBoundary => "an end of the edge touches the inside of an edge of the face",
             Self::Pocket => "both ends of the edge lie on one hole of the face",
             Self::Unbacked => {
@@ -430,7 +445,7 @@ impl EdgeInFaceGap {
 /// **The cell of the op's input an edge or a face of the body as it
 /// came to [`part_riders`] lies in** (`super::ops::output_input_end`),
 /// as an operand and its cell; `None` for a cell the op minted.
-pub(super) type InputEnd<'a> = dyn Fn(Cell) -> Option<super::ops::End> + 'a;
+pub(super) type InputEnd<'a> = dyn Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled> + 'a;
 
 /// One edge the material parted ([`part_riders`]).
 #[derive(Clone, Debug)]
@@ -510,8 +525,8 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     let mut curved: Vec<(EdgeKey, EdgeKey, crate::geometry::SurfaceKey)> = Vec::new();
     // Each edge and face a parting or a division minted, to the cell of
     // the body as it came in that it was minted from, on its carrier.
-    let mut edge_from: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
-    let mut face_from: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
+    let mut edge_from = Minted::<EdgeKey>::new(LineageRows::EdgeDivisions(None));
+    let mut face_from = Minted::<FaceKey>::new(LineageRows::FaceDivisions);
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -552,13 +567,9 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             }
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
             let division = divide(body, &mut records, edge, &against, band, tol)?;
-            edge_from.extend(
-                division
-                    .pieces
-                    .iter()
-                    .filter(|&&piece| piece != edge)
-                    .map(|&piece| (piece, edge)),
-            );
+            for &row in &division.minted {
+                edge_from.push(row)?;
+            }
             pieces.extend(
                 division
                     .pieces
@@ -618,46 +629,38 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 LineBacking::Unbacked => return Err(refused(EdgeInFaceGap::Unbacked)),
             }
         } else {
-            Backed::Own(
-                records
+            // The row's cells: the input edge and face whose carriers the
+            // reading read ([`super::ops::output_input_end`]), each read
+            // as the cell of the body as it came in that it was minted
+            // from.
+            let unspelled = |why| {
+                refused(match why {
+                    super::ops::Unspelled::Minted => EdgeInFaceGap::MintedEdge,
+                    super::ops::Unspelled::Lineage => EdgeInFaceGap::LineageUnread,
+                })
+            };
+            let on_edge = input_end(Cell::Edge(edge_from.root(edge))).map_err(unspelled)?;
+            let on_face = input_end(Cell::Face(face_from.root(face)))
+                .map_err(|_| refused(EdgeInFaceGap::LineageUnread))?;
+            Backed::Own {
+                spelled: super::ops::spell(
+                    [on_edge, on_face],
+                    &[],
+                    crate::Relation::OnCarrier,
+                    |end| (end, None),
+                )?,
+                recorded: records
                     .rows()
                     .iter()
                     .filter(|r| r.record.cells() == [Cell::Edge(edge), Cell::Face(face)])
                     .map(|r| r.cites.clone())
                     .collect(),
-            )
-        };
-        // The row's cells: the input edge and face whose carriers the
-        // reading read ([`super::ops::output_input_end`]).
-        let own = match &backed {
-            Backed::Own(_) => {
-                fn came_in<K: Ord + Copy>(from: &BTreeMap<K, K>, mut k: K) -> K {
-                    while let Some(&up) = from.get(&k) {
-                        k = up;
-                    }
-                    k
-                }
-                let on_edge = input_end(Cell::Edge(came_in(&edge_from, edge)))
-                    .ok_or_else(|| refused(EdgeInFaceGap::MintedEdge))?;
-                let on_face = input_end(Cell::Face(came_in(&face_from, face))).ok_or(
-                    BooleanError::JoinDesync {
-                        what: "a face the parting reads an edge in lies in no face of the op's \
-                               inputs",
-                    },
-                )?;
-                Some(super::ops::spell(
-                    [on_edge, on_face],
-                    &[],
-                    crate::Relation::OnCarrier,
-                    |end| (end, None),
-                )?)
             }
-            Backed::Ends(_) => None,
         };
         let p = part(body, edge, face, &joined, band, tol)?;
-        edge_from.insert(p.parted.minted, edge);
+        edge_from.push((p.parted.minted, edge))?;
         if let Some(divided) = p.parted.divided {
-            face_from.insert(divided, face);
+            face_from.push((divided, face))?;
         }
         // Read once every parting is made: a slit one makes in a curved
         // face, a later one ending on it may close into a division.
@@ -668,10 +671,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         match backed {
             Backed::Ends(Some(cites)) => coincident.push((kept, p.parted.minted, face, cites)),
             Backed::Ends(None) => {}
-            Backed::Own(recorded) => {
-                let spelled = own.unwrap_or_else(|| {
-                    unreachable!("an edge backed by its own row was spelled before its parting")
-                });
+            Backed::Own { spelled, recorded } => {
                 let line = crate::census::edge_is_line(body, kept);
                 let row = edge_on_face(spelled, lies, line, rows);
                 let cites = recorded
@@ -3100,11 +3100,14 @@ fn edge_on_face(
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
 /// line on a plane floor, by [`line_backing`] (`None` where it lies there
 /// by structure and nothing was decided); an arc, or a line on a curved
-/// floor, by the parting's own row ([`edge_on_face`]), with the cites of
-/// each edge-on-face record of it.
+/// floor, by the parting's own row ([`edge_on_face`]), its cells spelled
+/// before the parting, with the cites of each edge-on-face record of it.
 enum Backed {
     Ends(Option<Cites>),
-    Own(Vec<Cites>),
+    Own {
+        spelled: super::ops::Spelled,
+        recorded: Vec<Cites>,
+    },
 }
 
 /// **Parts edge `edge` lying in face `face`**, joining each end of
@@ -3492,6 +3495,9 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
 struct Division {
     pieces: Vec<EdgeKey>,
     crossings: Vec<VertexKey>,
+    /// Each edge the division minted, the edge's pieces and those of
+    /// each edge of the loops it crossed, as `(new edge, divided edge)`.
+    minted: Vec<(EdgeKey, EdgeKey)>,
 }
 
 /// **Divides `edge`, lying in `faces` along part of its length, and each
@@ -3676,11 +3682,13 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     let mut along_pieces: BTreeMap<EdgeKey, Vec<EdgeKey>> = BTreeMap::new();
     // Each crossing's vertex on the edge of the loops it crosses.
     let mut on_loops: BTreeMap<usize, VertexKey> = BTreeMap::new();
+    let mut division_minted = Vec::new();
     for (&g, on_g) in &crossed_edges {
         let mut minted = Vec::new();
         for &(at, k) in on_g {
             let split = body.split_edge_onto(g, at, ordered[k].point, tol)?;
             minted.push(split.new_edge);
+            division_minted.push((split.new_edge, g));
             on_loops.insert(k, split.vertex);
         }
         along_pieces.insert(
@@ -3697,6 +3705,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         };
         let split = body.split_edge_onto(edge, crossing.at, crossing.point, tol)?;
         pieces.push(split.new_edge);
+        division_minted.push((split.new_edge, edge));
         ends.push(split.vertex);
         joined.push((crossing.named.clone(), split.vertex, on_boundary));
     }
@@ -3736,6 +3745,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     Ok(Division {
         pieces,
         crossings: ends,
+        minted: division_minted,
     })
 }
 
@@ -4361,7 +4371,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
+            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );
@@ -4420,7 +4430,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
+            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );
@@ -4577,7 +4587,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
+            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );
