@@ -11172,8 +11172,9 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
             .edges()
             .find(|(_, e)| face_of(&body, e.he_plus) == wall && face_of(&body, e.he_minus) == wall)
             .unwrap()
-            .1;
-        let ends = [seam.he_plus, seam.he_minus].map(|h| body.get_half_edge(h).unwrap().start);
+            .0;
+        let (a, b) = body.edge_vertices(seam).unwrap();
+        let ends = [a, b];
         let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
         let y = |v| mid(point(v).y);
         let v = if y(ends[0]) > y(ends[1]) {
