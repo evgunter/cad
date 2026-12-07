@@ -14239,19 +14239,34 @@ fn first_order(
             };
         }
     }
-    // A corner of two shared arcs is stuck only against a part that is
-    // unpresented there ([`unsigned_against`]).
+    // A corner of two shared arcs, or a side a row bounds, is stuck only
+    // against a part that is unpresented there ([`unsigned_against`],
+    // [`unsigned_by_row`]).
     let unpresented =
         |p: &Result<Presentation<'_>, Unpresented>| matches!(p, Err(Unpresented::Structural(_)));
-    let against = |p: &Piece<'_>, edges: &[usize], at: &Stuck, of: &Piece<'_>| {
-        unsigned_against(p, edges, &near.vertices, &at.vertices(of), band)
+    let against = |p: &Piece<'_>,
+                   read: &Result<Presentation<'_>, Unpresented>,
+                   edges: &[usize],
+                   at: &Stuck,
+                   of: &Piece<'_>| {
+        let at = at.vertices(of);
+        let mut vs = match unsigned_against(p, edges, &near.vertices, &at, band) {
+            Some(Stuck::Vertices(vs)) => vs,
+            _ => Vec::new(),
+        };
+        for v in unsigned_by_row(p, read, &at) {
+            if !vs.contains(&v) {
+                vs.push(v);
+            }
+        }
+        (!vs.is_empty()).then_some(Stuck::Vertices(vs))
     };
     let (at_x, at_y) = match (stuck(x, &px, near), stuck(y, &py, near)) {
         (Some(a), None) if unpresented(&px) => {
-            let b = against(y, &ey, &a, x);
+            let b = against(y, &py, &ey, &a, x);
             (Some(a), b)
         }
-        (None, Some(b)) if unpresented(&py) => (against(x, &ex, &b, y), Some(b)),
+        (None, Some(b)) if unpresented(&py) => (against(x, &px, &ex, &b, y), Some(b)),
         pair => pair,
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
@@ -14729,6 +14744,53 @@ fn unsigned_against(
         })
         .collect();
     (!unsigned.is_empty()).then_some(Stuck::Vertices(unsigned))
+}
+
+/// **Where a face is unsigned against a partner unpresented at `at`
+/// because a side it is presented by is a row** ([`Form::Row`]): the
+/// vertices of `at` the cell holds that end an edge such a side lies
+/// along.
+///
+/// With the partner unpresented there, the one arm left is the partner's
+/// carrier signing this face ([`unsigned_against`]), and no carrier signs
+/// a side a row bounds ([`Curved::psi`] is `None`, so [`sign_on`] reads
+/// it in no carrier arm). The row is the edge's chart curve, the same in
+/// every cell, and every cell holding the vertex reaches the edge's end,
+/// where the face is read along that edge again or not at all: the locus
+/// is true at every depth, and [`stuck_together`] refuses what exhaustion
+/// would. Not on a sphere, whose poses may read a smaller cell beside the
+/// row as a parallel, which a carrier signs ([`present`]).
+fn unsigned_by_row(
+    piece: &Piece<'_>,
+    read: &Result<Presentation<'_>, Unpresented>,
+    at: &[VertexKey],
+) -> Vec<VertexKey> {
+    let Ok(read) = read else {
+        return Vec::new();
+    };
+    if sphere_of(piece.surface).is_some() {
+        return Vec::new();
+    }
+    let rows: Vec<EdgeKey> = read
+        .pieces()
+        .iter()
+        .filter_map(|q| match &q.zero {
+            Zero::Curve(_, c) if matches!(c.form, Form::Row(_)) => Some(c.along.edges.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    at.iter()
+        .copied()
+        .filter(|&v| piece.holds(v))
+        .filter(|v| {
+            piece
+                .boundary
+                .edges
+                .iter()
+                .any(|e| e.ends.contains(v) && rows.contains(&e.key))
+        })
+        .collect()
 }
 
 /// **Whether the corner `c` is two walls straight in the chart of `s`
