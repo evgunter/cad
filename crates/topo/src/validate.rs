@@ -11150,6 +11150,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::cpr_gate(&body, tol, "validate");
+        }
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
@@ -11200,6 +11203,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             carried,
             arrivals,
         } = assembled;
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::cpr_gate(&body, tol, "assembled");
+        }
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),

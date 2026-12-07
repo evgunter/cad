@@ -10027,3 +10027,51 @@ mod loop_hull_rows {
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
 }
+
+/// MEASUREMENT ONLY: the census door. Every solid of a body finished at
+/// rest is asked `embedded` at its own scalar; the verdict is printed,
+/// never acted on.
+pub(crate) fn cpr_gate<T: CertifiedBounds>(body: &Body<T>, tol: geom_core::Tol, door: &str) {
+    use std::any::Any;
+    fn ask<
+        T: geom_core::Certifies
+            + CertifiedBounds
+            + crate::props::AtRestPolicy
+            + geom_brep::ScalarLanes
+            + geom_core::Decide
+            + geom_core::Bounds,
+    >(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+        door: &str,
+    ) {
+        let test = std::thread::current().name().unwrap_or("?").to_string();
+        let Ok(band) = Band::linear(tol) else { return };
+        let Ok(of) = crate::validate::geometric(body, tol) else {
+            eprintln!("CPRGATE {test} {door} geometric-refused");
+            return;
+        };
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            if faces.is_empty() {
+                continue;
+            }
+            let r = embedded(
+                &of,
+                faces,
+                band,
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            eprintln!("CPRGATE {test} {door} {:?}", r.verdict);
+        }
+    }
+    let any: &dyn Any = body;
+    if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        ask(b, tol, door);
+    } else if let Some(b) = any.downcast_ref::<Body<geom_core::Interval>>() {
+        ask(b, tol, door);
+    }
+}
