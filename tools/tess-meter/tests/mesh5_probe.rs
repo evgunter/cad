@@ -20,8 +20,9 @@
 //!   instruments the copies are accepted and this sentence is the
 //!   register of them.
 //! - `schedule()` restates two kernel constants with nothing keeping
-//!   them in step: its `FRAC_PI_4` cap is `mesh::sizing::
-//!   MAX_ANGULAR_STEP` and its sagitta on `ρ_max·cos α` is
+//!   them in step: its `FRAC_PI_4` cap is the reviewed tree's, which
+//!   `mesh::sizing::MAX_ANGULAR_STEP` no longer is, and its sagitta on
+//!   `ρ_max·cos α` is
 //!   `mesh::sizing::cone_grid_step`, both `pub(crate)` and not
 //!   importable from outside the workspace. If the kernel's spelling
 //!   moves, this restatement goes stale and the (nu, nv) column —
@@ -89,7 +90,8 @@ fn dist_to_cone(
 
 /// The cone arm's schedule, re-derived for the REPORT ONLY (the
 /// production spelling is `mesh::curved::grid_counts`, private):
-/// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4;
+/// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4
+/// (the reviewed tree's cap);
 /// nu_raw = ceil(uspan/hu); nv = ceil(vspan/(rho_max*hu)).
 fn schedule(delta: f64, rho_max: f64, half_angle: f64, uspan: f64, vspan: f64) -> (usize, usize) {
     let rho = rho_max * half_angle.cos();
