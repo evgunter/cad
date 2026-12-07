@@ -784,3 +784,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Render 47850759796 completed green 17:36Z (2 h 26 m); five [skip ci] render commits on the branch, head 0e65247d099 (uv, wild, kernel, freecad, gui). My own pixel diff of the 17 non-montage PNGs against 97479a89588: all ≤ 0.8 % of pixels moved except torusvessel 3.6 % (looked at both: same body, the walked cylinder's zig-zag differs, nothing torn or missing); vase 0. The lane's frames report is still owed.
 - Lane RUNNING (task summary 17:44Z: "E1 code in; attribution runs 82/110 main, 62/110 head").
 - main 42cd6a4d232, cap 7ab2b94411f, ev branches unchanged; disk 7.2 GB; no comment from Ev on the five PRs.
+
+## 18:19Z 12-07 — check-in
+- Lane RUNNING (task summary 18:18Z: "mesh suite 595/595 green; merging origin/main next"); nothing pushed yet, unit head still 0e65247d099.
+- main 55ffcb561e5: since PR 8725 it gained PR 8688 + 8730 (heldrecords rim-wrap: topo/src/boolean/slit.rs +449, refusal_routes.rs, rows.rs, four sweep tests, nextest.toml), 8728, 8732. merge-tree main × unit 6 now conflicts in THREE files: .config/nextest.toml (new), wrap_tip_review_witnesses.rs, the pole-graze row. The boolean's slit change can move sweep rows that mesh: read the gate on the merged head with that in mind; the inherited census row at slit.rs may have moved or gone.
+- cap 7ab2b94411f, ev branches unchanged; disk 7.2 GB; no comment from Ev on the five PRs.
