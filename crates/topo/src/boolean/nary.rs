@@ -324,10 +324,12 @@ pub struct NaryJudgement<T: crate::props::AtRestPolicy> {
     pub a: usize,
     /// Operand B's member.
     pub b: usize,
-    /// The pair boolean's result. It is run with no records carried in,
-    /// so its contacts are the touches it decided between the two
-    /// members, complete relative to no member records: the members'
-    /// own records reach the result through the fold steps.
+    /// The pair boolean's result. It carries each member's own records
+    /// in (`BooleanInputs::of`), as any pair verb over finished bodies
+    /// does (DM5: a meeting one operand already decided is that
+    /// operand's record, carried); its coincidence rows are the touches
+    /// it decided between the two members, which are the union's
+    /// judged rows.
     pub body: BooleanBody<T>,
 }
 
