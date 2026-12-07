@@ -142,3 +142,49 @@ fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
         );
     }
 }
+
+/// **The union's own embedding ask refuses where a wall stuck at the
+/// pierce meets its partner's row, not at the depth floor.** Each order's
+/// one solid is asked of the verdict door at the gate's budget. One
+/// wall's part is stuck at the vertex where A's seam pierces B's wall,
+/// and its partner's part there is bounded by the section, a row no
+/// carrier signs (`injective::unsigned_by_row`): no arm reads the cells
+/// holding that vertex at any depth, so the walk refuses on reaching
+/// them, about 140 splits in. Read at the depth floor instead, each ask
+/// took over 1,000 splits to the same refusal.
+#[test]
+fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let (a, b, _) = drums(FRAC_PI_2 - 1e-6);
+    for (label, r) in unions(&a, &b) {
+        let r = r.unwrap_or_else(|e| panic!("{label}: builds, got {e:?}"));
+        let body = &r.body().expect("a body").body;
+        let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+        assert_eq!(solids.len(), 1, "{label}: one solid");
+        let faces = body.faces_of_solid(solids[0]).expect("its faces");
+        let report = topo::clearance::embedded(&body.geometric(), faces, band, budgets);
+        assert!(
+            matches!(
+                report.verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::Departure,
+                    shared: topo::clearance::SharedCell::Edge(_),
+                    ..
+                })
+            ),
+            "{label}: refuses the departure at an edge, got {:?}",
+            report.verdict
+        );
+        assert!(
+            report.receipt.splits <= 256,
+            "{label}: refuses where the stuck wall meets the row, not at the depth floor: {} \
+             splits",
+            report.receipt.splits
+        );
+    }
+}
