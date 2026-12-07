@@ -56,6 +56,8 @@ of the circle is `5.69e-6` from the copy's apex, inside K·ε at 1e-6, so
 no witness can be placed. The refusal is right. The row now asks
 `Crosses` only of a case whose circle stands farther than
 `band().escalate()` from both apexes, and holds the others to never
-`Embedded`; the pin is lifted. The cause was not the probe-site row.
+`Embedded`; the pin is lifted. A case `short = 1e-4` (its circle
+`5.69e-5` from the copy's apex, clear of K·ε at every ε row) keeps the
+window guard's resolution near the apex at 1e-6. The cause was not the probe-site row.
 What the walk spends meanwhile is filed as
 `a-crossing-within-the-escalation-of-a-vertex-is-refused-on-the-pair-budget`.
