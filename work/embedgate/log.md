@@ -73,3 +73,4 @@
   - merge main into `embedgate/gate` (with PRs 7481, 8628, 8660);
   - re-census on the merged head;
   - copy the rows filed on the gate branch to main.
+- 2026-12-07 (orchestrator): gate lane JOB 1: main merged into `embedgate/gate` (4e99a34f35). Only 12 files conflicted; resolutions are listed in its report, both intents kept where both sides changed one function. Build, clippy, fmt and tracker lint are clean. Three script gates are red, the same as before the merge (engine-leaves and bounds-allowlist counts, plus from-computed-sites at the gate's own `solid_embedding_finding`); the lane fixes them alongside the re-census.
