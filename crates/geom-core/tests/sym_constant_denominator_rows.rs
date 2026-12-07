@@ -21,7 +21,12 @@ fn p(name: &str, v: f64) -> Sym<f64> {
 /// Whether the plain form proves `build()` zero under `budget`, after
 /// checking that a proof is numerically zero at the point.
 fn proven(budget: SymBudget, build: impl FnOnce() -> Sym<f64>) -> bool {
-    let ((out, value), counts) = with_session_rules(budget, SymRules::none(), || {
+    proven_under(budget, SymRules::none(), build)
+}
+
+/// [`proven`] under the given rules.
+fn proven_under(budget: SymBudget, rules: SymRules, build: impl FnOnce() -> Sym<f64>) -> bool {
+    let ((out, value), counts) = with_session_rules(budget, rules, || {
         let m = build();
         (
             geom_core::k_stats::decide("sym_constant_denominator_row", Margin::of(m), band()),
@@ -94,4 +99,86 @@ fn sums_scaled_by_a_quotient_of_integers_share_their_denominator() {
         each - once
     };
     assert!(proven(tight, sums));
+}
+
+/// **One file assembles a form.** The invariant above is held by
+/// `Form`'s constructors (`sym/form.rs`, `Form::held` and `poison`), so
+/// no other file of the symbolic tier may write a `Form { .. }` literal
+/// and route round them. A literal is `Form {` that is not a return type
+/// (`-> Form {`), an `impl` or `for` head, or the struct's declaration.
+#[test]
+fn no_file_of_the_tier_but_form_writes_a_form_literal() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("sym.rs")];
+    let dir = std::fs::read_dir(src.join("sym")).unwrap();
+    files.extend(
+        dir.map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "rs") && !p.ends_with("form.rs")),
+    );
+    assert!(files.len() > 10, "the tier's files: {files:?}");
+    let mut literals = Vec::new();
+    for path in &files {
+        let text = std::fs::read_to_string(path).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            let mut rest = line;
+            while let Some(at) = rest.find("Form {") {
+                let word = rest[..at]
+                    .chars()
+                    .last()
+                    .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+                let before = rest[..at].trim_end();
+                let named = ["->", "impl", " for", "struct"]
+                    .iter()
+                    .any(|head| before.ends_with(head));
+                if word && !named {
+                    literals.push(format!("{}:{}: {}", path.display(), n + 1, line.trim()));
+                }
+                rest = &rest[at + "Form {".len()..];
+            }
+        }
+    }
+    assert!(
+        literals.is_empty(),
+        "a Form literal outside sym/form.rs: {literals:#?}"
+    );
+}
+
+/// **A fold-sensitive non-zero stays unproved.** Margins that vanish
+/// only at `x = 0`, each one a wrong fold would close: `x/3 − 3x` (a fold
+/// that multiplies by its constant), `x/3 − x·fl(1/3)` (one that reads
+/// the rational as its rounded share), `x/(−2) − x/2` (one that drops a
+/// negative constant's sign) and `x/(−2) + x/3`. None is proved, plain or
+/// shipped; a proof at the point's non-zero value is `proven`'s UNSOUND.
+#[test]
+fn a_fold_sensitive_non_zero_stays_unproved() {
+    type Case = fn() -> Sym<f64>;
+    let cases: [(&str, Case); 4] = [
+        ("x/3 - 3x", || {
+            let x = p("x", 2.0);
+            x / Sym::integer(3_u32) - x * Sym::integer(3_u32)
+        }),
+        ("x/3 - x*fl(1/3)", || {
+            let x = p("x", 2.0);
+            x / Sym::integer(3_u32) - x * Sym::share(geom_core::Share::of(1_u32, 3_u32))
+        }),
+        ("x/(-2) - x/2", || {
+            let x = p("x", 2.0);
+            x / (-Sym::<f64>::integer(2_u32)) - x / Sym::integer(2_u32)
+        }),
+        ("x/(-2) + x/3", || {
+            let x = p("x", 2.0);
+            x / (-Sym::<f64>::integer(2_u32)) + x / Sym::integer(3_u32)
+        }),
+    ];
+    for (what, build) in cases {
+        for (rules, name) in [
+            (SymRules::none(), "plain"),
+            (SymRules::shipped(), "shipped"),
+        ] {
+            assert!(
+                !proven_under(wide(), rules, build),
+                "{what} proved zero under {name} rules"
+            );
+        }
+    }
 }

@@ -350,11 +350,7 @@ fn cancelled(f: &Form) -> Option<Form> {
         None => (num, den),
     };
     if let Some(r) = constant_ratio(&num, &den) {
-        return Some(Form {
-            num: Poly::constant(r),
-            den: Poly::one(),
-            poisoned: false,
-        });
+        return Some(Form::poly(Poly::constant(r)));
     }
     // What the halves leave can be a constant denominator (`x²/(3x)`
     // is `x/3` here, and the scale step leaves a negative pivot's sign
