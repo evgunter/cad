@@ -2,12 +2,12 @@
 id: the-walk-emits-a-per-step-schedule-of-pieces
 kind: unit
 title: The value-free walk emits a per-step schedule: each step's pieces, their owners, joints and the seam retrim
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [a-fillet-takes-no-legs-segment]
+blocked_on: []
 ---
 
 
@@ -27,7 +27,7 @@ Each item also names the steps whose values it reads, so a deferred refusal is f
 `ChainShape::pieces` and the step spans are derived from the schedule. The replay is not changed here.
 
 ## Done when
-- The schedule's pieces equal the replay's record on every chain `chain_shape_random` generates, open chains included. That test is the oracle here for the last time.
+- The schedule's pieces equal the replay's record on every chain `chain_shape_random` generates, open chains included. That test is the oracle here for the last time. A value-free schedule lists a fillet's run in whatever the values. The replay leaves it undrawn only when its own fit is `Zero` AND nothing trails its anchor. Where the previous fillet's run out is `Positive` on a binder-resolved arrival, the replay draws the run in at a `Zero` fit too (PR 8642, `Core::run_in_end`). So the comparison's allowance for an undrawn run in reads both fits, not the run in's own.
 - The schedule says which step fills each piece, and that agrees with the replay's emission timing today.
 
 Review: **single FULL**.

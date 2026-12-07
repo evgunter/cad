@@ -1701,8 +1701,11 @@ handle as `.step`, and `doc.piece(profile, loop, h.leg)` spells the
 piece that step drew in the loop you state — 0 the outer one, then the
 holes in the order the profile describes them — so a hole's band is
 spelled exactly like the outer one. A handle's role accessors are its
-verb's roles: `.leg` on a leg, `.run_in`, `.arc` and `.run_out` on a
-fillet, `.piece(k)` on a `circle`, `circle_split` or `rectangle`. A
+verb's roles: `.leg` on a leg, `.run_in` and `.arc` on a fillet (and
+`.run_out`, the authored arrival arc, on `fillet_arc` and
+`arc_fillet_arc`), `.piece(k)` on a `circle`, `circle_split` or
+`rectangle`. The straight segment after a fillet is the `.leg` of the
+step that draws it. A
 piece stays the name of what its step draws whatever later moves the
 segment, which is why the doors take it rather than a position. And the text is still
 never read or assembled — you name a ROLE, and the door does the rest.
