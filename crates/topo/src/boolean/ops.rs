@@ -1392,17 +1392,23 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [&fin.clone_a, &fin.clone_b],
         band,
     )?;
-    coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
+    coincidences.extend(join_rows(&class_zeros, &ledger, (views, &desc), [a, b]));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts) =
-        super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
+    let (parted, contacts) = super::slit::part_riders(
+        &mut body,
+        &contacts,
+        (&mut coincidences, &|c| {
+            output_input_end(c, &ledger, views, &desc, [a, b])
+        }),
+        band,
+        tol,
+    )?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     let (contacts, remerge) = merge_after_parting(
         &mut body,
         &parted,
         contacts,
-        &mut coincidences,
         &mut seam_edges,
         &mut killed_lineage,
         band,
@@ -1412,7 +1418,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         remerge,
         (merged, output, edge_joins),
         &mut coincidences,
-        |zeros| join_rows(zeros, &ledger, views, [a, b]),
+        |zeros| join_rows(zeros, &ledger, (views, &desc), [a, b]),
     )?;
     body.sweep_and_close();
     let body = gate(
@@ -1530,12 +1536,11 @@ fn name_parted(
 /// opened along the parted edge among them. Where anything was parted,
 /// the faces are merged and the edges joined once more
 /// ([`finish_output`]'s merge, re-description and join, the join
-/// leaving every vertex a record or a row of the result's cells names,
+/// leaving every vertex a record names,
 /// where the first stage leaves those its carry lands records on), and
 /// the records are carried onto the merged faces with their own
-/// citations. A row of the op's own on a cell of the result
-/// ([`crate::RowCell::Result`]) is read on the face a merge kept in
-/// place of one it absorbed.
+/// citations. The op's rows name its inputs' cells, which no merge
+/// moves.
 ///
 /// Returns the records, and the second stage where it merged a group.
 ///
@@ -1545,14 +1550,12 @@ fn name_parted(
 /// [`finish_output`]'s; [`BooleanError::CarryRefused`]
 /// ([`super::RefusedRow::PartingMerge`]) for a record the carry onto
 /// the merged faces cannot place; [`BooleanError::JoinDesync`] for a
-/// row of the result's cells the second stage killed into a cell of
-/// another kind.
+/// record landing on two cells the merge minted.
 #[allow(clippy::too_many_arguments)] // the stage's inputs, as `finish_output`'s
 fn merge_after_parting<T: Decide + AtRestPolicy>(
     body: &mut Body<T>,
     parted: &[super::slit::Parted],
     contacts: ContactRecords,
-    coincidences: &mut [crate::Coincidence],
     seam_edges: &mut SeamEdges,
     killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
     band: Band,
@@ -1576,20 +1579,10 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     );
     seam_edges.retain(|&e| body.get_edge(e).is_some());
     describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
-    let result_cell = |c: crate::RowCell| match c {
-        crate::RowCell::Result { cell } => Some(cell),
-        crate::RowCell::Input { .. } | crate::RowCell::Tool => None,
-    };
     let recorded: BTreeSet<VertexKey> = contacts
         .rows()
         .iter()
         .flat_map(|r| r.record.cells())
-        .chain(
-            coincidences
-                .iter()
-                .flat_map(crate::Coincidence::every_cell)
-                .filter_map(result_cell),
-        )
         .filter_map(|c| match c {
             Cell::Vertex(v) => Some(v),
             Cell::Edge(_) | Cell::Face(_) => None,
@@ -1631,27 +1624,6 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
             });
         }
         carried.push(Cited::new(l.pair, contacts.rows()[l.row].cites.clone()));
-    }
-    for row in coincidences.iter_mut() {
-        for cell in row.cells.iter_mut().chain(row.more.iter_mut().flatten()) {
-            let crate::RowCell::Result { cell } = cell else {
-                continue;
-            };
-            match lineage.fate(*cell) {
-                crate::Fate::Kept { .. } => {}
-                crate::Fate::Substituted(by)
-                    if core::mem::discriminant(&by) == core::mem::discriminant(cell) =>
-                {
-                    *cell = by;
-                }
-                _ => {
-                    return Err(BooleanError::JoinDesync {
-                        what: "a row of the result's own cells names a cell the merge after the \
-                               parting killed into a cell of another kind",
-                    });
-                }
-            }
-        }
     }
     Ok((
         carried,
@@ -4240,6 +4212,30 @@ impl KeyView<'_> {
             Self::Absent => None,
         }
     }
+
+    /// The clone edge whose image is `e`, the inverse of [`Self::edge`].
+    fn edge_from(&self, e: EdgeKey) -> Option<EdgeKey> {
+        match self {
+            Self::Direct => Some(e),
+            Self::Graft(g) => g
+                .edges
+                .iter()
+                .find_map(|(from, &to)| (to == e).then_some(from)),
+            Self::Absent => None,
+        }
+    }
+
+    /// The clone face whose image is `f`, the inverse of [`Self::face`].
+    fn face_from(&self, f: FaceKey) -> Option<FaceKey> {
+        match self {
+            Self::Direct => Some(f),
+            Self::Graft(g) => g
+                .faces
+                .iter()
+                .find_map(|(from, &to)| (to == f).then_some(from)),
+            Self::Absent => None,
+        }
+    }
 }
 
 /// **Whose keys a cell the carry reads is in.** On a re-entry
@@ -4277,7 +4273,9 @@ pub(super) struct Descendants {
     /// its clone keys, read before its key view: the join minted
     /// `chord` on a segment that IS `edge` (`join::Connected::along`),
     /// so where the op drops `edge`, the chord holds its interior.
-    /// Read only where `edge` left the result.
+    /// Read forward only where `edge` left the result
+    /// ([`Self::live`]); read backward, a chord as the edge it lies
+    /// along, wherever it is ([`output_input_end`]).
     along: [Vec<(EdgeKey, EdgeKey)>; 2],
     /// Each operand's face divisions, `(new face, divided-from face)` in
     /// its clone keys, read before its key view: the join's chord-mef
@@ -5783,22 +5781,24 @@ fn cite_rows(
 /// join made on an iso-family or a carrier reading, naming the two
 /// edges as the input edges they lie on ([`join_input_edge`]), `gone`
 /// first, decided one carrier continuing through the joined vertex
-/// ([`crate::Relation::SameOriented`]). Two pieces of one input edge
-/// are one construction read twice, and an edge the op minted (a chord
-/// or a section edge) lies on no input edge, so neither is a row: the
+/// ([`crate::Relation::SameOriented`]). A chord the join minted along an
+/// input edge reads as that edge ([`Descendants::along`]), so a join onto
+/// it is a row. Two pieces of one input edge are one construction read
+/// twice, and an edge the op minted on no input edge (a section edge, a
+/// chord across a face) lies on no input edge, so neither is a row: the
 /// first is structure, the second is
 /// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`.
 fn join_rows<T: Real>(
     zeros: &[super::edge_join::ClassZero],
     ledger: &Ledger,
-    views: [&KeyView<'_>; 2],
+    (views, desc): ([&KeyView<'_>; 2], &Descendants),
     inputs: [&Body<T>; 2],
 ) -> Vec<crate::Coincidence> {
     zeros
         .iter()
         .filter_map(|z| {
-            let gone = join_input_edge(z.gone, ledger, views, inputs)?;
-            let kept = join_input_edge(z.kept, ledger, views, inputs)?;
+            let gone = join_input_edge(z.gone, ledger, views, desc, inputs)?;
+            let kept = join_input_edge(z.kept, ledger, views, desc, inputs)?;
             (gone != kept).then_some(crate::Coincidence {
                 cells: [gone, kept],
                 more: [None; 3],
@@ -5811,30 +5811,90 @@ fn join_rows<T: Real>(
         .collect()
 }
 
-/// The input edge the output stage's edge `e` lies on: `e` read through
-/// each operand's view ([`KeyView`]) into its clone and back to its
-/// input by the one reader a row's cells take ([`input_end`]), kept only
-/// where that input, as it entered, holds the edge read. `None` for an
-/// edge the op minted (a chord, a section edge), which the reader leaves
-/// as itself.
+/// The input edge the output stage's edge `e` lies on
+/// ([`output_input_end`]); `None` for an edge the op minted, or one whose
+/// lineage that reading does not follow.
 fn join_input_edge<T: Real>(
     e: EdgeKey,
     ledger: &Ledger,
     views: [&KeyView<'_>; 2],
+    desc: &Descendants,
     inputs: [&Body<T>; 2],
 ) -> Option<crate::RowCell> {
-    Operand::BOTH.into_iter().find_map(|input| {
-        let key = match views[input.index()] {
-            KeyView::Direct => Some(e),
-            KeyView::Graft(g) => g
-                .edges
-                .iter()
-                .find_map(|(from, &to)| (to == e).then_some(from)),
-            KeyView::Absent => None,
-        }?;
-        let (input, cell) = input_end((input, Cell::Edge(key)), &ledger.mints);
-        super::records::holds(inputs[input.index()], cell)
-            .then_some(crate::RowCell::Input { input, cell })
+    output_input_end(Cell::Edge(e), ledger, views, desc, inputs)
+        .ok()
+        .map(|(input, cell)| crate::RowCell::Input { input, cell })
+}
+
+/// **Why [`output_input_end`] reads a cell back to no input cell.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unspelled {
+    /// An edge the op minted in an operand's clone (a chord or a section
+    /// edge the insertion minted, which the ledger's [`Incidence`]
+    /// holds): it lies on no input edge.
+    Minted,
+    /// A cell no clone holds and no lineage this reading follows takes
+    /// back to one: a cell a later stage minted on an input cell, whose
+    /// mint is not read here.
+    Lineage,
+}
+
+/// **The cell of the op's input an edge or a face of the output stage
+/// lies in**, for the parting's row ([`super::slit::part_riders`]) and
+/// the join's ([`join_input_edge`]): the cell read through each
+/// operand's view ([`KeyView`]) into its clone; an edge the join minted
+/// along an operand's edge as that edge ([`Descendants::along`]), a face
+/// through the join's divisions to the face it was divided from
+/// ([`Descendants::fragments`]); and back to the input by the one reader
+/// a row's cells take ([`input_end`]), kept only where that input, as it
+/// entered, holds the cell read. A merge or a division leaves a cell's
+/// carrier as it was, so the input cell carries the carrier the parting
+/// read.
+///
+/// The output stage's arena is operand A's clone's ([`KeyView::Direct`]),
+/// which B's cells were grafted into: so a key A's view reads is A's only
+/// where A's input, as it entered, holds it, every key the clone or the
+/// graft minted being one A's input never held. A key B's input holds is
+/// read only through the graft's own map, never compared with A's keys.
+///
+/// # Errors
+///
+/// [`Unspelled::Minted`] for an edge the op minted in a clone,
+/// [`Unspelled::Lineage`] for any other cell read back to none.
+pub(super) fn output_input_end<T: Real>(
+    cell: Cell,
+    ledger: &Ledger,
+    views: [&KeyView<'_>; 2],
+    desc: &Descendants,
+    inputs: [&Body<T>; 2],
+) -> Result<End, Unspelled> {
+    let mut minted = false;
+    let read = Operand::BOTH.into_iter().find_map(|input| {
+        let view = views[input.index()];
+        let key = match cell {
+            Cell::Edge(e) => {
+                let e = view.edge_from(e)?;
+                let along = desc.along[input.index()]
+                    .iter()
+                    .find_map(|&(edge, chord)| (chord == e).then_some(edge));
+                Cell::Edge(along.unwrap_or(e))
+            }
+            Cell::Face(f) => Cell::Face(desc.fragments[input.index()].root(view.face_from(f)?)),
+            Cell::Vertex(_) => return None,
+        };
+        let end = input_end((input, key), &ledger.mints);
+        if super::records::holds(inputs[end.0.index()], end.1) {
+            return Some(end);
+        }
+        if let Cell::Edge(e) = key {
+            minted |= ledger.incidence[input.index()].edge.contains_key(&e);
+        }
+        None
+    });
+    read.ok_or(if minted {
+        Unspelled::Minted
+    } else {
+        Unspelled::Lineage
     })
 }
 
@@ -5938,7 +5998,7 @@ pub(super) type Read = (End, Option<End>);
 
 /// What [`spell`] makes of a decision: its row's two cells, its further
 /// ones ([`crate::Coincidence::more`]) and its relation.
-type Spelled = (
+pub(super) type Spelled = (
     [crate::RowCell; 2],
     [Option<crate::RowCell>; 3],
     crate::Relation,
@@ -8635,7 +8695,7 @@ fn respell_through_cuts(
     let read = |(input, cell): End| ((input, cuts[input.index()].input_cell(cell)), None);
     let end = |cell| match cell {
         crate::RowCell::Input { input, cell } => Some((input, cell)),
-        crate::RowCell::Tool | crate::RowCell::Result { .. } => None,
+        crate::RowCell::Tool => None,
     };
     for row in rows {
         let [Some(x), Some(y)] = row.cells.map(end) else {
@@ -8929,19 +8989,25 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             coincidences.extend(join_rows(
                 &class_zeros,
                 &ledger,
-                views,
+                (views, &desc),
                 [a_pristine, b_pristine],
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts) =
-                super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
+            let (parted, contacts) = super::slit::part_riders(
+                &mut body,
+                &contacts,
+                (&mut coincidences, &|c| {
+                    output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
+                }),
+                band,
+                tol,
+            )?;
             let mut seam_edges = SeamEdges::default();
             seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
             let (contacts, remerge) = merge_after_parting(
                 &mut body,
                 &parted,
                 contacts,
-                &mut coincidences,
                 &mut seam_edges,
                 &mut killed_lineage,
                 band,
@@ -8951,7 +9017,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 remerge,
                 (merged, output, edge_joins),
                 &mut coincidences,
-                |zeros| join_rows(zeros, &ledger, views, [a_pristine, b_pristine]),
+                |zeros| join_rows(zeros, &ledger, (views, &desc), [a_pristine, b_pristine]),
             )?;
             let body = gate(
                 body,
@@ -9306,7 +9372,12 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&red.a, &red.b],
         band,
     )?;
-    coincidences.extend(join_rows(&class_zeros, &ledger, [&a_view, &b_view], inputs));
+    coincidences.extend(join_rows(
+        &class_zeros,
+        &ledger,
+        ([&a_view, &b_view], &desc),
+        inputs,
+    ));
     share_recorded_points(
         &mut body,
         (&contacts, &coincidences),
@@ -12190,7 +12261,10 @@ mod join_row_rows {
         let a = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let edges: Vec<_> = a.edges().map(|(e, _)| e).collect();
         let (e1, e2) = (edges[0], edges[1]);
-        let views = [&KeyView::Direct, &KeyView::Absent];
+        let views = (
+            [&KeyView::Direct, &KeyView::Absent],
+            &super::Descendants::default(),
+        );
         let margin = MarginDiag::value(2e-10);
         let zero = |gone, kept| ClassZero { gone, kept, margin };
 
@@ -12262,6 +12336,92 @@ mod join_row_rows {
         );
     }
 
+    /// **The parting's read-back takes each mint to the input cell it
+    /// came from** ([`super::output_input_end`]): a chord the join minted
+    /// along an input edge reads as that edge, a fragment of an input
+    /// face as that face; an edge the clone minted on no input edge is
+    /// [`super::Unspelled::Minted`], and a key no clone and no lineage
+    /// holds [`super::Unspelled::Lineage`]. *Breaks if* an arm drops its
+    /// lineage or reads a minted edge as a lineage gap.
+    #[test]
+    fn the_read_back_takes_each_mint_to_its_input_cell() {
+        use super::{Descendants, Unspelled, output_input_end};
+        use crate::lineage::FaceDivisions;
+        let tol = Tol::witness();
+        let a = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let e1 = a.edges().next().unwrap().0;
+        let f1 = a.faces().next().unwrap().0;
+        // An edge a clone of A minted by a split whose mint the reduction
+        // did not record, and a face key A does not hold: each stands for
+        // a cell a later stage minted.
+        let mut clone = a.clone();
+        let (t0, t1) = clone
+            .get_curve_geom(clone.get_edge(e1).unwrap().curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .params();
+        let chord =
+            crate::construction::Construct::split_edge(&mut clone, e1, 0.5 * (t0 + t1), tol)
+                .unwrap()
+                .new_edge;
+        let fresh = crate::test_support_fixtures::brick_with_fresh_keys::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        );
+        let fragment = fresh
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| a.get_face(f).is_none())
+            .expect("the premise: a fresh face key A does not hold");
+        assert!(
+            a.get_edge(chord).is_none(),
+            "the premise: A does not hold the split's edge"
+        );
+        let views = [&KeyView::Direct, &KeyView::Absent];
+        let l = ledger(&a, Mints::default());
+        let read = |cell, desc: &Descendants| output_input_end(cell, &l, views, desc, [&a, &a]);
+
+        let along = Descendants::default().with_along([vec![(e1, chord)], Vec::new()]);
+        assert_eq!(
+            read(Cell::Edge(chord), &along),
+            Ok((Operand::A, Cell::Edge(e1))),
+            "a chord the join minted along an input edge reads as that edge"
+        );
+        assert_eq!(
+            read(Cell::Edge(chord), &Descendants::default()),
+            Err(Unspelled::Lineage),
+            "without the join's row, a key the ledger's clone does not hold is a lineage gap"
+        );
+
+        let mut divisions = FaceDivisions::new(LineageRows::FaceDivisions);
+        divisions.push((fragment, f1)).unwrap();
+        let fragments = Descendants::default()
+            .with_fragments([divisions, FaceDivisions::new(LineageRows::FaceDivisions)]);
+        assert_eq!(
+            read(Cell::Face(fragment), &fragments),
+            Ok((Operand::A, Cell::Face(f1))),
+            "a fragment of an input face reads as that face"
+        );
+
+        // The same edge where the ledger's clone holds it: minted.
+        let mut l = ledger(&a, Mints::default());
+        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone);
+        assert_eq!(
+            output_input_end(
+                Cell::Edge(chord),
+                &l,
+                views,
+                &Descendants::default(),
+                [&a, &a]
+            ),
+            Err(Unspelled::Minted),
+            "an edge the clone holds and no input does is minted"
+        );
+    }
+
     /// **A chord the boolean minted reads as no input edge**: the
     /// pierce union's reduction, through the join, holds the chords its
     /// insertion minted in each clone, and its ledger is taken there
@@ -12304,7 +12464,13 @@ mod join_row_rows {
                 ledger.incidence[0].edge.contains_key(&e),
                 "the ledger's incidence holds every clone edge, chords too"
             );
-            match super::join_input_edge(e, &ledger, views, [&a, &b]) {
+            match super::join_input_edge(
+                e,
+                &ledger,
+                views,
+                &super::Descendants::default(),
+                [&a, &b],
+            ) {
                 Some(crate::RowCell::Input {
                     input: Operand::A,
                     cell: Cell::Edge(root),
