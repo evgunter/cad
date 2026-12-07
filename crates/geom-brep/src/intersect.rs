@@ -279,18 +279,21 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    certificate and in-op exhaustiveness (geom_brep::ssi::plane_torus_ssi), \
                    a tangent pose classification data",
         },
-        // ---- Rung 1, the COAXIAL configuration only: two closed-form
-        // Circles, one per nappe. Every other pose keeps its
-        // general-rung routing, named at the arm's own refusal. ----
+        // ---- Rung 1, the COAXIAL configuration: two closed-form
+        // Circles, one per nappe, listed by the section value. Every
+        // other pose is the value's general rung. ----
         (Cylinder, Cone) | (Cone, Cylinder) => PairRoute {
             rung: Rung::Closed,
             implemented: true,
-            note: "a cylinder sharing the cone's axis cuts each nappe in a closed-form \
-                   Circle of the CYLINDER's own radius, at ±R·cot α from the apex \
-                   (cone_cylinder_section) — no tangency sub-case exists, a coaxial \
-                   cylinder always cuts transversally; a tilted cylinder and a \
-                   parallel-but-OFFSET one both cut a QUARTIC, classified by the section \
-                   value (geom_brep::pair_section) on the sweep along the cone's rulings \
+            note: "every pose on the section value (geom_brep::pair_section), its pose \
+                   read over the operation's region at the apex: a cylinder sharing the \
+                   cone's axis cuts each nappe in a closed-form Circle of the CYLINDER's \
+                   own radius, at ±R·cot α from the apex (cone_cylinder_section's rows), \
+                   each listed where its station is inside the region's reach from the \
+                   apex, whether or not the region holds it — no tangency sub-case exists, a \
+                   coaxial cylinder always cuts transversally; a tilted cylinder and a \
+                   parallel-but-OFFSET one both cut a QUARTIC, classified on the sweep \
+                   along the cone's rulings \
                    over the operation's region and marched in ℝ³ on the IMPLICIT PAIR \
                    from the count's witnesses (geom_brep::ssi::cone_ruled_ssi), the cone \
                    read as the double cone through its elevation; an arc that ends at a \
@@ -515,10 +518,9 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// [`crate::DoorReach::Region`]: plane×plane's parallelism levered at the
 /// reach's ball), served where that door classifies it and not served
 /// where it names none (two cones through one apex, a pair with no
-/// section lane). Cone×cylinder reads its coaxial closed form
-/// ([`cone_cylinder_section`]), so an oblique pose is not served here
-/// though the section value marches it
-/// (`work/sectcone/route-pose-reads-oblique-cone-cylinder-on-its-closed-form.md`);
+/// section lane). Cone×cylinder reads the section value too, which
+/// decides the coaxial pose on [`cone_cylinder_section`]'s rows at the
+/// region's far side from the apex and builds every other pose;
 /// plane×torus reads the section value's pose, whose
 /// closed-form question is asked over the torus's ball and not at
 /// `reach`, so the gate and every other reader of the pose read it one
@@ -545,8 +547,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// by `θ·extent` there); the plane×cone arm takes the reach and levers
 /// it from its apex the same way. A cylinder has no anchor:
 /// its origin is any point of its axis, so a lever from it overstates
-/// the reach without bound, and the cone×cylinder arm reads its pose at
-/// the apex. The cylinder pair reads it from its axes' feet
+/// the reach without bound, and the section value reads cone×cylinder's
+/// pose at the apex. The cylinder pair reads it from its axes' feet
 /// ([`cylinder_cylinder_section`]). No lever is a ball around the edge:
 /// on a two-sided trilean whose definite side is the SERVED class, a
 /// lever past the consumed extent decides an in-band reading as served
@@ -566,7 +568,6 @@ pub fn route_pose<T: Decide>(
     band: Band,
 ) -> Result<PairRoute, SectionError> {
     use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
-    let extent = || crate::pair_section::closed_door::at_the_farther_anchor(reach, a, b);
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     // The value's answer: its section, or the door it reads the pose
@@ -585,13 +586,9 @@ pub fn route_pose<T: Decide>(
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
-        // The coaxial closed form, ahead of the value, until the value decides the pose
-        // (`work/shell/the-section-value-decides-coaxial-cone-cylinder.md`).
-        (Cone, Cylinder) => cone_cylinder_section(a, b, extent(), band).map(drop),
-        (Cylinder, Cone) => cone_cylinder_section(b, a, extent(), band).map(drop),
         (Plane, Plane | Cone)
-        | (Cone, Plane | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
-        | (Sphere | Torus | Nurbs | Approx, Cone)
+        | (Cone, Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
+        | (Cylinder | Sphere | Torus | Nurbs | Approx, Cone)
         | (Cylinder, Torus)
         | (Torus, Cylinder | Torus)
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)

@@ -758,6 +758,9 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",
         topo::DecisionSite::ArcOnFace => "an arc a boolean read lying in a face and parted",
+        topo::DecisionSite::LineOnCurvedFace => {
+            "a line a boolean read lying in a curved face and parted"
+        }
     }
 }
 
@@ -1693,9 +1696,8 @@ pub(crate) struct RowInputs<'a> {
 ///
 /// # Panics
 ///
-/// For a cell of a body the node did not read: a result cell, which
-/// only the at-rest census records and whose rows never come here, or
-/// operand B's of a node that reads one body. The kernel records only the operands it was handed.
+/// For operand B's cell of a node that reads one body: the kernel
+/// records only the operands it was handed.
 pub(crate) fn name_rows(
     rows: &[topo::Coincidence],
     inputs: &RowInputs<'_>,
@@ -1711,11 +1713,6 @@ pub(crate) fn name_rows(
                     role: read.role,
                 })
                 .ok_or_else(unnamed),
-            topo::RowCell::Result { cell } => unreachable!(
-                "a node's coincidence row names result cell {cell:?}, though the at-rest census is \
-                 the only producer of a result cell (no import mints one) and its rows reach the \
-                 at-rest checks, never `name_rows`"
-            ),
             topo::RowCell::Input { input, cell } => {
                 let (node, table) = match input {
                     topo::Operand::A => inputs.a,

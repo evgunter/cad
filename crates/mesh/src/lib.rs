@@ -137,8 +137,8 @@
 //!
 //! - `trimmed` checks an analytic arm's polygon against
 //!   `PolygonOrientation::of_face` and refuses one wound against its face,
-//!   and reads each triangle against the face's outward normal
-//!   (`geom_brep::implicit_outward_normal`);
+//!   and reads each triangle against the face's outward normal at its
+//!   corners (`validate::folded`);
 //! - `walk::wrap_strip` and the pole-to-pole band (`walk::band_columns`)
 //!   place their columns by the loop's stored lift
 //!   (`topo::Body::loop_lift`), whose joint at each pole is the turn topo
@@ -340,6 +340,7 @@ mod nurbs_cert_fuzz;
 mod planar;
 mod region;
 mod ruled_walk;
+mod schedule;
 // The sizing vocabulary is this crate's own: nothing in the module is
 // `pub`, and its shared names are `pub(crate)`. The module itself is
 // `mod` rather than `pub mod` so that `dead_code` reports one the crate

@@ -808,14 +808,15 @@ fn nearest<T: Decide>(
 /// the ball about `region`) or, where the value reads the pair elsewhere,
 /// through the door it names ([`geom_brep::ClosedDoor::read`], across the
 /// old edge, [`geom_brep::DoorReach::Edge`]). A section that is no closed
-/// form's refuses as [`SectionVerdict::Value`]. Plane × cylinder and cone
-/// × cylinder read their closed forms over `region` itself. Two planes'
-/// line is placed at the old carrier's middle.
+/// form's refuses as [`SectionVerdict::Value`]. Two planes' line is
+/// placed at the old carrier's middle.
 ///
 /// `extent` is the old edge's extent from below
 /// ([`geom_brep::edge_extent_inf`]), read where a Positive is acted on
-/// (the plane pair's crossing); the cone's coaxial readings take both
-/// bounds ([`geom_brep::LeverBounds`]) and act only where they agree.
+/// (the plane pair's crossing); the coaxial cone × sphere and cone ×
+/// torus doors take both bounds ([`geom_brep::LeverBounds`]) and act only
+/// where they agree. A coaxial cone × cylinder's circles are the value's,
+/// its pose read at `region`'s ball from the apex.
 pub(crate) fn section_closed<T: Decide>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -853,45 +854,14 @@ fn closed_candidates<T: Decide>(
 ) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
-    // `region` is the old edge's, which the plane×cylinder and plane×cone
-    // arms read the pose over. A line pair through a cone's apex is read
-    // again over the new edge's span once its ends are known
-    // (`replace_face`'s `pair_over_its_span`).
-    if let (Surface::Plane { .. }, Surface::Cylinder { .. })
-    | (Surface::Cylinder { .. }, Surface::Plane { .. }) = (new, held)
-    {
-        let (plane, cylinder) = if matches!(new, Surface::Plane { .. }) {
-            (new, held)
-        } else {
-            (held, new)
-        };
-        return Ok(
-            match c5::plane_cylinder_section(plane, cylinder, region, band)? {
-                c5::PlaneCylinderSection::TiltedEllipse(c) | c5::PlaneCylinderSection::Rim(c) => {
-                    Ok(vec![c])
-                }
-                c5::PlaneCylinderSection::ParallelLines { l1, l2 } => Ok(vec![l1, l2]),
-                c5::PlaneCylinderSection::TangentLine(_) => Err(SectionVerdict::Tangent),
-                c5::PlaneCylinderSection::Empty => Err(SectionVerdict::NoBranch),
-            },
-        );
-    }
+    // `region` is the ball the moved edge can occupy (`replace_face`'s
+    // `moved_region`), which the plane×cone door reads its pose over. A
+    // line pair through a cone's apex is read again over the new edge's
+    // span once its ends are known (`replace_face`'s `pair_over_its_span`).
     let lever = geom_brep::LeverBounds::Between {
         below: extent,
         above: geom_brep::edge_extent_sup(old, span.0, span.1),
     };
-    // A cone against a cylinder reads the coaxial closed form ahead of the value
-    // (`work/shell/the-section-value-decides-coaxial-cone-cylinder.md`), as
-    // `route_pose` does: the value builds every pose of that pair.
-    match (new, held) {
-        (Surface::Cone { .. }, Surface::Cylinder { .. }) => {
-            return coaxial_cylinder(new, held, lever, band);
-        }
-        (Surface::Cylinder { .. }, Surface::Cone { .. }) => {
-            return coaxial_cylinder(held, new, lever, band);
-        }
-        _ => {}
-    }
     let door = match geom_brep::pair_section(
         new,
         held,
@@ -1082,19 +1052,6 @@ pub fn section_near<T: Decide>(
         Err(Some(escalated)) => Err(escalated),
         Err(None) => Ok(Err(unlaned)),
     }
-}
-
-/// The coaxial cone × cylinder section's circles: the closed form's,
-/// which refuses every other pose to the general rung.
-fn coaxial_cylinder<T: Decide>(
-    cone: &Surface<T>,
-    cylinder: &Surface<T>,
-    lever: geom_brep::LeverBounds<T>,
-    band: Band,
-) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
-    let geom_brep::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 } =
-        geom_brep::intersect::cone_cylinder_section(cone, cylinder, lever, band)?;
-    Ok(Ok(vec![c1, c2]))
 }
 
 /// **The root of `surface` along `carrier` nearest `seed`**, at `f64`:

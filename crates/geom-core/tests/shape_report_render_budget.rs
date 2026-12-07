@@ -300,7 +300,9 @@ fn a_form_within_the_budget_is_spelled_to_the_nesting_limit() {
             rendered(|| {
                 a().sin() * a().cos() + (a() / Sym::from_f64(7.0)).tan() + Sym::<f64>::pi()
             }),
-            "1·cos(1·a)·sin(1·a) + 1·π + 1·tan((1·a) / (7))",
+            // A constant denominator is folded into the numerator
+            // (`sym::form`), so `a / 7` is the polynomial `⅐·a`.
+            "1·cos(1·a)·sin(1·a) + 1·tan(1/7·a) + 1·π",
         ),
         (
             "a quotient inside an atom",

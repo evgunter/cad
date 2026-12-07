@@ -22,7 +22,8 @@ should have handed the body). Under variant (ii):
   `crates/topo/tests/a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs`
   `the_keel_in_the_floor_refuses_at_tier_3_prime` (`:61`, `VertexOnEdge`),
   `crates/topo/tests/a_figure_eight_hole_cut_through_its_pinch.rs`
-  (`:54`, `VertexVertex` at the pinch);
+  (`:54`, `VertexVertex` at the pinch; the fixture has its own row,
+  `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`);
 - rows that say so in words:
   `crates/topo/tests/the_fin_crown_winds_as_a_solid.rs` (`:331`, "the
   at-rest gate passes the old crown, which runs no census");
