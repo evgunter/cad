@@ -4,7 +4,7 @@ kind: issue
 title: A split whose two pieces touch along a closed curved keel mints two coincident circles and records no edge-edge pair, which tier 3 prime refuses
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -35,3 +35,9 @@ which side edges lie over the operand's closed edge (the join's `closed`
 halves on each loop), and record each pair one side holds. The
 `CensusUndecidable` beside it is its own reading, to be measured once
 the pair is recorded.
+
+## Re-banded P2 → P1 (2026-12-07, HELDRECORDS `heldrecords/split-3prime-gate`)
+
+It blocks two P1 rows, `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`
+and `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`,
+and a blocker takes the band of what waits on it (`work/README.md`).

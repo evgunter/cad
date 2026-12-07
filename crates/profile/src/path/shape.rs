@@ -396,12 +396,6 @@ impl ChainShape {
     pub fn continues(&self) -> Vec<bool> {
         self.schedule.continues()
     }
-
-    /// Per step, the range of [`Self::pieces`] it fills.
-    #[must_use]
-    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
-        self.schedule.spans()
-    }
 }
 
 /// The kind of segment an emission is, which is all the order refusals
@@ -439,6 +433,7 @@ enum Pending {
 
 /// The walk's record: what it has scheduled, and the structural facts
 /// the order refusals read.
+#[derive(Clone, Debug)]
 struct Walk {
     schedule: Schedule,
     /// The step being walked.
@@ -468,9 +463,9 @@ struct Walk {
 }
 
 impl Walk {
-    fn new(steps: usize) -> Self {
+    fn new() -> Self {
         Self {
-            schedule: Schedule::new(steps),
+            schedule: Schedule::default(),
             at: 0,
             since: 0,
             head: None,
@@ -500,7 +495,14 @@ impl Walk {
 
     /// Schedules `settles` at the current step.
     fn settle(&mut self, settles: Settles, window: Vec<usize>) {
-        self.schedule.push(self.at, Scheduled { settles, window });
+        self.schedule.push(
+            self.at,
+            Scheduled {
+                settles,
+                window,
+                trails: false,
+            },
+        );
     }
 
     /// Fills `piece` at the current step, and settles the joint where
@@ -508,7 +510,14 @@ impl Walk {
     /// close.
     fn fill(&mut self, piece: Piece, continues: bool) {
         let window = self.window();
-        self.settle(Settles::Fill(piece), window.clone());
+        self.schedule.push(
+            self.at,
+            Scheduled {
+                settles: Settles::Fill(piece),
+                window: window.clone(),
+                trails: core::mem::take(&mut self.bound_arrival),
+            },
+        );
         if self.head.is_some() {
             self.settle(
                 Settles::Joint {
@@ -527,7 +536,6 @@ impl Walk {
     /// tip's own ray, so a straight segment continues a straight one
     /// before it.
     fn emit(&mut self, piece: Piece, seg: Seg, along: bool) {
-        self.bound_arrival = false;
         self.first.get_or_insert(seg);
         let continues = along && seg == Seg::Straight && self.last == Some(Seg::Straight);
         self.last = Some(seg);
@@ -812,171 +820,224 @@ fn walk_chain(
     end: End,
     entered: &mut Vec<TipState>,
 ) -> Result<Schedule, ShapeFault> {
-    use TipState as S;
-    let mut walk = Walk::new(steps.len());
-    let mut state = S::Entry;
-    for (i, &step) in steps.iter().enumerate() {
-        let fault = |kind| ShapeFault {
-            step: i,
-            state,
-            kind,
-        };
-        let order = |fault: OrderFault| ShapeFault {
-            step: i,
-            state,
-            kind: ShapeFaultKind::Order(fault),
-        };
-        if state == S::Closed || !admitted(state, step) {
-            return Err(fault(ShapeFaultKind::Lattice {
-                verb: Some(step.verb()),
-            }));
+    let mut walker = Walker::new();
+    let walked = steps.iter().try_for_each(|&step| walker.step(step));
+    entered.clone_from(&walker.entered);
+    walked?;
+    walker.end(end)
+}
+
+/// **The walk, one written step at a time**: what [`chain_shape`] and
+/// [`path_shape`] fold over a whole chain, and what a replay advances
+/// as it records each step, so that the pieces it fills are the ones
+/// this walk scheduled.
+#[derive(Clone, Debug)]
+pub(crate) struct Walker {
+    walk: Walk,
+    state: TipState,
+    entered: Vec<TipState>,
+}
+
+impl Walker {
+    /// A walk at the entry, no step walked.
+    pub(crate) fn new() -> Self {
+        Self {
+            walk: Walk::new(),
+            state: TipState::Entry,
+            entered: Vec::new(),
         }
-        entered.push(state);
-        walk.at = i;
-        let filled = walk.filled;
-        let mut retrims = false;
-        state = match (state, step) {
-            (S::Entry | S::Open, StepForm::At) => S::PlainPoint,
-            (S::Angle, StepForm::At) => {
+    }
+
+    /// The schedule of the steps walked so far.
+    pub(crate) fn schedule(&self) -> &Schedule {
+        &self.walk.schedule
+    }
+
+    /// Walks the next written step.
+    ///
+    /// # Errors
+    ///
+    /// [`ShapeFault`] where the table or the step order refuses it, as
+    /// [`chain_shape`]'s. A walker that refused walks no further.
+    pub(crate) fn step(&mut self, step: StepForm) -> Result<(), ShapeFault> {
+        let (i, state) = (self.entered.len(), self.state);
+        if state == TipState::Closed || !admitted(state, step) {
+            return Err(ShapeFault {
+                step: i,
+                state,
+                kind: ShapeFaultKind::Lattice {
+                    verb: Some(step.verb()),
+                },
+            });
+        }
+        self.entered.push(state);
+        self.walk.schedule.open();
+        self.state = walk_step(&mut self.walk, i, state, step)?;
+        Ok(())
+    }
+
+    /// The schedule, where the walk ends `end`.
+    fn end(self, end: End) -> Result<Schedule, ShapeFault> {
+        let ends = match end {
+            End::Closed => self.state == TipState::Closed,
+            End::Open => self.state == TipState::DirectedPoint,
+        };
+        if !ends {
+            return Err(ShapeFault {
+                step: self.entered.len(),
+                state: self.state,
+                kind: ShapeFaultKind::Lattice { verb: None },
+            });
+        }
+        Ok(self.walk.schedule)
+    }
+}
+
+/// Walks `step`, the `i`th, from `state` into `walk`: the state it
+/// lands the tip in.
+fn walk_step(
+    walk: &mut Walk,
+    i: usize,
+    state: TipState,
+    step: StepForm,
+) -> Result<TipState, ShapeFault> {
+    use TipState as S;
+    let order = |fault: OrderFault| ShapeFault {
+        step: i,
+        state,
+        kind: ShapeFaultKind::Order(fault),
+    };
+    walk.at = i;
+    let filled = walk.filled;
+    let mut retrims = false;
+    let state = match (state, step) {
+        (S::Entry | S::Open, StepForm::At) => S::PlainPoint,
+        (S::Angle, StepForm::At) => {
+            walk.resolve_bound();
+            S::DirectedPlain
+        }
+        (S::RadiusArrival, StepForm::At) => S::RadiusArrivalAt,
+        (S::RadiusArrivalDir, StepForm::At) => S::DirectedPoint,
+        (_, StepForm::At) => unreachable!("`at` has a row at {state:?}: admitted above"),
+        (s, StepForm::Angle | StepForm::Toward) => match s {
+            S::Entry | S::Open => S::Angle,
+            S::PlainPoint => {
                 walk.resolve_bound();
                 S::DirectedPlain
             }
-            (S::RadiusArrival, StepForm::At) => S::RadiusArrivalAt,
-            (S::RadiusArrivalDir, StepForm::At) => S::DirectedPoint,
-            (_, StepForm::At) => unreachable!("`at` has a row at {state:?}: admitted above"),
-            (s, StepForm::Angle | StepForm::Toward) => match s {
-                S::Entry | S::Open => S::Angle,
-                S::PlainPoint => {
-                    walk.resolve_bound();
-                    S::DirectedPlain
-                }
-                S::DirectedPoint => {
-                    walk.tangent = false;
-                    S::DirectedIncoming
-                }
-                S::RadiusArrival => S::RadiusArrivalDir,
-                S::ViaArrivalStart => S::Closed,
-                S::ArcOntoStart => {
-                    order::a_closing_arc_leaves_its_entry(walk.onto_start_drawn).map_err(order)?;
-                    S::Closed
-                }
-                _ => S::DirectedPoint,
-            },
-            (_, StepForm::Tangent | StepForm::Cusp | StepForm::Turn) => {
-                walk.tangent = step == StepForm::Tangent;
+            S::DirectedPoint => {
+                walk.tangent = false;
                 S::DirectedIncoming
             }
-            (_, StepForm::Line) => {
-                let along = walk.along(state);
-                walk.leg(i, Seg::Straight, along);
-                S::DirectedPoint
-            }
-            (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
-                walk.resolve();
-                walk.classified_close(target, Seg::Straight)
-                    .map_err(order)?;
-                let along = matches!(step, StepForm::ContinueTo(_));
-                walk.leg(i, Seg::Straight, along);
-                reaches(target, S::DirectedPoint)
-            }
-            (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
-                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.leg(i, Seg::Arc, false);
-                S::DirectedPoint
-            }
-            (_, StepForm::ArcTo(spec)) => {
-                let target = spec.target().unwrap_or(TargetKind::Point);
-                let site = match target {
-                    TargetKind::Point => order::site::ARC_TO,
-                    TargetKind::Start | TargetKind::StartArriving => order::site::ARC_TO_START,
-                };
-                order::arc_leg_leaves_no_open_fillet(walk.corner_open(), site).map_err(order)?;
-                walk.classified_close(target, Seg::Arc).map_err(order)?;
-                walk.leg(i, Seg::Arc, false);
-                reaches(target, S::DirectedPoint)
-            }
-            (_, StepForm::TangentArcTo(target)) => {
-                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.classified_close(target, Seg::Arc).map_err(order)?;
-                let rounds = target != TargetKind::Point && walk.along(state);
-                walk.leg(i, Seg::Arc, false);
-                walk.close_on_the_first_circle(rounds);
-                reaches(target, S::DirectedPoint)
-            }
-            (_, StepForm::ArcOnto(target)) => {
-                order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_ONTO)
-                    .map_err(order)?;
-                let drawn = walk.drawn();
-                walk.onto_start_drawn = drawn;
-                walk.defer(Pending::Onto(i));
-                match target {
-                    TargetKind::Point => S::ArcOnto,
-                    TargetKind::Start => S::ArcOntoStart,
-                    TargetKind::StartArriving => {
-                        order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
-                        S::Closed
-                    }
-                }
-            }
-            (_, StepForm::Fillet) => {
-                walk.defer(Pending::Corner(walk.open(i, Seg::Straight, state)));
-                S::Open
-            }
-            (_, StepForm::ArcFillet(_)) => {
-                fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
-                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.defer(Pending::Corner(walk.open(i, Seg::Arc, state)));
-                S::Open
-            }
-            (_, StepForm::FilletArc(spec)) => {
-                walk.defer(Pending::Arrival(walk.open(i, Seg::Straight, state)));
-                arrival_lands(spec)
-            }
-            (_, StepForm::ArcFilletArc(_, spec2)) => {
-                fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
-                order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.defer(Pending::Arrival(walk.open(i, Seg::Arc, state)));
-                arrival_lands(spec2)
-            }
-            (_, StepForm::FarEndTo) => {
-                order::far_end_ends_an_open_fillet(walk.corner_open()).map_err(order)?;
-                walk.resolve();
-                walk.leg(i, Seg::Straight, false);
-                S::DirectedPoint
-            }
-            (_, StepForm::CloseTo) => {
-                order::seam_fillet_retrims_a_straight_side(walk.first == Some(Seg::Straight))
-                    .map_err(order)?;
-                retrims = walk.resolve();
+            S::RadiusArrival => S::RadiusArrivalDir,
+            S::ViaArrivalStart => S::Closed,
+            S::ArcOntoStart => {
+                order::a_closing_arc_leaves_its_entry(walk.onto_start_drawn).map_err(order)?;
                 S::Closed
             }
-            (_, StepForm::CircleSplit { n }) => {
-                order::circle_split_count(n).map_err(order)?;
-                carrier(&mut walk, i, carrier_pieces(Verb::CircleSplit, n), true)
-            }
-            (_, StepForm::Circle) => carrier(&mut walk, i, carrier_pieces(Verb::Circle, 0), true),
-            (_, StepForm::Rectangle) => {
-                carrier(&mut walk, i, carrier_pieces(Verb::Rectangle, 0), false)
-            }
-        };
-        walk.land(state);
-        if state == S::Closed {
-            walk.seam(retrims);
+            _ => S::DirectedPoint,
+        },
+        (_, StepForm::Tangent | StepForm::Cusp | StepForm::Turn) => {
+            walk.tangent = step == StepForm::Tangent;
+            S::DirectedIncoming
         }
-        walk.done(walk.filled > filled);
-    }
-    let ends = match end {
-        End::Closed => state == S::Closed,
-        End::Open => state == S::DirectedPoint,
+        (_, StepForm::Line) => {
+            let along = walk.along(state);
+            walk.leg(i, Seg::Straight, along);
+            S::DirectedPoint
+        }
+        (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
+            walk.resolve();
+            walk.classified_close(target, Seg::Straight)
+                .map_err(order)?;
+            let along = matches!(step, StepForm::ContinueTo(_));
+            walk.leg(i, Seg::Straight, along);
+            reaches(target, S::DirectedPoint)
+        }
+        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.leg(i, Seg::Arc, false);
+            S::DirectedPoint
+        }
+        (_, StepForm::ArcTo(spec)) => {
+            let target = spec.target().unwrap_or(TargetKind::Point);
+            let site = match target {
+                TargetKind::Point => order::site::ARC_TO,
+                TargetKind::Start | TargetKind::StartArriving => order::site::ARC_TO_START,
+            };
+            order::arc_leg_leaves_no_open_fillet(walk.corner_open(), site).map_err(order)?;
+            walk.classified_close(target, Seg::Arc).map_err(order)?;
+            walk.leg(i, Seg::Arc, false);
+            reaches(target, S::DirectedPoint)
+        }
+        (_, StepForm::TangentArcTo(target)) => {
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.classified_close(target, Seg::Arc).map_err(order)?;
+            let rounds = target != TargetKind::Point && walk.along(state);
+            walk.leg(i, Seg::Arc, false);
+            walk.close_on_the_first_circle(rounds);
+            reaches(target, S::DirectedPoint)
+        }
+        (_, StepForm::ArcOnto(target)) => {
+            order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_ONTO)
+                .map_err(order)?;
+            let drawn = walk.drawn();
+            walk.onto_start_drawn = drawn;
+            walk.defer(Pending::Onto(i));
+            match target {
+                TargetKind::Point => S::ArcOnto,
+                TargetKind::Start => S::ArcOntoStart,
+                TargetKind::StartArriving => {
+                    order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
+                    S::Closed
+                }
+            }
+        }
+        (_, StepForm::Fillet) => {
+            walk.defer(Pending::Corner(walk.open(i, Seg::Straight, state)));
+            S::Open
+        }
+        (_, StepForm::ArcFillet(_)) => {
+            fused_leaves_no_open_fillet(walk, state).map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.defer(Pending::Corner(walk.open(i, Seg::Arc, state)));
+            S::Open
+        }
+        (_, StepForm::FilletArc(spec)) => {
+            walk.defer(Pending::Arrival(walk.open(i, Seg::Straight, state)));
+            arrival_lands(spec)
+        }
+        (_, StepForm::ArcFilletArc(_, spec2)) => {
+            fused_leaves_no_open_fillet(walk, state).map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.defer(Pending::Arrival(walk.open(i, Seg::Arc, state)));
+            arrival_lands(spec2)
+        }
+        (_, StepForm::FarEndTo) => {
+            order::far_end_ends_an_open_fillet(walk.corner_open()).map_err(order)?;
+            walk.resolve();
+            walk.leg(i, Seg::Straight, false);
+            S::DirectedPoint
+        }
+        (_, StepForm::CloseTo) => {
+            order::seam_fillet_retrims_a_straight_side(walk.first == Some(Seg::Straight))
+                .map_err(order)?;
+            retrims = walk.resolve();
+            S::Closed
+        }
+        (_, StepForm::CircleSplit { n }) => {
+            order::circle_split_count(n).map_err(order)?;
+            carrier(walk, i, carrier_pieces(Verb::CircleSplit, n), true)
+        }
+        (_, StepForm::Circle) => carrier(walk, i, carrier_pieces(Verb::Circle, 0), true),
+        (_, StepForm::Rectangle) => carrier(walk, i, carrier_pieces(Verb::Rectangle, 0), false),
     };
-    if !ends {
-        return Err(ShapeFault {
-            step: steps.len(),
-            state,
-            kind: ShapeFaultKind::Lattice { verb: None },
-        });
+    walk.land(state);
+    if state == S::Closed {
+        walk.seam(retrims);
     }
-    Ok(walk.schedule)
+    walk.done(walk.filled > filled);
+    Ok(state)
 }
 
 /// A fused verb's incoming arc from a plain point, which is an open

@@ -25,7 +25,7 @@
 
 use crate::common;
 
-use common::{coverage_corpus, pinned, pinned_constructed};
+use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
@@ -1158,16 +1158,15 @@ fn radii(closed: &ClosedLoop<f64>) -> Vec<(usize, RadiusRole, usize)> {
 }
 
 /// **A fillet arc is credited to the step that BINDS its radius**, not
-/// to the step that emits it.
+/// to the step that fills it.
 ///
 /// The composite §2c walk is the fixture because it holds three binder
-/// shapes at once: a `fillet(r)` whose arc a later arrival emits, a
-/// `fillet_arc(r, spec)` that emits its own, and an
-/// `arc_fillet(spec, r)` whose arc a later straight arrival emits. Each
-/// records at the step holding the radius a reader would edit, and the
-/// row asserts the binders' SPANS are empty beside it — which is what
-/// makes the credit unobtainable from the spans and the reason this
-/// record exists.
+/// shapes at once: a `fillet(r)` whose arc a later arrival fills, a
+/// `fillet_arc(r, spec)` that fills its own, and an
+/// `arc_fillet(spec, r)` whose arc a later straight arrival fills. Each
+/// records at the step holding the radius a reader would edit, which
+/// owns the arc: its span holds the segment, and the span of the
+/// binder that filled it holds nothing.
 ///
 /// The `Sweep` leg records its carrier radius on its own step, and the
 /// `arc_fillet(Radius { .. })` extension records its incoming carrier on
@@ -1233,18 +1232,17 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         ],
         "each radius names the segment its own arc drew"
     );
-    for step in [3, 7] {
+    for (step, arc) in [(3, 2), (7, 7)] {
+        let span = owned_spans(&walk)[step];
         assert!(
-            walk.structure.steps[step].is_empty(),
-            "step {step} is a BINDER — it emitted {}, so the segment credited to its \
-             radius cannot have come from its span",
-            walk.structure.steps[step]
+            span.start() <= arc && arc < span.end(),
+            "step {step} owns the arc its radius drew, segment {arc}: its span is {span}"
         );
     }
     assert!(
-        walk.structure.steps[5].start() <= 2 && 2 < walk.structure.steps[5].end(),
-        "and segment 2 was emitted by the ARRIVAL step 5, which holds no radius: {}",
-        walk.structure.steps[5]
+        owned_spans(&walk)[5].is_empty(),
+        "and the binder step 5 that filled segment 2 owns none of it: {}",
+        owned_spans(&walk)[5]
     );
 }
 
@@ -1302,19 +1300,18 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         ],
         "one step, three radius arguments, three segments — each on its own"
     );
-    assert!(
-        three.structure.steps[4].is_empty(),
-        "and the fused step emitted {} of them: a `Radius` arrival binds its anchor \
-         and its director on later steps, so all three arcs are emitted by the \
-         binder that completes it",
-        three.structure.steps[4]
-    );
-    let emitter = three.structure.steps[6];
+    let owner = owned_spans(&three)[4];
     assert_eq!(
-        (emitter.start(), emitter.end()),
+        (owner.start(), owner.end()),
         (1, 4),
-        "step 6 is the director binding that emitted them, and it holds no radius \
-         at all — which is why the SPANS alone cannot say which radius drew which"
+        "the fused step owns all three arcs, so its SPAN alone cannot say which \
+         radius drew which"
+    );
+    assert!(
+        owned_spans(&three)[6].is_empty(),
+        "and the director binding step 6, which filled them (a `Radius` arrival binds \
+         its anchor and its director on later steps), owns none: {}",
+        owned_spans(&three)[6]
     );
 }
 
@@ -1441,12 +1438,9 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
         "the exact fit's one emission is the fillet's, on the CLOSING segment"
     );
     assert_eq!(
-        (
-            exact.structure.steps[3].start(),
-            exact.structure.steps[3].end()
-        ),
+        (owned_spans(&exact)[3].start(), owned_spans(&exact)[3].end()),
         (1, last + 1),
-        "the arrival step emitted the trimmed incoming run and the closing arc"
+        "the fused step owns the trimmed incoming run and the closing arc"
     );
     let got = stored_radius(&exact, last).expect("the closing segment is an arc");
     assert!(
@@ -1512,8 +1506,7 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap();
     assert_eq!(
-        closed.structure.steps.len(),
-        5,
+        closed.structure.step_count, 5,
         "the director binding is a step of its own"
     );
     let [(step, role, segment)] = radii(&closed)[..] else {
@@ -1526,9 +1519,11 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
          director binding that emitted the arcs and holds none"
     );
     assert!(
-        closed.structure.steps[4].len() > 1,
-        "step 4 emitted the fillet arc AND the Via arc — {} of them",
-        closed.structure.steps[4]
+        owned_spans(&closed)[3].len() > 1 && owned_spans(&closed)[4].is_empty(),
+        "step 3 owns the fillet arc AND the Via arc ({}), and step 4, which filled \
+         them, owns none ({})",
+        owned_spans(&closed)[3],
+        owned_spans(&closed)[4]
     );
     let got = stored_radius(&closed, segment).expect("the named segment is an arc");
     assert!(
@@ -1674,6 +1669,76 @@ fn every_radius_role_is_reached_by_the_corpus() {
          {missing:?} — the guided fence reproduces only the roles it reaches, \
          so add a chain to `coverage_corpus` that authors them"
     );
+}
+
+/// The radius `owner` authored for `role`: a fillet's own, or its
+/// carrier spec's where that spec is in a radius mode. Read off the
+/// step's fields by value, apart from the replay's `radius_role`.
+fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
+    use profile::{ArcData as A, Step as S};
+    let r = |spec: &A<f64>| match spec {
+        A::Radius { r, .. } | A::Sweep { r, .. } | A::ArcLen { r, .. } => Some(*r),
+        A::Bulge { .. } | A::Via { .. } | A::Center { .. } => None,
+    };
+    match (owner, role) {
+        (
+            S::Fillet { radius }
+            | S::FilletArc { radius, .. }
+            | S::ArcFillet { radius, .. }
+            | S::ArcFilletArc { radius, .. },
+            RadiusRole::Fillet,
+        ) => Some(*radius),
+        (
+            S::ArcTo(spec) | S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. },
+            RadiusRole::Carrier,
+        )
+        | (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, RadiusRole::Carrier2) => {
+            r(spec)
+        }
+        _ => None,
+    }
+}
+
+/// **Every arc a radius drew is in the record, at that radius**, over
+/// the coverage corpus: each emission names an arc its step authored
+/// the radius of in that role, and each arc stored at a radius its
+/// owner authored has an emission. The record reads which piece a
+/// radius drew off the program (`structure::radius_role`), not off the
+/// kernels that drew it, so this ties that reading to what was drawn.
+#[test]
+fn every_arc_a_radius_drew_is_in_the_record_at_that_radius() {
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + b.abs());
+    for (i, closed) in coverage_corpus().iter().enumerate() {
+        let record = &closed.structure;
+        for e in &record.radii {
+            let want = authored(&closed.program[e.step], e.role);
+            let got = stored_radius(closed, e.segment);
+            assert!(
+                want.zip(got).is_some_and(|(w, g)| near(g, w)),
+                "chain {i}: {e} names an arc stored at {got:?}, and its step authored {want:?} \
+                 in that role"
+            );
+        }
+        for (k, piece) in record.pieces.iter().enumerate() {
+            let Some(got) = stored_radius(closed, k) else {
+                continue;
+            };
+            let owner = &closed.program[piece.step];
+            let drew = RadiusRole::ALL
+                .iter()
+                .any(|&role| authored(owner, role).is_some_and(|w| near(got, w)));
+            assert!(
+                !drew
+                    || record
+                        .radii
+                        .iter()
+                        .any(|e| e.segment == k && e.step == piece.step),
+                "chain {i}: segment {k}, {piece}, is an arc at {got}, a radius its step \
+                 authored, and the record has no emission for it: {:?}",
+                record.radii
+            );
+        }
+    }
 }
 
 // ------------------------------------------------------------------

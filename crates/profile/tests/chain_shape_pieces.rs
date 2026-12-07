@@ -1,9 +1,8 @@
 //! **A chain's shape draws what its replay draws.** For every chain of
 //! the census corpus and a set of fillet arrangements (every fillet verb
-//! among the chains where every fit is `Positive`), the schedule
-//! `chain_shape` walks fills the replay record's pieces, in order, each
-//! at the step whose span holds it, and leaves out exactly those the
-//! fits leave undrawn (`chain_shape_random::filled`).
+//! among the chains where every fit is `Positive`), the replay leaves
+//! out of the schedule `chain_shape` walks exactly the pieces its fits
+//! leave undrawn (`chain_shape_random::filled`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::coverage_corpus;
@@ -232,7 +231,8 @@ fn a_chains_shape_draws_what_its_replay_draws() {
 /// **A seam fillet's close fills its run in and arc, settles the seam
 /// and retrims the first piece's start**, each item's window the steps
 /// since the last fill, the seam's and the retrim's the first piece's
-/// too; an `arc_onto`'s leg is filled at its director, its window both.
+/// too; an `arc_onto`'s leg is filled at its director, its window both;
+/// and the fill after a binder resolved a fillet trails its arrival.
 #[test]
 fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     use profile::{Piece, PieceRole as R, Scheduled, Settles};
@@ -242,6 +242,7 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     let item = |settles, window: &[usize]| Scheduled {
         settles,
         window: window.to_vec(),
+        trails: false,
     };
     let seam: Vec<Step<f64>> = vec![
         Step::At(p(4.0, 0.0)),
@@ -299,14 +300,48 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
     ];
     let forms: Vec<_> = onto.iter().map(Step::form).collect();
     let shape = chain_shape(&forms).expect("the arc_onto chain walks");
+    let (_, record) = replay_recording(&onto, Tol::witness()).expect("the arc_onto chain replays");
+    let owned: Vec<Vec<usize>> = (0..onto.len()).map(|k| record.owned(k).collect()).collect();
     assert_eq!(
-        shape.spans(),
-        [0..0, 0..0, 0..1, 1..1, 1..2, 2..3, 3..4],
-        "the arc_onto's leg is its director's to fill"
+        owned,
+        [vec![], vec![], vec![0], vec![1], vec![], vec![2], vec![3]],
+        "the arc_onto owns its leg, and the director that fills it owns nothing"
     );
     assert_eq!(
         shape.schedule.step(4)[0],
         item(Settles::Fill(piece(3, R::Leg)), &[3, 4]),
         "the director fills the arc_onto's leg"
+    );
+    let bound: Vec<Step<f64>> = vec![
+        Step::At(p(0.0, 0.0)),
+        Step::Toward { dx: 1.0, dy: 0.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(5.0, 5.0)),
+        Step::Toward { dx: 0.0, dy: 1.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(0.0, 10.0)),
+        Step::Toward { dx: -1.0, dy: 0.0 },
+        Step::Line(1.0),
+    ];
+    let forms: Vec<_> = bound.iter().map(Step::form).collect();
+    let shape = profile::path_shape(&forms).expect("the bound chain walks");
+    let trails: Vec<(usize, Piece, bool)> = shape
+        .schedule
+        .items()
+        .filter_map(|(at, item)| match item.settles {
+            Settles::Fill(piece) => Some((at, piece, item.trails)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        trails,
+        [
+            (4, piece(2, R::RunIn), false),
+            (4, piece(2, R::Arc), false),
+            (7, piece(5, R::RunIn), true),
+            (7, piece(5, R::Arc), false),
+            (8, piece(8, R::Leg), true),
+        ],
+        "a fill trails the arrival a binder bound, until a piece is filled"
     );
 }
