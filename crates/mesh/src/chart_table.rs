@@ -9,11 +9,11 @@
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
 //! - on an analytic chart, the **lattice** the chart lane lays from those
-//!   steps ([`AnalyticRow::lattice_steps`]: rows every `ρ_max·h_u` on a
-//!   cone, square in 3-D at the face's widest radius; periodic steps
-//!   capped at `sizing::MAX_ANGULAR_STEP`), the rows it lays over a face's
-//!   `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the cone
-//!   graded to the row's own radius, and none on the cylinder), with
+//!   steps: the rows it lays over a face's `v` window
+//!   ([`AnalyticRow::lattice_rows`]: that step's; on the cone every
+//!   `ρ_max` times the columns' counted width, square in 3-D at the face's
+//!   widest radius and graded to the row's own radius; none on the
+//!   cylinder), with
 //!   **the floor of one row** on a strip the lane says lies on one
 //!   meridian, and the plane its triangulation runs in: the chart in its
 //!   **metric** ([`AnalyticRow::trimmed_metric`]), or on the cone its
@@ -68,9 +68,10 @@ use topo::{Body, FaceKey};
 use crate::cert;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
 use crate::sizing::{
-    cap_angular, ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps,
+    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, turn_step,
 };
 use crate::types::TessellateError;
+use geom_brep::ChartAxis;
 
 /// What the mesh knows about one face's chart (module docs). The spline
 /// row borrows the face's certified cell table from the chord pass's
@@ -342,30 +343,45 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// The steps a lane's lattice lays from the cell steps `(hu, hv)`
-    /// ([`Self::steps`]): on a cone, rows every `ρ_max·hu` metres, square
-    /// in 3-D at the face's largest radius, which shape the triangulation
-    /// and move no bound; on a cylinder none (the steps as they are, `hv`
-    /// unbounded: [`Self::lattice_rows`] lays no row there); on a torus
-    /// and a spindle sheet both periodic steps capped at
-    /// `sizing::MAX_ANGULAR_STEP`; on a sphere the steps as they are, both
-    /// capped already.
+    /// The widest piece of a window on chart axis `axis` at the step
+    /// `step`: on an angle's axis no wider than the angular cap
+    /// (`sizing::turn_step`), on a length's the step itself. Which axis is
+    /// an angle is the surface's answer ([`Surface::angle_periods`], its
+    /// one home).
+    pub(crate) fn width(&self, axis: ChartAxis, step: f64) -> f64 {
+        let angle = self
+            .surface
+            .angle_periods()
+            .is_some_and(|(u, v)| match axis {
+                ChartAxis::U => u.is_some(),
+                ChartAxis::V => v.is_some(),
+            });
+        if angle { turn_step(step) } else { step }
+    }
+
+    /// The count of a window of `span` on chart axis `axis` at the step
+    /// `step`: the ceiling over [`Self::width`].
     ///
-    /// A cone's row step has one reader: the chart lane lays
-    /// [`Self::lattice_rows`] from it, graded. It lays none on a face it
-    /// walks (`crate::ruled_walk`).
-    pub(crate) fn lattice_steps(&self, (hu, hv): (f64, f64)) -> (f64, f64) {
-        match self.kind() {
-            Analytic::Cylinder { .. } => (hu, hv),
-            Analytic::Cone { rho_max: lever, .. } => (hu, lever * hu),
-            Analytic::Torus { .. } | Analytic::Spindle { .. } => (cap_angular(hu), cap_angular(hv)),
-            Analytic::Sphere { .. } => (hu, hv),
-        }
+    /// # Errors
+    ///
+    /// `sizing::ceil_count`'s.
+    pub(crate) fn axis_count(
+        &self,
+        axis: ChartAxis,
+        span: f64,
+        step: f64,
+    ) -> Result<usize, TessellateError> {
+        ceil_count(span, self.width(axis, step))
     }
 
     /// **The interior rows of the chart lane's lattice over the face's
-    /// `v` window `(v0, v1)`**, from the lattice steps `(hu, hv)`
-    /// ([`Self::lattice_steps`]), ascending.
+    /// `v` window `(v0, v1)`**, ascending, from `hu`, the width its
+    /// columns are counted at ([`Self::width`] on `u`), and `hv`, the cell
+    /// step ([`Self::steps`]). On a cone the row step is `ρ_max·hu`
+    /// metres, square in 3-D at the face's largest radius at that width,
+    /// and shapes the triangulation without moving a bound; it reads the
+    /// width, not the step, which may be `+∞`. A cone's rows are laid
+    /// only on a face the lane does not walk (`crate::ruled_walk`).
     ///
     /// **The cylinder: none.** Argued: every line `u = const` is straight
     /// on the surface, so a triangle's deviation is set by its span round
@@ -386,8 +402,8 @@ impl<'a> AnalyticRow<'a> {
     /// lane's triangles over the iso-rectangles it divides into, where the
     /// rows made 1.2 to 223 times.
     ///
-    /// The sphere, the torus and the spindle sheet: uniform,
-    /// `⌈(v1 − v0)/hv⌉` gaps.
+    /// The sphere, the torus and the spindle sheet: uniform, `v1 − v0`
+    /// counted at `hv` on its axis ([`Self::axis_count`]) gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
@@ -460,7 +476,11 @@ impl<'a> AnalyticRow<'a> {
         #[allow(clippy::cast_precision_loss)]
         let lerp = |a: f64, b: f64, j: usize, n: usize| a + (b - a) * (j as f64 / n as f64);
         match self.kind() {
-            Analytic::Cone { half_angle, .. } => {
+            Analytic::Cone {
+                half_angle,
+                rho_max: lever,
+            } => {
+                let hv = lever * hu;
                 // `√|v|` signed: one formula for a window on either nappe
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
@@ -479,7 +499,7 @@ impl<'a> AnalyticRow<'a> {
             }
             Analytic::Cylinder { .. } => Ok(Vec::new()),
             Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
-                let n = ceil_count(v1 - v0, hv)?;
+                let n = self.axis_count(ChartAxis::V, v1 - v0, hv)?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
         }
@@ -729,7 +749,71 @@ pub(crate) fn at_a_singular_point(
 mod tests {
     use super::AnalyticRow;
     use geom::Surface;
+    use geom_brep::ChartAxis;
     use geom_core::{Point3, Vec3};
+
+    /// **Which chart axis is an angle, through the counts.** A whole turn
+    /// at a vacuous step on each axis of each analytic kind: eight pieces
+    /// on an angle's axis (the angular cap), one on a length's (a
+    /// cylinder's and a cone's `v`, metres along a ruling). A kind whose
+    /// `v` is miscounted as a length, or a ruling's as an angle, reds here.
+    #[test]
+    fn a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths() {
+        let frame = || geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let tol = geom_core::Tol::witness();
+        let kinds = [
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 1),
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: geom::HalfAngle::fixture(0.4),
+                },
+                (8, 1),
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 8),
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    ring: geom::RingTorus::fixture(2.0, 0.6, tol),
+                },
+                (8, 8),
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(0.5, 1.0, tol),
+                },
+                (8, 8),
+            ),
+        ];
+        let tau = core::f64::consts::TAU;
+        for (what, surface, want) in kinds {
+            let row = AnalyticRow::new(&surface, 1.0).unwrap();
+            let count = |axis| row.axis_count(axis, tau, f64::INFINITY).unwrap();
+            assert_eq!(
+                (count(ChartAxis::U), count(ChartAxis::V)),
+                want,
+                "{what}: a whole turn on each axis"
+            );
+        }
+    }
 
     /// **The cone's and the torus's certificates hold their triangles'
     /// true deviation.** On triangles laid in each chart (spans from a
@@ -904,8 +988,11 @@ mod tests {
                 let what = format!("α {half_angle}, window ({low}, {widest}), target {target}");
                 let (sin, cos) = half_angle.sin_cos();
                 let row = AnalyticRow::new(&cone, widest * sin).unwrap();
-                let (hu, hv) = row.lattice_steps(row.steps(target));
-                let rows = row.lattice_rows((low, widest), (hu, hv), false).unwrap();
+                // A column of the step's own width, and the row step the
+                // cone arm lays from it.
+                let (hu, cell) = row.steps(target);
+                let rows = row.lattice_rows((low, widest), (hu, cell), false).unwrap();
+                let hv = widest * sin * hu;
                 // The lattice's own sag at its widest radius: the rim
                 // chord across one column there.
                 let lattice_sag = sag(half_angle, (0.0, widest), (hu, widest));
@@ -915,7 +1002,7 @@ mod tests {
                     "{what}: the rows ascend inside the window"
                 );
                 // `cos α·ρ_max·hu²/8` over that sag: the lemma's bound is
-                // the first, 1.3 % above the second at the angular cap.
+                // the first, 1.6 % above the second at the angular cap.
                 let second_order = (0.25 * hu / (0.25 * hu).sin()).powi(2);
                 let floor = 0.5 * lattice_sag / (sin * cos);
                 assert!(
@@ -985,7 +1072,9 @@ mod tests {
                         rows[0]
                     );
                 }
-                let mirrored = row.lattice_rows((-widest, -low), (hu, hv), false).unwrap();
+                let mirrored = row
+                    .lattice_rows((-widest, -low), (hu, cell), false)
+                    .unwrap();
                 assert!(
                     mirrored.len() == rows.len()
                         && mirrored

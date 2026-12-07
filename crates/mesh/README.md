@@ -97,7 +97,7 @@ more than the work of running it.
   with would meet one by construction if it were a round fraction of a
   turn, because a quarter, a half and a whole turn are the windows
   bodies have. So such a constant sits off the round fractions
-  (`MAX_ANGULAR_STEP`, below).
+  (`MAX_ANGULAR_TURNS`, below).
 - **Derived numbers are written as derived.** A constant that follows
   from a lane's theorem is computed from it, never typed in by hand.
   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
@@ -132,19 +132,21 @@ more than the work of running it.
 
 These are not sizing, and each says which kind it is where it is
 defined:
-- **structural:** `MAX_ANGULAR_STEP` is the widest piece of an angular
-  window: 9/64 of a turn, derived from `PIECES_PER_TURN` (N = 8) as
-  turn·(N + 1)/N². So a closed rim, however its edges divide it, is a
-  polygon of at least eight chords, and a vertex seen at both ends of
-  a period has lattice lines between its copies. Among the widths that
-  keep a whole turn at eight pieces, it is the one that puts every
-  whole eighth of a turn furthest from a count's edge, 1/9 of a piece.
-  It is applied once, in `sizing::turn_step`, the lesser of a
-  theorem's step and the cap. A face's lattice counts an angular
-  window over that width (`sizing::turn_count`), a chord schedule's
-  pieces take their width on an angle's axis from it, and a cone's
-  rows are laid from it; a step function returns its theorem's step
-  and nothing else.
+- **structural:** `MAX_ANGULAR_TURNS` is the widest piece of an
+  angular window, in turns: 9/64, derived from `PIECES_PER_TURN`
+  (N = 8) as (N + 1)/N². So a closed rim, however its edges divide
+  it, is a polygon of at least eight chords, and a vertex seen at both
+  ends of a period has lattice lines between its copies. Among the
+  widths that keep a whole turn at eight pieces, it is the one that
+  puts every whole eighth of a turn furthest from a count's edge, 1/9
+  of a piece. It is applied once, in `sizing::turn_step`, the lesser
+  of a theorem's step and that fraction of a turn. An edge's carrier
+  counts its chords over that width (`sizing::turn_count`). A face's
+  row answers it as the width on an angle's axis
+  (`AnalyticRow::width`): the lattice counts its columns and rows over
+  it (`AnalyticRow::axis_count`), a chord schedule's pieces take their
+  width from it, and a cone's rows are laid from it. A step function
+  returns its theorem's step and nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
