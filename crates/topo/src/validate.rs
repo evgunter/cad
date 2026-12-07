@@ -2954,6 +2954,16 @@ impl fmt::Display for CensusContact {
 /// census holds on its citation alone. The question reads two vertices
 /// at one point as one shared vertex, and two line edges end to end on
 /// one segment as one shared edge.
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its
+/// disposition table cites this paragraph). A Rust caller names and
+/// matches it through `pncad::topo`; what the prelude would add is the
+/// CUR3 matchability row over a new payload and a Python word for the
+/// tie's kind, both the façade crate's to write. The falsifier is a
+/// Python caller that must branch on which kind of self-contact went
+/// unread, rather than read it off the sentence; when the façade
+/// carries it, delete this paragraph and the disposition row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnreadTie {
     /// The census has no lane that reads the record: held on its

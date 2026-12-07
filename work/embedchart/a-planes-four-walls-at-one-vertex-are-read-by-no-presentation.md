@@ -2,7 +2,8 @@
 id: a-planes-four-walls-at-one-vertex-are-read-by-no-presentation
 kind: issue
 title: A plane face pinched at a vertex, four walls there, is read by no presentation: its two sectors lie on both sides of each shared curve, so rims crossing on tangent walls refuse at the both-stuck return
-status: open
+status: dispatched
+branch: embedchart/plane-four-walls
 opened: 2026-12-03
 priority: P1
 cost: H

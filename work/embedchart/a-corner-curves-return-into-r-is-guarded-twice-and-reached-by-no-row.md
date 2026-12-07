@@ -4,6 +4,8 @@ kind: issue
 title: A corner's other edge coming back into R after leaving it is refused by walk_from_vertex's gone and, for a curve beside a curve, by leaves_curve's column advance; no row reaches the return, and dropping both leaves every row green
 status: open
 opened: 2026-12-03
+priority: P3
+cost: E
 ---
 
 
