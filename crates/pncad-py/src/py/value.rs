@@ -3077,6 +3077,7 @@ pub(crate) fn evaluate(
         seed: defaults.seed,
         symbols: defaults.symbols,
         pin: defaults.pin,
+        #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
     };
@@ -3224,7 +3225,8 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or `smooth_join`.
+    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join` or
+    /// `arc_on_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site

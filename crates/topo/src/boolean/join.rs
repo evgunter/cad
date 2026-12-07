@@ -4082,7 +4082,7 @@ fn conic_section_frame_at<T: Decide>(
         return Err(FrameError::NoArm);
     }
     // Likewise a sphere on a cone's axis (the closed form's circles).
-    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
         geom_brep::pair_section::ConeRuledPose::decide_sphere(sa, sb, band)
     {
         return Err(FrameError::NoArm);
@@ -4091,7 +4091,7 @@ fn conic_section_frame_at<T: Decide>(
     // conic), read over the two faces' region; two through one apex take
     // their rulings' plane before any frame.
     if let FrameExtent::Region(region) = &extent
-        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere)) =
+        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
             geom_brep::pair_section::ConeRuledPose::decide(sa, sb, *region, band)
     {
         return Err(FrameError::NoArm);

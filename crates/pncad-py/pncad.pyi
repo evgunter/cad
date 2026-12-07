@@ -1974,8 +1974,9 @@ class AuthoredStep:
     loop's shape up to it, values erased.
 
     Its role accessors are its verb's role list, generated from the
-    kernel's one list: `.leg` on a leg; `.run_in`, `.arc` and `.run_out`
-    on a fillet or a fused verb; `.piece(k)` on a carrier form, `k`
+    kernel's one list: `.leg` on a leg; `.run_in` and `.arc` on a
+    fillet, and `.run_out` too on a fused verb that authors its arrival
+    arc (`fillet_arc`, `arc_fillet_arc`); `.piece(k)` on a carrier form, `k`
     checked against its count; none on a binder. An accessor the step's
     verb does not draw raises `AttributeError`.
 
@@ -8037,8 +8038,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or
-    `smooth_join`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
+    `smooth_join` or `arc_on_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is
