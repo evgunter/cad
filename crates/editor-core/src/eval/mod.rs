@@ -657,6 +657,30 @@ pub enum NodeStanding {
     },
 }
 
+/// **A block member's place in a loop refusal**: ` at member m` for the
+/// one member of a block a refusal names ([`crate::LoopProgram::Each`]),
+/// and nothing outside any block.
+struct AtMember<'a>(&'a crate::names::MemberAt);
+
+impl core::fmt::Display for AtMember<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0.as_slice() {
+            [] => Ok(()),
+            [(_, value)] => write!(f, " at member {value}"),
+            several => {
+                f.write_str(" at member (")?;
+                for (i, (_, value)) in several.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{value}")?;
+                }
+                f.write_str(")")
+            }
+        }
+    }
+}
+
 impl NodeStanding {
     /// The node the standing is of.
     #[must_use]
@@ -2068,6 +2092,111 @@ impl StoodBy {
     }
 }
 
+/// **Where along its path a path sweep refused**: a leg the path
+/// draws, or a corner between two of them. Drawn legs count from zero
+/// in the order the path draws them, corners not counted, and are
+/// spelled from one; the chain sweep's own count makes each corner a
+/// leg of its own (a turn of radius zero), as the sweep's names do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathPlace {
+    /// Drawn leg `leg`.
+    Leg {
+        /// The drawn leg, from zero.
+        leg: usize,
+    },
+    /// The corner where drawn leg `after` ends and the next begins.
+    CornerAfter {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+    },
+}
+
+impl PathPlace {
+    /// This place spelled in the author's count, with the sweep's own
+    /// leg `sweep` (from zero) beside it where corners before it make
+    /// the two counts differ: the sweep's names number its legs that
+    /// way ([`crate::RoleSeg::Leg`]).
+    fn spelled(self, sweep: usize) -> String {
+        match self {
+            Self::Leg { leg } if leg == sweep => format!("leg {}", leg + 1),
+            Self::Leg { leg } => format!("leg {} (the sweep's leg {})", leg + 1, sweep + 1),
+            Self::CornerAfter { after } => format!(
+                "the corner after leg {} (the sweep's leg {})",
+                after + 1,
+                sweep + 1
+            ),
+        }
+    }
+}
+
+/// **A path sweep's refusal** ([`NodeErrorKind::PathSweep`]). A leg is
+/// spelled in the author's count, from one, corners not counted
+/// ([`PathPlace`]).
+#[derive(Debug, Clone)]
+pub enum PathSweepRefusal {
+    /// The path doubles back on itself at a cusp, where it has no side
+    /// for the section to pivot toward.
+    Cusp {
+        /// The drawn leg the path doubles back into, from zero.
+        leg: usize,
+    },
+    /// The section is not wholly outside a corner's bend: the corner
+    /// pivots the section about the axis through the path there, and
+    /// the section reaches across it, touches it, or lies wholly inside
+    /// the bend. A fillet of a radius past the section's reach inside
+    /// the bend turns it clear (DESIGN `[variables.kinds]`, a path
+    /// sweep).
+    Corner {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+        /// The chain sweep's refusal at the corner's turn.
+        source: Arc<sweep::PathSweepError>,
+    },
+    /// The kernel's chain sweep refused ([`sweep::path_sweep()`]), at
+    /// `place` where its refusal names a leg.
+    Build {
+        /// Where along the path, if the refusal names a leg.
+        place: Option<PathPlace>,
+        /// The chain sweep's refusal.
+        source: Arc<sweep::PathSweepError>,
+    },
+}
+
+impl PathSweepRefusal {
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Cusp { leg } => write!(
+                f,
+                "the path turns back on itself into leg {}, a cusp, so the section has no \
+                 side to turn toward there. Recourse: turn the path by a corner or an arc \
+                 instead",
+                leg + 1
+            ),
+            Self::Corner { after, source } => write!(
+                f,
+                "the section is not wholly outside the bend of {}: a corner pivots the \
+                 section about the axis through the path there, and the section reaches to \
+                 or across it. Recourse: round the corner with fillet(r), r greater than the \
+                 section's reach inside the bend",
+                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after))
+            ),
+            Self::Build { place, source } => match place {
+                Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
+                None => match at {
+                    Some(at) => f.write_str(&source.render(at)),
+                    None => write!(f, "{source}"),
+                },
+            },
+        }
+    }
+}
+
+geom_brep::ended_by_write!(PathSweepRefusal);
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2083,6 +2212,18 @@ pub enum NodeErrorKind {
     },
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
+    /// Profile validation refused the replayed loops of a program with
+    /// a block ([`crate::LoopProgram::Each`]), whose kernel loops are
+    /// not its written ones: `error` counts loops as the kernel draws
+    /// them, and `at` gives each kernel loop it names its written
+    /// address.
+    RepeatedProfile {
+        /// The refusal, its loop indices the kernel's.
+        error: Box<ProfileError>,
+        /// Each kernel loop `error` names, ascending: its index, the
+        /// written loop it draws, and the member it draws.
+        at: Vec<(u32, u32, crate::names::MemberAt)>,
+    },
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
     /// coordinate ([`profile::ReplayError`] carries the step). The
@@ -2091,6 +2232,10 @@ pub enum NodeErrorKind {
     ProfileReplay {
         /// The refusing loop (program order).
         loop_: u32,
+        /// The member of the block it is that refused
+        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// Boxed, so a refusal stays small.
+        member: Box<crate::names::MemberAt>,
         /// The driver's refusal, unaltered.
         error: profile::ReplayError<f64>,
     },
@@ -2107,6 +2252,10 @@ pub enum NodeErrorKind {
     ProfileLaneReplay {
         /// The refusing loop (program order).
         loop_: u32,
+        /// The member of the block it is that refused
+        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// Boxed, so a refusal stays small.
+        member: Box<crate::names::MemberAt>,
         /// The step it refused at.
         step: usize,
         /// The consumed decision, when the wall was the record.
@@ -2197,15 +2346,8 @@ pub enum NodeErrorKind {
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
     Loft(sweep::LoftError),
-    /// A curved-solid NODE whose build is not wired yet, named
-    /// precisely: the path sweep's (`eval::wire::SWEEP_FRONTIER`),
-    /// whose operands and slots are read before it refuses.
-    ///
-    /// A named sub-frontier, never a laundered catch-all.
-    CurvedSolidFrontier {
-        /// The precise missing door.
-        what: &'static str,
-    },
+    /// The path sweep refused ([`PathSweepRefusal`]).
+    PathSweep(PathSweepRefusal),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
     MissingInput {
@@ -2831,29 +2973,55 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
+            Self::RepeatedProfile { error, at } => {
+                write!(f, "the replayed profile failed validation: {error}")?;
+                if !at.is_empty() {
+                    f.write_str(", counting loops as drawn")?;
+                }
+                for (i, (kernel, loop_, member)) in at.iter().enumerate() {
+                    let lead = if i == 0 { ", where" } else { "," };
+                    write!(
+                        f,
+                        "{lead} loop {kernel} is written loop {loop_}{}",
+                        AtMember(member)
+                    )?;
+                }
+                Ok(())
+            }
             Self::ProfileLaneReplay {
                 loop_,
+                member,
                 step,
                 structure,
             } => match structure {
                 Some(r) => write!(
                     f,
-                    "profile loop {loop_}'s lane elaboration refused at step {step}: {r}"
+                    "profile loop {loop_}{}'s lane elaboration refused at step {step}: {r}",
+                    AtMember(member)
                 ),
                 None => write!(
                     f,
-                    "profile loop {loop_}'s lane elaboration refused at step {step} on its \
+                    "profile loop {loop_}{}'s lane elaboration refused at step {step} on its \
                      own geometry under this binding (the f64 pass is the one whose \
                      refusals carry numbers). {}",
+                    AtMember(member),
                     crate::sentence::Recourse(
                         "narrow the parameter box until the profile builds across it, or move \
                          the nominal off this binding"
                     )
                 ),
             },
-            Self::ProfileReplay { loop_, error } => match error.vocabulary() {
+            Self::ProfileReplay {
+                loop_,
+                member,
+                error,
+            } => match error.vocabulary() {
                 profile::Vocabulary::Path => write!(f, "the path refused at {error}"),
-                _ => write!(f, "profile loop {loop_} refused at {error}"),
+                _ => write!(
+                    f,
+                    "profile loop {loop_}{} refused at {error}",
+                    AtMember(member)
+                ),
             },
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
@@ -2958,7 +3126,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the loft assembly refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::CurvedSolidFrontier { what } => write!(f, "not yet buildable: {what}"),
+            Self::PathSweep(e) => write!(
+                f,
+                "the path sweep refused: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            ),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
@@ -6144,6 +6316,11 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        // A block's count, refused as every reader's of its index is.
+        crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
+        crate::program::ProgramResolveFault::Unlisted { .. } => {
+            unreachable!("an evaluation lists a block's members from its document")
+        }
     }
 }
 
@@ -6699,11 +6876,11 @@ where
                 band,
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
-            let resolved = match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref())
-            {
-                Ok(r) => r,
-                Err(fault) => return fail(bracket, resolve_refusal(fault)),
-            };
+            let resolved =
+                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                    Ok(r) => r,
+                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(kind) => return fail(bracket, kind),
@@ -6726,7 +6903,7 @@ where
                         band,
                     };
                     let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
-                    match program.resolve_with(env, lane_traces.as_ref()) {
+                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::ProfileForm::Lane(r),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -6756,11 +6933,11 @@ where
                 tol,
                 band,
             });
-            let resolved = match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref())
-            {
-                Ok(r) => r,
-                Err(fault) => return fail(bracket, resolve_refusal(fault)),
-            };
+            let resolved =
+                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                    Ok(r) => r,
+                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                };
             let pre = match wire::prepare_path(&resolved, tol) {
                 Ok(pre) => pre,
                 Err(kind) => return fail(bracket, kind),
@@ -6774,7 +6951,7 @@ where
                         tol,
                         band,
                     });
-                    match program.resolve_with(env, lane_traces.as_ref()) {
+                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::PathForm::Lane(r.loops),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -7385,7 +7562,12 @@ mod tag {
         /// and every STEP list is length-prefixed**: the resolved
         /// stream is its presence word ([`presence`]) and, when
         /// present, the loop count, then per loop `LOOP_START`, the
-        /// loop's step count and its steps; the lane stream, when the
+        /// loop's step count and its steps; the step ids; where the
+        /// kernel loops were written, when that is not each its own
+        /// index drawn once, `WRITTEN`, the kernel loop count, then per
+        /// kernel loop its written loop, its member's length and
+        /// `(index, value)` pairs, and its steps' count and written
+        /// steps; the lane stream, when the
         /// lift's second pass ran, is `LANE`, the loop count, then per
         /// loop `LOOP_START`, the loop's scalar count and its scalars,
         /// each under `LANE_SCALAR`; then, per authored radius of every
@@ -7427,6 +7609,7 @@ mod tag {
             LANE = 41,
             LANE_SCALAR = 42,
             CARRIER_RADIUS = 45,
+            WRITTEN = 46,
         }
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
@@ -7571,7 +7754,7 @@ fn content_key<'d, T>(
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
     pose_words: Option<&[wire::pose::PoseWord<T>]>,
-    resolved_program: Option<&[Vec<profile::Step<f64>>]>,
+    resolved_program: Option<wire::KeyedProgram<'_>>,
     lane_program: Option<&[Vec<profile::Step<T>>]>,
     reads: &[wire::SeenRead<'_, T>],
     witness: Option<&crate::witness::WitnessDatum>,
@@ -7729,7 +7912,7 @@ where
             // count alone could not do. The structural words are the
             // profile-payload vocabulary's (`tag::program`), where the
             // length-prefixing rule is stated.
-            match resolved_program {
+            match resolved_program.map(|(resolved, _)| resolved) {
                 Some(resolved) => {
                     h.write_tag(tag::presence::PRESENT);
                     h.write_u64(resolved.len() as u64);
@@ -7753,6 +7936,30 @@ where
                 h.write_u64(ids.len() as u64);
                 for id in ids {
                     h.write_id(id.0);
+                }
+            }
+            // Where each kernel loop was written, wherever that is not
+            // the kernel loop's own index drawn once: two programs whose
+            // blocks resolve to the same loops under the same ids in
+            // another order (`each k {L1} L2` and `L1 each k {L2}`) name
+            // their pieces apart, so they are two keys. `WRITTEN` opens
+            // it, so a program with no block keys as it always has.
+            if let Some((_, Some(written))) = resolved_program
+                && !written.is_identity()
+            {
+                h.write_tag(tag::program::WRITTEN);
+                h.write_u64(written.loops().len() as u64);
+                for at in written.loops() {
+                    h.write_u64(u64::from(at.loop_()));
+                    h.write_u64(at.member().len() as u64);
+                    for &(index, value) in at.member() {
+                        h.write_id(index.0);
+                        h.write_u64(u64::from(value));
+                    }
+                    h.write_u64(at.steps().len() as u64);
+                    for &step in at.steps() {
+                        h.write_u64(u64::from(step));
+                    }
                 }
             }
             // The f64 stream above IS the structure identity and stays
@@ -8933,6 +9140,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
+        S::Leg => 63,
+        S::LegJoint => 64,
         S::Band => 7,
         S::BandRim => 8,
         S::Meridian => 11,
@@ -9131,7 +9340,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
-        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) => {
+        RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }
         RoleSeg::Band(r) => {
