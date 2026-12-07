@@ -4,7 +4,7 @@ kind: issue
 title: A sphere face's row beside a part stuck at a vertex is not typed stuck (its poses may read a smaller cell), so the Cylinder/Sphere departure refusals of the gate still spend minutes before they refuse
 status: open
 opened: 2026-12-07
-priority: P1
+priority: P0
 cost: M
 ---
 

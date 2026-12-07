@@ -2,10 +2,12 @@
 id: a-refusing-departure-ask-spends-minutes-before-it-refuses
 kind: issue
 title: An embedding ask that refuses at the departure arm on a curved edge spends up to ten minutes first
-status: open
+status: closed
 opened: 2026-12-06
 priority: P0
 cost: M
+pr: 8703
+closed: 2026-12-07
 ---
 
 ## Finding
@@ -56,4 +58,10 @@ That covers the drum row of the table above (403 s, 1,106 splits), not
 the Cylinder/Sphere rows. A sphere face is excluded by the rule's
 ground. Those rows go to
 `a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`.
-This row stays open for them unless that one is taken to carry them.
+
+## Closed (2026-12-07, PR 8703)
+
+The drum's cause is fixed: a row read alone beside a part stuck at the
+row's vertex is typed stuck there (`unsigned_by_row`), and the ask
+refuses at depth 6. The Cylinder/Sphere rows are carried by
+`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`.

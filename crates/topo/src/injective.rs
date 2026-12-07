@@ -26531,13 +26531,14 @@ mod presentation_rows {
     /// [`present_plane`] in the cell `u × v` against a partner stuck at
     /// `at`, the cell holding vertex 1 and edges 0 and 1, `near` the
     /// pair's shared edges and vertices; with `read`'s view of the
-    /// presentation.
+    /// presentation. The cell is typed as holding `held` too, which the
+    /// presentation is not asked about.
     fn row_unsigned<R>(
         surface: &Surface<Interval>,
         b: &Boundary,
         (u, v): ((f64, f64), (f64, f64)),
         near: (&[usize], &[VertexKey]),
-        at: &[VertexKey],
+        (at, held): (&[VertexKey], &[VertexKey]),
         read: impl FnOnce(&Result<Presentation<'_>, Unpresented>) -> R,
     ) -> (Vec<VertexKey>, R) {
         let local = Local {
@@ -26563,7 +26564,17 @@ mod presentation_rows {
         };
         let got = present_plane(&on_floor, near.0, near.1, band());
         let seen = read(&got);
-        (unsigned_by_row(&piece, &got, at), seen)
+        let typed = Local {
+            edges: vec![0, 1],
+            vertices: core::iter::once(vertex(1))
+                .chain(held.iter().copied())
+                .collect(),
+        };
+        let typed = Piece {
+            local: &typed,
+            ..piece
+        };
+        (unsigned_by_row(&typed, &got, at), seen)
     }
 
     /// **A row read alone is unsigned against a partner stuck at its
@@ -26572,11 +26583,13 @@ mod presentation_rows {
     /// vertex: the curve up to the vertex is the zero, a row read alone.
     /// Against a partner stuck at vertex 1 it is typed unsigned there;
     /// against one stuck at vertex 2, which the cell does not hold, it is
-    /// not; and on a sphere, whose poses may read a smaller cell as a
-    /// parallel, it is not.
+    /// not; against one stuck at vertex 3, held but an end of the line
+    /// only, not of the row's edge, it is not; and on a sphere, whose
+    /// poses may read a smaller cell as a parallel, it is not.
     ///
     /// Red if the row is not typed at its vertex, if it is typed at a
-    /// vertex the cell does not hold, or if the sphere guard goes.
+    /// vertex the cell does not hold or the row's edge does not end at,
+    /// or if the sphere guard goes.
     #[test]
     fn a_row_read_alone_is_unsigned_against_a_partner_stuck_at_its_vertex_only() {
         let b = spline_corner(
@@ -26589,13 +26602,30 @@ mod presentation_rows {
             Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_none()),
             _ => false,
         };
-        let (typed, read) = row_unsigned(&floor(), &b, cell, (&[0], &[]), &[vertex(1)], alone);
+        let (typed, read) =
+            row_unsigned(&floor(), &b, cell, (&[0], &[]), (&[vertex(1)], &[]), alone);
         assert!(read, "the cell is presented by the row read alone");
         assert_eq!(typed, vec![vertex(1)], "unsigned at the row's vertex");
-        let (elsewhere, _) = row_unsigned(&floor(), &b, cell, (&[0], &[]), &[vertex(2)], alone);
+        let (elsewhere, _) =
+            row_unsigned(&floor(), &b, cell, (&[0], &[]), (&[vertex(2)], &[]), alone);
         assert_eq!(elsewhere, Vec::new(), "a vertex the cell does not hold");
-        let (sphere, read) =
-            row_unsigned(&unit_sphere(), &b, cell, (&[0], &[]), &[vertex(1)], alone);
+        let (off_row, _) = row_unsigned(
+            &floor(),
+            &b,
+            cell,
+            (&[0], &[]),
+            (&[vertex(3)], &[vertex(3)]),
+            alone,
+        );
+        assert_eq!(off_row, Vec::new(), "a held vertex no row's edge ends at");
+        let (sphere, read) = row_unsigned(
+            &unit_sphere(),
+            &b,
+            cell,
+            (&[0], &[]),
+            (&[vertex(1)], &[]),
+            alone,
+        );
         assert!(read, "the same presentation, the piece on a sphere");
         assert_eq!(sphere, Vec::new(), "on a sphere");
     }
@@ -26626,7 +26656,7 @@ mod presentation_rows {
             &b,
             ((0.5, 1.1), (-0.1, 0.6)),
             (&[1], &[vertex(1)]),
-            &[vertex(1)],
+            (&[vertex(1)], &[]),
             |p| match p {
                 Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_some()),
                 _ => false,
@@ -26639,7 +26669,7 @@ mod presentation_rows {
             &b,
             ((0.6, 1.1), (-0.1, 0.4)),
             (&[1], &[vertex(1)]),
-            &[vertex(1)],
+            (&[vertex(1)], &[]),
             |p| match p {
                 Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..)) => {
                     sign_on(&psi, None, q, None, band()).map(|d| d.side())
