@@ -5,7 +5,7 @@ title: A whole spline patch whose collapsed side has no null edge is presented t
 status: review
 branch: embedchart/collapsed-patch-rectangle
 opened: 2026-12-07
-priority: P1
+priority: P3
 cost: M
 refs: [a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate]
 ---
@@ -41,25 +41,46 @@ separators soundly, or refuses `Collapsed` the way a null edge does
 
 ## Traced (2026-12-07, `embedchart/collapsed-patch-rectangle`)
 
-**No false certificate: the case is not reached by a built body, and
-the pairs the walk reaches at the side all split.** The guard now reads
-the one list.
+**No false certificate; the guard moved to the one list.** Whole ∧
+placed collapse is unreachable, because `iso_bounded_domain` needs the
+loop to pass every side. The one unproven part is named below: an edge
+with a certified curve whose image is the point `V`.
+
+Re-banded P1 → P3: the P1 was for the suspicion of a soundness hole,
+which the trace settles. What remains is a guard that no built body can
+take red, which the bands put at P3 ("a guard does not inherit the band
+of what it guards").
 
 **The walk past the self-pair.** On
 `embedchart/collapsed-patch-rectangle-measure` (MEASUREMENT ONLY),
 `CPR_SKIP_SELF` lets `certify_self` go past its `CollapsedChart`
 refusal, and `CPR_TRACE` stamps every two-face `certify_pair_in` pair
-with a collapsed vertex in `near`. On the f64 pinned corner as built,
-1,489 such pairs were read before the debug run was stopped. Every one
-split, and none was certified:
+with a collapsed vertex in `near`. Each body, in the program's five
+poses at f64, walked to the pair budget. All 21,019 traced pairs split
+under `Departure`, and none was certified:
 
-| pair | near | presentations | outcome | count |
+| body / pose (f64) | pair budget | wall vs wall at `V` | cap vs wall | certified |
 |---|---|---|---|---|
-| wall 3 against wall 6 | `V` alone | both `Zero::None` | `Split`, vertex | 1,113 |
-| cap 1 or 2 against wall 3 or 6 | a cap edge and `V` | wall `None` or `Side(edge)`; cap `Side`, `Point(V)` or `Local` | `Split`, edge | 376 |
+| pinned / as built | 65,536 | 4,321 | 808 | 0 |
+| pinned / turned about a generic axis | 65,536 | 4,405 | 808 | 0 |
+| pinned / mirrored across a generic plane | 65,536 | 4,405 | 808 | 0 |
+| pinned / a hundred units out | 16,384 | 1,113 | 376 | 0 |
+| pinned / on non-dyadic coordinates | 16,384 | 1,113 | 376 | 0 |
+| lune / as built | 16,384 | — | 542 | 0 |
+| lune / turned about a generic axis | 16,384 | — | 430 | 0 |
+| lune / a hundred units out | 16,384 | — | 542 | 0 |
+| lune / on non-dyadic coordinates | 16,384 | — | 542 | 0 |
+| lune / mirrored across a generic plane | 16,384 | — | 430 | 0 |
 
-Every wall piece was `whole = false`. The pinned corner's walls are
-trimmed faces, so the whole-patch branch never reads them.
+The wall-against-wall pairs share `V` alone, and both walls are
+presented with `Zero::None`, so they are signed by value, with
+`ψ(V) = 0` in both enclosures. Each cap-against-wall pair holds a cap
+edge and `V`. The lune is one wall between two caps, so it has no
+wall-against-wall pair. Seven poses walked to 16,384 pairs instead of
+the door's 65,536: at the full budget a probe held past 5 GB, and the
+container's memory limit killed it.
+
+Every wall piece was `whole = false`. The walls are trimmed faces, so the whole-patch branch never reads them.
 
 **Why no built whole patch has a placed collapsed side.** `piece.whole`
 is `Region::Whole`, which `iso_bounded_domain` (`clearance.rs`) grants
@@ -87,13 +108,38 @@ enclosure over the rectangle's jet or image ([`sign_on`]):
   `Along::at`, the past side's injectivity by kind) are built from
   `singular_ends` or for analytic faces only, never for a NURBS chart.
 
-`tied_apart` and the pencil were not read line by line. That is why the
-guard below closes the row, rather than this argument alone.
+- `tied_apart` reads each face's zero at `V` as a corner
+  (`Zero::Point`) or a side through `V` (`Zero::Through`), and nothing
+  else (`tied_side`). Each must leave the tie's plane at a sine decided
+  one strict sign over the rectangle, and each tied side's arms must
+  have a run along the ray decided one strict sign. A NURBS face at a
+  collapsed `V` is presented with `Zero::None` on the trimmed path, so
+  `tied_side` returns `None`. On a whole patch no clip lies on the
+  collapsed side (no edge does), so it is no corner's side. Were it one,
+  its arm's run along the ray is `Φ`'s derivative along the side, `0`,
+  so the run is not decided and no bend is read.
+- The lens needs two shared crease edges meeting at `V` (`lens`); two
+  walls at a collapsed `V` share `V` alone, and a cap shares one edge.
+  The pencil reads two cylinder carriers only (`Implicit::Cylinder` on
+  both). A NURBS face has no implicit, so it gives `Pencil::Unread`,
+  which refuses and never certifies.
 
 **The guard.** `present_chart_in` refuses `Unpresented::Collapsed` on a
 whole patch at any vertex of `Boundary::collapsed` its cell holds, the
 list PR 8720 made the one list, in place of a local null edge alone.
 For a null edge this is the same rule (`Local::of` reaches a null edge
 exactly where it reaches one of its ends). The guard moves no built
-body. The pin is
+body, as measured with a `CPR_GUARD` stamp at every firing past the
+null-edge rule and at every whole piece presented:
+- **Tour `embed_walk`:** 79 of 83 hold, as on main. 33,260 whole
+  pieces, none with a collapsed vertex. 0 firings.
+- **Census door over `sweep::all`'s loft tests** (stopped partway):
+  95 asks, 94 `Embedded`, and 1 `Uncertified` on a ball across two
+  close arcs, a shared edge, not a collapse. 0 firings.
+
+The guard returns early only where it fires, so no verdict differs from
+main's. The pin is
 `presentation_rows::a_whole_patch_is_not_presented_at_its_placed_collapsed_side`.
+Its fixture is a state production does not reach today: a whole patch
+whose collapsed side carries no edge. It is a guard that holds if
+`iso_bounded_domain` or the lift ever admits one.

@@ -29622,6 +29622,12 @@ mod presentation_rows {
     /// the vertex is presented, and so is one holding a vertex check 6
     /// placed nowhere. Red if the refusal reads null edges alone, or
     /// reads a collapsed vertex the cell does not hold.
+    ///
+    /// No built body reaches this state: a face is a whole patch only
+    /// where its loop's iso images pass every side of the knot domain
+    /// (`clearance::iso_bounded_domain`), and a collapsed side with no
+    /// edge on it leaves that chain open. The row guards a lift or a
+    /// domain check that would admit one.
     #[test]
     fn a_whole_patch_is_not_presented_at_its_placed_collapsed_side() {
         use geom_core::spline::{KnotVector, Knots};
