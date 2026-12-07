@@ -34,7 +34,7 @@
 //!   into, always `usize`. Every count in the crate is
 //!   [`ceil_count`]`(span, step)`, or [`turn_count`]`(span, step)` where
 //!   the span is an angle and no piece may be wider than
-//!   [`MAX_ANGULAR_STEP`], or a rule applied to one
+//!   [`MAX_ANGULAR_TURNS`] of a turn, or a rule applied to one
 //!   (`trimmed::repeat_columns` takes the least count that clears the
 //!   pole guard, and `chart_table::AnalyticRow::lattice_rows` floors a
 //!   strip on one meridian at one row; each doc says why).
@@ -293,12 +293,14 @@ pub(crate) struct SizingTols {
 }
 
 /// The fewest pieces a whole turn is cut into, `N`. **Structural**: the
-/// angular cap is derived from it ([`MAX_ANGULAR_STEP`]).
+/// angular cap is derived from it ([`MAX_ANGULAR_TURNS`]).
 const PIECES_PER_TURN: f64 = 8.0;
 
-/// **The widest piece of an angular window**, `turn·(N + 1)/N²` with
-/// `N` = [`PIECES_PER_TURN`]: 9/64 of a turn. **Structural.** It is
-/// applied once, in [`turn_step`].
+/// **The widest piece of an angular window, in turns**: `(N + 1)/N²`
+/// with `N` = [`PIECES_PER_TURN`], 9/64 of a turn. **Structural.** It is
+/// applied once, in [`turn_step`], which reads the turn from its home
+/// (`geom_core::period::Period::angle`); `turn_step(+∞)` is the cap in
+/// radians.
 ///
 /// A whole turn is then at least `N` pieces however its edges divide it
 /// (`turn/cap = N²/(N + 1)` lies in `(N − 1, N)`, and the sum of the
@@ -317,8 +319,7 @@ const PIECES_PER_TURN: f64 = 8.0;
 /// a whole turn (`k ≤ N`; `N + 1` `N`ths of a turn is `N` pieces
 /// exactly). A NURBS parameter is not an angle, and its counts take no
 /// cap.
-pub(crate) const MAX_ANGULAR_STEP: f64 =
-    core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
+const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
 
 /// Sanity cap on any single count (δ small enough to exceed this would
 /// allocate gigabytes before failing anywhere else). **Structural.**
@@ -863,14 +864,14 @@ pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError>
 }
 
 /// **The widest piece of an angular window at the theorem's step
-/// `step`**: the lesser of `step` and [`MAX_ANGULAR_STEP`], the one place
-/// the cap is applied (its readers are `crates/mesh/README.md`
+/// `step`**: the lesser of `step` and [`MAX_ANGULAR_TURNS`] of a turn,
+/// the one place the cap is applied (its readers are `crates/mesh/README.md`
 /// `[mesh.sizing]`'s). A step that is not a length ([`is_length`]) is
 /// returned as it is, for the count that reads it to refuse with its own
 /// span: `f64::min` would answer the cap for a NaN.
 pub(crate) fn turn_step(step: f64) -> f64 {
     if is_length(step) {
-        step.min(MAX_ANGULAR_STEP)
+        step.min(geom_core::period::Period::<f64>::angle().length() * MAX_ANGULAR_TURNS)
     } else {
         step
     }
@@ -1426,7 +1427,7 @@ mod tests {
     }
 
     /// **A step function answers its theorem past the cap.** At a target
-    /// where each theorem's step is wider than [`MAX_ANGULAR_STEP`] (up to
+    /// where each theorem's step is wider than the cap (up to
     /// a whole turn, and the vacuous `+∞`), each step is its closed form,
     /// bit for bit, and spends exactly the target of its bound; the
     /// certificate of a cell or chord at that step holds it. A step
@@ -1436,7 +1437,7 @@ mod tests {
     #[allow(clippy::float_cmp)] // the closed forms are the same expressions
     fn every_step_function_answers_its_theorem_past_the_cap() {
         use geom_core::Point3;
-        let cap = MAX_ANGULAR_STEP;
+        let cap = turn_step(f64::INFINITY);
         // The sagitta, to a whole turn and past it.
         for (target, rho) in [(0.5_f64, 1.0_f64), (1.5, 1.0), (1.99, 1.0), (3.0, 2.0)] {
             let h = sagitta_step(target, rho);
@@ -1598,7 +1599,7 @@ mod tests {
                 windows.extend([up, down]);
             }
             for window in windows {
-                for step in [MAX_ANGULAR_STEP, 1.0, 3.0, f64::INFINITY] {
+                for step in [turn_step(f64::INFINITY), 1.0, 3.0, f64::INFINITY] {
                     assert_eq!(
                         turn_count(window, step),
                         Ok(k),
@@ -1623,7 +1624,8 @@ mod tests {
         for k in 1..=8_u32 {
             let window = f64::from(k) * eighth;
             let (above, below) = (f64::from(k) / 9.0, 1.0 - f64::from(k) / 9.0);
-            let count = |pieces: f64| turn_count(window + pieces * MAX_ANGULAR_STEP, f64::INFINITY);
+            let cap = turn_step(f64::INFINITY);
+            let count = |pieces: f64| turn_count(window + pieces * cap, f64::INFINITY);
             let k = k as usize;
             assert_eq!(count(0.0), Ok(k), "{k} eighths");
             assert_eq!(
@@ -1650,6 +1652,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **The cap is 9/64 of a turn, bit for bit**: `turn_step(+∞)`, the
+    /// turn read from its home times [`MAX_ANGULAR_TURNS`], is the
+    /// expression `τ·(N + 1)/N²` it is derived as.
+    #[test]
+    fn the_cap_is_nine_sixty_fourths_of_a_turn() {
+        let derived =
+            core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
+        assert_eq!(turn_step(f64::INFINITY).to_bits(), derived.to_bits());
+        assert_eq!(MAX_ANGULAR_TURNS, 9.0 / 64.0);
     }
 
     /// **A step that is not a length refuses through the angular count**,

@@ -13,7 +13,7 @@
 //!   φ = 2·acos(1 − δ/ρ) (the closed-form sagitta bound
 //!   ρ(1 − cos(φ/2)) ≤ δ); n is the angular count of Δt at φ
 //!   (`sizing::turn_count`), no chord wider than
-//!   `sizing::MAX_ANGULAR_STEP`.
+//!   `sizing::MAX_ANGULAR_TURNS` of a turn.
 //! - Ellipse, spiric and B-spline carriers: the curvature-bound step
 //!   from each kind's closed-form or hull `sup|C″|`.
 //!
@@ -693,7 +693,7 @@ struct Ask<'a> {
 /// extent, whatever rows the lane lays there for its triangles' shape.
 struct FaceLattice {
     /// The widest a chord's image may step on each chart axis: on an
-    /// analytic chart the row's width at its step ([`AnalyticRow::width`],
+    /// analytic chart the row's width at its step ([`crate::chart_table::AnalyticRow::width`],
     /// no wider than the angular cap on an angle's axis), on a spline
     /// chart the step. A step that is not a length passes as it is, and
     /// [`axis_count`] refuses it on the piece it was asked of.

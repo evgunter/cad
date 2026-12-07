@@ -4,7 +4,7 @@
 #
 # THE RULE (`crates/mesh/README.md` `[mesh.sizing]` and "The mesher's
 # other constants"; `work/tesslane/the-angular-cap-is-a-width-off-the-round-fractions-of-a-turn.md`).
-# `mesh::sizing::MAX_ANGULAR_STEP` is applied once: `sizing::turn_step`
+# `mesh::sizing::MAX_ANGULAR_TURNS` is applied once: `sizing::turn_step`
 # takes the lesser of a theorem's step and the cap, and every angular
 # count (a face's lattice through `turn_count`, a chord schedule's
 # pieces through `chords::FaceLattice::widths`) reads it from there. A
@@ -33,8 +33,8 @@ gate_exact_skip --skip-cfg-test \
   --subject "the angular cap's definition and \`turn_step\`'s minimum, the two lines this gate skips by exact text, are" \
   --repair "If the cap moved, move this skip with it in the same change; if a second line now applies it, route that count through \`sizing::turn_step\` instead of widening the skip." \
   "$HOME_FILE" \
-  'pub(crate) const MAX_ANGULAR_STEP: f64 =' \
-  '        step.min(MAX_ANGULAR_STEP)'
+  'const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);' \
+  '        step.min(geom_core::period::Period::<f64>::angle().length() * MAX_ANGULAR_TURNS)'
 
 gate() {
   gate_require_crate_sources
@@ -42,7 +42,7 @@ gate() {
   gate_exact_skip_subject
   local hits
   hits=$(gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" \
-    | gate_grep -E '\bMAX_ANGULAR_STEP\b' \
+    | gate_grep -E '\bMAX_ANGULAR_TURNS\b' \
     | gate_exact_skip_filter)
   if [ -n "$hits" ]; then
     printf '%s\n' "$hits"
@@ -60,16 +60,16 @@ gate_plant_clean() {
 # A step function capping its own answer: the shape `cap_angular` had.
 plant_a_second_cap() {
   gate_exact_skip_plant_home "$1"
-  printf 'pub(crate) fn capped(step: f64) -> f64 { step.min(MAX_ANGULAR_STEP) }\n' \
+  printf 'pub(crate) fn capped(step: f64) -> f64 { step.min(core::f64::consts::TAU * MAX_ANGULAR_TURNS) }\n' \
     >> "$1/$HOME_FILE"
 }
 
 plant_prose_and_a_test() {
   gate_exact_skip_plant_home "$1"
   {
-    printf '/// Counted no wider than [`MAX_ANGULAR_STEP`].\n'
-    printf 'pub fn ok(a: f64) -> f64 { a } // MAX_ANGULAR_STEP in a trailing comment\n'
-    printf '#[cfg(test)]\nmod tests {\n    #[test]\n    fn pins() { assert!(super::MAX_ANGULAR_STEP > 0.0); }\n}\n'
+    printf '/// Counted no wider than [`MAX_ANGULAR_TURNS`].\n'
+    printf 'pub fn ok(a: f64) -> f64 { a } // MAX_ANGULAR_TURNS in a trailing comment\n'
+    printf '#[cfg(test)]\nmod tests {\n    #[test]\n    fn pins() { assert!(super::MAX_ANGULAR_TURNS > 0.0); }\n}\n'
   } >> "$1/$HOME_FILE"
 }
 

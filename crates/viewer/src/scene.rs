@@ -1040,7 +1040,7 @@ pub fn scene_of_body(
 ///   both directions then costs up to ~1.4% more per unit of `1/δ` at
 ///   the answer than at the rung. The excess vanishes as `δ/ρ → 0` and
 ///   reaches 1.4% only where the rung's step meets the angular cap
-///   (`mesh::sizing::MAX_ANGULAR_STEP`, which every angular count
+///   (`mesh::sizing::MAX_ANGULAR_TURNS`, which every angular count
 ///   applies). `curvature_step` (tori, ellipses, spirics, NURBS grids) is
 ///   exactly `√δ` and adds nothing.
 /// - **Either way: the `ceil`.** A curved face cut `n_u × n_v` draws

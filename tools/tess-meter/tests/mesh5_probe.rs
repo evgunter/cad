@@ -22,7 +22,7 @@
 //!   register of them.
 //! - `schedule()` restates two kernel constants with nothing keeping
 //!   them in step: its `FRAC_PI_4` cap is the reviewed tree's, which
-//!   `mesh::sizing::MAX_ANGULAR_STEP` no longer is, and its sagitta on
+//!   `mesh::sizing::MAX_ANGULAR_TURNS` no longer is, and its sagitta on
 //!   `ρ_max·cos α` is
 //!   `mesh::sizing::cone_grid_step`, both `pub(crate)` and not
 //!   importable from outside the workspace. If the kernel's spelling
