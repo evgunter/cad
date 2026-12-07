@@ -1648,21 +1648,12 @@ impl SplitFinishError {
                  along it have no decision to record. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
-            Self::OnVertexUnplaced {
-                vertex,
-                face,
-                error,
-            } => {
-                write!(
-                    f,
-                    "a vertex {vertex:?} lying in the cut could not be placed against the cut \
-                     face {face:?}: "
-                )?;
-                match at {
-                    Some(at) => f.write_str(&error.render(at)),
-                    None => write!(f, "{error}"),
-                }
-            }
+            Self::OnVertexUnplaced { .. } => write!(
+                f,
+                "a corner of the body lying in the cut, its faces all on one side, could not \
+                 be placed against the cut face around it. Recourse: {}",
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
             Self::SlitHoming { error, .. } => error.render_as(
                 f,
                 "placing a slit an edge in the cut leaves",

@@ -1004,7 +1004,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            CellOffItsSide, ResultInvalid,
+            CellOffItsSide, ResultInvalid, OnVertexUnplaced,
             ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
@@ -3168,6 +3168,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 error: topo::PointInLoopError::RayExhausted {
                     r#loop: LoopKey::default(),
                 },
+            },
+        ),
+        (
+            "OnVertexUnplaced",
+            F::OnVertexUnplaced {
+                vertex,
+                face,
+                error: topo::ContainError::RayExhausted(LoopKey::default()),
             },
         ),
         (
