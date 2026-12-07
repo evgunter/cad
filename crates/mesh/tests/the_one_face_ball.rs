@@ -105,17 +105,17 @@ fn the_one_face_ball_meshes_as_the_ball_or_its_void_from_either_pole() {
     }
 }
 
-/// **A wrap edge carried by two or three edges is one strip, whichever
-/// half the walk opens on.** The one-face ball with its wrap edge split
+/// **A wrap edge carried by two or three edges meshes as one, whichever
+/// half the loop opens on.** The one-face ball with its wrap edge split
 /// off the poles, at points across the meridian, from either pole: its
-/// loop walks the edges down and back, its chart image is still empty and
-/// its tips are still the poles, so each side is one column across the
-/// splits and the strip meshes as the ball, and reverted as its void. The
-/// split moves the loop's first half-edge off the near tip, so the lift's
-/// near half is not the identity on every row: the strip reads the far
-/// half's lift relative to the near half's, not the far half's alone. The
-/// split vertices are joinable at rest, which tier 3 refuses and
-/// `tessellate` does not re-validate.
+/// loop runs the edges down and back, and its tips are still the poles,
+/// so the chart lane's lattice over the lift's domain meshes it as the
+/// ball, and reverted as its void. The split moves the loop's first
+/// half-edge off the near tip, so the lift's near half is not the
+/// identity on every row: the lattice reads the far half's lift relative
+/// to the near half's, not the far half's alone. The split vertices are
+/// joinable at rest, which tier 3 refuses and `tessellate` does not
+/// re-validate.
 #[test]
 fn a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on() {
     let (volume, area) = BALL;
@@ -149,9 +149,10 @@ fn a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on() {
 
 /// **The one-face spindle meshes as its revolve.** A lemon, a spindle
 /// torus's outer sheet whose two apexes are the singular points, revolved
-/// fully into one face with one wrap edge from either apex: the strip's
+/// fully into one face with one wrap edge from either apex: the loop's
 /// turn round each apex is the lift's, on a chart whose singular points
-/// are sheet apexes, not a sphere's poles. It meshes watertight with its
+/// are sheet apexes, not a sphere's poles, and the lattice's pole rows
+/// read it there (`trimmed::on_their_rows`). It meshes watertight with its
 /// revolve's volume, and reverted as its void, at three bulges.
 #[test]
 fn the_one_face_spindle_meshes_as_its_revolve() {

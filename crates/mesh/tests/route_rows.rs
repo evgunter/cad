@@ -244,10 +244,10 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 
 /// **A section tilted within the band meshes to its pinned bytes.** The
 /// ball less a slab turned a few nanoradians: the circle's axis class
-/// lands in the band at the shape door (margin ≈ θ), but the mint stored
-/// each sphere face's section as a projected image, which is no iso
-/// line, so the route sends the face to the chart lane without asking
-/// the door. Each cell meshes, passes `check_mesh`, and digests to the
+/// lands in the band (margin ≈ θ), and the mint stored each sphere
+/// face's section as a projected image, which is no iso line; the route
+/// sends every curved face to the chart lane, which reads that image
+/// through the lift and asks no axis class. Each cell meshes, passes `check_mesh`, and digests to the
 /// bytes pinned here. The four `x0 = 0.3` cells' bytes are read with
 /// the body's vertices as the boolean rounds them on unit carrier
 /// directions (a few ulps from the rounding before them, the mesh's

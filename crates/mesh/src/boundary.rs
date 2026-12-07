@@ -1,6 +1,15 @@
-//! A face's boundary loops as the lanes and the memo read them: each
-//! loop's half-edges in `next` order, an edge's certified carrier, and
-//! the key of a triangle side that the censuses read.
+//! A face's boundary as the lanes and the memo read it, and the side
+//! key the censuses share:
+//!
+//! * [`loop_edges`] and [`loop_half_edges`]: each loop's traversals in
+//!   `next` order, with or without the half-edge (the one cycle walk);
+//! * [`edge_curve`]: an edge's certified curve, every miss typed;
+//! * [`edge_key`] and [`sides`]: the order-free key of a triangle side,
+//!   and a triangle's three, which every census of sides reads;
+//! * [`overused_identified_edge_in`]: the fan census about an
+//!   identified vertex, which finds an edge one patch uses three or more
+//!   times (the chart lane runs it on each emitted patch whose polygon
+//!   repeats an id).
 
 use std::collections::HashMap;
 

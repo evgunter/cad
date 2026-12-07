@@ -1298,10 +1298,10 @@ fn a_notched_or_holed_pipe_wall_meshes() {
 /// whose two side planes hold the axis — once from below the south pole
 /// to a parallel, across the chart's seam and beside it, and once from a
 /// parallel past the north pole: the ball's face keeps a re-entrant
-/// corner at the parallel, bounded by rims and meridians alone. The
-/// shape door decides that face is no rectangle (`props_rim_level`), so
-/// it goes to the chart lane's sphere arm, and every op meshes at
-/// every δ and is the body's ([`geometry`]). The cone and the torus have
+/// corner at the parallel, bounded by rims and meridians alone. Like
+/// every curved face it meshes on the chart lane's sphere arm, over the
+/// domain the lift reads from its loop, and every op meshes at every δ
+/// and is the body's ([`geometry`]). The cone and the torus have
 /// no such row: the boolean refuses a box through either wall
 /// (`CurvedPierceUnsupported`), so no door builds their notch.
 #[test]
