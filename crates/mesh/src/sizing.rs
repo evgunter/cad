@@ -38,6 +38,13 @@
 //!   (`trimmed::repeat_columns` takes the least count that clears the
 //!   pole guard, and `chart_table::AnalyticRow::lattice_rows` floors a
 //!   strip on one meridian at one row; each doc says why).
+//!   Which door a count enters by: [`ceil_count`] for a window that is a
+//!   length (a NURBS parameter, a slant); [`turn_count`] for one that is
+//!   an angle by its carrier (a circle's, an ellipse's or a spiric's
+//!   parameter); `chart_table::AnalyticRow::axis_count` for a chart
+//!   axis, whose row says whether it is an angle; and
+//!   `chords::axis_count` for a chord side's per-piece ask, an `f64`
+//!   that admits `∞`, over widths its face's row gave.
 //!
 //! **The rule, in one sentence:** *"step" names an `f64` increment and
 //! nothing else; a `usize` count is never called a step, and neither is
@@ -853,21 +860,6 @@ pub(crate) fn capped_count(count: f64) -> Result<usize, TessellateError> {
 /// [`ceil_count`]'s, which a step that is not a length reaches as it is.
 pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError> {
     ceil_count(span, turn_step(step))
-}
-
-/// The count of a window of `span` at `step` on a chart axis: the
-/// angular count ([`turn_count`]) where the axis is an angle, the plain
-/// ceiling ([`ceil_count`]) where it is a length.
-///
-/// # Errors
-///
-/// [`ceil_count`]'s.
-pub(crate) fn window_count(span: f64, step: f64, angle: bool) -> Result<usize, TessellateError> {
-    if angle {
-        turn_count(span, step)
-    } else {
-        ceil_count(span, step)
-    }
 }
 
 /// **The widest piece of an angular window at the theorem's step

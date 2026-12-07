@@ -68,9 +68,10 @@ use topo::{Body, FaceKey};
 use crate::cert;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
 use crate::sizing::{
-    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, window_count,
+    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, turn_step,
 };
 use crate::types::TessellateError;
+use geom_brep::ChartAxis;
 
 /// What the mesh knows about one face's chart (module docs). The spline
 /// row borrows the face's certified cell table from the chord pass's
@@ -342,33 +343,40 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// Whether each chart axis, `(u, v)`, is an angle, whose windows are
-    /// counted with the angular cap: the surface's own answer
-    /// ([`Surface::angle_periods`], the one home of it).
-    pub(crate) fn angular(&self) -> (bool, bool) {
-        self.surface
+    /// The widest piece of a window on chart axis `axis` at the step
+    /// `step`: on an angle's axis no wider than the angular cap
+    /// (`sizing::turn_step`), on a length's the step itself. Which axis is
+    /// an angle is the surface's answer ([`Surface::angle_periods`], its
+    /// one home).
+    pub(crate) fn width(&self, axis: ChartAxis, step: f64) -> f64 {
+        let angle = self
+            .surface
             .angle_periods()
-            .map_or((false, false), |(u, v)| (u.is_some(), v.is_some()))
+            .is_some_and(|(u, v)| match axis {
+                ChartAxis::U => u.is_some(),
+                ChartAxis::V => v.is_some(),
+            });
+        if angle { turn_step(step) } else { step }
     }
 
-    /// The counts of the windows `(uspan, vspan)` at the steps `(hu, hv)`,
-    /// each through `sizing::window_count` on its axis ([`Self::angular`]).
+    /// The count of a window of `span` on chart axis `axis` at the step
+    /// `step`: the ceiling over [`Self::width`].
     ///
     /// # Errors
     ///
-    /// `sizing::window_count`'s.
-    pub(crate) fn counts(
+    /// `sizing::ceil_count`'s.
+    pub(crate) fn axis_count(
         &self,
-        (uspan, vspan): (f64, f64),
-        (hu, hv): (f64, f64),
-    ) -> Result<(usize, usize), TessellateError> {
-        let (au, av) = self.angular();
-        Ok((window_count(uspan, hu, au)?, window_count(vspan, hv, av)?))
+        axis: ChartAxis,
+        span: f64,
+        step: f64,
+    ) -> Result<usize, TessellateError> {
+        ceil_count(span, self.width(axis, step))
     }
 
     /// The steps a lane's lattice lays, `(column, row step)`, from the
-    /// width its columns are counted at (`sizing::turn_step`, the lesser of
-    /// the cell step `hu` and the angular cap) and the cell step `hv`
+    /// width its columns are counted at ([`Self::width`] on `u`) and the
+    /// cell step `hv`
     /// ([`Self::steps`]): on a cone, rows every `ρ_max·column` metres,
     /// square in 3-D at the face's largest radius at that width, which
     /// shape the triangulation and move no bound; elsewhere `hv` as it is
@@ -412,7 +420,7 @@ impl<'a> AnalyticRow<'a> {
     /// rows made 1.2 to 223 times.
     ///
     /// The sphere, the torus and the spindle sheet: uniform, `v1 − v0`
-    /// counted at `hv` on its axis ([`Self::counts`]) gaps.
+    /// counted at `hv` on its axis ([`Self::axis_count`]) gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
@@ -504,7 +512,7 @@ impl<'a> AnalyticRow<'a> {
             }
             Analytic::Cylinder { .. } => Ok(Vec::new()),
             Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
-                let (_, n) = self.counts((0.0, v1 - v0), (f64::INFINITY, hv))?;
+                let n = self.axis_count(ChartAxis::V, v1 - v0, hv)?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
         }
@@ -754,6 +762,7 @@ pub(crate) fn at_a_singular_point(
 mod tests {
     use super::AnalyticRow;
     use geom::Surface;
+    use geom_brep::ChartAxis;
     use geom_core::{Point3, Vec3};
 
     /// **Which chart axis is an angle, through the counts.** A whole turn
@@ -810,9 +819,10 @@ mod tests {
         let tau = core::f64::consts::TAU;
         for (what, surface, want) in kinds {
             let row = AnalyticRow::new(&surface, 1.0).unwrap();
+            let count = |axis| row.axis_count(axis, tau, f64::INFINITY).unwrap();
             assert_eq!(
-                row.counts((tau, tau), (f64::INFINITY, f64::INFINITY)),
-                Ok(want),
+                (count(ChartAxis::U), count(ChartAxis::V)),
+                want,
                 "{what}: a whole turn on each axis"
             );
         }

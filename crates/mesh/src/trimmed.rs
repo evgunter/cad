@@ -361,7 +361,7 @@ use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
 use crate::region::{Crossings, classify_faces, edge_key};
-use crate::sizing::{SizingTols, ceil_count, turn_count, turn_step};
+use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
 
@@ -647,8 +647,12 @@ pub(crate) fn tessellate_trimmed(
             // and the lattice the row lays from them: its columns counted at
             // the angular width, its rows from that width.
             let (hu, hv) = arm_steps(a, tol.delta);
-            let nu = repeat_columns(&polygon, (u0, u1), turn_count(u1 - u0, hu)?)?;
-            let width = turn_step(hu);
+            let nu = repeat_columns(
+                &polygon,
+                (u0, u1),
+                a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
+            )?;
+            let width = a.width(geom_brep::ChartAxis::U, hu);
             let rows = a.lattice_rows(
                 (v0, v1),
                 a.lattice_steps(width, hv),

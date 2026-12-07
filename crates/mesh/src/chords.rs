@@ -73,7 +73,7 @@
 use std::collections::HashMap;
 
 use geom::Curve3;
-use geom_brep::{NoSpeedBound, Pcurve};
+use geom_brep::{ChartAxis, NoSpeedBound, Pcurve};
 use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
@@ -82,7 +82,7 @@ use topo::{Body, EdgeKey, FaceKey};
 use crate::chart_table::ChartRow;
 use crate::nurbs_cert::{FaceBounds, face_bound};
 use crate::sizing::{
-    ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count, turn_step,
+    ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
 use crate::types::TessellateError;
 
@@ -341,7 +341,7 @@ fn rational_carrier_m_bound(
 /// **The one chord rule.** Each chord's image, on each side of the edge
 /// whose face's lattice the rule reads ([`FaceLattice::of`]), spans at
 /// most one of that lattice's steps `(h_u, h_v)` on each chart axis, on an
-/// angle's axis no wider than the angular cap ([`FaceLattice::widths`]). A
+/// angle's axis no wider than the angular cap (`FaceLattice`'s widths). A
 /// piece `[a, b]` of the span chorded uniformly at `k` chords has
 /// `k ≥ ⌈s_u·(b−a)/h_u⌉` and `⌈s_v·(b−a)/h_v⌉`, with `(s_u, s_v)` the
 /// per-axis speed bound of the image that side's lane reads over that
@@ -456,7 +456,7 @@ fn rule_sides<'a>(
         let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
         joints = lcm(joints, ask.joints);
         sides.push(Side {
-            steps: lattice.widths(),
+            steps: lattice.widths,
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
@@ -684,18 +684,20 @@ struct Ask<'a> {
     image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
 }
 
-/// A face's lattice as the chord rule reads it: its steps per chart axis
-/// at the face's target, and which image of a boundary half-edge its
-/// lane reads.
+/// A face's lattice as the chord rule reads it: the widths its steps
+/// allow per chart axis at the face's target, and which image of a
+/// boundary half-edge its lane reads.
 ///
 /// A step is the one the lane's cell bound needs on that axis: `+∞` along
 /// a ruling (a cylinder's or a cone's `v`), where no cell bound reads the
 /// extent, whatever rows the lane lays there for its triangles' shape.
 struct FaceLattice {
-    steps: (f64, f64),
-    /// Whether each axis is an angle ([`AnalyticRow::angular`]); a
-    /// spline chart's is neither.
-    angular: (bool, bool),
+    /// The widest a chord's image may step on each chart axis: on an
+    /// analytic chart the row's width at its step ([`AnalyticRow::width`],
+    /// no wider than the angular cap on an angle's axis), on a spline
+    /// chart the step. A step that is not a length passes as it is, and
+    /// [`axis_count`] refuses it on the piece it was asked of.
+    widths: (f64, f64),
     reads: Reads,
 }
 
@@ -740,33 +742,24 @@ impl FaceLattice {
             face_bound(bounds, payload, fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
-            row @ ChartRow::Spline { .. } => Some(Self {
-                steps: row.steps(delta),
-                angular: (false, false),
-                reads: Reads::SplineRows,
-            }),
-            ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
-                steps: crate::trimmed::arm_steps(&row, delta),
-                angular: row.angular(),
-                reads: Reads::ChartRows {
-                    singular: !row.singular_points().is_empty(),
-                },
-            }),
+            row @ ChartRow::Spline { .. } => {
+                let steps = row.steps(delta);
+                Some(Self {
+                    widths: steps,
+                    reads: Reads::SplineRows,
+                })
+            }
+            ChartRow::Analytic(row) if row.chorded_to_lattice() => {
+                let (hu, hv) = crate::trimmed::arm_steps(&row, delta);
+                Some(Self {
+                    widths: (row.width(ChartAxis::U, hu), row.width(ChartAxis::V, hv)),
+                    reads: Reads::ChartRows {
+                        singular: !row.singular_points().is_empty(),
+                    },
+                })
+            }
             ChartRow::Analytic(_) => None,
         })
-    }
-
-    /// The widest a chord's image may step on each chart axis: the
-    /// lattice step, on an angle's axis no wider than the angular cap
-    /// ([`turn_step`]), the width every angular count of the lattice is
-    /// taken at. A step that is not a length passes as it is, and
-    /// [`axis_count`] refuses it on the piece it was asked of.
-    fn widths(&self) -> (f64, f64) {
-        let width = |step: f64, angle: bool| if angle { turn_step(step) } else { step };
-        (
-            width(self.steps.0, self.angular.0),
-            width(self.steps.1, self.angular.1),
-        )
     }
 
     /// What this face asks of the half-edge `hek`'s edge: the per-axis
@@ -1078,7 +1071,7 @@ pub(crate) mod tests {
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
-        torus_grid_steps,
+        torus_grid_steps, turn_step,
     };
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -1366,24 +1359,28 @@ pub(crate) mod tests {
                 else {
                     continue;
                 };
+                // The widths: each step no wider than the angular cap on an
+                // angle's axis (both of a sphere's, a torus's and a
+                // spindle's; a cone's `u`).
+                let capped = |(a, b): (f64, f64)| (turn_step(a), turn_step(b));
                 let want = match (&lattice.reads, surface) {
                     (Reads::ChartRows { .. }, geom::Surface::Sphere { radius, .. }) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(delta, radius.get(), widest)
+                        capped(sphere_grid_steps(delta, radius.get(), widest))
                     }
                     (
                         Reads::ChartRows { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
                     ) => {
                         let (major_radius, minor_radius) = surface.revolved_radii();
-                        torus_grid_steps(delta, major_radius, minor_radius)
+                        capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
                     (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
-                        cone_grid_step(
+                        turn_step(cone_grid_step(
                             delta,
                             half_angle.get(),
                             cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
-                        ),
+                        )),
                         f64::INFINITY,
                     ),
                     (Reads::ChartRows { .. }, _) => {
@@ -1400,7 +1397,11 @@ pub(crate) mod tests {
                     Reads::ChartRows { .. } => 0,
                     Reads::SplineRows => 1,
                 }] += 1;
-                assert!(lattice.steps == want, "{ek:?}: steps {:?}", lattice.steps);
+                assert!(
+                    lattice.widths == want,
+                    "{ek:?}: widths {:?}",
+                    lattice.widths
+                );
                 let ask = lattice
                     .speeds(body, s.half_edge, s.face, curve, ek)
                     .unwrap();
@@ -1486,7 +1487,7 @@ pub(crate) mod tests {
                     continue;
                 };
                 let image = body.pcurve(s.half_edge).unwrap().pcurve();
-                let (hu, hv) = lattice.steps;
+                let (hu, hv) = lattice.widths;
                 for w in pass.params[&ek].windows(2) {
                     let (du, dv) = dense_extent(image, w[0], w[1]);
                     assert!(
@@ -1700,7 +1701,7 @@ pub(crate) mod tests {
                 .unwrap();
             #[allow(clippy::cast_precision_loss)]
             let per_level = 4.0
-                * crate::sizing::turn_count(core::f64::consts::FRAC_PI_2, lattice.steps.0).unwrap()
+                * crate::sizing::ceil_count(core::f64::consts::FRAC_PI_2, lattice.widths.0).unwrap()
                     as f64;
             assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             counts.push((d, schedule.count(), per_level));
