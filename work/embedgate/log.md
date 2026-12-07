@@ -102,3 +102,8 @@
   - The lane was asked to merge the gate's head (456839ad10, the script-gate fixes).
   - Dual Opus review dispatched: A session_01BJC3B3BDEJgnWbtLxQ53dg, B session_01BJC3B3kQ1jW7oPe4kjSvAf.
   - The lane filed a new row for a vertex on a curved or tied edge.
+- 2026-12-07 (orchestrator): PR 8729 reviewer A: merge, nothing blocking.
+  - Probes: a crossing near the foot is found (to 0.005 from it). Forged records are refused by confirm. Feet near the ends are handled, and so are k = 2 and 3 out of order. Three more wrong-sided OnEdge seats refuse.
+  - MINOR: three mutants survive (another piece's sub-span, forward piece order, whole-edge images), so the per-piece data is unpinned. No false Ok came of it.
+  - NOTEs: `Cut.at` is the vertex's point, not the foot; the 64-cap failure names nothing about the cut; "line edge" is spelled twice.
+  - Awaiting B.
