@@ -25731,6 +25731,83 @@ mod presentation_rows {
         );
     }
 
+    /// An arc of the circle about `(cx, 0)` of radius `r` on [`floor`],
+    /// over the angles `span` from `+x`, between `ends`.
+    fn circle_arc(n: u64, ends: [u64; 2], (cx, r): (f64, f64), span: (f64, f64)) -> Rim {
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(cx), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(r)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        }
+    }
+
+    /// **A circle tangent inside the arc at the corner is read at order
+    /// two by whichever is shared** ([`leaves_curve`]): the unit circle's
+    /// arc reaches `(1, 0)` and the circle of radius `½` about `(½, 0)`
+    /// leaves it there downward, along the unit circle's continuation,
+    /// bending more sharply inside it. With the face inside both (the
+    /// loop's sense as stated), the arc shared is read alone, the small
+    /// circle bending onto its face side; the small circle shared is read
+    /// with the arc as one run, the arc bending off its face side. With the
+    /// face across both (the sense flipped) the two swap. Red if the
+    /// order-two reading in [`leaves_curve`] is dropped (the first and last
+    /// are then runs) or its side flipped.
+    #[test]
+    fn a_circle_tangent_inside_the_arc_is_read_by_the_one_it_bends_onto() {
+        use core::f64::consts::FRAC_PI_2;
+        let inside = circle_arc(20, [3, 1], (0.5, 0.5), (-FRAC_PI_2, 0.0));
+        for (sense, shared, alone) in [
+            (true, 0, true),
+            (true, 1, false),
+            (false, 0, false),
+            (false, 1, true),
+        ] {
+            let mut b = quarter(inside.clone(), Vec::new());
+            b.sense = sense;
+            let s = floor();
+            let local = both_arcs();
+            let piece = Piece {
+                u: (0.98, 1.02),
+                v: (-0.02, 0.02),
+                ..piece_on(&s, &b, &local, 1)
+            };
+            let vertices = if shared == 0 { vec![] } else { vec![vertex(1)] };
+            let got = present_plane(&piece, &[shared], &vertices, band());
+            let read = match &got {
+                Ok(Presentation::Of(q)) => match &q.zero {
+                    Zero::Curve(_, c) => Some((c.run.is_none(), c.past.is_none())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            assert_eq!(
+                read,
+                Some((alone, alone)),
+                "sense {sense}, edge {shared} shared: {}",
+                if alone {
+                    "the shared circle alone"
+                } else {
+                    "one run"
+                }
+            );
+        }
+    }
+
     /// The zero of [`run_about`]'s presentation with the line (edge 1)
     /// shared, in `cell`.
     fn line_shared_zero(b: &Boundary, cell: ((f64, f64), (f64, f64))) -> Option<Zero> {
