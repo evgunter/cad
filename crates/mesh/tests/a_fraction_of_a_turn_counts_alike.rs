@@ -3,10 +3,11 @@
 //! each revolved by a quarter, a half and three quarters of a turn
 //! through the public doors, the angle read exactly, three ulps either
 //! side and `10⁻¹³` either side: at a δ where every step is the angular
-//! cap's (`δ = 10³`) and at one where the sphere's and the cone's are
-//! theorem-sized (`δ = 0.5`), each (body, fraction, δ) meshes to one
-//! triangle count. With the cap at a round fraction of a turn a window a
-//! few ulps long counted one piece more.
+//! cap's (`δ = 10³`, every theorem vacuous) and at one where every step
+//! is its theorem's, under the cap (`δ = 0.05`: the cylinder's 0.64, the
+//! cone's 0.76, the sphere's 0.45, against 0.88), each (body, fraction,
+//! δ) meshes closed to one triangle count. With the cap at a round
+//! fraction of a turn a window a few ulps long counted one piece more.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -72,13 +73,16 @@ fn a_revolve_by_a_whole_fraction_of_a_turn_meshes_alike_however_it_was_read() {
     ];
     for (what, lp) in bodies {
         for quarters in [1.0_f64, 2.0, 3.0] {
-            for delta in [1e3, 0.5] {
+            for delta in [1e3, 0.05] {
                 let counts: Vec<(f64, usize)> = reads(quarters * TAU / 4.0)
                     .into_iter()
                     .map(|angle| {
                         let body = turned(lp(), angle);
                         let mesh = mesh::tessellate(&body, delta, Tol::witness())
                             .unwrap_or_else(|e| panic!("{what} by {angle}, δ {delta}: {e:?}"));
+                        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| {
+                            panic!("{what} by {angle}, δ {delta}: a closed mesh, got {e:?}")
+                        });
                         let n = mesh.patches.iter().map(|p| p.triangles.len()).sum();
                         (angle, n)
                     })

@@ -72,9 +72,9 @@ fn steps(delta: f64, major: f64) -> (f64, f64) {
     ((share / a).sqrt(), (share / MINOR).sqrt())
 }
 
-/// `h`, asserted under the angular cap so the restated count is the
-/// kernel's: every fixture here sizes under `π/4`, below the cap
-/// (`mesh::sizing::MAX_ANGULAR_STEP`, 9π/32).
+/// `h`, asserted under `π/4` so the restated count is the kernel's: `π/4`
+/// is a sufficient bound under the angular cap, not the cap
+/// (`mesh::sizing::turn_step` is `pub(crate)`, so this file cannot ask it).
 fn uncapped(h: f64) -> f64 {
     assert!(h < FRAC_PI_4, "a step {h} the angular cap may bind on");
     h

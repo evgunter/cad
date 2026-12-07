@@ -990,22 +990,25 @@ pub(crate) fn window_count(span: f64, step: f64, angle: bool) -> Result<usize, T
 
 /// **The widest piece of an angular window at the theorem's step
 /// `step`**: the lesser of `step` and [`MAX_ANGULAR_STEP`], the one place
-/// the cap is applied. Three readers take it: a face's lattice counts
-/// through [`turn_count`], a chord schedule's pieces on an angle's axis
-/// (`chords::FaceLattice::widths`), and a cone's rows
-/// (`chart_table::AnalyticRow::lattice_steps`). A step that is not a
-/// length (NaN, or its sign bit set) is returned as it is, for the count
-/// that reads it to refuse with its own span: `f64::min` would answer
-/// the cap for a NaN.
+/// the cap is applied (its readers are `crates/mesh/README.md`
+/// `[mesh.sizing]`'s). A step that is not a length ([`is_length`]) is
+/// returned as it is, for the count that reads it to refuse with its own
+/// span: `f64::min` would answer the cap for a NaN.
 pub(crate) fn turn_step(step: f64) -> f64 {
-    if step.is_nan() || step.is_sign_negative() {
-        step
-    } else {
+    if is_length(step) {
         step.min(MAX_ANGULAR_STEP)
+    } else {
+        step
     }
 }
 
-/// `step`, unless its sign bit is set or it is NaN: [`ceil_count`]'s
+/// Whether `step` can be a length: neither NaN nor with its sign bit
+/// set.
+fn is_length(step: f64) -> bool {
+    !(step.is_nan() || step.is_sign_negative())
+}
+
+/// `step`, unless it is not a length ([`is_length`]): [`ceil_count`]'s
 /// first refusal, which the chord schedule's per-piece count also reads
 /// (`chords::axis_count`).
 ///
@@ -1013,10 +1016,10 @@ pub(crate) fn turn_step(step: f64) -> f64 {
 ///
 /// [`TessellateError::StepNotPositive`] for such a step.
 pub(crate) fn a_length(span: f64, step: f64) -> Result<f64, TessellateError> {
-    if step.is_nan() || step.is_sign_negative() {
-        Err(TessellateError::StepNotPositive { span, step })
-    } else {
+    if is_length(step) {
         Ok(step)
+    } else {
+        Err(TessellateError::StepNotPositive { span, step })
     }
 }
 
@@ -1876,11 +1879,14 @@ pub(crate) mod tests {
                 Ok(k),
                 "{k} eighths, shortened just under {below}"
             );
-            assert_eq!(
-                count(-(below + slack)),
-                Ok((k - 1).max(1)),
-                "{k} eighths, shortened just over {below}"
-            );
+            // One eighth shortened past its lower margin is no window.
+            if k > 1 {
+                assert_eq!(
+                    count(-(below + slack)),
+                    Ok(k - 1),
+                    "{k} eighths, shortened just over {below}"
+                );
+            }
         }
     }
 
