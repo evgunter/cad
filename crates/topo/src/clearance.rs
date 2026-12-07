@@ -164,6 +164,75 @@ pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
 
+/// **A face as the part reading reads it** ([`part_distance`]): its key,
+/// its window's carrier and lifted boundary, its root cell, whether it is
+/// read through a motion, and where its window sits in the pair (which
+/// side and which index), with no body scalar.
+#[derive(Clone, Copy)]
+struct FaceRead<'a> {
+    face: FaceKey,
+    surface: &'a Surface<Interval>,
+    boundary: &'a Boundary,
+    root: Cell,
+    posed: bool,
+    side_b: bool,
+}
+
+/// **What the part reading asks of a face's region**: where its region
+/// places a cell, or where its point door places a station.
+#[derive(Clone, Copy)]
+enum RegionAsk {
+    Cell(Cell),
+    Station((f64, f64)),
+}
+
+/// The answer to a [`RegionAsk`], of the same arm.
+enum RegionAnswer {
+    Cell(CellRegion),
+    Station(Option<FaceContainment>),
+}
+
+/// **Where a face's region places a cell or a station**, for the part
+/// reading: the walk's own [`RegionMemo`] over the pair's two windows,
+/// handed in as one reader by the walk (which holds the windows and the
+/// memo), so the reading names no body scalar.
+struct Regions<'a> {
+    read: &'a mut dyn FnMut(&FaceRead<'_>, RegionAsk) -> RegionAnswer,
+}
+
+impl Regions<'_> {
+    /// The region of `cell` of the face `of` ([`RegionMemo::ask`]).
+    fn ask(&mut self, of: &FaceRead<'_>, cell: Cell) -> CellRegion {
+        match (self.read)(of, RegionAsk::Cell(cell)) {
+            RegionAnswer::Cell(r) => r,
+            RegionAnswer::Station(_) => CellRegion::Undecided,
+        }
+    }
+
+    /// Where the face `of`'s point door places its station `uv`
+    /// ([`RegionMemo::station`]).
+    fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
+        match (self.read)(of, RegionAsk::Station(uv)) {
+            RegionAnswer::Station(p) => p,
+            RegionAnswer::Cell(_) => None,
+        }
+    }
+}
+
+impl<'w, T: Real> Window<'w, T> {
+    /// This window as the part reading reads it, on side `side_b`.
+    fn read_as(&self, side_b: bool) -> FaceRead<'_> {
+        FaceRead {
+            face: self.face,
+            surface: &self.surface,
+            boundary: &self.boundary,
+            root: Cell::of(self),
+            posed: self.placed.is_some(),
+            side_b,
+        }
+    }
+}
+
 /// The funnel site name of the self-intersection comparison — the
 /// separation enclosure itself, which a cell pair that does not touch
 /// in M must classify strictly positive.
@@ -629,8 +698,9 @@ pub enum EngineRefusal {
         /// Where the injectivity question found it beside a cell the two
         /// faces share: a part of one face's boundary that does not meet
         /// that cell, within the band of it ([`NearPart`]). `None` where
-        /// the separation is of two cells that do not meet.
-        near: Option<NearPart>,
+        /// the separation is of two cells that do not meet. Boxed, so the
+        /// refusal stays the size the walk's own sliver is.
+        near: Option<Box<NearPart>>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -760,7 +830,7 @@ impl EngineRefusal {
                 b,
                 near,
             } => {
-                let near = near.map_or_else(String::new, |n| {
+                let near = near.as_ref().map_or_else(String::new, |n| {
                     format!(
                         " {} {} {:?} [{}, {}]",
                         n.shared.payload(),
@@ -1965,6 +2035,46 @@ impl Sweep {
                     }
                     continue;
                 }
+                // **Beside what two faces share, the two asks**, before any
+                // cell of the pair is read ([`part_distance`]).
+                if injective && x.face != y.face && !sh.is_empty() {
+                    let memo = &mut q.region;
+                    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                        let (w, index) = if of.side_b { (y, j) } else { (x, i) };
+                        match ask {
+                            RegionAsk::Cell(cell) => {
+                                RegionAnswer::Cell(memo.ask(of.side_b, index, w, cell))
+                            }
+                            RegionAsk::Station(uv) => {
+                                RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
+                            }
+                        }
+                    };
+                    let asked = part_distance::ask(
+                        (&x.read_as(false), &y.read_as(true)),
+                        sh,
+                        &mut Regions { read: &mut read },
+                        self.band,
+                    );
+                    match asked {
+                        None => {}
+                        // **A proved crossing outranks a part in the band**:
+                        // the named refusal is held and the pair is walked; the
+                        // verdict is the walk's crossing where it proves one,
+                        // else the held refusal.
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                            held.get_or_insert(r);
+                        }
+                        Some(r) => {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
+                    }
+                }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
                     // subdivided. A free-form face, whole or trimmed, is
@@ -1984,29 +2094,6 @@ impl Sweep {
                         }
                     }
                     continue;
-                }
-                // **Beside what two faces share, the two asks**, before any
-                // cell of the pair is read ([`part_distance`]).
-                if injective && x.face != y.face && !sh.is_empty() {
-                    match part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band) {
-                        None => {}
-                        // **A proved crossing outranks a part in the band**
-                        // (the orchestrator's ruling B, 2026-12-06): the
-                        // named refusal is held and the pair is walked; the
-                        // verdict is the walk's crossing where it proves one,
-                        // else the held refusal.
-                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
-                            held.get_or_insert(r);
-                        }
-                        Some(r) => {
-                            receipt.refused += 1;
-                            if q.refuse_below(r).is_break() {
-                                ended_at = Some(k);
-                                break;
-                            }
-                            continue;
-                        }
-                    }
                 }
                 frontier.push(Task {
                     k,

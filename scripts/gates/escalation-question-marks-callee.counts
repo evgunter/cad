@@ -135,3 +135,8 @@ crates/topo/src/stands.rs 3
 # one in band stays in band of the bound it is near through every later
 # cut: NOT A SEARCH.
 crates/topo/src/star/walk.rs 1
+# part_distance by_placement: each `?` (a foot not read in closed form,
+# a station the face's point door does not place) hands the part to the
+# cell reading, which reads it whole: a fallback, never a refusal ahead
+# of a later reading that could answer: NOT A SEARCH.
+crates/topo/src/clearance/part_distance.rs 3
