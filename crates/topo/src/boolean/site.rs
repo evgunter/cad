@@ -321,7 +321,8 @@ macro_rules! each_cited {
                     RefusedRow::Carried(_)
                     | RefusedRow::RingTie(_)
                     | RefusedRow::Found
-                    | RefusedRow::PartingReread,
+                    | RefusedRow::PartingReread
+                    | RefusedRow::PartingMerge,
                     _,
                 ) => {}
             },
