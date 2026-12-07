@@ -44,3 +44,4 @@
   - optionally, Window::named folded into PointTies.
   The record-ties lane is told its base is now on the gate branch.
 - 2026-12-06 (orchestrator): PR 7481 (the split's records) is on main, per HELDRECORDS; dropped from the slit row's blocked_on. PR 8628 (the Boolean's) is in its fix pass; the census exemption comes out after both.
+- 2026-12-07 (orchestrator): point-key follow-up PR 8645 read and merged into `embedgate/gate`. It adds the pinched-assemble pin (Embedded; Crosses when turned or on two keys), one tie rule (`PointTies::is_tied` per solid, in tier 3 too) and no per-point body pass in the test door. Window::named was kept, with the lane's reason: it is the face's own vertices per class, which tier 3's facts are keyed by. The 84-set was never committed; the 125 filter covers its families. CI: same red sets as PR 8618.
