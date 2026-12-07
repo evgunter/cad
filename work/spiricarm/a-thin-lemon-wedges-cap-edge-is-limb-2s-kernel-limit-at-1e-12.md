@@ -3,6 +3,8 @@ id: a-thin-lemon-wedges-cap-edge-is-limb-2s-kernel-limit-at-1e-12
 kind: issue
 title: A thin lemon wedge's cap edge refuses limb 2's KernelLimit on its spindle at ε 1e-12
 status: open
+priority: P3
+cost: M
 opened: 2026-12-07
 ---
 

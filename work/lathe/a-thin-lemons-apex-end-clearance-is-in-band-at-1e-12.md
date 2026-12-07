@@ -3,6 +3,8 @@ id: a-thin-lemons-apex-end-clearance-is-in-band-at-1e-12
 kind: issue
 title: revolve: a thin lemon's apex-end clearance reads in band at ε 1e-12 and refuses SliverAxisClearance ApexEnd
 status: open
+priority: P3
+cost: M
 opened: 2026-12-07
 ---
 
