@@ -2267,3 +2267,14 @@ re-pinned the two lines. **Please check these dispositions:**
     - `cut_ray` reads the unnormalized line, and decides the band before the charge;
     - a first-order tie reads Zero with no descent.
   - **Delta review (one Opus)** dispatched: `session_01BJC3B5QVWGSmMa15TGMzqV`.
+- 2026-12-07 01:35Z — **PR 8579's delta review returned APPROVE-WITH-FIXES** (`session_01BJC3B5QVWGSmMa15TGMzqV`).
+  - **What holds:** the nine items; the mutants (force the cylinder, flip the sense, drop the charge refusal) go red; "a tie reads Zero" is sound (every Zero traced); `Contradicted` is restored strictly; `cut_ray` names no wrong ray.
+  - **New MAJOR, probe-confirmed:** `departure_from_curve` bounds its stretch by meetings with the bound curve but reads the wall's sign, so a span past the wall's second sheet reads the opposite side, silently. The cases: a ruling's plane re-meets the cylinder; a torus parallel near the crest.
+  - **Adjudication:**
+    - bound the stretch by the first meeting with the WALL surface;
+    - pick the squarer wall;
+    - store `cut_ray`'s ray on `PairRecord` and check `germ_dir` against it in every build;
+    - add the discriminating rows;
+    - the prose and copies;
+    - file the `wall_side` vs `parting` double reading as a P3.
+  - The second fix pass was sent to lane A. A short delta review follows.
