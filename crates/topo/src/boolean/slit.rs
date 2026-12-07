@@ -4221,9 +4221,10 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// where the loops pass `x` more than once (a vertex on a wrap edge, both
 /// of whose halves bound the face), the one whose corner holds the way
 /// `aim` the edge leaves `x`, read as the cut reads a corner
-/// ([`crate::star::corner::corner_holds`] under [`RIDER_PASS`]: each side
-/// levered at the lesser of its bound's reach and the edge's, a heading
-/// along a bound read one order down). `None` where no loop passes `x`.
+/// ([`crate::star::corner::corner_holds`] under
+/// [`crate::rows::RIDER_PASS`]: each side levered at the lesser of its
+/// bound's reach and the edge's, a heading along a bound read one order
+/// down). `None` where no loop passes `x`.
 ///
 /// # Errors
 ///
