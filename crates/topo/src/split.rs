@@ -403,7 +403,7 @@ impl<T: Decide> Body<T> {
         // Minting order (documented above): point, curve1, curve2,
         // vertex, edge, he_plus, he_minus.
         let provenance = Provenance::SplitEdge { edge };
-        let _ = held; let point = self.add_point(p_new); // MUTANT M1
+        let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);
         let second_curve = self.add_curve(cert2);
         let w = self.add_vertex(
