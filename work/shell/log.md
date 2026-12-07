@@ -1619,3 +1619,4 @@ Ev said go.
   - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
   - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
 - Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.
+- 02:5xZ: PR 8639 merged with CI green.
