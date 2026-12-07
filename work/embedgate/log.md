@@ -86,3 +86,7 @@
   - Tour re-walk pending on main's klein fix.
 - 2026-12-07 (orchestrator): the vertex–edge and vertex–face tie rows rebanded P0 and specced. Dispatched to one Opus lane (session_01BJC3B5PtHizJ4jneKYQarF), vertex–edge first, then vertex–face stacked on it. Dual review each.
 - 2026-12-07 (orchestrator): gate lane JOB 2 done; the census is in the gate row on `embedgate/gate` (2da3c23100). Tour: 13,633 asks plus 10,453 solids carried whole; the gate is 14% of the walk (39% on 6 Dec). The same 2 of 34 sections stop: the teapot's lid and joined pot on departure, and projectbox's spring on Budget(Pairs). demos/wild is all embedded. Follow-ups sent: fix the three script gates; split the 50 ask-off reds against main; trace the one built→refused row.
+- 2026-12-07 (orchestrator): gate lane follow-ups done.
+  - The three script gates are green on `embedgate/gate` (456839ad10). from-computed-sites is routed through `Surface::eval_at`; the count bumps have reasons beside them.
+  - The built→refused row is not new: main's corpus gained `path_sweeps`, which shifted the 4-part deal, so the same Plane/Cylinder departure moved from part_1 to part_2 (EMBEDCHART's departure row).
+  - Of the 50 ask-off reds, 35 predate the ties and the carry, and 10 are main's on evidence (the corpus pins and rosters that miss `path_sweeps`). 5 are undetermined (viewer windmill story and display budget, two sweep rows, a step-import mesh row). I'm running those 5 on main at the merge's main parent (6ea68761e8).
