@@ -1,0 +1,24 @@
+---
+id: main-red-the-endpoint-census-reads-injective-at-331-and-105-since-square-run-poses
+kind: issue
+title: Main red: certified_endpoint_census reads topo injective.rs at (331, 105) where the roster pins (317, 99), since PR 8575
+status: open
+opened: 2026-12-06
+---
+
+
+Filed from PR 8623's hosted run 47701378672 (job `test (kernel)`, step "test (the slow-set tests this diff adds or edits)"). The census is in the slow set, and it ran there because that diff edits the census file for another reason: `gated_to!` gains `crates/gate-features/src/`.
+
+## What
+
+`geom-core::all certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned` fails with "the certification endpoint-read census moved". The assert compares `left` (what the tree has) with `right` (the roster in `crates/geom-core/tests/certified_endpoint_census.rs`, `ROSTER`). Exactly one entry differs:
+
+```
+tree:   ("crates/topo/src/injective.rs", 331, 105)   roster: (317, 99)
+```
+
+PR 8623 touches no production code. The last commits on main to `crates/topo/src/injective.rs` are PR 8575's (`embedchart/square-run-poses`: 3eaca84ef1, 7d37af6024, "the graph's gradient norm meets its per-component reading…"). The roster was not re-pinned with them. So main is red on this row whenever the slow set runs.
+
+## Owed
+
+Of the 14 new reads in `injective.rs`, 6 ask `is_certified()` and 8 do not. Each of the 8 is to be argued safe at its site, with the file's remainder note extended, or made to ask. Then re-pin the row. The test's message says the count is "not a number to silence", so PR 8623 does not re-pin it.
