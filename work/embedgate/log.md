@@ -127,3 +127,7 @@
   - Locally green: fmt, clippy, all script gates and tracker lint.
   - The two mesh `trimmed::collapsed_rows` reds are the gate's: the pinned-corner loft refuses CollapsedChart. That is EMBEDCHART's `a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero` class, and EMBEDCHART has been told. They block the landing, not PR 8729.
   - The vertex–edge lane was asked to merge 360164c510 into 8729.
+- 2026-12-07 (orchestrator): EMBEDCHART reports that its pinned-corner row closed with PR 8720 (the false Crosses is fixed, and the walls now refuse CollapsedChart by name).
+  - What turns the two mesh collapsed_rows reds is EMBED's `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (P1/H), which now lists both tests.
+  - This row blocks the gate landing, as EMBEDWALK's P0 rows do, and it has no live owner. It is raised with the user.
+  - On the gate branch, `embedding_refusal_words` still says "collapses an edge to a point"; main now says "collapses a chart side…". The gate lane picks this up at the next main merge.
