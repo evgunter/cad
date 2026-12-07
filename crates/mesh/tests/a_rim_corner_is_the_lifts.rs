@@ -4,7 +4,10 @@
 //! ends, the face's chart window is a quarter turn and one ulp, and the
 //! lattice lays a row the face does not need; read off the lift
 //! (`topo::pcurves::Lift::joint_point`), the window is the quarter turn.
-//! Each face is pinned at its count.
+//! Each face is pinned at its count. The meridians themselves are stored
+//! a quarter turn and one ulp (the boss's seam, the donut's tube arcs),
+//! and they chord to the face's one row: two pieces, since a quarter
+//! turn is `16/9` of the angular cap however its last bit was read.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -78,7 +81,7 @@ fn donut_less_a_slab() -> Body<f64> {
 
 #[test]
 fn a_rim_corner_is_the_lifts() {
-    for (delta, boss, donut) in [(0.3, [26], [46, 46]), (1.0, [26], [34, 34])] {
+    for (delta, boss, donut) in [(0.3, [24], [44, 44]), (1.0, [24], [32, 32])] {
         assert_eq!(
             counts(&hemisphere_boss(), SurfaceKind::Sphere, delta),
             boss,
