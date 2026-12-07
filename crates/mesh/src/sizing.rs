@@ -294,7 +294,7 @@ pub(crate) struct SizingTols {
 
 /// The fewest pieces a whole turn is cut into, `N`. **Structural**: the
 /// angular cap is derived from it ([`MAX_ANGULAR_TURNS`]).
-const PIECES_PER_TURN: f64 = 8.0;
+const PIECES_PER_TURN: f64 = 3.0;
 
 /// **The widest piece of an angular window, in turns**: `(N + 1)/N²`
 /// with `N` = [`PIECES_PER_TURN`], 9/64 of a turn. **Structural.** It is
