@@ -2,10 +2,11 @@
 id: a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared
 kind: issue
 title: A rim lying in a curved face whose vertex lies on the face's wrap edge refuses Shared: its end joins a vertex the face's loop passes twice, which the parting reads as two ends
-status: open
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
+closed: 2026-12-07
 ---
 
 
