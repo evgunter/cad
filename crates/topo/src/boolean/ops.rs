@@ -4273,7 +4273,9 @@ pub(super) struct Descendants {
     /// its clone keys, read before its key view: the join minted
     /// `chord` on a segment that IS `edge` (`join::Connected::along`),
     /// so where the op drops `edge`, the chord holds its interior.
-    /// Read only where `edge` left the result.
+    /// Read forward only where `edge` left the result
+    /// ([`Self::live`]); read backward, a chord as the edge it lies
+    /// along, wherever it is ([`output_input_end`]).
     along: [Vec<(EdgeKey, EdgeKey)>; 2],
     /// Each operand's face divisions, `(new face, divided-from face)` in
     /// its clone keys, read before its key view: the join's chord-mef
@@ -5779,9 +5781,11 @@ fn cite_rows(
 /// join made on an iso-family or a carrier reading, naming the two
 /// edges as the input edges they lie on ([`join_input_edge`]), `gone`
 /// first, decided one carrier continuing through the joined vertex
-/// ([`crate::Relation::SameOriented`]). Two pieces of one input edge
-/// are one construction read twice, and an edge the op minted (a chord
-/// or a section edge) lies on no input edge, so neither is a row: the
+/// ([`crate::Relation::SameOriented`]). A chord the join minted along an
+/// input edge reads as that edge ([`Descendants::along`]), so a join onto
+/// it is a row. Two pieces of one input edge are one construction read
+/// twice, and an edge the op minted on no input edge (a section edge, a
+/// chord across a face) lies on no input edge, so neither is a row: the
 /// first is structure, the second is
 /// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`.
 fn join_rows<T: Real>(

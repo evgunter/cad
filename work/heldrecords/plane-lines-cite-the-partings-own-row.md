@@ -1,7 +1,7 @@
 ---
 id: plane-lines-cite-the-partings-own-row
 kind: issue
-title: A line parted on a plane cites its deciding records, not the parting's own row, until editor-core can name a result cell
+title: A line parted on a plane cites its deciding records, not the parting's own row, until a minted edge has an input spelling
 status: open
 opened: 2026-12-07
 priority: P2
@@ -20,12 +20,18 @@ the same kind of reading `edge_on_face` mints a row for on an arc or on
 a curved floor. PR 8628 still records such a line's two edges citing its
 deciding records instead (`crates/topo/src/boolean/slit.rs`
 `line_backing`): its edge-on-face record, or both its ends decided ON.
-That is because a row keyed in result cells panics editor-core
-(`editor-core-cannot-name-a-partings-result-cell-row`).
+The parting's own row is now spelled in input cells (PR 8687), so
+editor-core names it; what keeps a plane line off it is a line the op
+minted (a section edge), which the own row refuses `MintedEdge` and
+`line_backing` backs by its records. That waits on a minted edge's
+input spelling (`a-join-onto-an-op-minted-edge-records-no-row`). This
+row stays open rather than parked on that one: the tracker refuses a P2
+parked on a P3 blocker, and whether to re-band the pcert row is its
+program's call.
 
 ## Owed
 
-Once a result cell can be named, every parting cites its own row:
+Once a minted edge has an input spelling, every parting cites its own row:
 - a plane line gets a `LineOnFace`-style row, beside `ArcOnFace` (the
   curved-floor `LineOnCurvedFace` becomes that one site);
 - the record cites that row plus any edge-on-face record;

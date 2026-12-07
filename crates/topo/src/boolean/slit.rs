@@ -444,7 +444,8 @@ impl EdgeInFaceGap {
 
 /// **The cell of the op's input an edge or a face of the body as it
 /// came to [`part_riders`] lies in** (`super::ops::output_input_end`),
-/// as an operand and its cell; `None` for a cell the op minted.
+/// as an operand and its cell, or why it reads back to none
+/// ([`super::ops::Unspelled`]).
 pub(super) type InputEnd<'a> = dyn Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled> + 'a;
 
 /// One edge the material parted ([`part_riders`]).
@@ -640,6 +641,9 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 })
             };
             let on_edge = input_end(Cell::Edge(edge_from.root(edge))).map_err(unspelled)?;
+            // Only an edge reads as minted (the ledger's incidence lists
+            // the clone's edges), so a face read back to none is a
+            // lineage gap.
             let on_face = input_end(Cell::Face(face_from.root(face)))
                 .map_err(|_| refused(EdgeInFaceGap::LineageUnread))?;
             Backed::Own {

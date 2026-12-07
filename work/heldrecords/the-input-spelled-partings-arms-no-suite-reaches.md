@@ -19,7 +19,14 @@ The parting's input-spelled row has arms no suite reaches:
 
 - **Face lineage** (`crates/topo/src/boolean/slit.rs` `part_riders`,
   `face_from.root(face)`): a rider read in a piece an earlier parting
-  divided off. Seat B tried three poses; each refused upstream.
+  divided off. Seat B tried three poses; each refused upstream. This is
+  `part_riders`' own `face_from` only: the join's fragment arm
+  (`output_input_end`, `Descendants::fragments`) is reached, by
+  `a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there`
+  and `a_keel_along_a_cylinder_floors_ruling_divides_its_face`, as is
+  `part_riders`' `edge_from` chain (by
+  `a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face`
+  and the keel pin).
 - **Crossed-edge pieces** (`slit.rs` `divide`, `Division::minted`'s rows
   for each loop edge crossed): a rider that is a piece of a loop edge a
   division crossed.
@@ -35,6 +42,10 @@ The parting's input-spelled row has arms no suite reaches:
   `ops.rs` `respell_through_cuts` (a sphere cut-in's re-entry) and
   `crates/topo/src/boolean/material.rs` `respell` (the material path),
   each passing the row through `spell`.
+- **`EdgeInFaceGap::MintedEdge`** (`slit.rs`, an edge the clone minted
+  read lying in a face): no suite reaches it, and it is plausibly
+  unreachable from operands at rest (three faces of the two operands
+  meeting along one line); a witness, or an argument that closes it.
 - **The curved-floor proof**: a `LineOnCurvedFace` or curved-floor
   `ArcOnFace` row (an edge × face `OnCarrier` pair) is proven only by the
   replay's margin identity at `Sym`
