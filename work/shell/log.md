@@ -1625,3 +1625,9 @@ Ev said go.
   - Measured: (a), (b) and a larger ball are indistinguishable on every suite row; only the two filed rows and one sub-check discriminate. One region serves all 11 pair kinds the lane reads.
   - Condition: the PR must argue, and probe, that an under-sized region refuses and never answers wrongly. If it cannot, (1) lands first.
   - The certified min-dihedral-sine reading (1) is filed as its own item: P2 if the argument holds, P1 if not.
+- 03:00Z: The lane stopped on the (2) condition. A region shorter than the consumed edge reads a slightly tilted degenerate pose as Zero, and serves a closed form past the band. Nothing in the lane checks the carrier against the surfaces, so the answer is silently wrong.
+  - This path exists on main today with the old ball.
+  - Ruling **(A)**: (2) plus a containment check after `read_ends` (the new edge's span cover must lie inside the region its section was read over, else a typed refusal), plus an unambiguous-pick rule.
+  - The PR states that it fixes a silent wrong answer on main, with a row red at main if one can be built.
+  - Drop path: argued per pair. Cylinder×cylinder is worked through or refused typed.
+  - The certified min-sine reading is P2 (hit rate, not soundness).
