@@ -3816,6 +3816,32 @@ mod tests {
         );
     }
 
+    /// **Two coplanar sectors overlap past a bound read in band**: `b`'s
+    /// start lies within the band of `a`'s, so its reading against `a`
+    /// refuses, and `b`'s end lies strictly inside `a`. The ladder keeps
+    /// the first reading and answers at the second ([`bounds_overlap`]); a
+    /// loop that returned the first refusal would refuse the pair.
+    #[test]
+    fn coplanar_sectors_overlap_past_a_bound_read_in_band() {
+        let band = band_witness();
+        let gray = 0.5 * (band.zero() + band.escalate());
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let plane = crate::bound_side::FaceBend::Plane;
+        let a = hand_sector((x, y), z, 1.0, 1, plane);
+        let tilted = Vec3::new(1.0, gray, 0.0).normalize();
+        let b = hand_sector((tilted, (x + y).normalize()), z, 1.0, 2, plane);
+        assert!(
+            within_curve_signs(&a, (b.start, b.start_reach, None), band).is_err(),
+            "b's start reads against a in band"
+        );
+        assert_eq!(
+            bounds_overlap(&a, &b, band).unwrap(),
+            BoundsOverlap::Overlap,
+            "b's end, strictly inside a, answers past it"
+        );
+    }
+
     /// **A bisector's `On` from a tie a slack made refuses typed**: the
     /// tie carries the sign the band decided (`1.5·zero` at `K = 1.4`),
     /// which the nonzero gate passes, so it is refused as the zero-only
