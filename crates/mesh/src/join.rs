@@ -1111,8 +1111,8 @@ mod tests {
     /// **Every lane reads the pieces of its split, through `split`.** With
     /// every side every face has inside split (`FORCED`), each body
     /// meshes, is a closed manifold, and `held` reads pieces: on the walk
-    /// and the rectangle lane (the 1.05 ball bored at radius 1, its bore
-    /// walked and its torus wall a rectangle), on the trimmed lane's
+    /// and the lattice (the 1.05 ball bored at radius 1, its bore walked
+    /// and its torus wall on the lattice), on the chart lane's
     /// cylinder, sphere and torus arms (the rod sliver; a ball and a torus
     /// less a box), and from a memo hit (the rod sliver again, through
     /// the memo). With the pieces unread, each reads none. And each face's
@@ -1127,7 +1127,7 @@ mod tests {
         let torus = vec![((1.0, -0.25), 1.0), ((1.0, 0.25), 1.0)];
         for (what, body) in [
             (
-                "the bored ball: the walk and the rectangle lane",
+                "the bored ball: the walk and the lattice",
                 revolved(vec![((1.0, -h), 0.0), ((1.0, h), bulge)]),
             ),
             (
@@ -1176,14 +1176,14 @@ mod tests {
         );
     }
 
-    /// **A side from a cone's apex splits on the rectangle lane** (the fix
-    /// list's item 4). The rectangle lane holds the apex as one chart
-    /// vertex per column, so the two triangles on an apex-to-rim side hold
-    /// the apex at different `u`; it is one end all the same. A cone about
+    /// **A side from a cone's apex splits on the chart lane** (the fix
+    /// list's item 4). The walk holds the apex as one chart vertex per
+    /// ruling, so the two triangles on an apex-to-rim side hold the apex
+    /// at different `u`; it is one end all the same. A cone about
     /// `y` (apex at `(0, −1, 0)`) with every inside side split meshes, is
     /// a closed manifold, and the apex's triangles take split points.
     #[test]
-    fn a_side_from_a_cones_apex_splits_on_the_rectangle_lane() {
+    fn a_side_from_a_cones_apex_splits_on_the_chart_lane() {
         let cone = revolved(vec![
             ((0.0, -1.0), 0.0),
             ((1.0, 0.5), 0.0),

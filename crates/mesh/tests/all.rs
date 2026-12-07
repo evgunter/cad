@@ -212,9 +212,9 @@ test_utils::every_suite_file_is_aggregated!();
 ///
 /// **Why a gate and not a list.** `sizing::SizingTols` used to carry a list —
 /// *"ε reaches three places from here and no more"* — and it was short
-/// by one for two milestones: `walk::iso_side_starts` reads ε to decide
-/// whether a traversal opens an iso side or repeats its predecessor's
-/// coordinate bitwise. A wrong list is invisible. This row is what
+/// by one for two milestones: the iso walk's side grouping read ε to
+/// decide whether a traversal opened an iso side or repeated its
+/// predecessor's coordinate bitwise. A wrong list is invisible. This row is what
 /// makes the ledger falsifiable; the *meaning* of each read stays at
 /// its own site, because a count cannot carry it.
 ///

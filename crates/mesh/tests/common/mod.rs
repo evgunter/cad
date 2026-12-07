@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 
-/// The Euler-door witnesses the iso-rectangle shape door is measured
-/// on, shared with `curved`'s in-crate rows (its own header says how).
+/// The Euler-door witnesses: iso-bounded bodies no public construction
+/// mints (its own header says what each is).
 pub mod witness_bodies;
 
 /// Pipe walls the chart lane meshes with no lattice node, and the count

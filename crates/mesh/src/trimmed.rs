@@ -1143,8 +1143,8 @@ impl TrimmedFace<'_> {
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
-        // D2 addendum row 5, the same re-derivation `curved`'s emit
-        // pass makes and for the same class (issue 897): an edge
+        // D2 addendum row 5, the same re-derivation `tessellate`'s join
+        // makes across patches, for the same class (issue 897): an edge
         // incident to a vertex this walk placed at two distinct UV
         // locations, used more than twice inside ONE patch, is the
         // non-manifold state the duplicate-id drop in `emit` is claimed
@@ -1530,9 +1530,9 @@ impl TrimmedFace<'_> {
                 let ids = corners.map(|c| c.id);
                 let uv = corners.map(|c| c.uv);
                 // A triangle with two corners on one mesh vertex is
-                // degenerate in 3-D. Dropping it is `curved`'s idiom, and
-                // there it collapses a pole fan (#678). On the sphere's and
-                // the spindle's arms it does the same at a pole side, and on
+                // degenerate in 3-D. Dropping it collapses a pole fan
+                // (#678): on the sphere's and the spindle's arms at a pole
+                // side, and on
                 // a spline chart at each piece of a walked collapsed side
                 // ([`SidePoints`]); the cone's apex is one CDT vertex in its development, so no
                 // triangle there has two corners on it; elsewhere the drop is
@@ -6455,7 +6455,7 @@ pub(super) mod tests {
     /// tube, so a lattice triangle's flat centroid lies past the core
     /// circle and a read at its foot on the carrier answers the far side
     /// of the tube. Read on the triangle's own patch, both faces mesh at
-    /// the rectangle lane's count.
+    /// the pinned count.
     #[test]
     fn a_tube_thinner_than_its_sag_meshes_on_the_chart_lane() {
         use geom_core::{Point2, Tol, Vec2};
@@ -6488,7 +6488,7 @@ pub(super) mod tests {
             for (fk, answer) in answers {
                 assert!(
                     matches!(answer, Ok(n) if n == count),
-                    "δ {delta}, face {fk:?}: {count} triangles, the rectangle lane's count, \
+                    "δ {delta}, face {fk:?}: {count} triangles, the pinned count, \
                      answered {answer:?}"
                 );
             }

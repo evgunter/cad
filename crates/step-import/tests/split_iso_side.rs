@@ -4,9 +4,8 @@
 //! placed obliquely, imported, and tessellated.
 //!
 //! This is the half of #653 that needs no kernel mutator at all.
-//! `crates/mesh`'s own row (`curved::tests::
-//! a_multiply_carried_iso_side_is_bitwise_straight_and_meshes_watertight`)
-//! reaches the same shape through `topo::Body::split_edge`, where the
+//! `crates/mesh`'s own row
+//! (`mesh/tests/swept_faces_split_and_placed.rs`) reaches the same shape through `topo::Body::split_edge`, where the
 //! two sub-edges share one carrier; here they are two SEPARATE
 //! `LINE`s, adopted independently, so nothing about carrier identity
 //! is available to the walk. Before the fix each derived its own

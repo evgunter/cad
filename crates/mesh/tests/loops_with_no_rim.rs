@@ -250,7 +250,7 @@ fn doors(body: &Body<f64>, kind: SurfaceKind) -> (bool, bool) {
 /// `tessellate` refuses `body` at the lift's door, naming the first face
 /// on a `kind` surface with the cause `cause` accepts — and both props
 /// doors admit the face, so the refusal is the domain read's.
-fn assert_refuses_single_column(
+fn assert_refuses_at_the_lifts_door(
     name: &str,
     body: &Body<f64>,
     kind: SurfaceKind,
@@ -291,7 +291,7 @@ fn stores_none(c: &topo::pcurves::RingPlacementError) -> bool {
 /// no rim is unbounded. `tessellate` does not re-validate, so the Euler
 /// doors and any caller that meshes without validating reach this.
 #[test]
-fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column() {
+fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door() {
     let torus: fn(&topo::pcurves::RingPlacementError) -> bool = winds;
     let cylinder: fn(&topo::pcurves::RingPlacementError) -> bool = stores_none;
     for (name, body, kind, cause) in [
@@ -309,7 +309,7 @@ fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column() {
         ),
     ] {
         assert!(not_valid_but_for_joins(&body), "{name} is not tier-3 valid");
-        assert_refuses_single_column(name, &body, kind, 0.05, cause);
+        assert_refuses_at_the_lifts_door(name, &body, kind, 0.05, cause);
     }
 }
 
@@ -320,13 +320,13 @@ fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column() {
 /// point of the chart, so it is no wrap strip, and its one opening states
 /// the edge's column.
 #[test]
-fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_single_column() {
+fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door() {
     let body = one_seam_cone();
     assert!(
         not_valid_but_for_joins(&body),
         "the one-seam cone is not tier-3 valid"
     );
-    assert_refuses_single_column("one-seam cone", &body, SurfaceKind::Cone, 0.05, stores_none);
+    assert_refuses_at_the_lifts_door("one-seam cone", &body, SurfaceKind::Cone, 0.05, stores_none);
 }
 
 /// **The one-seam sphere is the wrap strip once its rows are minted**: a
@@ -457,12 +457,12 @@ fn not_valid_but_for_joins(body: &Body<f64>) -> bool {
 /// arc, beside the two arcs the join would take into one closed edge
 /// (check 11; the half-arcs are what this row meshes). The Euler doors
 /// state it all the same, and `tessellate` does not re-validate:
-/// props' branch door says what the walk cannot read and `tessellate`
-/// answers `UnsupportedCurvedShape`, ahead of the walk. The recourse is
-/// to state the poles as vertices, which turns each face into the
-/// two-column band the lane meshes.
+/// props' branch door refuses the face, and `tessellate` refuses it at
+/// the lift's door, its loop winding the chart (`OuterOpen`). The
+/// recourse is to state the poles as vertices, which turns each face
+/// into a lune the chart lane meshes.
 #[test]
-fn a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk() {
+fn a_hemisphere_pair_refuses_at_the_lifts_door() {
     use geom_brep::chart_singularity::Singularity;
     let body = sphere_on_one_great_circle();
     let arcs: Vec<topo::EdgeKey> = body.edges().map(|(edge, _)| edge).collect();

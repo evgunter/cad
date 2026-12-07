@@ -1,10 +1,7 @@
 //! **The iso-bounded witnesses no public construction mints**,
-//! assembled through the Euler doors — the one route the walk's own
-//! docs name as fronted by no certification. Shared by the integration
-//! suites (through the public `tessellate`) and by `curved`'s in-crate
-//! rows (through the walk itself), so the bodies both sides measure
-//! are one definition. Uses nothing from `mesh`, which is what lets
-//! one file compile in both.
+//! assembled through the Euler doors, the one route fronted by no
+//! certification. The integration suites mesh them through the public
+//! `tessellate`. Uses nothing from `mesh`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};

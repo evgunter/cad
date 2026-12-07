@@ -1,6 +1,6 @@
 //! **A mesh point as spade sees it**, and the equality spade reads it
 //! by: the one home of both rules, called by every lane that hands a
-//! point to a CDT (`planar`'s insert feed, `curved`'s `insert`,
+//! point to a CDT (`planar`'s insert feed,
 //! `trimmed`'s `cdt_point`) and by [`ids_at_two_uvs`], which every
 //! lane's "one mesh vertex at two parameter locations" reasoning reads.
 //! The rules are spade's, not any lane's.

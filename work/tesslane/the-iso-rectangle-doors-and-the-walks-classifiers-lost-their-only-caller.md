@@ -16,5 +16,6 @@ Found by unit 6's strand sweep (`rectangle-faces-move-to-the-chart-lane`, branch
 - `geom_brep::Pcurve::is_non_iso_form` (`pcurve_cache.rs`): the route's third fact; `mesh/tests/route_rows.rs`' `no_non_iso_form` reads it.
 - `topo::chart_iso::{traversal_kind, TravKind, iso_side_starts}` (`crates/topo/src/chart_iso.rs`, re-exported at `topo/src/lib.rs`): the walk's classification; `geom-brep/tests` read `iso_side_starts`. `mid_azimuth` keeps a caller in `props/curved.rs`.
 - `topo::loop_points::loop_pinches`: the route's pinch fact; `sweep/tests/pinch_faces_tessellate.rs` reads it.
+- `tools/tess-meter/tests/{mesh5_probe,r1_mesh5_premise,r1_mesh5_reach}.rs`: review instruments that restate the curved lane's cone schedule (`grid_counts`); they now describe a retired lane, and whether they stay as a record or go is the same question.
 
 Not this unit's: removing them changes two other crates' public API and moves their rows, and `props/curved.rs` is NEARPOINT's and SPIRICARM's ground (`scripts/work.py territory`). The question is whether each stays as a door a caller may still want (props' shape facts are asked by rows that pin a body's statement) or goes with its rows.

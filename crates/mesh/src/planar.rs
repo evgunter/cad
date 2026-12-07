@@ -562,8 +562,8 @@ fn triangulate_chart(
         meta.len() <= boundary_entries,
         "face {fk:?}: {} tracked CDT vertices for {boundary_entries} boundary \
          entries — this lane grew an interior point, and the duplicate-id skip \
-         below is `curved`'s pole-fan idiom without `curved`'s separation \
-         argument (#678)",
+         below is `trimmed`'s pole-fan idiom without its separation \
+         argument (`trimmed::repeat_columns`, #678)",
         meta.len()
     );
 
@@ -585,7 +585,7 @@ fn triangulate_chart(
             }
         }
         // A triangle with two corners on one mesh vertex is
-        // degenerate. Dropping it is `curved`'s idiom, and there it
+        // degenerate. Dropping it is `trimmed`'s idiom, and there it
         // collapses a pole fan (#678); here the drop is all it is —
         // the duplicate ids this lane sees are a slit's two
         // traversals, at the SAME UV and deduped by spade to one CDT

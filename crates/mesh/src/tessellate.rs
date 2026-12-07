@@ -132,7 +132,7 @@ impl Patch {
     /// arbitrary within that range and this is the smallest of them.
     ///
     /// It materialises a whole copy of the patch, so a caller that has
-    /// nothing to census must not call it (`curved`, `trimmed`).
+    /// nothing to census must not call it (`trimmed`).
     #[cfg(debug_assertions)]
     pub(crate) fn census_ids(&self, shared: &[Point3<f64>]) -> Vec<[u32; 3]> {
         #[allow(clippy::cast_possible_truncation)]
@@ -460,9 +460,9 @@ fn tessellate_impl(
     let ambient = tol;
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
-    // `Band::linear` prescribes, and read by the route's doors and domain
-    // read, the walk's wrap strip and the trimmed lane's singular
-    // vertices (`SizingTols::band`). Eager on purpose: a run whose
+    // `Band::linear` prescribes, and read by the route's domain read,
+    // the walk's apex and the trimmed lane's singular vertices
+    // (`SizingTols::band`). Eager on purpose: a run whose
     // ε cannot form a band refuses every body alike, the all-planar
     // ones included, rather than meshing until the first curved face
     // (`TessellateError::Band` says why).
@@ -872,7 +872,7 @@ fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
     }
     // D2 addendum row 5: a shared boundary the two adjacent faces failed
     // to identify with each other leaves each side's copy short of two
-    // uses per chord, which `curved`'s per-patch re-derivation cannot see
+    // uses per chord, which `trimmed`'s per-patch re-derivation cannot see
     // (issue 897). Debug builds re-derive it here, over the same counts.
     #[cfg(debug_assertions)]
     {
@@ -988,23 +988,24 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// build is made to panic by it that was not already garbage-in.
 ///
 /// **No closed body is known to reach it.** A closed body one of whose
-/// curved faces walks to a zero-width domain would emit nothing for
+/// curved faces lifts to a zero-width domain would emit nothing for
 /// that face and fire this census, and every such body measured is
 /// answered before it (`mesh/tests/loops_with_no_rim.rs`,
-/// `mesh/tests/the_one_face_ball.rs`): a rimless loop on one column
-/// refuses `SingleColumnCurvedFace` (the torus face bounded by one
-/// meridian circle,
-/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column`), a
-/// slit on two coincident edges has no lift for the band's columns and
-/// refuses `DomainUnread`
+/// `mesh/tests/the_one_face_ball.rs`): a rimless loop that winds its
+/// chart refuses `DomainUnread { OuterOpen }` and one with no stored row
+/// `DomainUnread { Gap }` (the torus face bounded by one meridian
+/// circle and the one-generator cylinder,
+/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door`),
+/// a slit on two coincident edges refuses `DomainUnread`
 /// (`two_coincident_edges_have_no_lift_for_the_walk_to_read`), a slit face
-/// between the one-face ball's tips refuses `SingleColumnCurvedFace`
+/// between the one-face ball's tips refuses `SelfTouchingTrimLoop`
 /// (`a_slit_between_the_tips_is_not_the_strip`), a planar lamina bounded
 /// by two coincident edges refuses `BoundaryBoundsNoRegion`
 /// (`mesh/tests/faces_that_bound_no_region.rs`), and the one-face ball,
-/// its wrap edge whole or split, is placed as the wrap strip
-/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A walk that put the strip's two
-/// sides on one column again is what this census would catch.
+/// its wrap edge whole or split, meshes as the ball
+/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A
+/// lift that put the wrap edge's two sides on one column again is what
+/// this census would catch.
 ///
 /// **The route is documented, not demonstrated, and the difference is
 /// recorded rather than glossed.** A reviewer's probe
@@ -1036,7 +1037,7 @@ fn unpaired_chord_segment(
 mod tests {
     //! The cross-face identification census (issue 897), red first.
     //!
-    //! The class is the one the per-patch re-derivation in `curved`
+    //! The class is the one the per-patch re-derivation in `trimmed`
     //! cannot see by construction: each patch is internally consistent
     //! — every one of its own edges used at most twice — and the
     //! failure is only visible when the two patches are read together.

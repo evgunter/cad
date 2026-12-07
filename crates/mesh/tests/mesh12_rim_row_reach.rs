@@ -32,10 +32,9 @@
 //! on its loop's closure, `props_loop_closed`); at `Δv = 0` the
 //! door admits the face and the flux lane measures it under its bit —
 //! the two caps sum to the sphere's closed forms. `mesh::tessellate`
-//! refuses it typed either way: in the
-//! band on the shape door's escalation (`UnsupportedCurvedShape`), and
-//! at `Δv = 0` as `MeridianFreeCurvedFace`, the walk's own refusal of a
-//! loop with no meridian.
+//! refuses it typed either way, at the lift's door: as built the body
+//! stores no chart row (`DomainUnread { Gap }`), and minted, the cap's
+//! loop winds the chart round the pole (`DomainUnread { OuterOpen }`).
 //!
 //! Offsets are derived from the run's own ε: this file is on CI's
 //! `eps ∈ {default, 1e-6, 1e-12}` matrix.

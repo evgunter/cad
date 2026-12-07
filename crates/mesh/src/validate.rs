@@ -55,7 +55,7 @@ pub enum MeshError {
     /// REFUSAL is decided on structure and reads no count: TESS-1
     /// ruled that (`work/tesslane/TESS-1.md`, `## Closed` — "no float
     /// decides it"; the spec itself is deleted) and
-    /// [`crate::TessellateError::MeridianFreeCurvedFace`] is built that
+    /// [`crate::TessellateError::DomainUnread`] is built that
     /// way. This is the other thing: a property RE-DERIVED from the
     /// emitted mesh, where the count is the only evidence there is.
     /// `tessellate` re-derives it too, in the cross-face census, which
