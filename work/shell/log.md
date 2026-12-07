@@ -1557,3 +1557,12 @@ Ev said go.
   - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
   - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
 - Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.
+
+## 2026-12-07 11:0xZ — PR 8677 approved, merged
+
+- The focused re-check APPROVED ce46426d.
+  - Wiring: mutants A and B are red.
+  - Dropping the bend guard opens no wrong answer: probed to the separation and to tangency, with typed `NoBranch` or `Tangent` past them.
+  - S1 was kept as a documented census (NOTE: a per-kind-pair row against `NoRegion` would make it mechanical).
+- Closed `the-offset-lane-asks-the-section-value-over-the-old-edges-ball` and `the-offset-lane-reads-plane-cylinder-on-a-second-lever`.
+- With this merge, no SHELL P0/P1 row is open.
