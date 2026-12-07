@@ -7536,6 +7536,9 @@ fn sharing(
 /// [`present_curved`]'s and [`present_wall`]'s step 1 rest on: a span a
 /// turn long or more would carry its continuation round to its own far
 /// end, so the columns could hold the edge and its continuation both.
+/// A notch's first piece rests on it too ([`present_notch`]): a wall
+/// image's `v` moves at unit rate, so over less than a turn the curve
+/// and its continuation meet only at the vertex.
 ///
 /// A corner whose other edge continues the curve's conic ([`continues`],
 /// [`Reading::Conic`]) is read over the whole conic instead: a span
@@ -11258,13 +11261,13 @@ fn present_curves_corner<'a>(
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
 /// vertex `V` between the shared edge `E` continued past it (`Econt`)
 /// and the other edge `O`, its axes leaning off their tangents as
-/// [`present_curves_corner`]'s do, read over `g`, the first piece's
-/// rectangle.
+/// [`present_curves_corner`]'s do, read over `rect`, the first piece's
+/// rectangle `G`.
 fn notch_wedge<'a>(
     piece: &Piece<'a>,
     th: &Through,
     chart: &ChartCurve,
-    g: ((f64, f64), (f64, f64)),
+    rect: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Result<Presented<'a>, Unpresented> {
     let b = piece.boundary;
@@ -11288,20 +11291,20 @@ fn notch_wedge<'a>(
     }
     let tv = at(th.t);
     let periodic = periodic_axes(surface);
-    // The quadrant read over `g`, so its `R` holds `g`.
+    // The quadrant read over `G`, so its `R` holds `G`.
     let over = Piece {
         face: piece.face,
         surface,
         whole: piece.whole,
         boundary: b,
-        u: g.0,
-        v: g.1,
+        u: rect.0,
+        v: rect.1,
         local: piece.local,
         ball: piece.ball,
     };
     let cell_mid = [
-        at(geom::mid_param(g.0.0, g.0.1)),
-        at(geom::mid_param(g.1.0, g.1.1)),
+        at(geom::mid_param(rect.0.0, rect.0.1)),
+        at(geom::mid_param(rect.1.0, rect.1.1)),
     ];
     let raw = chart.at(tv);
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
@@ -11394,6 +11397,9 @@ fn notch_wedge<'a>(
 /// in the first piece, the second, or on `g`, which is the first's zero.
 /// The `Reflex` decision fixes the scope: where `O` leaves onto the
 /// face's side, `E` continued holds the face alone ([`leaves_curve`]).
+/// No arc's advance along `u` at `V` is read ([`wedge_advances`]): `g`
+/// is monotone across `G`'s columns by step 1, and `O` is a leg of the
+/// quadrant, held in it by [`leaves_line`], not a graph over `u`.
 fn present_notch<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -11411,10 +11417,7 @@ fn present_notch<'a>(
         near_vertices,
         &piece.local.vertices,
     )?;
-    if corner.on != OnShared::Read
-        || !matches!(reading(piece, corner, band)?, Reading::Wedge)
-        || wedge_advances(piece, corner, band) == Some(false)
-    {
+    if corner.on != OnShared::Read || !matches!(reading(piece, corner, band)?, Reading::Wedge) {
         return None;
     }
     match present_curved_as(
@@ -12478,16 +12481,9 @@ fn graph_read(
                 if th.notch {
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
-                    // its far side ([`present_notch`]).
-                    let notch = leaves == Some(Leaves::Reflex)
-                        && th.corner.on == OnShared::Read
-                        && !th.stops
-                        && piece
-                            .boundary
-                            .edges
-                            .get(ei)
-                            .is_some_and(|e| walls_run(surface, e, o));
-                    return notch.then_some(Ok(Graph {
+                    // its far side. The corner's other premises are
+                    // [`present_notch`]'s.
+                    return (leaves == Some(Leaves::Reflex)).then_some(Ok(Graph {
                         x,
                         y,
                         above,
@@ -14651,7 +14647,7 @@ fn first_order(
         // The faces are re-presented against `v` on their stored charts
         // only, never in a pose: no review has read a posed presentation
         // re-presented against `{v}`
-        // (`work/embed/the-one-shared-vertex-arm-reads-no-posed-presentation`).
+        // (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation`).
         let unposed = FacePoses::default();
         let (nx, ny) = (Poses::none(&unposed), Poses::none(&unposed));
         let (rx, ry) = (
@@ -14673,9 +14669,6 @@ fn first_order(
     }
     // Where tier 3 read no class, the engine's own reading of opposed
     // normals is the only one.
-    if notched() {
-        return Outcome::Certified { corner: true };
-    }
     if classes.iter().all(|(_, class)| class.is_none())
         && let Some(shared) = qxs.iter().find_map(|qx| {
             qys.iter()
@@ -14684,6 +14677,9 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
+    if notched() {
+        return Outcome::Certified { corner: true };
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -14691,12 +14687,6 @@ fn first_order(
     }
 }
 
-/// **Two pieces read apart under one separator** ([`first_order`]):
-/// each signed off it ([`sign_on`]), on opposite sides, and either one
-/// more than the band off it or the two parted at the band over the
-/// pair's `extent` ([`parts`]). A plane or the graph holds the faces of
-/// a wedge `θ` and of `2π − θ` apart alike, so it carries no turn and
-/// none is checked.
 /// **Two pieces parted by a separator through the shared cell**: a
 /// plane, the shared edge's graph, or a tie ([`departure`]'s piece
 /// pairs).
@@ -14723,7 +14713,21 @@ fn pieces_parted(
 /// alone, from every piece of the partner presented against `v` alone,
 /// by a plane through `v` ([`planes_through`]). A coincidence with the
 /// face in the cell is one with a piece, and each presentation of the
-/// partner holds its part of the cell.
+/// partner holds its part of the cell. The partner against `v` is
+/// presented unposed, as the one-shared-vertex arm's is, while the first
+/// piece is read against the posed presentation
+/// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
+///
+/// **The second check is all but redundant on a valid pair.** The
+/// partner is a plane ([`first_order`]'s wall-image gate refuses a
+/// shared spiric between two faces neither of which is a plane), and
+/// the one plane holding the shared spiric is its cutting plane, which
+/// meets the torus on the spiric alone: the first piece's zero `g` in
+/// `G`, and the spiric's other oval. The second piece is off `g` but at
+/// `V`, so it meets the partner's carrier only where the other oval
+/// passes through it. The check is what keeps that case sound; no
+/// cell measured reaches it
+/// (`work/embedchart/a-notchs-second-piece-check-has-no-crossing-witness.md`).
 fn notch_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -14775,6 +14779,12 @@ fn notch_apart(
     false
 }
 
+/// **Two pieces read apart under one separator** ([`first_order`]):
+/// each signed off it ([`sign_on`]), on opposite sides, and either one
+/// more than the band off it or the two parted at the band over the
+/// pair's `extent` ([`parts`]). A plane or the graph holds the faces of
+/// a wedge `θ` and of `2π − θ` apart alike, so it carries no turn and
+/// none is checked.
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
@@ -37668,6 +37678,27 @@ mod presentation_rows {
         );
         let held =
             |q: [f64; 2]| (q[0] < 0.0 || q[1] < 0.0) || (q[0] <= second.x.1 && q[1] <= second.y.1);
+        // Each of `Q`'s rays from the vertex, as far as it stays in `G`:
+        // in the second piece's box along its own axis.
+        let Map::Affine { o, a, b } = second.map else {
+            panic!("an affine piece");
+        };
+        let in_g = |c: [f64; 2]| {
+            first.x.0 <= c[0] && c[0] <= first.x.1 && first.y.0 <= c[1] && c[1] <= first.y.1
+        };
+        for (axis, bound) in [(a, second.x.1), (b, second.y.1)] {
+            let at_s = |t: f64| [mid(o[0]) + t * mid(axis[0]), mid(o[1]) + t * mid(axis[1])];
+            let mut far = 0.0;
+            let mut t = 1e-9;
+            while t < 1e3 {
+                if in_g(at_s(t)) {
+                    far = t;
+                }
+                t *= 1.01;
+            }
+            assert!(far > 0.0, "the ray leaves the vertex into `G`");
+            assert!(far <= bound, "the ray in `G` to {far}, the box to {bound}");
+        }
         for c in [
             [first.x.0, first.y.0],
             [first.x.0, first.y.1],
