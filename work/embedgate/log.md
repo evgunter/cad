@@ -136,3 +136,9 @@
   - Census in the named groups: VertexFace 15 → 0. 5 now build, 7 move to EdgeFace or EdgeSpan, and none goes built → refused.
   - 5 pyramid scenes now reach a later scene and refuse there. They hold no record, so the refusals were masked by the earlier stop, not made; they are filed as `five-pyramid-scenes-reach-the-gate-with-a-meeting-no-record-states`.
   - Dual Opus review is dispatched: A session_01BJC3B3V521VP8NDwsdJmA8, B session_01BJC3B4oxreJjWTHs5sroKW.
+- 2026-12-07 (orchestrator): PR 8737 reviewer A: merge, nothing blocking.
+  - About 18 question-level probes and 7 sides probes. Each crossing reads Crosses, and each embedded body reads Embedded. These cover crossings near and far, near a rim or corner, two punctures, a puncture plus a cut, and two vertices at one point.
+  - Masked-refusal claim confirmed for 2 tests (no record in play).
+  - MINOR: VertexCurvedFace is unpinned (a mutant survives); it fails closed behind boundary_of.
+  - NOTEs: the curved-face Unsupported text misnames its cause; no committed pin shows an edge lying in the face at a puncture caught by the question; the planarity rule lives in two homes.
+  - Awaiting B.
