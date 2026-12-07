@@ -60,9 +60,34 @@ pub(super) fn chosen(p: &Pcurve<f64>, t0: f64, t1: f64, old: Speeds) -> Speeds {
     let new = p.speed_from_rate(t0, t1);
     if let Some(log) = log {
         if let Ok(mut f) = log.lock() {
-            let line = format!("{},{t0:e},{t1:e},{},{}\n", form(p), show(&old), show(&new));
+            let (su, sv) = sampled(p, t0, t1);
+            let line = format!(
+                "{},{t0:e},{t1:e},{},{},{su:e},{sv:e}\n",
+                form(p),
+                show(&old),
+                show(&new)
+            );
             let _ = f.write_all(line.as_bytes());
         }
     }
     if new_chosen() { new } else { old }
+}
+
+/// The largest chord slope over 512 equal steps of the span: a lower
+/// bound on each axis' sup speed there (to second order).
+fn sampled(p: &Pcurve<f64>, t0: f64, t1: f64) -> (f64, f64) {
+    if !(t1 > t0) {
+        return (0.0, 0.0);
+    }
+    let n = 512;
+    let dt = (t1 - t0) / f64::from(n);
+    let mut prev = p.eval(t0);
+    let mut s = (0.0f64, 0.0f64);
+    for k in 1..=n {
+        let q = p.eval(t0 + dt * f64::from(k));
+        s.0 = s.0.max((q.x - prev.x).abs() / dt);
+        s.1 = s.1.max((q.y - prev.y).abs() / dt);
+        prev = q;
+    }
+    s
 }
