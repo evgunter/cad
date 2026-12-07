@@ -7515,6 +7515,7 @@ fn through_of(
         span,
         conic,
         stops,
+        notch: false,
     }))
 }
 
@@ -7629,6 +7630,20 @@ fn present_curved<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    present_curved_as(piece, ei, corner, near_edges, near_vertices, band, false)
+}
+
+/// [`present_curved`], or with `notch` the corner read as a notch
+/// ([`present_notch`]).
+fn present_curved_as<'a>(
+    piece: &Piece<'a>,
+    ei: usize,
+    corner: Option<Corner>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    notch: bool,
+) -> Result<Presentation<'a>, Unpresented> {
     let e = piece.boundary.edges.get(ei).ok_or(Unpresented::Local)?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
@@ -7667,7 +7682,11 @@ fn present_curved<'a>(
         corner,
         (t0, t1),
         !chart.extends_past_span(),
-    )?;
+    )?
+    .map(|th| Through { notch, ..th });
+    if notch && (through.is_none() || !zeroed) {
+        return Err(Unpresented::Local);
+    }
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -7700,6 +7719,40 @@ fn present_curved<'a>(
             }
             Err(e) => return Err(e),
         };
+        if notch && !matches!(run, GraphRun::Notch) {
+            unread = Some(Unpresented::Local);
+            continue;
+        }
+        if let (GraphRun::Notch, Some(th)) = (run, through.as_ref()) {
+            let first = Presented {
+                surface: piece.surface,
+                map: Map::Chart,
+                x,
+                y,
+                zero: Zero::Curve(
+                    Side::of(column.other(), above),
+                    Box::new(Curved {
+                        form,
+                        t,
+                        along: Along {
+                            edges: vec![e.key],
+                            vertex: None,
+                            whole: false,
+                            params: Some(Params { t, periodic: true }),
+                            on_edges: false,
+                            stops: Vec::new(),
+                            open: false,
+                        },
+                        past: Some(th.corner.vertex),
+                        run: None,
+                    }),
+                ),
+                corner: true,
+                cache: Cache::default(),
+            };
+            let second = notch_wedge(piece, th, &chart, (x, y), band)?;
+            return Ok(Presentation::Pair(Box::new(first), Box::new(second)));
+        }
         // A run through the vertex: the part of it on the shared cell is
         // the curve's, or the straight edge's it gives way to.
         let runs_on = !matches!(run, GraphRun::Alone);
@@ -7716,7 +7769,7 @@ fn present_curved<'a>(
                         GraphRun::Line(share) => {
                             run_params(piece.surface, o, th.corner.vertex, share)
                         }
-                        GraphRun::Alone | GraphRun::Curve => None,
+                        GraphRun::Alone | GraphRun::Curve | GraphRun::Notch => None,
                     },
                 );
                 (Some(along), RunOn { edge: e.key, end })
@@ -8970,6 +9023,9 @@ struct Through {
     /// `span` is the edge's own, and the curve is read up to the vertex
     /// and no further, by any extension ([`graph_read`]).
     stops: bool,
+    /// Read as a notch ([`present_notch`]): the curve continued past the
+    /// vertex, the other edge on its far side, in two pieces.
+    notch: bool,
 }
 
 /// **The pair's one shared vertex**: the shared vertex, where the cells
@@ -10880,6 +10936,7 @@ fn present_vertex_corner<'a>(
             t_v: tv,
             span,
         }],
+        None,
         band,
     )
 }
@@ -11141,8 +11198,148 @@ fn present_curves_corner<'a>(
                 span: second.2,
             },
         ],
+        None,
         band,
     )
+}
+
+/// **A notch's second piece** ([`present_notch`]): the quadrant at the
+/// vertex `V` between the shared edge `E` continued past it (`Econt`)
+/// and the other edge `O`, as [`present_curves_corner`] reads two
+/// curves, its `R` inside the first piece's `g` (the graph's
+/// rectangle, `x × y`).
+fn notch_wedge<'a>(
+    piece: &Piece<'a>,
+    th: &Through,
+    chart: &ChartCurve,
+    g: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Result<Presented<'a>, Unpresented> {
+    let b = piece.boundary;
+    let surface = piece.surface;
+    let v = th.corner.vertex;
+    let o = b.edges.get(th.corner.other).ok_or(Unpresented::Local)?;
+    let [ou] = o.uses.as_slice() else {
+        return Err(Unpresented::Local);
+    };
+    let oc = chart_curve(surface, o, ou, band).ok_or(Unpresented::Local)?;
+    let (oend, ot, ospan) = end_param(o, v).ok_or(Unpresented::Local)?;
+    // `Econt`: `E`'s chart curve from `V`'s parameter on past it, over
+    // the span [`through_of`] reads; it leaves `V` from the end opposite
+    // `E`'s own.
+    let (cend, cspan) = match th.end {
+        End::Start => (End::Finish, (th.span.0, th.t)),
+        End::Finish => (End::Start, (th.t, th.span.1)),
+    };
+    if !(cspan.0 < cspan.1) {
+        return Err(Unpresented::Local);
+    }
+    let tv = at(th.t);
+    let periodic = periodic_axes(surface);
+    let cell_mid = [
+        at(geom::mid_param(piece.u.0, piece.u.1)),
+        at(geom::mid_param(piece.v.0, piece.v.1)),
+    ];
+    let raw = chart.at(tv);
+    let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
+    let jet = surface.jet(vc[0], vc[1]);
+    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
+    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
+    let unit2 = |w: [Interval; 2]| {
+        let w = [mid(w[0]), mid(w[1])];
+        let l = length(w);
+        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
+    };
+    let d1 = tangent_away(chart, cend, tv);
+    let d2 = tangent_away(&oc, oend, ot);
+    let (u1, u2) = (
+        unit2(d1).ok_or(Unpresented::Local)?,
+        unit2(d2).ok_or(Unpresented::Local)?,
+    );
+    let len = length([mid(d1[0]), mid(d1[1])]);
+    let axis = |p: [f64; 2], q: [f64; 2], lean: f64| {
+        [
+            at((p[0] - lean * q[0]) * len),
+            at((p[1] - lean * q[1]) * len),
+        ]
+    };
+    let read = present_quadrant(
+        piece,
+        v,
+        &[th.corner.read, th.corner.other],
+        vc,
+        |lean| (axis(u1, u2, lean), axis(u2, u1, lean)),
+        &[
+            Leg {
+                chart: chart.clone(),
+                end: cend,
+                t_v: tv,
+                span: cspan,
+            },
+            Leg {
+                chart: oc,
+                end: oend,
+                t_v: ot,
+                span: ospan,
+            },
+        ],
+        Some(g),
+        band,
+    )?;
+    match read {
+        Presentation::Of(p) => Ok(*p),
+        Presentation::Vacuous | Presentation::Pair(..) => Err(Unpresented::Local),
+    }
+}
+
+/// **A torus face at a reflex corner of two wall images, presented in
+/// two pieces** where its one-run reading parts nothing
+/// ([`departure`]'s last arm): `q`, that reading, names the corner
+/// (a curve run on past `V` along `O`). `None` where `q` is no such
+/// reading or the notch is not read.
+fn present_notch<'a>(
+    piece: &Piece<'a>,
+    q: &Presented<'_>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<(Presented<'a>, Presented<'a>)> {
+    let Zero::Curve(_, c) = &q.zero else {
+        return None;
+    };
+    let (v, run) = (c.past?, c.run?);
+    if !matches!(piece.surface, Surface::Torus { .. }) {
+        return None;
+    }
+    let b = piece.boundary;
+    let index = |key: EdgeKey| b.edges.iter().position(|r| r.key == key);
+    let (&[e], o) = (c.along.edges.as_slice(), index(run.edge)?) else {
+        return None;
+    };
+    let corner = Corner {
+        vertex: v,
+        read: index(e)?,
+        other: o,
+        on: OnShared::Read,
+    };
+    if !matches!(reading(piece, corner, band)?, Reading::Wedge)
+        || wedge_advances(piece, corner, band) == Some(false)
+    {
+        return None;
+    }
+    tmp_stamp("notch:tried");
+    match present_curved_as(piece, corner.read, Some(corner), near_edges, near_vertices, band, true) {
+        Ok(Presentation::Pair(p, w)) => {
+            tmp_stamp("notch:pair");
+            Some((*p, *w))
+        }
+        r => {
+            if std::env::var_os("TMP_NOTCH").is_some() {
+                eprintln!("TMPNOTCH notch refused {:?}", r.err());
+            }
+            None
+        }
+    }
 }
 
 /// One curve a quadrant reads leaving its corner ([`present_quadrant`]):
@@ -11195,6 +11392,7 @@ struct Leg {
 /// is certified. Every rung refuses `Local` alone ([`quadrant`] has no
 /// other refusal), so the last rung's refusal is the one returned and
 /// no rung's typing is lost.
+#[allow(clippy::too_many_arguments)]
 fn present_quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -11202,11 +11400,12 @@ fn present_quadrant<'a>(
     vc: [Interval; 2],
     axes: impl Fn(f64) -> ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
+    within: Option<((f64, f64), (f64, f64))>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let mut read = Err(Unpresented::Local);
     for lean in LEANS {
-        read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
+        read = quadrant(piece, v, walls, vc, axes(lean), legs, within, band);
         if read.is_ok() {
             break;
         }
@@ -11226,7 +11425,10 @@ fn present_quadrant<'a>(
 /// measured.
 const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
 
-/// [`present_quadrant`] with the axes `A` and `B` chosen.
+/// [`present_quadrant`] with the axes `A` and `B` chosen; with `within`,
+/// `R`'s chart footprint inside that chart rectangle
+/// ([`notch_wedge`]).
+#[allow(clippy::too_many_arguments)]
 fn quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -11234,6 +11436,7 @@ fn quadrant<'a>(
     vc: [Interval; 2],
     (a, bv): ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
+    within: Option<((f64, f64), (f64, f64))>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let surface = piece.surface;
@@ -11269,6 +11472,10 @@ fn quadrant<'a>(
         return Err(Unpresented::Local);
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
+    let inside = |(lo, hi): (f64, f64), (a, b): (f64, f64)| a <= lo && hi <= b;
+    if within.is_some_and(|(gu, gv)| !(inside(footprint.0, gu) && inside(footprint.1, gv))) {
+        return Err(Unpresented::Local);
+    }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
@@ -11851,6 +12058,9 @@ enum GraphRun {
     Line(f64),
     /// On along a curved edge, of which no share is read.
     Curve,
+    /// The curve continued past the vertex, the other edge on its far
+    /// side: the face in two pieces ([`present_notch`]).
+    Notch,
 }
 
 /// **The curve as a graph over the column axis** in `piece`'s cell
@@ -12186,6 +12396,28 @@ fn graph_read(
                 // is no plane's line, so no `OnShared::Run` here.
                 let leaves =
                     leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band);
+                if th.notch {
+                    // A notch: the curve continued past the vertex is the
+                    // first piece's zero, and the other edge leaves onto
+                    // its far side ([`present_notch`]).
+                    let notch = leaves == Some(Leaves::Reflex)
+                        && th.corner.on == OnShared::Read
+                        && !th.stops
+                        && span_width((at(th.span.0), at(th.span.1))) < TURN
+                        && piece
+                            .boundary
+                            .edges
+                            .get(ei)
+                            .is_some_and(|e| walls_run(surface, e, o));
+                    return notch.then_some(Ok(Graph {
+                        x,
+                        y,
+                        above,
+                        t: (ta, tb),
+                        run: GraphRun::Notch,
+                        ends_at: None,
+                    }));
+                }
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone
                     || piece
@@ -14425,6 +14657,39 @@ fn first_order(
                 };
             }
         }
+        // A torus face at a notch, its one run read above, in two pieces
+        // ([`present_notch`]): the first against the partner's
+        // presentation by the separators above, the second against the
+        // partner presented against `v` alone by a plane through `v`.
+        let unposed = FacePoses::default();
+        let unposed = Poses::none(&unposed);
+        let wedge_apart = |a: &Presented<'_>, b: &Presented<'_>| {
+            planes_through(x, y, &alone, a, b)
+                .into_iter()
+                .any(|sep| apart(a, b, sep))
+        };
+        if let [q] = qxs.as_slice()
+            && let Some((p1, p2)) = present_notch(x, q, &ex, &near.vertices, band)
+            && qys.iter().all(|q| parted(&p1, q))
+            && { tmp_stamp("notch:one"); true }
+            && present(y, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
+                let rs = r.pieces();
+                !rs.is_empty() && rs.iter().all(|r| wedge_apart(&p2, r))
+            })
+        {
+            return Outcome::Certified { corner: true };
+        }
+        if let [q] = qys.as_slice()
+            && let Some((p1, p2)) = present_notch(y, q, &ey, &near.vertices, band)
+            && qxs.iter().all(|q| parted(q, &p1))
+            && { tmp_stamp("notch:one"); true }
+            && present(x, &[], &alone.vertices, band, &unposed).is_ok_and(|r| {
+                let rs = r.pieces();
+                !rs.is_empty() && rs.iter().all(|r| wedge_apart(r, &p2))
+            })
+        {
+            return Outcome::Certified { corner: true };
+        }
     }
     // Where tier 3 read no class, the engine's own reading of opposed
     // normals is the only one.
@@ -16007,9 +16272,12 @@ fn graph_pieces<'a>(
             // A side on the shared cell or a curve; not the rest of
             // [`Zero::leaving`]'s sides: a past side and a side through a
             // vertex are read under a plane only ([`sign_on`]).
-            let along = match &p.zero {
-                Zero::Curve(_, c) => &c.along,
-                Zero::Side(_, a) => a,
+            // A curve read on past its vertex along its own carrier, with
+            // no run, is on that carrier over its parameters too
+            // ([`present_notch`]'s first piece; a conic's is whole).
+            let (along, continued) = match &p.zero {
+                Zero::Curve(_, c) => (&c.along, c.past.is_some() && c.run.is_none()),
+                Zero::Side(_, a) => (a, false),
                 // No side of these is read under the graph.
                 Zero::None
                 | Zero::Past(..)
@@ -16017,18 +16285,8 @@ fn graph_pieces<'a>(
                 | Zero::Point(..)
                 | Zero::Through(..) => return None,
             };
-            let r = (along.whole && along.edges == [e.key]).then(|| along.ending(reached, end.as_ref()))?;
-            if std::env::var_os("TMP_ULP").is_some() && end.is_some() {
-                eprintln!(
-                    "TMPULP zero curve={} past={:?} params={:?} stops={:?} reached={reached:?} ending={r:?} span=({:?},{:?}) end={end:?}",
-                    matches!(&p.zero, Zero::Curve(..)),
-                    match &p.zero { Zero::Curve(_, c) => c.past.map(|_| ()), _ => None },
-                    along.params,
-                    along.stops.len(),
-                    span.0, span.1,
-                );
-            }
-            r
+            ((along.whole || continued) && along.edges == [e.key])
+                .then(|| along.ending(reached, end.as_ref()))?
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -25057,6 +25315,7 @@ mod presentation_rows {
             span: (t - 0.5, t + 0.5),
             conic: false,
             stops: false,
+            notch: false,
         };
         let past = PastVertex {
             column: Axis::V,
