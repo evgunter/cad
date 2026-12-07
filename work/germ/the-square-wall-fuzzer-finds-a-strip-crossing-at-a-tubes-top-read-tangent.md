@@ -169,3 +169,12 @@ join's ring re-homing) does not reach it:
 1 mismatches (reproduce with CAD_FUZZ_SEED=0xd5947a181031e10b CAD_FUZZ_EFFORT=1):
 a strip crossing at a tube circle's top: R 8.296501864680115, r 1.5547657886998119, (e, z0, rc) (-6.675307916337892, -0.33097735508989157, 2.486824685047768), tilt 0: R-tan at Degeneracy { tangent: 0.6010815412580643, top: 1.6745018704966697e-9 }: Tangent("section_torus_square_wall_fold_half")
 ```
+
+A third seed on the same branch's next head (probe run 47733600998, ε 1e-9), three mismatches of the same shape:
+
+```
+3 mismatches (reproduce with CAD_FUZZ_SEED=0xb010e0f3d4da78f7 CAD_FUZZ_EFFORT=1):
+a strip crossing at a tube circle's top: R 0.326566849087906, r 0.01922650457709257, (e, z0, rc) (0.3476155358045749, -0.27040959353404215, 0.7194545342209956), tilt 0: R-tan at Degeneracy { tangent: 0.012290485187594569, top: 3.798793613007945e-9 }: Tangent("section_torus_square_wall_fold_half")
+a strip crossing at a tube circle's top: R 0.050102512351824884, r 0.033716348212343, (e, z0, rc) (0.04131102604878803, -0.05506559768901357, 0.02308853973183138), tilt 0: R-tan at Degeneracy { tangent: 0.0010419048795572011, top: 3.8298756527277433e-10 }: Tangent("section_torus_square_wall_fold_half")
+a strip crossing at a tube circle's top: R 0.025453166810490795, r 0.022742380700109907, (e, z0, rc) (-0.024487797018111372, -0.023733740754324377, 0.0013837398860348036), tilt 0: R-tan at Degeneracy { tangent: 0.0003727547398163916, top: 8.95787435114398e-10 }: Tangent("section_torus_square_wall_fold_half")
+```
