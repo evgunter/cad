@@ -220,3 +220,23 @@ fn a_lune_is_refused_at_the_loft_door_at_interval() {
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
     }
 }
+
+/// Review A probe: how much of the pinned corner's walk is read before
+/// the self-pair's refusal ends it. Prints the receipt; asserts nothing.
+#[test]
+fn review_a_probe_the_walk_ends_at_the_self_pair_refusal() {
+    let body = pinned_corner::<f64>();
+    let of = topo::geometric(&body, tol()).unwrap();
+    let report = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: BUDGET,
+        },
+    );
+    println!("faces {}", body.faces().count());
+    println!("verdict {:?}", report.verdict);
+    println!("receipt {:?}", report.receipt);
+}
