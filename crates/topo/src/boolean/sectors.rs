@@ -2718,7 +2718,8 @@ fn crescent<T: Decide>(
                 .map_err(escalate)
                 .map(|s| s == Sign::Positive)
         };
-        every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
+        let _ = &run;
+        every_holds([&parallel as &dyn Fn() -> _, &across, &opened])
     };
     // A ladder over the four pairs of bounds ([`climb`],
     // [`Answering::Any`]: a theorem, any pair that opens a crescent is an
