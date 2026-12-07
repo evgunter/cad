@@ -1,9 +1,10 @@
 //! **A chain's shape, with values erased**: the walk over its verbs,
 //! target forms and arc modes, the refusals its step order earns at
-//! every value, the pieces that structure can draw, and which of their
-//! joints it constructs onto one carrier.
+//! every value, and its [`Schedule`]: the pieces that structure can
+//! draw, the step that fills each, and which of their joints it
+//! constructs onto one carrier.
 //!
-//! A replay ([`super::program::replay`]) answers all three at one set
+//! A replay ([`super::program::replay`]) answers these at one set
 //! of values, and refuses where those values do; the shape answers what
 //! no value moves. Its input, [`StepForm`], holds no number: a step's
 //! verb, the form of each target ([`TargetKind`]), the mode of each arc
@@ -19,6 +20,7 @@
 
 use super::order::{self, OrderFault};
 use super::program::{ArcData, ArcMode, Step, TargetKind, TipState, Verb, arc_specs_at};
+use super::schedule::{Schedule, Scheduled, Settles};
 use super::verbs::ArcSide;
 use crate::ArcSweep;
 use crate::structure::{Piece, PieceRole, RoleList, carrier_pieces};
@@ -352,35 +354,54 @@ impl ShapeFault {
     }
 }
 
-/// **What a closed chain's structure draws, and the states it walks**.
+/// **What a chain's structure draws, and the states it walks**.
 ///
-/// A piece absent from `pieces` is absent at every value: its step's
-/// verb has no such role, or a `circle_split` count leaves it out. A
-/// straight arrival's run is no piece of its fillet's: the step that
-/// draws that segment names it. A piece present is drawn at the values where every fillet's
-/// runs fit with length to spare, and may go undrawn at others (a run
-/// that fits `Zero`). Whether the chain replays at any value at all is
-/// geometry's question, not the shape's.
+/// The pieces are the [`Schedule`]'s: a piece absent from it is absent
+/// at every value, since its step's verb has no such role, or a
+/// `circle_split` count leaves it out. A straight arrival's run is no
+/// piece of its fillet's: the step that draws that segment names it. A
+/// piece present is drawn at the values where every fillet's runs fit
+/// with length to spare, and may go undrawn at others (a run that fits
+/// `Zero`). Whether the chain replays at any value at all is geometry's
+/// question, not the shape's.
 ///
-/// A piece `continues` the one before it where the step order
-/// constructs it onto that piece's carrier: a straight segment departing
-/// along a straight segment's own ray (a straight continuation, a
-/// station kept on a side, a fillet's run in after its leg), every
-/// station of a `circle` or a `circle_split`, and both joints of a
-/// loop of two arcs whose closing `tangent_arc_to` leaves the first
-/// along its own tangent. Every other joint is a corner at generic
-/// values: no verb reads an incoming arc's circle but that closer,
-/// and a `line_to` computes its direction, so two pieces on one carrier
-/// there is a coincidence of values.
+/// A piece continues the one before it ([`Self::continues`]) where the
+/// step order constructs it onto that piece's carrier: a straight
+/// segment departing along a straight segment's own ray (a straight
+/// continuation, a station kept on a side, a fillet's run in after its
+/// leg), every station of a `circle` or a `circle_split`, and both
+/// joints of a loop of two arcs whose closing `tangent_arc_to` leaves
+/// the first along its own tangent. Every other joint is a corner at
+/// generic values: no verb reads an incoming arc's circle but that
+/// closer, and a `line_to` computes its direction, so two pieces on one
+/// carrier there is a coincidence of values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainShape {
-    /// The pieces, in the order the chain emits their segments.
-    pub pieces: Vec<Piece>,
-    /// Per piece, whether it continues the carrier of the piece before
-    /// it (the last, for the first) by construction.
-    pub continues: Vec<bool>,
+    /// Per written step, what it fills and settles.
+    pub schedule: Schedule,
     /// The tip's state before each step, in step order.
     pub entered: Vec<TipState>,
+}
+
+impl ChainShape {
+    /// The pieces, in the order the chain emits their segments.
+    #[must_use]
+    pub fn pieces(&self) -> Vec<Piece> {
+        self.schedule.pieces()
+    }
+
+    /// Per piece, whether it continues the carrier of the piece before
+    /// it (the last, for a loop's first) by construction.
+    #[must_use]
+    pub fn continues(&self) -> Vec<bool> {
+        self.schedule.continues()
+    }
+
+    /// Per step, the range of [`Self::pieces`] it fills.
+    #[must_use]
+    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
+        self.schedule.spans()
+    }
 }
 
 /// The kind of segment an emission is, which is all the order refusals
@@ -391,9 +412,9 @@ enum Seg {
     Arc,
 }
 
-/// An opened fillet awaiting a straight arrival: its step, the kind
-/// of its run in, and whether the run in departs along the incoming
-/// segment's own ray.
+/// **An open corner**: a fillet opened and awaiting the step that fixes
+/// its arrival, its step, the kind of its run in, and whether the run in
+/// departs along the incoming segment's own ray.
 #[derive(Clone, Copy, Debug)]
 struct Opened {
     step: usize,
@@ -401,18 +422,37 @@ struct Opened {
     along: bool,
 }
 
-/// The walk's record: what it has emitted, and the structural facts
+/// **A fill a later step makes for an earlier owner**, pending.
+#[derive(Clone, Copy, Debug)]
+enum Deferred {
+    /// A fused verb's fillet and its authored arrival arc, filled at the
+    /// step that lands the arrival at a leg end or closes it.
+    Arrival(Opened),
+    /// An `arc_onto`'s leg, filled at its director.
+    Onto(usize),
+}
+
+/// The walk's record: what it has scheduled, and the structural facts
 /// the order refusals read.
-#[derive(Default)]
 struct Walk {
-    pieces: Vec<Piece>,
-    continues: Vec<bool>,
+    schedule: Schedule,
+    /// The step being walked.
+    at: usize,
+    /// The first step whose values bind the pen since the last fill.
+    since: usize,
+    /// The first piece, and the steps its fill read.
+    head: Option<(Piece, Vec<usize>)>,
+    /// How many pieces are scheduled.
+    filled: usize,
     first: Option<Seg>,
     last: Option<Seg>,
+    /// Whether the seam continues the first piece's carrier.
+    seam_continues: bool,
     /// Whether the director that bound the tip's heading was
     /// `.tangent()`, which keeps the incoming segment's own ray.
     tangent: bool,
     opened: Option<Opened>,
+    deferred: Option<Deferred>,
     /// Whether a binder resolved the last fillet and nothing has been
     /// drawn since: its straight arrival runs on from the arc's
     /// tangent point to the bound point, and the next segment leaves
@@ -424,16 +464,71 @@ struct Walk {
 }
 
 impl Walk {
+    fn new(steps: usize) -> Self {
+        Self {
+            schedule: Schedule::new(steps),
+            at: 0,
+            since: 0,
+            head: None,
+            filled: 0,
+            first: None,
+            last: None,
+            seam_continues: false,
+            tangent: false,
+            opened: None,
+            deferred: None,
+            bound_arrival: false,
+            onto_start_drawn: false,
+        }
+    }
+
+    /// The steps an item settled at the current step reads: the
+    /// binders since the last fill, through this step.
+    fn reads(&self) -> Vec<usize> {
+        (self.since..=self.at).collect()
+    }
+
+    /// A step done: one that filled a piece starts the pen anew.
+    fn done(&mut self, filled: bool) {
+        if filled {
+            self.since = self.at + 1;
+        }
+    }
+
+    /// Schedules `settles` at the current step.
+    fn settle(&mut self, settles: Settles, reads: Vec<usize>) {
+        self.schedule.push(self.at, Scheduled { settles, reads });
+    }
+
+    /// Fills `piece` at the current step, and settles the joint where
+    /// it starts; a chain's first piece's is the seam, settled at the
+    /// close.
+    fn fill(&mut self, piece: Piece, continues: bool) {
+        let reads = self.reads();
+        self.settle(Settles::Fill(piece), reads.clone());
+        if self.head.is_some() {
+            self.settle(
+                Settles::Joint {
+                    at: piece,
+                    continues,
+                },
+                reads,
+            );
+        } else {
+            self.head = Some((piece, reads));
+        }
+        self.filled += 1;
+    }
+
     /// A segment `piece` draws; `along` where it departs along the
     /// tip's own ray, so a straight segment continues a straight one
     /// before it.
     fn emit(&mut self, piece: Piece, seg: Seg, along: bool) {
         self.bound_arrival = false;
         self.first.get_or_insert(seg);
-        self.continues
-            .push(along && seg == Seg::Straight && self.last == Some(Seg::Straight));
+        let continues = along && seg == Seg::Straight && self.last == Some(Seg::Straight);
         self.last = Some(seg);
-        self.pieces.push(piece);
+        self.fill(piece, continues);
     }
 
     fn leg(&mut self, step: usize, seg: Seg, along: bool) {
@@ -466,43 +561,44 @@ impl Walk {
     /// continue it. (`arc_onto(StartArriving)` would be too, and departs
     /// tangent to that arc, which its junction check refuses.)
     fn close_on_the_first_circle(&mut self, rounds: bool) {
-        if rounds && self.first == Some(Seg::Arc) && self.pieces.len() == 2 {
-            self.continues.fill(true);
+        if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
+            self.schedule.continue_every_joint();
+            self.seam_continues = true;
         }
     }
 
     /// A fillet opened at a tip in `state`.
-    fn open(&mut self, step: usize, run_in: Seg, state: TipState) {
-        self.opened = Some(Opened {
+    fn open(&mut self, step: usize, run_in: Seg, state: TipState) -> Opened {
+        Opened {
             step,
             run_in,
             along: self.along(state),
-        });
+        }
     }
 
     fn drawn(&self) -> bool {
-        !self.pieces.is_empty()
+        self.head.is_some()
     }
 
-    /// The opened fillet's run in and arc, where one is open.
-    fn resolve(&mut self) {
+    /// The open corner's run in and arc, where a corner is open;
+    /// whether one was.
+    fn resolve(&mut self) -> bool {
         let Some(Opened {
             step,
             run_in,
             along,
         }) = self.opened.take()
         else {
-            return;
+            return false;
         };
         self.fillet_runs(step, run_in, along);
+        true
     }
 
-    /// The opened fillet resolved by a binder, which leaves its arrival
+    /// The open corner resolved by a binder, which leaves its arrival
     /// bound and undrawn ([`Walk::bound_arrival`]).
     fn resolve_bound(&mut self) {
-        let resolves = self.opened.is_some();
-        self.resolve();
-        self.bound_arrival = resolves;
+        self.bound_arrival = self.resolve();
     }
 
     fn fillet_runs(&mut self, step: usize, run_in: Seg, along: bool) {
@@ -524,19 +620,55 @@ impl Walk {
         );
     }
 
-    /// A fillet whose arrival arc the step authors, opened at a tip in
-    /// `state`: its three pieces, the run out that arc.
-    fn authored_arrival(&mut self, step: usize, run_in: Seg, state: TipState) {
-        let along = self.along(state);
-        self.fillet_runs(step, run_in, along);
-        self.emit(
-            Piece {
+    /// Fills what an earlier step left to the step that lands the tip
+    /// at `state`: a leg end or a close lands a fused verb's arrival and
+    /// an `arc_onto`'s leg.
+    fn land(&mut self, state: TipState) {
+        if !matches!(state, TipState::DirectedPoint | TipState::Closed) {
+            return;
+        }
+        match self.deferred.take() {
+            Some(Deferred::Arrival(Opened {
                 step,
-                role: PieceRole::RunOut,
+                run_in,
+                along,
+            })) => {
+                self.fillet_runs(step, run_in, along);
+                self.emit(
+                    Piece {
+                        step,
+                        role: PieceRole::RunOut,
+                    },
+                    Seg::Arc,
+                    false,
+                );
+            }
+            Some(Deferred::Onto(step)) => self.leg(step, Seg::Arc, false),
+            None => {}
+        }
+    }
+
+    /// The close: the seam, the joint where the first piece starts, and
+    /// where a fillet was resolved there, its retrim of that piece's
+    /// start.
+    fn seam(&mut self, retrims: bool) {
+        let Some((first, head_reads)) = self.head.clone() else {
+            return;
+        };
+        let mut reads = head_reads;
+        reads.extend(self.reads());
+        reads.sort_unstable();
+        reads.dedup();
+        self.settle(
+            Settles::Joint {
+                at: first,
+                continues: self.seam_continues,
             },
-            Seg::Arc,
-            false,
+            reads.clone(),
         );
+        if retrims {
+            self.settle(Settles::Retrim(first), reads);
+        }
     }
 
     /// A leg closing at `target` needs a leg drawn before it: an arc
@@ -587,7 +719,17 @@ fn admitted(state: TipState, step: StepForm) -> bool {
     })
 }
 
-/// **The chain `steps`, walked with values erased** (module docs).
+/// How a walked chain ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// Closed, a loop.
+    Closed,
+    /// Open at a leg end, a path.
+    Open,
+}
+
+/// **The chain `steps`, walked with values erased** (module docs), as
+/// a loop.
 ///
 /// # Errors
 ///
@@ -598,13 +740,26 @@ fn admitted(state: TipState, step: StepForm) -> bool {
 /// any values that reach that step, [`super::program::replay`] refuses
 /// there in the same class.
 pub fn chain_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
+    shape_ending(steps, End::Closed)
+}
+
+/// **The chain `steps`, walked with values erased, as a path**: one
+/// that ends open at a leg end ([`TipState::DirectedPoint`]), the one
+/// tip [`super::program::replay_open`] ends at.
+///
+/// # Errors
+///
+/// [`ShapeFault`] as [`chain_shape`]'s, except at the end: one past
+/// the last step where the tip is anywhere but a leg end, a chain that
+/// closes included (its state there [`TipState::Closed`]).
+pub fn path_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
+    shape_ending(steps, End::Open)
+}
+
+fn shape_ending(steps: &[StepForm], end: End) -> Result<ChainShape, ShapeFault> {
     let mut entered = Vec::with_capacity(steps.len());
-    let (pieces, continues) = walk_chain(steps, &mut entered)?;
-    Ok(ChainShape {
-        pieces,
-        continues,
-        entered,
-    })
+    let schedule = walk_chain(steps, end, &mut entered)?;
+    Ok(ChainShape { schedule, entered })
 }
 
 /// **The tip's state before each step of `steps`, as far as
@@ -614,7 +769,7 @@ pub fn chain_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
 #[must_use]
 pub fn chain_states(steps: &[StepForm]) -> Vec<TipState> {
     let mut entered = Vec::with_capacity(steps.len());
-    match walk_chain(steps, &mut entered) {
+    match walk_chain(steps, End::Closed, &mut entered) {
         Err(fault) if entered.len() == fault.step && fault.step < steps.len() => {
             entered.push(fault.state);
         }
@@ -623,13 +778,13 @@ pub fn chain_states(steps: &[StepForm]) -> Vec<TipState> {
     entered
 }
 
-/// The pieces a closed chain draws, and per piece whether it continues
-/// the carrier before it.
-type Drawn = (Vec<Piece>, Vec<bool>);
-
-fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, ShapeFault> {
+fn walk_chain(
+    steps: &[StepForm],
+    end: End,
+    entered: &mut Vec<TipState>,
+) -> Result<Schedule, ShapeFault> {
     use TipState as S;
-    let mut walk = Walk::default();
+    let mut walk = Walk::new(steps.len());
     let mut state = S::Entry;
     for (i, &step) in steps.iter().enumerate() {
         let fault = |kind| ShapeFault {
@@ -648,6 +803,9 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
             }));
         }
         entered.push(state);
+        walk.at = i;
+        let filled = walk.filled;
+        let mut retrims = false;
         state = match (state, step) {
             (S::Entry | S::Open, StepForm::At) => S::PlainPoint,
             (S::Angle, StepForm::At) => {
@@ -721,40 +879,34 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
                     .map_err(order)?;
                 let drawn = walk.drawn();
                 walk.onto_start_drawn = drawn;
+                walk.deferred = Some(Deferred::Onto(i));
                 match target {
-                    TargetKind::Point => {
-                        walk.leg(i, Seg::Arc, false);
-                        S::ArcOnto
-                    }
-                    TargetKind::Start => {
-                        walk.leg(i, Seg::Arc, false);
-                        S::ArcOntoStart
-                    }
+                    TargetKind::Point => S::ArcOnto,
+                    TargetKind::Start => S::ArcOntoStart,
                     TargetKind::StartArriving => {
                         order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
-                        walk.leg(i, Seg::Arc, false);
                         S::Closed
                     }
                 }
             }
             (_, StepForm::Fillet) => {
-                walk.open(i, Seg::Straight, state);
+                walk.opened = Some(walk.open(i, Seg::Straight, state));
                 S::Open
             }
             (_, StepForm::ArcFillet(_)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
                 order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.open(i, Seg::Arc, state);
+                walk.opened = Some(walk.open(i, Seg::Arc, state));
                 S::Open
             }
             (_, StepForm::FilletArc(spec)) => {
-                walk.authored_arrival(i, Seg::Straight, state);
+                walk.deferred = Some(Deferred::Arrival(walk.open(i, Seg::Straight, state)));
                 arrival_lands(spec)
             }
             (_, StepForm::ArcFilletArc(_, spec2)) => {
                 fused_leaves_no_open_fillet(&walk, state).map_err(order)?;
                 order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-                walk.authored_arrival(i, Seg::Arc, state);
+                walk.deferred = Some(Deferred::Arrival(walk.open(i, Seg::Arc, state)));
                 arrival_lands(spec2)
             }
             (_, StepForm::FarEndTo) => {
@@ -766,7 +918,7 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
             (_, StepForm::CloseTo) => {
                 order::seam_fillet_retrims_a_straight_side(walk.first == Some(Seg::Straight))
                     .map_err(order)?;
-                walk.resolve();
+                retrims = walk.resolve();
                 S::Closed
             }
             (_, StepForm::CircleSplit { n }) => {
@@ -778,15 +930,24 @@ fn walk_chain(steps: &[StepForm], entered: &mut Vec<TipState>) -> Result<Drawn, 
                 carrier(&mut walk, i, carrier_pieces(Verb::Rectangle, 0), false)
             }
         };
+        walk.land(state);
+        if state == S::Closed {
+            walk.seam(retrims);
+        }
+        walk.done(walk.filled > filled);
     }
-    if state != S::Closed {
+    let ends = match end {
+        End::Closed => state == S::Closed,
+        End::Open => state == S::DirectedPoint,
+    };
+    if !ends {
         return Err(ShapeFault {
             step: steps.len(),
             state,
             kind: ShapeFaultKind::Lattice { verb: None },
         });
     }
-    Ok((walk.pieces, walk.continues))
+    Ok(walk.schedule)
 }
 
 /// A fused verb's incoming arc from a plain point, which is an open
@@ -803,12 +964,16 @@ fn fused_leaves_no_open_fillet(walk: &Walk, state: TipState) -> Result<(), Order
 /// `circle`'s, a `circle_split`'s), so each joint of two pieces or more
 /// continues it.
 fn carrier(walk: &mut Walk, step: usize, pieces: u32, one_carrier: bool) -> TipState {
+    let continues = one_carrier && pieces >= 2;
     for k in 0..pieces {
-        walk.pieces.push(Piece {
-            step,
-            role: PieceRole::Piece(k),
-        });
-        walk.continues.push(one_carrier && pieces >= 2);
+        walk.fill(
+            Piece {
+                step,
+                role: PieceRole::Piece(k),
+            },
+            continues,
+        );
     }
+    walk.seam_continues = continues;
     TipState::Closed
 }
