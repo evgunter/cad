@@ -817,3 +817,4 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - P3/M: departure-ends-on-one-separators-unread-turn. No witness.
   - P3/H: lens-of-a-cone-or-sphere. No witness.
 - 2026-12-07 13:55Z: PR 8716 merged at 4bb0b4dd6f (P0 main red: the endpoint census re-pinned to 335/117, 6 reads made to ask). One Opus reviewer. Its one SHOULD, a wrong reason in the PR body for "unpinnable", was fixed in the body before merge. Row closed.
+- 2026-12-07 16:27Z: PR 8720 merged at 692c456989 (P1 pinned-corner loft). A collapsed side's placed vertex is self-identified, so a false Crosses becomes CollapsedChart. Dual Opus review, fixes applied. Row closed. Filed the EMBED certificate row (P1/H); the coupling is on EMBEDGATE's log. Dispatched the P1 rectangle row (a possible false certificate, 92 pairs never read) to embedchart/collapsed-patch-rectangle.
