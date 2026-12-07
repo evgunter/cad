@@ -97,3 +97,7 @@ row), at rest and turned, at ε default, 1e-6 and 1e-12
 owe two coincident cusp edges along the circle, cutting the face they
 lie in in two (no ring, no slit). Whoever builds the line form builds
 the closed one beside it.
+
+## 2026-12-07 — an aligned crescent ships its ∩ pinched on two seams (SPLICE, `splice/sense-free-coplanar-overlap`)
+
+With coplanar sectors read overlapping off their rims' walls whatever the faces' senses, the boss `r = 0.3` beside a plate `z ∈ [0, 0.5]` holed by `r = 0.1` about `(0.2, 0)` (`a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`, aligned) builds `A ∩ B` and `B ∩ A`, the crescent prism, at the closed form `0.04π`, `OK SOUND` (tier 2, tier 3′, the certificate), in both rim forms. Census `[1, 4, 0, 6, 2]` one-segment, `[1, 6, 0, 12, 6]` two-arc. Along the tangent ruling the body carries each wall's own seam edge, not the two cusp edges D1 tier 3 asks for, and tier 3′ passes it; the mesher welds the two seams into one edge four triangles use (`NonManifoldEdge { count: 4 }`, both ends on the ruling). Pinned there as it stands; the row turns when the cusp form is built. `review_4831_probes::p1_a_bore_inside_a_disc_touching_its_wall`'s `A ∩ B` (disc less a bore tangent inside it, caps aligned) is the same shape and builds at its closed form `3π`.

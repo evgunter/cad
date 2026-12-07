@@ -2,7 +2,8 @@
 id: a-crescent-between-aligned-faces-is-read-as-a-touch
 kind: issue
 title: A tangent crescent between two aligned plane faces is read as a touch; read as an overlap it builds the two-arc form's every op but moves the one-segment union to SingleSiteSectionLoop
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-11-02
 priority: P2
 cost: M
@@ -47,3 +48,7 @@ two walls are also tangent along the ruling through the touch, from
 crescent read, then dropping the `direction_sense` gate.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-07): by SPLICE's sense-free overlap
+
+Closed by SPLICE's `splice/sense-free-coplanar-overlap`, which carries `the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions`. `sector_overlap` reads the crescent off the rims' walls in either orientation, with no `direction_sense` gate, and `join::stands_on` is gone. The aligned rows of `a_boss_over_a_hole_by_pose` build every op at their closed form, `SOUND`, in both forms; the one-segment union's `SingleSiteSectionLoop` does not arise. ∩ is the crescent prism pinched along the ruling, each wall's seam on it, and the mesher welds the two seams (`NonManifoldEdge`, count 4): pinned there, and noted on `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`.
