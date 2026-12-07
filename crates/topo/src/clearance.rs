@@ -2676,6 +2676,17 @@ where
             ib: task.j,
             meeting: None,
         };
+        if std::env::var_os("PCL_TRACE").is_some() && self.injective {
+            let la = self.locals.get(false, task.i, x, pair.a, band);
+            let lb = self.locals.get(true, task.j, y, pair.b, band);
+            eprintln!(
+                "PCL distance-test pair: faces {:?}/{:?} same={} depth={} fresh={} a=({:?},{:?}) b=({:?},{:?}) shared={:?} la={:?} lb={:?} near={:?} collapsed={:?} rims={:?} below={:?}",
+                x.face, y.face, x.face == y.face, pair.depth, pair.fresh,
+                pair.a.u, pair.a.v, pair.b.u, pair.b.v, sh, la, lb,
+                injective::Near::of(sh, &la, &lb),
+                x.boundary.pcl_collapsed(), x.boundary.pcl_rims(), r.below.as_ref().map(|r| matches!(r, Reading::Answers))
+            );
+        }
         // Verified HERE, not after the sweep: a verified violation ends
         // the query, and an unverified one ends only the question that
         // ends at a refusal.

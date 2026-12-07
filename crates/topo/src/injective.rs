@@ -984,15 +984,23 @@ impl Boundary {
             }
         }
         out.extend(starts.into_iter().filter(|&(_, n)| n > 1).map(|(v, _)| v));
+        out.extend(self.facts.iter().flat_map(|f| f.singular.iter().copied()));
         out
     }
 
+    pub(crate) fn pcl_collapsed(&self) -> (BTreeSet<VertexKey>, Option<BTreeSet<VertexKey>>) {
+        (self.collapsed(), self.facts.as_ref().map(|f| f.singular.clone()))
+    }
+    pub(crate) fn pcl_rims(&self) -> Vec<(EdgeKey, [VertexKey; 2], bool, usize)> {
+        self.edges.iter().map(|e| (e.key, e.ends, e.arc.is_some(), e.uses.len())).collect()
+    }
     /// The vertices of null edges.
     fn collapsed(&self) -> BTreeSet<VertexKey> {
         self.edges
             .iter()
             .filter(|e| e.arc.is_none())
             .flat_map(|e| e.ends)
+            .chain(self.facts.iter().flat_map(|f| f.singular.iter().copied()))
             .collect()
     }
 }
