@@ -448,7 +448,8 @@ fn tighten(
                 });
             }
         }
-        let count = axis_count(su * span, hu, angular_u)?.max(axis_count(sv * span, hv, angular_v)?);
+        let count =
+            axis_count(su * span, hu, angular_u)?.max(axis_count(sv * span, hv, angular_v)?);
         asks.push((count, joints));
     }
     Ok(settle(n, &asks))
@@ -1182,8 +1183,11 @@ pub(crate) mod tests {
                         ceil_count(span, step).unwrap()
                     }
                 };
-                let rule = count(ask.speeds.0 * span, want.0, angular.0)
-                    .max(count(ask.speeds.1 * span, want.1, angular.1));
+                let rule = count(ask.speeds.0 * span, want.0, angular.0).max(count(
+                    ask.speeds.1 * span,
+                    want.1,
+                    angular.1,
+                ));
                 asks.push((rule, ask.joints));
             }
             let own = match *curve.carrier() {

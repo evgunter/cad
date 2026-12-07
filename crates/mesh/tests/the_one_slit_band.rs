@@ -1,7 +1,7 @@
-//! **A fillet band whose meridian points fall between its rows** meshes,
-//! and every triangle beside them reaches no further than its own lattice
-//! and its meridian's chords allow: the curved lane's CDT runs in its
-//! lattice's metric (`curved`'s module docs, "The lattice metric").
+//! **A fillet band's quarter-arc meridians chord to its rows**, and every
+//! triangle reaches no further than its own lattice and its meridian's
+//! chords allow: the curved lane's CDT runs in its lattice's metric
+//! (`curved`'s module docs, "The lattice metric").
 //!
 //! The band is a strip of a thin torus, built by two public doors: a
 //! revolve of a plate's section whose corner at the hole's rim is rounded
@@ -9,7 +9,7 @@
 //! face with two meridian edges and no slit), and `sweep`'s fillet of a
 //! holed plate's rim (one face with one slit). Its lattice is about
 //! `√(R/r)` times taller than wide in UV, so a meridian point between two
-//! rows had, in raw UV, an empty circle several columns wide.
+//! rows would have, in raw UV, an empty circle several columns wide.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
@@ -186,12 +186,13 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 
 /// The band's relation at `delta`: it meshes, watertight; every band
 /// triangle lies within δ of the torus by sampling, which reads no
-/// certificate; a meridian carries a point between two rows (the
-/// witness is in the class); and a triangle spans at most one lattice column and at
-/// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
-/// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
-/// and the triangles beside it reach no further (`curved`'s module docs,
-/// "What is measured and not proved").
+/// certificate; its meridians, quarter arcs, take as many chords as the
+/// band lays rows, so the edge and the face beside it count one quarter
+/// turn alike however each read it (`sizing::turn_count`); and a
+/// triangle spans at most one lattice column and at most `max(1, nv/m)`
+/// row gaps, `nv` the band's rows and `m` the fewest chords on one of its
+/// meridians (`curved`'s module docs, "What is measured and not
+/// proved").
 fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
@@ -202,8 +203,12 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
     );
     let band = read_band(body, &mesh);
     assert!(
-        band.off_row_meridian_points > 0,
-        "{what}, δ = {delta}: a meridian carries a chord point between two rows"
+        band.rows == band.meridian_chords && band.off_row_meridian_points == 0,
+        "{what}, δ = {delta}: {} rows against {} meridian chords, {} meridian points \
+         between rows",
+        band.rows,
+        band.meridian_chords,
+        band.off_row_meridian_points
     );
     assert!(
         band.deviation <= delta,
@@ -224,12 +229,13 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
 
 /// **Revolved bands, at the δ their raw-UV CDT refused**: a whole turn
 /// (one slit) and two partial turns (two meridian edges, no slit) of a
-/// quarter arc of radius 5e-3 on a hole of 0.6. Each meridian, a quarter
-/// arc, takes a chord count other than the band's rows
-/// (`a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`).
-/// The section builds at every ε row.
+/// quarter arc of radius 5e-3 on a hole of 0.6. The curved lane reads the
+/// band's quarter turn a few ulps long, inverted from carrier points, and
+/// the meridian's stored span is a quarter turn exactly; both count two
+/// pieces, where a cap of an eighth of a turn laid three rows against two
+/// chords. The section builds at every ε row.
 #[test]
-fn a_revolved_band_meshes_with_its_meridian_points_between_rows() {
+fn a_revolved_bands_meridians_chord_to_its_rows() {
     for (what, turn) in [
         ("a whole turn", Revolution::Full),
         ("a quarter turn", Revolution::Partial(PI / 2.0)),
@@ -243,9 +249,9 @@ fn a_revolved_band_meshes_with_its_meridian_points_between_rows() {
 }
 
 /// **The fillet door's band on a hole of three and of five arcs**: the
-/// slit takes two chords where the band lays three rows.
+/// slit takes as many chords as the band lays rows.
 #[test]
-fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_between_rows() {
+fn a_filleted_holes_one_slit_band_chords_its_slit_to_its_rows() {
     let three = filleted_plate(0.3, 1e-3, 3);
     for delta in [1e-3, 3e-4] {
         assert_band("three arcs, r = 1e-3", &three, delta);
