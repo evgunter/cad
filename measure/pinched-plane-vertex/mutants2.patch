@@ -1,0 +1,80 @@
+--- /home/user/pp-scratch/injective.keep.rs	2026-12-07 01:54:09.737031605 +0000
++++ crates/topo/src/injective.rs	2026-12-07 01:54:33.090620450 +0000
+@@ -2609,7 +2609,7 @@
+             Self::Vacuous => Vec::new(),
+             Self::Of(p) => vec![p],
+             Self::Pair(p, q) => vec![p, q],
+-            Self::Sectors(ps) => ps.iter().collect(),
++            Self::Sectors(ps) => ps.iter().take(if tmp_mut("M3") { 2 } else if tmp_mut("M6") { 1 } else { usize::MAX }).collect(),
+         }
+     }
+ }
+@@ -6132,6 +6132,7 @@
+ /// **A strip's end** is not a two-line corner: the cell holds a third
+ /// line edge, the end's other neighbour across the face, which caps the
+ /// rectangle of the end's convex corner.
++fn tmp_mut(m: &str) -> bool { std::env::var("TMP_MUT").is_ok_and(|v| v.split(',').any(|x| x == m)) }
+ fn present_plane<'a>(
+     piece: &Piece<'a>,
+     near_edges: &[usize],
+@@ -6592,7 +6593,7 @@
+                 },
+                 x: (0.0, x.hi()),
+                 y: (0.0, y.hi()),
+-                zero: zero(e, on)(x),
++                zero: if tmp_mut("M4") { let (o2, on2) = if e == e1 { (e2, (v2, w2)) } else { (e1, (v1, w1)) }; zero(o2, on2)(x) } else { zero(e, on)(x) },
+                 corner: false,
+                 cache: Cache::default(),
+             })));
+@@ -6688,8 +6689,11 @@
+                 cache: Cache::default(),
+             }))
+         };
+-        let first = cone(a, &zero(e1, (v1, w1)))?;
+-        let second = cone(bv, &zero(e2, (v2, w2)))?;
++        let (first, second) = if tmp_mut("M4") {
++            (cone(a, &zero(e2, (v2, w2)))?, cone(bv, &zero(e1, (v1, w1)))?)
++        } else {
++            (cone(a, &zero(e1, (v1, w1)))?, cone(bv, &zero(e2, (v2, w2)))?)
++        };
+         Ok(match (first, second) {
+             (None, None) => Presentation::Vacuous,
+             (Some(p), None) | (None, Some(p)) => Presentation::Of(Box::new(p)),
+@@ -6722,7 +6726,7 @@
+     // vertex the walk does not pass as two such visits, is the face's
+     // fact, the same in every cell holding `vtx`: `Structural`.
+     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
+-        let stuck = || Unpresented::Structural(Stuck::at(vtx));
++        let stuck = || if tmp_mut("M1") { Unpresented::Local } else { Unpresented::Structural(Stuck::at(vtx)) };
+         let order = b.outer.as_ref().ok_or_else(stuck)?;
+         let walked = |(i, plus): (usize, bool)| {
+             let r = b.edges.get(i)?;
+@@ -6740,6 +6744,9 @@
+         if visits.len() != 2 || held != edges.iter().copied().collect() {
+             return Err(stuck());
+         }
++        let mut visits = visits;
++        if tmp_mut("M2") { visits.truncate(1); }
++        if tmp_mut("M5") { visits = vec![(visits[0].0, visits[1].1), (visits[1].0, visits[0].1)]; }
+         let read: Vec<_> = visits
+             .into_iter()
+             .map(|(arrive, leave)| pieces(arrive, leave, vtx))
+@@ -6752,7 +6759,8 @@
+         }
+         let mut sectors = Vec::new();
+         for r in read {
+-            sectors.extend(r?.into_pieces());
++            if tmp_mut("M8") { sectors.extend(r.map(Presentation::into_pieces).unwrap_or_default()); } else {
++            sectors.extend(r?.into_pieces()); }
+         }
+         Ok(match sectors.len() {
+             0 => Presentation::Vacuous,
+@@ -6813,7 +6821,7 @@
+                     .count()
+             };
+             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
+-                Some(v) if at(v) > 4 => Err(Unpresented::Structural(Stuck::at(v))),
++                Some(v) if at(v) > 4 => Err(if tmp_mut("M9") { Unpresented::Local } else { Unpresented::Structural(Stuck::at(v)) }),
+                 Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
+                 _ => Err(Unpresented::Local),
+             }
