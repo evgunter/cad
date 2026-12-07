@@ -756,6 +756,27 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
+    /// **A reading beside a tangent contact failed at a point of it**
+    /// (`docs/DESIGN.md` `[topology.tiers]`): where two faces leave what
+    /// they share along one tangent ray (an edge's end, a tied vertex),
+    /// the relative curvature across the contact is not one sign there,
+    /// or the depth the two could cross beside it is not within ε. A
+    /// reading that fails at a point of the contact fails on every cell
+    /// that holds the point, so the pair is refused at once, never split
+    /// to the depth floor.
+    Contact {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The contact: the shared edge or the tied vertex.
+        shared: SharedCell,
+        /// The recourse: the relative curvature's reciprocal at that
+        /// point, metres, from the least magnitude of its enclosure, so
+        /// the largest radius the enclosure allows; infinite where the
+        /// enclosure holds zero (the contact may be flat there).
+        radius: f64,
+    },
     /// A face whose chart collapses an edge to a point (a null edge's
     /// vertex) near a touching pair: the monotone arm reads no
     /// collapsed spline chart.
@@ -865,6 +886,12 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
+            Self::Contact {
+                a,
+                b,
+                shared,
+                radius,
+            } => format!("first={a:?} second={b:?} {} {radius:e}", shared.payload()),
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -885,6 +912,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
+            Self::Contact { .. } => "contact",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
         }
@@ -1055,6 +1083,24 @@ impl EngineRefusal {
                     " touch through {}, and the {} certificate did not discharge them",
                     shared.payload(),
                     arm.name()
+                )
+            }
+            Self::Contact {
+                a,
+                b,
+                shared,
+                radius,
+            } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " leave {} along one tangent ray, and at a point of it they curve no one \
+                     way across it or could cross deeper than the band beside it; the radius \
+                     of their relative curvature there is {radius:e} m",
+                    shared.payload()
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
@@ -9639,8 +9685,7 @@ mod first_finding_rows {
 /// **The lens's pencil, one cell pair about its node** (`injective`'s
 /// `pencil`): a lens's two faces through the node `(r, 0, 0)`, each
 /// face's cell the square of side `2·10⁻³·r` about the node in its chart,
-/// asked of the departure at `band`, each face's run from every edge
-/// stated where `runs` says. The lens: the top piece of two equal rods'
+/// asked of the departure at `band`. The lens: the top piece of two equal rods'
 /// difference, axes meeting at `θ`, by hand, `B`'s radius moved by `δ`
 /// (`node_lens::node_lens`).
 #[cfg(test)]
@@ -9835,23 +9880,38 @@ mod lens_pencil_rows {
         );
     }
 
-    /// **The relative curvature is read from below, at any angle and
+    /// **The lens is read with no length of its faces, at any angle and
     /// radius**: the lens with `B`'s axis turned `θ` from `A`'s, radius
-    /// `r`, whose relative curvature at the node is greatest,
-    /// `sin θ / r`, along the bisector of the arcs. At the run's band the
-    /// lens is certified. With each face's run stated so that the greatest
-    /// curvature's sagitta is 0.99 of the band's escalation, it refuses: a
-    /// curvature read above the greatest would pass it. With the run so
-    /// that the curvature the pencil reads, `(2/3)·sin θ / r`, gives a
-    /// sagitta of 1.05 of the escalation, it is certified: a curvature
-    /// read low by more, or with the radius dropped, would not. Red if the
-    /// curvature is read above its greatest, scaled, or off its radius.
+    /// `r`, certified at its node at the run's band, and the whole body
+    /// embedded. The pencil's relative curvature, read from below along
+    /// the bisector, is decided one sign; no depth is read at the node,
+    /// the pencil's residual holding the crossing beside it within ε, and
+    /// the curvature's lower bound sets only the ball that routes an
+    /// unparted cell to refuse at once or to split. Red if the curvature
+    /// is read so low that the ball swallows a cell a split would part
+    /// (the body refuses), or the lens is levered at a length again.
     #[test]
-    fn the_curvature_is_read_from_below_at_any_angle_and_radius() {
+    fn the_lens_is_read_with_no_length_at_any_angle_and_radius() {
         for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {
             let done = node_lens(r, theta, 0.0);
             let what = format!("θ = {theta}, r = {r}");
             certified(&what, &ask(&done, r, band()));
+            let of = done.geometric();
+            let faces = of.body().faces().map(|(k, _)| k).collect();
+            let got = super::embedded(
+                &of,
+                faces,
+                band(),
+                super::Budgets {
+                    max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            )
+            .verdict;
+            assert!(
+                matches!(got, super::Embedding::Embedded),
+                "{what}: the body embedded: {got:?}"
+            );
         }
     }
 
