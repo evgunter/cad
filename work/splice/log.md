@@ -2314,3 +2314,4 @@ re-pinned the two lines. **Please check these dispositions:**
     - `insert.rs:399` carries the ray across a tangent bound on an unproven normal premise.
   - **NITs** were taken.
   - **The final small pass** was sent to lane A. I read the diff, then merge; no further review.
+- 2026-12-07 03:52Z — The PR 8653 reviewer's slow-set follow-up was a PARTIAL debug run (46 of 1608 tests). There were zero probe hits, and the verdict is unchanged. Three failures there are not red on the last nightly (bc14d9ff0d): `germ_tilted_rod::other_spins…`, `offer_rows::every_sphere_offer…`, and `a_closed_conic…::a_hole_sharing_the_rim…`. Lane D will replay them in release on its head and on main before the merge. The reviewer is archived.
