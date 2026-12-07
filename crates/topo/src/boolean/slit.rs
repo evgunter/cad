@@ -287,6 +287,11 @@ pub enum EdgeInFaceGap {
     /// with no record of any kind, so it is pinned only at
     /// [`line_backing`]'s own reading.
     Unbacked,
+    /// The edge lies on no edge of the op's inputs: the op minted it (a
+    /// section edge of two faces, read lying in a third), so the
+    /// parting's row of it in the face has no input cell to name it by
+    /// ([`crate::coincidence`]).
+    MintedEdge,
     /// An end of the edge touches the face's boundary inside one of its
     /// edges.
     EndOnBoundary,
@@ -386,6 +391,10 @@ impl EdgeInFaceGap {
                 "two of the points the edge would be divided at, where it crosses the face's \
                  boundary or where a vertex rests on it, lie at one point"
             }
+            Self::MintedEdge => {
+                "the edge is one the operation minted, on no edge of its inputs, so the row of it \
+                 lying in the face names no cell the operation read"
+            }
             Self::EndOnBoundary => "an end of the edge touches the inside of an edge of the face",
             Self::Pocket => "both ends of the edge lie on one hole of the face",
             Self::Unbacked => {
@@ -413,6 +422,11 @@ impl EdgeInFaceGap {
         }
     }
 }
+
+/// **The cell of the op's input an edge or a face of the body as it
+/// came to [`part_riders`] lies in** (`super::ops::output_input_end`),
+/// as an operand and its cell; `None` for a cell the op minted.
+pub(super) type InputEnd<'a> = dyn Fn(Cell) -> Option<super::ops::End> + 'a;
 
 /// One edge the material parted ([`part_riders`]).
 #[derive(Clone, Debug)]
@@ -464,7 +478,7 @@ pub(super) struct Parted {
 pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     contacts: &ContactRecords,
-    rows: &mut Vec<crate::Coincidence>,
+    (rows, input_end): (&mut Vec<crate::Coincidence>, &InputEnd<'_>),
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<Parted>, ContactRecords), BooleanError> {
@@ -490,6 +504,10 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     let mut coincident: Vec<(EdgeKey, EdgeKey, FaceKey, Cites)> = Vec::new();
     // Each parting in a curved face: its two edges and the face's surface.
     let mut curved: Vec<(EdgeKey, EdgeKey, crate::geometry::SurfaceKey)> = Vec::new();
+    // Each edge and face a parting or a division minted, to the cell of
+    // the body as it came in that it was minted from, on its carrier.
+    let mut edge_from: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
+    let mut face_from: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -530,6 +548,13 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             }
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
             let division = divide(body, &mut records, edge, &against, band, tol)?;
+            edge_from.extend(
+                division
+                    .pieces
+                    .iter()
+                    .filter(|&&piece| piece != edge)
+                    .map(|&piece| (piece, edge)),
+            );
             pieces.extend(
                 division
                     .pieces
@@ -598,7 +623,38 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     .collect(),
             )
         };
+        // The row's cells: the input edge and face whose carriers the
+        // reading read ([`super::ops::output_input_end`]).
+        let own = match &backed {
+            Backed::Own(_) => {
+                fn came_in<K: Ord + Copy>(from: &BTreeMap<K, K>, mut k: K) -> K {
+                    while let Some(&up) = from.get(&k) {
+                        k = up;
+                    }
+                    k
+                }
+                let on_edge = input_end(Cell::Edge(came_in(&edge_from, edge)))
+                    .ok_or_else(|| refused(EdgeInFaceGap::MintedEdge))?;
+                let on_face = input_end(Cell::Face(came_in(&face_from, face))).ok_or(
+                    BooleanError::JoinDesync {
+                        what: "a face the parting reads an edge in lies in no face of the op's \
+                               inputs",
+                    },
+                )?;
+                Some(super::ops::spell(
+                    [on_edge, on_face],
+                    &[],
+                    crate::Relation::OnCarrier,
+                    |end| (end, None),
+                )?)
+            }
+            Backed::Ends(_) => None,
+        };
         let p = part(body, edge, face, &joined, band, tol)?;
+        edge_from.insert(p.parted.minted, edge);
+        if let Some(divided) = p.parted.divided {
+            face_from.insert(divided, face);
+        }
         // Read once every parting is made: a slit one makes in a curved
         // face, a later one ending on it may close into a division.
         if curved_floor {
@@ -609,12 +665,11 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             Backed::Ends(Some(cites)) => coincident.push((kept, p.parted.minted, face, cites)),
             Backed::Ends(None) => {}
             Backed::Own(recorded) => {
-                // The row is of the edge as the parting leaves it: the kept
-                // edge and the face of its surface it bounds, `face` or the
-                // piece of it a division left holding the edge.
-                let [on] = floors(body, [kept], floor);
+                let spelled = own.unwrap_or_else(|| {
+                    unreachable!("an edge backed by its own row was spelled before its parting")
+                });
                 let line = crate::census::edge_is_line(body, kept);
-                let row = edge_on_face(kept, on, lies, line, rows);
+                let row = edge_on_face(spelled, lies, line, rows);
                 let cites = recorded
                     .iter()
                     .fold(Cites::decided(row), |all, c| all.union(c));
@@ -3009,25 +3064,24 @@ struct Parting {
     parted: Parted,
 }
 
-/// **The row of edge `edge` lying in face `face`** of the result, an arc
-/// on any floor or a line (`line`) on a curved one, added to `rows`, the
+/// **The row of an edge lying in a face it does not bound**, an arc on
+/// any floor or a line (`line`) on a curved one, added to `rows`, the
 /// operation's own: [`holding`]'s reading of the edge's carrier on the
 /// face's surface over its span, at its margin `lies`, which covers the
 /// edge's interior, as its ends' placements do not
 /// ([`crate::DecisionSite::ArcOnFace`], [`crate::DecisionSite::LineOnCurvedFace`]).
+/// `spelled` is the pair in the op's input cells ([`super::ops::spell`]).
 /// Its index.
 fn edge_on_face(
-    edge: EdgeKey,
-    face: FaceKey,
+    (cells, more, relation): super::ops::Spelled,
     lies: geom_core::MarginDiag,
     line: bool,
     rows: &mut Vec<crate::Coincidence>,
 ) -> u32 {
-    let cell = |cell| crate::RowCell::Result { cell };
     rows.push(crate::Coincidence {
-        cells: [cell(Cell::Edge(edge)), cell(Cell::Face(face))],
-        more: [None; 3],
-        relation: crate::Relation::OnCarrier,
+        cells,
+        more,
+        relation,
         site: if line {
             crate::DecisionSite::LineOnCurvedFace
         } else {
@@ -4303,7 +4357,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            &mut Vec::new(),
+            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );
@@ -4362,7 +4416,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            &mut Vec::new(),
+            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );
@@ -4519,7 +4573,7 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            &mut Vec::new(),
+            (&mut Vec::new(), &|c| Some((crate::boolean::Operand::A, c))),
             band(),
             Tol::witness(),
         );

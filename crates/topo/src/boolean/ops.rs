@@ -1394,8 +1394,15 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts) =
-        super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
+    let (parted, contacts) = super::slit::part_riders(
+        &mut body,
+        &contacts,
+        (&mut coincidences, &|c| {
+            output_input_end(c, &ledger, views, &desc, [a, b])
+        }),
+        band,
+        tol,
+    )?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
@@ -3998,6 +4005,30 @@ impl KeyView<'_> {
             Self::Absent => None,
         }
     }
+
+    /// The clone edge whose image is `e`, the inverse of [`Self::edge`].
+    fn edge_from(&self, e: EdgeKey) -> Option<EdgeKey> {
+        match self {
+            Self::Direct => Some(e),
+            Self::Graft(g) => g
+                .edges
+                .iter()
+                .find_map(|(from, &to)| (to == e).then_some(from)),
+            Self::Absent => None,
+        }
+    }
+
+    /// The clone face whose image is `f`, the inverse of [`Self::face`].
+    fn face_from(&self, f: FaceKey) -> Option<FaceKey> {
+        match self {
+            Self::Direct => Some(f),
+            Self::Graft(g) => g
+                .faces
+                .iter()
+                .find_map(|(from, &to)| (to == f).then_some(from)),
+            Self::Absent => None,
+        }
+    }
 }
 
 /// **Whose keys a cell the carry reads is in.** On a re-entry
@@ -5582,17 +5613,49 @@ fn join_input_edge<T: Real>(
     inputs: [&Body<T>; 2],
 ) -> Option<crate::RowCell> {
     Operand::BOTH.into_iter().find_map(|input| {
-        let key = match views[input.index()] {
-            KeyView::Direct => Some(e),
-            KeyView::Graft(g) => g
-                .edges
-                .iter()
-                .find_map(|(from, &to)| (to == e).then_some(from)),
-            KeyView::Absent => None,
-        }?;
+        let key = views[input.index()].edge_from(e)?;
         let (input, cell) = input_end((input, Cell::Edge(key)), &ledger.mints);
         super::records::holds(inputs[input.index()], cell)
             .then_some(crate::RowCell::Input { input, cell })
+    })
+}
+
+/// **The cell of the op's input an edge or a face of the output stage
+/// lies in**, for the parting's row ([`super::slit::part_riders`]): the
+/// cell read through each operand's view ([`KeyView`]) into its clone, a
+/// face through the join's divisions to the face it was divided from
+/// ([`Descendants::divisions`]), and back to the input by the one reader
+/// a row's cells take ([`input_end`]), kept only where that input, as it
+/// entered, holds the cell read. A merge or a division leaves a cell's
+/// carrier as it was, so the input cell carries the carrier the parting
+/// read. `None` for a cell the op minted (a section edge), which the
+/// reader leaves as itself.
+pub(super) fn output_input_end<T: Real>(
+    cell: Cell,
+    ledger: &Ledger,
+    views: [&KeyView<'_>; 2],
+    desc: &Descendants,
+    inputs: [&Body<T>; 2],
+) -> Option<End> {
+    Operand::BOTH.into_iter().find_map(|input| {
+        let view = views[input.index()];
+        let key = match cell {
+            Cell::Edge(e) => Cell::Edge(view.edge_from(e)?),
+            Cell::Face(f) => {
+                let from: BTreeMap<FaceKey, FaceKey> =
+                    desc.divisions(input, Keys::Recut).copied().collect();
+                let mut g = view.face_from(f)?;
+                // Each row mints a face no earlier row names, so the walk
+                // back ends.
+                while let Some(&up) = from.get(&g) {
+                    g = up;
+                }
+                Cell::Face(g)
+            }
+            Cell::Vertex(_) => return None,
+        };
+        let end = input_end((input, key), &ledger.mints);
+        super::records::holds(inputs[end.0.index()], end.1).then_some(end)
     })
 }
 
@@ -5696,7 +5759,7 @@ pub(super) type Read = (End, Option<End>);
 
 /// What [`spell`] makes of a decision: its row's two cells, its further
 /// ones ([`crate::Coincidence::more`]) and its relation.
-type Spelled = (
+pub(super) type Spelled = (
     [crate::RowCell; 2],
     [Option<crate::RowCell>; 3],
     crate::Relation,
@@ -8393,7 +8456,7 @@ fn respell_through_cuts(
     let read = |(input, cell): End| ((input, cuts[input.index()].input_cell(cell)), None);
     let end = |cell| match cell {
         crate::RowCell::Input { input, cell } => Some((input, cell)),
-        crate::RowCell::Tool | crate::RowCell::Result { .. } => None,
+        crate::RowCell::Tool => None,
     };
     for row in rows {
         let [Some(x), Some(y)] = row.cells.map(end) else {
@@ -8691,8 +8754,15 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [a_pristine, b_pristine],
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts) =
-                super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
+            let (parted, contacts) = super::slit::part_riders(
+                &mut body,
+                &contacts,
+                (&mut coincidences, &|c| {
+                    output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
+                }),
+                band,
+                tol,
+            )?;
             let body = gate(
                 body,
                 &Held::of((&contacts, &coincidences), decls),
