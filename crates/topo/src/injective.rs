@@ -4820,8 +4820,8 @@ fn present_chart_in<'a>(
             None => return Err(e),
         },
     };
-    // A corner at a vertex on no clip: its sides moved to the vertex's
-    // lines' outward bounds. `rect_corners` lists its sides `u`'s first,
+    // A rectangle's corner at a vertex ([`rect_corners`]): its sides moved
+    // to the vertex's lines' outward bounds. `rect_corners` lists its sides `u`'s first,
     // as `zero_of` names them, so the corner is found by both.
     if let Zero::Point(s, t, v) = zero
         && let Some(c) = at_corners
@@ -15121,8 +15121,8 @@ fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
 
 /// **The normal of a plane through a vertex that parts two parts each
 /// presented there as a corner** ([`Zero::Point`]: a chart's corner of
-/// two clips, a chart rectangle's corner at a vertex on no clip
-/// ([`rect_corners`]), or one piece of a plane's two-line corner, a
+/// two clips, a chart rectangle's corner at a vertex ([`rect_corners`]),
+/// or one piece of a plane's two-line corner, a
 /// pointed cone under a half turn): each leaves
 /// the vertex into the cone of its two corner axes, `a₁, a₂` and
 /// `b₁, b₂`, read over its rectangle ([`Presented::corner_axes`]). A
