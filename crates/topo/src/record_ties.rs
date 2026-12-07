@@ -101,7 +101,7 @@ fn verdict(body: &Body<f64>, tied: &[[VertexKey; 2]]) -> Embedding {
         body,
         RecordTies {
             vertices: tied.to_vec(),
-            edges: Vec::new(),
+            ..RecordTies::default()
         },
         band(),
     );
@@ -244,6 +244,30 @@ fn a_class_of_tied_edges_needs_a_record_for_every_pair() {
         })
         .collect();
     assert_eq!(above.len(), 3, "a record per pair of the three: {pairs:?}");
+    // A vertex resting inside an edge of the class is not cut there: the
+    // edge is read as one with the other two.
+    let (e, _) = read
+        .ties
+        .edges
+        .iter()
+        .find(|class| class.len() == 3)
+        .and_then(|class| class.first().copied())
+        .expect("the class of three");
+    let apart = body
+        .vertex_points()
+        .map(|(v, _)| v)
+        .find_map(|v| crate::Contact::new(body, crate::Cell::Vertex(v), crate::Cell::Edge(e)).ok())
+        .expect("a vertex apart from the edge");
+    let mut on_tied = cut.records().clone();
+    on_tied.push(crate::Cited::new(apart, crate::Cites::decided(0)));
+    let tied = crate::census::self_ties(body, &on_tied, false, band());
+    assert!(
+        tied.unread
+            .iter()
+            .any(|&(_, _, kind)| kind == crate::UnreadTie::VertexTiedEdge)
+            && tied.ties.on_edges.is_empty(),
+        "a vertex inside an edge of the class refuses: {tied:?}"
+    );
     for (a, b) in above {
         let refused = refinished(body, without(&cut, |x, y| (x, y) == (a, b)));
         let Err(refusal) = refused else {
@@ -315,5 +339,90 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
             );
         }
         Ok(_) => panic!("the second line's meeting is stated by no tie, and the gate passed"),
+    }
+}
+
+/// **The box `[0, 1] × [−1, 0] × [−1, 0]` with a wedge's corner resting
+/// inside its edge along `y = z = 0` at each of `xs`**: each wedge over
+/// the triangle cornered at `(x, 0)` with sides at 45° and 135°, over
+/// `z ∈ (0, 0.5)`, so its cone stands off the box's material and meets
+/// the edge at the corner alone. A slab under the box and a bar through
+/// the wedges' far parts join them into one solid, clear of the corners.
+/// United by the Boolean, each corner's record carried in.
+fn corners_on_an_edge(xs: &[f64]) -> AtRestBody<f64> {
+    let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
+        let b = crate::test_support::prism_z::<f64>(
+            &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            z0,
+            z1,
+            tol(),
+        );
+        crate::finish(crate::Built::of(b.body), tol()).expect("a block finishes")
+    };
+    let joined = united(
+        &united(
+            &block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
+            &block((0.1, 0.9), (-0.5, 1.0), (-0.9, -0.5)),
+        ),
+        &block((-0.5, 1.5), (0.5, 1.0), (-0.8, 0.25)),
+    );
+    xs.iter().fold(joined, |body, &x| {
+        united(&body, &wedge((x, 0.0), (45.0, 135.0), (0.0, 0.5)))
+    })
+}
+
+/// **A vertex a record ties inside an edge is one shared vertex with the
+/// point it rests on, and only there.** The box with two wedge corners
+/// resting inside its edge, at `x = 1/4` and `x = 3/4`: one solid, a
+/// vertex–edge record at each corner. With both records the gate
+/// finishes it, each corner read as the point it rests on, the edge's
+/// rim cut there on both its faces. With the second corner's record
+/// dropped, the first still reads as shared, and the gate finds the
+/// second, a meeting no tie states, at `x = 3/4` (`BoundaryMeetsItself`).
+#[test]
+fn a_recorded_vertex_on_an_edge_is_shared_and_only_there() {
+    let both = corners_on_an_edge(&[0.25, 0.75]);
+    let body: &Body<f64> = &both;
+    assert_eq!(body.solids().count(), 1, "the corners make one solid");
+    let read = crate::census::self_ties(body, both.records(), false, band());
+    assert!(
+        read.unread.is_empty() && read.sides.is_empty() && read.ties.on_edges.len() == 2,
+        "each corner is a vertex tied inside the edge, nothing refuses: {read:?}"
+    );
+    let x_of = |v: VertexKey| {
+        body.vertex_points()
+            .find(|&(w, _)| w == v)
+            .map(|(_, p)| p.x)
+            .expect("a live vertex")
+    };
+    let second = |r: &crate::Cited<crate::Contact>| matches!(r.record.kind(), crate::ContactKind::VertexEdge(v, _) if (x_of(v) - 0.75).abs() < 1e-9);
+    assert!(
+        both.records().rows().iter().any(second),
+        "the second corner holds a vertex–edge record"
+    );
+    let records: crate::ContactRecords = both
+        .records()
+        .rows()
+        .iter()
+        .filter(|r| !second(r))
+        .cloned()
+        .collect();
+    match refinished(body, records) {
+        Err(refusal) => {
+            let at_second = refusal.as_slice().iter().any(|f| match f {
+                crate::ValidationError::BoundaryMeetsItself { witness, .. } => witness
+                    .trim_start_matches('(')
+                    .split(',')
+                    .next()
+                    .and_then(|x| x.parse::<f64>().ok())
+                    .is_some_and(|x| (x - 0.75).abs() < 1e-6),
+                _ => false,
+            });
+            assert!(
+                at_second,
+                "the second corner, untied, meets the edge at x = 3/4: {refusal:?}"
+            );
+        }
+        Ok(_) => panic!("the second corner's meeting is stated by no tie, and the gate passed"),
     }
 }

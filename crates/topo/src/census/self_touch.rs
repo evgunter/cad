@@ -769,7 +769,8 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
 
 /// **The gate reads the sides at every tied point** (`[topology.tiers]`,
 /// the finished body; `self_ties`): a corner of one solid on its own
-/// corner, on one point key or on two a vertex–vertex record ties,
+/// corner, on one point key or on two a vertex–vertex record ties, or
+/// inside its own edge by a vertex–edge record,
 /// reaching into the cube's material refuses at the tie reading
 /// (`BoundaryCrossesItself`), so no shared-vertex reading excuses it;
 /// turned away it rests, and the vertex record is a tie. Each body is
@@ -779,11 +780,15 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
 fn the_gate_reads_the_sides_at_every_tied_point() {
     let into = ([0.5, 0.1, 0.1], [0.1, 0.5, 0.1], [0.1, 0.1, 0.5]);
     let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
+    let edge_into = ([0.1, 0.3, 0.3], [-0.1, 0.3, 0.3], [0.0, 0.2, 0.5]);
+    let edge_away = ([0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]);
     for (seat, (a, b, c), crosses) in [
         (Seat::Shared, into, true),
         (Seat::Shared, away, false),
         (Seat::Tied, into, true),
         (Seat::Tied, away, false),
+        (Seat::OnEdge, edge_into, true),
+        (Seat::OnEdge, edge_away, false),
     ] {
         let (body, records) = cube_and_corner(seat, a, b, c);
         let read = super::self_ties(&body, &records, false, band());
@@ -823,9 +828,13 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
             );
         }
         assert_eq!(
-            read.ties.vertices.len(),
-            usize::from(matches!(seat, Seat::Tied)),
-            "{seat:?}: a record ties the two vertices, a shared key needs none"
+            (read.ties.vertices.len(), read.ties.on_edges.len()),
+            (
+                usize::from(matches!(seat, Seat::Tied)),
+                usize::from(matches!(seat, Seat::OnEdge))
+            ),
+            "{seat:?}: a record ties the two vertices or the vertex inside the edge, \
+             a shared key needs none"
         );
     }
 }

@@ -2952,15 +2952,20 @@ impl fmt::Display for CensusContact {
 /// question reads** ([`ValidationError::SelfContactUnread`]): a kind it
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
-/// at one point as one shared vertex, and two line edges end to end on
-/// one segment as one shared edge.
+/// at one point as one shared vertex, a vertex inside a line edge as one
+/// shared vertex with the point it rests on, and two line edges end to
+/// end on one segment as one shared edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnreadTie {
     /// The census has no lane that reads the record: held on its
     /// citation, it states no tie.
     Held,
-    /// A vertex on an edge's interior.
-    VertexEdge,
+    /// A vertex on a curved edge's interior.
+    VertexCurvedEdge,
+    /// A vertex on the interior of a line edge that a record ties end to
+    /// end to another: the edge is read as one with the other, and is
+    /// not cut.
+    VertexTiedEdge,
     /// A vertex on a face's interior.
     VertexFace,
     /// Two edges whose interiors cross at a point.
@@ -2986,7 +2991,8 @@ impl UnreadTie {
     pub const fn words(self) -> &'static str {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
-            Self::VertexEdge => "a vertex on an edge",
+            Self::VertexCurvedEdge => "a vertex on a curved edge",
+            Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::VertexFace => "a vertex on a face",
             Self::EdgeCrossing => "two edges crossing at a point",
             Self::EdgeSpan => "two edges along part of one line",
