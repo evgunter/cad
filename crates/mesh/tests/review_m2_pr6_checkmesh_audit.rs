@@ -251,7 +251,7 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
 
 #[test]
 fn survives_washer_at_very_coarse_delta() {
-    // π/4 chord cap ⇒ 8-gon rims; slit annuli at their coarsest.
+    // The angular cap ⇒ 8-gon rims; slit annuli at their coarsest.
     let body = washer();
     let pi = core::f64::consts::PI;
     for delta in [0.9, 0.45] {

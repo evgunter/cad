@@ -383,7 +383,8 @@ pub(crate) const PIECES_PER_TURN: f64 = 8.0;
 
 /// **The widest piece of an angular window**, `turn·(N + 1)/N²` with
 /// `N` = [`PIECES_PER_TURN`]: 9/64 of a turn. **Structural.** It is
-/// applied once, where an angular window is counted ([`turn_count`]).
+/// applied once, in [`turn_step`]: a face's lattice counts through
+/// [`turn_count`] and a chord schedule's pieces read their width there.
 ///
 /// What rests on it is that a whole turn takes at least `N` pieces
 /// (`turn/cap = N²/(N + 1)` lies in `(N − 1, N)`), however its edges
@@ -394,9 +395,10 @@ pub(crate) const PIECES_PER_TURN: f64 = 8.0;
 /// `curved::pole_columns`), and a torus face's `v` period seven rows; a
 /// sphere's wrap strip, half a turn in `v`, takes four rows
 /// (`curved::grid_counts`). Every piece is also narrower than a quarter
-/// turn, which is all the boundary walk's unwrapping by continuity
-/// needs (half a turn, `walk`), and what `join`'s foot and the horn
-/// cusp's copysign read (`geom_core::sym::manifest`) assume.
+/// turn, which is more than the boundary walk's unwrapping by
+/// continuity needs (half a turn, `walk`) and the horn cusp's copysign
+/// read assumes (`geom_core::sym::manifest`); `join`'s foot read tests
+/// its own range.
 ///
 /// **Why this width and not an eighth of a turn.** A window of `k`
 /// whole `N`ths of a turn is what bodies are built of (a quarter, a
