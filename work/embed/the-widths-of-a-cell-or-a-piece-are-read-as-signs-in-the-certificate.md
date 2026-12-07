@@ -59,3 +59,66 @@ certifies, no pinned must-refuse body turns `Embedded`, one tour
 receipt moves. On the filleted box corner the pair plane `2v1` ×
 cylinder `9v1` certifies; the body still refuses at the straight-angle
 corner, which is not this unit's.
+
+## Measured on main and landed (2026-12-06/07, `embed/widths-as-signs`)
+
+**Measured on main `baf615aee`**, a runtime switch over every site
+below, default ε, test profile at opt 1 (tour at release). Every site
+reads as a sign on main; none needed `no-run-gate`'s change under it.
+
+- topo suite, 5141 rows with the slow set, both scalars: no embedding
+  sweep's verdict or receipt moves. Five presentation rows that pinned
+  the band at the plane corner's leans go red (re-stated below).
+- sweep, the 1418 rows of the 156 modules that ask the question: no
+  verdict moves; 23 rows' receipts move. The two refusals the probe saw
+  change reading (a cone cut through its base, a pencil's cut below
+  its walls' seam) keep their payloads on main.
+- tour walk, 85 bodies: 82 hold either way; one receipt moves
+  (`rocker/rocker`, 273 → 269 discharged).
+- `band_turn_overrun_fillet_model`, the box corner leaning square, both
+  orders: plane `2v1` × cylinder `9v1` refuses at edge `21v1` on main
+  and certifies (53 → 18 cells); the body refuses at `2v1` × `12v1`, the
+  straight-angle corner, which is not this unit's.
+- `band_turn_overrun_fillet`'s convex sweep with the door asked of each
+  of its 126 bodies: verdicts identical main and head (122 Embedded,
+  four `Depth 40` refusals at `5v3`×`8v1` twice, `6v3`×`14v3`,
+  `3v3`×`12v3`), 17 receipts move. The probe's flip at `3v3`×`10v1` came
+  from its own extra sites (`curves_lean`, the tie's readings) and its
+  base, not this unit's.
+
+**What landed.** Each site reads its rate's sign off its enclosure
+(`enclosure_sign_as`: `Margin::sign_of` under `Band::enclosure_sign`),
+multiplied by no length:
+
+- a corner's other edge leaving a curve (`leaving`, for `leaves_graph`
+  and the fold-back) and a curved other edge's rise and advance in the
+  corner walk (`leaves_curve`); the other edge leaving a line
+  (`leaves_line`). `walk_from_vertex` no longer hands a piece's width.
+- the column advance (`column_advance`, `line_advances`, `advance`, so
+  `monotone_run`, `wedge_advances` and `curve_onward`'s run).
+- the monotone arm (`monotone`).
+- the plane corner's three leans (`present_plane`: the cap over the
+  base, the strip end's two far ends, `ray_inside`) and the line-and-curve
+  corner's second axis (`present_vertex_corner`).
+
+The body's geometry ε off is conceded where the certificate names it:
+the edge's end within the band of the vertex (`on_vertex`) at the
+corner sites; nothing else was being tolerated at these sites but small
+rates.
+
+**A face narrower than the band is not refused at the leans any more.**
+No body that could be built puts one on their path: a spike or strip
+end with an edge across it within the band is refused by the prism and
+pyramid builders (`DescriptionUncertified`, `IntervalNotForward`); a
+needle triangle by the prism builder (`WedgeEscalation`,
+`dihedral_wedge`); a planar lune by the profile validator
+(`PathJunctionTurn`); a spike opening into a box by tier 3
+(`LaminaWedge`); a cap half a band off its base at the door by the
+distance between the base's wall and the dip's (`Crosses`).
+`narrow_faces_rows` pins the last two by kind at both scalars.
+
+**Of the five-more row's sites**, `leaves_graph`, `leaves_line`,
+`monotone_run`'s column and `monotone` are signs now. The cusp is
+`embed/contact-depth`'s; `curves_lean`'s four sites and
+`straight_through` decide a straight angle, a G1 joint or a cusp and are
+the designers' and that lane's, still at the band.

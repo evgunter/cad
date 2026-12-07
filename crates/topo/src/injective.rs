@@ -35283,6 +35283,34 @@ mod presentation_rows {
         );
     }
 
+    /// **A wall's corner is read in a cell `1e-12` across by the
+    /// parallel's sign** ([`leaving`]): [`wall_corner`]'s convex corner in
+    /// a cell `1e-12` about it, where the parallel's height over the wall
+    /// over the cell's columns is far under the band, is presented by the
+    /// wall alone; the reflex corner is read as one run. Red if the rate
+    /// is levered by the columns' span and held against the band.
+    #[test]
+    fn a_walls_corner_is_read_by_its_sign_in_a_cell_far_under_the_band() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let cell = ((g(1.0) - 1e-12, g(1.0) + 1e-12), (1.0 - 1e-12, 1.0 + 1e-12));
+        let convex = wall_corner(-0.5, false, 1.0);
+        let got = on_wall(&s, &convex, &local, (&[0][..], &[vertex(1)]), cell);
+        assert_eq!(
+            curve_run(&got),
+            Some((None, Side::XHi)),
+            "convex: the wall alone: {:?}",
+            got.as_ref().err()
+        );
+        let reflex = wall_corner(0.5, false, 1.0);
+        let got = on_wall(&s, &reflex, &local, (&[0][..], &[vertex(1)]), cell);
+        assert!(
+            matches!(curve_run(&got), Some((Some(_), _))),
+            "reflex: one run: {:?}",
+            got.as_ref().err()
+        );
+    }
+
     /// The stops of the wall zero [`present_wall`] reads in the cell of
     /// [`wall_corner`]'s corner at azimuth `g(1) ± 0.01` over `v`.
     fn wall_stops(b: &Boundary, v: (f64, f64)) -> Vec<VertexKey> {
@@ -37969,6 +37997,30 @@ mod presentation_rows {
             matches!(&got, Err(Unpresented::Structural(Stuck::Vertices(v))) if *v == [vertex(1)]),
             "the cusp of two circles is unread at its vertex: {:?}",
             read(got)
+        );
+    }
+
+    /// **A next conic `1e-6` rad long is read leaving by its rise's sign**
+    /// ([`leaves_curve`]): the circle of radius `0.75` through `(1, 0)`
+    /// shared, read alone through the vertex beside a next ellipse that
+    /// leaves onto the face's side over `1e-6` rad, in a cell `1e-8` about
+    /// the vertex that holds none of its far end. Each of its pieces rises
+    /// far under the band, at any lever. Red if the rise or the advance is
+    /// levered by a piece's width and held against the band.
+    #[test]
+    fn a_short_next_conic_is_read_leaving_by_its_rises_sign() {
+        let o = NextConic {
+            a: 0.064_991_479_426_047_48,
+            b: 1.050_506_372_302_811_4,
+            u_ref: (-0.8, -0.6),
+            cw: false,
+            sweep: 1e-6,
+        };
+        let (b, _) = two_conics(0.75, o);
+        let cell = ((1.0 - 1e-8, 1.0 + 1e-8), (-1e-8, 1e-8));
+        assert!(
+            alone_on_two_conics(&b, cell, 0).is_some(),
+            "the circle is read alone beside the short ellipse"
         );
     }
 
