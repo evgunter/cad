@@ -1408,15 +1408,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    let (merged, output, edge_joins) = match remerge {
-        None => (merged, output, edge_joins),
-        Some(remerge) => {
-            coincidences.extend(join_rows(&remerge.class_zeros, &ledger, views, [a, b]));
-            let (mut output, mut edge_joins) = (output, edge_joins);
-            let merged = remerge.after(merged, &mut output, &mut edge_joins)?;
-            (merged, output, edge_joins)
-        }
-    };
+    let (merged, output, edge_joins) = Remerge::fold(
+        remerge,
+        (merged, output, edge_joins),
+        &mut coincidences,
+        |zeros| join_rows(zeros, &ledger, views, [a, b]),
+    )?;
     body.sweep_and_close();
     let body = gate(
         finished,
@@ -1533,7 +1530,8 @@ fn name_parted(
 /// opened along the parted edge among them. Where anything was parted,
 /// the faces are merged and the edges joined once more
 /// ([`finish_output`]'s merge, re-description and join, the join
-/// leaving each vertex the records cite as the first stage does), and
+/// leaving every vertex a record or a row of the result's cells names,
+/// where the first stage leaves those its carry lands records on), and
 /// the records are carried onto the merged faces with their own
 /// citations. A row of the op's own on a cell of the result
 /// ([`crate::RowCell::Result`]) is read on the face a merge kept in
@@ -1624,6 +1622,8 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     })?;
     let mut carried = ContactRecords::default();
     for l in landed {
+        // A merge's lineage mints nothing, so no landing reads as a
+        // minted meeting: a guard, failing loud.
         if l.minted {
             return Err(BooleanError::JoinDesync {
                 what: "a record carried onto the faces merged after the parting landed on two \
@@ -1670,7 +1670,37 @@ struct Remerge {
     class_zeros: Vec<super::edge_join::ClassZero>,
 }
 
+/// The output stage's naming rows: its merge, its substitutions and its
+/// joins ([`BooleanNaming`]).
+type OutputRows = (
+    crate::merge_faces::MergeCoplanarOutcome,
+    crate::lineage::Substitutions,
+    Vec<super::EdgeJoin>,
+);
+
 impl Remerge {
+    /// `first`, the output stage's rows, with the merge after the
+    /// parting's after them where it ran ([`Self::after`]); the rows of
+    /// the class Zeros its joins acted on, as `zero_rows` reads them,
+    /// added to `coincidences`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::after`].
+    fn fold(
+        remerge: Option<Self>,
+        (merged, mut output, mut joins): OutputRows,
+        coincidences: &mut Vec<crate::Coincidence>,
+        zero_rows: impl FnOnce(&[super::edge_join::ClassZero]) -> Vec<crate::Coincidence>,
+    ) -> Result<OutputRows, BooleanError> {
+        let Some(remerge) = remerge else {
+            return Ok((merged, output, joins));
+        };
+        coincidences.extend(zero_rows(&remerge.class_zeros));
+        let merged = remerge.after(merged, &mut output, &mut joins)?;
+        Ok((merged, output, joins))
+    }
+
     /// The output stage's naming rows with this stage's after them:
     /// `first`'s groups, each one this stage absorbed or kept again
     /// folded into this stage's group, so each live face's group names
@@ -3486,7 +3516,9 @@ pub(super) struct OutputStage {
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
 /// op's one `desc`. The result then has maximal faces and maximal edges,
-/// and its records are carried over `desc` after. `seam_edges` loses the
+/// and its records are carried over `desc` after; where a parting then
+/// divides a face, [`merge_after_parting`] merges and joins again, and
+/// only after it are the faces maximal. `seam_edges` loses the
 /// edges the closing and the slivers' merge kill.
 ///
 /// # Errors
@@ -8915,20 +8947,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
-            let (merged, output, edge_joins) = match remerge {
-                None => (merged, output, edge_joins),
-                Some(remerge) => {
-                    coincidences.extend(join_rows(
-                        &remerge.class_zeros,
-                        &ledger,
-                        views,
-                        [a_pristine, b_pristine],
-                    ));
-                    let (mut output, mut edge_joins) = (output, edge_joins);
-                    let merged = remerge.after(merged, &mut output, &mut edge_joins)?;
-                    (merged, output, edge_joins)
-                }
-            };
+            let (merged, output, edge_joins) = Remerge::fold(
+                remerge,
+                (merged, output, edge_joins),
+                &mut coincidences,
+                |zeros| join_rows(zeros, &ledger, views, [a_pristine, b_pristine]),
+            )?;
             let body = gate(
                 body,
                 &Held::of((&contacts, &coincidences), decls),
