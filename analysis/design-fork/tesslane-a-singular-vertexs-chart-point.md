@@ -29,3 +29,7 @@ Round 1 replies (B about 09:24Z, A about 09:27Z; files `...-round1-A.md`, `...-r
 - Tokens after round 1: A 209,173 total (first report 184,185); B 143,177 total (first report 127,457).
 
 Reconciliation ends: AGREED recommendation, one round.
+
+## Round 2 (2026-12-07 09:27Z)
+
+Dispatched: both designers (A and B, the same agents resumed), the same text (`-round2-question.md`). Shown: EMBED's unmerged `origin/embed/joint-lift` @ `42a1aecdf49` (`Lift::joints`, `JointKind`, `JointWhole`), which neither had been pointed at; found by the orchestrator while writing the PR. Asked whether it changes the agreed final state or clause.
