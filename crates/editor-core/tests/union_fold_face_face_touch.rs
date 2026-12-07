@@ -22,7 +22,9 @@
 //!   one rebuilt from the carrier;
 //! - two flush plates whose faces merge, the rod touching only the
 //!   second: the merged face is named after the first, so the record
-//!   cites the pass's row through lineage alone.
+//!   cites the pass's row through lineage alone;
+//! - one plate 300 long, no merge, the rod leaning up to ε/3.4: the
+//!   door reads the pair over the faces' meet and glues it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on, failure, run};
@@ -691,4 +693,60 @@ fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
             .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
         assert_eq!(finished.bar(), bar, "{what}");
     }
+}
+
+/// **The glue door reads a touch over the two faces' meet**
+/// (`crates/topo/README.md`, tier 3′): one plate 300 long along x, with
+/// no merge, and the rod leaning toward its y = 2 face. Across the ball
+/// holding both faces whole the lean is levered over the plate's length
+/// and reads a tilt from about ε/300; across what both faces share it
+/// is levered over the rod's own reach, so the door glues it, and the
+/// union mints the touch and confirms it at rest, through ε/3.4. Past
+/// that the rod's cap edges against the plate's, which no tangency
+/// verdict covers, are in band, and the union refuses typed. Red where
+/// the door reads the pair across the union: there ε/150 refuses.
+#[test]
+fn a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet() {
+    let eps = Tol::witness().eps();
+    let long_plate = |lean: f64| {
+        let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
+        let (doc, plate) = block(doc, (-2.0, 298.0), (-2.0, 2.0), 1.0);
+        let (doc, rod) = leaning_rod(doc, plate, lean);
+        (doc, plate, rod)
+    };
+    for (what, lean) in [("ε/150", eps / 150.0), ("ε/3.4", eps / 3.4)] {
+        let (doc, plate, rod) = long_plate(lean);
+        touches(
+            &doc,
+            what,
+            &[plate, rod],
+            (plate, rod),
+            2,
+            1200.0 + PI / 4.0,
+            1,
+        );
+        let (doc, u) = union_over(doc, &[plate, rod]);
+        let ev = run(&doc);
+        let value = ev.value(u).expect("the union evaluated");
+        let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+            panic!("{what}: not a boolean body");
+        };
+        let finished = body
+            .holding()
+            .finished(Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+        assert_eq!(finished.bar(), topo::Bar::Tier3Prime, "{what}");
+    }
+    let (doc, plate, rod) = long_plate(eps / 2.4);
+    let (doc, u) = union_over(doc, &[plate, rod]);
+    let ev = run(&doc);
+    let refused = failure(&ev, u);
+    assert!(
+        matches!(
+            refused,
+            Some(editor_core::NodeErrorKind::Boolean { error, .. })
+                if matches!(**error, topo::BooleanError::Escalated { .. })
+        ),
+        "ε/2.4: the cap edges in band refuse typed: {refused:?}"
+    );
 }
