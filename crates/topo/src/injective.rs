@@ -1774,7 +1774,7 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
     let slope = mixed + psi.rate(q, fxy * turn);
     let half = (t.1 - t.0) / 2.0;
     let speed = psi.gradient_norm() * fw.norm();
-    if !(speed.lo() > 0.0) {
+    if speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
         return None;
     }
     Some((g + slope * Interval::from_bounds(-half, half)) / speed)
@@ -3052,7 +3052,7 @@ impl<'a> Presented<'a> {
         let j = self.surface.jet(u, v);
         let n = j.du.cross(j.dv);
         let norm = n.norm();
-        if !(norm.lo() > 0.0) {
+        if norm.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
             return None;
         }
         Some(crate::face_normal::chart_outward_normal(n * (at(1.0) / norm), sense).vec())
@@ -44405,7 +44405,7 @@ mod second_order_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod contact_depth_rows {
     //! The two readings beside a wedge-0/2π edge ([`contact_depth`]) over
     //! hand-built pieces: the plane `y = 0`'s carrier against a cylinder of
@@ -44650,7 +44650,7 @@ mod contact_depth_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tied_rows {
     //! The second-order arm's guards over hand-built pieces: each row a
     //! pair the arm parts (the control) or one it must not, which it

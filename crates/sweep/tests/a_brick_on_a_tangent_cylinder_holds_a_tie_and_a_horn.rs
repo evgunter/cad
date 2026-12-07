@@ -76,7 +76,12 @@ fn the_tie_pair_is_parted_and_the_body_refuses_at_its_horn() {
             panic!("{pose}: refused at the horn: {:?}", report.verdict);
         };
         assert_eq!(
-            (format!("{a:?}"), format!("{b:?}"), format!("{v:?}"), arm.name()),
+            (
+                format!("{a:?}"),
+                format!("{b:?}"),
+                format!("{v:?}"),
+                arm.name()
+            ),
             (
                 "FaceKey(6v1)".to_owned(),
                 "FaceKey(8v1)".to_owned(),
