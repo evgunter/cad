@@ -2,12 +2,14 @@
 id: the-replay-fills-the-walks-schedule
 kind: unit
 title: The replay folds over the written steps and fills exactly the pieces the walk scheduled, naming nothing
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
 branch: repeat/the-replay-fills-the-walks-schedule
+closed: 2026-12-06
+pr: 8671
 ---
 
 
@@ -32,3 +34,7 @@ The replay (`Core`, `crates/profile/src/path.rs`, `path/family.rs`, `path/onto.r
 - `pieces`, `steps` and `radii` in `ReplayStructure` are read off the schedule plus a drawn flag per piece.
 
 Review: **dual FULL** (Opus ×2). The largest change in the build.
+
+## Closed
+
+PR 8671. The walk steps one written step at a time (`shape::Walker`), and `Core` walks each step as it records it. Each emission fills the next piece the schedule names for that step (`Core::fill`), or declares it not drawn (`Core::not_drawn`). `claim`, `attribute`, `rerecord` and `record_radius` are deleted. The fused dyn rows record their own step before calling the kernel. `ReplayStructure::{steps, radii, pieces}` are read off the schedule plus a drawn flag per piece (`structure::read_off`), the complete-loop forms' records included. The seam retrim needs the schedule's `Retrim` item. The walk's bound-arrival fact is now `Scheduled::trails`, which the replay's run in and the oracle both read. The oracle also checks `Retrim` and the windows of deferred refusals. No piece name, refusal attribution or golden moved.

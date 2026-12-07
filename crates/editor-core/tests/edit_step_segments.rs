@@ -216,7 +216,8 @@ fn edges_by_step(
 ///
 /// What this can catch is narrower than it reads, and the profile
 /// side's `assert_spans_partition` documents why: contiguity and cover
-/// are what `Core::step_spans` makes true by construction. Here it is
+/// are what reading the spans off the walk's schedule makes true by
+/// construction. Here it is
 /// also a statement about the DOOR — that the refs it mints are its
 /// loop's own and that no step's span was dropped or duplicated on the
 /// way through the permutation check — which the profile-side row

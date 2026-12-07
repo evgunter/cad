@@ -506,7 +506,8 @@ fn a_lying_step_span_refuses_typed_naming_the_step() {
 ///
 /// The row above is authored on a chain, and a chain reaches the guide.
 /// A complete-loop carrier form never takes a guide at all: it mints
-/// its `ClosedLoop` and its `ReplayStructure::carrier(n)` directly, so
+/// its `ClosedLoop` and reads its record off its one step's schedule
+/// directly, so
 /// a record and an elaboration that disagreed about the subdivision
 /// count would pass unread if the check lived one level in.
 #[test]
