@@ -530,6 +530,8 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<Parted>, ContactRecords), BooleanError> {
+    let probe_in = probe_dupes(body);
+    let mut probe_rests = 0usize;
     let mut parted = Vec::new();
     // Every edge read so far, parted or not.
     let mut read: BTreeSet<EdgeKey> = BTreeSet::new();
@@ -619,6 +621,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     .flat_map(|p: &Parted| [p.kept, p.minted])
                     .collect();
                 rest_on_boundary(body, &mut records, (v, face), &made, refused, band, tol)?;
+                probe_rests += 1;
             }
         }
         if [start, end]
@@ -882,7 +885,36 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
         kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
     }
+    probe_log(body, probe_in, crossings.len(), probe_rests, &parted);
     Ok((parted, kept))
+}
+
+fn probe_dupes<T: Decide>(body: &Body<T>) -> usize {
+    let mut by: BTreeMap<String, BTreeSet<crate::geometry::PointKey>> = BTreeMap::new();
+    for (_, v) in body.vertices() {
+        by.entry(format!("{:?}", body.points[v.point])).or_default().insert(v.point);
+    }
+    by.values().filter(|k| k.len() > 1).map(|k| k.len()).sum()
+}
+
+fn probe_log<T: Decide>(body: &Body<T>, din: usize, crossings: usize, rests: usize, parted: &[Parted]) {
+    let path = std::env::var("CAD_PROBE_SLIT").ok();
+    let key = |v: VertexKey| body.get_vertex(v).map(|d| d.point);
+    let copies: usize = parted.iter().map(|p| p.copies.len()).sum();
+    let copies_shared = parted.iter().flat_map(|p| p.copies.iter()).filter(|&&(c, o)| key(c).is_some() && key(c) == key(o)).count();
+    let copies_live = parted.iter().flat_map(|p| p.copies.iter()).filter(|&&(c, o)| key(c).is_some() && key(o).is_some()).count();
+    let dout = probe_dupes(body);
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    use std::io::Write;
+    let line = format!("PROBE test={test} parted={} crossings={crossings} rests={rests} copies={copies} copies_live={copies_live} copies_shared={copies_shared} dupes_in={din} dupes_out={dout}", parted.len());
+    if let Some(path) = path {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+    if crossings + rests > 0 || dout > din || copies_shared < copies_live {
+        panic!("{line}");
+    }
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
