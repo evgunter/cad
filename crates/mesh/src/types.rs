@@ -202,7 +202,7 @@ pub enum TessellateError {
     /// A chord or grid step reached the count with its sign bit set, or
     /// as NaN: not a length, so no count of it means anything. Every
     /// step the kernel hands the count is derived (`sqrt` of a
-    /// non-negative ratio, or capped by `cap_angular`), so this is a
+    /// non-negative ratio, or an `acos`), so this is a
     /// kernel defect, refused before allocating rather than read as one
     /// chord.
     StepNotPositive {

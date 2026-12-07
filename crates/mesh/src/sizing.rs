@@ -28,12 +28,13 @@
 //!   here, [`curvature_step`] for a second-derivative bound,
 //!   [`torus_grid_steps`] for the torus chart, and
 //!   [`crate::nurbs_cert::NurbsFaceBound::grid_steps`] for a certified
-//!   NURBS patch. The cap on an angular one is [`MAX_ANGULAR_STEP`];
-//!   this module is the only place it is applied ([`cap_angular`], and
-//!   [`sagitta_step`]'s vacuous branch, which returns it directly).
+//!   NURBS patch. A step is its theorem's and nothing else: a vacuous
+//!   one is `+∞`.
 //! - a **count** — how many chords or grid divisions a span is cut
 //!   into, always `usize`. Every count in the crate is
-//!   [`ceil_count`]`(span, step)` or a rule applied to one
+//!   [`ceil_count`]`(span, step)`, or [`turn_count`]`(span, step)` where
+//!   the span is an angle and no piece may be wider than
+//!   [`MAX_ANGULAR_STEP`], or a rule applied to one
 //!   (`curved::pole_columns` lifts the single singular value
 //!   `nu == 2` — an equality, not a floor, and its own doc says why).
 //!
@@ -376,34 +377,48 @@ pub(crate) struct SizingTols {
     pub band: Band,
 }
 
-/// The cap on any *angular* step (π/4). **Structural.**
+/// The fewest pieces a whole turn is cut into, `N`. **Structural**: the
+/// angular cap is derived from it ([`MAX_ANGULAR_STEP`]).
+pub(crate) const PIECES_PER_TURN: f64 = 8.0;
+
+/// **The widest piece of an angular window**, `turn·(N + 1)/N²` with
+/// `N` = [`PIECES_PER_TURN`]: 9/64 of a turn. **Structural.** It is
+/// applied once, where an angular window is counted ([`turn_count`]).
 ///
-/// Two things rest on it, both structural rather than tuning: it keeps
-/// the unwrapping-by-continuity of a periodic chart along the boundary
-/// walk branch-unambiguous, and it makes a full-period rim
-/// polygonalize with at least 8 chords rather than degenerate. It
-/// therefore binds only where a step is an angle in a periodic
-/// coordinate; a NURBS parameter step is uncapped.
-pub(crate) const MAX_ANGULAR_STEP: f64 = core::f64::consts::FRAC_PI_4;
+/// What rests on it is that a whole turn takes at least `N` pieces
+/// (`turn/cap = N²/(N + 1)` lies in `(N − 1, N)`), however its edges
+/// divide it, since the sum of the ceilings is at least the ceiling of
+/// the sum: a closed rim is a polygon of at least eight chords; a
+/// vertex seen at both ends of a period (a seam walked out and back) has
+/// seven lattice columns between its copies (`trimmed::repeat_columns`,
+/// `curved::pole_columns`), and a torus face's `v` period seven rows; a
+/// sphere's wrap strip, half a turn in `v`, takes four rows
+/// (`curved::grid_counts`). Every piece is also narrower than a quarter
+/// turn, which is all the boundary walk's unwrapping by continuity
+/// needs (half a turn, `walk`), and what `join`'s foot and the horn
+/// cusp's copysign read (`geom_core::sym::manifest`) assume.
+///
+/// **Why this width and not an eighth of a turn.** A window of `k`
+/// whole `N`ths of a turn is what bodies are built of (a quarter, a
+/// half, a whole turn), and the last bit of how it was read decides a
+/// ceiling at a whole multiple of the step. With `x = (turn/N)/cap` in
+/// `((N − 1)/N, 1)`, such a window is `k·x` pieces: `k(1 − x)` under
+/// its count's edge `k` and `1 − k(1 − x)` over the edge below.
+/// Balancing the tightest of each, `1 − x = N·x − (N − 1)`, gives
+/// `x = N/(N + 1)` and every margin at least `1/(N + 1)` of a piece.
+/// A NURBS parameter is not an angle, and its counts take no cap.
+pub(crate) const MAX_ANGULAR_STEP: f64 =
+    core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
 
 /// Sanity cap on any single count (δ small enough to exceed this would
 /// allocate gigabytes before failing anywhere else). **Structural.**
 const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 
-/// A parameter step capped at [`MAX_ANGULAR_STEP`]. A non-finite or
-/// vacuous step takes the cap.
-pub(crate) fn cap_angular(step: f64) -> f64 {
-    if step < MAX_ANGULAR_STEP {
-        step
-    } else {
-        MAX_ANGULAR_STEP
-    }
-}
-
 /// The per-chord angular step for sagitta ≤ `target` on a circle of
-/// radius `rho`, capped at [`MAX_ANGULAR_STEP`]. Total (poison-free
-/// for positive inputs): if `target ≥ ρ` the sagitta constraint is
-/// vacuous and the cap rules.
+/// radius `rho`: `2·acos(1 − target/ρ)`, up to a whole turn at
+/// `target = 2ρ`, and `+∞` past it, where no chord of the circle sags
+/// past `target`. A NaN input is a NaN step, which [`turn_count`]
+/// refuses.
 ///
 /// # Two theorems, one step
 ///
@@ -443,25 +458,23 @@ pub(crate) fn cap_angular(step: f64) -> f64 {
 /// this step (`chords::tighten` at the walked face's δ) land the worst
 /// walked triangle, a rim chord's, at δ.
 pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
-    if target < rho {
-        cap_angular(2.0 * geom_core::Real::acos(1.0 - target / rho))
+    let cos = 1.0 - target / rho;
+    if cos < -1.0 {
+        f64::INFINITY
     } else {
-        MAX_ANGULAR_STEP
+        2.0 * geom_core::Real::acos(cos)
     }
 }
 
 /// The parameter step for chord deviation ≤ `target` against a
 /// second-derivative bound `m = sup‖C″‖` over the step: the standard
 /// C² secant bound `deviation ≤ h²·m/8` inverted.
-///
-/// Uncapped, because the parameter it steps need not be an angle —
-/// callers whose parameter is periodic apply [`cap_angular`].
 pub(crate) fn curvature_step(target: f64, m: f64) -> f64 {
     (8.0 * target / m).sqrt()
 }
 
 /// The per-chord parameter step for chord deviation ≤ `target` on an
-/// ellipse, capped at [`MAX_ANGULAR_STEP`]. Below, `major` and `minor`
+/// ellipse. Below, `major` and `minor`
 /// name the larger and the smaller semi-axis, in either stored order
 /// ([`geom::Ellipse::semi_axes_by_size`]).
 ///
@@ -475,29 +488,26 @@ pub(crate) fn curvature_step(target: f64, m: f64) -> f64 {
 pub(crate) fn ellipse_step(target: f64, ellipse: &geom::Ellipse<f64>) -> f64 {
     let (major, minor) = ellipse.semi_axes_by_size();
     let r_eff = major * (major / minor) * (major / minor);
-    cap_angular(curvature_step(target, r_eff))
+    curvature_step(target, r_eff)
 }
 
 /// The per-chord parameter step for chord deviation ≤ `target` on a
 /// spiric `Curve3::Spiric { ring, offset: d, .. }` (its torus's ring
-/// `(R, r)`), capped at [`MAX_ANGULAR_STEP`].
+/// `(R, r)`).
 ///
 /// Certified-conservative from [`curvature_step`] with
 /// [`geom::spiric_curvature_sup`], the one spelling of the kind's
 /// closed-form `sup|C″|`. Plain `f64` like [`ellipse_step`] — a sizing quantity,
 /// conservative by the bound's slack rather than by rounding. An
-/// off-regime carrier (`f_min` poison or zero) takes the cap through
-/// [`cap_angular`]'s non-finite arm; certification refuses such a
-/// carrier before a mesh is asked for.
+/// off-regime carrier's poisoned bound is a NaN step, which
+/// [`turn_count`] refuses; certification refuses such a carrier before
+/// a mesh is asked for.
 pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f64 {
-    cap_angular(curvature_step(
-        target,
-        geom::spiric_curvature_sup(major, minor, offset),
-    ))
+    curvature_step(target, geom::spiric_curvature_sup(major, minor, offset))
 }
 
 /// The cone chart's azimuth grid step for a face whose largest radius
-/// is `rho_max`, capped at [`MAX_ANGULAR_STEP`].
+/// is `rho_max`.
 ///
 /// # The theorem
 ///
@@ -537,8 +547,7 @@ pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 
 
 /// The sphere chart's two grid steps `(h_u, h_v)` — azimuth and
 /// latitude — for a face whose latitudes nearest the equator have
-/// cosine `widest` ([`sphere_face_widest_cos`]), capped at
-/// [`MAX_ANGULAR_STEP`].
+/// cosine `widest` ([`sphere_face_widest_cos`]).
 ///
 /// # The theorem
 ///
@@ -570,7 +579,9 @@ pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 
 /// `h_u² < 8·h_v²`. Past that aspect a Delaunay triangle can span two
 /// rows (measured: 1.5 δ on a polar cap at latitude 1.2). The `ceil`
 /// on the counts can shrink `h_v` by up to half, so the steps are
-/// chosen at aspect at most [`SPHERE_CELL_ASPECT`] = √2.
+/// chosen at aspect at most [`SPHERE_CELL_ASPECT`] = √2, and the cap
+/// [`turn_count`] applies keeps them there: `min(a, c)/min(b, c)` is at
+/// most `max(1, a/b)`.
 ///
 /// Within that, to second order the bound is
 /// `r·(h_v² + c²·h_u²)/8`, and the product `h_u·h_v` under it is
@@ -594,11 +605,11 @@ pub(crate) fn sphere_grid_steps(target: f64, r: f64, widest: f64) -> (f64, f64) 
     if hu <= SPHERE_CELL_ASPECT * hv {
         return (hu, hv);
     }
-    let hv = cap_angular(curvature_step(
+    let hv = curvature_step(
         target,
         r * SPHERE_CELL_ASPECT.mul_add(SPHERE_CELL_ASPECT * widest.powi(2), 1.0),
-    ));
-    (cap_angular(SPHERE_CELL_ASPECT * hv), hv)
+    );
+    (SPHERE_CELL_ASPECT * hv, hv)
 }
 
 /// The largest UV aspect `h_u/h_v` [`sphere_grid_steps`] chooses: half
@@ -849,27 +860,6 @@ fn image_box(
 /// does read each triangle's own window, so the pin measures the
 /// sizing's real slack. The lever and its price are
 /// `work/perf/torus-sizing-reads-no-phi-window.md`.
-///
-/// Uncapped here, and the two consumers differ on that. The curved
-/// lane steps periodic chart coordinates with these directly and
-/// applies [`cap_angular`] itself; the chord pass takes one as a
-/// *lower bound on a count* it has already sized from the circle
-/// sagitta, and that sagitta step is capped over the same span.
-/// `h_u` exceeds the cap only when `δ > (π²/64)(1 + β)(R + r)`
-/// (`≥ 0.154·(R + r)`), and every rim circle a torus carries has
-/// radius `≤ R + r`, over which the sagitta step is already the cap
-/// once `δ ≥ (R + r)(1 − cos(π/8)) ≈ 0.076·(R + r)`; `h_v` the same
-/// with `r`, the radius of every meridian circle. So in the capped regime
-/// the sagitta step is exactly the cap and the capped and uncapped
-/// requirements coincide, per direction. No in-tree body reaches that
-/// regime, so the claim is pinned directly rather than by the mesh
-/// oracles: `torus_cap_regime_is_sagitta_capped` below goes red if
-/// either formula or [`MAX_ANGULAR_STEP`] moves.
-///
-/// The chord pass must NOT simply cap here to sidestep the argument:
-/// [`ceil_count`] refuses a non-finite step typed, while
-/// [`cap_angular`] turns one into the cap, so capping a poisoned torus
-/// step there would swallow a refusal.
 pub(crate) fn torus_grid_steps(target: f64, major: f64, minor: f64) -> (f64, f64) {
     let a = major + minor;
     let beta = (minor / a).sqrt();
@@ -937,7 +927,7 @@ pub(crate) fn cone_face_rho_max(
 /// follows:
 /// - **sign bit set** (`−0.0` and every negative, `−∞` included) or
 ///   **NaN**: not a length. Every caller's step is derived (`sqrt` of a
-///   non-negative ratio, or capped by [`cap_angular`]), so this is a
+///   non-negative ratio, or an `acos`), so this is a
 ///   kernel defect, refused as [`TessellateError::StepNotPositive`]
 ///   rather than floored to one chord.
 /// - **`+0.0`**: the underflow end of a positive step, from a δ so fine
@@ -956,15 +946,37 @@ pub(crate) fn cone_face_rho_max(
 /// or NaN; [`TessellateError::ResolutionOverflow`] when the count is
 /// non-finite or at/above the cap.
 pub(crate) fn ceil_count(span: f64, step: f64) -> Result<usize, TessellateError> {
-    if step.is_nan() || step.is_sign_negative() {
-        return Err(TessellateError::StepNotPositive { span, step });
-    }
+    let step = a_length(span, step)?;
     let raw = (span / step).ceil();
     if !(raw.is_finite() && raw < MAX_COUNT) {
         return Err(TessellateError::ResolutionOverflow { count: raw });
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok(if raw < 1.0 { 1 } else { raw as usize })
+}
+
+/// **The count of an angular window**: [`ceil_count`] over the lesser of
+/// `step` and [`MAX_ANGULAR_STEP`], the one place the cap is applied.
+/// `step` is the theorem's, `+∞` where nothing constrains it.
+///
+/// # Errors
+///
+/// [`ceil_count`]'s, read on `step` before the lesser is taken:
+/// `f64::min` answers its other operand for a NaN, so a poisoned step
+/// would otherwise be counted at the cap.
+pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError> {
+    let step = a_length(span, step)?;
+    ceil_count(span, step.min(MAX_ANGULAR_STEP))
+}
+
+/// `step`, unless its sign bit is set or it is NaN: [`ceil_count`]'s
+/// first refusal.
+fn a_length(span: f64, step: f64) -> Result<f64, TessellateError> {
+    if step.is_nan() || step.is_sign_negative() {
+        Err(TessellateError::StepNotPositive { span, step })
+    } else {
+        Ok(step)
+    }
 }
 
 #[cfg(test)]
@@ -1164,67 +1176,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// [`torus_grid_steps`]' doc claim, which no meshing oracle
-    /// reaches, per direction: above `target = (pi^2/64)(1+beta)(R+r)`
-    /// the u step passes the angular cap, and there the sagitta step
-    /// over the widest rim circle a torus carries (`R + r`) is EXACTLY
-    /// the cap; above `(pi^2/64)(1+beta)·r` the v step does, and there
-    /// the sagitta step over every meridian circle (`r`) is the cap —
-    /// so the chord pass's uncapped `max` and the curved lane's capped
-    /// count agree in both directions. Red if either formula or the
-    /// cap moves.
-    #[test]
-    fn torus_cap_regime_is_sagitta_capped() {
-        use core::f64::consts::PI;
-        let cases: &[(f64, f64)] = &[(1.0, 0.25), (5.0, 3.0), (0.5, 0.4), (100.0, 1.0)];
-        for &(major, minor) in cases {
-            let beta = (minor / (major + minor)).sqrt();
-            let (u_threshold, v_threshold) = (
-                PI.powi(2) / 64.0 * (1.0 + beta) * (major + minor),
-                PI.powi(2) / 64.0 * (1.0 + beta) * minor,
-            );
-            let (hu, _) = torus_grid_steps(u_threshold * 1.0001, major, minor);
-            assert!(
-                hu > MAX_ANGULAR_STEP,
-                "the u threshold no longer predicts the uncapped regime"
-            );
-            assert!(
-                sagitta_step(u_threshold * 1.0001, major + minor) == MAX_ANGULAR_STEP,
-                "the rim sagitta step is not exactly the cap, so the two requirements diverge"
-            );
-            let (hu, _) = torus_grid_steps(u_threshold * 0.9999, major, minor);
-            assert!(
-                hu <= MAX_ANGULAR_STEP,
-                "the u threshold no longer predicts the capped regime"
-            );
-            let (_, hv) = torus_grid_steps(v_threshold * 1.0001, major, minor);
-            assert!(
-                hv > MAX_ANGULAR_STEP,
-                "the v threshold no longer predicts the uncapped regime"
-            );
-            assert!(
-                sagitta_step(v_threshold * 1.0001, minor) == MAX_ANGULAR_STEP,
-                "the meridian sagitta step is not exactly the cap, so the two requirements diverge"
-            );
-            let (_, hv) = torus_grid_steps(v_threshold * 0.9999, major, minor);
-            assert!(
-                hv <= MAX_ANGULAR_STEP,
-                "the v threshold no longer predicts the capped regime"
-            );
-        }
-    }
-
     /// **The edge-chord theorem at its step**: a circle chord at
     /// [`sagitta_step`]`(δ, ρ)` has sagitta exactly δ, and a C² chord at
-    /// [`curvature_step`]`(δ, m)` spends exactly δ of `h²·m/8`, wherever
-    /// the cap does not bind. A step shrunk by any factor reds the
-    /// first equality.
+    /// [`curvature_step`]`(δ, m)` spends exactly δ of `h²·m/8`. A step
+    /// shrunk by any factor reds the first equality.
     #[test]
     fn edge_chord_steps_meet_the_bound_with_equality() {
         for rho in [0.05_f64, 1.0, 50.0] {
             for delta in [1e-6_f64, 1e-4, 1e-3] {
                 let h = sagitta_step(delta, rho);
-                assert!(h < MAX_ANGULAR_STEP, "ρ {rho} δ {delta}: the cap binds");
                 let sagitta = rho * (1.0 - (0.5 * h).cos());
                 assert!(
                     ((sagitta - delta) / delta).abs() < 1e-6,
@@ -1447,10 +1407,6 @@ pub(crate) mod tests {
         for half_angle in [0.1_f64, 0.6, 1.2] {
             for (rho_max, delta) in [(1.0_f64, 1e-3), (0.05, 1e-5), (3.0, 1e-4)] {
                 let h = cone_grid_step(delta, half_angle, rho_max);
-                assert!(
-                    h < MAX_ANGULAR_STEP,
-                    "α {half_angle} ρ {rho_max}: the cap binds"
-                );
                 let v_max = rho_max / half_angle.sin();
                 let cert = crate::cert::cert_cone(
                     half_angle,
@@ -1513,23 +1469,20 @@ pub(crate) mod tests {
                     lo.abs().min(hi.abs()).cos()
                 };
                 let (hu, hv) = sphere_grid_steps(delta, r, c);
-                assert!(hv < MAX_ANGULAR_STEP, "r {r} δ {delta}: the cap binds");
                 let spent = r * ((1.0 - (0.5 * hv).cos()) + c * c * (1.0 - (0.5 * hu).cos()));
                 assert!(
                     hu <= SPHERE_CELL_ASPECT * hv * (1.0 + 1e-12),
                     "r {r} δ {delta} window [{lo}, {hi}]: aspect {} past the lemma's",
                     hu / hv
                 );
-                if hu < MAX_ANGULAR_STEP {
-                    // Exactly δ where the equal split stands; from below,
-                    // to second order, where the aspect binds.
-                    let exact = hu < SPHERE_CELL_ASPECT * hv;
-                    assert!(
-                        spent <= delta * (1.0 + 1e-6)
-                            && spent >= delta * if exact { 1.0 - 1e-6 } else { 1.0 - hv * hv },
-                        "r {r} δ {delta} window [{lo}, {hi}]: the steps spend {spent}"
-                    );
-                }
+                // Exactly δ where the equal split stands; from below,
+                // to second order, where the aspect binds.
+                let exact = hu < SPHERE_CELL_ASPECT * hv;
+                assert!(
+                    spent <= delta * (1.0 + 1e-6)
+                        && spent >= delta * if exact { 1.0 - 1e-6 } else { 1.0 - hv * hv },
+                    "r {r} δ {delta} window [{lo}, {hi}]: the steps spend {spent}"
+                );
                 let at = |u: f64, v: f64| {
                     Point3::new(r * v.cos() * u.cos(), r * v.cos() * u.sin(), r * v.sin())
                 };
@@ -1552,22 +1505,20 @@ pub(crate) mod tests {
                     }
                     v0 += hv.max((hi - lo) / 7.0);
                 }
-                if hu < MAX_ANGULAR_STEP {
-                    // Off the equator the cell's own latitudes sit up to a
-                    // row inside the widest one, so the azimuth half falls
-                    // short by up to `tan φ·h_v` of itself; on it, only by
-                    // second order.
-                    let short = if c < 1.0 {
-                        lo.tan() * hv
-                    } else {
-                        2.0 * hu * hu
-                    };
-                    assert!(
-                        at_widest >= delta * (1.0 - short),
-                        "r {r} δ {delta} window [{lo}, {hi}]: the widest cell-half \
-                         certifies at only {at_widest}"
-                    );
-                }
+                // Off the equator the cell's own latitudes sit up to a
+                // row inside the widest one, so the azimuth half falls
+                // short by up to `tan φ·h_v` of itself; on it, only by
+                // second order.
+                let short = if c < 1.0 {
+                    lo.tan() * hv
+                } else {
+                    2.0 * hu * hu
+                };
+                assert!(
+                    at_widest >= delta * (1.0 - short),
+                    "r {r} δ {delta} window [{lo}, {hi}]: the widest cell-half \
+                     certifies at only {at_widest}"
+                );
             }
         }
     }
@@ -1645,8 +1596,7 @@ pub(crate) mod tests {
         use core::f64::consts::PI;
         let tris = |delta: f64, major: f64, minor: f64, uspan: f64, vspan: f64| {
             let (hu, hv) = torus_grid_steps(delta, major, minor);
-            2 * ceil_count(uspan, cap_angular(hu)).unwrap()
-                * ceil_count(vspan, cap_angular(hv)).unwrap()
+            2 * turn_count(uspan, hu).unwrap() * turn_count(vspan, hv).unwrap()
         };
         // hollowring (demos/tour/src/ring.rs): R = 0.30, walls
         // r_i = 0.05 / r_o = 0.07, delta = 2e-3; each wall is two
@@ -1669,16 +1619,60 @@ pub(crate) mod tests {
         assert_eq!(tris(5e-3, major, rim_r, 2.0 * PI, vspan), 72);
     }
 
-    /// [`cap_angular`]'s documented total behaviour. The obvious-looking
-    /// rewrite `if step > MAX { MAX } else { step }` is NOT equivalent —
-    /// it returns NaN — and nothing else in the tree would notice.
+    /// **A quarter, a half and a whole turn take 2, 4 and 8 pieces**
+    /// however the window was read: exactly, a few ulps either side, or
+    /// `1e-9` either side, at the cap and at any theorem step wider than
+    /// it (`+∞`, a vacuous one, included). At an eighth of a turn the
+    /// cap would count a quarter turn read one ulp long as 3 pieces.
     #[test]
-    fn cap_angular_is_total() {
-        assert!(cap_angular(f64::NAN) == MAX_ANGULAR_STEP);
-        assert!(cap_angular(f64::INFINITY) == MAX_ANGULAR_STEP);
-        assert!(cap_angular(MAX_ANGULAR_STEP) == MAX_ANGULAR_STEP);
-        assert!(cap_angular(0.1) == 0.1);
-        assert!(cap_angular(f64::NEG_INFINITY) == f64::NEG_INFINITY);
+    fn a_whole_eighth_of_a_turn_counts_alike_however_it_was_read() {
+        let eighth = core::f64::consts::TAU / PIECES_PER_TURN;
+        for k in [2_usize, 4, 8] {
+            #[allow(clippy::cast_precision_loss)]
+            let exact = k as f64 * eighth;
+            let (mut up, mut down) = (exact, exact);
+            let mut windows = vec![exact, exact + 1e-9, exact - 1e-9];
+            for _ in 0..4 {
+                (up, down) = (up.next_up(), down.next_down());
+                windows.extend([up, down]);
+            }
+            for window in windows {
+                for step in [MAX_ANGULAR_STEP, 1.0, 3.0, f64::INFINITY] {
+                    assert_eq!(
+                        turn_count(window, step),
+                        Ok(k),
+                        "{k} eighths read as {window:e} at the step {step}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A step that is not a length refuses through the angular count**,
+    /// before the cap is taken: `f64::min` would answer the cap for a
+    /// NaN and count it. A vacuous step is the cap's count.
+    #[test]
+    fn a_poisoned_step_refuses_through_the_angular_count() {
+        for step in [f64::NAN, -0.0, -1.0, f64::NEG_INFINITY] {
+            assert!(
+                matches!(
+                    turn_count(1.0, step),
+                    Err(TessellateError::StepNotPositive { .. })
+                ),
+                "the step {step} is counted as {:?}",
+                turn_count(1.0, step)
+            );
+        }
+        let poisoned = sagitta_step(f64::NAN, 1.0);
+        assert!(
+            matches!(
+                turn_count(1.0, poisoned),
+                Err(TessellateError::StepNotPositive { .. })
+            ),
+            "a NaN target's sagitta step is counted"
+        );
+        assert_eq!(sagitta_step(2.5, 1.0), f64::INFINITY, "a vacuous sagitta");
+        assert_eq!(turn_count(core::f64::consts::TAU, f64::INFINITY), Ok(8));
     }
 
     /// [`ceil_count`]'s documented edges at the boundary rather than

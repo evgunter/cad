@@ -8,9 +8,9 @@
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
 //! - on an analytic chart, the **lattice** a lane lays from those steps
-//!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max·h_u` on a cone,
-//!   square in 3-D at the face's widest radius; periodic steps capped at
-//!   `sizing::MAX_ANGULAR_STEP`), the rows the trimmed lane lays over a
+//!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max` times the
+//!   realized column on a cone, square in 3-D at the face's widest
+//!   radius), the rows the trimmed lane lays over a
 //!   face's `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the
 //!   cone graded to the row's own radius, and none on the cylinder) and the
 //!   plane the trimmed
@@ -64,7 +64,7 @@ use topo::{Body, FaceKey};
 use crate::cert;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
 use crate::sizing::{
-    cap_angular, ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps,
+    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, turn_count,
 };
 use crate::types::TessellateError;
 
@@ -346,25 +346,40 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// The steps a lane's lattice lays from the cell steps `(hu, hv)`
-    /// ([`Self::steps`]): on a cone, rows every `ρ_max·hu` metres, square
-    /// in 3-D at the face's largest radius, which shape the triangulation
-    /// and move no bound; on a cylinder none (the steps as they are, `hv`
-    /// unbounded: [`Self::lattice_rows`] lays no row there); on a torus
-    /// and a spindle sheet both periodic steps capped at
-    /// `sizing::MAX_ANGULAR_STEP`; on a sphere the steps as they are, both
-    /// capped already.
+    /// Whether each chart axis, `(u, v)`, is an angle, whose windows are
+    /// counted with the angular cap (`sizing::turn_count`): `u` is an
+    /// azimuth on every analytic chart, and `v` a latitude or a tube angle
+    /// but on the cylinder and the cone, where it is metres along a
+    /// ruling.
+    pub(crate) fn angular(&self) -> (bool, bool) {
+        match self.kind() {
+            Analytic::Cylinder { .. } | Analytic::Cone { .. } => (true, false),
+            Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
+                (true, true)
+            }
+        }
+    }
+
+    /// The steps a lane's lattice lays, `(column, row step)`, from the
+    /// width of its realized columns and the cell step `hv`
+    /// ([`Self::steps`]): on a cone, rows every `ρ_max·column` metres,
+    /// square in 3-D at the face's largest radius, which shape the
+    /// triangulation and move no bound; elsewhere `hv` as it is (a
+    /// cylinder's unbounded: [`Self::lattice_rows`] lays no row there).
+    /// A cone's row step reads the column a lane laid, not the step it
+    /// counted it from, which may be wider or `+∞`.
     ///
     /// A cone's row step has one reader: the trimmed lane lays
     /// [`Self::lattice_rows`] from it, graded. The curved lane lays no
     /// rows on a ruled chart (`curved::grid_counts`), and the trimmed lane
     /// lays none on a face it walks (`crate::ruled_walk`).
-    pub(crate) fn lattice_steps(&self, (hu, hv): (f64, f64)) -> (f64, f64) {
+    pub(crate) fn lattice_steps(&self, column: f64, hv: f64) -> (f64, f64) {
         match self.kind() {
-            Analytic::Cylinder { .. } => (hu, hv),
-            Analytic::Cone { rho_max: lever, .. } => (hu, lever * hu),
-            Analytic::Torus { .. } | Analytic::Spindle { .. } => (cap_angular(hu), cap_angular(hv)),
-            Analytic::Sphere { .. } => (hu, hv),
+            Analytic::Cone { rho_max: lever, .. } => (column, lever * column),
+            Analytic::Cylinder { .. }
+            | Analytic::Sphere { .. }
+            | Analytic::Torus { .. }
+            | Analytic::Spindle { .. } => (column, hv),
         }
     }
 
@@ -391,8 +406,8 @@ impl<'a> AnalyticRow<'a> {
     /// lane's triangles over the iso-rectangles it divides into, where the
     /// rows made 1.2 to 223 times.
     ///
-    /// The sphere, the torus and the spindle sheet: uniform,
-    /// `⌈(v1 − v0)/hv⌉` gaps.
+    /// The sphere, the torus and the spindle sheet: uniform, the angular
+    /// count of `v1 − v0` at `hv` (`sizing::turn_count`) gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
@@ -459,7 +474,7 @@ impl<'a> AnalyticRow<'a> {
             }
             Analytic::Cylinder { .. } => Ok(Vec::new()),
             Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
-                let n = ceil_count(v1 - v0, hv)?;
+                let n = turn_count(v1 - v0, hv)?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
         }
@@ -915,7 +930,9 @@ mod tests {
                 let what = format!("α {half_angle}, window ({low}, {widest}), target {target}");
                 let (sin, cos) = half_angle.sin_cos();
                 let row = AnalyticRow::new(&cone, widest * sin).unwrap();
-                let (hu, hv) = row.lattice_steps(row.steps(target));
+                // A column of the step's own width.
+                let (hu, hv) = row.steps(target);
+                let (hu, hv) = row.lattice_steps(hu, hv);
                 let rows = row.lattice_rows((low, widest), (hu, hv)).unwrap();
                 // The lattice's own sag at its widest radius: the rim
                 // chord across one column there.
@@ -926,7 +943,7 @@ mod tests {
                     "{what}: the rows ascend inside the window"
                 );
                 // `cos α·ρ_max·hu²/8` over that sag: the lemma's bound is
-                // the first, 1.3 % above the second at the angular cap.
+                // the first, 1.6 % above the second at the angular cap.
                 let second_order = (0.25 * hu / (0.25 * hu).sin()).powi(2);
                 let floor = 0.5 * lattice_sag / (sin * cos);
                 assert!(

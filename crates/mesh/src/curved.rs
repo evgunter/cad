@@ -214,7 +214,7 @@ use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
 use crate::cert;
 use crate::chart_table::{Analytic, AnalyticRow};
-use crate::sizing::{Eps, SizingTols, ceil_count};
+use crate::sizing::{Eps, SizingTols, turn_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
 use crate::walk::{Chart, UvPoint, gap_is_noise, loop_polygon};
@@ -1087,17 +1087,16 @@ fn require_swept_rectangle(
 /// of it.
 ///
 /// Only pole faces with `nu == 2` re-size, and a full revolve is never
-/// one: [`crate::sizing::sagitta_step`] hard-caps at
-/// [`crate::sizing::MAX_ANGULAR_STEP`] on both branches and
-/// [`crate::sizing::torus_grid_steps`]' azimuth step is capped against the same value
-/// here, so a `2*pi` span gives `nu >= 8`.
+/// one: every column count is an angular window's
+/// ([`crate::sizing::turn_count`]), no piece wider than
+/// [`crate::sizing::MAX_ANGULAR_STEP`], so a `2*pi` span gives `nu >= 8`.
 ///
 /// **That arithmetic is VERIFIED and it is NOT the seam case's whole
 /// argument** (issue 897, and the distinction is the finding). Verified:
 /// `the_full_2pi_seam_never_reaches_the_two_column_shape` runs the
-/// capped step over its whole range and gets `nu >= 8` every time, with
-/// the row that goes red if the cap is lowered — at `pi`, four times
-/// today's cap, the same `2*pi` span sizes to exactly the two columns
+/// angular count over the step's whole range and gets `nu >= 8` every
+/// time, with the row that goes red if the cap is raised — at `pi` the
+/// same `2*pi` span sizes to exactly the two columns
 /// the fan needs — so the claim depends on the cap and says which way.
 /// **Not the whole argument, and the reason is PER ARM.** A full-`2*pi`
 /// seam does not live on one arm; the corpus puts one on three, and the
@@ -1213,9 +1212,9 @@ pub(crate) fn cdt_metric(
     row.cell_metric(u, v, counts)
 }
 
-/// The interior grid counts `(nu, nv)` for the face's UV spans, at the
-/// face's chart row's steps ([`AnalyticRow::steps`]) and the lattice it
-/// lays from them ([`AnalyticRow::lattice_steps`]).
+/// The interior grid counts `(nu, nv)` for the face's UV spans, each the
+/// angular count (`sizing::turn_count`) of its span at the face's chart
+/// row's step on that axis ([`AnalyticRow::steps`]).
 ///
 /// `has_pole` and `meridian_interior` describe the boundary walk's
 /// chart singularity: whether it carries a pole/apex entry at all, and
@@ -1230,8 +1229,7 @@ pub(crate) fn cdt_metric(
 /// all three, for every input there is, and the `debug_assert`s below
 /// say so in a form that fails if it ever stops being true. The spindle
 /// arm floors its rows; the sphere's wrap strip spans `π` in `v`, which
-/// the angular cap on its step (`sizing::MAX_ANGULAR_STEP`) sizes to four
-/// rows or more, and its arm asserts that the floor has nothing to do.
+/// the angular count (`sizing::turn_count`) sizes to four rows or more, and its arm asserts that the floor has nothing to do.
 ///
 /// A count of 1 on either axis empties the interior grid's
 /// `1..nu × 1..nv` ranges, so the OTHER axis' schedule is computed and
@@ -1252,18 +1250,14 @@ fn grid_counts(
     meridian_interior: usize,
     wrap_strip: bool,
 ) -> Result<(usize, usize), TessellateError> {
-    let steps = row.steps(crate::correction::first_guess_target(delta));
-    let (hu, hv) = steps;
-    // The lattice the row lays: the periodic steps capped on a torus and
-    // a spindle sheet, which this lane reads alone.
-    let (lu, lv) = row.lattice_steps(steps);
+    let (hu, hv) = row.steps(crate::correction::first_guess_target(delta));
     match row.kind() {
         Analytic::Cylinder { .. } => {
             debug_assert!(!has_pole, "a cylinder's row lists no singular point");
             debug_assert!(!wrap_strip, "a cylinder's row lists no singular point");
             // `(nu, 1)`: ruled in v at constant radius, so no rows in
             // any column count; the cone arm below has the same shape.
-            Ok((ceil_count(uspan, hu)?, 1))
+            Ok((turn_count(uspan, hu)?, 1))
         }
         // `(nu, 1)`, the cylinder's shape and for its reason: no rows.
         // `cert::cert_cone` charges a chord across `Δu` no more than its
@@ -1276,10 +1270,10 @@ fn grid_counts(
         // triangles and move no bound.
         Analytic::Cone { .. } => {
             debug_assert!(!wrap_strip, "a cone's row lists one singular point");
-            Ok((ceil_count(uspan, hu)?, 1))
+            Ok((turn_count(uspan, hu)?, 1))
         }
         Analytic::Sphere { .. } => {
-            let (nu, nv) = (ceil_count(uspan, hu)?, ceil_count(vspan, hv)?);
+            let (nu, nv) = (turn_count(uspan, hu)?, turn_count(vspan, hv)?);
             // D2 addendum row 5 — and the whole warrant for calling
             // this arm PROPHYLACTIC rather than corrective
             // (`pole_columns`). Assert the MECHANISM, not the
@@ -1306,14 +1300,14 @@ fn grid_counts(
         Analytic::Torus { .. } => {
             debug_assert!(!has_pole, "a torus's row lists no singular point");
             debug_assert!(!wrap_strip, "a torus's row lists no singular point");
-            Ok((ceil_count(uspan, lu)?, ceil_count(vspan, lv)?))
+            Ok((turn_count(uspan, hu)?, turn_count(vspan, hv)?))
         }
         // The torus's steps; an apex is a pole entry, so a face at one
         // takes the pole column rule as the sphere's does, and a wrap
         // strip between its two apexes the row floor.
         Analytic::Spindle { .. } => Ok((
-            pole_columns(ceil_count(uspan, lu)?, has_pole),
-            meridian_rows(ceil_count(vspan, lv)?, wrap_strip),
+            pole_columns(turn_count(uspan, hu)?, has_pole),
+            meridian_rows(turn_count(vspan, hv)?, wrap_strip),
         )),
     }
 }
@@ -1330,8 +1324,7 @@ mod tests {
     //! and the sweep showing nothing this build authors trips it.
 
     use super::*;
-    use crate::sizing::MAX_ANGULAR_STEP;
-    use crate::sizing::cap_angular;
+    use crate::sizing::{MAX_ANGULAR_STEP, ceil_count};
     use geom_core::Tol;
     use geom_core::{Affine3, Point2, Vec2, Vec3};
     use profile::{
@@ -3446,19 +3439,12 @@ mod tests {
         // column between the two identified entries (`nu == 2`), and a
         // 2π span cannot size to one while the angular cap holds.
         let tau = core::f64::consts::TAU;
-        // THE MECHANISM, NAMED AS THE ONE THAT FIRES. An earlier
-        // spelling of this row opened with
-        // `const { assert!(MAX_ANGULAR_STEP <= FRAC_PI_4) }`, which
-        // reds at COMPILE time if the cap is raised — so the runtime
-        // asserts the row advertises would never have run, and the row
-        // named a mechanism that could not be the one to fire. The cap
-        // is pinned here instead, through the same door the sizing
-        // arms use, so a raised cap reds THIS assert, at run time, in
-        // the same battery as the rest.
+        // The cap, through the door every angular count takes, so a
+        // raised cap reds this at run time.
         assert_eq!(
-            ceil_count(tau, cap_angular(f64::INFINITY)).unwrap(),
+            turn_count(tau, f64::INFINITY).unwrap(),
             8,
-            "the angular cap decides the seam bound: at pi/4 a 2*pi span takes eight columns"
+            "the angular cap decides the seam bound: a 2*pi span takes eight columns"
         );
         for step in [
             f64::MIN_POSITIVE,
@@ -3471,16 +3457,15 @@ mod tests {
             f64::NAN,
         ] {
             // A refusal is the far side of the same claim — the count
-            // the step asks for is past `ceil_count`'s 2^24 cap, which
-            // is not two columns either.
+            // the step asks for is past `ceil_count`'s 2^24 cap, or the
+            // step is no length, which is not two columns either.
             assert!(
-                !matches!(ceil_count(tau, cap_angular(step)), Ok(n) if n < 8),
-                "a 2π span at capped step {step} sized below eight columns"
+                !matches!(turn_count(tau, step), Ok(n) if n < 8),
+                "a 2π span at step {step} sized below eight columns"
             );
         }
-        // The row that goes RED if the floor is lowered: at a cap of π
-        // — four times today's — the same span sizes to exactly the
-        // two-column shape, and the arithmetic stops holding the case
+        // The row that goes RED if the floor is lowered: at a cap of
+        // half a turn the same span sizes to exactly the two-column shape, and the arithmetic stops holding the case
         // off. The cap is what this depends on, and this says so.
         assert_eq!(ceil_count(tau, core::f64::consts::PI).unwrap(), 2);
     }

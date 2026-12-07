@@ -11,8 +11,9 @@
 //! - Line carriers: 1 chord (a segment of the exact locus).
 //! - Circle carriers (radius ρ, forward span Δt): per-chord step
 //!   φ = 2·acos(1 − δ/ρ) (the closed-form sagitta bound
-//!   ρ(1 − cos(φ/2)) ≤ δ), capped at π/4 (`sizing::MAX_ANGULAR_STEP`);
-//!   n = ceil(Δt/φ).
+//!   ρ(1 − cos(φ/2)) ≤ δ); n is the angular count of Δt at φ
+//!   (`sizing::turn_count`), no chord wider than
+//!   `sizing::MAX_ANGULAR_STEP`.
 //! - Ellipse, spiric and B-spline carriers: the curvature-bound step
 //!   from each kind's closed-form or hull `sup|C″|`.
 //!
@@ -73,7 +74,9 @@ use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::{AnalyticRow, ChartRow};
 use crate::nurbs_cert::{FaceBounds, face_bound};
-use crate::sizing::{ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step};
+use crate::sizing::{
+    ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
+};
 use crate::types::TessellateError;
 
 /// The chord pass's output: every edge's chord-point ids, the
@@ -132,18 +135,18 @@ pub(crate) fn compute_chords(
         let n = match *curve.carrier() {
             Curve3::Line(_) => 1,
             Curve3::Circle(..) => {
-                ceil_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
+                turn_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
             }
             // Ellipse arcs (curved-cut boundaries, M5 PR 5): the
             // certified-conservative curvature-bound step.
-            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(delta, e))?,
+            Curve3::Ellipse(ref e) => turn_count(span, ellipse_step(delta, e))?,
             // Spiric arcs (the hollowed partial revolve's torus rim):
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
             Curve3::Spiric { ring, offset, .. } => {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
-                ceil_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
+                turn_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
             }
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
@@ -370,9 +373,10 @@ fn rational_carrier_m_bound(
 /// the rule reads ([`FaceLattice::of`]), with steps `(h_u, h_v)`, the
 /// count rises to `⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(s_u, s_v)` the
 /// per-axis speed of the image that face's lane reads
-/// ([`FaceLattice::speeds`]). A chord's chart step is at most its speed
-/// bound times its parameter step, so no boundary chord spans more than
-/// one of those lattice steps on either axis. The count is then settled
+/// ([`FaceLattice::speeds`]), each the angular count ([`turn_count`]) on
+/// an angle's axis. A chord's chart step is at most its speed bound times
+/// its parameter step, so no boundary chord spans more than one of those
+/// lattice steps on either axis. The count is then settled
 /// on every side's crease joints ([`settle`]).
 #[allow(clippy::too_many_arguments)]
 fn tighten(
@@ -421,6 +425,7 @@ fn tighten(
             joints,
         } = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
         let (hu, hv) = lattice.steps;
+        let (angular_u, angular_v) = lattice.angular;
         if let Reads::ChartRows {
             budget: Some(budget),
             ..
@@ -443,7 +448,7 @@ fn tighten(
                 });
             }
         }
-        let count = ceil_count(su * span, hu)?.max(ceil_count(sv * span, hv)?);
+        let count = axis_count(su * span, hu, angular_u)?.max(axis_count(sv * span, hv, angular_v)?);
         asks.push((count, joints));
     }
     Ok(settle(n, &asks))
@@ -477,7 +482,20 @@ struct Ask {
 /// extent, whatever rows the lane lays there for its triangles' shape.
 struct FaceLattice {
     steps: (f64, f64),
+    /// Whether each axis is an angle ([`AnalyticRow::angular`]); a
+    /// spline chart's is neither.
+    angular: (bool, bool),
     reads: Reads,
+}
+
+/// The count of a window on one chart axis: the angular count on an
+/// angle's axis ([`turn_count`]), the plain ceiling on any other.
+fn axis_count(span: f64, step: f64, angular: bool) -> Result<usize, TessellateError> {
+    if angular {
+        turn_count(span, step)
+    } else {
+        ceil_count(span, step)
+    }
 }
 
 /// Which image of a half-edge a face's lane reads.
@@ -516,8 +534,7 @@ impl FaceLattice {
     /// - **Curved lane**, beside a circle (its rims and meridians, the iso
     ///   sides its lattice is sized against: a ruling moves along a ruled
     ///   axis only, and any other carrier is no iso side the walk reads,
-    ///   so the lane refuses that face at its own guard). Uncapped; why
-    ///   the cap moves no count is at [`crate::sizing::torus_grid_steps`].
+    ///   so the lane refuses that face at its own guard).
     /// - **Trimmed lane's cone, sphere, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
@@ -541,13 +558,14 @@ impl FaceLattice {
                 let rectangle = routes.rectangle(fk).ok_or(TessellateError::MissingEntity {
                     what: "a curved-lane face the doors gave no rectangle (router defect)",
                 })?;
+                let row = AnalyticRow::of(body, fk, surface)?;
                 Some(Self {
                     // The lane's own first guess
                     // (`correction::first_guess_target`, δ outside a row's
                     // seam), so the rims are tightened to the lattice the
                     // lane lays.
-                    steps: AnalyticRow::of(body, fk, surface)?
-                        .steps(crate::correction::first_guess_target(delta)),
+                    steps: row.steps(crate::correction::first_guess_target(delta)),
+                    angular: row.angular(),
                     reads: Reads::Iso(rectangle.clone()),
                 })
             }
@@ -560,10 +578,12 @@ impl FaceLattice {
                 match ChartRow::of(body, fk, surface, bounds)? {
                     row @ ChartRow::Spline { .. } => Some(Self {
                         steps: row.steps(delta),
+                        angular: (false, false),
                         reads: Reads::SplineRows,
                     }),
                     ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
                         steps: crate::trimmed::arm_steps(&row, delta),
+                        angular: row.angular(),
                         reads: Reads::ChartRows {
                             singular: !row.singular_points().is_empty(),
                             budget: row.chord_budget(),
@@ -1146,16 +1166,31 @@ pub(crate) mod tests {
                 let ask = lattice
                     .speeds(body, s.half_edge, s.face, curve, ek)
                     .unwrap();
-                let rule = ceil_count(ask.speeds.0 * span, want.0)
-                    .unwrap()
-                    .max(ceil_count(ask.speeds.1 * span, want.1).unwrap());
+                // An azimuth on every analytic chart, and a latitude or a
+                // tube angle off the ruled ones; no angle on a spline's.
+                let angular = match (&lattice.reads, surface) {
+                    (Reads::SplineRows, _) => (false, false),
+                    (_, geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }) => {
+                        (true, false)
+                    }
+                    _ => (true, true),
+                };
+                let count = |span: f64, step: f64, angle: bool| {
+                    if angle {
+                        turn_count(span, step).unwrap()
+                    } else {
+                        ceil_count(span, step).unwrap()
+                    }
+                };
+                let rule = count(ask.speeds.0 * span, want.0, angular.0)
+                    .max(count(ask.speeds.1 * span, want.1, angular.1));
                 asks.push((rule, ask.joints));
             }
             let own = match *curve.carrier() {
                 Curve3::Line(_) => Some(1),
                 Curve3::Circle(circle) => {
                     let radius = circle.radius();
-                    Some(ceil_count(span, sagitta_step(delta, radius)).unwrap())
+                    Some(turn_count(span, sagitta_step(delta, radius)).unwrap())
                 }
                 _ => None,
             };

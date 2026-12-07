@@ -381,7 +381,7 @@ use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
 use crate::region::{Crossings, classify_faces, edge_key};
-use crate::sizing::{SizingTols, ceil_count};
+use crate::sizing::{SizingTols, ceil_count, turn_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
 
@@ -644,10 +644,12 @@ pub(crate) fn tessellate_trimmed(
         ChartRow::Analytic(ref a) => {
             // The row's steps at the face's target, the steps the chord
             // pass bounded this face's boundary UV steps by (`arm_steps`),
-            // and the lattice the row lays from them.
-            let (hu, hv) = a.lattice_steps(arm_steps(a, tol.delta));
-            let nu = repeat_columns(&polygon, (u0, u1), ceil_count(u1 - u0, hu)?)?;
-            let rows = a.lattice_rows((v0, v1), (hu, hv))?;
+            // and the lattice the row lays from them and its columns.
+            let (hu, hv) = arm_steps(a, tol.delta);
+            let nu = repeat_columns(&polygon, (u0, u1), turn_count(u1 - u0, hu)?)?;
+            #[allow(clippy::cast_precision_loss)]
+            let column = (u1 - u0) / nu as f64;
+            let rows = a.lattice_rows((v0, v1), a.lattice_steps(column, hv))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
@@ -2670,12 +2672,12 @@ fn singular_row_shape(
 /// [`singular_row_shape`]) span any `u` interval, and the search is
 /// what keeps one column off a short one. A vertex on the chart's cut met
 /// from both sides (a seam or a wrap edge walked out and back) has copies
-/// a whole period apart, `2π`, against an `h_u` every arm caps at `π/4`
-/// (`sizing::cap_angular`), so `nu ≥ 8` and seven columns stand between
-/// them: for those the rule is the generic one, and the step cap is what
-/// holds it. Only `u` spans are read. Copies a `v` period apart (a
-/// torus's) meet rows, not columns, and are held by the same cap on
-/// `h_v` alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
+/// a whole period apart, `2π`, and every arm counts its columns as an
+/// angular window (`sizing::turn_count`), so `nu ≥ 8` and seven columns
+/// stand between them: for those the rule is the generic one, and the
+/// angular cap is what holds it. Only `u` spans are read. Copies a `v`
+/// period apart (a torus's) meet rows, not columns, and are held by the
+/// same cap on its rows alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
 fn repeat_columns(
     trim: &TrimPolygon,
     (u0, u1): (f64, f64),
@@ -5469,8 +5471,8 @@ pub(super) mod tests {
             3,
             "seam copies with one column between take one more"
         );
-        let cap = (tau / crate::sizing::MAX_ANGULAR_STEP).ceil();
-        assert_eq!(cap, 8.0, "the step cap's count over a whole turn");
+        let cap = crate::sizing::turn_count(tau, f64::INFINITY).unwrap();
+        assert_eq!(cap, 8, "the angular cap's count over a whole turn");
         assert_eq!(
             super::repeat_columns(&band, (0.0, tau), 8).unwrap(),
             8,

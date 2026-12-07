@@ -134,13 +134,11 @@ pub(crate) fn budget() -> usize {
 /// either lane's lattice and the rims tightened to it.
 ///
 /// **What a forced guess is.** The lattice a natural run lays at the
-/// coarser target, with every structural cap the step functions carry
-/// (`sizing::MAX_ANGULAR_STEP`, the periodic caps), while the rims' own
-/// chord counts and every certificate stay at δ. So the first guess is a
-/// lattice some natural run makes, on a face no natural run pairs it
-/// with: its triangles read over δ, which is what the rows need. Scaling
-/// the steps themselves went past the caps (a ball laid on two columns),
-/// a face no natural guess makes at any target.
+/// coarser target, with the angular cap its counts apply
+/// (`sizing::turn_count`), while the rims' own chord counts and every
+/// certificate stay at δ. So the first guess is a lattice some natural
+/// run makes, on a face no natural run pairs it with: its triangles read
+/// over δ, which is what the rows need.
 pub(crate) fn first_guess_target(delta: f64) -> f64 {
     #[cfg(test)]
     let scale = tests::STEP_SCALE.with(std::cell::Cell::get);

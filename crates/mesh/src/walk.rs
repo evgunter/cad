@@ -20,8 +20,9 @@
 //! each traversal structurally, assigns the constant coordinate once
 //! per ISO SIDE — never per point, so no side wobbles from point to
 //! point and the CDT sees no sliver of that kind — and unwraps the
-//! periodic coordinate(s) by continuity (chord steps ≤ π/4 make branch
-//! choice unambiguous away from poles).
+//! periodic coordinate(s) by continuity (chords narrower than half a turn,
+//! `sizing::MAX_ANGULAR_STEP`, make branch choice unambiguous away from
+//! poles).
 //!
 //! **"Once per edge" was not "once per side" (issue #653, closed
 //! here).** A side that IS one edge always came out bitwise straight.
