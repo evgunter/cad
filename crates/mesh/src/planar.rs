@@ -208,10 +208,10 @@ use spade::{
 };
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
+use crate::boundary::loop_edges;
 use crate::region::{Crossings, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_edges;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -1026,7 +1026,7 @@ mod tests {
         for t in tris {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                *uses.entry(crate::walk::edge_key(a, b)).or_insert(0) += 1;
+                *uses.entry(crate::boundary::edge_key(a, b)).or_insert(0) += 1;
             }
         }
         for ids in loops {
@@ -1035,7 +1035,7 @@ mod tests {
                 if a == b {
                     continue;
                 }
-                let key = crate::walk::edge_key(a, b);
+                let key = crate::boundary::edge_key(a, b);
                 assert_eq!(
                     uses.get(&key).copied().unwrap_or(0),
                     1,

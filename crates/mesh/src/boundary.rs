@@ -86,9 +86,8 @@ pub(crate) const fn sides(t: [u32; 3]) -> [(u32, u32); 3] {
 /// neighbouring face supplying the other use. THREE or more uses in
 /// ONE patch means the collapse left something other than a fan, which
 /// is the non-manifold state; four is #678's own signature, and the
-/// threshold is at three because three is already the state — a row
-/// pins that, since `n > 3` is a mutant this census would otherwise
-/// survive.
+/// threshold is at three because three is already the state
+/// (`tests::three_uses_of_an_identified_edge_is_the_defect`).
 ///
 /// An empty `identified` set means there is nothing to re-derive and
 /// the scan does not run at all: a face whose polygon repeats no id pays
@@ -131,4 +130,31 @@ pub(crate) fn edge_curve(
         .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
         .certified()
         .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::overused_identified_edge_in;
+
+    /// **Three uses of an identified edge in one patch is the defect, two
+    /// are a fan.** Vertex 0 identified: the side `0–1` used by two
+    /// triangles is the fan's interior; a third triangle on it is the
+    /// non-manifold state, named with its count; a side between two
+    /// vertices neither identified is not this census's, however used.
+    #[test]
+    fn three_uses_of_an_identified_edge_is_the_defect() {
+        let identified: HashSet<u32> = [0].into_iter().collect();
+        let fan = [[0, 1, 2], [1, 0, 3]];
+        assert_eq!(overused_identified_edge_in(&identified, &fan), None);
+        let three = [[0, 1, 2], [1, 0, 3], [0, 1, 4]];
+        assert_eq!(
+            overused_identified_edge_in(&identified, &three),
+            Some(((0, 1), 3))
+        );
+        let elsewhere = [[5, 6, 2], [6, 5, 3], [5, 6, 4]];
+        assert_eq!(overused_identified_edge_in(&identified, &elsewhere), None);
+        assert_eq!(overused_identified_edge_in(&HashSet::new(), &three), None);
+    }
 }

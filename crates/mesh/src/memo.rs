@@ -94,10 +94,10 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use topo::{Body, FaceKey};
 
+use crate::boundary::loop_half_edges;
 use crate::chords::ChordPass;
 use crate::tessellate::{Lane, Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_half_edges;
 
 /// A face's content digest: 128 bits of FNV-1a over its key bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -823,7 +823,7 @@ impl FaceInputs {
             // A lone-vertex ring is a fact of the face: it bounds no area
             // (`topo`'s `FaceView::area_loops`) and the trimmed lane reads
             // past it, but the planar lane walks every loop and refuses it
-            // (`walk::loop_half_edges`, `EmptyLoop`). So the key neither
+            // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
             // refuses on it (the wall would refuse through the memo and
             // mesh through `tessellate`) nor skips it (a ringed plane face
             // would share its ring-free twin's entry and be served where
@@ -843,7 +843,7 @@ impl FaceInputs {
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
-                let curve = crate::walk::edge_curve(body, ek)?;
+                let curve = crate::boundary::edge_curve(body, ek)?;
                 let ids = chords
                     .ids
                     .get(&ek)

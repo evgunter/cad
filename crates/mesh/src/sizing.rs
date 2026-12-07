@@ -614,10 +614,10 @@ fn outer_loop_curves(
     let face = body
         .get_face(fk)
         .ok_or(TessellateError::MissingEntity { what: "face" })?;
-    crate::walk::loop_half_edges(body, face.outer, fk)?
+    crate::boundary::loop_half_edges(body, face.outer, fk)?
         .into_iter()
         .map(|(hek, ek, _)| {
-            let curve = crate::walk::edge_curve(body, ek)?;
+            let curve = crate::boundary::edge_curve(body, ek)?;
             Ok((hek, ek, curve))
         })
         .collect()

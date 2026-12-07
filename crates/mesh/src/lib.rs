@@ -147,7 +147,7 @@
 //! exactly one lattice column from standing between two chart places of
 //! one vertex, the shape of #678's non-manifold fan. A `debug_assert`
 //! re-derives that over each patch that holds a vertex at two chart
-//! places (`walk::overused_identified_edge_in`), and `tessellate`
+//! places (`boundary::overused_identified_edge_in`), and `tessellate`
 //! counts the uses of every side between two shared ids across the whole
 //! mesh where it joins the patches (`tessellate::joined`), the
 //! cross-face half no per-patch census can see. A side two patches have
@@ -280,6 +280,7 @@
 // is the instrument itself: `arm` and `take` exist only in the live
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
+mod boundary;
 pub mod budget;
 mod cdt;
 pub mod cert;
@@ -312,7 +313,6 @@ mod tessellate;
 mod trimmed;
 pub mod types;
 pub mod validate;
-pub mod walk;
 
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};

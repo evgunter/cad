@@ -1155,7 +1155,7 @@ impl TrimmedFace<'_> {
             // profile included. On every face but a full-2π seam the
             // set is empty and this branch is the whole cost.
             if !identified.is_empty() {
-                let over = crate::walk::overused_identified_edge_in(
+                let over = crate::boundary::overused_identified_edge_in(
                     &identified,
                     &patch.census_ids(self.shared),
                 );
@@ -4590,7 +4590,7 @@ pub(super) mod tests {
             faces += 1;
             let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
             let (hu, hv) = super::arm_steps(&row, delta);
-            for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
+            for (hek, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                 let image = body.pcurve(hek).unwrap().pcurve();
                 let uv: Vec<_> = chords.params[&ek].iter().map(|&t| image.eval(t)).collect();
                 for w in uv.windows(2) {
@@ -4751,7 +4751,7 @@ pub(super) mod tests {
                 }
                 let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
-                for (_, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
+                for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
                         .get_curve_geom(body.get_edge(ek).unwrap().curve)
                         .unwrap()
@@ -4831,7 +4831,8 @@ pub(super) mod tests {
                     faces += 1;
                     let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
                     let (hu, hv) = super::arm_steps(&row, delta);
-                    for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap()
+                    for (hek, ek, _) in
+                        crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap()
                     {
                         let image = body.pcurve(hek).unwrap().pcurve();
                         let ts = &chords.params[&ek];

@@ -692,7 +692,7 @@ fn tessellate_impl(
                 );
             };
             for w in b.points.windows(2) {
-                carried.push((crate::walk::edge_key(w[0], w[1]), holders));
+                carried.push((crate::boundary::edge_key(w[0], w[1]), holders));
             }
         }
         crate::join::census(&faces, &carried)
@@ -889,11 +889,13 @@ fn side_uses<'a>(
     let mut uses: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
     for ids in polylines {
         for w in ids.windows(2) {
-            uses.entry(crate::walk::edge_key(w[0], w[1])).or_default().0 += 1;
+            uses.entry(crate::boundary::edge_key(w[0], w[1]))
+                .or_default()
+                .0 += 1;
         }
     }
     for &t in patches.into_iter().flatten() {
-        for (a, b) in crate::walk::sides(t) {
+        for (a, b) in crate::boundary::sides(t) {
             // `a < b` (`edge_key`): both ends are shared when `b` is.
             if b < shared_below {
                 uses.entry((a, b)).or_default().1 += 1;
@@ -930,7 +932,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
         .filter(|p| {
             p.triangles
                 .iter()
-                .any(|&t| crate::walk::sides(t).contains(&(a, b)))
+                .any(|&t| crate::boundary::sides(t).contains(&(a, b)))
         })
         .map(|p| p.face)
         .collect()
@@ -1038,7 +1040,7 @@ mod tests {
     fn per_patch_max_use(tris: &[[u32; 3]]) -> usize {
         let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
         for &t in tris {
-            for side in crate::walk::sides(t) {
+            for side in crate::boundary::sides(t) {
                 *uses.entry(side).or_insert(0) += 1;
             }
         }

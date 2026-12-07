@@ -37,16 +37,16 @@ use std::collections::HashMap;
 use geom_core::Point3;
 use topo::{Body, FaceKey};
 
+use crate::boundary::edge_key;
 use crate::cert;
 use crate::chart_table::ChartRow;
 use crate::nurbs_cert::FaceBounds;
 use crate::sizing::Eps;
 use crate::tessellate::PatchVertex;
 use crate::types::TessellateError;
-use crate::walk::edge_key;
 
 /// A side between two shared mesh ids, the lesser first
-/// ([`crate::walk::edge_key`]).
+/// ([`crate::boundary::edge_key`]).
 pub(crate) type Side = (u32, u32);
 
 /// **A triangle's sides between two shared corners**, each once: the one
@@ -359,7 +359,7 @@ pub(crate) fn split(
         // together take 1.1 % of the meshing call (an unoptimized build,
         // 512 triangles), so the scan is not indexed.
         let on: Vec<usize> = (0..triangles.len())
-            .filter(|&i| crate::walk::sides(triangles[i]).contains(&(a, b)))
+            .filter(|&i| crate::boundary::sides(triangles[i]).contains(&(a, b)))
             .collect();
         let [one, two] = on[..] else {
             unreachable!(
@@ -671,11 +671,11 @@ mod tests {
     use geom_core::{Point3, Tol, Vec3};
 
     use super::{Run, census, held, point_at};
+    use crate::boundary::edge_key as side;
     use crate::chart_table::ChartRow;
     use crate::nurbs_cert::FaceBounds;
     use crate::sizing::Eps;
     use crate::types::TessellateError;
-    use crate::walk::edge_key as side;
 
     std::thread_local! {
         /// Whether the census splits every side a face has inside

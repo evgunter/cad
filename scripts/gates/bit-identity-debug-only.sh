@@ -19,7 +19,7 @@
 #   * `crates/mesh/src/tessellate.rs` — `unpaired_chord_segment`, the
 #     re-derivation over the assembled mesh of the chord segment used by
 #     other than two face triangles.
-#   * `crates/mesh/src/walk.rs` — `overused_identified_edge_in`, the one
+#   * `crates/mesh/src/boundary.rs` — `overused_identified_edge_in`, the one
 #     home of the identified-vertex fan census the chart lane calls.
 #   * `crates/mesh/src/trimmed.rs` — the chart lane's call of
 #     `overused_identified_edge_in`. A SUBJECT IS A FILE, so a symbol
@@ -217,7 +217,7 @@ set -euo pipefail
 SUBJECTS=(
   'crates/editor-core/src/product.rs GATHERS|gathers_on_this_thread 6 the debug-only gather counter'
   'crates/mesh/src/tessellate.rs unpaired_chord_segment 2 the chord-segment pairing census'
-  'crates/mesh/src/walk.rs overused_identified_edge_in 1 the shared identified-vertex fan census'
+  'crates/mesh/src/boundary.rs overused_identified_edge_in 1 the shared identified-vertex fan census'
   'crates/mesh/src/trimmed.rs overused_identified_edge_in 1 the trimmed lane call of the identified-vertex fan census'
   'crates/topo/src/euler.rs ArenaDelta|assert_euler_postcondition|arena_counts|ArenaCounts 23 the arena delta the euler operators declare'
   'crates/topo/src/euler_ring.rs ArenaDelta|assert_euler_postcondition|arena_counts 26 the arena delta the ring operators declare'

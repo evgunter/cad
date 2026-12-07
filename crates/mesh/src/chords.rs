@@ -125,7 +125,7 @@ pub(crate) fn compute_chords(
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
     let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
-        let curve = crate::walk::edge_curve(body, ek)?;
+        let curve = crate::boundary::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
         let n = match *curve.carrier() {
@@ -176,19 +176,19 @@ pub(crate) fn compute_chords(
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
     for (ek, floor) in short_loop_floors(body, &counts) {
-        let curve = crate::walk::edge_curve(body, ek)?;
+        let curve = crate::boundary::edge_curve(body, ek)?;
         let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
         counts.insert(ek, n);
     }
     // The coincident-end floor (module docs), after the short-loop floor,
     // whose raised counts it reads.
     for ek in coincident_end_floors(body, &counts)? {
-        let curve = crate::walk::edge_curve(body, ek)?;
+        let curve = crate::boundary::edge_curve(body, ek)?;
         let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
         counts.insert(ek, n);
     }
     for (ek, _) in body.edges() {
-        let curve = crate::walk::edge_curve(body, ek)?;
+        let curve = crate::boundary::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
         let n = counts[&ek];
@@ -763,7 +763,7 @@ fn short_loop_floors(body: &Body<f64>, counts: &HashMap<EdgeKey, usize>) -> Vec<
         for (lk, _, _) in face.loops() {
             // A loop that does not walk is its face's lane's to report,
             // in its own turn.
-            let Ok(walk) = crate::walk::loop_edges(body, lk, fk) else {
+            let Ok(walk) = crate::boundary::loop_edges(body, lk, fk) else {
                 continue;
             };
             let drawn: usize = walk.iter().map(|(ek, _)| counts[ek]).sum();
@@ -813,7 +813,7 @@ fn coincident_end_floors(
         if let Some(pair) = ends(ek)?
             && one_chord[&pair] >= 2
             && !matches!(
-                *crate::walk::edge_curve(body, ek)?.carrier(),
+                *crate::boundary::edge_curve(body, ek)?.carrier(),
                 Curve3::Line(_)
             )
         {
