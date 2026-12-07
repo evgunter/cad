@@ -245,9 +245,12 @@ pub(crate) const SELF_INTERSECTION_GRAPH: &str = "self_intersection_graph";
 pub(crate) const SELF_INTERSECTION_SPAN: &str = "self_intersection_span";
 /// The funnel site of a plane face's corner in a cell, metres. Each
 /// reading is a distance from a line along its unit normal. At a corner
-/// of two line edges: how far, over an edge's length, the ray into the
-/// face stands off that edge's line (`present_plane`'s `ray_inside`: the
-/// corner is neither a spike nor a slit). At a strip's
+/// of two line edges: whether the corner is convex and acute, each
+/// edge's far end read off the other edge's line on its face side (a
+/// cross product) and forward along it, off the line through the vertex
+/// square to it (a dot product; `pieces`' `in_quadrant`); and how far,
+/// over an edge's length, the ray into the face stands off that edge's
+/// line (`ray_inside`: the corner is neither a spike nor a slit). At a strip's
 /// end: how far the corner's one line edge, at its far end, stands on
 /// the other's face side, and the points of the base the end's cap
 /// stands over from the cap. At a line meeting a curve: how far the
@@ -6082,15 +6085,20 @@ fn partial_zero(
 /// which one line edge is `y = 0` and the face `y ≥ 0`, or, at a corner
 /// of two line edges, two of them.
 ///
-/// **A two-line corner is two pieces** ([`Presentation::Pair`]). The
-/// face near the vertex is the sector from one edge round to the other
-/// on the face's side, whatever its angle: convex, straight, straight to
-/// a rounding, reflex. The ray `m` into the face, the sum of the two
-/// edges' unit toward-face normals, bisects it, and each piece is the
-/// cone of one edge and `m`, the image of `[0, x̄] × [0, ȳ]` with the
-/// vertex at the origin: a convex corner of its own, read as one. The
-/// two cover the sector and meet along `m`. Which side of straight the
-/// corner lies on is never asked.
+/// **A two-line corner** is read in `pieces`. The face near the vertex
+/// is the sector from one edge round to the other on the face's side,
+/// whatever its angle: convex, straight, straight to a rounding, reflex.
+/// - **At a corner decided convex and acute with one edge shared**: one
+///   piece, the quadrant of that edge and its toward-face normal, its
+///   zero the edge's side.
+/// - **Elsewhere: two pieces** ([`Presentation::Pair`]). A ray `m` into
+///   the face bisects the sector: the sum of the edges' unit directions
+///   at a corner decided acute, else the sum of their unit toward-face
+///   normals. Each piece is the cone of one edge and `m`, the image of
+///   `[0, x̄] × [0, ȳ]` with the vertex at the origin: a convex corner
+///   of its own, read as one. The two cover the sector and meet along
+///   `m`. Outside the acute decide, which side of straight the corner
+///   lies on is never asked.
 ///
 /// A cell whose side lies on `m` leaves the far piece a rectangle a
 /// rounding wide. It is read as any other: the departure's margin is
@@ -6100,7 +6108,7 @@ fn partial_zero(
 /// Nothing else bounds the face in the cell: the cell's edges are these
 /// two, its only vertex theirs, and each piece's reach along its edge
 /// stays inside the edge's far end. A piece the cell lies wholly off is
-/// not presented, and the face is vacuous only where neither is. Each
+/// not presented, and the face is vacuous only where no piece is. Each
 /// piece has its own zero: its edge where the pair shares it, else its
 /// corner where the vertex is on the shared cell, else none.
 ///
@@ -6426,8 +6434,9 @@ fn present_plane<'a>(
         })))
     };
     // Two line edges at their vertex `vtx`, with nothing else in the
-    // cell: the corner's sector cut on the ray into the face into two
-    // convex pieces, whatever its angle.
+    // cell: the corner's sector as one quadrant on its one shared edge
+    // where it is decided convex and acute, else cut on the ray into the
+    // face into two convex pieces, whatever its angle.
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
             return Err(Unpresented::Local);
@@ -6522,7 +6531,11 @@ fn present_plane<'a>(
         //   readings that rest on a rectangle's points being the face's
         //   own (a side read past the shared cell, [`partial_zero`]; a
         //   side through a vertex, [`through_read`]; a tied side,
-        //   [`tied_side`]) read zeros this piece never carries.
+        //   [`tied_side`]) act only on a `Zero::Past`, `Zero::Through` or
+        //   `Zero::Point`; this piece's zero is a `Zero::Side` within its
+        //   shared edge. This list is kept by hand: a separator kind added
+        //   to [`first_order`]'s list, or a new arm of [`sign_on`], is
+        //   argued here too.
         // - **The sine across the zero side.** The `y` axis is the
         //   edge's normal, so the rate a separator reads across the side
         //   ([`Presented::leaving`]) is the face's sine off it. The
@@ -20489,10 +20502,13 @@ mod presentation_rows {
     /// corner decided acute.** At corners from `1e-8` rad through acute,
     /// obtuse and reflex, the shared rim either one, in a cell about the
     /// vertex and in one off-centre: an acute corner is one piece whose
-    /// `y` axis is the shared edge's normal, as long as the edge, and
-    /// every sampled point of the sector in the cell lies in some piece's
-    /// rectangle. Red if the quadrant is read at a corner not decided
-    /// acute, which leaves an obtuse or reflex sector's far part out.
+    /// `y` axis is the shared edge's normal, as long as the edge, reaching
+    /// on each axis to the cell's farthest projection on it, metres, to
+    /// the band; and every sampled point of the sector in the cell lies in
+    /// some piece's rectangle. Red if the quadrant is read at a corner not
+    /// decided acute, which leaves an obtuse or reflex sector's far part
+    /// out, or if its extents are inflated, which is sound but reads the
+    /// face over more of its plane than the cell holds.
     #[test]
     fn the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute() {
         let local = both_rims_and_vertex_1();
@@ -20524,15 +20540,32 @@ mod presentation_rows {
                         let [q] = pieces.as_slice() else {
                             panic!("{what}: one piece, not {}", pieces.len());
                         };
-                        let Map::Affine { a, b, .. } = q.map else {
+                        let Map::Affine { o, a, b } = q.map else {
                             panic!("{what}: a plane's piece is affine");
                         };
-                        let (a, b) = (a.map(mid), b.map(mid));
+                        let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));
                         assert!(
                             (a[0] * b[0] + a[1] * b[1]).abs() <= 1e-12 * ACUTE_REACH.powi(2)
                                 && (a[0].hypot(a[1]) - b[0].hypot(b[1])).abs()
                                     <= 1e-12 * ACUTE_REACH,
                             "{what}: the shared edge and its normal, {a:?}, {b:?}"
+                        );
+                        // The cell's farthest projection on `w`, metres:
+                        // at one of its corners.
+                        let far = |w: [f64; 2]| {
+                            let l = w[0].hypot(w[1]);
+                            [cu.0, cu.1]
+                                .into_iter()
+                                .flat_map(|u| [cv.0, cv.1].map(|v| (u, v)))
+                                .map(|(u, v)| ((u - o[0]) * w[0] + (v - o[1]) * w[1]) / l)
+                                .fold(f64::NEG_INFINITY, f64::max)
+                        };
+                        let reach = (q.x.1 * a[0].hypot(a[1]), q.y.1 * b[0].hypot(b[1]));
+                        assert!(
+                            (reach.0 - far(a)).abs() <= band().zero()
+                                && (reach.1 - far(b)).abs() <= band().zero(),
+                            "{what}: reaches {reach:?}, the cell's projections {:?}",
+                            (far(a), far(b))
                         );
                     }
                     let frames: Vec<_> = pieces
@@ -20712,6 +20745,82 @@ mod presentation_rows {
                         "{what}, pierced: {got:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// **An acute corner crossed by a wall ruled on its shared rim is
+    /// never parted.** The wall of [`cylinder_through_origin`] above vertex
+    /// 1, its ruling up the `z` axis shared with a needle `theta` wide in
+    /// the plane through that ruling `beta` inside the wall's tangent
+    /// plane. The plane is a chord of the cylinder: it leaves the ruling
+    /// inside the cylinder and meets the wall again on the ruling
+    /// `2·sin β` across, which the needle reaches from a height of
+    /// `2·sin β / tan θ` (0.13 m), so the two faces cross along it inside
+    /// both cells. A plane partner sharing the rim meets the needle's plane
+    /// only on the rim's line (or overlaps it, which the zero rate
+    /// refuses whatever the rectangle), so only a curved one crosses a
+    /// quadrant's region here. Both cells carry a ball that holds them
+    /// (a point ball reads the shared rim a cusp, which refuses whatever
+    /// the region), and the wall a vertex across it past the second
+    /// ruling (so it has a run off the shared one). Neither order is
+    /// certified. Red if the quadrant stops short of the crossing (its
+    /// `y` extent cut) or lies across the rim from the face: the wall's
+    /// carrier then signs it whole.
+    #[test]
+    fn an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted() {
+        let (theta, beta) = (1.0_f64, 0.1_f64);
+        let w = [-beta.cos(), -beta.sin(), 0.0];
+        let tip = std::array::from_fn(|i| theta.cos() * PZ[i] + theta.sin() * w[i]);
+        let s = cylinder_through_origin();
+        // A vertex across the wall, past the second ruling, so the wall
+        // has a run off the shared one.
+        let mut wall = wall_through_vertex_1(Axis::U, [7, 1]);
+        let across = QUARTER + 0.3;
+        wall.vertices.insert(
+            vertex(30),
+            Point3::new(iv0(across.cos()), iv0(across.sin() - 1.0), iv0(0.5)),
+        );
+        let wall = wall.with_runs().with_vertex_runs(&[vertex(1)]);
+        let local = both_rims_and_vertex_1();
+        let cell = ((QUARTER - 0.01, QUARTER + 0.3), (-0.5, 0.5));
+        // Each cell's ball holds its image, so the normals' gap at the
+        // shared rim is levered at a real reach (a point ball reads every
+        // shared edge a cusp).
+        let reach = Ball::holding(origin(), Point3::new(iv0(0.5), iv0(0.5), iv0(0.5)));
+        let y = Piece {
+            face: face(2),
+            surface: &s,
+            whole: false,
+            boundary: &wall,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball: reach,
+        };
+        for sense in [true, false] {
+            let f = sector_of_reach([beta.sin(), -beta.cos(), 0.0], PZ, tip, (1, 2), 1.0);
+            let f = if sense { f } else { reversed(f) };
+            let x = Piece {
+                ball: reach,
+                ..cell_keyed(1, &f, &local, (-0.5, 0.5), (-0.5, 0.5))
+            };
+            let Ok(Presentation::Of(_)) = present_plane(&x, &[1], &[vertex(1)], band()) else {
+                panic!("sense {sense}: the needle's quadrant");
+            };
+            let near = Near {
+                edges: vec![(1, 1)],
+                vertices: vec![vertex(1)],
+            };
+            let none = FacePoses::default();
+            for got in [
+                departure(&x, &y, &near, band(), true, (&none, &none)),
+                departure(&y, &x, &near, band(), true, (&none, &none)),
+            ] {
+                assert!(
+                    !matches!(got, Outcome::Certified { .. }),
+                    "sense {sense}: crossed, not parted: {got:?}"
+                );
             }
         }
     }
