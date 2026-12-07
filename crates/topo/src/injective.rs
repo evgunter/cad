@@ -2171,7 +2171,7 @@ enum Zero {
     Corner((Side, Along), (Side, Along)),
     /// Only the corner point of two adjacent sides, a shared vertex. The
     /// sides are two clips', or the cell's own where the vertex's lines
-    /// touch them and no clip holds it ([`rect_corners`]).
+    /// touch them and no clip off those sides holds it ([`rect_corners`]).
     Point(Side, Side, VertexKey),
     /// One side through a vertex, the only cell the pair shares in
     /// reach: the one clip of a chart presentation the vertex lies on
@@ -5797,7 +5797,9 @@ struct RectCorner {
 /// opposite a reflex corner, which the face holds whole while both its
 /// edges there leave along the rectangle's sides continued, and as much
 /// a convex corner's diagonal quadrant, which the rectangle holds as a
-/// superset of the face's part. No reflex test is read. The rectangle's
+/// superset of the face's part; and where one clip on one of its sides
+/// holds it beside a shared edge in reach: the quadrant beside a reflex
+/// corner, on that clip's face side. No reflex test is read. The rectangle's
 /// two sides are then moved to the lines' outward bounds
 /// ([`present_chart_in`]), so the vertex lies in the rectangle, at its
 /// corner where the lines are points and within their enclosures where
@@ -5867,6 +5869,12 @@ fn rect_corners(
 ///    - the rectangle's corner at a loose vertex on no clip, where its
 ///      two lines touch the rectangle's sides there ([`rect_corners`]):
 ///      a point;
+///    - that corner where one clip holds the vertex, a line on one of
+///      the corner's two sides, and the pair shares an edge in reach (so
+///      no side through the vertex is read): a point. The quadrant
+///      beside a reflex corner, the clip's edge leaving the vertex along
+///      one side and the shared edge along the other continued, outside
+///      the cell;
 ///    - a lone loose vertex on one clip and on no corner, where the pair
 ///      shares no edge in reach: that clip's side, through the vertex
 ///      ([`Zero::Through`]). It names one edge of the clip at the
@@ -5963,10 +5971,33 @@ fn zero_of(
     // A rectangle's corner where no two clips make one: a loose vertex at
     // a corner adds a zero and never cancels the clips'. Read only where
     // `zeros` is empty, so every listed vertex is loose there.
+    //
+    // A clip holding the vertex must lie on one of the corner's sides:
+    // then it is the vertex's own line there, and the corner is the
+    // vertex. The corner's lines are at the cell's sides or outside them
+    // by the touch ([`rect_corners`]), so the cell lies on the
+    // rectangle's side of the vertex and holds no other point of the
+    // shared edge. Those two are what the point's reading rests on
+    // ([`sign_on`]: `ψ` zero at the corner, both axes leaving it to one
+    // side over the whole rectangle). That the clip's edges are not
+    // shared is rule 1's and 2's order, not soundness: a shared one would
+    // be zero along the side, which no strict derivative signs. Nor need
+    // the face be the whole rectangle: a superset of it is read. With no
+    // edge shared in reach the vertex's clip is the side through it.
     if points.is_empty() {
         for c in corners {
             let v = c.vertex;
-            if !clips.iter().any(|d| ends_of(d).contains(&v)) {
+            let holding: Vec<&Clip> = clips.iter().filter(|d| ends_of(d).contains(&v)).collect();
+            let on_a_side = match holding.as_slice() {
+                [] => true,
+                [d] => {
+                    !near_edges.is_empty()
+                        && d.collapsed.is_none()
+                        && (d.side == c.sides.0 || d.side == c.sides.1)
+                }
+                _ => false,
+            };
+            if on_a_side {
                 points.push(Zero::Point(c.sides.0, c.sides.1, v));
             }
         }
@@ -39869,12 +39900,12 @@ mod presentation_rows {
         );
     }
 
-    /// **A vertex a clip holds is not read as the rectangle's corner**
-    /// ([`zero_of`]'s gate on [`rect_corners`]): beside the reflex corner
-    /// on a cylinder, the ruling `u = ½` is the cell's `XHi` clip holding
-    /// the vertex, and the parallel `v = ½` its `YLo` side by the touch.
-    /// The pair shares no edge in reach, so the zero is the clip's side
-    /// through the vertex, as on main. Red if the gate is dropped: the
+    /// **A vertex a clip holds is not read as the rectangle's corner
+    /// where the pair shares no edge in reach** ([`zero_of`]'s gate on
+    /// [`rect_corners`]): beside the reflex corner on a cylinder, the
+    /// ruling `u = ½` is the cell's `XHi` clip holding the vertex, and the
+    /// parallel `v = ½` its `YLo` side by the touch. The zero is the
+    /// clip's side through the vertex. Red if the gate is dropped: the
     /// corner `(XHi, YLo)` is named instead.
     #[test]
     fn a_vertex_on_a_clip_is_its_side_through_not_the_corner() {
@@ -39883,6 +39914,281 @@ mod presentation_rows {
             matches!(got, Some((Zero::Through(Side::XHi, _, v), _)) if v == vertex(4)),
             "the side through the vertex: {got:?}"
         );
+    }
+
+    /// **A cell beside a reflex corner names the corner where the edge
+    /// it does not hold is shared** ([`zero_of`] on [`rect_corners`]):
+    /// [`notched`]'s cell `(½, ¾) × (¼, ½)` below the notch holds the
+    /// vertex on its `YHi` clip, edge 2 (`v = ½`, not shared), and has
+    /// edge 3's line `u = ½`, shared, at its `XLo` side, the edge itself
+    /// outside it; and the mirror, the cell `(¼, ½) × (½, ¾)` left of the
+    /// notch, its `XHi` clip edge 3 and edge 2 shared. Each names the
+    /// corner point, on the free-form sheet and on a cylinder's periodic
+    /// chart, its rectangle the cell. Red if a vertex on a clip is never
+    /// the corner: no zero (the shared edge in reach bars the side
+    /// through it).
+    #[test]
+    fn a_cell_beside_a_reflex_corner_names_the_corner_where_an_edge_is_shared() {
+        for (what, s) in [("the sheet", sheet()), ("a cylinder", cylinder())] {
+            for (shared, cell, sides) in [
+                (3, ((0.5, 0.75), (0.25, 0.5)), (Side::XLo, Side::YHi)),
+                (2, ((0.25, 0.5), (0.5, 0.75)), (Side::XHi, Side::YLo)),
+            ] {
+                let got = presented_near(
+                    &s,
+                    &notched(),
+                    &[2, 3],
+                    (&[shared], &[vertex(4)]),
+                    cell,
+                    |p| match p {
+                        Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                        _ => None,
+                    },
+                );
+                assert!(
+                    matches!(got, Some((Zero::Point(a, b, v), r)) if (a, b) == sides && v == vertex(4) && r == cell),
+                    "{what}, edge {shared} shared: the corner {sides:?}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **Beside a reflex corner, the shared edge's line an ulp inside the
+    /// cell names no corner** ([`rect_corners`]' touch, one way only):
+    /// [`notched`]'s cell below the notch reaching an ulp past `u = ½`
+    /// onto edge 3's face side reads that line outside it, by the touch,
+    /// but the line is no side of the rectangle, so the vertex is no
+    /// corner of it: no zero. So too a cell reaching well past the line.
+    /// Red if the corner's lines are read at the touch both ways: the
+    /// vertex, inside the rectangle, would be named its corner.
+    #[test]
+    fn beside_a_reflex_corner_a_line_inside_the_cell_names_no_corner() {
+        for (what, cell) in [
+            ("an ulp inside", ((0.5f64.next_down(), 0.75), (0.25, 0.5))),
+            ("past the touch", ((0.45, 0.75), (0.25, 0.5))),
+        ] {
+            let got = presented_near(
+                &sheet(),
+                &notched(),
+                &[2, 3],
+                (&[3], &[vertex(4)]),
+                cell,
+                |p| match p {
+                    Ok(Presentation::Of(p)) => Some(p.zero),
+                    _ => None,
+                },
+            );
+            assert!(
+                !matches!(got, Some(Zero::Point(..))),
+                "{what}: no corner: {got:?}"
+            );
+        }
+    }
+
+    /// **A clip holding the vertex off the corner's sides names no
+    /// corner** ([`zero_of`]): [`notched`]'s vertex 4 on a clip at the
+    /// rectangle's `XLo` side (edge 2's end, as a clip's far end a turn
+    /// away is), against a corner `(XHi, YLo)` at it, edge 3 shared. The
+    /// clip is not the vertex's line on either of the corner's sides, so
+    /// the corner is not the vertex. Red if the clip's side is not asked.
+    #[test]
+    fn a_clip_holding_the_vertex_off_the_corners_sides_names_no_corner() {
+        let b = notched();
+        let line = Interval::from_bounds(0.5, 0.5);
+        let corner = RectCorner {
+            vertex: vertex(4),
+            sides: (Side::XHi, Side::YLo),
+            lines: (line, line),
+        };
+        for (side, want_point) in [(Side::XLo, false), (Side::YLo, true), (Side::XHi, true)] {
+            let clips = [Clip::line(side, line, vec![2])];
+            let got = zero_of(&sheet(), &b, &clips, &[3], &[vertex(4)], &[corner]);
+            assert_eq!(
+                matches!(got, Ok(Zero::Point(Side::XHi, Side::YLo, v)) if v == vertex(4)),
+                want_point,
+                "the clip on {side:?}: {got:?}"
+            );
+        }
+    }
+
+    /// **The corner beside a reflex corner is signed by a separator
+    /// through the vertex** ([`sign_on`]'s point): the plane
+    /// `x − z = 0` through `(½, 0, ½)` rises into [`notched`]'s cell below
+    /// the notch across its `XLo` side and its `YHi` side, and is zero at
+    /// the vertex, its corner; the cell is signed positive, edge 3
+    /// shared. Read by value, with no zero, it is not: `ψ` is zero at the
+    /// vertex, which the rectangle holds. Red if the corner is not named.
+    #[test]
+    fn the_corner_beside_a_reflex_corner_is_signed_at_the_vertex() {
+        let on = On {
+            edges: Vec::new(),
+            vertices: vec![vertex(4)],
+            whole: false,
+            run: None,
+        };
+        let plane = Psi::Linear {
+            n: Vec3::new(iv0(1.0), iv0(0.0), iv0(-1.0)),
+            q: Point3::new(iv0(0.5), iv0(0.0), iv0(0.5)),
+        };
+        let got = presented_near(
+            &sheet(),
+            &notched(),
+            &[2, 3],
+            (&[3], &[vertex(4)]),
+            ((0.5, 0.75), (0.25, 0.5)),
+            |p| match p {
+                Ok(Presentation::Of(p)) => signed(&plane, Some(&on), &p, None, arm(1.0), band()),
+                _ => panic!("presented"),
+            },
+        );
+        assert_eq!(got, Some(Sign::Positive), "the corner beside the notch");
+    }
+
+    /// **A cylinder face's reflex corner of a ruling and a parallel**, at
+    /// `V = (1, ½)` (vertex 1) of [`cylinder`]: the ruling `u = 1` (edge
+    /// 10) run down from `V` to `(1, 0)` (vertex 10), the face at `u > 1`,
+    /// and the parallel `v = ½` (edge 12) from `(½, ½)` (vertex 3) to `V`,
+    /// the face above it. The face is the three quadrants but `u < 1,
+    /// v < ½`.
+    fn reflex_ruling_corner() -> Boundary {
+        let ruling = Rim {
+            stated: None,
+            key: edge(10),
+            arc: Some((
+                Curve3::line(on_cyl(1.0, 0.5), -geom_core::UnitVec3::exact_z()),
+                (iv0(0.0), iv0(0.5)),
+            )),
+            ends: [vertex(1), vertex(10)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((1.0, 0.5)), p2((1.0, 0.0))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(1.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        };
+        let parallel = Rim {
+            stated: None,
+            key: edge(12),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.5), iv0(1.0)),
+            )),
+            ends: [vertex(3), vertex(1)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((0.5, 0.5)), p2((1.0, 0.5))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.5),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        };
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![ruling, parallel],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(1.0, 0.5)),
+                (vertex(10), on_cyl(1.0, 0.0)),
+                (vertex(3), on_cyl(0.5, 0.5)),
+            ]),
+            extent: Some([(0.0, 2.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
+    }
+
+    /// **A cylinder's cell beside its reflex corner is parted at the
+    /// vertex from a plane on its ruling** ([`certify_pair`]): the
+    /// `editor-core` tangent-trace witnesses' shape, at a crease.
+    /// [`reflex_ruling_corner`]'s cell `(0.98, 1) × (½, 0.52)` holds `V`
+    /// on its `YLo` clip, the parallel, not shared, and has the shared
+    /// ruling's line at its `XHi` side, the ruling outside it. Against
+    /// it the plane wedge at `V` from the ruling round to `(−t + n)/√2`,
+    /// `t` and `n` the cylinder's tangent `∂u` and outward normal there:
+    /// 45° off the tangent plane, outside the cylinder, on the side of the
+    /// ruling the face is not. The cylinder's zero is the corner point
+    /// and the pair is certified, either face first. Red if a vertex on a
+    /// clip is never the corner: the cylinder has no zero, every
+    /// separator vanishes at `V` in its rectangle, and the pair splits.
+    #[test]
+    fn a_cylinders_cell_beside_its_reflex_corner_is_parted_from_a_plane_on_its_ruling() {
+        let s = cylinder();
+        let a = reflex_ruling_corner();
+        let (c1, s1) = (1f64.cos(), 1f64.sin());
+        let h = 0.5 * core::f64::consts::FRAC_1_SQRT_2;
+        let d2 = [(s1 + c1) * h, (s1 - c1) * h, 0.0];
+        let (plane, b) = plane_wedge_at(9, 1, [c1, s1, 0.5], [0.0, 0.0, -0.5], d2);
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let x = quadrant_piece(&s, &a, &local, 1, ((0.98, 1.0), (0.5, 0.52)));
+        let y = quadrant_piece(&plane, &b, &local, 2, ((-0.02, 0.02), (-0.02, 0.02)));
+        let zero = present(
+            &x,
+            &[0],
+            &[vertex(1)],
+            band(),
+            &Poses::of(&FacePoses::default()),
+        )
+        .map(|q| {
+            q.pieces()
+                .iter()
+                .map(|r| r.zero.clone())
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            matches!(zero.as_deref(), Ok([Zero::Point(Side::XHi, Side::YLo, v)]) if *v == vertex(1)),
+            "the corner point: {zero:?}"
+        );
+        for (first, got) in [
+            (
+                "the cylinder",
+                certify_pair(
+                    &x,
+                    &y,
+                    &Near {
+                        edges: vec![(0, 1)],
+                        vertices: vec![vertex(1)],
+                    },
+                    band(),
+                ),
+            ),
+            (
+                "the plane",
+                certify_pair(
+                    &y,
+                    &x,
+                    &Near {
+                        edges: vec![(1, 0)],
+                        vertices: vec![vertex(1)],
+                    },
+                    band(),
+                ),
+            ),
+        ] {
+            assert!(
+                matches!(got, Outcome::Certified { .. }),
+                "{first} first: {got:?}"
+            );
+        }
     }
 
     /// **The corner is signed by a separator through the vertex, and only
