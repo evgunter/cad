@@ -2601,15 +2601,29 @@ enum Presentation<'a> {
     /// plane face's sector at a two-line corner, cut by a ray into the
     /// face ([`present_plane`]).
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
+    /// The pieces of a plane face's two sectors at a vertex its loop
+    /// passes twice, each sector a two-line corner ([`present_plane`]).
+    Sectors(Vec<Presented<'a>>),
 }
 
 impl<'a> Presentation<'a> {
+    /// The pieces, owned.
+    fn into_pieces(self) -> Vec<Presented<'a>> {
+        match self {
+            Self::Vacuous => Vec::new(),
+            Self::Of(p) => vec![*p],
+            Self::Pair(p, q) => vec![*p, *q],
+            Self::Sectors(ps) => ps,
+        }
+    }
+
     /// The pieces, none for a vacuous one.
     fn pieces(&self) -> Vec<&Presented<'a>> {
         match self {
             Self::Vacuous => Vec::new(),
             Self::Of(p) => vec![p],
             Self::Pair(p, q) => vec![p, q],
+            Self::Sectors(ps) => ps.iter().collect(),
         }
     }
 }
@@ -5656,6 +5670,9 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
         Presentation::Vacuous => Presentation::Vacuous,
         Presentation::Of(p) => Presentation::Of(one(p)),
         Presentation::Pair(p, q) => Presentation::Pair(one(p), one(q)),
+        Presentation::Sectors(ps) => {
+            Presentation::Sectors(ps.into_iter().map(|p| *one(Box::new(p))).collect())
+        }
     }
 }
 
@@ -6693,6 +6710,75 @@ fn present_plane<'a>(
             (Some(p), Some(q)) => Presentation::Pair(Box::new(p), Box::new(q)),
         })
     };
+    // **A vertex the loop passes twice**: four line edges at `vtx`, the
+    // cell holding no other vertex, read as the loop's two visits there,
+    // each the two-line corner of the edge it arrives on and the edge it
+    // leaves on ([`Presentation::Sectors`]).
+    //
+    // **The sectors cover the face's part of the cell.** Each visit's
+    // corner reads its own two edges short of their far ends and the
+    // cell's only vertex is `vtx`, so the disk the cell reads is cut by
+    // the four edges' chords out of `vtx` and nothing else. Near `vtx`
+    // the face is on its face side of each visit's two edges, between
+    // them: the sector of that visit, which its corner's reading holds
+    // whatever its angle (one quadrant or two pieces). So every point of
+    // the face in the cell lies in a piece of one of the two sectors. A
+    // piece's points off the face, the other sector's rims among them,
+    // are points of the plane its reading holds anyway, as at any corner:
+    // a separator reads them on the piece's own image, so a rim a piece
+    // holds but does not name as its zero costs a refusal, never a
+    // certificate.
+    //
+    // **A separator signed over every piece pair signs the pair**: each
+    // point of either face's part of the cell is in one of its pieces,
+    // so a common point off the zeros would be a common point of some
+    // piece pair, which that pair's separator signs both ways. Each
+    // piece's zero is its corner's own, read on the piece's own image.
+    // A sector one of whose corners refuses is not dropped: the face is
+    // refused with it.
+    //
+    // The visits are read off the loop's walk. A face with no walk, or a
+    // vertex the walk does not pass as two such visits, is the face's
+    // fact, the same in every cell holding `vtx`: `Structural`.
+    let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
+        let stuck = || Unpresented::Structural(Stuck::at(vtx));
+        let order = b.outer.as_ref().ok_or_else(stuck)?;
+        let walked = |(i, plus): (usize, bool)| {
+            let r = b.edges.get(i)?;
+            Some(if plus { r.ends } else { [r.ends[1], r.ends[0]] })
+        };
+        let visits: Vec<(usize, usize)> = order
+            .iter()
+            .enumerate()
+            .filter(|&(_, &step)| walked(step).is_some_and(|[_, to]| to == vtx))
+            .map(|(k, &(i, _))| (i, order[(k + 1) % order.len()]))
+            .filter(|&(_, next)| walked(next).is_some_and(|[from, _]| from == vtx))
+            .map(|(i, (j, _))| (i, j))
+            .collect();
+        let held: BTreeSet<usize> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
+        if visits.len() != 2 || held != edges.iter().copied().collect() {
+            return Err(stuck());
+        }
+        let read: Vec<_> = visits
+            .into_iter()
+            .map(|(arrive, leave)| pieces(arrive, leave, vtx))
+            .collect();
+        if let Some(Err(e)) = read
+            .iter()
+            .find(|r| matches!(r, Err(Unpresented::Structural(_))))
+        {
+            return Err(e.clone());
+        }
+        let mut sectors = Vec::new();
+        for r in read {
+            sectors.extend(r?.into_pieces());
+        }
+        Ok(match sectors.len() {
+            0 => Presentation::Vacuous,
+            1 => Presentation::Of(Box::new(sectors.remove(0))),
+            _ => Presentation::Sectors(sectors),
+        })
+    };
     let meet = |e: usize, f: usize| {
         let (r, s) = (b.edges.get(e)?, b.edges.get(f)?);
         r.ends.iter().find(|v| s.ends.contains(v)).copied()
@@ -6734,7 +6820,25 @@ fn present_plane<'a>(
             }
             last
         }
-        _ => Err(Unpresented::Local),
+        // Four or more line edges. Where four or more end at one vertex
+        // of the cell, every cell holding that vertex holds them all, so
+        // where no reading reads them the refusal is the face's at the
+        // vertex: four are read as its sectors where the cell holds
+        // nothing else, and more by no reading. Any other cell is
+        // `Local`: a smaller one holds fewer edges.
+        _ => {
+            let at = |v: VertexKey| {
+                edges
+                    .iter()
+                    .filter(|&&i| b.edges.get(i).is_some_and(|r| r.ends.contains(&v)))
+                    .count()
+            };
+            match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
+                Some(v) if at(v) > 4 => Err(Unpresented::Structural(Stuck::at(v))),
+                Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
+                _ => Err(Unpresented::Local),
+            }
+        }
     }
 }
 
@@ -15120,8 +15224,8 @@ fn stuck(
             }
             _ => None,
         },
-        // A plane's two pieces: neither's zero is a curve.
-        Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
+        // A plane's pieces: none's zero is a curve.
+        Ok(Presentation::Pair(..) | Presentation::Sectors(_) | Presentation::Vacuous) => None,
         Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
 }
@@ -17487,6 +17591,7 @@ mod presentation_rows {
             Ok(Presentation::Vacuous) => Read::Vacuous,
             Ok(Presentation::Of(q)) => Read::Of(q.x, q.y),
             Ok(Presentation::Pair(p, q)) => Read::Pair([(p.x, p.y), (q.x, q.y)]),
+            Ok(Presentation::Sectors(_)) => panic!("one corner is no sectors"),
             Err(Unpresented::Local) => Read::Local,
             Err(Unpresented::Structural(_)) => Read::Structural,
             Err(Unpresented::Collapsed(_)) => Read::Collapsed,
@@ -20355,7 +20460,9 @@ mod presentation_rows {
                 ball: Ball::holding(origin(), origin()),
             };
             match present_plane(&piece, &[], &[], band()) {
-                Ok(Presentation::Of(_) | Presentation::Pair(..)) => "presented",
+                Ok(Presentation::Of(_) | Presentation::Pair(..) | Presentation::Sectors(_)) => {
+                    "presented"
+                }
                 Ok(Presentation::Vacuous) => "vacuous",
                 Err(_) => "refused",
             }
@@ -20650,6 +20757,523 @@ mod presentation_rows {
                         "{what}, {class:?}, one piece inside the band: {got:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// **A plane face pinched at vertex 1**, the origin: the plane square
+    /// to `normal`, its chart's `u` along `u`, and two sectors there,
+    /// each `(d1, d2)` from `d1` round to `d2` counter-clockwise about
+    /// `normal`, as [`sector_of_reach`]'s. Rims 0 and 1 are the first
+    /// sector's (rim 0 along `-d2` into the vertex, rim 1 along `d1` out),
+    /// rims 2 and 3 the second's; the walk passes the vertex twice, rim 0
+    /// into rim 1 and rim 2 into rim 3. Rim `i` is keyed `keys[i]`, its
+    /// far vertex `keys[i] + 100`, four units out. With `walk` false the
+    /// face has no walk, as a face with a ring has none.
+    fn pinched_at_vertex_1(
+        normal: [f64; 3],
+        u: [f64; 3],
+        [(a1, a2), (b1, b2)]: [([f64; 3], [f64; 3]); 2],
+        keys: [u64; 4],
+        walk: bool,
+    ) -> (Surface<Interval>, Boundary) {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let reach = 4.0;
+        let far = |d: [f64; 3]| origin() + v3(d) * iv0(reach);
+        let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some(chord_segment(origin(), far(d))),
+            ends: [vertex(1), vertex(key + 100)],
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let dirs = [a2, a1, b2, b1];
+        let mut vertices = BTreeMap::from([(vertex(1), origin())]);
+        vertices.extend((0..4).map(|i| (vertex(keys[i] + 100), far(dirs[i]))));
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(origin(), v3(normal), v3(u)),
+            },
+            Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: (0..4).map(|i| rim(keys[i], dirs[i], i % 2 == 1)).collect(),
+                vertices,
+                extent: None,
+                outer: walk.then(|| vec![(0, false), (1, true), (2, false), (3, true)]),
+                facts: None,
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]),
+        )
+    }
+
+    /// The four rims of [`pinched_at_vertex_1`] and its vertex.
+    fn four_rims_and_vertex_1() -> Local {
+        Local {
+            edges: vec![0, 1, 2, 3],
+            vertices: vec![vertex(1)],
+        }
+    }
+
+    /// Whether the chart point `p` lies in some piece's rectangle, read
+    /// through each piece's affine map at its enclosures' midpoints.
+    fn in_some_piece(read: &Presentation<'_>, p: (f64, f64)) -> bool {
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        read.pieces().iter().any(|q| {
+            let Map::Affine { o, a, b } = q.map else {
+                panic!("a plane's piece is affine");
+            };
+            let (o, a, b) = (
+                [mid(o[0]), mid(o[1])],
+                [mid(a[0]), mid(a[1])],
+                [mid(b[0]), mid(b[1])],
+            );
+            let d = (p.0 - o[0], p.1 - o[1]);
+            let det = a[0] * b[1] - a[1] * b[0];
+            let (s, t) = (
+                (d.0 * b[1] - d.1 * b[0]) / det,
+                (a[0] * d.1 - a[1] * d.0) / det,
+            );
+            q.x.0 <= s && s <= q.x.1 && q.y.0 <= t && t <= q.y.1
+        })
+    }
+
+    /// The witness's two convex sectors at vertex 1, 35° to 90° and −90°
+    /// to −35°, each 54.7° there.
+    const WITNESS: [(f64, f64); 2] = [(35.0, 90.0), (-90.0, -35.0)];
+    /// A reflex sector, 90° to 300°, beside one from 320° to 60°.
+    const REFLEX: [(f64, f64); 2] = [(90.0, 300.0), (320.0, 60.0)];
+
+    /// [`pinched_at_vertex_1`] on the floor, its sectors in degrees, rims
+    /// keyed 1 to 4, with its walk.
+    fn floor_pinched(sectors: [(f64, f64); 2]) -> (Surface<Interval>, Boundary) {
+        pinched_at_vertex_1(
+            PZ,
+            PX,
+            sectors.map(|(a, b)| (heading(a), heading(b))),
+            [1, 2, 3, 4],
+            true,
+        )
+    }
+
+    fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
+
+    /// **A blade through the floor along the heading `deg`**: the sector
+    /// at vertex 1 from `tilt` degrees below the floor to `tilt` above it,
+    /// in the vertical plane of that heading, so it meets the floor along
+    /// the ray at `deg` alone. Rims keyed 7 and 8.
+    fn blade(deg: f64, tilt: f64) -> (Surface<Interval>, Boundary) {
+        let (t, h) = (tilt.to_radians(), heading(deg));
+        let d1 = [h[0] * t.cos(), h[1] * t.cos(), -t.sin()];
+        let d2 = [h[0] * t.cos(), h[1] * t.cos(), t.sin()];
+        let n = cross(d1, d2);
+        let l = n.iter().map(|c| c * c).sum::<f64>().sqrt();
+        sector_at_vertex_1(n.map(|c| c / l), d1, d2, (7, 8))
+    }
+
+    /// **A plane face pinched at a vertex is its two sectors there**, in
+    /// a cell about the vertex holding its four rims and nothing else:
+    /// [`WITNESS`]'s sectors and [`REFLEX`]'s. Each is read as built, with
+    /// its walk starting mid-visit (rim 1 first, so the first visit wraps
+    /// the walk's end), with its two visits listed in the other order, and
+    /// reversed (its sense flipped, every use and the walk run backward,
+    /// the same point set). Sampled at a quarter and three quarters of
+    /// each sector's angle, at radii out to the cell's edge: every such
+    /// point lies in some piece, and the midpoint of each gap between the
+    /// sectors in none. A quarter of the angle off each edge and off the
+    /// ray between a sector's two pieces, a sample is decided by the
+    /// pieces' rectangles with no slack. Red if a sector is dropped, the
+    /// visits are paired across (each arriving rim with the other visit's
+    /// leaving rim, whose sectors take a gap), or the walk's wrap is not
+    /// read.
+    #[test]
+    fn a_pinched_plane_face_is_presented_as_its_two_sectors() {
+        let local = four_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        type Walk = fn(&mut Boundary);
+        let walks: [(&str, Walk); 4] = [
+            ("as built", |_| {}),
+            ("starting mid-visit", |b| {
+                b.outer = Some(vec![(1, true), (2, false), (3, true), (0, false)]);
+            }),
+            ("the visits swapped", |b| {
+                b.outer = Some(vec![(2, false), (3, true), (0, false), (1, true)]);
+            }),
+            ("reversed", |b| {
+                b.sense = false;
+                for r in &mut b.edges {
+                    r.uses[0].plus = !r.uses[0].plus;
+                }
+                b.outer = Some(vec![(3, false), (2, true), (1, false), (0, true)]);
+            }),
+        ];
+        for (sectors, gaps) in [(WITNESS, [0.0, 180.0]), (REFLEX, [310.0, 75.0])] {
+            for (walk, change) in walks {
+                let what = format!("sectors {sectors:?}, {walk}");
+                let mut f = floor_pinched(sectors);
+                change(&mut f.1);
+                let x = cell_of(&f, &local, about, about);
+                let read = present_plane(&x, &[], &[], band())
+                    .unwrap_or_else(|e| panic!("{what}: presented, not {e:?}"));
+                assert!(
+                    matches!(read, Presentation::Sectors(ref ps) if ps.len() == 4),
+                    "{what}: each sector two pieces"
+                );
+                let at = |deg: f64, r: f64| {
+                    let t = deg.to_radians();
+                    (r * t.cos(), r * t.sin())
+                };
+                for (from, to) in sectors {
+                    let span = (to - from).rem_euclid(360.0);
+                    for frac in [0.25, 0.75] {
+                        for r in [0.01, 0.1, 0.3, 0.45] {
+                            let p = at(from + frac * span, r);
+                            assert!(in_some_piece(&read, p), "{what}: {p:?} is in no piece");
+                        }
+                    }
+                }
+                for gap in gaps {
+                    let p = at(gap, 0.3);
+                    assert!(
+                        !in_some_piece(&read, p),
+                        "{what}: the gap's {p:?} is in a piece"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A pinched vertex no reading reads is the face's, `Structural`**,
+    /// in a cell about the vertex and in a smaller one still holding it:
+    /// - [`WITNESS`]'s face with no walk to pair the rims by, as on a face
+    ///   with a ring;
+    /// - six line edges at the vertex, a third visit from 150° to 190°
+    ///   in the gap, its walk passing the vertex three times;
+    /// - a walk that does not pass the vertex as two visits: rim 1 run
+    ///   against its use. No body builds this one: the walk and the uses
+    ///   are read off the same half-edges (`clearance::boundary_of`), and
+    ///   a walk agreeing with its uses passes four line edges at a vertex
+    ///   as two visits. The row pins the guard fail-closed, never a
+    ///   mispairing.
+    ///
+    /// Red if any of them is `Local`, which splits every cell holding the
+    /// vertex to the depth floor.
+    #[test]
+    fn a_pinched_vertex_no_reading_reads_is_structural() {
+        let four = four_rims_and_vertex_1();
+        let mut no_walk = floor_pinched(WITNESS);
+        no_walk.1.outer = None;
+        let mut bad_step = floor_pinched(WITNESS);
+        bad_step.1.outer = Some(vec![(0, false), (1, false), (2, false), (3, true)]);
+        let mut six = floor_pinched(WITNESS);
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        for (key, deg, plus) in [(5, 190.0, false), (6, 150.0, true)] {
+            let far = origin() + v3(heading(deg)) * iv0(4.0);
+            let mut r = six.1.edges[0].clone();
+            r.key = edge(key);
+            r.arc = Some(chord_segment(origin(), far));
+            r.ends = [vertex(1), vertex(key + 100)];
+            r.uses[0].plus = plus;
+            six.1.edges.push(r);
+            six.1.vertices.insert(vertex(key + 100), far);
+        }
+        six.1.outer = Some(vec![
+            (0, false),
+            (1, true),
+            (2, false),
+            (3, true),
+            (4, false),
+            (5, true),
+        ]);
+        let six_rims = Local {
+            edges: (0..6).collect(),
+            vertices: vec![vertex(1)],
+        };
+        for (what, f, local) in [
+            ("no walk", &no_walk, &four),
+            ("a walk against its uses", &bad_step, &four),
+            ("six edges", &six, &six_rims),
+        ] {
+            for about in [(-0.5, 0.5), (-0.01, 0.02)] {
+                let got = present_plane(&cell_of(f, local, about, about), &[], &[], band());
+                assert!(
+                    matches!(&got, Err(Unpresented::Structural(Stuck::Vertices(vs))) if vs == &[vertex(1)]),
+                    "{what}, {about:?}: {:?}",
+                    got.as_ref().map(|_| "presented")
+                );
+            }
+        }
+    }
+
+    /// **A cell one of whose sectors no corner reads is not presented**:
+    /// [`REFLEX`]'s face in the cell `(−3.5, 0.05)²`, which holds the
+    /// vertex alone and stays clear of every far end, but where the
+    /// corner of the sector from 320° to 60° refuses `Local` (the cell
+    /// reaches along its rims past what that corner reads). The face is
+    /// then `Local`, never the reflex sector alone, and a blade through
+    /// the other sector at 10° is not certified against it. Red if a
+    /// sector refusing `Local` is dropped: the reflex sector alone is
+    /// read, and the blade, off it, certifies.
+    #[test]
+    fn a_cell_with_a_sector_no_corner_reads_is_not_presented() {
+        let floor = floor_pinched(REFLEX);
+        let local = four_rims_and_vertex_1();
+        let cell = (-3.5, 0.05);
+        let got = present_plane(&cell_of(&floor, &local, cell, cell), &[], &[], band());
+        assert!(
+            matches!(got, Err(Unpresented::Local)),
+            "the cell: {:?}",
+            got.as_ref().map(|_| "presented")
+        );
+        let edge_on = blade(10.0, 20.0);
+        let lb = both_rims_and_vertex_1();
+        let (x, y) = (
+            cell_keyed(1, &floor, &local, cell, cell),
+            cell_keyed(2, &edge_on, &lb, (-0.5, 0.5), (-0.5, 0.5)),
+        );
+        let none = FacePoses::default();
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(1)],
+        };
+        let got = departure(&x, &y, &near, band(), true, (&none, &none));
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "the blade: {got:?}"
+        );
+    }
+
+    /// Whether `departure` certifies the two faces' cells about vertex 1,
+    /// asked either way, `f` pinched there and `g` read on `local_g`,
+    /// sharing `edges` (rim indices in each) and the vertex. A refusal
+    /// is no certificate.
+    fn certifies_pinched(
+        f: &(Surface<Interval>, Boundary),
+        g: &(Surface<Interval>, Boundary),
+        local_g: &Local,
+        edges: &[(usize, usize)],
+    ) -> bool {
+        let local = four_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, f, &local, about, about),
+            cell_keyed(2, g, local_g, about, about),
+        );
+        let none = FacePoses::default();
+        let ask = |x: &Piece<'_>, y: &Piece<'_>, edges: Vec<(usize, usize)>| {
+            let near = Near {
+                edges,
+                vertices: vec![vertex(1)],
+            };
+            matches!(
+                departure(x, y, &near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        };
+        let a = ask(&x, &y, edges.to_vec());
+        let b = ask(&y, &x, edges.iter().map(|&(i, j)| (j, i)).collect());
+        assert_eq!(a, b, "either face first");
+        a
+    }
+
+    /// **Two pinched faces folded on the line through their vertex are
+    /// parted sector by sector.** The witness's shape: the floor pinched
+    /// at the origin, its sectors from 35° to 90° and from −90° to −35°,
+    /// and its mirror in the wall `x = 0` (the floor's heading `θ` at
+    /// `(0, sin θ, cos θ)`), the two meeting along the `y` axis, which
+    /// holds one rim of each sector of each (rims 0 and 3). Certified
+    /// sharing both rims; sharing one, or the vertex alone, the other
+    /// rim's points are common to both faces off the shared cell, and
+    /// nothing is certified (the crossing controls). Red if a piece's
+    /// zero is the wrong rim (the rim's points on a piece that does not
+    /// name them are on every separator through it), or the visits are
+    /// paired across (a straight sector and a reflex one, which no plane
+    /// through the axis signs).
+    #[test]
+    fn two_pinched_faces_folded_on_their_shared_line_are_parted() {
+        let deg = [(35.0, 90.0), (-90.0, -35.0)];
+        let floor = pinched_at_vertex_1(
+            PZ,
+            PX,
+            deg.map(|(a, b)| (heading(a), heading(b))),
+            [1, 2, 3, 4],
+            true,
+        );
+        let wall = |t: f64| {
+            let r = t.to_radians();
+            [0.0, r.sin(), r.cos()]
+        };
+        let mirror = pinched_at_vertex_1(
+            [-1.0, 0.0, 0.0],
+            PZ,
+            deg.map(|(a, b)| (wall(a), wall(b))),
+            [1, 12, 13, 4],
+            true,
+        );
+        let local = four_rims_and_vertex_1();
+        assert!(
+            certifies_pinched(&floor, &mirror, &local, &[(0, 0), (3, 3)]),
+            "sharing both rims"
+        );
+        for edges in [vec![(0, 0)], vec![(3, 3)], vec![]] {
+            assert!(
+                !certifies_pinched(&floor, &mirror, &local, &edges),
+                "sharing {edges:?}: the other rim's points are both faces'"
+            );
+        }
+    }
+
+    /// **A face crossing a pinched face's sector is not parted from it**,
+    /// sharing the vertex alone, whatever its other sector reads:
+    /// - a floor sector from −80° to −45°, lying on [`WITNESS`]'s second
+    ///   sector;
+    /// - a [`blade`] through each sector's interior, along the ray
+    ///   between its two pieces and beside a rim, tilted 30° and 5°, of
+    ///   [`WITNESS`]'s face and of [`REFLEX`]'s (its reflex sector at
+    ///   120°, 195° and 250°, the other at 10°);
+    /// - a face in the wall `x = 0` holding [`WITNESS`]'s rim 0 (the `+y`
+    ///   axis) inside its own sector.
+    ///
+    /// The control: the blade at 0°, tilted 85°, stands in
+    /// [`WITNESS`]'s gap, meets the floor along no sector, and is
+    /// certified, so a crossing's refusal is the crossing's. Red if the
+    /// pair is read under one sector's pieces alone, or a sector is
+    /// dropped.
+    #[test]
+    fn faces_crossing_a_pinched_faces_sector_are_not_parted() {
+        let two = both_rims_and_vertex_1();
+        let on = sector_at_vertex_1(PZ, heading(-80.0), heading(-45.0), (7, 8));
+        assert!(
+            !certifies_pinched(&floor_pinched(WITNESS), &on, &two, &[]),
+            "a face on the second sector"
+        );
+        for (sectors, degs) in [
+            (WITNESS, &[60.0, 62.5, 89.0, -60.0, -62.5][..]),
+            (REFLEX, &[120.0, 195.0, 250.0, 10.0][..]),
+        ] {
+            for &deg in degs {
+                for tilt in [30.0, 5.0] {
+                    assert!(
+                        !certifies_pinched(&floor_pinched(sectors), &blade(deg, tilt), &two, &[]),
+                        "{sectors:?}: the blade at {deg}°, tilted {tilt}°"
+                    );
+                }
+            }
+        }
+        let wall = |t: f64| {
+            let r = t.to_radians();
+            [0.0, r.sin(), r.cos()]
+        };
+        let over = sector_at_vertex_1([-1.0, 0.0, 0.0], wall(60.0), wall(120.0), (7, 8));
+        assert!(
+            !certifies_pinched(&floor_pinched(WITNESS), &over, &two, &[]),
+            "a wall over rim 0"
+        );
+        assert!(
+            certifies_pinched(&floor_pinched(WITNESS), &blade(0.0, 85.0), &two, &[]),
+            "the control: a blade in the gap"
+        );
+    }
+
+    /// **A reflex sector is parted from a face rising out of a gap
+    /// beside it**: [`REFLEX`]'s face against a face rising from the
+    /// floor's heading in each gap (75°, 310°) straight up to `+z`,
+    /// sharing the vertex alone. No plane through the vertex signs a
+    /// sector over a straight angle strictly off the vertex; each of its
+    /// two pieces is under one, and is signed. Red if the visits are
+    /// paired across.
+    #[test]
+    fn a_reflex_sector_is_parted_from_a_face_rising_out_of_a_gap() {
+        for deg in [75.0, 310.0] {
+            let h = heading(deg);
+            let up = sector_at_vertex_1(cross(h, PZ), h, PZ, (7, 8));
+            assert!(
+                certifies_pinched(&floor_pinched(REFLEX), &up, &both_rims_and_vertex_1(), &[]),
+                "rising at {deg}°"
+            );
+        }
+    }
+
+    /// **An end edge beside a pinched vertex: read, it splits; unread, it
+    /// refuses at once.** [`WITNESS`]'s face and its mirror in the wall
+    /// `x = 0`, sharing both rims on the `y` axis, rim 0 classed an end
+    /// (`WedgeEnd::Cusp`) on both, so [`departure`] asks the second-order
+    /// arm, which two planes leave undecided. With the floor's walk the
+    /// floor is presented, and the pair splits for a smaller cell to
+    /// decide. With no walk the floor is `Structural` at the vertex, and
+    /// [`end_exit`] refuses at once: a stuck face is the same in every
+    /// smaller cell holding the vertex. Red if either exit moves.
+    #[test]
+    fn an_end_beside_a_pinched_vertex_splits_where_read_and_refuses_where_not() {
+        use crate::EdgeClass as C;
+        let wall = |t: f64| {
+            let r = t.to_radians();
+            [0.0, r.sin(), r.cos()]
+        };
+        let end = C::End(geom_brep::WedgeEnd::Cusp);
+        let mirror = pinched_at_vertex_1(
+            [-1.0, 0.0, 0.0],
+            PZ,
+            WITNESS.map(|(a, b)| (wall(a), wall(b))),
+            [1, 12, 13, 4],
+            true,
+        );
+        let mirror = (mirror.0, mirror.1.with_class(edge(1), end));
+        let local = four_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let none = FacePoses::default();
+        let near = Near {
+            edges: vec![(0, 0), (3, 3)],
+            vertices: vec![vertex(1)],
+        };
+        for walk in [true, false] {
+            let mut floor = floor_pinched(WITNESS);
+            if !walk {
+                floor.1.outer = None;
+            }
+            let floor = (floor.0, floor.1.with_class(edge(1), end));
+            let (x, y) = (
+                cell_keyed(1, &floor, &local, about, about),
+                cell_keyed(2, &mirror, &local, about, about),
+            );
+            let got = first_order(&x, &y, &near, band(), true, (&none, &none));
+            if walk {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Split {
+                            arm: CertificateArm::SecondOrder,
+                            ..
+                        }
+                    ),
+                    "read: {got:?}"
+                );
+            } else {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            arm: CertificateArm::SecondOrder,
+                            ..
+                        })
+                    ),
+                    "unread: {got:?}"
+                );
             }
         }
     }
@@ -22841,7 +23465,9 @@ mod presentation_rows {
                 );
             }
             Ok(Presentation::Vacuous) => panic!("the cell holds face points"),
-            Ok(Presentation::Pair(..)) => panic!("a strip's end is one piece"),
+            Ok(Presentation::Pair(..) | Presentation::Sectors(_)) => {
+                panic!("a strip's end is one piece")
+            }
             Err(_) => {}
         }
     }
@@ -29183,7 +29809,9 @@ mod presentation_rows {
             };
             match present_chart(&piece, &[], &[vertex(3)], band()) {
                 Ok(Presentation::Of(p)) => Ok((p.zero, p.y)),
-                Ok(Presentation::Pair(..)) => panic!("a chart presents one piece"),
+                Ok(Presentation::Pair(..) | Presentation::Sectors(_)) => {
+                    panic!("a chart presents one piece")
+                }
                 Ok(Presentation::Vacuous) => panic!("vacuous"),
                 Err(e) => Err(e),
             }
@@ -42177,7 +42805,9 @@ mod posed_rows {
         let poses = Poses::of(&face_poses);
         match present(&piece, near.0, near.1, band(), &poses)? {
             Presentation::Vacuous => panic!("the cell holds the face"),
-            Presentation::Pair(..) => panic!("a sphere is presented in one piece"),
+            Presentation::Pair(..) | Presentation::Sectors(_) => {
+                panic!("a sphere is presented in one piece")
+            }
             Presentation::Of(q) => {
                 let Surface::Sphere { frame, .. } = *q.surface else {
                     panic!("a sphere is presented on a sphere")
@@ -46594,7 +47224,9 @@ mod focal_rows {
         match present_chart(&piece, near, &vertices, band()) {
             Ok(Presentation::Vacuous) => Read::Vacuous,
             Ok(Presentation::Of(q)) => Read::Of(Zeroed::of(&q.zero), q.corner),
-            Ok(Presentation::Pair(..)) => panic!("a chart presents one piece"),
+            Ok(Presentation::Pair(..) | Presentation::Sectors(_)) => {
+                panic!("a chart presents one piece")
+            }
             Err(Unpresented::Local) => Read::Local,
             Err(Unpresented::Structural(_)) => Read::Structural,
             Err(Unpresented::Collapsed(_)) => Read::Collapsed,

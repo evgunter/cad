@@ -2,8 +2,9 @@
 id: the-booleans-straight-slit-and-pinch-lanes-record-no-edge-edge-pair
 kind: issue
 title: The Boolean's straight slit and pinch lanes mint two coincident line edges and record no edge-edge pair; only the census's shared-bounds exemption passes them
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-06
 priority: P1
 cost: M
 ---
@@ -83,3 +84,24 @@ the records that put the line or its ends on the face; the union pinch
 records its coincident edges citing the vertex identities that collapsed
 each end. Then the exemption comes out in one PR with the tests above
 reading their bodies' records.
+
+## Closed (2026-12-06, PR 8628)
+
+Covered by PR 8628 (`heldrecords/slit-pinch-records`), under the P0 row
+`the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record`:
+
+- The Boolean's parting (`crates/topo/src/boolean/slit.rs` `part_riders`)
+  records a line's two coincident edges edge–edge.
+  - On a plane floor it cites what decided the line (`line_backing`):
+    its edge-on-face record, or both ends' placements.
+  - On a curved floor it cites the parting's own `LineOnCurvedFace`
+    row, as an arc cites its `ArcOnFace` row.
+- The witnesses named above that are the Boolean's now pass tier 3′ with
+  the shared-bounds exemption off, on their own records: the
+  `a_face_inside_an_edges_wedge…` rows, figure-eight, `a_vertex_read…`,
+  the bore's slit forms, and editor-core `split_pinch_keeps` ×3.
+- The union pinch along a line already held its record; the
+  `touch_union` rows are the exemption's own pins, which drop it on
+  purpose.
+- The exemption itself, its PR 4793 pins and the record-less fixtures
+  are HELDRECORDS step 3.
