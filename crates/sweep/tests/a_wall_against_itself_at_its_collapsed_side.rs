@@ -242,6 +242,12 @@ fn cpr_probe_the_walk_past_the_self_pair() {
         .chain(lune::<f64>().ok().map(|b| ("lune", b)))
     {
         for (pose, body) in poses(&body) {
+            let tag = format!("{name}/{pose}");
+            if let Ok(only) = std::env::var("CPR_ONLY")
+                && !only.split(',').any(|o| o == tag)
+            {
+                continue;
+            }
             let of = topo::geometric(&body, tol()).unwrap();
             let report = topo::clearance::embedded(
                 &of,
