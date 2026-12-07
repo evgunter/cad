@@ -49,3 +49,15 @@ is hand-built: since PR 7481 the split records the coincident edges it
 builds, so the record is expected on `slit_body`'s result and lost in
 the test's reading (not checked by the filing lane: read
 `slit_body(..).records()` first).
+
+## 2026-12-07 — the rows read their records (`heldrecords/doubled-line`, PR 8679)
+
+`slit_body(..)` holds one record at every pose: the keel's two edges,
+citing the split's `Decided(1)`. The split row reads it; `slit_reverted`
+re-keys it onto the graft's keel with its citations, and both reverted
+rows read it, each still refusing `CoincidentWedgesOverlap` on the keel
+alone. The file passes 13/13 with the exemption off (main: 10/13).
+The exemption-off run of topo, sweep and editor-core filed the
+remaining slate as
+`the-notched-blocks-split-rows-read-tier-3-prime-without-their-halves-records`
+and `the-shared-bounds-exemptions-own-pins-assert-an-unrecorded-overlap-passes`.
