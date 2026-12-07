@@ -91,9 +91,11 @@ Covered by PR 8628 (`heldrecords/slit-pinch-records`), under the P0 row
 `the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record`:
 
 - The Boolean's parting (`crates/topo/src/boolean/slit.rs` `part_riders`)
-  records a line's two coincident edges edge–edge, on any floor. The
-  record cites the parting's own `LineOnFace` row, as an arc cites its
-  `ArcOnFace` row, plus any edge-on-face record of the line.
+  records a line's two coincident edges edge–edge.
+  - On a plane floor it cites what decided the line (`line_backing`):
+    its edge-on-face record, or both ends' placements.
+  - On a curved floor it cites the parting's own `LineOnCurvedFace`
+    row, as an arc cites its `ArcOnFace` row.
 - The witnesses named above that are the Boolean's now pass tier 3′ with
   the shared-bounds exemption off, on their own records: the
   `a_face_inside_an_edges_wedge…` rows, figure-eight, `a_vertex_read…`,

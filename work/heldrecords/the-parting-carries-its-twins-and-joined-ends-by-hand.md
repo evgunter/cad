@@ -48,8 +48,8 @@ one lineage, and those two refusal classes are reconciled.
 ## 2026-12-06 — a fourth hand-kept list
 
 `heldrecords/slit-pinch-records` (PR 8628) adds `coincident` to
-`part_riders`: each parting's two edges and its cites (its own row and
-any edge-on-face record), recorded edge–edge after the re-read. It is a
+`part_riders`: each line's two edges and the cites
+`line_backing` found, recorded edge–edge after the re-read. It is a
 fourth list beside `dropped`, `twins` and the fused ends, and its
 incident-pair failure refuses `TwinIncident` as the twins' does. The one
 `landings` call this row owes takes it too.

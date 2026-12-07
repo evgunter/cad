@@ -1,7 +1,7 @@
 ---
 id: a-line-parted-on-a-curved-face-builds-in-no-suite
 kind: issue
-title: No suite builds a body whose line parting on a curved face survives, so the LineOnFace row on a ruling is reached but never pinned on a result
+title: No suite builds a body whose line parting on a curved face survives, so the LineOnCurvedFace row on a ruling is reached but never pinned on a result
 status: open
 opened: 2026-12-07
 priority: P2
@@ -15,12 +15,12 @@ delta read.
 ## What
 
 The Boolean's parting (`crates/topo/src/boolean/slit.rs` `part_riders`,
-`edge_on_face`) records a line's two coincident edges on any floor. The
-record cites a `DecisionSite::LineOnFace` row of the parting's own
-reading. On a plane the keel tests pin the row
-(`a_keel_on_the_floor_subtracts_as_a_slit::keel_recorded`). On a curved
-floor (a ruling of a cylinder or a cone), the suites reach the arm, but
-every body that reaches it then refuses:
+`edge_on_face`) records a line's two coincident edges on a curved floor
+(a ruling of a cylinder or a cone) citing a
+`DecisionSite::LineOnCurvedFace` row of the parting's own reading. (A
+line on a plane cites its deciding records instead, `line_backing`.)
+The suites reach the curved arm, but every body that reaches it then
+refuses:
 
 - `crates/sweep/tests/a_keel_on_a_bores_ruling.rs`, its refusing rows,
   and `verbs_ga_r2_probes::r2_a_box_with_on_carrier_rulings…`'s void:
@@ -29,7 +29,7 @@ every body that reaches it then refuses:
   pieces touching along them (`PartsTouch`), since any void touching a
   disc's boundary at two points cuts the disc.
 
-So no built result carries a `LineOnFace` row on a ruling.
+So no built result carries a `LineOnCurvedFace` row on a ruling.
 
 ## The pose tried
 
@@ -52,6 +52,6 @@ What it does:
 
 Find a curved-floor parting that builds (a face with no seam the
 ruling can lean on, or a cone, or the finish's mergeable-faces reading
-of a wall divided by a parting), and pin there the `LineOnFace` row on a
+of a wall divided by a parting), and pin there the `LineOnCurvedFace` row on a
 ruling: the record cites it, and its edge and face are live.
 

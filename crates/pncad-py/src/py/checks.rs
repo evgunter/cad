@@ -478,7 +478,7 @@ impl CheckEvidence {
     /// `coaxial_tori`, `crossing_cylinders`, `split_on`, `battery_turn`,
     /// `battery_joint`, `battery_support_axis`, `profile_junction`,
     /// `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join`,
-    /// `arc_on_face` or `line_on_face`.
+    /// `arc_on_face` or `line_on_curved_face`.
     #[getter]
     fn site(&self) -> Option<&'static str> {
         self.payload().site

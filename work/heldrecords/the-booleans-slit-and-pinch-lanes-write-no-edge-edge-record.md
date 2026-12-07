@@ -51,14 +51,20 @@ refuses every Boolean-built slit.
 
 `heldrecords/slit-pinch-records` writes the record at the Boolean's
 parting (`crates/topo/src/boolean/slit.rs` `part_riders`), merged with
-PR 7481's arc parting. Every parting, a line on any floor or an arc,
-cites the parting's own row of the edge in the face (`LineOnFace`,
-`ArcOnFace`): `holding`'s reading at its margin, plus any edge-on-face
-record of the edge. A row on a ruling is reached but not yet pinned on a
-built result
-(`work/heldrecords/a-line-parted-on-a-curved-face-builds-in-no-suite.md`).
+PR 7481's arc parting and split by the floor's kind:
+
+- a line on a plane cites its edge-on-face record or both ends'
+  placements (`line_backing`), and refuses `Unbacked` where neither
+  decides it;
+- a line on a curved floor, or an arc, cites the parting's own row
+  (`LineOnCurvedFace`, `ArcOnFace`).
 
 The census exemption stays (step 3). The site list, the measurement
 with the exemption off, and the `embedgate/gate` count are in the PR
 body. The three_solids gate refusals are filed as
 `three-solids-on-one-line-leaves-two-vertices-a-hair-apart-unrecorded`.
+
+Review finding A (every parting cites its own row, a plane line too)
+waits on editor-core naming a result cell:
+`editor-core-cannot-name-a-partings-result-cell-row` (P1, design) and
+`plane-lines-cite-the-partings-own-row` (P2, parked on it).
