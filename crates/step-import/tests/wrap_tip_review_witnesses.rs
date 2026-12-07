@@ -136,9 +136,9 @@ fn a_sphere_face_whose_hole_grazes_its_pole_imports_at_its_closed_form() {
     );
 }
 
-/// **That body meshes**, closed and wound, where it imports. At an ε whose
-/// band holds the graze there is no body to mesh: the import's typed
-/// refusal is the outcome ([`refuses_at_the_band`]).
+/// **That body meshes**, closed and wound, on the chart lane, where it
+/// imports. At an ε whose band holds the graze there is no body to mesh:
+/// the import's typed refusal is the outcome ([`refuses_at_the_band`]).
 #[test]
 fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
     let tol = Tol::witness();

@@ -1460,7 +1460,9 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// ([`SplitFinishError::ResultInvalid`]) and, as sorted into its
 /// solids, finished at its scalar ([`crate::AtRestPolicy::finish`], the
 /// gate the Boolean's result passes; [`SplitFinishError::ResultNotAtRest`]
-/// carries every finding). So at a certifying scalar no side is returned
+/// carries every finding, and [`SplitFinishError::ResultEscalated`] a
+/// refusal every finding of which is the census reading a record of the
+/// side in band). So at a certifying scalar no side is returned
 /// that [`crate::validate_geometric`] refuses. A pinch side's pieces
 /// touching at a vertex need no contact record, since their copies of
 /// the pinched vertex share its point key, and the ON verdict that
@@ -1557,7 +1559,7 @@ where
             tol,
         )
         .map(finish::SplitPart::Body)
-        .map_err(|findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings })),
+        .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings))),
         None => Ok(finish::SplitPart::Empty),
     };
     Ok(SplitResult {
@@ -1600,7 +1602,9 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
 mod gate_reads_carried_records {
     use super::{SplitError, SplitFinishError, split};
     use crate::test_support_fixtures::split_plane;
-    use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
+    use crate::validate::unconfirmed::{
+        blocks_holding_an_in_band_record, kiss_holding_a_false_record, the_false_record_alone,
+    };
     use geom_core::{Point3, Tol, Vec3};
 
     /// A finished operand holding a record with no touch behind it
@@ -1618,6 +1622,72 @@ mod gate_reads_carried_records {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
             other => panic!("the split refuses at its gate: {:?}", other.map(|_| ())),
+        }
+    }
+
+    /// **A side whose census reads a carried record in band refuses as
+    /// the escalation it is.** The record lands on the side that keeps
+    /// both blocks, and its gate reads the faces `3ε` apart. Red where the
+    /// split folds the reading into [`SplitFinishError::ResultNotAtRest`],
+    /// or drops its decision, predicate or margin.
+    #[test]
+    fn a_side_whose_census_reads_in_band_refuses_as_the_escalation() {
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let operand = blocks_holding_an_in_band_record(tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, -5.0), Vec3::new(0.0, 0.0, 1.0), tol);
+        match split(&operand, &plane, tol) {
+            Err(SplitError::Finish(
+                ref err @ SplitFinishError::ResultEscalated {
+                    side,
+                    escalation,
+                    ref findings,
+                },
+            )) => {
+                assert_eq!(
+                    side,
+                    crate::splitting::PlaneSide::Above,
+                    "the side: {err:?}"
+                );
+                let margin = escalation
+                    .cause
+                    .margin
+                    .diagnostic_f64_for_error_text()
+                    .value()
+                    .unwrap_or(f64::NAN);
+                assert!(
+                    band.zero() < margin.abs() && margin.abs() < band.escalate(),
+                    "the margin {margin:e} is in band: {err:?}"
+                );
+                assert!(
+                    findings
+                        .iter()
+                        .all(|f| crate::CensusEscalation::of(f).is_some())
+                        && crate::CensusEscalation::of(&findings[0]) == Some(escalation),
+                    "every finding an in-band reading, the first carried: {findings:?}"
+                );
+                assert_eq!(
+                    (escalation.decision, escalation.cause.predicate),
+                    (crate::CensusDecision::Touch, Some("plane_eq_offset")),
+                    "the decision and predicate: {err:?}"
+                );
+                let text =
+                    SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
+                let own = findings[0].to_string();
+                let recourse = escalation.recourse();
+                assert!(
+                    own.ends_with(recourse.as_ref())
+                        && text.ends_with(recourse.as_ref())
+                        && text.contains("whether two parts of the body touch")
+                        && !text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
+                    "the decision's subject, ending in the finding's own recourse \
+                     {recourse:?}, not the plane's: {text}"
+                );
+            }
+            other => panic!(
+                "the split refuses as the escalation: {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }
