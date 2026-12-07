@@ -804,33 +804,40 @@ fn the_closed_forms_and_no_others_extend_past_their_span() {
 }
 
 /// The second-derivative forms the rows sweep, at any scalar: the
-/// harmonic, rim and iso line of [`closed_forms`], and two arc rims of
-/// two sub-arcs (one end weight; unequal end weights), each with its span.
+/// harmonic, rim and iso line of [`closed_forms`], each with its span.
 fn second_forms<T: Real>() -> Vec<(String, Pcurve<T>, (f64, f64))> {
-    let mut forms: Vec<_> = closed_forms::<T>()
+    closed_forms::<T>()
         .into_iter()
         .filter(|(_, image, ..)| matches!(image, Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. }))
         .map(|(what, image, span, _)| (what.to_owned(), image, span))
-        .collect();
+        .collect()
+}
+
+/// Two arc rims of two sub-arcs, at one end weight and at unequal ones,
+/// each with its span, at any scalar.
+fn arc_rims<T: Real>() -> Vec<(String, Pcurve<T>, (f64, f64))> {
     let breaks = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
-    for ends in [vec![], vec![1.0, 2.0, 0.7]] {
-        forms.push((
-            format!("arc rim, ends {ends:?}"),
-            Pcurve::IsoArc {
-                line: crate::ChartLine::row(T::from_f64(0.0)),
-                g0: T::from_f64(0.2),
-                gd: T::from_f64(-0.8),
-                t0: T::from_f64(0.1),
-                angle: T::from_f64(PI),
-                breaks: breaks.clone(),
-                ends: ends.iter().map(|&e| T::from_f64(e)).collect(),
-            },
-            // Short of the arc's end by a hair: at `Interval` a piece
-            // ending on it holds members past it, where the map is clamped.
-            (0.1, 0.1 + PI - 1e-9),
-        ));
-    }
-    forms
+    [vec![], vec![1.0, 2.0, 0.7]]
+        .into_iter()
+        .map(|ends: Vec<f64>| {
+            (
+                format!("arc rim, ends {ends:?}"),
+                Pcurve::IsoArc {
+                    line: crate::ChartLine::row(T::from_f64(0.0)),
+                    g0: T::from_f64(0.2),
+                    gd: T::from_f64(-0.8),
+                    t0: T::from_f64(0.1),
+                    angle: T::from_f64(PI),
+                    breaks: breaks.clone(),
+                    ends: ends.iter().map(|&e| T::from_f64(e)).collect(),
+                },
+                // Short of the arc's end by a hair: at `Interval` a piece
+                // ending on it holds members past it, where the map is
+                // clamped.
+                (0.1, 0.1 + PI - 1e-9),
+            )
+        })
+        .collect()
 }
 
 /// The image's second derivative at `t` by its central second difference.
@@ -854,22 +861,15 @@ fn harmonic_second(image: &Pcurve<f64>, t: f64) -> Option<[f64; 2]> {
     Some([-pa.x * c - pb.x * s, -pa.y * c - pb.y * s])
 }
 
-/// Whether a piece of an arc rim meets its joint (at `0.1 + π/2`), where
-/// `g″` jumps (and, at unequal end weights, `g′` too).
-fn meets_joint(what: &str, (a, b): (f64, f64)) -> bool {
-    let joint = 0.1 + FRAC_PI_2;
-    what.contains("arc rim") && a <= joint + 1e-12 && b >= joint - 1e-12
-}
-
 /// **The second-derivative box holds its image at both scalars, and is
 /// tight**: over 64 pieces of each form's span, at `f64` and at
 /// `Interval`, the box holds the image's central second difference at
 /// seven points of each piece (and a harmonic image's closed form), and
 /// a point read holds the second difference there. At 64 pieces no box
 /// is wider than `TIGHT` times the piece's width times the steepest
-/// third derivative read off the span, a piece across an arc rim's joint
-/// aside, where `g″` jumps (measured: at most 1.03, the harmonic's; a box
-/// that degrades past the factor is red, not only one that misses).
+/// third derivative read off the span (measured: at most 1.03, the
+/// harmonic's; a box that degrades past the factor is red, not only one
+/// that misses).
 #[test]
 fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
     const PIECES: u32 = 64;
@@ -882,15 +882,6 @@ fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
         let mut widest = [0.0f64; 2];
         for k in 0..PIECES {
             let (a, b) = (t0 + w * f64::from(k), t0 + w * f64::from(k + 1));
-            let joint = meets_joint(what, (a, b));
-            if joint && what.contains("2.0") {
-                assert_eq!(
-                    image.second_rate_box(a, b).unwrap_err(),
-                    NoSecondRate::ThroughJoint,
-                    "{what}: piece {k} meets the joint, where `g′` jumps"
-                );
-                continue;
-            }
             let f_box = image.second_rate_box(a, b).unwrap();
             let i_box = wide
                 .second_rate_box(Interval::from_f64(a), Interval::from_f64(b))
@@ -912,7 +903,7 @@ fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
             for j in 1..8 {
                 let x = a + (b - a) * f64::from(j) / 8.0;
                 let d2 = second_difference(image, x);
-                if let (Some(prev), false) = (last, joint) {
+                if let Some(prev) = last {
                     for axis in 0..2 {
                         steepest = steepest.max((d2[axis] - prev[axis]).abs() / ((b - a) / 8.0));
                     }
@@ -961,12 +952,8 @@ fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
                     );
                 }
             }
-            // Across the joint `g″` jumps from its most to its least, so
-            // the box there is as wide as the sub-arc's whole range.
-            if !joint {
-                for (axis, (lo, hi)) in boxes[1].1.into_iter().enumerate() {
-                    widest[axis] = widest[axis].max(hi - lo);
-                }
+            for (axis, (lo, hi)) in boxes[1].1.into_iter().enumerate() {
+                widest[axis] = widest[axis].max(hi - lo);
             }
         }
         let ratio = widest.map(|wd| {
@@ -987,9 +974,9 @@ fn a_second_rate_box_holds_its_image_at_both_scalars_and_is_tight() {
     }
 }
 
-/// **Every other form answers "no bound"**, and an arc rim answers it
-/// past its arc and through a joint of unequal end weights, where its
-/// rate jumps; at one end weight a piece across the joint reads one box.
+/// **Every other form answers "no bound"**: an arc rim, a spiric, a focal
+/// section, a projected, general or fitted image; and a backward span
+/// is no span.
 #[test]
 fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
     for (what, image, (t0, t1), _) in closed_forms::<f64>() {
@@ -1030,68 +1017,20 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
             "{what}"
         );
     }
-    let forms = second_forms::<f64>();
-    let (even, skewed) = (&forms[forms.len() - 2].1, &forms[forms.len() - 1].1);
-    let joint = 0.1 + FRAC_PI_2;
-    assert!(
-        even.second_rate_box(joint - 0.1, joint + 0.1).is_ok(),
-        "at one end weight `g` is C¹ through the joint"
-    );
+    for (what, image, (t0, _)) in arc_rims::<f64>() {
+        assert_eq!(
+            image.second_rate_box(t0, t0 + 0.1).unwrap_err(),
+            NoSecondRate::NoClosedForm,
+            "{what}"
+        );
+    }
     assert_eq!(
-        skewed
-            .second_rate_box(joint - 0.1, joint + 0.1)
+        second_forms::<f64>()[0]
+            .1
+            .second_rate_box(1.0, 0.5)
             .unwrap_err(),
-        NoSecondRate::ThroughJoint,
-        "unequal end weights, across the joint"
-    );
-    let wide = &second_forms::<Interval>()[forms.len() - 1].1;
-    let at = Interval::from_f64(joint);
-    assert_eq!(
-        wide.second_rate_box(at, at).unwrap_err(),
-        NoSecondRate::ThroughJoint,
-        "unequal end weights, at the joint (read at `Interval`, whose point holds members \
-         on both sub-arcs)"
-    );
-    assert_eq!(
-        even.second_rate_box(0.1 + PI - 0.05, 0.1 + PI + 0.05)
-            .unwrap_err(),
-        NoSecondRate::ThroughJoint,
-        "past the arc the clamped map's rate jumps to zero"
-    );
-    assert_eq!(
-        even.second_rate_box(1.0, 0.5).unwrap_err(),
         NoSecondRate::NotASpan
     );
-    // The arc's ends, at both scalars: a piece starting on the stored
-    // start reads one box; one starting a hair before it, or ending on the
-    // far end (a sum the span may run past inside the band), reads none.
-    let even_wide = &second_forms::<Interval>()[forms.len() - 2].1;
-    let i = Interval::from_f64;
-    let (start, end) = (0.1, 0.1 + PI);
-    for (what, a, b, reads) in [
-        ("from the stored start", start, start + 0.1, true),
-        (
-            "from a hair before the start",
-            start - 1e-9,
-            start + 0.1,
-            false,
-        ),
-        ("onto the far end", end - 0.1, end, false),
-    ] {
-        for (scalar, answer) in [
-            ("f64", even.second_rate_box(a, b).map(|_| ())),
-            (
-                "Interval",
-                even_wide.second_rate_box(i(a), i(b)).map(|_| ()),
-            ),
-        ] {
-            if reads {
-                assert!(answer.is_ok(), "{what}, {scalar}: {answer:?}");
-            } else if scalar == "Interval" || what.contains("before") {
-                assert_eq!(answer, Err(NoSecondRate::ThroughJoint), "{what}, {scalar}");
-            }
-        }
-    }
 }
 
 /// **Whether the rate box is isotone**: whether a piece's box holds the
@@ -1108,11 +1047,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
         .into_iter()
         .map(|(w, i, s, _)| (w.to_owned(), i, s))
         .collect();
-    forms.extend(
-        second_forms::<Interval>()
-            .into_iter()
-            .filter(|(w, ..)| w.contains("arc")),
-    );
+    forms.extend(arc_rims::<Interval>());
     let span = (0.3, 4.9);
     for (name, chart, _) in charts::<Interval>() {
         forms.push((
