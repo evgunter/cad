@@ -11345,7 +11345,9 @@ fn notch_wedge<'a>(
     )?;
     match read {
         Presentation::Of(p) => Ok(*p),
-        Presentation::Vacuous | Presentation::Pair(..) => Err(Unpresented::Local),
+        Presentation::Vacuous | Presentation::Pair(..) | Presentation::Sectors(_) => {
+            Err(Unpresented::Local)
+        }
     }
 }
 
