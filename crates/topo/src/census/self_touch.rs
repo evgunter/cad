@@ -1480,3 +1480,145 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
         "a needle in it"
     );
 }
+
+#[cfg(test)]
+mod probe_b_sides {
+    use super::*;
+
+    fn corner_at(
+        o: [f64; 3],
+        a: [f64; 3],
+        b: [f64; 3],
+        c: [f64; 3],
+    ) -> (Body<f64>, ContactRecords) {
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                P::new(k(0), k(1), k(2))
+            },
+            tol(),
+        );
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
+        let floor = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                body.face(f)
+                    .is_some_and(|face| face.boundary().all(|m| at(&body, m.vertex()).z == 0.0))
+            })
+            .unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|v| {
+                !before.contains(v) && (at(&body, *v) - P::new(o[0], o[1], o[2])).norm() < 1e-15
+            })
+            .unwrap();
+        let records = [crate::Cited::new(
+            crate::Contact::of(crate::Cell::Vertex(corner), crate::Cell::Face(floor)).unwrap(),
+            crate::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect();
+        (body, records)
+    }
+
+    #[test]
+    fn probe_b_sides_shapes() {
+        let eps = tol().eps();
+        eprintln!("PROBE-B eps {eps}");
+        let away = ([0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3]);
+        let shapes: Vec<(&str, f64, ([f64; 3], [f64; 3], [f64; 3]), bool)> = vec![
+            (
+                "into pinned",
+                0.0,
+                ([0.3, 0.0, 0.1], [0.0, 0.3, 0.1], [0.0, 0.0, 0.3]),
+                true,
+            ),
+            (
+                "into steep narrow",
+                0.0,
+                ([0.01, 0.0, 0.3], [0.0, 0.01, 0.3], [-0.01, -0.01, 0.3]),
+                true,
+            ),
+            (
+                "into flat",
+                0.0,
+                ([0.3, 0.0, 0.01], [0.0, 0.3, 0.01], [-0.1, -0.1, 0.02]),
+                true,
+            ),
+            (
+                "into very flat",
+                0.0,
+                ([0.3, 0.0, 1e-4], [0.0, 0.3, 1e-4], [-0.1, -0.1, 2e-4]),
+                true,
+            ),
+            (
+                "into tilted",
+                0.0,
+                ([0.3, 0.1, 0.05], [-0.1, 0.3, 0.2], [0.05, -0.2, 0.3]),
+                true,
+            ),
+            (
+                "straddle",
+                0.0,
+                ([0.0, 0.3, -0.1], [0.3, 0.0, 0.1], [0.0, 0.0, -0.3]),
+                true,
+            ),
+            (
+                "away flat",
+                0.0,
+                ([0.0, 0.3, -0.01], [0.3, 0.0, -0.01], [-0.1, -0.1, -0.02]),
+                false,
+            ),
+            ("away, vertex 0.5eps inside", 0.5 * eps, away, false),
+            (
+                "away very flat",
+                0.0,
+                ([0.0, 0.3, -1e-4], [0.3, 0.0, -1e-4], [-0.1, -0.1, -2e-4]),
+                false,
+            ),
+            ("away, vertex 0.5eps outside", -0.5 * eps, away, false),
+            ("away, vertex 10eps inside", 10.0 * eps, away, true),
+            ("away, vertex 10eps outside", -10.0 * eps, away, true),
+            ("away, vertex 1e-4 inside", 1e-4, away, true),
+            ("away, vertex 1e-4 outside", -1e-4, away, true),
+        ];
+        let mut bad = Vec::new();
+        for (what, dz, (a, b, c), must_refuse) in shapes {
+            let (body, records) = corner_at([0.5, 0.5, dz], a, b, c);
+            let conf = crate::census::confirm_only(&body, &records, band(), None);
+            let read = super::super::self_ties(&body, &records, false, band());
+            let refused = !conf.refused.is_empty()
+                || !conf.no_lane.is_empty()
+                || !read.sides.is_empty()
+                || !read.unread.is_empty();
+            eprintln!(
+                "PROBE-B {what}: confirm refused {:?} no_lane {} | sides {:?} | unread {:?} | on_faces {}",
+                conf.refused
+                    .iter()
+                    .map(|e| format!("{e:?}").chars().take(80).collect::<String>())
+                    .collect::<Vec<_>>(),
+                conf.no_lane.len(),
+                read.sides
+                    .iter()
+                    .map(|e| format!("{e:?}").chars().take(80).collect::<String>())
+                    .collect::<Vec<_>>(),
+                read.unread,
+                read.ties.on_faces.len()
+            );
+            if must_refuse && !refused {
+                bad.push(what);
+            }
+        }
+        assert!(bad.is_empty(), "not refused: {bad:?}");
+    }
+}

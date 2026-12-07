@@ -762,3 +762,166 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
         }
     }
 }
+
+#[cfg(test)]
+mod probe_b {
+    use super::*;
+
+    fn floor_of(body: &Body<f64>, corners: &[VertexKey]) -> crate::FaceKey {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                body.face(f).is_some_and(|face| {
+                    face.boundary().all(|m| {
+                        body.vertex_points()
+                            .any(|(v, p)| v == m.vertex() && p.z == 0.0 && p.x >= 0.0 && p.y >= 0.0)
+                    })
+                }) && corners.iter().all(|&c| {
+                    !body
+                        .face(f)
+                        .is_some_and(|face| face.boundary().any(|m| m.vertex() == c))
+                })
+            })
+            .expect("floor")
+    }
+
+    fn away(x: f64, y: f64) -> Part {
+        (
+            [x, y, 0.0],
+            [0.0, 0.3, -0.1],
+            [0.3, 0.0, -0.1],
+            [0.0, 0.0, -0.3],
+        )
+    }
+
+    fn run(what: &str, parts: Vec<Part>, faces: &[usize], edges: &[usize]) -> Embedding {
+        let (body, corners, edge) = cube_and_parts(&parts);
+        let floor = floor_of(&body, &corners);
+        let ties = RecordTies {
+            on_faces: faces.iter().map(|&i| (corners[i], floor)).collect(),
+            on_edges: edges.iter().map(|&i| (corners[i], edge)).collect(),
+            ..RecordTies::default()
+        };
+        let got = verdict_tied(&body, ties);
+        eprintln!("PROBE-B {what}: {got:?}");
+        got
+    }
+
+    #[test]
+    fn probe_b_unsound() {
+        let crossing_near = (
+            [0.42, 0.42, -0.1],
+            [0.05, 0.0, 0.0],
+            [0.0, 0.05, 0.0],
+            [0.0, 0.0, 0.2],
+        );
+        let crossing_very_near = (
+            [0.49, 0.49, -0.1],
+            [0.009, 0.0, 0.0],
+            [0.0, 0.009, 0.0],
+            [0.0, 0.0, 0.2],
+        );
+        let straddle = (
+            [0.5, 0.5, 0.0],
+            [0.3, 0.0, 0.1],
+            [0.0, 0.3, -0.1],
+            [0.0, 0.0, -0.3],
+        );
+        let straddle_shallow = (
+            [0.5, 0.5, 0.0],
+            [0.3, 0.0, 0.001],
+            [0.0, 0.3, -0.1],
+            [0.0, 0.0, -0.3],
+        );
+        let edge_in_face = (
+            [0.5, 0.5, 0.0],
+            [0.3, 0.0, 0.0],
+            [0.0, 0.3, -0.1],
+            [0.0, 0.0, -0.3],
+        );
+        let face_in_face = (
+            [0.5, 0.5, 0.0],
+            [0.3, 0.0, 0.0],
+            [0.0, 0.3, 0.0],
+            [0.0, 0.0, -0.3],
+        );
+        // a corner whose part goes into the material: the question alone.
+        let into = (
+            [0.5, 0.5, 0.0],
+            [0.0, 0.3, 0.1],
+            [0.3, 0.0, 0.1],
+            [0.0, 0.0, 0.3],
+        );
+        let mut bad = Vec::new();
+        for (what, parts, faces, edges) in [
+            (
+                "crossing near",
+                vec![away(0.5, 0.5), crossing_near],
+                vec![0],
+                vec![],
+            ),
+            (
+                "crossing very near",
+                vec![away(0.5, 0.5), crossing_very_near],
+                vec![0],
+                vec![],
+            ),
+            ("straddle", vec![straddle], vec![0], vec![]),
+            ("straddle shallow", vec![straddle_shallow], vec![0], vec![]),
+            ("edge in face", vec![edge_in_face], vec![0], vec![]),
+            ("face in face", vec![face_in_face], vec![0], vec![]),
+            (
+                "cut + puncture + crossing",
+                vec![resting([0.5, 0.0, 0.0]), away(0.5, 0.5), crossing_near],
+                vec![1],
+                vec![0],
+            ),
+        ] {
+            let got = run(what, parts, &faces, &edges);
+            if matches!(got, Embedding::Embedded) {
+                bad.push(what);
+            }
+        }
+        let got = run("into (question alone)", vec![into], &[0], &[]);
+        eprintln!(
+            "PROBE-B into embedded? {}",
+            matches!(got, Embedding::Embedded)
+        );
+        assert!(bad.is_empty(), "read Embedded on a crossing: {bad:?}");
+    }
+
+    #[test]
+    fn probe_b_complete() {
+        for (what, parts, faces, edges) in [
+            ("near rim x", vec![away(0.98, 0.5)], vec![0], vec![]),
+            ("near rim y=0", vec![away(0.5, 0.01)], vec![0], vec![]),
+            ("near corner", vec![away(0.995, 0.995)], vec![0], vec![]),
+            (
+                "near origin corner",
+                vec![away(0.003, 0.003)],
+                vec![0],
+                vec![],
+            ),
+            (
+                "two close",
+                vec![away(0.4, 0.4), away(0.45, 0.2)],
+                vec![0, 1],
+                vec![],
+            ),
+            (
+                "cut + puncture",
+                vec![resting([0.5, 0.0, 0.0]), away(0.5, 0.5)],
+                vec![1],
+                vec![0],
+            ),
+            (
+                "cut + puncture near the cut",
+                vec![resting([0.5, 0.0, 0.0]), away(0.3, 0.02)],
+                vec![1],
+                vec![0],
+            ),
+        ] {
+            let _ = run(what, parts, &faces, &edges);
+        }
+    }
+}
