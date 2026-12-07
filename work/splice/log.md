@@ -2334,3 +2334,17 @@ re-pinned the two lines. **Please check these dispositions:**
 - 2026-12-07 04:31Z — **Fork 3 dispatched**, for the P1 `the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions` (design: true).
   - Two Opus designers (outage rule; no draw): A `session_01BJC3B4fimN8RcupqrQ5Ega`, B `session_01BJC3B1sy8QRZmH9WjxHx4a`. Each got the problem statement, with no candidates beyond the row's own text.
   - **The fold-cost P1** is still held until PR 8653 lands: both touch the union fold.
+- 2026-12-07 05:26Z — **PR 8653 MERGED** (`059359cd12`), from frozen head `aa5dd0f8a5`, CI green. Lane D is archived.
+  - **I read the fix diff:**
+    - the siblings are restored as unpinned extensions, with P2 `keys-only-euler-doors-inside-the-boolean-join-no-fixture-reaches`;
+    - the docs say each move mints;
+    - the fixture uses `Island` and asserts that `validate_pcurves` is empty.
+  - **The teapot** was not re-run on the final head; the topo code changed only in comments and the fixture since the last pass.
+  - **The three slow reds are red on main too** (release, a567e859), and each is held by an open row elsewhere:
+    - `offer_rows::every_sphere_offer…` → GREEN `main-red-every-sphere-offer-reads-pass-on-four-apart-rows`;
+    - `germ_tilted_rod::other_spins…` → SECTARMS `main-red-the-tilted-rods-other-spins-row-asks-a-periodic-view-past-its-window`;
+    - `a_hole_sharing_the_rim…` → EMBEDCORNER `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses` (P1, parked; it reads CurveAlike since 8281).
+
+    No new rows.
+  - **The SPLICE P0 rows are all closed or parked.**
+- 2026-12-07 05:26Z — **Lane E dispatched** for the P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran` (`session_01BJC3B5HtdMgTJBdcRxzjwj`), branch `splice/union-fold-reuses-judged-pairs`. The spelling is the lane's choice: reuse must equal the fold step by construction. The render timeout is lowered with it.
