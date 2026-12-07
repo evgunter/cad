@@ -12600,9 +12600,22 @@ fn graph_read(
     };
     let (ending, beside_rest): (Vec<usize>, Vec<usize>) =
         beside.iter().copied().partition(|w| at_vertex(w));
+    let tmp_skip = |w: usize| {
+        std::env::var_os("TMP_PFW_CURVED").is_some()
+            && through.is_some_and(|th| {
+                piece
+                    .boundary
+                    .edges
+                    .get(w)
+                    .is_some_and(|r| r.ends.contains(&th.corner.vertex))
+            })
+    };
+    if std::env::var_os("TMP_PFW_CURVED").is_some() && beside_rest.iter().any(|&w| tmp_skip(w)) {
+        eprintln!("TMPCURVED skip {}", tmp_kind(surface));
+    }
     if !beside_rest
         .iter()
-        .all(|&w| graph_beside(piece, &read, w, band))
+        .all(|&w| tmp_skip(w) || graph_beside(piece, &read, w, band))
     {
         return None;
     }
@@ -14759,6 +14772,29 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            if std::env::var_os("TMP_PFW3").is_some() {
+                for q in &pieces {
+                    let raw = sign_on(&psi, None, q, None, band);
+                    let z = match &q.zero {
+                        Zero::Curve(sd, c) => format!(
+                            "Curve({sd:?}, past={:?}, run={}, edges={:?}, whole={})",
+                            c.past,
+                            c.run.is_some(),
+                            c.along.edges,
+                            c.along.whole
+                        ),
+                        z => format!("{z:?}").chars().take(60).collect(),
+                    };
+                    eprintln!(
+                        "TMPCARR sep={} other={} x={:?} y={:?} zero={z} raw={raw:?} signed={:?}",
+                        tmp_kind(sep.surface),
+                        tmp_kind(q.surface),
+                        q.x,
+                        q.y,
+                        signed(q)
+                    );
+                }
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };
