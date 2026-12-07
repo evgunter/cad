@@ -246,6 +246,13 @@ pub enum DecisionSite {
     /// result ([`RowCell::Result`]). The parting's two coincident edges
     /// cite it.
     ArcOnFace,
+    /// A boolean's parting of a line of its result lying in a curved
+    /// face of it (a ruling of a cylinder or a cone): the line's carrier
+    /// read on the face's surface over its span by the curve × face
+    /// pose's `Lies`, cells of the result ([`RowCell::Result`]). Its ends
+    /// do not decide it, as they do on a plane. The parting's two
+    /// coincident edges cite it.
+    LineOnCurvedFace,
     /// A sweep's join decided smooth by the dihedral read across it,
     /// between two faces whose carriers that makes one (a half
     /// revolve's two caps across its axis edge,

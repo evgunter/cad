@@ -2,10 +2,13 @@
 id: a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint
 kind: issue
 title: A union folding the teapot's handle onto the spouted pot refuses a keys-only pcurve mint; the handle-first order builds
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-07
 priority: P0
 cost: M
+pr: 8653
+branch: splice/keys-only-mint-on-the-spouted-fold
 ---
 
 Filed by the SPLICE unit that ships the joined teapot (branch
@@ -54,3 +57,20 @@ fails as built: spell the scene's joined teapot vessel, spout, handle
 (the order its parts are named in), retire wall 4 and its
 `walls::CURVED_JOIN_STOPS` entry, and take it out of
 `curved-demo-joins-build`'s `blocked_on`.
+
+## Resolution
+
+The candidate was not the door. A backtrace at the refusal's
+construction (wall 4's probe, ε 1e-6, release) put it in the chord
+join's own ring re-homing: `chord_join::ChordJoiner::rehome_rings`,
+called by `ChordJoiner::join` after its first `mef` divides the belly
+face, moved a ring of that face onto the divided-off face through the
+keys-only `Body::ring_move`, and that face owed a re-mint. The join now
+re-homes through `ring_move_minting`. Four more sites of the same shape
+take their band-taking twins too, as unpinned extensions no fixture yet
+reaches with rows owed:
+`keys-only-euler-doors-inside-the-boolean-join-no-fixture-reaches`.
+Pinned at the door by
+`chord_join::sphere_island_rows::a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there`;
+the teapot builds spelled `[vessel, spout, handle]`, and wall 4 is
+retired. PR 8653.

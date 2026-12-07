@@ -168,17 +168,13 @@ fn span_incidence_as<T: Decide<Value = T>>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
-    let n = f64::from(INCIDENCE_SAMPLES);
-    // Each fraction with the even schedule's index, or none where it is
-    // the carrier's own, read in order so each sample's foot starts from
-    // the last.
     // Each fraction with the even schedule's index, or the carrier's
     // own parameter there, read in order so each sample's foot starts
-    // from the last. A scheduled sample is the fraction, a count's
-    // ratio, between the held ends; an own sample is a place, the
-    // parameter the carrier's shape is set at.
+    // from the last. A scheduled sample is a station between the held
+    // ends; an own sample is a place, the parameter the carrier's shape
+    // is set at.
     let mut fractions: Vec<(f64, Result<u32, f64>)> = (0..=INCIDENCE_SAMPLES)
-        .map(|i| (f64::from(i) / n, Ok(i)))
+        .map(|i| (geom_core::Share::of(i, INCIDENCE_SAMPLES).get(), Ok(i)))
         .chain(
             own_parameters(carrier, (t0, t1))
                 .into_iter()
@@ -188,7 +184,7 @@ fn span_incidence_as<T: Decide<Value = T>>(
     fractions.sort_by(|a, b| a.0.total_cmp(&b.0));
     fractions.dedup_by(|a, b| a.0 == b.0);
     let samples = fractions.into_iter().map(|(_, at)| match at {
-        Ok(i) => carrier.eval(t0 + (t1 - t0) * T::count_ratio(i, INCIDENCE_SAMPLES)),
+        Ok(i) => carrier.eval(T::station(t0, t1, i, INCIDENCE_SAMPLES)),
         Err(t) => carrier.eval_at(t),
     });
     read_samples_as(name, chart, samples, band)

@@ -83,8 +83,8 @@
 //! **The constant fold, by measurement** (M10-8; the first rule of the
 //! shipped set, [`SymRules::shipped`]): **A0** — `sqrt(c)` and `abs(c)`
 //! of a constant form fold to the exact rational — in a second walk
-//! ALONGSIDE the plain form (the plain form is asked first and stays
-//! M10-7's, so nothing it proves is lost), over an arbitrary-precision
+//! ALONGSIDE the plain form (the plain form is asked first and no rule
+//! rewrites it, so nothing it proves is lost), over an arbitrary-precision
 //! coefficient ring bounded at [`rational::COEFF_BITS`]. That alone moves R2's
 //! filleted bracket's whole-certifying box from `3.7e1 · ε` to
 //! `3.9e2 · ε` (10.4×) and R1's annulus from `2.0e1 · ε` to `7.8e2 · ε`
@@ -238,8 +238,9 @@
 //! expanded the `‖chord‖²` that rode along into polynomials of rising
 //! degree with 53-bit coefficients that froze at every ring width.
 //! All three are behind dials; [`SymRules::without_the_algebra`] is
-//! M10-9's tier bit for bit, and `m10_9_pins_interval` holds M10-9's
-//! rows under it.
+//! M10-9's set of rules (over today's plain form, which folds a
+//! constant denominator: `sym::form`), and `m10_9_pins_interval` holds
+//! M10-9's rows under it.
 //!
 //! **What it reached on the plate, at the nominal** — a record, in the
 //! receipt's columns of the day (theorem / gated / registered /
@@ -430,7 +431,7 @@
 //! could not reach at all, a ceiling moved on a sixth, four pinned
 //! splits raised, nothing lost, and the pad and the bracket are
 //! documents the tier already carries at no dial.
-//! [`SymRules::without_rule_e`] is M10-10's tier bit for bit.
+//! [`SymRules::without_rule_e`] is M10-10's set of rules.
 //!
 //! **The reach is the DOCUMENT's, not a class.** Reached: the tilt
 //! about `v` above, non-unit authored axes, and derived frames stacked
@@ -602,7 +603,7 @@
 //! 0.21 → 0.20 and 0.59 → 0.58 seconds a probe. The rule is free to
 //! within the measurement's noise and slightly cheaper on most
 //! documents — it removes indeterminates and mints none.
-//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's tier bit for bit;
+//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's set of rules;
 //! [`SymRules::without_rule_f`] shuts rule F alone.
 //!
 //! **The negative arm's cost on the same instrument** (SYM-12, release,
@@ -1242,7 +1243,8 @@ enum SymOp {
     /// large exponent freezes rather than allocating its way to the
     /// ceiling.
     Powi,
-    /// `1/x` — an atom, so `Inv(b)·b` does not fold to one.
+    /// `1/x`: a node of the DAG, read by the form as the reciprocal of
+    /// `x`'s form, so `Inv(b)·b` is the form one.
     Inv,
     Sqrt,
     Abs,
@@ -1599,7 +1601,7 @@ pub struct SymRules {
     /// ([`rational::COEFF_BITS`]) where the opaque atoms' did not, and a frozen
     /// form is opaque: two R2-bracket rows at the nominal, and M10-6's
     /// min-clearance boxes refusing whole. Alongside, the plain form
-    /// is M10-7's exactly and the fold can only add.
+    /// is asked first and untouched, and the fold can only add.
     pub const_fold: bool,
     /// **The EARLY walk**: a SECOND memo built ALONGSIDE the plain
     /// form — never replacing it — in which the per-node rules run (and,
@@ -1807,7 +1809,7 @@ pub struct SymRules {
     /// Not a rewrite RULE like the rest of this struct — the others are
     /// algebra the tier performs, this one is an axiom a constructor
     /// states — and it is a dial for exactly the reason they are: with
-    /// it off the tier is M10-8's, bit for bit, so what the door buys a
+    /// it off the tier is M10-8's set of rules, so what the door buys a
     /// document is a measurement. Needs `early`: the registry is
     /// consulted in the early memo only, never in the plain one, so the
     /// plain walk, the cheapest, answers what it reaches without paying
@@ -1841,8 +1843,8 @@ impl SymRules {
     /// **The shipped set: the constant fold, the registered-identity
     /// door, and the form-level algebra — rule D with rules A/B per
     /// node — in the early walk ALONGSIDE the plain form**, over the
-    /// bounded arbitrary-precision coefficient ring, with M10-7's plain
-    /// form asked first and kept whole.
+    /// bounded arbitrary-precision coefficient ring, with the plain form
+    /// asked first and kept whole.
     ///
     /// Chosen by measurement, per mechanism, on the two-hole plate,
     /// R2's filleted bracket, R1's annulus, R2's rounded pad and R2's
@@ -1912,8 +1914,8 @@ impl SymRules {
 
     /// **The shipped set with the form-level algebra OFF** — rules A/B
     /// per node, rule D, rule E and rule F shut, the constant fold, the
-    /// early walk and the registered-identity door as they were: the
-    /// tier exactly as M10-9 shipped it, bit for bit, and the
+    /// early walk and the registered-identity door as they were: M10-9's
+    /// set of rules over today's plain form, and the
     /// differential every claim about what the algebra costs and what
     /// it buys is measured against.
     ///
@@ -1973,7 +1975,7 @@ impl SymRules {
         }
     }
     /// **The shipped set with rule E SHUT** — the quotient's common
-    /// factor left uncancelled: M10-10's tier exactly, bit for bit, and
+    /// factor left uncancelled: M10-10's set of rules, and
     /// the differential every claim about what rule E costs and what it
     /// buys is measured against ([`Self::common_factor`]). Rule F, rule
     /// G and the decision read are shut with it, because M10-10's tier
@@ -2023,7 +2025,7 @@ impl SymRules {
     /// **The shipped set with rule G's EXACT QUOTIENT shut** — every
     /// root keyed on its argument's quotient as the walk left it: the
     /// differential what [`Self::root_quotient`] buys and costs is
-    /// measured against, and the tier SYM-9 shipped bit for bit.
+    /// measured against, and SYM-9's set of rules.
     #[must_use]
     pub const fn without_root_quotient() -> Self {
         Self {
@@ -2072,7 +2074,7 @@ impl SymRules {
     }
 
     /// **The shipped set with rule F, rule G and the decision read
-    /// SHUT** — SYM-5's tier exactly, bit for bit, because it had none
+    /// SHUT** — SYM-5's set of rules, because it had none
     /// of the three. Not a differential of any one rule; it is the tier
     /// a row compares against when its claim is about what the three
     /// bought together ([`Self::without_rule_f`] is rule F alone).
@@ -3831,7 +3833,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     // Rule H's deferred fold reaches every argument but a ring op's
     // (`turn::settle`), so an atom, a reciprocal and a decision read
     // the value. A reciprocal's is the first line: a zero it settles to
-    // is refused where it is made, and the output's settle (`turn::over`)
+    // is refused where it is made, and the output's settle (its quotient
+    // is `Form::quotient`, poison over a vanishing denominator)
     // stands behind it.
     let held: [Option<Form>; 3];
     let kids = if early && sess.rules.angle_sum {
@@ -3849,7 +3852,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     let (a, b, third) = (kids[0], kids[1], kids[2]);
     let budget = sess.budget;
     // Where A0 applies: in the early walk when one is configured
-    // (ALONGSIDE — the plain form stays M10-7's and can lose nothing),
+    // (ALONGSIDE — the plain form is untouched and can lose nothing),
     // otherwise in the plain form (REPLACING — cheaper, and measured
     // to lose theorems to coefficient freezes at the ring's bound:
     // `SymRules::const_fold`).
@@ -5500,9 +5503,10 @@ impl<T: Real> Mul for Sym<T> {
     }
 }
 
-/// Division mints `a · Inv(b)` (module docs): `Inv` is an opaque atom,
-/// so `(a/b)·b` does not fold back to `a` and the tier claims nothing
-/// about it.
+/// Division mints `a · Inv(b)` (module docs). The form reads `Inv(b)` as
+/// the reciprocal of `b`'s form ([`form`]'s quotient), so `(a/b)·b − a`
+/// is the zero form, and a quotient of two constants is the rational it
+/// denotes.
 impl<T: Real> Div for Sym<T> {
     type Output = Self;
 
@@ -7015,8 +7019,10 @@ mod tests {
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
                 let den = a.mul(&b, sess.budget).unwrap();
-                let settled = turn::settle(&Form::quotient(Poly::one(), a.num.clone()), sess);
-                let linearised = turn::linearise(&Form::quotient(Poly::one(), den.num), sess);
+                let settled =
+                    turn::settle(&Form::quotient(Poly::one(), a.num.clone()).unwrap(), sess);
+                let linearised =
+                    turn::linearise(&Form::quotient(Poly::one(), den.num).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });

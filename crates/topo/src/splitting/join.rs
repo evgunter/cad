@@ -248,7 +248,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 let Sweep {
                     joiner, section, ..
                 } = &mut st;
-                joiner.place_pending(&mut red.body, (end, half))?;
+                joiner.place_pending(&mut red.body, (end, half), tol)?;
                 let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
                 let lane = JoinLane::Split(section);
                 if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {

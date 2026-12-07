@@ -37,11 +37,6 @@ mod wall_probes_run_here {
         wall3_reversed_probe(Tol::witness());
     }
 
-    #[test]
-    fn wall_4_the_joined_teapot_spelled_spout_first_stops_where_it_does() {
-        wall4_probe(Tol::witness());
-    }
-
     /// The spout's union, where it builds, holds what a union owes its
     /// operands: no smaller than either, short of their sum by the root
     /// set into the belly.

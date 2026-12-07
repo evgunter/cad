@@ -114,3 +114,5 @@ what the PR's head draws instead):
 
 - `0x8b36961a61c3e5d1` at 1e-12, before: `ε 1e-12, depth 6.335210560086177e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots`
   after: `ε 1e-12, depth 6.335210560086178e-4, g 3.9456287479666026, b 4.713041627663133: Miss on 2 true roots`
+
+Another seed (2026-12-06, SPLICE PR 8579's fast-set probe 47716659786, default process ε): `CAD_FUZZ_SEED=0x6d782c1841c2038c CAD_FUZZ_EFFORT=1`, the row's ε 1e-12, depth 3.435e-4, g 5.6309, b 1.5703, Miss on 2 true roots. The PR does not touch `curve_face::conic_quadric`; not replayed on main.
