@@ -1660,3 +1660,19 @@ Ev said go.
   - S1 was kept as a documented census (NOTE: a per-kind-pair row against `NoRegion` would make it mechanical).
 - Closed `the-offset-lane-asks-the-section-value-over-the-old-edges-ball` and `the-offset-lane-reads-plane-cylinder-on-a-second-lever`.
 - With this merge, no SHELL P0/P1 row is open.
+
+## 2026-12-07 11:3xZ — sitting ends; SHELL handed back `ready`
+
+- PR 8677 merged with CI green. No SHELL P0/P1 row is open on main.
+- Merged this sitting: 8511 (cavity per solid), 8525 (axial meeting line), 8527 (the section lane reads the one section reading), 8611 (`ClosedDoor`: one dispatch for the Elsewhere pairs), 8639 (the value decides coaxial cone×cylinder), 8677 (the moved region plus containment). Closed unmerged: 8531 (the duplicated torus P0, handed to SPLICE).
+- Filed this sitting, still open, on SHELL:
+  - P2 `a-moved-edges-region-reads-the-dihedral-at-one-point` (hit rate);
+  - P2 `offset-doors-read-no-global-topology-change-beyond-the-axial-caps-meeting-line`, whose fixture note grew.
+- Filed elsewhere:
+  - EXPORT P2 `a-spiric-rim-round-trip-refuses-pcurve-unminted-on-main`;
+  - SECTCONE P2 `the-coaxial-cone-cylinder-pose-records-no-coincidence`;
+  - evidence on SECTCONE's germ-frame and decided-twice items, and on SPLICE's long-span row.
+- All reviews ran on Opus during the Fable outage, so there are no second-reviewer draws (protocol rule 12).
+- For the next orchestrator:
+  - EMBEDCHART's second witness on P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole` (a shallow dome refuses `offset_axial_pole` as built).
+  - The 8677 NOTE: a per-kind-pair row asserting `reads_region` against `NoRegion` would make that census mechanical.
