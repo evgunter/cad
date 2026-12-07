@@ -4,7 +4,7 @@ kind: issue
 title: The figure-eight plate fixture touches itself along its pinch line and is finished with no record, so a census at the split refuses its sides
 status: open
 opened: 2026-12-07
-priority: P2
+priority: P1
 cost: E
 refs: [the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime, the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build]
 ---
@@ -43,4 +43,3 @@ that records them, or the hand-built fixture is finished with the
 records of its pinch (`Built::recording`). It is one of the class the
 gate row counts as "hand-built fixtures that touch themselves, finished
 bare" (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`).
-

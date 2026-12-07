@@ -252,3 +252,27 @@ No test moved refused → built.
 **Not run.** sweep's slow set at 1e-12 OOM-kills the hosted runner. Five heavy Boolean rows died first, and then four others once those five were excluded. A run of the split-shaped names (`test(/split|keel|slit|pinch|apex|frustum|cone|plane|section|cleave|wedge/)`) reached 437 of 1090 on the base before it too was killed.
 
 **Call: (b).** Valid shapes the census cannot read yet would refuse: the revolved pentagon's pinch, the plain frustum, the needle cone, the partial cones and the slivers. The overlapping assembly's rule (decision 3) also forbids a whole-side census at this door. The gate does not land.
+
+## Blockers (2026-12-07)
+
+The gate waits on these. The census's scope at this door is the gate
+row's requirement (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`,
+2026-12-07): it reads what the split made, per Ev's PR 7068 decision 3.
+Each is open, banded P1 or above (a blocker takes the band of the row
+that waits on it):
+
+- the operand fixture that touches itself and is finished bare:
+  `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`;
+- the vertex-on-face record for a one-run ON vertex inside a section
+  face (cause B's residue):
+  `a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded`;
+- the curved pinch's two closed circles, recorded:
+  `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair`;
+- E, curved faces of two solids within reach:
+  `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`;
+- C, a curved edge pair on ordinary curved sections as well as slivers:
+  `work/atrest/the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides.md`;
+- D, an in-band escalation typed as an escalation:
+  `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`;
+- the verdict log's class:
+  `a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`.
