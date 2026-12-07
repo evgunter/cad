@@ -2278,3 +2278,11 @@ re-pinned the two lines. **Please check these dispositions:**
     - the prose and copies;
     - file the `wall_side` vs `parting` double reading as a P3.
   - The second fix pass was sent to lane A. A short delta review follows.
+- 2026-12-07 02:05Z — **Lane D reported PR 8653**, frozen at `f2bf8925`, CI green.
+  - **The fix:** `ring_move_minting` in `chord_join::rehome_rings`. All three siblings (`place_pending`, `promote_ring`, `fate::rehome`) got band-taking twins, against my reach condition; the review checks reach per site.
+  - **The fixture:** `chord_join::sphere_island_rows::a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there`, at the door. Member order is pinned by the teapot.
+  - **The teapot:** re-spelled [vessel, spout, handle], wall 4 retired. Walls and the gallery row pass at 1e-6 and 1e-9, with 40 coincidences, unchanged.
+  - **Probes:** `review_curved` passes at both ε; the fast set passes 10681.
+  - **Filed:** P2 `a-post-unioned-onto-a-tubed-ball-refuses-the-extent-scan-the-other-order-builds`.
+  - **The single FULL review (Opus) is dispatched.**
+  - **Leftover branches:** `splice/keys-only-mint-probe-{rc-1e6,rc-1e9,fast}` remain on the remote, because deletes are refused (403) through the proxy. For Ev to remove.
