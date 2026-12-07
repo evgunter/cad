@@ -109,3 +109,20 @@ Pinned by
 `a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.
 That pin goes red once `ball ∖ tube` builds; its solids and records are
 then this row's to pin.
+
+## 2026-12-07 — the wrap-edge blocker is built; the region walk still holds it (HELDRECORDS `rim-wrap`)
+
+On `heldrecords/rim-wrap` the parting divides a face at a rim whose
+vertex lies on its wrap edge
+(`work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`,
+2026-12-07). The upright `ball ∖ tube` poses no longer refuse
+`EndOnBoundary`. The rim's end now rests on the seam meridian and joins
+at its pass, and the two rims of the both-rims pose rest on one seam
+edge. They then refuse as the tilted poses do: an arc's reading in the
+sphere face finds a curved region whose ray walk exhausts
+(`Unread(Curved(RegionRayExhausted))`). All six inside poses of
+`ball ∖ tube` refuse that way, pinned in
+`a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.
+So this row now waits on
+`work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`
+alone.
