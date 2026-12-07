@@ -206,13 +206,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// **Keep each face's run from every vertex two faces can share
     /// with no edge on them**: those more than three face corners meet
-    /// at, and those on a point key another vertex holds. The corners
+    /// at, and those on a point key another vertex of their solid holds
+    /// ([`crate::clearance::PointTies`], the question's own classes). The corners
     /// about a vertex of a closed two-manifold form one cycle, each next
     /// to the two it shares an edge with, so two faces that share the
     /// vertex and no edge at it are not neighbours in a cycle of at least
     /// four. Two vertices on one point key are one shared vertex to the
-    /// embedding question (`clearance::PointTies`), so every face at
-    /// either meets the other's faces there with no edge. A vertex the
+    /// embedding question, so every face at either meets the other's
+    /// faces there with no edge. A vertex the
     /// rule misses keeps no run, and a pair near it alone then reads no
     /// extent and is not certified: the miss refuses, it does not
     /// permit.
@@ -229,19 +230,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 fans[he.start].push(face);
             }
         }
-        let mut on_key: std::collections::BTreeMap<crate::PointKey, usize> =
-            std::collections::BTreeMap::new();
-        for (_, v) in body.vertices.iter() {
-            *on_key.entry(v.point).or_default() += 1;
-        }
-        let tied = |vertex: VertexKey| {
-            body.vertices
-                .get(vertex)
-                .is_some_and(|v| on_key.get(&v.point).is_some_and(|&n| n > 1))
-        };
+        let ties = crate::clearance::PointTies::of(body);
         for (vertex, faces) in fans
             .iter()
-            .filter(|&(vertex, faces)| faces.len() > 3 || tied(vertex))
+            .filter(|&(vertex, faces)| faces.len() > 3 || ties.is_tied(vertex))
         {
             let Some(&at) = body
                 .vertices
