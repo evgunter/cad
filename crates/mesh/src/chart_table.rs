@@ -14,20 +14,23 @@
 //!   capped at `sizing::MAX_ANGULAR_STEP`), the rows it lays over a face's
 //!   `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the cone
 //!   graded to the row's own radius, and none on the cylinder), with
-//!   **the floor of one row** on a strip whose boundary lies on one
+//!   **the floor of one row** on a strip the lane says lies on one
 //!   meridian, and the plane its triangulation runs in: the chart in its
 //!   **metric** ([`AnalyticRow::trimmed_metric`]), or on the cone its
 //!   **development** ([`AnalyticRow::development`]);
-//! - **the pole guard** on its columns: no vertex at two chart places
-//!   with exactly one lattice column between them, cured by the least
-//!   column count that clears it (`trimmed::repeat_columns`, which reads
-//!   the trim polygon and states the argument);
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
 //!   ([`AnalyticRow::singular_points`], below), its **fold read**
 //!   ([`AnalyticRow::folded`]) and the per-edge chord budget its arm
 //!   holds ([`AnalyticRow::chord_budget`]).
+//!
+//! Two facts about a face's polygon are the lane's, read off the trim
+//! polygon, and not the table's: whether its boundary lies on one
+//! meridian (`trimmed::on_one_meridian`, the floor's flag), and **the
+//! pole guard** on the lattice's columns, no vertex at two chart places
+//! with exactly one column between them, cured by the least column count
+//! that clears it (`trimmed::repeat_columns`, which states the argument).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
 //! cone's largest radius and a sphere's latitude nearest the equator
@@ -423,9 +426,10 @@ impl<'a> AnalyticRow<'a> {
     /// widest radius, a row adds triangles and moves no bound.
     ///
     /// **The floor: one row on a strip whose boundary lies on one
-    /// meridian** (`one_meridian`: every boundary point at one end of the
-    /// box in `u`, and the same points at both ends, so the box is one
-    /// meridian seen at both ends of the chart). With no row every
+    /// meridian** (`one_meridian`, the lane's `trimmed::on_one_meridian`:
+    /// every boundary point at one end of the box in `u`, and the same
+    /// points at both ends, so the box is one meridian seen at both ends
+    /// of the chart). With no row every
     /// triangle of such a strip joins copies of one point, and the face
     /// has none; one row at the middle of the window puts the columns'
     /// nodes off that meridian, and one is all it takes: no margin

@@ -41,3 +41,33 @@ fn a_thin_lemon_meshes_at_its_poles() {
         }
     }
 }
+
+/// **A strip on one meridian takes one row: the one-row floor.** The
+/// whole lemon is one band whose sides are its one wrap meridian and
+/// whose ends are its poles, so every point of its boundary is on that
+/// meridian (`trimmed::on_one_meridian`). At a δ where the band's angular
+/// span is under the lattice step the rows ask none; with none, every
+/// triangle of the band joins copies of one meridian point and the band
+/// has no patch. The floor lays one row at the middle of the window
+/// (`chart_table::AnalyticRow::lattice_rows`), and the band meshes as
+/// the octagonal bipyramid: 16 triangles, at δ ten and two lengths and
+/// at 10⁹.
+#[test]
+fn a_thin_lemon_takes_one_row_where_its_steps_ask_none() {
+    let tol = Tol::witness();
+    let body = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.002),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    );
+    for delta in [10.0, 2.0, 1e9] {
+        let mesh = mesh::tessellate(&body, delta, tol)
+            .unwrap_or_else(|e| panic!("δ {delta}: the floor's row meshes the band: {e:?}"));
+        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("δ {delta}: {e:?}"));
+        let band: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
+        assert_eq!(band, 16, "δ {delta}: one row, the octagonal bipyramid");
+    }
+}

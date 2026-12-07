@@ -5501,6 +5501,39 @@ pub(super) mod tests {
         );
     }
 
+    /// **A strip on one meridian is the floor's, and nothing else is.**
+    /// The whole lemon's band: its wrap meridian at both ends of the box,
+    /// the same mesh points at each, the poles among them. A point between
+    /// the ends, or ends that are different points, is a face the steps
+    /// size and the floor leaves alone; so is a box of no width.
+    #[test]
+    fn on_one_meridian_reads_both_ends_as_one_meridian() {
+        use core::f64::consts::TAU;
+        let band = [
+            (0.0, -1.0, 0),
+            (0.0, 0.0, 1),
+            (0.0, 1.0, 2),
+            (TAU, 1.0, 2),
+            (TAU, 0.0, 1),
+            (TAU, -1.0, 0),
+        ];
+        let at = |pts: &[(f64, f64, u32)]| {
+            super::on_one_meridian(&TrimPolygon::of_loops(pts, &[]), (0.0, TAU))
+        };
+        assert!(at(&band), "the wrap meridian at both ends");
+        let mut inside = band.to_vec();
+        inside.insert(2, (1.0, 0.5, 3));
+        assert!(!at(&inside), "a point between the ends");
+        let mut other = band.to_vec();
+        other[4].2 = 4;
+        assert!(!at(&other), "the ends are different points");
+        let line = TrimPolygon::of_loops(&band[..3], &[]);
+        assert!(
+            !super::on_one_meridian(&line, (0.0, 0.0)),
+            "a box of no width"
+        );
+    }
+
     /// **`repeat_columns` holds every pole side the pole-side rule read**
     /// (`work/lathe/the-main-merge-drops-mains-pole-form-and-pole-side-column-intents.md`,
     /// item 3): no side of the polygon between two copies of one singular
