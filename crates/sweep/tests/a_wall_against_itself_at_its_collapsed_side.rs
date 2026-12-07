@@ -255,7 +255,10 @@ fn cpr_probe_the_walk_past_the_self_pair() {
                 geom_core::Band::linear(tol()).unwrap(),
                 Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                    max_cell_pairs: BUDGET,
+                    max_cell_pairs: std::env::var("CPR_BUDGET")
+                        .ok()
+                        .and_then(|b| b.parse().ok())
+                        .unwrap_or(BUDGET),
                 },
             );
             eprintln!("CPR body {name} / {pose}: faces {} verdict {:?} receipt {:?}", body.faces().count(), report.verdict, report.receipt);
