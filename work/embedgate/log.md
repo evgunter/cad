@@ -95,3 +95,4 @@
   - 49 of the 50 are red in main's own nightly (run 47756289266 at 059359cd12).
   - The 50th, step-import `a_sphere_face_whose_hole_grazes_its_pole_meshes`, is a stale TESSLANE pin on main: the mesh no longer folds since the near-pole-circle work. The TESSLANE orchestrator has been told.
   - Not ours. The gate branch adds no regression.
+- 2026-12-07 (orchestrator): TESSLANE owns the step-import pole-graze red and is fixing it in PR 8725 (the pin becomes the assertion; its row closes). Until that merges, the red on the gate branch is inherited from main.
