@@ -2397,3 +2397,4 @@ re-pinned the two lines. **Please check these dispositions:**
     - filed P3 `nary-judgement-body-doc-says-no-records-are-carried` (cost E).
 
     Designers archived.
+- 2026-12-07 06:58Z — **PR 8685** (doc-only): `NaryJudgement::body`'s doc fixed; it closes the P3 doc-drift row. The row lives on that branch, so it is removed from this one. I merge on green.
