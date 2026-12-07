@@ -182,6 +182,8 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+#[cfg(test)]
+mod polyhedron_by_euler_ops;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;
@@ -189,6 +191,8 @@ pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
+#[cfg(test)]
+mod tongue_rows;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]

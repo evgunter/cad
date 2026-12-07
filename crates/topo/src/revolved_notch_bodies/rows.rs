@@ -18,15 +18,13 @@
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::clearance::{Budgets, CellBudget, CertificateArm, Embedding, EngineRefusal};
+use crate::construction::FaceSurface;
+use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::line;
-use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
+use crate::{FaceKey, FinishedBody as _};
 use geom_core::{Band, Point3, Real as _, Tol};
-use std::collections::{BTreeMap, BTreeSet};
-
-type P = [f64; 3];
+use std::collections::BTreeMap;
 
 use super::{SCALAR, Scalar as T};
 
@@ -38,149 +36,8 @@ fn pt(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// A polyhedron's topology with its faces by name.
-struct Built {
-    body: Body<T>,
-    faces: BTreeMap<&'static str, FaceKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
-
-/// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal), every edge
-/// `spec(from, to)` and every face on the seed's placeholder; with each
-/// edge and its two corner names in the direction its spec was stated.
-/// Greedy: struts along face cycles, a face closed by `mef` once one
-/// edge of it is missing and its run is contiguous in the seed face's
-/// loop.
-fn topology(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    made.push((m.edge, f0[0], f0[1]));
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // A face with one edge missing and a contiguous run is closed.
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            made.push((face.edge, rot[0], rot[k - 1]));
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        // Else a strut along some face: its last edge present, its next
-        // corner new.
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                made.push((s.edge, b, c));
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move: closed {:?}", closed.keys());
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    (
-        Built {
-            body,
-            faces: closed,
-        },
-        made,
-    )
-}
+type Built = crate::polyhedron_by_euler_ops::Built<T>;
+use crate::polyhedron_by_euler_ops::{Faces, topology};
 
 /// 0.7 rad about `(1, 2, 3)` through `(0.3, −0.2, 0.1)`.
 fn turned(p: P) -> P {
@@ -464,7 +321,9 @@ type Asked = (
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
-/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+/// the arc `B2–B1`, `P` against `T`, which a pose may refuse on its
+/// budget, and `S` against `P`, which leave their shared arc at a sine of
+/// `5e-5`.
 const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
@@ -477,20 +336,26 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
 /// `f64`, the one pose and scalar that reaches it).
 ///
-/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
-/// walk's budget between faces that share no edge or leave theirs at a
-/// sine of `5e-5`:
-/// - `P` against `T`, which stands five bands over it at `S`'s narrow
-///   rim, at the depth floor, turned and mirrored
-///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
-///   on the pair count, mirrored
-///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
+/// Pinned refusing, each pair read alone, at an ε under `1e-6`: `P`
+/// against `T`, which share no edge and stand five bands apart at `S`'s
+/// narrow rim, at the depth floor, turned and mirrored
+/// (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`).
+///
+/// `S` against `P` is embedded in every pose, the mirror too, though
+/// they leave their shared arc at a sine of `5e-5`: `S` stands 1150 to
+/// 5000 bands over `P` where distance does not clear their cells, and
+/// between faces that share an edge distance only clears, so those cells
+/// are read by the certificate, which puts them apart
+/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 ///
 /// Each pair reads the same with the walk's cut at the midpoint; the
 /// whole body does not. At `1e-12` a midpoint cut refuses every pose but
 /// the mirror earlier, at the departure between `S` and a step wall
 /// across their shared ruling: there the cut is what certifies the body.
+/// In the mirror at `Interval` and `1e-12` that departure is refused, `S`
+/// against `stepR` and against `stepL` each read alone, and the whole
+/// body is refused at `S` against `stepR` before its walk reaches `P`
+/// against `T`: measured at `1e-12` only, so pinned there only.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
     let tight = tol().eps() < 1e-7;
@@ -523,7 +388,7 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
+        pinned(vec![(true, ["P", "T"])]),
     ));
     let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
         matches!(
@@ -534,7 +399,21 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
                     && [*x, *y].contains(&faces[b])
         )
     };
-    for (what, body, faces, pins) in &bodies {
+    let mirror = bodies.len() - 1;
+    let departs_at_s_against_step_r = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>| {
+        matches!(
+            verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                arm: CertificateArm::Departure,
+                ..
+            }) if [*a, *b].contains(&faces["S"]) && [*a, *b].contains(&faces["stepR"])
+        )
+    };
+    let the_mirror_at_interval_at_1e_12 =
+        |at: usize| at == mirror && SCALAR == "Interval" && tol().eps() <= 1e-12;
+    for (at, (what, body, faces, pins)) in bodies.iter().enumerate() {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
             match pins.iter().find(|(_, p)| *p == pair) {
@@ -550,7 +429,9 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         }
         let whole = ask(body, faces, &[]);
         assert!(
-            if pins.is_empty() {
+            if the_mirror_at_interval_at_1e_12(at) {
+                departs_at_s_against_step_r(&whole, faces)
+            } else if pins.is_empty() {
                 matches!(whole, Embedding::Embedded)
             } else {
                 pins.iter().any(|&pin| refuses(&whole, faces, pin))
