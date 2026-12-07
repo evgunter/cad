@@ -59,3 +59,9 @@
   - The ratified paragraph (PR 8574) has tier 3′ read sides at every tie, point keys included, so this is fixed in PR 8650, not left as the two P2 rows. The fix pass reads sectors at every vertex tie via the census's self-touch reading, else refuses `VertexSides`; if that re-reds 8618's gains, the lane stops for my call.
   - Minors: `across` is untested; no edge–edge pins; an untested carry guard; kind coverage and the arc wording; a non-least rim's chart row; the one-point row's citation.
 - 2026-12-07 (orchestrator): HELDRECORDS PR 8628 merged to main: the Boolean's slit and pinch lanes write the edge–edge record (row closed). The slit row now waits on the record unit alone. The census exemption's removal (HELDRECORDS step 3) still waits on their notched-cone fixture row and `LineBacking::Structure`.
+- 2026-12-07 (orchestrator): PR 8650 fix pass in (head 9bb5ee9885).
+  - Each pair in an edge class needs its own confirmed record, else `EdgeUnrecordedPair`.
+  - At every tied point (record or point key) the gate runs the census's `sweep_self_touch_points` and refuses with its typed findings, so it reads sides at every tie as PR 8574 ratified.
+  - `across` and the carry guard are dropped as untested or unreachable; the tangent-walls row moves to EmbeddingUncertified.
+  - No re-reds locally. Main's `a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate` is fixed here; it closes when the gate takes main.
+  - Delta check sent to both reviewers.
