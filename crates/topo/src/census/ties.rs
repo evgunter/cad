@@ -51,6 +51,11 @@ pub(crate) struct SelfTies {
 ///   with the vertex's cone, for one material, as at two tied vertices.
 ///   A curved edge refuses ([`UnreadTie::VertexCurvedEdge`]), and so
 ///   does one tied end to end to another ([`UnreadTie::VertexTiedEdge`]).
+/// - **A vertex** a record ties to a point inside a face is one shared
+///   vertex with that point: the question reads the face punctured there
+///   (`clearance::PointTies::punctures`), and the census reads the
+///   solid's whole link at the point, the face's disc with the vertex's
+///   cone, for one material.
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -111,7 +116,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         unread(UnreadTie::VertexCurvedEdge)
                     }
                 }
-                ContactKind::VertexFace(..) => unread(UnreadTie::VertexFace),
+                ContactKind::VertexFace(v, f) => {
+                    out.ties.on_faces.push((v, f));
+                    pointwise.push(row.clone());
+                    None
+                }
                 ContactKind::EdgeFace(..) => unread(UnreadTie::EdgeFace),
                 ContactKind::FaceFace(..) => unread(UnreadTie::FaceFace),
             }
@@ -345,36 +354,35 @@ mod kind_rows {
         };
         let records = |pairs: &[_]| records_on(&body, pairs);
         // Each row: the record's cells, the refusal, and the ties it reads
-        // (two vertices, a vertex inside an edge).
+        // (two vertices, a vertex inside an edge, a vertex inside a face).
         let rows = [
-            (Cell::Vertex(o), Cell::Vertex(xyz), None, (1, 0)),
+            (Cell::Vertex(o), Cell::Vertex(xyz), None, (1, 0, 0)),
             (
                 Cell::Edge(ox),
                 Cell::Edge(top),
                 Some(UnreadTie::EdgeSpan),
-                (0, 0),
+                (0, 0, 0),
             ),
-            (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1)),
-            (
-                Cell::Vertex(o),
-                Cell::Face(far),
-                Some(UnreadTie::VertexFace),
-                (0, 0),
-            ),
+            (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1, 0)),
+            (Cell::Vertex(o), Cell::Face(far), None, (0, 0, 1)),
             (
                 Cell::Edge(ox),
                 Cell::Face(far),
                 Some(UnreadTie::EdgeFace),
-                (0, 0),
+                (0, 0, 0),
             ),
         ];
-        for (a, b, want, (vertices, on_edges)) in rows {
+        for (a, b, want, ties) in rows {
             let read = self_ties(&body, &records(&[(a, b)]), false, band);
             let got = read.unread.first().map(|&(_, _, kind)| kind);
             assert_eq!(got, want, "{a:?} against {b:?}: {read:?}");
             assert_eq!(
-                (read.ties.vertices.len(), read.ties.on_edges.len()),
-                (vertices, on_edges),
+                (
+                    read.ties.vertices.len(),
+                    read.ties.on_edges.len(),
+                    read.ties.on_faces.len()
+                ),
+                ties,
                 "{a:?} against {b:?}: the ties it reads: {read:?}"
             );
         }

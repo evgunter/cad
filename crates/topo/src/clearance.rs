@@ -4436,6 +4436,11 @@ struct Named {
 /// ([`boundary_of`]). The classes are the body's own and its records':
 /// no tie is inferred from where two cells lie.
 ///
+/// **A vertex a record ties inside a face** is one shared vertex with the
+/// point it rests on, a puncture of the face: the face's lifted boundary
+/// holds the point as a vertex under the vertex's class name, with no rim
+/// ([`Self::punctures`], [`boundary_of`]).
+///
 /// **A vertex a record ties inside a line edge** is one shared vertex
 /// with the point it rests on: each face of the edge reads its rim cut
 /// there into pieces ([`Self::cuts`], [`boundary_of`]), the cut named by
@@ -4447,6 +4452,8 @@ pub(crate) struct PointTies {
     edges: BTreeMap<EdgeKey, (EdgeKey, bool)>,
     /// Each line edge a record ties a vertex inside, with those vertices.
     cuts: BTreeMap<EdgeKey, Vec<VertexKey>>,
+    /// Each face a record ties a vertex inside, with those vertices.
+    punctures: BTreeMap<FaceKey, Vec<VertexKey>>,
 }
 
 impl PointTies {
@@ -4496,10 +4503,15 @@ impl PointTies {
         for &(v, e) in &records.on_edges {
             cuts.entry(e).or_default().push(v);
         }
+        let mut punctures: BTreeMap<FaceKey, Vec<VertexKey>> = BTreeMap::new();
+        for &(v, f) in &records.on_faces {
+            punctures.entry(f).or_default().push(v);
+        }
         Self {
             vertices,
             edges,
             cuts,
+            punctures,
         }
     }
 
@@ -4667,6 +4679,15 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             );
         }
         let mut cut_images: BTreeMap<HalfEdgeKey, Vec<Point2<Interval>>> = BTreeMap::new();
+        // Each vertex a tie rests inside the face: a vertex of its lifted
+        // boundary under its class's name, on no rim.
+        for &own in ties.punctures.get(&face).into_iter().flatten() {
+            let at = point(body.points.get(body.vertices.get(own)?.point)?);
+            let name = ties.class(own);
+            out.vertices.insert(name, at);
+            named.vertices.entry(name).or_default().insert(own);
+            pts.push(at);
+        }
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
