@@ -2519,3 +2519,5 @@ Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the
 - **Other gates:** topo fast 4840/4840, sweep fast 3067/3067; live::tests passes now.
 - **demo-tour:** klein 5/5 and gallery 3/3; the 4 teapot walls are unverified, left to the nightly as before.
 I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tied}`, and `crescent` fed only the tied pairs.
+
+2026-12-07 17:37Z — Lane G's demo-tour on 8706's merged head 3e3e6b98d: 12/12 green. That covers klein 5/5, gallery 3/3 and all 4 teapot walls; each teapot wall ran 47–59 min. Nothing about 8706 is left unverified. Lane G is archived.
