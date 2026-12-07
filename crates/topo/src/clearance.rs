@@ -4038,7 +4038,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     };
     let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
         return unsupported(if ties.cuts_face(body, face) {
-            "a face whose rim a vertex tie cuts where the cut does not read"
+            "a face whose rim a tie cuts where the cut does not read"
         } else if ties.punctures.contains_key(&face) {
             "a face a vertex tie punctures where the puncture does not read"
         } else {
@@ -4507,6 +4507,9 @@ pub(crate) struct PointTies {
     resting: BTreeMap<EdgeKey, Vec<VertexKey>>,
     /// Each face a record ties a vertex inside, with those vertices.
     punctures: BTreeMap<FaceKey, Vec<VertexKey>>,
+    /// Each pair of line edges a record ties along part of one line, with
+    /// the two vertices that end their shared span.
+    spans: Vec<crate::rest_facts::SpanTie>,
 }
 
 impl PointTies {
@@ -4565,6 +4568,7 @@ impl PointTies {
             edges,
             resting,
             punctures,
+            spans: records.spans.clone(),
         }
     }
 
@@ -4585,15 +4589,19 @@ impl PointTies {
         self.edges.get(&e).copied().unwrap_or((e, false))
     }
 
-    /// Whether a vertex tie rests inside an edge of `face`.
+    /// Whether a vertex tie rests inside an edge of `face`, or a span tie
+    /// holds one: a rim the question reads as pieces.
     fn cuts_face<T: Real>(&self, body: &Body<T>, face: FaceKey) -> bool {
-        self.resting.keys().any(|&e| {
-            body.get_edge(e).is_some_and(|edge| {
-                [edge.he_plus, edge.he_minus]
-                    .iter()
-                    .any(|&he| body.face_of_half_edge(he) == Some(face))
+        self.resting
+            .keys()
+            .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
+            .any(|&e| {
+                body.get_edge(e).is_some_and(|edge| {
+                    [edge.he_plus, edge.he_minus]
+                        .iter()
+                        .any(|&he| body.face_of_half_edge(he) == Some(face))
+                })
             })
-        })
     }
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
@@ -4665,6 +4673,138 @@ fn piece_key<T: Real>(body: &Body<T>, e: EdgeKey, k: usize) -> Option<EdgeKey> {
         .then(|| slotmap::KeyData::from_ffi((1 << 32) | idx).into())
 }
 
+/// Piece `k` of an edge.
+type PieceOf = (EdgeKey, usize);
+
+/// Each piece's parent in its class, and whether it runs the other way
+/// from it ([`Pieces::of`]).
+type Parents = BTreeMap<PieceOf, (PieceOf, bool)>;
+
+/// **A line edge read as pieces** ([`boundary_of`]): its lifted carrier,
+/// the parameters of its ends and cuts in order, their class names, and
+/// the cuts.
+#[derive(Clone, Debug)]
+struct Lined {
+    carrier: geom::Curve3<Interval>,
+    bounds: Vec<Interval>,
+    names: Vec<VertexKey>,
+    cuts: Vec<Cut>,
+}
+
+/// **The pieces of the edges a face's pieced rims reach, and each piece's
+/// class** ([`PointTies::spans`]): two edges a record ties along part of
+/// one line share a span between two named ends, and each one's pieces
+/// over it, from one end to the other, are one shared edge with the
+/// other's, piece by piece. A class is named by its least piece, each
+/// piece with whether it runs the other way from it.
+struct Pieces {
+    lined: BTreeMap<EdgeKey, Lined>,
+    class: BTreeMap<(EdgeKey, usize), (EdgeKey, usize, bool)>,
+}
+
+impl Pieces {
+    /// The pieces of `start`'s edges and of every edge a span reaches from
+    /// them, read by `line_of`.
+    ///
+    /// `None` where an edge does not read, a span's ends are not both
+    /// names of each edge, the two edges hold different numbers of pieces
+    /// over it, a class turns against itself, or a class holds pieces of
+    /// two edges no span of their own ties: a tie is never inferred from
+    /// two others.
+    fn of(
+        ties: &PointTies,
+        start: &BTreeSet<EdgeKey>,
+        line_of: impl Fn(EdgeKey) -> Option<Lined>,
+    ) -> Option<Self> {
+        let mut lined: BTreeMap<EdgeKey, Lined> = BTreeMap::new();
+        let mut todo: Vec<EdgeKey> = start.iter().copied().collect();
+        while let Some(e) = todo.pop() {
+            if lined.contains_key(&e) {
+                continue;
+            }
+            lined.insert(e, line_of(e)?);
+            todo.extend(
+                ties.spans
+                    .iter()
+                    .filter(|s| s.edges.contains(&e))
+                    .flat_map(|s| s.edges),
+            );
+        }
+        // Union by least node, with each node's turn against its root.
+        let mut parent: Parents = BTreeMap::new();
+        fn root(parent: &Parents, mut n: PieceOf) -> (PieceOf, bool) {
+            let mut turned = false;
+            while let Some(&(up, t)) = parent.get(&n) {
+                turned ^= t;
+                n = up;
+            }
+            (n, turned)
+        }
+        for span in &ties.spans {
+            let [a, b] = span.edges;
+            let (Some(la), Some(lb)) = (lined.get(&a), lined.get(&b)) else {
+                continue;
+            };
+            let over = |l: &Lined| -> Option<(Vec<usize>, bool)> {
+                let at = |v: VertexKey| l.names.iter().position(|&n| n == ties.class(v));
+                let (x, y) = (at(span.ends[0])?, at(span.ends[1])?);
+                Some(if x < y {
+                    ((x..y).collect(), false)
+                } else {
+                    ((y..x).rev().collect(), true)
+                })
+            };
+            let ((pa, ta), (pb, tb)) = (over(la)?, over(lb)?);
+            if pa.len() != pb.len() || pa.is_empty() {
+                return None;
+            }
+            for (&ka, &kb) in pa.iter().zip(&pb) {
+                let (ra, ua) = root(&parent, (a, ka));
+                let (rb, ub) = root(&parent, (b, kb));
+                let turn = ua ^ ub ^ ta ^ tb;
+                if ra == rb {
+                    if turn {
+                        return None;
+                    }
+                    continue;
+                }
+                let (low, high) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                parent.insert(high, (low, turn));
+            }
+        }
+        let mut class = BTreeMap::new();
+        let mut members: BTreeMap<(EdgeKey, usize), BTreeSet<EdgeKey>> = BTreeMap::new();
+        for (&e, l) in &lined {
+            for k in 0..l.names.len() - 1 {
+                let ((least, at), turned) = root(&parent, (e, k));
+                class.insert((e, k), (least, at, turned));
+                members.entry((least, at)).or_default().insert(e);
+            }
+        }
+        let recorded = |a: EdgeKey, b: EdgeKey| {
+            ties.spans
+                .iter()
+                .any(|s| s.edges == [a, b] || s.edges == [b, a])
+        };
+        for edges in members.values() {
+            let edges: Vec<_> = edges.iter().copied().collect();
+            for (i, &a) in edges.iter().enumerate() {
+                if edges[i + 1..].iter().any(|&b| !recorded(a, b)) {
+                    return None;
+                }
+            }
+        }
+        Some(Self { lined, class })
+    }
+
+    /// The class of piece `k` of `e`: its least piece, and whether `e`'s
+    /// piece runs the other way from it. A piece no span reaches is its
+    /// own class.
+    fn class(&self, e: EdgeKey, k: usize) -> (EdgeKey, usize, bool) {
+        self.class.get(&(e, k)).copied().unwrap_or((e, k, false))
+    }
+}
+
 /// The face's boundary region, and the boundary itself lifted.
 ///
 /// The region is the hull of every boundary edge's region — its
@@ -4729,29 +4869,48 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // A tie is read on a plane alone: tier 3′ cuts only a line between
         // planar faces, and punctures only a planar face.
         let plane = crate::census::planar(body, face);
-        // Each edge of the face a tie cuts ([`PointTies::cuts`]).
-        let mut cut: BTreeMap<EdgeKey, Vec<Cut>> = BTreeMap::new();
-        for &ek in ties.resting.keys() {
-            let e = body.get_edge(ek)?;
-            if ![e.he_plus, e.he_minus]
-                .iter()
-                .any(|&he| body.face_of_half_edge(he) == Some(face))
-            {
-                continue;
-            }
-            // Each piece is read off its carrier and span alone, as a plane
-            // reads a rim.
-            if !plane {
-                return None;
-            }
+        // Each edge of the face a tie cuts ([`PointTies::cuts`]) or ties
+        // along a span ([`PointTies::spans`]), read as pieces, each piece
+        // named by its class ([`Pieces`]). Each piece is read off its
+        // carrier and span alone, as a plane reads a rim.
+        let on_face = |ek: EdgeKey| {
+            body.get_edge(ek).is_some_and(|e| {
+                [e.he_plus, e.he_minus]
+                    .iter()
+                    .any(|&he| body.face_of_half_edge(he) == Some(face))
+            })
+        };
+        let pieced: BTreeSet<EdgeKey> = ties
+            .resting
+            .keys()
+            .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
+            .copied()
+            .filter(|&ek| on_face(ek))
+            .collect();
+        if !pieced.is_empty() && !plane {
+            return None;
+        }
+        let line_of = |ek: EdgeKey| -> Option<Lined> {
             let curve = body.proven_edge(ek).certified()?;
             let (t0, t1) = curve.params();
             let carrier = curve.carrier().map_scalar(lift.sealed());
-            cut.insert(
-                ek,
-                ties.cuts(body, ek, &carrier, (lift.of(t0), lift.of(t1)), point)?,
-            );
-        }
+            let span = (lift.of(t0), lift.of(t1));
+            let cuts = ties.cuts(body, ek, &carrier, span, point)?;
+            let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
+            Some(Lined {
+                bounds: std::iter::once(span.0)
+                    .chain(cuts.iter().map(|c| c.t))
+                    .chain(std::iter::once(span.1))
+                    .collect(),
+                names: std::iter::once(ends[0])
+                    .chain(cuts.iter().map(|c| c.name))
+                    .chain(std::iter::once(ends[1]))
+                    .collect(),
+                carrier: carrier.with_span_memo(),
+                cuts,
+            })
+        };
+        let pieces = Pieces::of(ties, &pieced, line_of)?;
         if ties.punctures.contains_key(&face) && !plane {
             return None;
         }
@@ -4849,6 +5008,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
             .collect();
+        // The pieces of the face's pieced rims, by name: a face holding two
+        // edges tied along a span holds one piece with the uses of both.
+        let mut out_pieces: BTreeMap<EdgeKey, Rim> = BTreeMap::new();
         for (ek, hes) in halves {
             let e = body.proven_edge(ek);
             let curve = e.certified()?;
@@ -4895,8 +5057,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let stated = (T::WITNESS == geom_core::Witness::Inexact)
                 .then(|| stated_conic(curve.carrier()))
                 .flatten();
-            let cuts = cut.get(&ek).map_or(&[][..], Vec::as_slice);
-            if cuts.is_empty() {
+            let Some(line) = pieces.lined.get(&ek).filter(|_| pieced.contains(&ek)) else {
                 out.edges.push(Rim {
                     key: ek,
                     stated,
@@ -4905,54 +5066,59 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     uses,
                 });
                 continue;
-            }
-            // A cut rim: one piece between each two of its ends and cuts,
-            // each named by `piece_key` and owned by `ek`, so tier 3's facts
-            // on `ek` serve each. Each cut is a vertex of the face, under
-            // its class's name.
+            };
+            // A pieced rim: one piece between each two of its ends and cuts,
+            // each named by its class's least piece (`piece_key`) and owned
+            // by `ek`, so tier 3's facts on `ek` serve each. A piece tied
+            // along a span to another edge's is read on that piece's carrier
+            // and span, its uses turned where the two run apart. Each cut is
+            // a vertex of the face, under its class's name.
             if hes.iter().any(|he| own_edge.get(he) != Some(&ek)) {
                 return None;
             }
-            for c in cuts {
+            for c in &line.cuts {
                 out.vertices.insert(c.name, c.at);
                 named.vertices.entry(c.name).or_default().insert(c.own);
                 pts.push(c.at);
             }
-            let bounds: Vec<Interval> = std::iter::once(span.0)
-                .chain(cuts.iter().map(|c| c.t))
-                .chain(std::iter::once(span.1))
-                .collect();
-            let names: Vec<VertexKey> = std::iter::once(ends[0])
-                .chain(cuts.iter().map(|c| c.name))
-                .chain(std::iter::once(ends[1]))
-                .collect();
-            for k in 0..=cuts.len() {
-                let key = piece_key(body, ek, k)?;
+            for k in 0..line.names.len() - 1 {
+                let (least, at, turned) = pieces.class(ek, k);
+                let read = pieces.lined.get(&least)?;
+                let key = piece_key(body, least, at)?;
                 named.edges.entry(key).or_default().insert(ek);
                 // A plane reads no chart image or row of a rim: its chart
                 // curve is derived from the rim's carrier and span.
-                let piece_uses = uses
-                    .iter()
-                    .map(|whole: &Use| Use {
-                        plus: whole.plus,
-                        image: None,
-                        iso: None,
-                        curve: None,
-                    })
-                    .collect();
-                out.edges.push(Rim {
-                    key,
-                    stated: stated.clone(),
-                    arc: Some((carrier.clone(), (bounds[k], bounds[k + 1]))),
-                    ends: [names[k], names[k + 1]],
-                    uses: piece_uses,
+                let piece_uses = uses.iter().map(|whole: &Use| Use {
+                    plus: whole.plus != turned,
+                    image: None,
+                    iso: None,
+                    curve: None,
                 });
+                match out_pieces.get_mut(&key) {
+                    Some(rim) => rim.uses.extend(piece_uses),
+                    None => {
+                        out_pieces.insert(
+                            key,
+                            Rim {
+                                key,
+                                stated: stated.clone(),
+                                arc: Some((
+                                    read.carrier.clone(),
+                                    (read.bounds[at], read.bounds[at + 1]),
+                                )),
+                                ends: [read.names[at], read.names[at + 1]],
+                                uses: piece_uses.collect(),
+                            },
+                        );
+                    }
+                }
             }
         }
+        out.edges.extend(out_pieces.into_values());
         // A face a tie cuts lists no walk of its outer loop: its rim's
         // pieces are no rows of the loop's lift.
         out.outer = outer
-            .filter(|o| !o.is_empty() && cut.is_empty())
+            .filter(|o| !o.is_empty() && pieced.is_empty())
             .and_then(|o| {
                 o.iter()
                     .map(|&he| {

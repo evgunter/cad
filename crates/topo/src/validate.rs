@@ -2954,8 +2954,9 @@ impl fmt::Display for CensusContact {
 /// census holds on its citation alone. The question reads two vertices
 /// at one point as one shared vertex, a vertex inside a planar face, or
 /// inside a line edge between planar faces, as one shared vertex with the
-/// point it rests on, and two line edges end to end on one segment as one
-/// shared edge.
+/// point it rests on, two line edges end to end on one segment as one
+/// shared edge, and two line edges between planar faces along part of
+/// one line as one shared edge over the span they share.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -2983,9 +2984,22 @@ pub enum UnreadTie {
     VertexTiedEdge,
     /// Two edges whose interiors cross at a point.
     EdgeCrossing,
-    /// Two line edges on one line that do not run end to end between the
-    /// same two vertices: the span they share is part of either.
+    /// Two line edges along part of one line whose records name more than
+    /// two ends of the span they share: no reading of one span.
     EdgeSpan,
+    /// Two line edges along part of one line where an end of the span
+    /// they share is named by no record or key: an end of one edge inside
+    /// the other that no vertex–edge record states, or an end of each at
+    /// one point that no vertex, point key or vertex–vertex record joins.
+    /// A tie is never inferred from where a vertex lies.
+    EdgeSpanEndUnrecorded,
+    /// Two edges along part of one line where either is no line between
+    /// two planar faces: the question cuts and ties only such edges.
+    EdgeSpanOffPlanes,
+    /// Two line edges along part of one line where either is tied end to
+    /// end to another edge: the edge is read as one with the other, and is
+    /// not cut.
+    EdgeSpanOnTiedEdge,
     /// Two edges along one curve.
     EdgeCurve,
     /// Two line edges end to end that the class of tied edges names as
@@ -3008,7 +3022,18 @@ impl UnreadTie {
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgeCrossing => "two edges crossing at a point",
-            Self::EdgeSpan => "two edges along part of one line",
+            Self::EdgeSpan => {
+                "two edges along part of one line whose records name more than two ends of it"
+            }
+            Self::EdgeSpanEndUnrecorded => {
+                "two edges along part of one line where no record names an end of it"
+            }
+            Self::EdgeSpanOffPlanes => {
+                "two edges along part of one line where an edge is no line between planar faces"
+            }
+            Self::EdgeSpanOnTiedEdge => {
+                "two edges along part of one line where an edge is tied end to end to another"
+            }
             Self::EdgeCurve => "two edges along one curve",
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
             Self::EdgeFace => "an edge on a face",
