@@ -11484,7 +11484,10 @@ fn tmp_embedcone_row1_probe() {
                 continue;
             }
             ask(&tag, &wedge::<f64>(&turned_plane(k), (1.0, 1.0), theta));
-            ask(&tag, &wedge::<Interval>(&turned_plane(k), (1.0, 1.0), theta));
+            ask(
+                &tag,
+                &wedge::<Interval>(&turned_plane(k), (1.0, 1.0), theta),
+            );
         }
     }
 }

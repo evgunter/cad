@@ -255,7 +255,10 @@ pub(crate) mod tmp {
 }
 
 fn tmp_kind(s: &Surface<Interval>) -> String {
-    format!("{s:?}").chars().take_while(|c| c.is_alphanumeric()).collect()
+    format!("{s:?}")
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect()
 }
 
 fn tmp_clip(c: &Clip) -> String {
