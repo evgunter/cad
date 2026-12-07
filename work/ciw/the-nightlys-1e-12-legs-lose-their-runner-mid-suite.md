@@ -60,3 +60,20 @@ to that list. A lower priority, or a test group capping how many of those
 rows run at once, trades the leg's tail time for its memory peak.
 
 Signed: (GREEN lane `green-nightly-shards`)
+
+## 2026-12-07 — the same on `probe.yml`, base and head alike
+
+`heldrecords/lineage-read`'s measurement (`probe.yml`, `-p sweep`, slow
+set, ε 1e-12, filtered to tests named `c`–`q` or `r`–`z`) lost its
+runner on main `89b6255c7` and on the lane's head alike, twice each
+(runs 47926330125, 47926336247, 47926354149, 47926358978, with
+re-runs). In flight each time: `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops`,
+`…_in_two_loops_turned`, `…_wider_than_the_wall`,
+`germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs`,
+`germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint`,
+`germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds`,
+`verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly`,
+`reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`,
+`verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume`.
+So a lane cannot take a per-test 1e-12 slow-set reading of `sweep`
+on `probe.yml` either.
