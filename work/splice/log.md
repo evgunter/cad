@@ -2502,3 +2502,10 @@ Not taken (style): the reader triplication (P3 row exists), mutants.py (dated), 
 2026-12-07 15:16Z — **8706 F1 re-ruled** after lane G stopped and reported. No clean typed-refusal site exists. The aligned ∩ carries each wall's π seam plus an EdgeEdge record (2v3/4v1; B ∩ A 6v1/16v5), which is exactly the form main already ships unrefused for nested-kiss fat ∖ thin (wedge_end_doors). TANG's open row `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material` owns that typed refusal. The only candidate site is new result-gate code, which would also flip main's nested-kiss pin and is TANG's ground.
 
 Ruling: ship the seam form, pinned to that TANG row, with new witnesses appended to it and the PR body stating the typed-refusal → seam-form move plainly. No `[ev]` PR: README:587 is unchanged and main already carries the defect with an open row. To tell Ev: 8706 turns a typed refusal into a known-defective form on more poses.
+
+2026-12-07 15:40Z — 8706 F2–F7 done locally by lane G:
+- F2: witness row `a_crescent_between_circle_bounds_reads_off_their_walls` goes red under the direction-only mutant.
+- F3/F4: `bounds_overlap` is now an `Answering::Any` climb returning Overlap/Touch/Tied, and `crescent` reads only the tied pairs on plane faces.
+- F5: docs fixed.
+- F6: three rows filed. The tier-3′ blind spot went to CENSUSREAD (census.rs is that program's ground); I accept that.
+Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the gates, then pushes.
