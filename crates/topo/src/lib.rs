@@ -1950,3 +1950,22 @@ pub use validate::{
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+
+#[doc(hidden)]
+pub fn mutant(name: &str) -> bool {
+    std::env::var("CAD_MUT").is_ok_and(|m| m == name)
+}
+std::thread_local! {
+    static REVIEW_HITS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+#[doc(hidden)]
+pub fn probe_hit(what: &'static str) {
+    REVIEW_HITS.with(|h| h.borrow_mut().push(what));
+}
+#[doc(hidden)]
+pub fn probe_flush() {
+    let hits = REVIEW_HITS.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    if hits.contains(&"own-row") {
+        panic!("REVIEWPROBE {hits:?}");
+    }
+}

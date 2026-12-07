@@ -5637,7 +5637,9 @@ pub(super) fn output_input_end<T: Real>(
     desc: &Descendants,
     inputs: [&Body<T>; 2],
 ) -> Option<End> {
-    Operand::BOTH.into_iter().find_map(|input| {
+    let order = if crate::mutant("m6") { [Operand::B, Operand::A] } else { Operand::BOTH };
+    for v in views { crate::probe_hit(match v { KeyView::Direct => "view-direct", KeyView::Graft(_) => "view-graft", KeyView::Absent => "view-absent" }); }
+    order.into_iter().find_map(|input| {
         let view = views[input.index()];
         let key = match cell {
             Cell::Edge(e) => Cell::Edge(view.edge_from(e)?),
@@ -5648,6 +5650,8 @@ pub(super) fn output_input_end<T: Real>(
                 // Each row mints a face no earlier row names, so the walk
                 // back ends.
                 while let Some(&up) = from.get(&g) {
+                    if crate::mutant("m4") { break; }
+                    crate::probe_hit("div-walk");
                     g = up;
                 }
                 Cell::Face(g)
@@ -5655,7 +5659,11 @@ pub(super) fn output_input_end<T: Real>(
             Cell::Vertex(_) => return None,
         };
         let end = input_end((input, key), &ledger.mints);
-        super::records::holds(inputs[end.0.index()], end.1).then_some(end)
+        if end.1 != key { crate::probe_hit("mints-root"); }
+        if crate::mutant("m1") { return Some(end); }
+        let h = super::records::holds(inputs[end.0.index()], end.1);
+        if !h { crate::probe_hit(match input { Operand::A => "holds-false-A", Operand::B => "holds-false-B" }); }
+        h.then_some(end)
     })
 }
 

@@ -637,9 +637,14 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     }
                     k
                 }
-                let on_edge = input_end(Cell::Edge(came_in(&edge_from, edge)))
+                let ce = if crate::mutant("m2") { edge } else { came_in(&edge_from, edge) };
+                if ce != edge { crate::probe_hit("edge-came-in"); }
+                let cf = if crate::mutant("m3") { face } else { came_in(&face_from, face) };
+                if cf != face { crate::probe_hit("face-came-in"); }
+                crate::probe_hit("own-row");
+                let on_edge = input_end(Cell::Edge(ce))
                     .ok_or_else(|| refused(EdgeInFaceGap::MintedEdge))?;
-                let on_face = input_end(Cell::Face(came_in(&face_from, face))).ok_or(
+                let on_face = input_end(Cell::Face(cf)).ok_or(
                     BooleanError::JoinDesync {
                         what: "a face the parting reads an edge in lies in no face of the op's \
                                inputs",
@@ -655,7 +660,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             Backed::Ends(_) => None,
         };
         let p = part(body, edge, face, &joined, band, tol)?;
-        edge_from.insert(p.parted.minted, edge);
+        if !crate::mutant("m5") { edge_from.insert(p.parted.minted, edge); }
         if let Some(divided) = p.parted.divided {
             face_from.insert(divided, face);
         }
@@ -702,6 +707,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         }
         parted.push(p.parted);
     }
+    crate::probe_flush();
     // A slit or a zero-area ring in a curved face is not measured
     // (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`):
     // the partings there build only where, all made, the two edges of
