@@ -66,7 +66,7 @@ pub(super) enum Got {
     /// `CertificateExceeded` on a face of this chart, from the trimmed
     /// lane's verdict (`trimmed::TrimmedFace::attempt`).
     CertificateExceeded(SurfaceKind),
-    /// `FoldedTriangle` on a face of this chart, from the trimmed lane's
+    /// `FoldedTriangle` on a face of this chart, from the chart lane's
     /// winding census.
     Folded(SurfaceKind),
     /// Anything else, spelled out.
@@ -538,7 +538,7 @@ pub(super) fn klein_elbow(r: f64) -> Body<f64> {
 /// **A hollowed partial revolve meshes, its cavity's torus wall on the
 /// torus row.** `topo::shell` builds both hollows; each has plane caps
 /// and a torus wall bounded by spirics, whose half-edges store
-/// `Pcurve::Spiric`. The trimmed lane meshes the wall from its chart row
+/// `Pcurve::Spiric`. The chart lane meshes the wall from its chart row
 /// at every δ, and the mesh is the body's ([`geometry`]). Every plane cap
 /// a spiric bounds is the planar lane's (`tessellate::route_of` sends every
 /// plane there).
@@ -590,7 +590,7 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
 /// frusta of `sweep`'s `reach_cone_split` rows, split through
 /// `(0, 0.5, 0)` by the plane of normal `(sin 0.3, cos 0.3, 0)`: each
 /// half's cone faces carry the section `Ellipse` with its exact
-/// `Pcurve::FocalSection` image stored, and the trimmed lane meshes them
+/// `Pcurve::FocalSection` image stored, and the chart lane meshes them
 /// from the face's chart row; the mesh is the body's ([`geometry`]).
 /// The widening frustum under C1's tilted brick (`sweep`'s
 /// `cone_join_lane`) meshes the same way in all six ops.
@@ -748,7 +748,7 @@ fn nappes(body: &Body<f64>) -> Vec<f64> {
 }
 
 /// **A cone face through its apex meshes at every scale and pose, and
-/// on either nappe.** The trimmed lane triangulates a cone face in its
+/// on either nappe.** The chart lane triangulates a cone face in its
 /// development (`mesh::trimmed`, "The development"), where the apex is
 /// one point and a ruling a ray from it, so no triangle lies along a
 /// ruling ([`geometry`]'s shape bound reds one), and the lattice, the
@@ -954,7 +954,7 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 /// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
 /// fitted loop, a periodic cubic, on a cylinder face and a sphere face
 /// that store its edges' `Pcurve::Projected` images (the union's one-band
-/// ball face holds it as a ring). The sphere face is the trimmed lane's
+/// ball face holds it as a ring). The sphere face is the chart lane's
 /// sphere row's, and the chord pass sizes the section edge from its
 /// image's speed bound (`chords::chart_image` admits a spline's projected
 /// image). No section edge reads an interior knot past multiplicity one,
@@ -1076,7 +1076,7 @@ fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> 
 /// donut `(2, 0.5)` about `y` and the bar through its tube (`sweep`'s
 /// `germ_plane_torus_spiric`, pose B2): the unions and the donut less the
 /// bar keep the ovals as rings of torus faces, which the route sends to
-/// the trimmed lane, and the lane triangulates each face's outer loop
+/// the chart lane, and the lane triangulates each face's outer loop
 /// less its ring. The other three ops put the spirics on an outer loop.
 /// The bar's face `y = 0.25` is the tube's latitude `π/6`, so at
 /// `δ = 10⁻³` the extreme chord point of the ring's spiric is within
@@ -1251,10 +1251,9 @@ fn a_slab_cut_by_an_ulp_tilted_ball_meshes_its_volume() {
 /// **A bar through a pipe's wall meshes in every op**, the three bars of
 /// `work/tesslane/a-notched-or-ringed-cylinder-wall-does-not-tessellate.md`
 /// and the brick turned 0.3 rad about `x` (`sweep`'s `verbs_germarms`).
-/// The notched walls, an iso domain that is no rectangle, are decided so
-/// at the curved lane's shape door (`props_rim_level`) and routed to the
-/// trimmed lane's cylinder arm; the holed walls, rings of rulings and
-/// arcs or of ellipse arcs alike, go there for their rings. ∩ and
+/// The notched walls, an iso domain that is no rectangle, and the holed
+/// walls, rings of rulings and arcs or of ellipse arcs alike, take the
+/// chart lane's cylinder lattice. ∩ and
 /// bar ∖ pipe mesh, the turned bar's through the same arm.
 #[test]
 fn a_notched_or_holed_pipe_wall_meshes() {
@@ -1299,10 +1298,10 @@ fn a_notched_or_holed_pipe_wall_meshes() {
 /// whose two side planes hold the axis — once from below the south pole
 /// to a parallel, across the chart's seam and beside it, and once from a
 /// parallel past the north pole: the ball's face keeps a re-entrant
-/// corner at the parallel, bounded by rims and meridians alone. The
-/// shape door decides that face is no rectangle (`props_rim_level`), so
-/// it goes to the trimmed lane's sphere arm, and every op meshes at
-/// every δ and is the body's ([`geometry`]). The cone and the torus have
+/// corner at the parallel, bounded by rims and meridians alone. Like
+/// every curved face it meshes on the chart lane's sphere arm, over the
+/// domain the lift reads from its loop, and every op meshes at every δ
+/// and is the body's ([`geometry`]). The cone and the torus have
 /// no such row: the boolean refuses a box through either wall
 /// (`CurvedPierceUnsupported`), so no door builds their notch.
 #[test]
@@ -1359,7 +1358,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
 /// face a whole turn round whose small end is `h` from the apex. Both
 /// halves mesh at δ `10⁻³`, `2·10⁻⁴` and `3·10⁻⁵`, each mesh is the
 /// body's ([`geometry`]), and the two halves' volumes sum to the cone's
-/// within the mesh's chord loss. It holds because the trimmed lane
+/// within the mesh's chord loss. It holds because the chart lane
 /// grades every gap of a cone face more than a quarter turn round to its
 /// lower radius (`trimmed::reach_graded`): with no row inside the radius
 /// where every chord certifies, the triangulation joined the small end
@@ -1424,11 +1423,17 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// [`a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`] revolved a
 /// quarter turn and cut at `h = 10⁻³` by the same plane: its cone faces
 /// span a quarter turn, where no triangle reaches past one, so the
-/// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
+/// chart lane grades none of their gaps (`trimmed::reach_graded`), and
 /// each half meshes to the triangle count its ungraded lattice gives:
 /// 554 triangles above, the lattice's 544 and 10 more from the fold
 /// rebuild of its triangles beside the apex that face away from the cone
-/// at a corner, and 420 below. What the row is for is that the grading
+/// at a corner, and 358 below. The half below is the cone within
+/// `h = 10⁻³` of the apex, whose radius is far inside δ, so its azimuth
+/// step is vacuous: it is counted at the angular cap, two columns over
+/// its quarter turn however that window was read (here 1.3e-14 long),
+/// which `repeat_columns` lifts to three, and its rows are laid at
+/// `ρ_max` times the cap. The half above has a finite step under the
+/// cap, and the cap moves neither. What the row is for is that the grading
 /// leaves a quarter-turn face alone: with the quarter-turn exemption taken
 /// out of `reach_graded` the half above holds 578. The count is held at
 /// the default ε; off
@@ -1476,7 +1481,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![554, 420],
+            vec![554, 358],
             "the halves' triangles, above and below"
         );
     }
@@ -1575,7 +1580,7 @@ fn a_cone_sliver_between_two_plane_faces_meshes_manifold() {
 
 /// **A cone wall holding a ring of ellipse arcs meshes on the cone row**
 /// (`sweep`'s `cone_join_lane`, pose T1): the unions and cone ∖ box keep
-/// the ring, and the trimmed lane meshes the face in the cone's
+/// the ring, and the chart lane meshes the face in the cone's
 /// development, the ring with the outer loop; the other three ops trim
 /// the cone face's outer loop by an ellipse.
 #[test]
@@ -2137,13 +2142,13 @@ fn a_ringless_cone_face_near_its_apex_meshes_sound() {
 /// the edge crosses the cone's axis: in the ops that keep the cone's
 /// wall about that edge (both unions, cone ∖ box) the cone face is half
 /// the cone, apex to rim, each side ruling split where the box meets it.
-/// A straight side holding a point sends the face to the trimmed lane
-/// (`walk::splits_a_straight_side`), which walks it (`tessellate::Lane::Walked`):
-/// its triangles join its rim to the apex in order of angle, and no
-/// triangle takes three points of one ruling. The rectangle lane triangulated its chart, where
-/// the apex is a row and a ruling a column, and fanned the apex down the
-/// column beside the split side into triangles of no area, which the
-/// join refuses (`crates/mesh/README.md` `[mesh.winding]`).
+/// Its lift is two rows, the rim and the apex, so the chart lane walks it
+/// (`ruled_walk`): its triangles join its rim to the apex in order of
+/// angle, and no triangle takes three points of one ruling. A
+/// triangulation of its chart, where the apex is a row and a ruling a
+/// column, fans the apex down the column beside the split side into
+/// triangles of no area, which the join refuses (`crates/mesh/README.md`
+/// `[mesh.winding]`).
 ///
 /// **By ε.** Every cell meshes at the default, `10⁻⁶` and `10⁻¹²`.
 #[test]
@@ -2279,7 +2284,7 @@ fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
 /// "No rows" is held by the rowless rows (`rowless_cylinders`): `p = 0`
 /// on the walls, `p = 4` on the two-hole cells.
 ///
-/// **Before the join split them**, the trimmed lane's shared-side cure put
+/// **Before the join split them**, the chart lane's shared-side cure put
 /// a point inside nearly every triangle of the first triangulation here
 /// (measured on the first pair: 86 triangles at δ 0.5, 182 at 0.1, 408 at
 /// 0.02, up to 2.2 times what the face took when it laid rows); that cure
@@ -2337,6 +2342,39 @@ fn crossing_rods_mesh_manifold() {
                 );
                 eprintln!("{what}: not built at ε {:e}: {other}", tol().eps());
             }
+        }
+    }
+}
+
+/// **A pipe notched by a box cornered on the cylinder's seam meshes at
+/// every δ.** The unit pipe `z ∈ [−2, 2]` less `brick((0, 3), (0, 3), z)`
+/// for `z ∈ (0.5, 3)` and `z ∈ (−0.5, 0.5)`: the box's corner edge lies on
+/// the seam's half-plane, so the wall beside the notch has a side on the
+/// seam (`u = 0` and `u = 2π` of the chart). The retired lane refused that
+/// neighbour `CertificateExceeded` at a bound of about 0.4 at every δ here
+/// (`work/tesslane/a-seam-cornered-cylinder-notchs-rectangle-neighbour-exceeds-its-certificate.md`).
+/// On the chart lane every face meshes and the mesh passes `check_mesh`:
+/// a return of that refusal, or any other, is red.
+#[test]
+fn a_pipe_notched_on_its_seam_meshes_at_every_delta() {
+    let pipe = finished("the pipe", rod(1.0, -2.0, 4.0), tol());
+    for (what, z) in [("z (0.5, 3)", (0.5, 3.0)), ("z (-0.5, 0.5)", (-0.5, 0.5))] {
+        let notch = finished(
+            "the box",
+            brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()),
+            tol(),
+        );
+        let cut = topo::subtract(&pipe, &notch, tol())
+            .unwrap_or_else(|e| panic!("{what}: the cut builds: {e:?}"));
+        let body = Body::clone(&cut.body().expect("a body").body);
+        for delta in [5e-3, 1e-3, 2e-4] {
+            let mesh = mesh::tessellate(&body, delta, tol())
+                .unwrap_or_else(|e| panic!("{what} at δ {delta}: meshes: {e:?}"));
+            assert_eq!(
+                mesh::validate::check_mesh(&mesh).map(|_| ()),
+                Ok(()),
+                "{what} at δ {delta}: check_mesh"
+            );
         }
     }
 }

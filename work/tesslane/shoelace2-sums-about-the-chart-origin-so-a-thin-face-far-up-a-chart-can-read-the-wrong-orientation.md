@@ -47,3 +47,5 @@ Sum about a polygon-local anchor (the first point, or the bbox centre as
 re-derived with the cause named.
 
 2026-11-20 (`tesslie/empty-patch`, PR 7196): a sum landing on zero no longer refuses `MissingEntity` in `trim_orientation`. The face goes on to the constraint pass, which refuses `BoundaryBoundsNoRegion` where the loops bound nothing and `TrimLoopOrientation` where they bound a region but have no orientation. The sign question this row raises is unchanged.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) `walk::loop_area`, the precedent this row cites, retired with the curved lane (the file is now the crate-private `boundary` module, which holds no area). The defect, `planar::shoelace2` summing about the chart origin, is unchanged.

@@ -638,7 +638,6 @@ which is what actually moves the number.
 | boolean/fate.rs (`corner_holds`, `tip_wraps`, through `sign_at`; `bisector`; `tip_wraps`' half-turn count, through `Period::decide`) | bool_fate_corner / bool_fate_corner_straddle | `n̂ · (a × b)` and `a · b` of two unit directions at a fate cut's corner (the sine and cosine of their angle), levered at the shorter of their reaches (`sectors::reading_lever`), at both bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_straddle`; a sector's bisector sum's length, levered at the nearer of its bounds' reaches; a loop's turning left to its half-turn corners, an angle read against the half-turn's marks (a quarter-turn either side of each whole count), levered at the least of the loop's runs' reaches from below | m | OK |
 | boolean/overlap.rs (`overlap`: `sort_params`, `one_sense`) | bool_overlap_cut_order / bool_overlap_senses | two meetings' parameter difference times the carrier's speed at the span's middle; the dot of two unit outward normals, dimensionless, levered at 1 m (`place` decides nothing: its point is held on the face's carrier, `topo::held::Held`) | m | OK |
 | boolean/reduce.rs (`sheets_part`) | bool_touch_sheets_part | `û · v̂` of two unit directions into two tangent faces at a touch of their boundaries (`stands::inward`, each about its face's outward normal), a cosine levered at the longer of the two faces' reaches from their edges (`wedge_reach`, m) | m | OK |
-| boolean/join.rs (`stands_on`) | bool_rim_face_opposed | `n̂ · n̂_f` of a closed rim's coplanar planar face and the face it meets at a boundary vertex, unit outward normals, a cosine levered at the rim face's reach from the rim (`wedge_reach`, m) | m | OK |
 | boolean/sectors.rs:342–433 | bool_sector_within / bool_dir_* / bool_faces_parallel | sin/cos × sector arm (arm = shorter bounding chord, m; every caller passes unit dirs — verified); a pair `bool_faces_parallel` reads Zero is a near-coincidence and goes to the carrier ladder with every code On (its arm-setting bound reads On or in band) | m | OK |
 | bound_side.rs (`read`, through `boolean::sectors::bound_read` / `given_side` — the edge-sector site, the pierce, recl's line cone (`sheet_side`), `vtxfac::cone_classes` and `partner_side` — and `splitting`'s `read_plane_side`) | bool_chord_side / enters_material / bool_pierce_sector_side_curved | a LINE bound: its far vertex's signed distance from the plane through the base vertex (`link::metric::Distance::of`); a curved bound: cos × its own extent; a bisector: cos × its sector's arm (`Distance::departure`'s rise, `geom_brep::rise`); both decided through `link::metric::settle` on the caller's `Reading` — the band alone, or a cone's over its tie (`link::Cone::reading`; a vertex pair's for `partner_side`), where a definite sign also clears the slack and one that does not is a tie; the curvature charge: the bound's tangent RAY's least separation from the face past the sagitta, `slope·l − l²/lever` at `l = min(slope·lever/2, reach)`, where it peaks within the bound's own reach (a statement about the ray for every reach kind, not a point of a curved edge or a bisector) | m | FIXED (CONTACT-9; every bound was cos × the shorter sector arm, so a long line edge read On while its far end stood hundreds of bands off) |
 | bound_side.rs (`Tie::descend`) | tangent_sector_order2 / tangent_sector_order2_arm | a first-order tie's parting: the bound's bend past the face's normal section along it, × arm²/2 at the shortest of the bound's reach, the face's lever and its least radius (`geom_brep::parting`, through `link::metric::Distance::departure`), decided through `link::metric::settle` on the first order's `Reading`, the arm gated by `geom_brep::parting_arm`; over a cone's tie a parting that does not clear the slack is unresolved, and a tie the slack made reads the rise at the arm and the parting together (`Departure::Jet`), its point's displacement to second order | m | OK |
@@ -1266,9 +1265,22 @@ Flagged, NOT fixed here (dispositions):
   each support the hull of `⟨P, n⟩` over the cell's restricted,
   dehomogenized control points (`NurbsSurface::rect_net`), an analytic
   carrier's mean-value form about the cell's centre (its partials
-  enclosed over the whole cell), or the cell's box. `L` bounds the cells' separation
-  from below, so the comparand is honest METRES against the linear band
-  and **the site is not flagged**. Only `Sign::Positive` is read, and it
+  enclosed over the whole cell), or the cell's box. Under the
+  injectivity question, where those leave the pair open, a plane face's
+  cell is read again as the face's part of it (`parted_on_faces`): the
+  corners of the rectangles presenting it with no shared cell
+  (`injective::plane_part_corners`), whose hull holds that part less
+  the presentation's ε concessions (`injective`'s *The ε
+  concessions*): points of the face within a few ulps, in the chart, of
+  a line its boundary is placed on, within the band of a corner's other
+  edge or of a vertex, or within `4ε` of a joint. Read off the cells,
+  `L` bounds the cells' separation from below. Read off the parts, it
+  bounds from below the separation of the face points the parts keep,
+  and the faces' separation only to within those few ε (`clearance`'s
+  *Where a verdict is loose*). Either way the comparand is METRES
+  against the linear band, and **the site is not flagged**: the parts'
+  shortfall is the presentation's, a stated concession at its own sites,
+  and not a misreading of the dimension here. Only `Sign::Positive` is read, and it
   discharges the pair under either bound: `L` bounds the separation from
   nowhere above, so a `Zero` or a `Negative` is no coincidence and no
   violation, and the pair goes on to the box margin's indeterminate arm.

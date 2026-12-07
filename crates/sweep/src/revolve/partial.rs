@@ -287,7 +287,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// axis edges, which the merge's planar inventory takes.
 fn closing_merge<T: Decide + topo::AtRestPolicy>(
     revolved: Revolved<T, Body<T>>,
-    caps: Option<topo::Coincidence>,
+    caps: Option<topo::OwnRow>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     use topo::Cell;
@@ -369,9 +369,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     };
     let caps = caps.map(|mut coincidence| {
         for cell in &mut coincidence.cells {
-            if let topo::RowCell::Result { cell } = cell {
-                *cell = one(*cell);
-            }
+            *cell = one(*cell);
         }
         coincidence
     });
@@ -473,7 +471,7 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
     end_surface: topo::SurfaceKey,
     band: Band,
     tol: Tol,
-) -> Result<Option<topo::Coincidence>, RevolveError> {
+) -> Result<Option<topo::OwnRow>, RevolveError> {
     let mut smooth_joins = Vec::new();
     let rims: Vec<Vec<Option<crate::swept::CapRims>>> = cols
         .iter()

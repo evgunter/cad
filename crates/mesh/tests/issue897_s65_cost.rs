@@ -1,5 +1,5 @@
 //! Cost instrument for the two S65 cases issue 897 names: the full-2π
-//! seam (no mechanical check in the curved lane) and cross-face
+//! seam and cross-face
 //! identification (no check in any lane). It prices what a guard for
 //! each would have to compute, end to end through the public door, so
 //! the coverage decision is made on numbers rather than on an estimate.
@@ -22,7 +22,8 @@
 //!
 //! The seam case's guard is not priced from outside: it widens the
 //! emit pass's pole-incident edge census to every identified id, which
-//! is interior to `curved`. It is priced by A/B on `tess` — this file
+//! is interior to the chart lane (`trimmed`). It is priced by A/B on
+//! `tess` — this file
 //! at two revisions, one command apart.
 
 #![allow(

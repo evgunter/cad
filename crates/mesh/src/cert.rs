@@ -298,8 +298,8 @@ pub fn cert_sphere(center: Point3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
 /// `10⁻⁸` of one turn the shortfall is that 87 % of a sag of order
 /// `10⁻³²` of the radius, under the verdict's allowance, which only a
 /// hundred turns' loss passes; so the bound holds to the allowance up to
-/// one turn. The lanes keep a side within that: the curved lane's sides span one column step, and a trimmed
-/// face's sides join points of one chart box, which is at most a turn
+/// one turn. The chart lane keeps a side within that: a face's sides
+/// join points of one chart box, which is at most a turn
 /// wide (a loop that winds about the axis refuses at the domain door,
 /// `TessellateError::DomainUnread`; a seam walked both ways spans one
 /// turn exactly). Whether the axis term enters is the
@@ -586,8 +586,8 @@ pub(crate) fn verdict(bound: f64, delta: f64, scale: f64, eps: Eps) -> Verdict {
 /// own rounding magnitude, and the largest allowance an
 /// [`Verdict::Unresolved`] triangle would have had to absorb. An exceeded
 /// triangle outranks an unresolved one. The one reading of a face's
-/// triangles every lane makes (the rectangle lane, the trimmed lane's CDT
-/// arms, its walk), kept per triangle rather than read off the worst
+/// triangles the chart lane makes (its lattice arms and its walk), kept
+/// per triangle rather than read off the worst
 /// bound: [`verdict`] reads each bound at its own magnitude.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FaceVerdict {
@@ -706,7 +706,7 @@ pub(crate) fn uv_scale(bound: f64, uv: [[f64; 2]; 3]) -> f64 {
 /// - a lattice azimuth is exact to an ulp of itself, which moves a
 ///   step-wide chord's sag by `cos α·sin α·v·|u|·Δu·ε/4`: the `π`, which
 ///   with the verdict's eight ulps covers `|u|·Δu ≤ 32π`, a chart of
-///   twenty turns at the angular cap and more at a finer step.
+///   eighteen turns at the angular cap and more at a finer step.
 ///
 /// Past that a triangle landing on δ reads as exceeded, a refusal and
 /// never a pass.
@@ -2315,8 +2315,8 @@ mod tests {
 
     /// **A chord's sag is at most its larger radius's sagitta across the
     /// same `Δu`**, with equality at one radius: the statement
-    /// `sizing::cone_grid_step`'s theorem and the curved lane's
-    /// no-rows argument read ([`cone_chord_sag`]). And the certificate's
+    /// `sizing::cone_grid_step`'s theorem and the walk's no-rows argument
+    /// read ([`cone_chord_sag`]). And the certificate's
     /// edge cases: corners on both nappes certify nothing, a poisoned
     /// corner poisons, three corners of one ruling or at the apex deviate
     /// by nothing.
