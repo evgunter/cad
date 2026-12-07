@@ -7793,6 +7793,12 @@ fn present_curved_as<'a>(
             continue;
         }
         if let (GraphRun::Notch, Some(th)) = (run, through.as_ref()) {
+            // A quadrant this axis's rectangle does not read leaves the
+            // other axis to try.
+            let Ok(second) = notch_wedge(piece, th, &chart, (x, y), band) else {
+                unread = Some(Unpresented::Local);
+                continue;
+            };
             let first = Presented {
                 surface: piece.surface,
                 map: Map::Chart,
@@ -7819,7 +7825,6 @@ fn present_curved_as<'a>(
                 corner: true,
                 cache: Cache::default(),
             };
-            let second = notch_wedge(piece, th, &chart, (x, y), band)?;
             return Ok(Presentation::Pair(Box::new(first), Box::new(second)));
         }
         // A run through the vertex: the part of it on the shared cell is
