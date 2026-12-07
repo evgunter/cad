@@ -312,6 +312,26 @@ pub struct Coincidence<C = RowCell> {
 /// ([`crate::Body::one_record_across`]).
 pub type OwnRow = Coincidence<Cell>;
 
+impl OwnRow {
+    /// The row deciding two faces of a body `relation` at `site`, by
+    /// `margin`.
+    pub(crate) fn of_faces(
+        faces: [crate::FaceKey; 2],
+        relation: Relation,
+        site: DecisionSite,
+        margin: MarginDiag,
+    ) -> Self {
+        Self {
+            cells: faces.map(Cell::Face),
+            more: [None; 3],
+            relation,
+            site,
+            margin,
+            discharge: Discharge::of(margin),
+        }
+    }
+}
+
 impl<C: Copy> Coincidence<C> {
     /// Every cell of the row: `cells`, then `more`'s.
     #[must_use = "the cells are only read through the iterator"]

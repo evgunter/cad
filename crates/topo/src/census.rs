@@ -12430,14 +12430,12 @@ pub fn census_rest_decision<T: geom_brep::ScalarLanes>(
     let crate::contact::RestVerdict::Rest(margin) = rest_door(body, face_a, face_b, band)? else {
         return Ok(None);
     };
-    Ok(Some(crate::Coincidence {
-        cells: [face_a, face_b].map(crate::Cell::Face),
-        more: [None; 3],
-        relation: crate::Relation::SameOpposite,
-        site: crate::DecisionSite::CensusAtRest,
+    Ok(Some(crate::OwnRow::of_faces(
+        [face_a, face_b],
+        crate::Relation::SameOpposite,
+        crate::DecisionSite::CensusAtRest,
         margin,
-        discharge: crate::Discharge::of(margin),
-    }))
+    )))
 }
 
 /// **What the census recorded over one body at rest**
@@ -12777,14 +12775,12 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             };
             match reading {
                 Ok(true) => {}
-                Ok(false) => out.rows.push(crate::Coincidence {
-                    cells: [fa, fb].map(crate::Cell::Face),
-                    more: [None; 3],
-                    relation: crate::Relation::SameOriented,
-                    site: crate::DecisionSite::CensusAtRest,
+                Ok(false) => out.rows.push(crate::OwnRow::of_faces(
+                    [fa, fb],
+                    crate::Relation::SameOriented,
+                    crate::DecisionSite::CensusAtRest,
                     margin,
-                    discharge: crate::Discharge::of(margin),
-                }),
+                )),
                 Err(
                     SameSideUnread::Interiors(InteriorsUnread::Undecided)
                     | SameSideUnread::Region(ChartRegionError::Escalated(_)),
