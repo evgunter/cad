@@ -2,7 +2,8 @@
 id: editor-core-cannot-name-a-partings-result-cell-row
 kind: issue
 title: editor-core's name_rows panics on a Boolean parting's own row, keyed in result cells (ArcOnFace, LineOnCurvedFace): NamedCell has no result variant
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-12-07
 priority: P1
 cost: M

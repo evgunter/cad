@@ -2,11 +2,10 @@
 id: plane-lines-cite-the-partings-own-row
 kind: issue
 title: A line parted on a plane cites its deciding records, not the parting's own row, until editor-core can name a result cell
-status: parked
+status: open
 opened: 2026-12-07
 priority: P2
 cost: M
-blocked_on: [editor-core-cannot-name-a-partings-result-cell-row]
 refs: [the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record]
 ---
 
