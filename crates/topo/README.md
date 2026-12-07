@@ -936,8 +936,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    each tie (each face's run from a tied vertex), and the question reads
    each tie as shared and examines everything else of both faces: two
    vertices on one point key or tied by a record are one shared vertex,
-   a vertex a record ties inside a line edge is one shared vertex with
-   the point it rests on, the edge's rim cut there on each of its faces
+   a vertex a record ties inside a line edge between planar faces is one
+   shared vertex with the point it rests on, the edge's rim cut there on
+   each of its faces
    for the question alone (the body keeps the edge whole, and each face
    keeps its run from the point), and two line edges a record ties end
    to end are one shared edge.
