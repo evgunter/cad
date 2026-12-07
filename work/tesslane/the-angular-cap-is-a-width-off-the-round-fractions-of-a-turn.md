@@ -2,12 +2,13 @@
 id: the-angular-cap-is-a-width-off-the-round-fractions-of-a-turn
 kind: unit
 title: the angular cap is a width off the round fractions of a turn, applied once where a window is counted
-status: dispatched
+status: closed
 opened: 2026-12-07
 priority: P2
 cost: M
 pr: 8686
 branch: tesslane/angular-cap
+closed: 2026-12-07
 ---
 
 
@@ -49,3 +50,17 @@ No ε is read and no slack enters a count. `[tolerance.chordal]` is unchanged.
 ## Tier
 
 Letter M. **Single review, FULL, on Fable 5.2**: the count rule is unchanged and the value's derivation can be read and believed, but the step functions' vacuous and NaN branches change hands and the change moves bytes under every curved arm, so the claims are worth falsifying.
+
+## Closed (2026-12-07, PR 8686 into PR 8683)
+
+The cap is `sizing::MAX_ANGULAR_TURNS`, (N + 1)/N² = 9/64 of a turn with N = `PIECES_PER_TURN` = 8, applied once, in `sizing::turn_step`, which reads the turn from `geom_core::period::Period::angle`. The sections above name the plan's constant, `MAX_ANGULAR_STEP`; the turn left the constant when the PR first met `scripts/gates/period-spelling.sh`, bit for bit (`sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn`). Step functions return their theorems' steps. The PR's description is the account of the change; what follows is the acceptance, as measured.
+
+- **A quarter, a half and a whole turn take 2, 4 and 8 pieces however they were read.** `sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read` (exact, up to four ulps and 1e-9 either side, at the cap and at wider steps); `every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges` (the margin itself, k = 1..8); through the public doors, `a_fraction_of_a_turn_counts_alike::a_revolve_by_a_whole_fraction_of_a_turn_meshes_alike_however_it_was_read` (a cylinder, a cone to its apex and a ball revolved ¼, ½ and ¾ turn; the angle exact, ±3 ulp and ±1e-13; δ 10³ and 0.05; each mesh checked closed; slow set).
+- **The edge and the face beside it agree, on stored spans.** No door on main stores the filed table's π/2 + 5 ulp (six builds probed by the lane; that table is PROFILE's unmerged tree, PR 7454). Main's stored long quarter turns are unit 6's two pinned bodies: the boss's seam meridian and the cut donut's tube arcs are stored π/2 + 1 ulp, chorded 3 at π/4 where the face lays one row, and chord 2 now (`a_rim_corner_is_the_lifts` re-pinned: 26 → 24 triangles at δ 0.3 and 1; 46 → 44 and 34 → 32).
+- **The fillet bands keep 2 rows.** `the_one_slit_band`'s two rows pin rows = meridian chords = 2 with no meridian point between rows, on the revolved section and the fillet door's plate. The D9 goldens do not move on the landed tree: the four cells that moved on the first frozen head were the retired curved lane's long read, which left with unit 6 (PR 8613).
+- **With the cap put back at π/4 on the landed tree** (hosted probes, slow set, default ε): `mesh` 6 of 600 red (run 47917675851), every one a count: the three rows above that name the fraction, `a_rim_corner_is_the_lifts`, the needle funnel, and `the_one_slit_band::a_revolved_bands_meridians_chord_to_its_rows` (3 rows against 2 meridian chords at a whole turn, δ 3e-3). `sweep` (run 47916421456) had not concluded when this merged, 110 minutes in; its count goes on PR 8683 and in a follow-up line of this program's log.
+- **`cert.rs` read for a premise on angular width** (the lane, bound by bound; the reviewer's differential over 5,695 public-door rows found no refusal and nothing over δ, worst 0.9993 δ): no certificate holds to π/4 and fails at 9π/32. `cert::cone_scale`'s rounding allowance covers 18 turns where it covered 20.
+- **What moved, each with its cause:** the three counts of `a_rim_corner_is_the_lifts` (stored spans, above); `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice` [554, 420] → [554, 358] (the lower half's quarter turn, read 1.3e-14 long, counted 3 at π/4 and counts 2; its rows are laid at the wider cap); a step that was capped while its theorem was live is now theorem-sized (a polar sphere face at δ 0.08: 24 → 8 triangles, worst sampled deviation 0.305 δ → 0.585 δ; the base was measured before unit 6 merged). Derived, not measured: a capped arc between 45° and 50.625° takes one piece fewer.
+- **It closes** `a-quarter-arcs-chord-count-sits-on-the-capped-steps-ceiling-edge`.
+
+Filed from it: `an-ellipse-pcurves-segment-count-is-a-ceiling-over-a-quarter-turn` (P3), INSTR's `tess-meters-review-probes-restate-the-reviewed-trees-pi-over-4-cap` (P4). What 8 rests on, and whether it can be fewer, is `how-few-pieces-a-turn-the-angular-cap-can-allow`.

@@ -13,7 +13,7 @@ Found by the angular cap's unit (TESSLANE, PR 8686), whose sweep for π/4 cited 
 
 ## What
 
-`mesh::sizing::MAX_ANGULAR_STEP` is 9π/32 (`turn·(N + 1)/N²`, N = 8), applied once in `sizing::turn_step`, and the step functions no longer cap their own answer. Four `tools/tess-meter` review probes copy the cone arm's schedule with the step capped inside at `FRAC_PI_4`:
+The mesher's angular cap is 9π/32 (`mesh::sizing::MAX_ANGULAR_TURNS`, (N + 1)/N² of a turn, N = 8), applied once in `sizing::turn_step`, and the step functions no longer cap their own answer. Four `tools/tess-meter` review probes copy the cone arm's schedule with the step capped inside at `FRAC_PI_4`:
 
 - `tests/r1_mesh5_reach.rs`, `cone_schedule` (`let cap = FRAC_PI_4`);
 - `tests/r1_mesh5_premise.rs`, `nu_raw` (the same);

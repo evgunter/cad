@@ -3,11 +3,10 @@
 # home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (`crates/mesh/README.md` `[mesh.sizing]` and "The mesher's
-# other constants"; `work/tesslane/the-angular-cap-is-a-width-off-the-round-fractions-of-a-turn.md`).
+# other constants").
 # `mesh::sizing::MAX_ANGULAR_TURNS` is applied once: `sizing::turn_step`
 # takes the lesser of a theorem's step and the cap, and every angular
-# count (a face's lattice through `turn_count`, a chord schedule's
-# pieces through `chords::FaceLattice::widths`) reads it from there. A
+# count reads it from there (the clause names its readers). A
 # step function that caps its own answer, or a count that takes the
 # minimum itself, is a second home for the cap, and the cap typed in a
 # second place is how its value drifted onto a round fraction of a turn
