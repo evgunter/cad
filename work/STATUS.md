@@ -7432,7 +7432,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 17 | `gui-design-holds-agent-text-that-reads-as-ratified` | chrome | open | crates/viewer/GUI-DESIGN.md holds agent-written README paragraphs that read as ratified |
 | 17 | `headless-egui-harness-spelled-five-times` | fixture | open | Five modules hand-roll the same headless egui drive, each with its own texture-delta discharge |
 | 17 | `id-lowerings-to-u64-tokens-drop-the-ordinal` | refs | open | ParamSymbol lowers a variable id to its 64-bit digest, which no longer refuses an in-document collision |
-| 17 | `identical-twin-coincidence-rows-arise-on-coincident-lines` | borders | open | A boolean over edges coincident along a line publishes identical twin rows, which the replay tells apart only by ordinal |
 | 17 | `in-band-reading-is-spelled-inline-beside-ladder-in-band` | onehome | open | Whether an undecided reading lies inside the band is spelled inline at chord_join and bound_side beside geom_core::ladder::in_band |
 | 17 | `in-sector-levers-its-sines-without-taking-off-their-rounding` | germ | open | sectors::in_sector levers its sines and cosine without taking off their rounding, as arc_side and apart do |
 | 17 | `inner-loop-circles-bound-the-plate-study-at-arc-span` | profile | open | The two-hole plate as one extrude with two inner-loop circles certifies whole boxes only to ~1e-2 of its study, bounded by arc_span, and certifies 0 of 512 leaves over the real study |
