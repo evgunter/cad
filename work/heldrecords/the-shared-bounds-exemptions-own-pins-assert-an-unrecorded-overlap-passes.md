@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-07
 priority: P1
 cost: E
-design: true
 refs: [the-booleans-straight-slit-and-pinch-lanes-record-no-edge-edge-pair]
 ---
 
@@ -51,3 +50,7 @@ the slow set.
 The two texts reconciled with Ev before the exemption comes out; then
 each pin inverts (the overlap refuses unrecorded, passes recorded) in
 the PR that drops the exemption.
+
+## 2026-12-07 — not a design question (HELDRECORDS orchestrator)
+
+Ev has ruled on this: on PR 5967 (decision 3, recorded in `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`), "`census.rs` `ee_collinear_lane`'s shared-bounds exemption retires, once the split and the Boolean's pinch and slit lanes emit those records". A pin that asserts the exemption's behaviour therefore goes with it. In HELDRECORDS step 3, each of these six rows is re-pinned to what holds with the exemption out: refusing typed, or reading the record where the body holds one. PR 4793's reasoning was superseded by that ruling. `design: true` is removed.

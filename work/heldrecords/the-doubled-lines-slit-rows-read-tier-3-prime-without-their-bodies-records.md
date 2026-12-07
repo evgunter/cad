@@ -2,11 +2,12 @@
 id: the-doubled-lines-slit-rows-read-tier-3-prime-without-their-bodies-records
 kind: issue
 title: a_doubled_line_does_not_revert's slit rows read tier 3′ with no records, so three go red when the shared-bounds exemption comes out
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: E
 refs: [the-notched-cone-fixture-holds-its-ruling-slit-unrecorded]
+closed: 2026-12-07
 ---
 
 
@@ -61,3 +62,7 @@ The exemption-off run of topo, sweep and editor-core filed the
 remaining slate as
 `the-notched-blocks-split-rows-read-tier-3-prime-without-their-halves-records`
 and `the-shared-bounds-exemptions-own-pins-assert-an-unrecorded-overlap-passes`.
+
+## 2026-12-07 — closed by PR 8679
+
+`slit_body`'s split result holds the keel's record, which cites the split's own decision, so the gap was the test's. The rows now read that record, carried across the graft by the test. With the exemption off, the file goes from 10/13 on main to 13/13. Merged on the orchestrator's read (test-only). (HELDRECORDS orchestrator)
