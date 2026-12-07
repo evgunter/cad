@@ -93,7 +93,7 @@ use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
 use crate::bound_side::Descent;
-pub(super) use crate::bound_side::{BoundCarriers, BoundCurve};
+pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
@@ -130,7 +130,7 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     /// What stands behind the bounds and the face on the body: the
     /// bounds' edges and the face's carrier, which a bound's departure
     /// is read on ([`bound_code`]). `None` on a sector built by hand.
-    pub carried: Option<std::sync::Arc<BoundCarriers<T>>>,
+    pub carried: Option<std::sync::Arc<BoundCarriers<T, (Operand, FaceKey)>>>,
 }
 
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
@@ -195,16 +195,17 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                     StarFace::Tangent(_) => body.face_surface(sector.face).ok().cloned(),
                     StarFace::Apex(_) => None,
                 };
-                let lever = face
+                let arm = face
                     .as_ref()
-                    .map(|_| FaceLever::new(operand, sector.face, reach));
+                    .and_then(geom::Surface::spline_chart)
+                    .map(|_| ChartLever::new((operand, sector.face), reach));
                 Self {
                     carried: Some(std::sync::Arc::new(BoundCarriers {
                         start: span(start).or_else(|| section(start, (sector.at, sector.face))),
                         end: span(end).or_else(|| section(end, (sector.at, sector.face))),
                         at,
                         face,
-                        lever,
+                        arm,
                     })),
                     he: end.he,
                     start: start.dir.get(),
@@ -953,79 +954,6 @@ impl<T: Decide> PierceLever<T> {
             Self::Everywhere(lever) | Self::Within(lever) => lever,
             Self::ConeAt(rho) => (rho - reach).max(rho * T::from_f64(2.0 / 3.0)),
         }
-    }
-}
-
-/// **A carried face's charge lever, read when a charge first asks**
-/// ([`charge_lever`]): [`PierceLever::of`] at the base vertex, or a
-/// spline's chart's certified arm over the farthest reach of the star's
-/// bounds (as the pierce reads it), which no charge reads past. A chart
-/// with no arm there is the refusal that names why
-/// ([`BooleanError::PierceLeverUnread`]), not a lever: a spline's least
-/// radius of curvature is poison.
-#[derive(Clone, Debug)]
-pub(crate) struct FaceLever<T: geom_core::Real> {
-    operand: Operand,
-    face: FaceKey,
-    reach: Option<T>,
-    /// The scalar's certified arm reader, or `None` where `T` certifies
-    /// none ([`crate::props::AtRestPolicy::nurbs_lane`]).
-    arm: Option<ChartArm<T>>,
-    read: std::sync::OnceLock<Result<PierceLever<T>, BooleanError>>,
-}
-
-/// [`geom_brep::NurbsLaneOf::chart_arm`], at a scalar that certifies.
-type ChartArm<T> =
-    fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, geom_brep::ChartArmRefusal>;
-
-impl<T: geom_core::Real> FaceLever<T> {
-    fn new(operand: Operand, face: FaceKey, reach: Option<T>) -> Self
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        fn arm<T: crate::props::AtRestPolicy>(
-            chart: &geom::NurbsSurface<T>,
-            p: Point3<T>,
-            reach: T,
-        ) -> Result<f64, geom_brep::ChartArmRefusal> {
-            T::nurbs_lane()
-                .ok_or(geom_brep::ChartArmRefusal::NoLane)
-                .and_then(|lane| geom_brep::NurbsLaneOf::chart_arm(lane, chart, p, reach))
-        }
-        Self {
-            operand,
-            face,
-            reach,
-            arm: T::nurbs_lane().is_some().then_some(arm::<T> as ChartArm<T>),
-            read: std::sync::OnceLock::new(),
-        }
-    }
-}
-
-impl<T: Decide> FaceLever<T> {
-    /// The lever of `surface`, this face's carrier, at the base vertex `p`.
-    fn read(
-        &self,
-        surface: &geom::Surface<T>,
-        p: Point3<T>,
-    ) -> Result<PierceLever<T>, BooleanError> {
-        self.read
-            .get_or_init(|| {
-                let Some(chart) = surface.spline_chart() else {
-                    return Ok(PierceLever::of(surface, p));
-                };
-                let arm = self
-                    .arm
-                    .ok_or(geom_brep::ChartArmRefusal::NoLane)
-                    .and_then(|arm| arm(chart, p, self.reach.unwrap_or_else(T::zero)));
-                arm.map(|arm| PierceLever::Within(T::from_computed(arm)))
-                    .map_err(|cause| BooleanError::PierceLeverUnread {
-                        operand: self.operand,
-                        face: self.face,
-                        cause,
-                    })
-            })
-            .clone()
     }
 }
 
@@ -3111,14 +3039,25 @@ fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, Boolea
     let carried = other
         .carried
         .as_deref()
-        .and_then(|c| match (&c.face, &c.lever) {
-            (Some(surface), Some(lever)) => Some((surface, c.at, lever)),
-            _ => None,
-        });
-    match (carried, other.bend) {
-        (_, FaceBend::Plane) | (None, _) => Ok(NO_CURVATURE()),
-        (Some((surface, at, lever)), _) => Ok(lever.read(surface, at)?.within(length)),
-    }
+        .and_then(|c| c.face.as_ref().map(|f| (f, c)));
+    let lever = match (carried, other.bend) {
+        (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
+        (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
+            (Some(chart), Some(lever)) => {
+                let arm = lever.arm(chart, c.at).map_err(|cause| {
+                    let (operand, face) = lever.who;
+                    BooleanError::PierceLeverUnread {
+                        operand,
+                        face,
+                        cause,
+                    }
+                })?;
+                PierceLever::Within(T::from_computed(arm))
+            }
+            _ => PierceLever::of(surface, c.at),
+        },
+    };
+    Ok(lever.within(length))
 }
 
 /// Whether a sector's two bounds lie definitely on one side of the
@@ -6452,8 +6391,8 @@ mod spline_charge_rows {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{
-        BoolSector, BooleanError, BoundCarriers, FaceBend, FaceLever, Operand, OutwardNormal,
-        SideCode, StarFace, Which, bound_code, hand_sector,
+        BoolSector, BooleanError, BoundCarriers, ChartLever, FaceBend, FaceKey, Operand,
+        OutwardNormal, SideCode, StarFace, Which, bound_code, hand_sector,
     };
 
     fn band() -> Band {
@@ -6476,15 +6415,15 @@ mod spline_charge_rows {
     }
 
     /// A sector of the bump's face at `(½, ½, 1.1)`, outward `+z`, its
-    /// charge lever `lever`.
-    fn on_the_bump(lever: FaceLever<f64>) -> BoolSector<f64> {
+    /// chart's arm `arm`.
+    fn on_the_bump(arm: ChartLever<f64, (Operand, FaceKey)>) -> BoolSector<f64> {
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
                 start: None,
                 end: None,
                 face: Some(bump()),
                 at: Point3::new(0.5, 0.5, 1.1),
-                lever: Some(lever),
+                arm: Some(arm),
             })),
             at_vertex: StarFace::Tangent(OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true)),
             bend: FaceBend::Fitted,
@@ -6519,7 +6458,7 @@ mod spline_charge_rows {
     /// escalated on an `Invalid` margin.
     #[test]
     fn a_bound_charged_against_a_spline_face_reads_its_side_at_the_charts_arm() {
-        let face = on_the_bump(FaceLever::new(Operand::B, Default::default(), Some(0.1)));
+        let face = on_the_bump(ChartLever::new((Operand::B, FaceKey::default()), Some(0.1)));
         let got = bound_code(&rising(), Which::Start, &face, band());
         assert_eq!(got.unwrap(), SideCode::Out);
     }
@@ -6528,10 +6467,8 @@ mod spline_charge_rows {
     /// here) charges no side: the refusal names the face and why.
     #[test]
     fn a_spline_face_with_no_arm_read_refuses_the_charge_by_name() {
-        let face = on_the_bump(FaceLever {
-            arm: None,
-            ..FaceLever::new(Operand::B, Default::default(), Some(0.1))
-        });
+        let face =
+            on_the_bump(ChartLever::new((Operand::B, FaceKey::default()), Some(0.1)).unread());
         let got = bound_code(&rising(), Which::Start, &face, band());
         assert!(
             matches!(
