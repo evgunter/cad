@@ -69,5 +69,6 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x49504906104860f0` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
 - `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x270ce19b23e2b871` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
 - `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x19c2a5d15cbd7260` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
+- `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x2d95f7d8eaf00ef1` (effort 1): 1e-6: red → red (hosted base run 47869778365; replayed on PR 8724's head).
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.

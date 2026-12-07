@@ -28,3 +28,16 @@ file.
 Which merge turned it red; no open row names it.
 
 Signed: (GERM U4d implementer)
+
+## 2026-12-07 — green on PR 8724's head (HELDRECORDS)
+
+PR 8724 (`heldrecords/glued-meet`) turns the row green: the glue door's
+coaxial reading (`pt_axis_in_plane`) is now levered over the two faces'
+meet rather than the ball holding the half-5 brick's whole face, so
+the tilt `1.5e-10` decides the axis in the plane (no tangent circle)
+instead of reading in band. Hosted `probe.yml`, sweep `test(/^a_/)`, slow
+set, default ε: red on the merge base `e81028c4e` (run 47858122124),
+green on head `80cee1446` (run 47858136821). Locally on head, all three
+poses build at `Bar::Tier3` (the cut holds no contact record) at the
+closed-form volume the row asserts. Whoever merges PR 8724 can close
+this row.
