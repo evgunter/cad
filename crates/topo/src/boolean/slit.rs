@@ -3200,7 +3200,22 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     for &(v, w) in joined {
         let (at, _) = at_end.find(|&(_, x)| x == v).ok_or_else(desync)?;
         let hw = pass(body, w, at)?.ok_or_else(desync)?;
-        joins.push((v, w, hw, if at == 0 { h } else { made.he_minus }));
+        // The face's half leaving the end; a closed edge's ring passing
+        // its vertex twice leaves it along the edge at its start and
+        // along the twin at its end. A closed edge joined at both ends
+        // whose ring passes its vertex once is not that ring.
+        let hv = match loop_leaving(body, face, v)[..] {
+            [he] if start != end || joined.len() < 2 => he,
+            [a, b] if [a, b].contains(&h) && [a, b].contains(&made.he_minus) => {
+                if at == 0 {
+                    h
+                } else {
+                    made.he_minus
+                }
+            }
+            _ => return Err(refused(EdgeInFaceGap::Shared)),
+        };
+        joins.push((v, w, hw, hv));
     }
     for (v, w, hw, hv) in joins {
         let w = fused.survivor(w);

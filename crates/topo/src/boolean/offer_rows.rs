@@ -2589,6 +2589,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "BooleanDecision::ClosedDisc", 1),
+    ("mod.rs", "decision_words", "BooleanDecision::RiderPass", 1),
     ("mod.rs", "decision_words", "BooleanDecision::LineWedges", 1),
     (
         "mod.rs",
@@ -3014,6 +3015,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
     ("slit.rs", "disc_loop", "BooleanDecision::of_normal", 1),
     ("slit.rs", "disc_loop", "BooleanDecision::ClosedDisc", 1),
+    ("slit.rs", "pass_into", "BooleanDecision::of_normal", 1),
+    ("slit.rs", "pass_into", "BooleanDecision::RiderPass", 1),
     (
         "slit.rs",
         "parting_order",
