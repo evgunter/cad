@@ -1600,7 +1600,9 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
 mod gate_reads_carried_records {
     use super::{SplitError, SplitFinishError, split};
     use crate::test_support_fixtures::split_plane;
-    use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
+    use crate::validate::unconfirmed::{
+        blocks_holding_an_in_band_record, kiss_holding_a_false_record, the_false_record_alone,
+    };
     use geom_core::{Point3, Tol, Vec3};
 
     /// A finished operand holding a record with no touch behind it
@@ -1619,39 +1621,6 @@ mod gate_reads_carried_records {
             }
             other => panic!("the split refuses at its gate: {:?}", other.map(|_| ())),
         }
-    }
-
-    /// Two unit blocks `3ε` apart across `x = 1`, finished bare, holding
-    /// a record of their facing faces touching: past the zero band and
-    /// inside the escalation edge, so the census reads it in band.
-    fn blocks_holding_an_in_band_record(tol: Tol) -> crate::AtRestBody<f64> {
-        use crate::test_support_fixtures::brick;
-        use crate::{Cell, Cited, Cites, Contact};
-        let gap = 1.0 + 3.0 * tol.eps();
-        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let block = brick::<f64>((gap, gap + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
-        let face_at = |b: &crate::Body<f64>, x: f64| {
-            b.faces()
-                .find(|(_, f)| {
-                    matches!(
-                        b.get_surface(f.surface),
-                        Ok(geom::Surface::Plane { frame })
-                            if frame.axis().x.abs() == 1.0 && frame.origin().x == x
-                    )
-                })
-                .map(|(k, _)| k)
-                .unwrap()
-        };
-        let near = face_at(&body, 1.0);
-        let far = keys.face(face_at(&block, gap)).unwrap();
-        let finished = crate::finish(crate::Built::of(body), tol).unwrap();
-        let mut extra = crate::ContactRecords::default();
-        extra.extend([Cited::new(
-            Contact::new(&finished, Cell::Face(near), Cell::Face(far)).unwrap(),
-            Cites::decided(0),
-        )]);
-        crate::validate::unconfirmed::holding(&finished, extra)
     }
 
     /// **A side whose census reads a carried record in band refuses as

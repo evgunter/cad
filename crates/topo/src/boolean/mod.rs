@@ -5257,7 +5257,7 @@ impl BooleanError {
     /// **A result its finish refused**: the census reading in band it is
     /// where every finding is one ([`crate::NotFinished::census_escalation`]),
     /// and otherwise every finding ([`Self::ResultInvalid`]).
-    pub(crate) fn result_refused(findings: crate::NotFinished) -> Self {
+    pub(in crate::boolean) fn result_refused(findings: crate::NotFinished) -> Self {
         match findings.census_escalation() {
             Some(crate::CensusEscalation { decision, cause }) => Self::Escalated {
                 decision: BooleanDecision::Census(decision),
@@ -11371,5 +11371,53 @@ mod tests {
             let message = err.render(geom_brep::recourse::Reading::Build);
             assert!(!message.contains("  "), "{message:?}");
         }
+    }
+}
+
+/// **The result's finish refuses as the census's escalation through the
+/// one reading** ([`crate::NotFinished::census_escalation`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod result_refused_rows {
+    use super::{BooleanDecision, BooleanError};
+    use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
+    use crate::{CensusDecision, NotFinished};
+
+    /// Red where the Boolean's finish folds an in-band reading into
+    /// [`BooleanError::ResultInvalid`], drops its decision or margin, or
+    /// takes it over a fault beside it.
+    #[test]
+    fn a_finish_read_in_band_refuses_as_the_census_decision() {
+        let diag = geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some("contact_gap"),
+            terminal_sliver: false,
+        };
+        let faces = ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause: CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::Escalated {
+                diag,
+            }),
+        };
+        let refused = BooleanError::result_refused(NotFinished::for_tests(vec![faces.clone()]));
+        assert!(
+            matches!(
+                refused,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::Census(CensusDecision::FacesTouch),
+                    diag: d,
+                } if d == diag
+            ),
+            "in band alone: the escalation: {refused:?}"
+        );
+        let fault = ValidationError::NegativeVolume {
+            solid: Default::default(),
+        };
+        let refused = BooleanError::result_refused(NotFinished::for_tests(vec![faces, fault]));
+        assert!(
+            matches!(refused, BooleanError::ResultInvalid { ref findings } if findings.len() == 2),
+            "a fault beside it: every finding: {refused:?}"
+        );
     }
 }

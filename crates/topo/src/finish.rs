@@ -1765,7 +1765,7 @@ mod tests {
 
     /// **A refusal is the census's escalation only where every finding
     /// is a reading in band with a margin, and it carries the first.**
-    /// Red where a mapping takes any one escalation over a fault beside
+    /// Red where the reading takes any one escalation over a fault beside
     /// it, or drops the decision or the predicate.
     #[test]
     #[allow(clippy::unwrap_used)]
@@ -1811,17 +1811,6 @@ mod tests {
             "a fault behind it"
         );
         assert_eq!(read(vec![fault, touch]), None, "a fault ahead of it");
-        let boolean = crate::BooleanError::result_refused(NotFinished::for_tests(vec![faces]));
-        assert!(
-            matches!(
-                boolean,
-                crate::BooleanError::Escalated {
-                    decision: crate::BooleanDecision::Census(CensusDecision::FacesTouch),
-                    diag,
-                } if diag == cause("contact_gap")
-            ),
-            "the Boolean's finish maps through the same reading: {boolean:?}"
-        );
     }
 
     /// **`ALL` names every family once, in declaration order**: the

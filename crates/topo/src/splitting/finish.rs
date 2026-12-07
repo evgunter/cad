@@ -1259,7 +1259,7 @@ impl SplitFinishError {
     /// finding reads a recorded pair in the band
     /// ([`Self::ResultEscalated`]), and otherwise every finding
     /// ([`Self::ResultNotAtRest`]).
-    pub(crate) fn at_rest(side: PlaneSide, findings: crate::NotFinished) -> Self {
+    pub(super) fn at_rest(side: PlaneSide, findings: crate::NotFinished) -> Self {
         match findings.census_escalation() {
             Some(escalation) => Self::ResultEscalated {
                 side,

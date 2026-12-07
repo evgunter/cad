@@ -20623,20 +20623,51 @@ pub mod unconfirmed {
                 .map(|(f, _)| f)
                 .unwrap()
         };
-        let mut records = kiss.body.records().clone();
-        records.extend([Cited::new(
-            Contact::new(
-                &kiss.body,
-                Cell::Face(face_at_x(0.0)),
-                Cell::Face(face_at_x(2.0)),
-            )
-            .unwrap(),
-            Cites::decided(7),
-        )]);
-        AtRestBody {
-            records,
-            ..kiss.body.clone()
-        }
+        holding_a_faces_record(&kiss.body, face_at_x(0.0), face_at_x(2.0), 7)
+    }
+
+    /// `finished` holding a record of its faces `a` and `b` touching,
+    /// citing row `row`, unread.
+    fn holding_a_faces_record(
+        finished: &AtRestBody<f64>,
+        a: FaceKey,
+        b: FaceKey,
+        row: u32,
+    ) -> AtRestBody<f64> {
+        let touch = Contact::new(finished, Cell::Face(a), Cell::Face(b)).unwrap();
+        holding(
+            finished,
+            [Cited::new(touch, Cites::decided(row))]
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    /// Two unit blocks `3ε` apart across `x = 1`, finished bare, holding
+    /// a record of their facing faces touching: past the zero band and
+    /// inside the escalation edge, so the census reads it in band.
+    #[must_use]
+    pub fn blocks_holding_an_in_band_record(tol: Tol) -> crate::AtRestBody<f64> {
+        let gap = 1.0 + 3.0 * tol.eps();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = brick::<f64>((gap, gap + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+        let face_at = |b: &crate::Body<f64>, x: f64| {
+            b.faces()
+                .find(|(_, f)| {
+                    matches!(
+                        b.get_surface(f.surface),
+                        Ok(geom::Surface::Plane { frame })
+                            if frame.axis().x.abs() == 1.0 && frame.origin().x == x
+                    )
+                })
+                .map(|(k, _)| k)
+                .unwrap()
+        };
+        let near = face_at(&body, 1.0);
+        let far = keys.face(face_at(&block, gap)).unwrap();
+        let finished = crate::finish(crate::Built::of(body), tol).unwrap();
+        holding_a_faces_record(&finished, near, far, 0)
     }
 
     /// Whether `findings` are the one false record, refused.
