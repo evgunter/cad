@@ -298,9 +298,17 @@ fn slit_form_keel(b: &Body<f64>, pose: &Pose, row: &Row, what: &str) {
 
 /// **The keel's two edges are the result's one record**, edge–edge (Ev,
 /// PR 5967 decision 2), so no pair of lines on one segment rests on the
-/// census's shared-bounds exemption, and tier 3′ passes on the records:
-/// red where the parting records nothing, or records another pair.
-fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what: &str) {
+/// census's shared-bounds exemption, and tier 3′ passes on the records.
+/// The record cites one `LineOnFace` row, the parting's own reading of a
+/// keel edge in a live face it bounds; its margin is returned. Red where
+/// the parting records nothing, records another pair, or cites no row of
+/// its own.
+fn keel_recorded(
+    r: &topo::BooleanBody<f64>,
+    keel: &[EdgeKey],
+    what: &str,
+) -> geom_core::MarginDiag {
+    let (b, records) = (&*r.body, r.contacts());
     let kinds: Vec<_> = records.rows().iter().map(|c| c.record.kind()).collect();
     assert!(
         matches!(
@@ -319,6 +327,39 @@ fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what
         Ok(()),
         "{what}: tier 3′"
     );
+    let rows: Vec<_> = records
+        .rows()
+        .iter()
+        .flat_map(|c| c.cites.iter())
+        .filter_map(|k| match k {
+            topo::Backing::Decided(k) => Some(r.coincidences[k as usize]),
+            topo::Backing::Carried { .. } => None,
+        })
+        .filter(|row| row.site == topo::DecisionSite::LineOnFace)
+        .collect();
+    let [row] = rows[..] else {
+        panic!("{what}: the keel's record cites {rows:?}, not one row of the parting");
+    };
+    let [
+        topo::RowCell::Result {
+            cell: topo::Cell::Edge(edge),
+        },
+        topo::RowCell::Result {
+            cell: topo::Cell::Face(floor),
+        },
+    ] = row.cells
+    else {
+        panic!("{what}: {row:?} is not the result's edge and face");
+    };
+    assert!(
+        keel.contains(&edge),
+        "{what}: the row's edge {edge:?} is the keel's"
+    );
+    assert!(
+        b.get_face(floor).is_some() && loops(b, floor).iter().flatten().any(|&e| e == edge),
+        "{what}: the row's face {floor:?} is live and bounded by its edge"
+    );
+    row.margin
 }
 
 /// **Each extent subtracts as its slit form, at every pose and through
@@ -330,6 +371,7 @@ fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what
 #[test]
 fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
     let tol = t();
+    let mut margins = Vec::new();
     for row in &ROWS {
         for pose in poses() {
             for (what, r) in doors(row, &pose) {
@@ -337,7 +379,7 @@ fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
                 assert_eq!(validate(b), Ok(()), "{what}: tier 1");
                 assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
                 assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
-                keel_recorded(b, r.contacts(), &keel_edges(b, &pose, row.ends()), &what);
+                margins.push(keel_recorded(&r, &keel_edges(b, &pose, row.ends()), &what));
                 let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
                 assert!(
                     (v - row.volume).abs() < 1e-9 * row.volume,
@@ -357,6 +399,15 @@ fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
             }
         }
     }
+    // The parting's row carries its own reading's margin: off the exact
+    // value in a turned pose, where the plane's offset rounds. Red where
+    // the row is minted at a margin of its own making.
+    assert!(
+        margins
+            .iter()
+            .any(|&m| m != geom_core::MarginDiag::value(0.0)),
+        "every parting row's margin reads exactly zero: {margins:?}"
+    );
 }
 
 /// **The doors agree**: the split's side holding the walls, of the box
@@ -436,8 +487,7 @@ fn a_cavity_resting_its_keel_on_the_floor_opens_through_it_as_a_ring() {
         assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
         assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
         keel_recorded(
-            b,
-            r.contacts(),
+            &r,
             &keel_edges(b, &pose, [[1.5, 2.0, 0.0], [2.5, 2.0, 0.0]]),
             what,
         );

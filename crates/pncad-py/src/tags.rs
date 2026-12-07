@@ -3294,7 +3294,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
-        S::LineOnCurvedFace => "line_on_curved_face",
+        S::LineOnFace => "line_on_face",
     }
 }
 
