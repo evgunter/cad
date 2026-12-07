@@ -2472,3 +2472,4 @@ not run there. Filed as
   - **Reviewers:** R1 `session_01BJC3B2ZtxspncZmdHkRWR2` and R2 `session_01BJC3B2Hjs5mNcPU2pR7gEv`, both Opus, with identical briefs, concurrent.
   - **No SECOND-REVIEWER-PROTOCOL draw or row:** its first reviewer must be Fable, which is out. This follows this sitting's outage practice.
   - **Lane G** confirmed its diff adds no `face_surface` reader. Its demo-tour run past klein is in flight.
+- 2026-12-07 13:15Z — I archived the PR 8693 reviewer. It had sat idle since 12:01, waiting on a background teapot run that never woke it. The teapot and gallery check on post-8693 code is covered by lane G's demo-tour run on `dab204d454`, which includes 8693.
