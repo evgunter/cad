@@ -459,11 +459,21 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
         which: Which,
         at: Option<&RigidMotion<T>>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        let ties = PointTies::of(self.body);
+        self.windows_tied(which, at, &PointTies::of(self.body))
+    }
+
+    /// [`Self::windows_at`] with each face's cells named by `ties`'
+    /// classes ([`PointTies`]).
+    fn windows_tied(
+        &self,
+        which: Which,
+        at: Option<&RigidMotion<T>>,
+        ties: &PointTies,
+    ) -> Result<Windows<'b, T>, EngineRefusal> {
         let of = self
             .faces
             .iter()
-            .map(|&k| window_of(self.body, k, which, at, &ties))
+            .map(|&k| window_of(self.body, k, which, at, ties))
             .collect::<Result<_, _>>()?;
         Ok(Windows { of, asked: None })
     }
@@ -587,7 +597,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
-                &w.named,
+                (&w.named.vertices, &w.named.edges),
             ));
         }
         self
@@ -4363,45 +4373,89 @@ pub(crate) fn posed_extents_holding(
 }
 
 /// Each class name a face's boundary holds, and the face's own vertices
-/// behind it ([`Window::named`]).
-type Named = BTreeMap<VertexKey, BTreeSet<VertexKey>>;
-
-/// **A solid's vertices on one point key, named as one**: each vertex
-/// that shares its point key with another vertex of its solid, mapped to
-/// the least of them. Two vertices an op knows to be one point share a
-/// point key ([topology.tiers]), and the injectivity question reads
-/// them as one shared vertex, so a face's lifted boundary names each
-/// vertex by its class ([`boundary_of`]). The classes are the body's
-/// own: no tie is inferred from where two vertices lie.
+/// and edges behind it ([`Window::named`]).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct PointTies(BTreeMap<VertexKey, VertexKey>);
+struct Named {
+    vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
+    edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+}
+
+/// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
+/// finished body): each vertex that shares its point key with another
+/// vertex of its solid, or that a confirmed record ties to one, mapped to
+/// the least of its class; and each line edge a confirmed record ties end
+/// to end to another, mapped to the lesser with whether it runs the other
+/// way. The injectivity question reads a tie as it reads a shared vertex
+/// or edge, so a face's lifted boundary names each cell by its class
+/// ([`boundary_of`]). The classes are the body's own and its records':
+/// no tie is inferred from where two cells lie.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PointTies {
+    vertices: BTreeMap<VertexKey, VertexKey>,
+    edges: BTreeMap<EdgeKey, (EdgeKey, bool)>,
+}
 
 impl PointTies {
+    /// The point-key classes alone: what a body with no verdict ties.
     pub(crate) fn of<T: Real>(body: &Body<T>) -> Self {
+        Self::of_tied(body, &crate::rest_facts::RecordTies::default())
+    }
+
+    /// The point-key classes joined by the vertex ties `records` keeps,
+    /// and its edge ties ([`crate::Tier3Facts`]'s record ties).
+    pub(crate) fn of_tied<T: Real>(
+        body: &Body<T>,
+        records: &crate::rest_facts::RecordTies,
+    ) -> Self {
         let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
         for (v, vertex) in body.vertices() {
             if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
                 on.entry((s, vertex.point)).or_default().push(v);
             }
         }
-        Self(
-            on.into_values()
-                .filter(|vs| vs.len() > 1)
-                .filter_map(|vs| Some((vs.iter().min().copied()?, vs)))
-                .flat_map(|(least, vs)| vs.into_iter().map(move |v| (v, least)))
-                .collect(),
-        )
+        let mut classes: Vec<BTreeSet<VertexKey>> = on
+            .into_values()
+            .filter(|vs| vs.len() > 1)
+            .map(|vs| vs.into_iter().collect())
+            .collect();
+        for pair in &records.vertices {
+            let (meets, mut rest): (Vec<_>, Vec<_>) = classes
+                .into_iter()
+                .partition(|c| pair.iter().any(|v| c.contains(v)));
+            let mut joined: BTreeSet<VertexKey> = pair.iter().copied().collect();
+            joined.extend(meets.into_iter().flatten());
+            rest.push(joined);
+            classes = rest;
+        }
+        let vertices = classes
+            .into_iter()
+            .filter_map(|c| Some((c.first().copied()?, c)))
+            .flat_map(|(least, c)| c.into_iter().map(move |v| (v, least)))
+            .collect();
+        let edges = records
+            .edges
+            .iter()
+            .filter_map(|class| Some((class.first()?.0, class)))
+            .flat_map(|(least, class)| class.iter().map(move |&(e, o)| (e, (least, o))))
+            .collect();
+        Self { vertices, edges }
     }
 
     /// The name `v`'s class is read by: `v` itself where it is alone on
-    /// its point key.
+    /// its point key and no record ties it.
     pub(crate) fn class(&self, v: VertexKey) -> VertexKey {
-        self.0.get(&v).copied().unwrap_or(v)
+        self.vertices.get(&v).copied().unwrap_or(v)
     }
 
-    /// Whether `v` shares its point key with another vertex of its solid.
+    /// Whether `v` is one of a class of more than one vertex.
     pub(crate) fn is_tied(&self, v: VertexKey) -> bool {
-        self.0.contains_key(&v)
+        self.vertices.contains_key(&v)
+    }
+
+    /// The name `e`'s class is read by, and whether `e` runs the other
+    /// way from the edge that name is: `e` itself where no record ties it.
+    fn edge_class(&self, e: EdgeKey) -> (EdgeKey, bool) {
+        self.edges.get(&e).copied().unwrap_or((e, false))
     }
 }
 
@@ -4441,8 +4495,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             sense: f.sense(),
             ..Boundary::default()
         };
-        let mut named = Named::new();
+        let mut named = Named::default();
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
+        // Each half-edge's own edge, where `halves` keys it by its class.
+        let mut own_edge: BTreeMap<HalfEdgeKey, EdgeKey> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
@@ -4456,14 +4512,19 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let own = member.vertex();
                 let class = ties.class(own);
                 if ties.is_tied(own) {
-                    named.entry(class).or_default().insert(own);
+                    named.vertices.entry(class).or_default().insert(own);
                 }
                 out.vertices.insert(class, p);
                 pts.push(p);
                 if let BoundaryMember::Edge { edge, he, .. } = *member {
                     starts.insert(he, p);
                     let ek = edge.key();
-                    halves.entry(ek).or_default().push(he);
+                    let (class, _) = ties.edge_class(ek);
+                    if class != ek || ties.edges.contains_key(&ek) {
+                        named.edges.entry(class).or_default().insert(ek);
+                    }
+                    own_edge.insert(he, ek);
+                    halves.entry(class).or_default().push(he);
                     cycle = true;
                     if role.is_outer() {
                         if let Some(o) = outer.as_mut() {
@@ -4538,16 +4599,31 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
+            // A half of an edge tied to `ek` is read on `ek`'s carrier: its
+            // sense against `ek`'s, its image's ends in `ek`'s order. Its
+            // row is on its own edge's parameter, so it carries none.
             let uses = hes
                 .iter()
                 .map(|he| {
+                    let own = own_edge.get(he).copied().unwrap_or(ek);
+                    let reversed = ties.edge_class(own).1;
                     let found = images.get(he);
+                    let plus = proven(&body.edges, own, EntityId::Edge).he_plus == *he;
                     Use {
-                        plus: e.record().he_plus == *he,
-                        image: found.map(|(image, ..)| *image),
-                        curve: found.and_then(|(.., c)| c.clone()).and_then(|(row, span)| {
-                            injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                        plus: plus != reversed,
+                        image: found.map(|(image, ..)| {
+                            if reversed {
+                                [image[1], image[0]]
+                            } else {
+                                *image
+                            }
                         }),
+                        curve: found
+                            .filter(|_| own == ek)
+                            .and_then(|(.., c)| c.clone())
+                            .and_then(|(row, span)| {
+                                injective::ChartCurve::of(row, span, ends[0] == ends[1])
+                            }),
                         iso: found
                             .and_then(|(_, iso, ..)| *iso)
                             .map(|(held, at, angle)| Iso {
@@ -4573,8 +4649,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .map(|&he| {
                     let ek = *edge_of.get(&he)?;
                     let i = out.edges.iter().position(|r| r.key == ek)?;
-                    let e = proven(&body.edges, ek, EntityId::Edge);
-                    Some((i, e.he_plus == he))
+                    let own = own_edge.get(&he).copied().unwrap_or(ek);
+                    let e = proven(&body.edges, own, EntityId::Edge);
+                    Some((i, (e.he_plus == he) != ties.edge_class(own).1))
                 })
                 .collect()
         });
@@ -5494,11 +5571,13 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub struct ClearanceLane<T: geom_core::Certifies> {
-    /// [`Side::windows`] (`wiring_rows` pins the pointer).
+    /// [`Side::windows`], its cells named by the ties given
+    /// (`wiring_rows` pins the pointer).
     windows: for<'b> fn(
         &Side<'b, T>,
         Which,
         Option<&RigidMotion<T>>,
+        &PointTies,
     ) -> Result<Windows<'b, T>, EngineRefusal>,
     /// [`Sweep::run`], with the verifier's witness kept by the caller
     /// ([`ClearanceLane::sweep`]).
@@ -5554,8 +5633,20 @@ impl<
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        ties: &PointTies,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        side.windows_at(which, at)
+        side.windows_tied(which, at, ties)
+    }
+
+    /// [`ClearanceLaneOf::windows`] with the cells named by `of`'s ties,
+    /// point keys and records both: the at-rest gate's ask.
+    fn windows_tied<'b>(
+        self,
+        side: &Side<'b, T>,
+        of: &crate::Geometric<'b, T>,
+    ) -> Result<Windows<'b, T>, EngineRefusal> {
+        let ties = PointTies::of_tied(side.body, of.facts().record_ties());
+        (self.windows)(side, Which::First, None, &ties)
     }
 
     fn sweep_of(
@@ -5691,7 +5782,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         side: &Side<'b, T>,
         which: Which,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, None)
+        (self.windows)(side, which, None, &PointTies::of(side.body))
     }
 
     fn windows_at<'b>(
@@ -5700,7 +5791,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         which: Which,
         at: Option<&RigidMotion<T>>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, at)
+        (self.windows)(side, which, at, &PointTies::of(side.body))
     }
 
     fn sweep<W>(
@@ -5980,7 +6071,7 @@ pub fn embedded_asking<
         body: of.body(),
         faces,
     };
-    let windows = match k_stats::unlogged("F41", || lane.windows(&side, Which::First)) {
+    let windows = match k_stats::unlogged("F41", || lane.windows_tied(&side, of)) {
         Ok(windows) => {
             let windows = match only {
                 Some(pairs) => windows.asking(pairs),
@@ -6219,7 +6310,7 @@ mod wiring_rows {
         let lane = ClearanceLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.windows,
-            ClearanceLane::<T>::windows_of as fn(_, _, _) -> _,
+            ClearanceLane::<T>::windows_of as fn(_, _, _, _) -> _,
         ) {
             return Err("windows is not `Side::windows_at`");
         }

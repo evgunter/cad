@@ -576,7 +576,12 @@ pub(crate) struct Boundary {
 /// ([`crate::TiedVertex`]). Read, never decided here.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
+    /// Each edge's class, by the face's own edge: where the boundary
+    /// names two tied edges as one ([`Self::owns`]), each keeps its own.
     classes: BTreeMap<EdgeKey, crate::EdgeClass>,
+    /// **The face's own edges behind each name** its boundary holds for
+    /// edges a record ties end to end.
+    owns: Owns<EdgeKey>,
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
@@ -591,6 +596,11 @@ pub(crate) struct Facts {
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
 }
+
+/// **The face's own cells behind each name its boundary holds** for a
+/// class of tied cells (`clearance::PointTies`); a name not here is the
+/// cell itself.
+pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
@@ -626,9 +636,13 @@ impl Facts {
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        named: &BTreeMap<VertexKey, BTreeSet<VertexKey>>,
+        (named, owns): (&Owns<VertexKey>, &Owns<EdgeKey>),
     ) -> Self {
         let rim = Boundary::rim(edges);
+        let own_edges = |e: EdgeKey| -> Vec<EdgeKey> {
+            owns.get(&e)
+                .map_or_else(|| vec![e], |o| o.iter().copied().collect())
+        };
         // The face's own vertices a class name stands for: tier 3 keeps
         // its facts by them.
         let own = |v: VertexKey| -> Vec<VertexKey> {
@@ -644,12 +658,21 @@ impl Facts {
         Self {
             classes: edges
                 .iter()
-                .filter_map(|e| Some((e.key, kept.class(e.key)?)))
+                .flat_map(|e| own_edges(e.key))
+                .filter_map(|o| Some((o, kept.class(o)?)))
                 .collect(),
+            owns: owns.clone(),
+            // A name for two tied edges runs from the nearer: the lesser
+            // of the face's runs from each.
             edge_runs: edges
                 .iter()
                 .filter_map(|e| {
-                    let run = lever(kept.edge_run(face, e.key)?)?;
+                    let run = own_edges(e.key)
+                        .into_iter()
+                        .map(|o| lever(kept.edge_run(face, o)?))
+                        .collect::<Option<Vec<_>>>()?
+                        .into_iter()
+                        .reduce(Lever::min)?;
                     let (carrier, _) = e.arc.as_ref()?;
                     Some((e.key, Self::raised(run, rim.as_ref(), carrier)))
                 })
@@ -770,6 +793,7 @@ impl Boundary {
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         self.facts = Some(Facts {
             classes: BTreeMap::new(),
+            owns: BTreeMap::new(),
             edge_runs: self
                 .edges
                 .iter()
@@ -13478,7 +13502,7 @@ fn first_order(
     let classes: Vec<(EdgeKey, Option<crate::EdgeClass>)> = ex
         .iter()
         .filter_map(|&i| x.boundary.edges.get(i))
-        .map(|e| (e.key, class_of(x, e.key)))
+        .map(|e| (e.key, class_of(x, y, e.key)))
         .collect();
     let extent = extent_of(x, y, near);
     // An end: no first-order separator parts two faces that leave an
@@ -13896,10 +13920,21 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
     runs?.into_iter().reduce(Lever::min)
 }
 
-/// `edge`'s class as tier 3 kept it on `x`'s face; `None` where it read
-/// none, or the face holds no facts.
-fn class_of(x: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
-    x.boundary.facts.as_ref()?.classes.get(&edge).copied()
+/// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
+/// the edge the two faces share under that name, as kept on `x`'s face.
+/// Where the name is a tie and the two hold no edge of it in common, no
+/// class is read: the faces are not two sides of one edge's wedge, and a
+/// separator holds them to no turn. `None` there, where tier 3 read
+/// none, or where `x`'s face holds no facts.
+fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
+    let fx = x.boundary.facts.as_ref()?;
+    let owns = |f: Option<&Facts>| -> Vec<EdgeKey> {
+        f.and_then(|f| f.owns.get(&edge))
+            .map_or_else(|| vec![edge], |o| o.iter().copied().collect())
+    };
+    let theirs = owns(y.boundary.facts.as_ref());
+    let shared = owns(Some(fx)).into_iter().find(|o| theirs.contains(o))?;
+    fx.classes.get(&shared).copied()
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of
@@ -14070,7 +14105,7 @@ fn lens(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexK
                 r.ends[0] != r.ends[1]
                     && r.ends.contains(&v)
                     && y.boundary.edges.iter().any(|o| o.key == r.key)
-                    && matches!(class_of(x, r.key), Some(crate::EdgeClass::Crease(_)))
+                    && matches!(class_of(x, y, r.key), Some(crate::EdgeClass::Crease(_)))
             })
             .collect();
         let &[e, f] = shared.as_slice() else {
@@ -14518,7 +14553,7 @@ pub(crate) fn pencil_side(
         .side(false)
         .iter()
         .filter_map(|&i| x.boundary.edges.get(i))
-        .map(|e| (e.key, class_of(x, e.key)))
+        .map(|e| (e.key, class_of(x, y, e.key)))
         .collect();
     match pencil(
         x,
