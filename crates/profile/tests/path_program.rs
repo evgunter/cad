@@ -1676,6 +1676,76 @@ fn every_radius_role_is_reached_by_the_corpus() {
     );
 }
 
+/// The radius `owner` authored for `role`: a fillet's own, or its
+/// carrier spec's where that spec is in a radius mode. Read off the
+/// step's fields by value, apart from the replay's `radius_role`.
+fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
+    use profile::{ArcData as A, Step as S};
+    let r = |spec: &A<f64>| match spec {
+        A::Radius { r, .. } | A::Sweep { r, .. } | A::ArcLen { r, .. } => Some(*r),
+        A::Bulge { .. } | A::Via { .. } | A::Center { .. } => None,
+    };
+    match (owner, role) {
+        (
+            S::Fillet { radius }
+            | S::FilletArc { radius, .. }
+            | S::ArcFillet { radius, .. }
+            | S::ArcFilletArc { radius, .. },
+            RadiusRole::Fillet,
+        ) => Some(*radius),
+        (
+            S::ArcTo(spec) | S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. },
+            RadiusRole::Carrier,
+        )
+        | (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, RadiusRole::Carrier2) => {
+            r(spec)
+        }
+        _ => None,
+    }
+}
+
+/// **Every arc a radius drew is in the record, at that radius**, over
+/// the coverage corpus: each emission names an arc its step authored
+/// the radius of in that role, and each arc stored at a radius its
+/// owner authored has an emission. The record reads which piece a
+/// radius drew off the program (`structure::radius_role`), not off the
+/// kernels that drew it, so this ties that reading to what was drawn.
+#[test]
+fn every_arc_a_radius_drew_is_in_the_record_at_that_radius() {
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + b.abs());
+    for (i, closed) in coverage_corpus().iter().enumerate() {
+        let record = &closed.structure;
+        for e in &record.radii {
+            let want = authored(&closed.program[e.step], e.role);
+            let got = stored_radius(closed, e.segment);
+            assert!(
+                want.zip(got).is_some_and(|(w, g)| near(g, w)),
+                "chain {i}: {e} names an arc stored at {got:?}, and its step authored {want:?} \
+                 in that role"
+            );
+        }
+        for (k, piece) in record.pieces.iter().enumerate() {
+            let Some(got) = stored_radius(closed, k) else {
+                continue;
+            };
+            let owner = &closed.program[piece.step];
+            let drew = RadiusRole::ALL
+                .iter()
+                .any(|&role| authored(owner, role).is_some_and(|w| near(got, w)));
+            assert!(
+                !drew
+                    || record
+                        .radii
+                        .iter()
+                        .any(|e| e.segment == k && e.step == piece.step),
+                "chain {i}: segment {k}, {piece}, is an arc at {got}, a radius its step \
+                 authored, and the record has no emission for it: {:?}",
+                record.radii
+            );
+        }
+    }
+}
+
 // ------------------------------------------------------------------
 // Pieces: which step and role each segment is.
 // ------------------------------------------------------------------

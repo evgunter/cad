@@ -1541,14 +1541,14 @@ transition_table! {
             }
             arms {
                 DirectedPlain(p0) specs [ARRIVAL] => do_arrival(
-                    recorded_as(p0.fillet(radius, tol)?, Step::FilletArc { radius, spec }),
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedPlain,
                     Verb::FilletArc,
                     tol,
                 ),
                 DirectedIncoming(p0) specs [ARRIVAL] => do_arrival(
-                    recorded_as(p0.fillet(radius, tol)?, Step::FilletArc { radius, spec }),
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedIncoming,
                     Verb::FilletArc,
@@ -1573,7 +1573,7 @@ transition_table! {
             }
             arms {
                 DirectedPoint(p0) specs [ARRIVAL] => do_arrival(
-                    recorded_as(p0.fillet(radius, tol)?, Step::FilletArc { radius, spec }),
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedPoint,
                     Verb::FilletArc,
@@ -1616,7 +1616,7 @@ transition_table! {
             }
             arms {
                 Entry specs [FUSED_ENTRY] => {
-                    let mut p0 = do_fused_entry(spec, radius, Verb::ArcFillet, tol)?;
+                    let mut p0 = do_fused_entry(Step::ArcFillet { spec, radius }, spec, radius, Verb::ArcFillet, tol)?;
                     p0.core.adopt(guide());
                     Ok(Applied::Tip(DynTip::Open(p0)))
                 }
@@ -1641,7 +1641,7 @@ transition_table! {
             }
             arms {
                 PlainPoint(p0) specs [FUSED_POINT] => Ok(Applied::Tip(DynTip::Open(do_fused_point(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::PlainPoint,
@@ -1670,7 +1670,7 @@ transition_table! {
             }
             arms {
                 DirectedPoint(p0) specs [FUSED_LEG_END] => Ok(Applied::Tip(DynTip::Open(do_fused_leg_end(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedPoint,
@@ -1699,7 +1699,7 @@ transition_table! {
             }
             arms {
                 DirectedPlain(p0) specs [FUSED_DIRECTED] => Ok(Applied::Tip(DynTip::Open(do_fused_directed(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedPlain,
@@ -1707,7 +1707,7 @@ transition_table! {
                     tol,
                 )?))),
                 DirectedIncoming(p0) specs [FUSED_DIRECTED] => Ok(Applied::Tip(DynTip::Open(do_fused_directed(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedIncoming,
@@ -1755,10 +1755,13 @@ transition_table! {
                 // be in the core before the arrival half runs, not
                 // after the step lands.
                 Entry specs [FUSED_ENTRY, ARRIVAL] => {
-                    let mut open = recorded_as(
-                        do_fused_entry(spec, radius, Verb::ArcFilletArc, tol)?,
+                    let mut open = do_fused_entry(
                         Step::ArcFilletArc { spec, radius, spec2 },
-                    );
+                        spec,
+                        radius,
+                        Verb::ArcFilletArc,
+                        tol,
+                    )?;
                     open.core.adopt(guide());
                     do_arrival(open, spec2, TipState::Entry, Verb::ArcFilletArc, tol)
                 }
@@ -1785,7 +1788,7 @@ transition_table! {
             }
             arms {
                 PlainPoint(p0) specs [FUSED_POINT, ARRIVAL] => do_arrival(
-                    recorded_as(do_fused_point(p0, spec, radius, TipState::PlainPoint, Verb::ArcFilletArc, tol)?, Step::ArcFilletArc { spec, radius, spec2 }),
+                    do_fused_point(recording(p0, Step::ArcFilletArc { spec, radius, spec2 }), spec, radius, TipState::PlainPoint, Verb::ArcFilletArc, tol)?,
                     spec2,
                     TipState::PlainPoint,
                     Verb::ArcFilletArc,
@@ -1815,14 +1818,14 @@ transition_table! {
             }
             arms {
                 DirectedPoint(p0) specs [FUSED_LEG_END, ARRIVAL] => do_arrival(
-                    recorded_as(do_fused_leg_end(
-                        p0,
+                    do_fused_leg_end(
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedPoint,
                         Verb::ArcFilletArc,
                         tol,
-                    )?, Step::ArcFilletArc { spec, radius, spec2 }),
+                    )?,
                     spec2,
                     TipState::DirectedPoint,
                     Verb::ArcFilletArc,
@@ -1851,28 +1854,28 @@ transition_table! {
             }
             arms {
                 DirectedPlain(p0) specs [FUSED_DIRECTED, ARRIVAL] => do_arrival(
-                    recorded_as(do_fused_directed(
-                        p0,
+                    do_fused_directed(
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedPlain,
                         Verb::ArcFilletArc,
                         tol,
-                    )?, Step::ArcFilletArc { spec, radius, spec2 }),
+                    )?,
                     spec2,
                     TipState::DirectedPlain,
                     Verb::ArcFilletArc,
                     tol,
                 ),
                 DirectedIncoming(p0) specs [FUSED_DIRECTED, ARRIVAL] => do_arrival(
-                    recorded_as(do_fused_directed(
-                        p0,
+                    do_fused_directed(
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedIncoming,
                         Verb::ArcFilletArc,
                         tol,
-                    )?, Step::ArcFilletArc { spec, radius, spec2 }),
+                    )?,
                     spec2,
                     TipState::DirectedIncoming,
                     Verb::ArcFilletArc,
@@ -2010,7 +2013,7 @@ transition_table! {
                     // A closed carrier resolves no fillet: no gate, no
                     // ladder, nothing discrete to record but the one
                     // step's reach, which is the whole loop.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::Circle, loop_.vertices.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::Circle { centre, radius }],
                 })
@@ -2073,7 +2076,7 @@ transition_table! {
                     // Structural subdivisions of one carrier: still no
                     // fillet resolution anywhere in the form, and the
                     // one step reaches every subdivision.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::CircleSplit { n }, loop_.vertices.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::CircleSplit {
                         centre,
@@ -2127,7 +2130,7 @@ transition_table! {
             ) -> Result<ClosedLoop<T>, PathError<T>>] {
                 let loop_ = super::rectangle_kernel(centre, width, height, tol)?;
                 Ok(ClosedLoop {
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::Rectangle, loop_.vertices.len())?,
                     loop_: ConstructedLoop {
                         loop_,
                         joints: Vec::new(),
@@ -3064,16 +3067,12 @@ spec_dispatch! {
     refuse { Radius, Bulge, Via, Center }
 }
 
-/// **A fused step's opened fillet, recorded as that step**: its row
-/// lowers the incoming half through `fillet` or `arc_fillet`, which
-/// record their own verb, and the record names the step's roles by its
-/// verb ([`crate::structure::ReplayStructure::check_role_lists`]).
-fn recorded_as<T: Real>(
-    mut open: PartialPath<T, NoPos, NoAng>,
-    step: Step<T>,
-) -> PartialPath<T, NoPos, NoAng> {
-    open.core.rerecord(step);
-    open
+/// **A row that lowers through another verb's kernel records its own
+/// step first**, so the walk schedules the pieces of the step the
+/// program holds.
+fn recording<T: Real, P, A>(mut path: PartialPath<T, P, A>, step: Step<T>) -> PartialPath<T, P, A> {
+    path.core.record(step);
+    path
 }
 
 spec_dispatch! {
@@ -3149,10 +3148,10 @@ spec_dispatch! {
     ) -> Result<PartialPath<T, NoPos, NoAng>, ReplayErrorKind<T>>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
-        Bulge { b } @ Point(q) => Ok(p.arc_fillet(super::Bulge { p: q, b }, radius, tol)?),
-        Via { q } @ Point(t) => Ok(p.arc_fillet(super::Via { q, p: t }, radius, tol)?),
+        Bulge { b } @ Point(q) => Ok(p.arc_fillet_kernel(super::Bulge { p: q, b }, radius, tol)?),
+        Via { q } @ Point(t) => Ok(p.arc_fillet_kernel(super::Via { q, p: t }, radius, tol)?),
         Center { c, winding } @ Point(t) => {
-            Ok(p.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Center { c, winding, p: t }, radius, tol)?)
         },
     }
     refuse {
@@ -3178,12 +3177,12 @@ spec_dispatch! {
     ) -> Result<PartialPath<T, NoPos, NoAng>, ReplayErrorKind<T>>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
-        Bulge { b } @ Point(q) => Ok(p.arc_fillet(super::Bulge { p: q, b }, radius, tol)?),
-        Via { q } @ Point(t) => Ok(p.arc_fillet(super::Via { q, p: t }, radius, tol)?),
+        Bulge { b } @ Point(q) => Ok(p.arc_fillet_kernel(super::Bulge { p: q, b }, radius, tol)?),
+        Via { q } @ Point(t) => Ok(p.arc_fillet_kernel(super::Via { q, p: t }, radius, tol)?),
         Center { c, winding } @ Point(t) => {
-            Ok(p.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Center { c, winding, p: t }, radius, tol)?)
         },
-        Radius { r, side } => Ok(p.arc_fillet(super::Radius { r, side }, radius, tol)?),
+        Radius { r, side } => Ok(p.arc_fillet_kernel(super::Radius { r, side }, radius, tol)?),
     }
     refuse {
         Bulge @ Start, Bulge @ StartArriving,
@@ -3207,9 +3206,9 @@ spec_dispatch! {
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
         Sweep { r, side, angle } => {
-            Ok(p.arc_fillet(super::Sweep { r, side, angle }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Sweep { r, side, angle }, radius, tol)?)
         },
-        ArcLen { r, side, len } => Ok(p.arc_fillet(super::ArcLen { r, side, len }, radius, tol)?),
+        ArcLen { r, side, len } => Ok(p.arc_fillet_kernel(super::ArcLen { r, side, len }, radius, tol)?),
     }
     refuse { Radius, Bulge, Via, Center }
 }
@@ -3219,6 +3218,7 @@ spec_dispatch! {
     /// interior anchor.
     forms FUSED_ENTRY;
     fn do_fused_entry [<T: ArcCarrierScalar>(
+        step: Step<T>,
         spec: ArcData<T>,
         radius: T,
         verb: Verb,
@@ -3227,7 +3227,7 @@ spec_dispatch! {
     match spec refuse ReplayErrorKind::Transition { state: TipState::Entry, verb: Some(verb) };
     admit {
         Center { c, winding } @ Point(t) => {
-            Ok(Open.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(Open.arc_fillet_kernel(step, super::Center { c, winding, p: t }, radius, tol)?)
         },
     }
     refuse {
