@@ -18,7 +18,8 @@
 //! ([`Near`]). Two cells of one face touch when their chart rectangles
 //! meet, or through the face's own identifications: a seam edge both of
 //! whose halves bound the face, a vertex the face's loops pass more than
-//! once, the vertex of a null edge.
+//! once, a vertex a side of its chart collapses to
+//! ([`Boundary::collapsed`]).
 //!
 //! # The arms
 //!
