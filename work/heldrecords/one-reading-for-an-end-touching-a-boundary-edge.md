@@ -46,3 +46,12 @@ side faces only at its end. Both rest on the edge `x = 2, y = 1` and on
 `z = 2, y = 1`, subtracted in one op as one two-solid tool. There is no
 polyhedron builder in the test support to make them, which is the cost
 of this pin.
+
+## 2026-12-07 — the N1 guard is unpinned too (PR 8688's delta review)
+
+`rest_on_boundary` refuses `EndOnBoundary` where the edge it would divide is
+a kept or minted edge of an earlier parting in the same `part_riders` run.
+The delta review mutated that guard away (`if false && made.contains(&g)`)
+and all 92 rows stayed green. That guard owes a pin as well; it needs a
+fixture that parts twice in one run, with the second rider resting on the
+first's kept edge. Leaving it unguarded costs the same fixture.
