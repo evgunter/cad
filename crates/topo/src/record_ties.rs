@@ -691,17 +691,30 @@ fn a_vertex_tied_inside_an_edge_is_read_where_it_rests_and_nowhere_else() {
 }
 
 /// **A vertex tied inside a face is read where it rests and nowhere
-/// else.** The unit cube with parts cornered inside its face `z = 0`,
-/// turned away from its material, each tied to the face as tier 3′
-/// keeps a confirmed vertex–face record, asked of the question directly:
+/// else.** The unit cube with parts cornered inside its face `z = 0` (or
+/// its edge `y = z = 0`), each tied as tier 3′ keeps a confirmed record,
+/// asked of the question directly. Each row's verdict:
 ///
-/// - one part at `(1/2, 1/2)`, tied: embedded; untied: a meeting no tie
-///   states (`Crosses`);
-/// - two parts, both tied: embedded;
-/// - one tied part and a block through the face away from it:
-///   `Crosses`, the tie excusing its own point and nothing else.
+/// - **Embedded**: one part turned away, tied; two tied, near each other;
+///   near a rim and near a corner of the face; beside a cut of the edge
+///   (PR 8729), both tied; and a part tied to the face and, by a vertex
+///   record, to a part at the same point of a lesser key, so the
+///   puncture is named by that class;
+/// - **Crosses**: untied; the same pair tied to the face alone, no vertex
+///   record joining them; one tied and a block through the face, far or
+///   near; a part whose edge lies in the face or rises from it at a
+///   shallow angle, which the sides reading at the point sees as one
+///   material and only the question finds; and a tied puncture and cut
+///   with a block through the face beside the cut;
+/// - **not embedded**: a part tied to the face it does not rest on.
 #[test]
 fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Read {
+        Embedded,
+        Crosses,
+        Not,
+    }
     let away = |x: f64, y: f64| -> Part {
         (
             [x, y, 0.0],
@@ -710,38 +723,154 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
             [0.0, 0.0, -0.3],
         )
     };
-    let crossing = (
-        [0.7, 0.7, -0.1],
-        [0.1, 0.0, 0.0],
-        [0.0, 0.1, 0.0],
-        [0.0, 0.0, 0.2],
-    );
-    let rows: [(&str, Vec<Part>, &[usize], bool); 4] = [
-        ("one tied", vec![away(0.5, 0.5)], &[0], true),
-        ("one untied", vec![away(0.5, 0.5)], &[], false),
+    // Turned away into the opposite quarter, clear of `away`'s cone but
+    // for the corner.
+    let opposite = |x: f64, y: f64| -> Part {
         (
+            [x, y, 0.0],
+            [0.0, -0.3, -0.1],
+            [-0.3, 0.0, -0.1],
+            [-0.1, -0.1, -0.3],
+        )
+    };
+    let edge_up = |x: f64, y: f64, a: [f64; 3]| -> Part {
+        ([x, y, 0.0], a, [0.3, 0.0, -0.1], [0.0, 0.0, -0.3])
+    };
+    let block =
+        |o: [f64; 3], s: f64, h: f64| -> Part { (o, [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, h]) };
+    let on_edge = (
+        [0.3, 0.0, 0.0],
+        [0.1, -0.3, -0.3],
+        [-0.1, -0.3, -0.3],
+        [0.0, -0.2, -0.5],
+    );
+    struct Row {
+        what: &'static str,
+        parts: Vec<Part>,
+        on_face: &'static [usize],
+        on_edge: &'static [usize],
+        tied: &'static [[usize; 2]],
+        face_z: f64,
+        read: Read,
+    }
+    let row = |what, parts, on_face, read| Row {
+        what,
+        parts,
+        on_face,
+        on_edge: &[],
+        tied: &[],
+        face_z: 0.0,
+        read,
+    };
+    let rows = [
+        row("one tied", vec![away(0.5, 0.5)], &[0], Read::Embedded),
+        row("one untied", vec![away(0.5, 0.5)], &[], Read::Crosses),
+        row(
             "two tied",
             vec![away(0.2, 0.2), away(0.6, 0.6)],
             &[1, 0],
-            true,
+            Read::Embedded,
         ),
-        (
-            "tied, and a block through the face",
-            vec![away(0.3, 0.3), crossing],
+        row(
+            "two tied, 0.028 apart",
+            vec![away(0.5, 0.5), opposite(0.48, 0.48)],
+            &[0, 1],
+            Read::Embedded,
+        ),
+        row(
+            "near a rim, tied",
+            vec![away(0.02, 0.5)],
             &[0],
-            false,
+            Read::Embedded,
         ),
+        row(
+            "near a corner, tied",
+            vec![away(0.01, 0.01)],
+            &[0],
+            Read::Embedded,
+        ),
+        row(
+            "tied, and a block through the face",
+            vec![away(0.3, 0.3), block([0.7, 0.7, -0.1], 0.1, 0.2)],
+            &[0],
+            Read::Crosses,
+        ),
+        row(
+            "tied, and a block through the face 0.005 away",
+            vec![away(0.5, 0.5), block([0.49, 0.49, -0.05], 0.005, 0.1)],
+            &[0],
+            Read::Crosses,
+        ),
+        row(
+            "tied, its edge lying in the face",
+            vec![edge_up(0.5, 0.5, [0.0, 0.3, 0.0])],
+            &[0],
+            Read::Crosses,
+        ),
+        row(
+            "tied, its edge rising 1e-4 into the cube",
+            vec![edge_up(0.5, 0.5, [0.0, 0.3, 1e-4])],
+            &[0],
+            Read::Crosses,
+        ),
+        row(
+            "two at one point, each tied to the face alone",
+            vec![away(0.5, 0.5), opposite(0.5, 0.5)],
+            &[0, 1],
+            Read::Crosses,
+        ),
+        Row {
+            tied: &[[0, 1]],
+            ..row(
+                "two at one point, the second tied to the face and to the first",
+                vec![away(0.5, 0.5), opposite(0.5, 0.5)],
+                &[1],
+                Read::Embedded,
+            )
+        },
+        Row {
+            on_edge: &[1],
+            ..row(
+                "a puncture and a cut, both tied",
+                vec![away(0.5, 0.5), on_edge],
+                &[0],
+                Read::Embedded,
+            )
+        },
+        Row {
+            on_edge: &[1],
+            ..row(
+                "a puncture and a cut, both tied, and a block beside the cut",
+                vec![
+                    away(0.5, 0.5),
+                    on_edge,
+                    block([0.36, 0.02, -0.05], 0.02, 0.1),
+                ],
+                &[0],
+                Read::Crosses,
+            )
+        },
+        Row {
+            face_z: 1.0,
+            ..row(
+                "tied to the face it does not rest on",
+                vec![away(0.5, 0.5)],
+                &[0],
+                Read::Not,
+            )
+        },
     ];
-    for (what, parts, order, embeds) in rows {
-        let (body, corners, _) = cube_and_parts(&parts);
-        let floor = body
+    for r in rows {
+        let (body, corners, edge) = cube_and_parts(&r.parts);
+        let face = body
             .faces()
             .map(|(f, _)| f)
             .find(|&f| {
                 body.face(f).is_some_and(|face| {
                     face.boundary().all(|m| {
-                        body.vertex_points()
-                            .any(|(v, p)| v == m.vertex() && p.z == 0.0 && p.x >= 0.0 && p.y >= 0.0)
+                        body.vertex_points().any(|(v, p)| {
+                            v == m.vertex() && p.z == r.face_z && p.x >= 0.0 && p.y >= 0.0
+                        })
                     })
                 }) && corners.iter().all(|&c| {
                     !body
@@ -749,16 +878,74 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
                         .is_some_and(|face| face.boundary().any(|m| m.vertex() == c))
                 })
             })
-            .expect("the cube's face z = 0");
+            .expect("the cube's face");
+        assert!(
+            r.tied.iter().all(|&[a, b]| corners[a] < corners[b]),
+            "{}: the first of each tied pair has the lesser key",
+            r.what
+        );
         let ties = RecordTies {
-            on_faces: order.iter().map(|&i| (corners[i], floor)).collect(),
+            on_faces: r.on_face.iter().map(|&i| (corners[i], face)).collect(),
+            on_edges: r.on_edge.iter().map(|&i| (corners[i], edge)).collect(),
+            vertices: r
+                .tied
+                .iter()
+                .map(|&[a, b]| [corners[a], corners[b]])
+                .collect(),
             ..RecordTies::default()
         };
         let got = verdict_tied(&body, ties);
-        if embeds {
-            assert!(matches!(got, Embedding::Embedded), "{what}: {got:?}");
-        } else {
-            assert!(matches!(got, Embedding::Crosses(_)), "{what}: {got:?}");
-        }
+        let read = match got {
+            Embedding::Embedded => Read::Embedded,
+            Embedding::Crosses(_) => Read::Crosses,
+            Embedding::Refused(_) => Read::Not,
+        };
+        assert!(
+            read == r.read || (r.read == Read::Not && read != Read::Embedded),
+            "{}: {got:?}",
+            r.what
+        );
     }
+    // A puncture named by a class the face's own loop holds: the part is
+    // tied to the face and, by a vertex record no confirm would pass, to
+    // the cube's corner at the origin, a corner of that face of lesser
+    // key. The face does not lift, and the question names the puncture.
+    let (body, corners, _) = cube_and_parts(&[away(0.5, 0.5)]);
+    let origin = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::origin()))
+        .map(|(v, _)| v)
+        .expect("the cube's corner at the origin");
+    let floor = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            body.face(f).is_some_and(|face| {
+                face.boundary().all(|m| {
+                    body.vertex_points()
+                        .any(|(v, p)| v == m.vertex() && p.z == 0.0 && p.x >= 0.0 && p.y >= 0.0)
+                })
+            }) && !body
+                .face(f)
+                .is_some_and(|face| face.boundary().any(|m| m.vertex() == corners[0]))
+        })
+        .expect("the cube's face z = 0");
+    let got = verdict_tied(
+        &body,
+        RecordTies {
+            on_faces: vec![(corners[0], floor)],
+            vertices: vec![[origin, corners[0]]],
+            ..RecordTies::default()
+        },
+    );
+    assert!(
+        matches!(
+            got,
+            Embedding::Refused(crate::clearance::EngineRefusal::Unsupported {
+                carrier: "a face a vertex tie punctures where the puncture does not read",
+                ..
+            })
+        ),
+        "a puncture named by a corner of its face: {got:?}"
+    );
 }

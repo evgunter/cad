@@ -793,6 +793,12 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
     let edge_away = ([0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]);
     let face_into = ([0.3, 0.0, 0.1], [0.0, 0.3, 0.1], [0.0, 0.0, 0.3]);
     let face_away = ([0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3]);
+    // The corner's cone into the face's material steep and narrow, almost
+    // flat, or across the face; and turned away almost flat.
+    let face_steep = ([0.01, 0.0, 0.3], [0.0, 0.01, 0.3], [-0.01, -0.01, 0.3]);
+    let face_flat = ([0.3, 0.0, 0.01], [0.0, 0.3, 0.01], [-0.1, -0.1, 0.02]);
+    let face_straddle = ([0.0, 0.3, -0.1], [0.3, 0.0, 0.1], [0.0, 0.0, -0.3]);
+    let face_away_flat = ([0.0, 0.3, -0.01], [0.3, 0.0, -0.01], [-0.1, -0.1, -0.02]);
     for (seat, (a, b, c), crosses) in [
         (Seat::Shared, into, true),
         (Seat::Shared, away, false),
@@ -801,7 +807,11 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
         (Seat::OnEdge, edge_into, true),
         (Seat::OnEdge, edge_away, false),
         (Seat::OnFace, face_into, true),
+        (Seat::OnFace, face_steep, true),
+        (Seat::OnFace, face_flat, true),
+        (Seat::OnFace, face_straddle, true),
         (Seat::OnFace, face_away, false),
+        (Seat::OnFace, face_away_flat, false),
     ] {
         let (body, records) = cube_and_corner(seat, a, b, c);
         let read = super::self_ties(&body, &records, false, band());

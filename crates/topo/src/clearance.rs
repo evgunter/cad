@@ -4039,6 +4039,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
         return unsupported(if ties.cuts_face(body, face) {
             "a face whose rim a vertex tie cuts where the cut does not read"
+        } else if ties.punctures.contains_key(&face) {
+            "a face a vertex tie punctures where the puncture does not read"
         } else {
             "a face whose boundary carries no sound enclosure"
         });
@@ -4726,7 +4728,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         // A tie is read on a plane alone: tier 3′ cuts only a line between
         // planar faces, and punctures only a planar face.
-        let plane = matches!(f.surface(), Ok(geom::Surface::Plane { .. }));
+        let plane = crate::census::planar(body, face);
         // Each edge of the face a tie cuts ([`PointTies::cuts`]).
         let mut cut: BTreeMap<EdgeKey, Vec<Cut>> = BTreeMap::new();
         for &ek in ties.resting.keys() {
@@ -4750,17 +4752,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 ties.cuts(body, ek, &carrier, (lift.of(t0), lift.of(t1)), point)?,
             );
         }
-        // Each vertex a tie rests inside the face: a vertex of its lifted
-        // boundary under its class's name, on no rim.
         if ties.punctures.contains_key(&face) && !plane {
             return None;
-        }
-        for &own in ties.punctures.get(&face).into_iter().flatten() {
-            let at = point(body.points.get(body.vertices.get(own)?.point)?);
-            let name = ties.class(own);
-            out.vertices.insert(name, at);
-            named.vertices.entry(name).or_default().insert(own);
-            pts.push(at);
         }
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
@@ -4971,6 +4964,21 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     })
                     .collect()
             });
+        // Each vertex a tie rests inside the face: a vertex of its lifted
+        // boundary under its class's name, on no rim. A name the face's
+        // loops or cuts already hold is a vertex both on its boundary and
+        // inside it, which no reading states: the face does not lift.
+        let mut punctured = BTreeSet::new();
+        for &own in ties.punctures.get(&face).into_iter().flatten() {
+            let at = point(body.points.get(body.vertices.get(own)?.point)?);
+            let name = ties.class(own);
+            if out.vertices.insert(name, at).is_some() && !punctured.contains(&name) {
+                return None;
+            }
+            punctured.insert(name);
+            named.vertices.entry(name).or_default().insert(own);
+            pts.push(at);
+        }
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out, named))
     })

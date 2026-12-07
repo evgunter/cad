@@ -199,8 +199,10 @@ fn line_between_planes<T: crate::props::AtRestPolicy>(body: &Body<T>, e: EdgeKey
 }
 
 /// **Whether `f` lies on a plane**: the face the question punctures at a
-/// vertex resting inside it, and each face of an edge it cuts.
-fn planar<T: crate::props::AtRestPolicy>(body: &Body<T>, f: crate::FaceKey) -> bool {
+/// vertex resting inside it, and each face of an edge it cuts. The one
+/// spelling tier 3′ and the question (`clearance::boundary_of`) read; the
+/// census's own `planar_face` reads its snapshot's plane, built per run.
+pub(crate) fn planar<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
     body.face(f)
         .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Plane { .. })))
 }
