@@ -56,8 +56,9 @@
 //! where the other is decided to leave onto its face side. Otherwise the
 //! two are read as one run, a graph over one chart axis through the
 //! vertex ([`present_corner`]): a straight other on any chart, a curved
-//! one on a chart with no periodic axis, and on a torus two wall images,
-//! over `u` where they leave the vertex on one side of its `v` column
+//! one on a chart with no periodic axis, on a cylinder two shared arcs of
+//! conics ([`cylinder_run`]), and on a torus two wall images, over `u`
+//! where they leave the vertex on one side of its `v` column
 //! ([`Reading::Wedge`]). At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
@@ -9019,9 +9020,30 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
     wall_image(s, e).is_some() && wall_image(s, o).is_some() && under_a_turn(o)
 }
 
+/// **A curve and a curved other edge on a cylinder read as one run**
+/// ([`curve_onward`]) at a corner whose two edges are both shared
+/// ([`OnShared::Both`]): two arcs of conics, the other spanning less than
+/// a turn, as [`alone_run`] asks of its run. A conic's image on a
+/// cylinder's chart moves `u` monotonely with its parameter (its plane
+/// meets each ruling once), so over less than a turn its runs reach less
+/// than a turn of `u`, which [`apart`]'s three copies rest on, and `v` is
+/// not periodic. A harmonic row with no conic under it, whose `u` can wind
+/// past a turn, is not argued.
+fn cylinder_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
+    matches!(s, Surface::Cylinder { .. }) && conic_arc(e) && conic_arc(o) && under_a_turn(o)
+}
+
+/// Whether an edge's carrier is a conic: a circle or an ellipse.
+fn conic_arc(r: &Rim) -> bool {
+    matches!(
+        r.arc.as_ref(),
+        Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))
+    )
+}
+
 /// **An edge's span is less than a turn of its parameter**
-/// ([`span_width`]): what [`alone_run`] and [`walls_run`] ask of a run's
-/// other edge.
+/// ([`span_width`]): what [`alone_run`], [`walls_run`] and
+/// [`cylinder_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
     r.arc
         .as_ref()
@@ -9356,7 +9378,10 @@ fn corner_of(
 /// not `past`. It is read only where the two arcs' lean is undecided
 /// within the band ([`corner_lean`], [`reading`]): at a decided corner of
 /// the two the partner, holding both arcs, is tangent to the face at `V`,
-/// the lens ([`lens`]).
+/// the lens ([`lens`]). The run is read as below, on a chart with no
+/// periodic axis or, on a cylinder, over two conic arcs ([`cylinder_run`]),
+/// the other lifted by the whole turn that puts it on `V`. The two need
+/// not be one conic: the run's argument reads no carrier across `V`.
 ///
 /// **One run through the vertex** ([`RunOn`]): where `O` is not decided
 /// to leave onto `E`'s face side ([`Departs`]) — it continues `E` at
@@ -9476,8 +9501,9 @@ enum Reading {
     /// The shared edge is a curve [`present_curved`] reads, the other
     /// edge straight in the chart, or another such curve: read alone
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
-    /// on a chart with no periodic axis, as one run ([`curve_onward`]).
-    /// A torus's wedge of two wall images is read the same way
+    /// on a chart with no periodic axis, as one run ([`curve_onward`]);
+    /// both shared on a cylinder, as one run of two conics
+    /// ([`cylinder_run`]). A torus's wedge of two wall images is read the same way
     /// ([`Reading::Wedge`]).
     /// At a vertex the pair shares alone, two conic arcs at an angle no
     /// quadrant reads, as one run on any chart ([`alone_run`]).
@@ -9564,10 +9590,10 @@ fn reading_in(
     // plane the arcs' tangents span, the lens [`lens`] names, which no
     // first-order reading parts; it is left unread. Where the lean is
     // undecided within the band (a straight angle, or a G1 joint), the
-    // two curves are read as one run ([`runs_through`]). Two guards type
-    // what no cell reads as `Structural` rather than `Local`: a periodic
-    // chart, where no run is read, and a next edge lying back over the
-    // curve. The wall-image guard is scope only: a torus's two shared
+    // two curves are read as one run ([`runs_through`]; on a cylinder,
+    // two conics, [`cylinder_run`]). Two guards type what no cell reads
+    // as `Structural` rather than `Local`: a chart that reads no such run,
+    // and a next edge lying back over the curve. The wall-image guard is scope only: a torus's two shared
     // walls are left to [`present_wall`]'s readings, none of which takes
     // them (the fat corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
     if c.on == OnShared::Both {
@@ -9577,7 +9603,7 @@ fn reading_in(
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
-            && runs_through(s)
+            && (runs_through(s) || cylinder_run(s, e, o))
             && lean() == Some(Lean::Undecided);
         return run.then_some(Reading::Curve);
     }
@@ -9700,14 +9726,7 @@ fn alone_run(
     v: VertexKey,
     band: Band,
 ) -> bool {
-    let conic = |r: &Rim| {
-        is_curved(s, r)
-            && reads_curve(s, r, band)
-            && matches!(
-                r.arc.as_ref(),
-                Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))
-            )
-    };
+    let conic = |r: &Rim| is_curved(s, r) && reads_curve(s, r, band) && conic_arc(r);
     let charted = matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
     let chart = |r: &Rim| match r.uses.as_slice() {
         [u] => chart_curve(s, r, u, band),
@@ -9976,9 +9995,10 @@ fn periodic_axes(surface: &Surface<Interval>) -> [bool; 2] {
 
 /// **Whether a chart reads any curve and its next edge as one run
 /// through their vertex** ([`curve_onward`]): one with no periodic axis.
-/// [`graph_read`]'s run reads it beside two scopes of its own, a vertex
-/// the pair shares alone ([`alone_run`]) and two wall images on a torus
-/// ([`walls_run`]).
+/// [`graph_read`]'s run reads it beside three scopes of its own, a vertex
+/// the pair shares alone ([`alone_run`]), two wall images on a torus
+/// ([`walls_run`]), and two shared conic arcs on a cylinder
+/// ([`cylinder_run`]).
 fn runs_through(surface: &Surface<Interval>) -> bool {
     periodic_axes(surface) == [false; 2]
 }
@@ -10437,9 +10457,11 @@ fn line_onward(
 /// into them is in reach of `R` there, and [`alone`] admits it by index.
 /// On a chart with a periodic axis ([`reading`] gives a corner this
 /// reading there only at a vertex the pair shares alone, [`alone_run`],
-/// and at a torus's wedge of two wall images, [`walls_run`]) the
-/// edge's row is first moved by the whole turns that bring its end to
-/// the vertex's chart point. Its lifts across the column axis are
+/// at a torus's wedge of two wall images, [`walls_run`], and at a
+/// cylinder's corner of two shared conic arcs, [`cylinder_run`], each an
+/// other edge under a turn whose runs reach under a turn on either axis)
+/// the edge's row is first moved by the whole turns that bring its end to
+/// the vertex's chart point, the one lift of it through the vertex. Its lifts across the column axis are
 /// [`runs`]' own, each held apart as above; across the other, `R` spans
 /// less than a turn and holds the run's reach, so a copy a turn away
 /// lies past it ([`apart`]).
@@ -12567,9 +12589,10 @@ fn graph_read(
                 // the face's side, but past a curve with no form past the
                 // vertex or at a vertex the pair shares alone, which are
                 // read on only as one run; else, on a chart with no
-                // periodic axis, at a vertex the pair shares alone or for
-                // two wall images on a torus ([`walls_run`]), with the
-                // curve as one run, or not at all. A curved other edge
+                // periodic axis, at a vertex the pair shares alone, for
+                // two wall images on a torus ([`walls_run`]) or for two
+                // shared conic arcs on a cylinder ([`cylinder_run`]), with
+                // the curve as one run, or not at all. A curved other edge
                 // is no plane's line, so no `OnShared::Run` here.
                 let leaves =
                     leaves_curve(piece, th, column, tau, rising, above, vertex, (x, y), band);
@@ -12589,11 +12612,10 @@ fn graph_read(
                 }
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone
-                    || piece
-                        .boundary
-                        .edges
-                        .get(ei)
-                        .is_some_and(|e| walls_run(surface, e, o));
+                    || piece.boundary.edges.get(ei).is_some_and(|e| {
+                        walls_run(surface, e, o)
+                            || (th.corner.on == OnShared::Both && cylinder_run(surface, e, o))
+                    });
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
                 } else if !runs_on {
@@ -42992,6 +43014,274 @@ mod presentation_rows {
         ]);
         let cell = ((0.0, 3.2), (0.0, 3.0));
         assert_eq!(corner_cut(&stairs, &sheet(), Axis::U, cell), Some(2.0));
+    }
+
+    /// **The section of [`cylinder`] by the plane `z = ¾·x` as two arcs
+    /// meeting on the ruling `u = 0`** (vertex 1, `(1, 0, ¾)`), as a cut
+    /// across a wall's seam stores them: edge 0 (key 10) over `u ∈ (0, π)`
+    /// on the ellipse of semi-axes `5/4` along `(⅘, 0, ⅗)` and `1` along
+    /// `y`, its parameter `u`; edge 1 (key 11) the rest, from `(−1, 0, −¾)`
+    /// (vertex 2) back to vertex 1 at `u = 2π`, stated a quarter turn on
+    /// (`u_ref` along `y`, the semi-axes exchanged), so the two are not
+    /// read as one conic, over `s ∈ (π/2, 3π/2)`, `u = s + π/2`. Each
+    /// image is stored as its harmonic, `v = ¾·cos u`. `other` replaces
+    /// edge 1's carrier and span where given. `plus`: each edge's use
+    /// runs with its parameter.
+    fn seam_section(plus: bool, other: Option<(Curve3<Interval>, (f64, f64))>) -> Boundary {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let axis = Vec3::new(iv0(-0.6), iv0(0.0), iv0(0.8));
+        let (major, y) = (
+            Vec3::new(iv0(0.8), iv0(0.0), iv0(0.6)),
+            Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+        );
+        let ellipse = |u_ref, a: f64, b: f64| {
+            Curve3::ellipse(
+                origin(),
+                axis,
+                geom_core::Size::fixture(iv0(a)),
+                geom_core::Size::fixture(iv0(b)),
+                u_ref,
+            )
+            .expect("the section")
+        };
+        let rim = |key, ends: [u64; 2], (carrier, span): (Curve3<Interval>, (f64, f64)), h| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(h)),
+            }],
+        };
+        let first = rim(
+            10,
+            [1, 2],
+            (ellipse(major, 1.25, 1.0), (0.0, PI)),
+            harmonic([0.0, 0.0], 1.0, (0.75, 0.0, 0.0)),
+        );
+        let second = rim(
+            11,
+            [2, 1],
+            other.unwrap_or((ellipse(y, 1.0, 1.25), (FRAC_PI_2, PI + FRAC_PI_2))),
+            harmonic([FRAC_PI_2, 0.0], 1.0, (0.0, -0.75, 0.0)),
+        );
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![first, second],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.75)),
+                (vertex(2), on_cyl(PI, -0.75)),
+            ]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
+    }
+
+    /// [`seam_section`]'s face in the cell about vertex 1, both arcs and
+    /// the vertex in reach.
+    fn about_the_seam<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        n: u64,
+    ) -> Piece<'a> {
+        Piece {
+            face: face(n),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u: (-0.02, 0.02),
+            v: (0.73, 0.77),
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// [`seam_section`]'s corner at vertex 1, both arcs shared.
+    fn seam_corner(s: &Surface<Interval>, b: &Boundary) -> Option<Reading> {
+        let c = Corner {
+            vertex: vertex(1),
+            read: 0,
+            other: 1,
+            on: OnShared::Both,
+        };
+        reading_in(s, b, false, c, band())
+    }
+
+    /// **Two shared arcs of a cylinder's section are read as one run
+    /// through the seam** ([`cylinder_run`], [`curve_onward`]): about
+    /// vertex 1 the face on either side of [`seam_section`] is presented,
+    /// its zero the first arc run on along the second, lifted by the turn
+    /// that puts its end at `u = 2π` on the vertex at `u = 0`, wholly on
+    /// the shared cell (no `past`). Red if a cylinder's corner of two
+    /// shared arcs is read by no run (`Structural`).
+    #[test]
+    fn two_shared_arcs_of_a_cylinders_section_are_one_run_through_the_seam() {
+        let s = cylinder();
+        let local = both_arcs();
+        for plus in [true, false] {
+            let b = seam_section(plus, None);
+            assert!(
+                matches!(seam_corner(&s, &b), Some(Reading::Curve)),
+                "plus {plus}: the corner reads as one run"
+            );
+            let got = present_chart(
+                &about_the_seam(&s, &b, &local, 1),
+                &[0, 1],
+                &[vertex(1)],
+                band(),
+            );
+            let Ok(Presentation::Of(p)) = got else {
+                panic!("plus {plus}: presented about the seam: {:?}", read(got));
+            };
+            let Zero::Curve(_, c) = &p.zero else {
+                panic!("plus {plus}: the zero is the run: {:?}", p.zero);
+            };
+            assert_eq!(c.past, None, "plus {plus}: the run is on the shared cell");
+            assert_eq!(
+                c.run.map(|r| r.edge),
+                Some(edge(11)),
+                "plus {plus}: read from the first arc, run on along the second"
+            );
+        }
+    }
+
+    /// **A cylinder's run of two shared arcs is read only off two conics,
+    /// the other under a turn** ([`cylinder_run`]): what [`apart`] rests
+    /// on, that the other arc's runs reach less than a turn of `u`. The
+    /// second arc of [`seam_section`] stated over a turn and a half of its
+    /// parameter, ending where it did, is read by nothing: red if
+    /// [`under_a_turn`] is dropped. The same arc on a carrier that is no
+    /// conic, its image the same harmonic, is read by nothing: red if the
+    /// conic carriers are not asked. Each is typed unread at any depth.
+    #[test]
+    fn a_cylinders_run_of_two_shared_arcs_is_read_off_two_conics_under_a_turn_only() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let s = cylinder();
+        let local = both_arcs();
+        let section = seam_section(true, None);
+        let (carrier, _) = section.edges[1].arc.clone().expect("an arc");
+        let wound = seam_section(true, Some((carrier, (FRAC_PI_2 - TURN, PI + FRAC_PI_2))));
+        let line = Curve3::line(
+            Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
+            geom_core::UnitVec3::exact_x(),
+        );
+        let straight = seam_section(true, Some((line, (FRAC_PI_2, PI + FRAC_PI_2))));
+        for (b, what) in [
+            (&wound, "the other arc over a turn and a half"),
+            (&straight, "the other arc on no conic"),
+        ] {
+            assert!(seam_corner(&s, b).is_none(), "{what}: no reading");
+            let got = present_chart(
+                &about_the_seam(&s, b, &local, 1),
+                &[0, 1],
+                &[vertex(1)],
+                band(),
+            );
+            assert_eq!(read(got), Read::Structural, "{what}: unread at any depth");
+        }
+    }
+
+    /// **A cylinder's corner of two shared arcs whose other leaves back
+    /// along the first is refused at the vertex** ([`curve_onward`]'s
+    /// advance): [`seam_section`]'s first arc, its image here
+    /// `v = ¾ + ¾·sin u` so that it crosses vertex 1 at a slope, and in
+    /// place of the second an arc of another conic leaving the vertex into
+    /// `u > 0` tangent to it, `v = ¾ + ¾·sin u ± (1 − cos u)/20`: a cusp,
+    /// on either side of the first, which the lean does not decide. Over
+    /// either axis the run would turn back at the vertex: red if the
+    /// advance of the other's piece there is not asked (`Structural`
+    /// turns `Local`).
+    #[test]
+    fn a_cylinders_two_shared_arcs_meeting_at_a_cusp_are_refused_at_the_vertex() {
+        let s = cylinder();
+        let local = both_arcs();
+        let image = |h| Some(ChartCurve::harmonic_for_tests(h));
+        for plus in [true, false] {
+            for c in [0.05, -0.05] {
+                let mut b = seam_section(plus, None);
+                b.edges[0].uses[0].curve = image(harmonic([0.0, 0.75], 1.0, (0.0, 0.75, 0.0)));
+                b.vertices
+                    .insert(vertex(2), on_cyl(core::f64::consts::PI, 0.75));
+                b.edges[1] = Rim {
+                    stated: None,
+                    key: edge(11),
+                    arc: Some((
+                        Curve3::circle(
+                            origin(),
+                            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                            geom_core::Size::fixture(iv0(1.0)),
+                            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                        ),
+                        (iv0(0.0), iv0(1.0)),
+                    )),
+                    ends: [vertex(1), vertex(3)],
+                    uses: vec![Use {
+                        plus: !plus,
+                        image: None,
+                        iso: None,
+                        curve: image(harmonic([0.0, 0.75 + c], 1.0, (-c, 0.75, 0.0))),
+                    }],
+                };
+                let v3 = 0.75 + c * (1.0 - 1.0_f64.cos()) + 0.75 * 1.0_f64.sin();
+                b.vertices.insert(vertex(3), on_cyl(1.0, v3));
+                let b = b.with_runs().with_vertex_runs(&[vertex(1)]);
+                assert!(
+                    matches!(seam_corner(&s, &b), Some(Reading::Curve)),
+                    "plus {plus}, {c}: the cusp is a corner the lean does not decide"
+                );
+                let got = present_chart(
+                    &about_the_seam(&s, &b, &local, 1),
+                    &[0, 1],
+                    &[vertex(1)],
+                    band(),
+                );
+                assert_eq!(
+                    read(got),
+                    Read::Structural,
+                    "plus {plus}, {c}: the run turns back at the vertex"
+                );
+            }
+        }
+    }
+
+    /// **Two faces on one side of a cylinder's two shared arcs are not
+    /// certified** ([`certify_pair`]): the face of [`seam_section`]
+    /// against a copy of itself, the two on the same side of the run
+    /// through the seam, overlap in every cell about the vertex, so no
+    /// separator takes opposite signs on them. Red if the run's face side
+    /// is read for either face from the other's.
+    #[test]
+    fn two_faces_on_one_side_of_a_cylinders_two_shared_arcs_are_not_certified() {
+        let s = cylinder();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        for plus in [true, false] {
+            let b = seam_section(plus, None);
+            let got = certify_pair(
+                &about_the_seam(&s, &b, &local, 1),
+                &about_the_seam(&s, &b, &local, 2),
+                &near,
+                band(),
+            );
+            assert!(
+                !matches!(got, Outcome::Certified { .. }),
+                "plus {plus}: one side of the run twice: {got:?}"
+            );
+        }
     }
 }
 
