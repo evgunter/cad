@@ -388,8 +388,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_fate_corner_side_straddle"
         | "bool_fate_corner_straddle"
         | "bool_fate_corner_bend"
-        | "bool_fate_corner_bend_straddle"
-        | "bool_rim_face_opposed" => Coincide::Sectors.subject(),
+        | "bool_fate_corner_bend_straddle" => Coincide::Sectors.subject(),
         // The census's edge-edge reading, which the result gate takes of
         // the result and ∖ of an operand part it reverts unjoined
         // (`census::collinear_overlaps`).
