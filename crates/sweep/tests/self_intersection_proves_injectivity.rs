@@ -11400,7 +11400,10 @@ fn a_thin_torus_whose_halves_share_both_seams_is_embedded() {
         let body = tube_torus(minor);
         assert_eq!(body.faces().count(), 2, "two half tubes");
         let report = embedding(&body);
-        println!("[thintorus] minor {minor}: {:?} {:?}", report.verdict, report.receipt);
+        println!(
+            "[thintorus] minor {minor}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
         assert!(
             matches!(report.verdict, topo::clearance::Embedding::Embedded),
             "the torus of tube radius {minor} is embedded: {:?} {:?}",
