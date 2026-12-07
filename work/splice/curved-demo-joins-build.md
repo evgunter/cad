@@ -104,3 +104,9 @@ frontier is.
   `walls::CURVED_JOIN_STOPS`.
 
 Moved from `work/issues/` to `work/splice/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+**2026-12-07, evidence from TESSLANE (klein wall 3's stop has moved on main; the tour panics).** On `tesslane/rectangle-faces` at `6437641af6f`, which is main at `2e4b4e04f8e` plus a diff that reaches no source outside `crates/mesh/src` (the wall is `pncad::topo::union`, upstream of any meshing), klein wall 3 no longer stops at `wall3_pinned`'s `GermFrameUnsupported { 6v1 Cone, 3v3 Nurbs }`. It answers `Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Invalid), .. }, predicate: Some("bool_pierce_sector_side_curved") }`, and `walls::join_wall` panics "the wall MOVED":
+- at ε 1e-9, band (1e-9, 1e-8): the render lane's `demo tour (STL + STEP + UV SVGs + scenes.json)` step, run 47754186407, job 146413735393;
+- at ε 1e-12, band (1e-12, 1e-11): `demo-tour eps_regression::tour_runs_green_at_eps_1e_12`, CI run 47754035011, job 146413704523.
+
+The same branch one merge of main earlier (`57dafdda579`, main at `a567e859fd9`) had the demos job green. The merges of main between the two that touch boolean source are PR 8579, PR 8628 and PR 8667; which one moved the wall is not bisected, and none of the three ran the demos job (their diffs do not touch `demos/`). Until the wall's probe and its findings-list entry are re-derived, every render dispatched on a branch carrying main fails at the tour step.
