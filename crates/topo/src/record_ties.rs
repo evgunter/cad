@@ -689,3 +689,76 @@ fn a_vertex_tied_inside_an_edge_is_read_where_it_rests_and_nowhere_else() {
         "a tie past the edge's end: {got:?}"
     );
 }
+
+/// **A vertex tied inside a face is read where it rests and nowhere
+/// else.** The unit cube with parts cornered inside its face `z = 0`,
+/// turned away from its material, each tied to the face as tier 3′
+/// keeps a confirmed vertex–face record, asked of the question directly:
+///
+/// - one part at `(1/2, 1/2)`, tied: embedded; untied: a meeting no tie
+///   states (`Crosses`);
+/// - two parts, both tied: embedded;
+/// - one tied part and a block through the face away from it:
+///   `Crosses`, the tie excusing its own point and nothing else.
+#[test]
+fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
+    let away = |x: f64, y: f64| -> Part {
+        (
+            [x, y, 0.0],
+            [0.0, 0.3, -0.1],
+            [0.3, 0.0, -0.1],
+            [0.0, 0.0, -0.3],
+        )
+    };
+    let crossing = (
+        [0.7, 0.7, -0.1],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    let rows: [(&str, Vec<Part>, &[usize], bool); 4] = [
+        ("one tied", vec![away(0.5, 0.5)], &[0], true),
+        ("one untied", vec![away(0.5, 0.5)], &[], false),
+        (
+            "two tied",
+            vec![away(0.2, 0.2), away(0.6, 0.6)],
+            &[1, 0],
+            true,
+        ),
+        (
+            "tied, and a block through the face",
+            vec![away(0.3, 0.3), crossing],
+            &[0],
+            false,
+        ),
+    ];
+    for (what, parts, order, embeds) in rows {
+        let (body, corners, _) = cube_and_parts(&parts);
+        let floor = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                body.face(f).is_some_and(|face| {
+                    face.boundary().all(|m| {
+                        body.vertex_points()
+                            .any(|(v, p)| v == m.vertex() && p.z == 0.0 && p.x >= 0.0 && p.y >= 0.0)
+                    })
+                }) && corners.iter().all(|&c| {
+                    !body
+                        .face(f)
+                        .is_some_and(|face| face.boundary().any(|m| m.vertex() == c))
+                })
+            })
+            .expect("the cube's face z = 0");
+        let ties = RecordTies {
+            on_faces: order.iter().map(|&i| (corners[i], floor)).collect(),
+            ..RecordTies::default()
+        };
+        let got = verdict_tied(&body, ties);
+        if embeds {
+            assert!(matches!(got, Embedding::Embedded), "{what}: {got:?}");
+        } else {
+            assert!(matches!(got, Embedding::Crosses(_)), "{what}: {got:?}");
+        }
+    }
+}
