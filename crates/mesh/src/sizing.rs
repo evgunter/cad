@@ -17,7 +17,7 @@
 //!   the coarsest step whose worst admissible triangle lands at δ. The
 //!   NURBS lane spends its `nurbs_cert::LATTICE_SHARE` of δ on its
 //!   lattice (its sliver lands at δ, its lattice cells at an eighth of
-//!   it). The trimmed lane's analytic arms size at δ from their charts'
+//!   it). The chart lane's analytic arms size at δ from their charts'
 //!   cell bounds, a first guess its certificate corrects
 //!   (`crate::correction`); a cylinder or cone face it walks
 //!   (`crate::ruled_walk`) lands at δ by the theorems at
@@ -724,10 +724,11 @@ fn image_box(
 /// A face avoiding the outer equator would admit `A_W = R + r·max_W
 /// cos φ < A` and a coarser `h_u` (at most `√((R + r)/R)` fewer
 /// columns), and the sharp joint maximum over φ of the two φ-dependent
-/// terms would buy a few percent more. The chord pass sizes an edge
-/// before any face's walk has established its window, and a window
-/// read on the grid side alone would put the boundary rows off the
-/// grid's; one rule for both keeps them coincident. The certificate
+/// terms would buy a few percent more. The route reads every face's
+/// domain before the chord pass, so the window is at hand; what keeps
+/// the steps window-free is that the chord pass and the lattice read one
+/// rule, and a window read on the grid side alone would put the boundary
+/// rows off the grid's. The certificate
 /// does read each triangle's own window, so the pin measures the
 /// sizing's real slack. The lever and its price are
 /// `work/perf/torus-sizing-reads-no-phi-window.md`.

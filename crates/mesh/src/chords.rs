@@ -52,7 +52,7 @@
 //! `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`.
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
-//! creases at the sub-arc joints, and the trimmed lane cuts its triangles
+//! creases at the sub-arc joints, and the chart lane cuts its triangles
 //! along those creases, so every joint is a chord point at the joint's own
 //! parameter, `t₀ + Δt·geom_brep::sub_arc_joint(k, m).get()`, the expression
 //! `sweep::skin::segment_curve` places the joint knot with: a cut of the
@@ -88,7 +88,7 @@ use crate::types::TessellateError;
 ///
 /// One value rather than two, because they are ONE derivation and
 /// every consumer that reads the ids at a parameter reads both — the
-/// trimmed lane evaluates pcurves at exactly the schedule the 3-D
+/// chart lane evaluates pcurves at exactly the schedule the 3-D
 /// chords were minted on, which is the property that keeps a face's
 /// boundary and its neighbour's the same points.
 pub(crate) struct ChordPass {
@@ -695,14 +695,14 @@ struct FaceLattice {
 
 /// Which image of a half-edge a face's lane reads.
 enum Reads {
-    /// The trimmed lane's analytic arms read the stored row: a rim's, a
+    /// The chart lane's analytic arms read the stored row: a rim's, a
     /// meridian's or a ruling's harmonic image, a tilted circle's or a
     /// spline section's projected one, a section conic's focal-section one,
     /// a spiric's. On a chart
     /// with singular rows an image through one has no speed bound
     /// (`SphereTrimShape { ThroughPole }`).
     ChartRows { singular: bool },
-    /// The trimmed lane's spline arm reads the stored row.
+    /// The chart lane's spline arm reads the stored row.
     SplineRows,
 }
 
@@ -832,7 +832,7 @@ fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> 
             FramedCarrier::Conic { .. } | FramedCarrier::Net(_) => Ok(()),
             FramedCarrier::Line { .. } => Err(refuse(
                 "trimmed analytic face bounded by the projected image of a line carrier — the \
-                 trimmed lane reads the UV speed of a conic's or a spline's image only",
+                 chart lane reads the UV speed of a conic's or a spline's image only",
             )),
         },
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } | Pcurve::General(_) | Pcurve::Fitted(_) => {
@@ -850,7 +850,7 @@ fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> 
 /// at: an arc rim's, `1` for every other row.
 ///
 /// THE CREASE CHORD POINT. Two sub-arcs of an arc rim meet at a knot of
-/// multiplicity two, a C⁰ crease of the chart in `u`, and the trimmed lane
+/// multiplicity two, a C⁰ crease of the chart in `u`, and the chart lane
 /// needs a boundary point exactly there to cut its triangles at it. The
 /// schedule cuts the span at `t0 + span·sub_arc_joint(k, spans)`, the
 /// joint's own parameter ([`Schedule`]). That needs the rim's turn to be

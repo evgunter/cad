@@ -195,8 +195,8 @@ pub struct VolumeEnclosure<T: Real> {
 
 /// The two states flattening one loop into [`LoopEdge`]s can reach —
 /// [`loop_edges`]' own error, absorbed into [`MassPropsError`] by
-/// `From` on this crate's path and matched exactly by the other
-/// consumer (`mesh`'s shape door).
+/// `From` on this crate's path and matched exactly by `cover`'s
+/// torn-loop reader.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LoopEdgesError {
     /// A key the flattening reads past the loop's proven walk fails to
@@ -6365,8 +6365,11 @@ fn quadrature_contribution<T: Real>(
 /// alongside the half-edge keys walked (the PR 11 quadrature lane
 /// reads stored pcurve caches through them).
 ///
-/// Public for the consumers across the crate boundary that hand a loop
-/// to `geom_brep::props`' doors. Its error type is its own
+/// Public for the readers across the crate boundary that hand a loop to
+/// `geom_brep::props`' doors, which are other crates' rows and `sweep`'s
+/// test support: no production caller outside this crate remains
+/// (`work/tesslane/the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller.md`).
+/// Its error type is its own
 /// ([`LoopEdgesError`]) so that a consumer across the crate boundary
 /// matches exactly the states a flatten can reach, and an arm added
 /// here is a compile error there rather than an `unreachable!`. The

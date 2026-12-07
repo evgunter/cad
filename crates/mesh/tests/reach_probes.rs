@@ -66,7 +66,7 @@ pub(super) enum Got {
     /// `CertificateExceeded` on a face of this chart, from the trimmed
     /// lane's verdict (`trimmed::TrimmedFace::attempt`).
     CertificateExceeded(SurfaceKind),
-    /// `FoldedTriangle` on a face of this chart, from the trimmed lane's
+    /// `FoldedTriangle` on a face of this chart, from the chart lane's
     /// winding census.
     Folded(SurfaceKind),
     /// Anything else, spelled out.
@@ -538,7 +538,7 @@ pub(super) fn klein_elbow(r: f64) -> Body<f64> {
 /// **A hollowed partial revolve meshes, its cavity's torus wall on the
 /// torus row.** `topo::shell` builds both hollows; each has plane caps
 /// and a torus wall bounded by spirics, whose half-edges store
-/// `Pcurve::Spiric`. The trimmed lane meshes the wall from its chart row
+/// `Pcurve::Spiric`. The chart lane meshes the wall from its chart row
 /// at every δ, and the mesh is the body's ([`geometry`]). Every plane cap
 /// a spiric bounds is the planar lane's (`tessellate::route_of` sends every
 /// plane there).
@@ -590,7 +590,7 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
 /// frusta of `sweep`'s `reach_cone_split` rows, split through
 /// `(0, 0.5, 0)` by the plane of normal `(sin 0.3, cos 0.3, 0)`: each
 /// half's cone faces carry the section `Ellipse` with its exact
-/// `Pcurve::FocalSection` image stored, and the trimmed lane meshes them
+/// `Pcurve::FocalSection` image stored, and the chart lane meshes them
 /// from the face's chart row; the mesh is the body's ([`geometry`]).
 /// The widening frustum under C1's tilted brick (`sweep`'s
 /// `cone_join_lane`) meshes the same way in all six ops.
@@ -748,7 +748,7 @@ fn nappes(body: &Body<f64>) -> Vec<f64> {
 }
 
 /// **A cone face through its apex meshes at every scale and pose, and
-/// on either nappe.** The trimmed lane triangulates a cone face in its
+/// on either nappe.** The chart lane triangulates a cone face in its
 /// development (`mesh::trimmed`, "The development"), where the apex is
 /// one point and a ruling a ray from it, so no triangle lies along a
 /// ruling ([`geometry`]'s shape bound reds one), and the lattice, the
@@ -954,7 +954,7 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 /// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
 /// fitted loop, a periodic cubic, on a cylinder face and a sphere face
 /// that store its edges' `Pcurve::Projected` images (the union's one-band
-/// ball face holds it as a ring). The sphere face is the trimmed lane's
+/// ball face holds it as a ring). The sphere face is the chart lane's
 /// sphere row's, and the chord pass sizes the section edge from its
 /// image's speed bound (`chords::chart_image` admits a spline's projected
 /// image). No section edge reads an interior knot past multiplicity one,
@@ -1076,7 +1076,7 @@ fn section_images_are_bounded_near_their_speed(what: &str, body: &Body<f64>) -> 
 /// donut `(2, 0.5)` about `y` and the bar through its tube (`sweep`'s
 /// `germ_plane_torus_spiric`, pose B2): the unions and the donut less the
 /// bar keep the ovals as rings of torus faces, which the route sends to
-/// the trimmed lane, and the lane triangulates each face's outer loop
+/// the chart lane, and the lane triangulates each face's outer loop
 /// less its ring. The other three ops put the spirics on an outer loop.
 /// The bar's face `y = 0.25` is the tube's latitude `π/6`, so at
 /// `δ = 10⁻³` the extreme chord point of the ring's spiric is within
@@ -1300,7 +1300,7 @@ fn a_notched_or_holed_pipe_wall_meshes() {
 /// parallel past the north pole: the ball's face keeps a re-entrant
 /// corner at the parallel, bounded by rims and meridians alone. The
 /// shape door decides that face is no rectangle (`props_rim_level`), so
-/// it goes to the trimmed lane's sphere arm, and every op meshes at
+/// it goes to the chart lane's sphere arm, and every op meshes at
 /// every δ and is the body's ([`geometry`]). The cone and the torus have
 /// no such row: the boolean refuses a box through either wall
 /// (`CurvedPierceUnsupported`), so no door builds their notch.
@@ -1358,7 +1358,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
 /// face a whole turn round whose small end is `h` from the apex. Both
 /// halves mesh at δ `10⁻³`, `2·10⁻⁴` and `3·10⁻⁵`, each mesh is the
 /// body's ([`geometry`]), and the two halves' volumes sum to the cone's
-/// within the mesh's chord loss. It holds because the trimmed lane
+/// within the mesh's chord loss. It holds because the chart lane
 /// grades every gap of a cone face more than a quarter turn round to its
 /// lower radius (`trimmed::reach_graded`): with no row inside the radius
 /// where every chord certifies, the triangulation joined the small end
@@ -1423,7 +1423,7 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// [`a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`] revolved a
 /// quarter turn and cut at `h = 10⁻³` by the same plane: its cone faces
 /// span a quarter turn, where no triangle reaches past one, so the
-/// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
+/// chart lane grades none of their gaps (`trimmed::reach_graded`), and
 /// each half meshes to the triangle count its ungraded lattice gives:
 /// 554 triangles above, the lattice's 544 and 10 more from the fold
 /// rebuild of its triangles beside the apex that face away from the cone
@@ -1574,7 +1574,7 @@ fn a_cone_sliver_between_two_plane_faces_meshes_manifold() {
 
 /// **A cone wall holding a ring of ellipse arcs meshes on the cone row**
 /// (`sweep`'s `cone_join_lane`, pose T1): the unions and cone ∖ box keep
-/// the ring, and the trimmed lane meshes the face in the cone's
+/// the ring, and the chart lane meshes the face in the cone's
 /// development, the ring with the outer loop; the other three ops trim
 /// the cone face's outer loop by an ellipse.
 #[test]
@@ -2278,7 +2278,7 @@ fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
 /// "No rows" is held by the rowless rows (`rowless_cylinders`): `p = 0`
 /// on the walls, `p = 4` on the two-hole cells.
 ///
-/// **Before the join split them**, the trimmed lane's shared-side cure put
+/// **Before the join split them**, the chart lane's shared-side cure put
 /// a point inside nearly every triangle of the first triangulation here
 /// (measured on the first pair: 86 triangles at δ 0.5, 182 at 0.1, 408 at
 /// 0.02, up to 2.2 times what the face took when it laid rows); that cure

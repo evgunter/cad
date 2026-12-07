@@ -174,7 +174,7 @@ fn pipe_cut_on_a_tilt() -> Body<f64> {
 }
 
 /// The corpus the K stream is read over: bodies that mesh on the curved
-/// lane, on the trimmed lane by a stored image of a non-iso form, and the reviewer's
+/// lane, on the chart lane by a stored image of a non-iso form, and the reviewer's
 /// tilted cells, each at `δ = 5e-2`.
 fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
     let mut out = vec![
@@ -246,7 +246,7 @@ fn no_non_iso_form(body: &Body<f64>, fk: topo::FaceKey) -> bool {
 /// ball less a slab turned a few nanoradians: the circle's axis class
 /// lands in the band at the shape door (margin ≈ θ), but the mint stored
 /// each sphere face's section as a projected image, which is no iso
-/// line, so the route sends the face to the trimmed lane without asking
+/// line, so the route sends the face to the chart lane without asking
 /// the door. Each cell meshes, passes `check_mesh`, and digests to the
 /// bytes pinned here. The four `x0 = 0.3` cells' bytes are read with
 /// the body's vertices as the boolean rounds them on unit carrier

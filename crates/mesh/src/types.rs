@@ -158,7 +158,7 @@ pub enum TessellateError {
         edge: EdgeKey,
     },
     /// A curved face's loops have no reading in one sheet of its chart
-    /// (`topo::Body::face_lift`), so the trimmed lane has no domain to
+    /// (`topo::Body::face_lift`), so the chart lane has no domain to
     /// triangulate: the outer loop or a ring does not close in the chart
     /// (a seamless band, a loop about a pole or apex inside the face), a
     /// ring has no one decided place against the outer loop, a loop
@@ -252,7 +252,7 @@ pub enum TessellateError {
     /// A face's constrained triangulation could not be built. Either
     /// the CDT rejected a point or a boundary constraint (a non-finite or
     /// out-of-range chart coordinate, a side crossing another: corrupt
-    /// geometry surfaced as a typed error), or, on the trimmed lane, a
+    /// geometry surfaced as a typed error), or, on the chart lane, a
     /// point the mesher placed entered at an existing vertex or sat on a
     /// boundary side or a crease link. The lane merges and moves no
     /// point (`crates/mesh/README.md` `[mesh.sizing]`): its lattice
@@ -281,7 +281,7 @@ pub enum TessellateError {
     /// A face's boundary passes several vertices at one point (a
     /// pinch, one vertex per cone of the solid), and a triangle there
     /// lies in a sector of the point that no single pass of the boundary
-    /// bounds: in the planar and trimmed lanes, the sector's two sides
+    /// bounds: in the planar and chart lanes, the sector's two sides
     /// belong to two different passes, as where the boundary crosses
     /// itself at the point or a ring touches its face's outer loop
     /// there.
@@ -381,7 +381,7 @@ pub enum TessellateError {
     },
     /// A trimmed face on a chart with singular rows — a sphere's poles,
     /// a cone's apex, a spindle sheet's apexes — whose shape about one
-    /// the trimmed lane does not mesh ([`SphereTrimCause`] names which),
+    /// the chart lane does not mesh ([`SphereTrimCause`] names which),
     /// at `edge`, the boundary edge
     /// that shows it. Named for the chart it was first raised on.
     SphereTrimShape {
@@ -394,7 +394,7 @@ pub enum TessellateError {
     },
 }
 
-/// Why the trimmed lane refuses a face's shape about a singular row of
+/// Why the chart lane refuses a face's shape about a singular row of
 /// its chart, a pole of a sphere or an apex of a cone or a spindle sheet
 /// ([`TessellateError::SphereTrimShape`]).
 ///
@@ -559,7 +559,7 @@ impl TessellateError {
                 write!(
                     f,
                     "tessellate: a curved face's loops have no reading in one sheet of \
-                     its chart, so the trimmed lane has no domain to mesh — {why}",
+                     its chart, so the chart lane has no domain to mesh — {why}",
                 )
             }
             Self::EmptyLoop { .. } => f.write_str(
@@ -677,7 +677,7 @@ impl TessellateError {
                 let what = match cause {
                     SphereTrimCause::PastPole => {
                         "an edge's image runs past a chart pole or apex mid-edge, and \
-                         the trimmed lane meets one only at a loop vertex"
+                         the chart lane meets one only at a loop vertex"
                     }
                     SphereTrimCause::ThroughPole => {
                         "an edge of its boundary passes so near a chart pole or apex that \
@@ -685,12 +685,12 @@ impl TessellateError {
                     }
                     SphereTrimCause::BothNappes => {
                         "its loop runs onto both nappes of a cone, through the apex, and \
-                         the trimmed lane meshes a cone face on one nappe"
+                         the chart lane meshes a cone face on one nappe"
                     }
                     SphereTrimCause::DevelopedMerge => {
                         "points of its loop lie so near each other, or one so near the \
                          cone's apex, that the cone's development rounds them to one point, \
-                         and the trimmed lane cannot tell them apart again: it re-splits \
+                         and the chart lane cannot tell them apart again: it re-splits \
                          only consecutive points along one ruling, beside a neighbour \
                          further along it and a triangle with a corner off the ruling"
                     }
@@ -702,7 +702,7 @@ impl TessellateError {
                 };
                 write!(
                     f,
-                    "tessellate: a trimmed face is outside the shapes the trimmed lane \
+                    "tessellate: a trimmed face is outside the shapes the chart lane \
                      meshes about its chart's poles and apexes — {what}",
                 )
             }

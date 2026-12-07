@@ -530,7 +530,7 @@ fn on_one_meridian(polygon: &TrimPolygon, (u0, u1): (f64, f64)) -> bool {
     u0 < u1 && polygon.points.iter().all(|&(u, _, _)| u == u0 || u == u1) && ends(u0) == ends(u1)
 }
 
-/// **The trimmed lane's steps on an analytic chart** `(h_u, h_v)`: the
+/// **The chart lane's steps on an analytic chart** `(h_u, h_v)`: the
 /// row's steps ([`AnalyticRow::steps`]) at `target`, which the lane and
 /// the chord pass hand it as δ. The chord pass reads the same steps to bound each
 /// boundary chord's UV step (`chords::tighten`), so the lattice and the
@@ -4376,7 +4376,7 @@ pub(super) mod tests {
     /// The chord row, on the lofted cylinder: the loft cuts each
     /// semicircle's wall at its sub-arc joint, so every rim is one
     /// quarter arc whose chord schedule needs no joint point, and no
-    /// wall's cell grid holds a crease, so the trimmed lane takes no
+    /// wall's cell grid holds a crease, so the chart lane takes no
     /// crease line on any of them. The crease arm itself is pinned on
     /// hand-built grids (`creases_in_both_directions_refuse` and the
     /// `nurbs_cert` rows); no built face reaches it.
@@ -4773,7 +4773,7 @@ pub(super) mod tests {
 
     /// **A cone face's window reads its widest edge, a circle or not**
     /// (`crate::sizing::cone_face_rho_max`, the radius its row's lattice
-    /// steps are read at). On every cone face the trimmed lane meshes in
+    /// steps are read at). On every cone face the chart lane meshes in
     /// [`cone_and_torus_bodies`], the window holds the largest radius
     /// sampled on the face's edges, and stays within a fifth of it, the
     /// looseness of the stored image's box. On the narrowing frustum's
@@ -4831,7 +4831,7 @@ pub(super) mod tests {
 
     /// **The cone and torus arms' boundary chords step within their
     /// lattice.** On every boundary chord of every cone and torus face the
-    /// trimmed lane meshes in [`cone_and_torus_bodies`], the image's UV step
+    /// chart lane meshes in [`cone_and_torus_bodies`], the image's UV step
     /// is within the arm's steps (`chords::tighten` on
     /// `geom_brep::Pcurve::speed_bound`, the spiric's and the focal
     /// section's), at the three δ the reach probes mesh at. Beside each

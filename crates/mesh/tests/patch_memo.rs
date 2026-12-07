@@ -826,8 +826,8 @@ fn chord_face_split(body: &Body<f64>, wall: FaceKey) -> Body<f64> {
     body
 }
 
-/// **The trimmed lane hits when only the face across an edge changes**
-/// (`memo`'s docs, the trimmed lane's list). The wall's two straight edges
+/// **The chart lane hits when only the face across an edge changes**
+/// (`memo`'s docs, the chart lane's list). The wall's two straight edges
 /// have one face across them, then two: its surface, loops, carriers,
 /// chord points, parameters and pcurves are the same bits, and only which
 /// face lies across moved. No lane reads that, so the wall is answered
@@ -876,8 +876,8 @@ fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
     );
 }
 
-/// **The trimmed lane reads the face's sense**, so a flipped sense
-/// misses (`memo`'s docs, the trimmed lane's list): the lane checks its
+/// **The chart lane reads the face's sense**, so a flipped sense
+/// misses (`memo`'s docs, the chart lane's list): the lane checks its
 /// polygon's orientation against it (`trimmed::trim_orientation`). The
 /// flip is the one change, so a fresh run refuses `TrimLoopOrientation`;
 /// through a memo warmed on the unflipped body the wall misses, runs its

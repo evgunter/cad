@@ -309,7 +309,7 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 edge,
                 cause: mesh::types::SphereTrimCause::PastPole,
             },
-            vec!["trimmed lane", "past a chart pole or apex mid-edge"],
+            vec!["chart lane", "past a chart pole or apex mid-edge"],
         ),
     ];
     assert_f6_every_variant(&cases, &TESSELLATE_ERROR, &[], TESSELLATE_ERROR_FIELDS);
@@ -348,7 +348,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
     // lane, which is the point: a poison the chord pass refuses (a
     // pending face, say) never reaches the map and would test the
     // order of a pass that is still serial. So both poisoned faces are
-    // ringless: a curved face with a ring is the trimmed lane's, whose
+    // ringless: a curved face with a ring is the chart lane's, whose
     // lattice the chord pass reads, and a plane's half-edges store no
     // chart image for it to read.
     let sphere = || Surface::Sphere {
@@ -390,7 +390,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
     let first = ringless[0];
     // The tails: the last ringless face poisoned as a cone, and the last
     // ringed face after the head poisoned as a cylinder, which the
-    // trimmed lane takes and refuses at its domain inside the map (a
+    // chart lane takes and refuses at its domain inside the map (a
     // plane's half-edges store no chart image), past the chord pass,
     // which lays no lattice beside a cylinder.
     let mut tails = vec![(ringless[ringless.len() - 1], cone())];

@@ -363,7 +363,7 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// **The interior rows of the trimmed lane's lattice over the face's
+    /// **The interior rows of the chart lane's lattice over the face's
     /// `v` window `(v0, v1)`**, from the lattice steps `(hu, hv)`
     /// ([`Self::lattice_steps`]), ascending.
     ///
@@ -395,7 +395,7 @@ impl<'a> AnalyticRow<'a> {
     /// `Δs·(2s + Δs) ≤ hv·√(v_m/v_w)` apart, `v_m` the slant midway
     /// between them in `s`: `hv` at the widest radius, shorter toward the
     /// apex, and at most twice the uniform count over a window. The
-    /// trimmed lane then grades the gaps of a cone face whose span lets a
+    /// chart lane then grades the gaps of a cone face whose span lets a
     /// triangle reach far round the axis (`trimmed::reach_graded`).
     ///
     /// *What is proved.* A chord of 3-D length `L` from radius `ρ₁` to a
@@ -507,7 +507,7 @@ impl<'a> AnalyticRow<'a> {
         lattice_metric(std::iter::once(aspect))
     }
 
-    /// **The metric the trimmed lane's triangulation runs in**: the
+    /// **The metric the chart lane's triangulation runs in**: the
     /// lattice's own ([`Self::cell_metric`]) on every chart but the
     /// sphere, whose is the chart's own at the box's mid latitude,
     /// `(u·cos v, v)` to the nearest power of two: there a small face's
@@ -655,7 +655,7 @@ impl<'a> AnalyticRow<'a> {
         matches!(self.surface, Surface::Sphere { .. })
     }
 
-    /// **Whether the trimmed lane's arm on this chart chords its boundary
+    /// **Whether the chart lane's arm on this chart chords its boundary
     /// to its lattice** (`chords::tighten`): whether the chord pass bounds
     /// a boundary edge's chart steps by the arm's steps ([`Self::steps`]),
     /// so its points fall no farther apart than the lattice's. Every arm's
@@ -675,7 +675,7 @@ impl<'a> AnalyticRow<'a> {
         }
     }
 
-    /// **The plane the trimmed lane's triangulation runs in, where it is
+    /// **The plane the chart lane's triangulation runs in, where it is
     /// not the chart**: on the cone, its development, answered as
     /// `sin α`, the factor that turns the chart's azimuth `u` into the
     /// development's angle (`v` is already the slant length, the
@@ -706,7 +706,7 @@ impl<'a> AnalyticRow<'a> {
 /// `false` where every one is decided clear, the escalation where none
 /// is decided zero and one is in the band. The one read of a vertex on a
 /// singular point, which [`AnalyticRow::is_singular`] and
-/// the trimmed lane's read of a spline chart's collapsed sides
+/// the chart lane's read of a spline chart's collapsed sides
 /// (`trimmed::CollapsedSides`) make.
 pub(crate) fn at_a_singular_point(
     points: impl Iterator<Item = Point3<f64>>,

@@ -1,5 +1,5 @@
-//! M2 PR 6 adversarial review — walk state machine and tie rules
-//! (assignments 4 and 5): wedge angles near π, axis-touching wedges,
+//! M2 PR 6 adversarial review — revolved shapes at the chart lane's
+//! poles and periods (assignments 4 and 5): wedge angles near π, axis-touching wedges,
 //! pole junctions on partial revolves, downward (mirror-nappe) cone
 //! walls, pole-to-pole bands' branches off the loop's lift, and the
 //! outward-shell assumption through the public API.

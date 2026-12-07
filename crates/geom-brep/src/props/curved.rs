@@ -8,7 +8,8 @@
 //! **Not everything public here serves that lane, and neither door may
 //! be cited by it.** This module hosts two structural predicates beside
 //! the flux arms: [`require_iso_rectangle`], the shape door, and
-//! [`require_one_chart_branch`], the BRANCH door, both `mesh`'s. The
+//! [`require_one_chart_branch`], the BRANCH door. No crate's lane
+//! cites them now (`mesh` reads a face's domain through the lift). The
 //! flux lane reads no chart extent on the sphere and measures a
 //! pole-crossing arc EXACTLY (rows of
 //! `geom-brep/tests/cert1_sphere_polar.rs`), so citing the branch door
@@ -790,8 +791,7 @@ impl<T: Real> IsoChart<T> {
 /// certified; it does not re-certify them. A caller that has not run
 /// [`require_iso_rectangle`] first is asking the second question
 /// without the first, and on a carrier that is no iso curve at all the
-/// answer here is not meaningful. `mesh`'s
-/// `curved::iso_rectangle_shape` asks them in order.
+/// answer here is not meaningful; a reader asks them in order.
 ///
 /// Each arm nonetheless repeats the one parse classification it
 /// cannot do without — `props_circle_axis_class` on the sphere,
@@ -5651,8 +5651,7 @@ fn sphere_meridian_span_levels<T: Decide>(
 }
 
 /// Classify a sphere face's boundary into rims and latitude-sine levels
-/// — [`require_iso_rectangle`]'s sphere parse, which `mesh`'s walk
-/// cites. The flux lane and the side reader read circles by
+/// — [`require_iso_rectangle`]'s sphere parse. The flux lane and the side reader read circles by
 /// Gauss–Bonnet instead ([`sphere_face`]) and do not parse.
 #[expect(
     clippy::disallowed_methods,

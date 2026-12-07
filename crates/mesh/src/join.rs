@@ -549,7 +549,7 @@ fn held(
 ///   a chord's midpoint then lies, in `u`, between the chord's ends, within
 ///   half a turn of their mean. The rectangle and walked lanes lay no side
 ///   wider than a quarter turn (`sizing::MAX_ANGULAR_STEP` caps every
-///   chord and lattice step), but the trimmed lane's triangulation is
+///   chord and lattice step), but the chart lane's triangulation is
 ///   bounded by its certificate and fold reads, not by a width, so the
 ///   range is a test here, not a premise: a side whose regular ends are
 ///   half a turn or more apart in `u` (or, on a torus, in `v`) keeps the

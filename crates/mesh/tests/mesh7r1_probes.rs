@@ -7,17 +7,13 @@
 //! pole mid-edge, so the traversed arc lies on TWO chart meridians
 //! (`u` and `u + π`). Props' sphere parse certifies the CARRIER (a
 //! great circle) and, since CERT-1, folds the pole into the extent, so
-//! the SHAPE door admits both faces of the body — while the walk's
-//! premise ("every boundary edge is an iso curve of the chart,
-//! traversed on one branch of it") does not hold for that edge. The
-//! row records what each lane says about it.
-//!
-//! **Since MESH-11 (issue 1571) a second door decides that half**:
-//! `props::require_one_chart_branch`, cited beside the shape door, so
-//! the body is refused typed before the walk. The half-cap row is
-//! re-aimed onto the SEAM rather than deleted — shape door yes, branch
-//! door no, on one face — because the seam is what this review found
-//! and it is still the thing worth pinning.
+//! the SHAPE door admits both faces of the body, though that edge does
+//! not lie on one branch of the chart: the branch door
+//! (`props::require_one_chart_branch`) refuses it. The rows pin the
+//! doors' verdicts as props' facts about the body (shape door yes,
+//! branch door no, on one face), and what the chart lane answers for
+//! it: the face's loop has no reading in one sheet of its chart, and
+//! `tessellate` refuses it at the lift's door (`DomainUnread`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -45,8 +41,8 @@ fn door_verdict(body: &Body<f64>, fk: FaceKey) -> Result<(), geom_brep::props::P
 
 // R1-DOOR-ONLY-END
 
-/// **Reviewer's construction — does the door establish the walk's
-/// premise?** Records the door verdict on both faces, the tessellate
+/// **Reviewer's construction — the doors' verdicts and the chart lane's
+/// answer.** Records the door verdict on both faces, the tessellate
 /// outcome, `check_mesh` on any mesh, and `mass_properties` against
 /// the exact volume 4π/3.
 #[test]

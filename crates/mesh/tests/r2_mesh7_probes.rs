@@ -1,5 +1,5 @@
-//! **R2 review probes for MESH-7** — the mesh side of the shape door,
-//! asked in the directions the unit's own rows do not ask:
+//! **R2 review probes for MESH-7**, asked of the chart lane in the
+//! directions the unit's own rows do not ask:
 //!
 //! * `TessellateError::Band` is a brand-new arm on a public enum whose
 //!   only claimed reachability is a run ε within a factor K of
@@ -14,9 +14,9 @@
 //! * the witness bodies are offered as *valid input, lane not built*
 //!   (D2 addendum row 2). This asks `topo::validate` whether they are
 //!   in fact valid, and where the tier gate stands on them;
-//! * the door runs BEFORE the walk — including before the walk's own
-//!   typed refusals, which is an ordering that changes which error a
-//!   caller sees.
+//! * the lift's door runs before the chart lane: a face whose loop has no
+//!   reading in one sheet of its chart refuses there, at its turn in arena
+//!   order, before any lane's own typed refusal.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(clippy::print_stdout)]
 
@@ -175,7 +175,7 @@ fn the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses() {
     let got = mesh::tessellate(&minted(body.clone()), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: other }) if other != face),
-        "the keyway face meshes on the trimmed lane and its complement refuses: {got:?}"
+        "the keyway face meshes on the chart lane and its complement refuses: {got:?}"
     );
     let got = mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ());
     assert!(

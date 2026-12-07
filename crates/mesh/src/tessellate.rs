@@ -89,7 +89,7 @@ impl Wound {
 /// Nothing in this value depends on another face, which is what the
 /// per-face memo and the parallel map over faces both need
 /// (`work/perf/plan.md` §5). The lanes are pure functions of their
-/// face and the shared prefix: the trimmed lane's `bounds:
+/// face and the shared prefix: the chart lane's `bounds:
 /// &FaceBounds` is a `FaceKey`-keyed certificate memo the chord pass
 /// has finished writing before any lane runs, and each lane reads only
 /// its own face's entry (`nurbs_cert::FaceBounds`).
@@ -171,13 +171,11 @@ impl Patch {
 /// # Errors
 ///
 /// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the trimmed-NURBS
-/// inventory (illegal-rational / C⁰-creased — `nurbs_cert`), unsupported
-/// carriers, a curved face whose loops have no reading in one sheet of
-/// its chart, a curved face whose iso domain is not its own UV
-/// rectangle, empty loops, dangling keys, resolution
-/// overflow, certificate failure (a split's halves included), CDT
-/// insertion failure.
+/// faces outside the chart lane's spline inventory (illegal-rational /
+/// C⁰-creased — `nurbs_cert`), unsupported carriers, a curved face whose
+/// loops have no reading in one sheet of its chart, empty loops, dangling
+/// keys, resolution overflow, certificate failure (a split's halves
+/// included), CDT insertion failure.
 pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
@@ -428,7 +426,7 @@ fn tessellate_impl(
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
     // `Band::linear` prescribes, and read by the route's domain read,
-    // the walk's apex and the trimmed lane's singular vertices
+    // the walk's apex and the chart lane's singular vertices
     // (`SizingTols::band`). Eager on purpose: a run whose
     // ε cannot form a band refuses every body alike, the all-planar
     // ones included, rather than meshing until the first curved face
@@ -451,7 +449,7 @@ fn tessellate_impl(
     // Every face's route, read once, before anything sizes a face.
     let (routes, routed) = Routes::of(body, band);
     // Chord pass: per-edge polylines, computed once (crate docs);
-    // `chord_ts` is the matching parameter schedule (the trimmed lane
+    // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
     let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
     // Every id a face can SHARE with another face is now minted:

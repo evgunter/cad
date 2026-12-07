@@ -58,7 +58,7 @@ fn the_keyway_is_decided_no_rectangle_by_props_rim_level() {
     let got = mesh::tessellate(&minted(body), 0.05, Tol::witness()).map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: other }) if other != face),
-        "the keyway face meshes on the trimmed lane: {got:?}"
+        "the keyway face meshes on the chart lane: {got:?}"
     );
 }
 

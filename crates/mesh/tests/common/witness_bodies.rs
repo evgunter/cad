@@ -21,7 +21,7 @@ fn arc(circle: Curve3<f64>, t0: f64, t1: f64) -> EdgeCurveSpec<f64> {
 /// `body` with its chart images minted and certified
 /// (`topo::mint_pcurves`), as every door that finishes a body stores
 /// them: the Euler doors that assemble these witnesses store none, and
-/// the trimmed lane reads a face's domain from them.
+/// the chart lane reads a face's domain from them.
 #[allow(clippy::expect_used)]
 pub fn minted(mut body: Body<f64>) -> Body<f64> {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the witness's images mint");

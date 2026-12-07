@@ -130,7 +130,7 @@ fn every_op_builds_at_its_closed_form() {
 /// **A tilted tube builds**: its rim is no latitude of the ball's chart
 /// and crosses the seam meridians askew. Every op is sound, meshed and at
 /// its closed form: the sphere faces its rim bounds mesh through the
-/// trimmed lane's sphere arm.
+/// chart lane's sphere arm.
 #[test]
 fn a_tilted_tube_builds_at_its_closed_form() {
     for (label, r, want) in runs("tilted", &Pose::new(0.7, 2.0, 0.5, 0.3)) {

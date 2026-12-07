@@ -755,10 +755,10 @@ pub(crate) struct EdgeInputs {
     pub(crate) ids: Vec<u32>,
     /// The chord points, in the same order.
     pub(crate) positions: Vec<Point3<f64>>,
-    /// The chord parameters, in the same order (the trimmed lane's
+    /// The chord parameters, in the same order (the chart lane's
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
-    /// The half-edge's stored pcurve, if any (the trimmed lane's).
+    /// The half-edge's stored pcurve, if any (the chart lane's).
     pub(crate) pcurve: Option<Pcurve<f64>>,
 }
 
@@ -779,7 +779,7 @@ pub(crate) struct FaceInputs {
 
 impl FaceInputs {
     /// Read the face's inputs off the body, the chord pass and, on the
-    /// trimmed lane, the face's `domain` (`trimmed::face_domain`, `None` on
+    /// chart lane, the face's `domain` (`trimmed::face_domain`, `None` on
     /// the other lanes). Refuses exactly where the lanes refuse on the same
     /// reads (a missing entity, a null-scaffold edge); a lone-vertex ring,
     /// which one lane reads past and another refuses, is folded instead.
@@ -805,7 +805,7 @@ impl FaceInputs {
             .face(fk)
             .ok_or(TessellateError::MissingEntity { what: "face" })?;
         let mut loops = Vec::new();
-        // Each half-edge's image where the trimmed lane reads it: the
+        // Each half-edge's image where the chart lane reads it: the
         // face's domain (`trimmed::face_domain`), the one value the lane
         // reads, every loop. A moved ring's image is read afresh from its
         // stored row in the new gauge, so it is not a function of the
@@ -821,7 +821,7 @@ impl FaceInputs {
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
             // A lone-vertex ring is a fact of the face: it bounds no area
-            // (`topo`'s `FaceView::area_loops`) and the trimmed lane reads
+            // (`topo`'s `FaceView::area_loops`) and the chart lane reads
             // past it, but the planar lane walks every loop and refuses it
             // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
             // refuses on it (the wall would refuse through the memo and

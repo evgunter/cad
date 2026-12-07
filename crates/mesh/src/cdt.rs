@@ -86,7 +86,7 @@ pub(crate) fn lattice_point(u: f64, v: f64, metric: f64) -> SpadePoint<f64> {
 /// (`one_location_per_branch`), so on an analytic chart an id here is
 /// a singular point's copies or one vertex on two branches.
 ///
-/// A lane whose CDT applies a further map (the trimmed lane's lattice
+/// A lane whose CDT applies a further map (the chart lane's lattice
 /// metric) keeps this agreement only if that map is injective on
 /// [`spade_point`]'s values; `trimmed`'s `cdt_point` says why it is.
 pub(crate) fn ids_at_two_uvs(entries: impl IntoIterator<Item = (f64, f64, u32)>) -> HashSet<u32> {
