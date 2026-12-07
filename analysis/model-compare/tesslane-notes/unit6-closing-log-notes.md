@@ -21,3 +21,10 @@ origin:
 
 ovoid:
 - 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) `demos/tour/src/lily.rs`: two lines of text say "chart lane" where they said "trimmed lane" (a comment and a panic message); no scene or pin changed.
+
+## Classes from the delta reads (added 17:07Z; for the unit's log entry)
+- A PR-body sentence that states a universal ("nothing is dropped", "no face is greater") from the faces the lane happened to print: twice in this unit (the first body's "no face is greater anywhere", then F16's paragraph, false for the thin-lemon wedges at δ 3). A reviewer's own differential found both.
+- The fix for a second home (F9) left the decision's match written twice (`route_of`, `FaceLattice::of`): half-fix, caught by both delta reads.
+- A census join keyed on test names hides ported and renamed rows (≈5,300 base-only keys compared to nothing) until a reviewer ran the join.
+- An accepted refusal with no bound on where (`k_slab`): a stand-down that cannot go red off the measured cell.
+- A fix report said a sentence was fixed that the tree still holds (`geom-brep/src/props/curved.rs` ~282): the lane's explanation is owed (E4).

@@ -1,0 +1,1 @@
+(sent NOW) SPLICE's klein wall 3 fix on main (PR 8693, d3e7d02b1f9). 1 merge origin/main at next seam (incoming, local merge, markers, lint, push), read demos tour at 1e-12 on that run; 2 [render] on the LAST code commit of the fix pass, look at moved frames; 3 still owed A3, one_location_per_branch, F11–F21, W2, W3, final report + PR body.
