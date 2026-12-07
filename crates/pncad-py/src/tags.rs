@@ -135,7 +135,7 @@ use pncad::document::{
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
-use pncad::document::{LabelFault, PathSweepRefusal};
+use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
 use pncad::mesh::TessellateError;
 use pncad::profile::{
@@ -196,6 +196,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::FilletCarrierBelowSceneResolution => "fillet_carrier_below_scene_resolution",
         PathErrorKind::FilletOffsetLeverTooShort => "fillet_offset_lever_too_short",
         PathErrorKind::ArcLegOnOpenFillet => "arc_leg_on_open_fillet",
+        PathErrorKind::ArcLegOnBoundArrival => "arc_leg_on_bound_arrival",
         PathErrorKind::SeamRetrimsArcFirstSide => "seam_retrims_arc_first_side",
         PathErrorKind::Structure => "guided_structure",
         PathErrorKind::DegenerateArcSpec => "degenerate_arc_spec",
@@ -965,6 +966,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
     match class {
         C::Expr => "expr",
         C::Profile => "profile",
+        C::RepeatedProfile => "repeated_profile",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -1140,6 +1142,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
     match kind {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing
@@ -1851,6 +1854,15 @@ pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
     }
 }
 
+/// The stable tag for where along its path a path sweep refused —
+/// `PathPlace.variant`: a drawn leg, or the corner after one.
+pub fn path_place_tag(place: &PathPlace) -> &'static str {
+    match place {
+        PathPlace::Leg { .. } => "leg",
+        PathPlace::CornerAfter { .. } => "corner_after",
+    }
+}
+
 /// The stable tag for the chain sweep's refusal (`sweep::path_sweep`),
 /// the `Build` arm of [`path_sweep_refusal_tag`]. A turn whose section
 /// reaches across its axis is `crosses_axis`; a turn's other refusals
@@ -2065,7 +2077,27 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Unlisted { .. } => "unlisted",
+        ProgramRefusal::NestedBlock { .. } => "nested_block",
+        ProgramRefusal::NotAnIndex { .. } => "not_an_index",
+        ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
+    }
+}
+
+/// The stable tag for why a program is not a path's — the payload of
+/// [`program_refusal_tag`]'s `not_a_path` arm, published on
+/// `EditError.path_fault`: a count of loops other than one, a
+/// complete-loop form, a chain that closes, a lattice refusal spoken
+/// as a path's, a program drawn on a frame, or a block.
+pub fn path_fault_tag(fault: &PathFault) -> &'static str {
+    match fault {
+        PathFault::LoopCount { .. } => "loop_count",
+        PathFault::CompleteLoop => "complete_loop",
+        PathFault::Closes => "closes",
+        PathFault::Lattice { .. } => "lattice",
+        PathFault::DrawnOn => "drawn_on",
+        PathFault::Block => "block",
     }
 }
 
@@ -3262,6 +3294,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::CensusAtRest => "census_at_rest",
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
+        S::ArcOnFace => "arc_on_face",
     }
 }
 
@@ -3664,7 +3697,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
-        StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
+        StepHandleRefusal::Repeated { .. } => "repeated_loop",
     }
 }
 

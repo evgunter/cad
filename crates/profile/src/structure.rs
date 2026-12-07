@@ -279,9 +279,11 @@ impl core::fmt::Display for RadiusEmission {
 ///
 /// - a verb that draws one segment draws its [`PieceRole::Leg`];
 /// - a fillet — `fillet(r)` and the fused verbs alike — draws its
-///   [`PieceRole::RunIn`], its [`PieceRole::Arc`] and its
-///   [`PieceRole::RunOut`], a fused verb's authored arc carriers being
-///   its runs;
+///   [`PieceRole::RunIn`] and its [`PieceRole::Arc`], a fused verb's
+///   authored incoming arc being its run in; a fused verb that authors
+///   its arrival arc (`fillet_arc`, `arc_fillet_arc`) also draws that
+///   arc as its [`PieceRole::RunOut`]. A straight arrival's run is the
+///   segment of the step that draws it;
 /// - a complete-loop form (`circle`, `circle_split`, `rectangle`) draws
 ///   [`PieceRole::Piece`] `k` for its segment `k`, and so does a
 ///   section a kernel door builds rather than an author (a tube's).
@@ -290,8 +292,7 @@ impl core::fmt::Display for RadiusEmission {
 /// re-exports it, and its `Display` is the one spelling a user reads.
 ///
 /// A role the values do not draw has no segment: a run that a `Zero`
-/// fit suppresses, or a piece drawn as one segment with an earlier
-/// piece on the same carrier (see [`Piece`]).
+/// fit suppresses, say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PieceRole {
     /// The one segment a single-segment verb draws.
@@ -300,7 +301,8 @@ pub enum PieceRole {
     RunIn,
     /// A fillet's own arc.
     Arc,
-    /// The run out of a fillet: the trimmed arrival side.
+    /// The run out of a fillet whose step authors its arrival arc: the
+    /// trimmed arrival arc.
     RunOut,
     /// Piece `k` of a complete-loop form, or of a section a
     /// kernel door builds.
@@ -390,9 +392,13 @@ pub enum RoleList {
     Bind,
     /// A verb that draws one segment draws its [`PieceRole::Leg`].
     Leg,
-    /// A fillet, and every fused fillet verb, draws
-    /// [`PieceRole::RunIn`], [`PieceRole::Arc`] and [`PieceRole::RunOut`].
+    /// A fillet whose arrival a later step draws (`fillet`,
+    /// `arc_fillet`) draws [`PieceRole::RunIn`] and [`PieceRole::Arc`].
     Fillet,
+    /// A fillet whose step authors its arrival arc (`fillet_arc`,
+    /// `arc_fillet_arc`) draws [`PieceRole::RunIn`], [`PieceRole::Arc`]
+    /// and that arc as its [`PieceRole::RunOut`].
+    AuthoredArrival,
     /// A complete-loop form draws [`PieceRole::Piece`] `k` for each `k`
     /// below its piece count ([`carrier_pieces`]).
     Carrier,
@@ -402,7 +408,13 @@ impl RoleList {
     /// Every list, in declaration order. That it is exactly the lists
     /// [`RoleList::of`] answers for [`crate::Verb::ALL`] is pinned by
     /// `tests/path_program.rs`.
-    pub const ALL: [Self; 4] = [Self::Bind, Self::Leg, Self::Fillet, Self::Carrier];
+    pub const ALL: [Self; 5] = [
+        Self::Bind,
+        Self::Leg,
+        Self::Fillet,
+        Self::AuthoredArrival,
+        Self::Carrier,
+    ];
 
     /// The list `verb`'s steps draw from.
     #[must_use]
@@ -418,7 +430,8 @@ impl RoleList {
             | V::ArcOnto
             | V::FarEndTo
             | V::CloseTo => Self::Leg,
-            V::Fillet | V::FilletArc | V::ArcFillet | V::ArcFilletArc => Self::Fillet,
+            V::Fillet | V::ArcFillet => Self::Fillet,
+            V::FilletArc | V::ArcFilletArc => Self::AuthoredArrival,
             V::Circle | V::CircleSplit | V::Rectangle => Self::Carrier,
         }
     }
@@ -431,7 +444,8 @@ impl RoleList {
         match self {
             Self::Bind | Self::Carrier => &[],
             Self::Leg => &[PieceRole::Leg],
-            Self::Fillet => &[PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut],
+            Self::Fillet => &[PieceRole::RunIn, PieceRole::Arc],
+            Self::AuthoredArrival => &[PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut],
         }
     }
 
@@ -450,12 +464,10 @@ impl RoleList {
 /// **The piece one segment is**: the authored step that drew it, in
 /// program order, and which of that step's roles it plays.
 ///
-/// Two pieces on one carrier can be drawn as a single segment — a
-/// fillet's run and the authored leg it continues. The segment is
-/// then the EARLIER piece in authored order, and the later one is not
-/// drawn at all; where one step plays two roles on one segment, its
-/// fillet role is the one drawn rather than its leg, and of two fillet
-/// roles the one earlier in the fillet's drawing order.
+/// A segment is the piece of the step that draws it, or the fillet
+/// role a fillet's resolution draws it as. A segment set a second time
+/// (a closing segment re-set) keeps whichever name outranks
+/// ([`Piece::outranks`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Piece {
     /// The authored step, in program order.

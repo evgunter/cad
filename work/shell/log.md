@@ -1540,3 +1540,20 @@ Ev said go.
 - The focused re-check approved the quarter-point walk: 0 bad in 9,720 plans (six sweeps, both orientations), and both new rows go red under the old hint.
 - One NOTE is recorded in the row's Closed section: a heavily skewed old NURBS whole circle reads a zero span. It is unreachable, since analytic×analytic edges carry closed forms.
 - Seams were announced on IMPORTGATE's log (the `analytic_pair` rewrite) and CIW's (the `germ_pose_gate` re-pin).
+
+## 2026-12-06 23:10Z — PR 8611 approved and merged
+
+- The focused re-check approved 3b06b55f. All three surviving mutants (B1, C1, C2) are now killed, every door is asserted by name, and the anchor lever has one spelling.
+- I fixed the PR body's leftover `{ which }` sentence.
+- Two re-check notes go to PR 8639's fix pass, which carries 8611's code:
+  - `at_the_farther_anchor`'s parameter is named `region`, so cover-kind-match's intersect.rs 5→4 fell without the site being cleared. Rename it `reach` so the gate counts it in closed_door.rs.
+  - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
+
+## 2026-12-07 02:06Z — PR 8639 merged
+
+- The lane's last commit (98f7dd60) adds the downward-countersink row, red under drop-c2, plus a `debug_assert!` in `DoorReach::about`.
+- State commit:
+  - row `the-section-value-decides-coaxial-cone-cylinder` closed;
+  - SECTCONE's `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` closed as settled, with a seam note on SECTCONE's log (SECTCONE is `ready`, no live lane);
+  - the deleted `at_the_farther_anchor` mention in the elsewhere row's Closed section corrected. The 23:10Z entry above still names it as of that time.
+- Remaining SHELL P1: `the-offset-lane-asks-the-section-value-over-the-old-edges-ball`, dispatched next.

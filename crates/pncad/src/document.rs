@@ -49,7 +49,8 @@
 // it is `EditError::ProfileProgramRefused`'s payload, and nothing else
 // this crate carries answers in it, so without it a consumer can match
 // the variant and read its refusal only out of prose; `PathFault` rides
-// with it as `ProgramRefusal::NotAPath`'s payload. `AttrKind` rides
+// with it as `ProgramRefusal::NotAPath`'s payload, and `StraySeat` as
+// `ProgramRefusal::StrayIndexRead`'s. `AttrKind` rides
 // for the same reason at the appearance arms — it is what
 // `EditError::{RebindAppearanceCollision, AppearanceNotSet}` name, and
 // which of the three display attributes collided is the whole of what
@@ -98,7 +99,7 @@ pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
     ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, Took, apply, apply_replayed, slot_admits,
+    StepId, StepIdFault, StraySeat, Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -360,19 +361,21 @@ pub use editor_core::DocParamField;
 // `Framed` is a body value: its body in its own coordinates and the
 // frame it computed in, which a payload holds wherever it holds a body;
 // `EvalCounters` counts what an evaluation built (a copy builds
-// nothing); `ComputingTwist` is `EvalOptions::computing_twist`'s type,
-// the second computing frame a test runs an evaluation in;
-// `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
+// nothing); `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
 // which a caller raising or lowering the budget reads it against.
 pub use editor_core::{
-    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace,
-    PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
-    evaluate,
+    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
+    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyBodies,
+    FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass,
+    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace, PathSweepRefusal,
+    PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+// `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
+// computing frame a test runs an evaluation in: a test's setting, which
+// only a test build compiles.
+#[cfg(feature = "test-support")]
+pub use editor_core::ComputingTwist;
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
 // `evaluate_recorded` takes the base-scalar evaluation and refuses every
 // node it refused; `evaluate` is the door of a scalar that is its own

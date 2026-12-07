@@ -1004,18 +1004,18 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// are the extended surfaces the result is cut from.
 ///
 /// **A line a third plane cuts away is skipped**, where that is proven:
-/// the third plane parallel to the axis SUPPORTS the operand (the scope's
-/// cover reaches no further than it along its outward normal, decided),
-/// and the moved line stands definitely outside its moved material
-/// side. A plane that does not support the operand — a face of a notch
-/// in a non-convex section — proves nothing, since material can stand
-/// past its plane beyond its face; such a line is read.
+/// the third plane parallel to the axis SUPPORTS the operand
+/// ([`supports_scope`]), and the moved line stands definitely outside
+/// its moved material side. A plane that does not support the operand —
+/// a face of a notch in a non-convex section — proves nothing, since
+/// material can stand past its plane beyond its face; such a line is
+/// read. A plane's support is read when a pair first asks for it.
 ///
 /// What it cannot see: a cone wall, a meeting locus with a plane normal
 /// to the axis or with a curved wall in it, a cut that differs between
 /// the poses, and the station planes' slab (a crossing outside it still
 /// refuses).
-fn meeting_lines_hold<T: Decide>(
+fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     charts: &[(FaceKey, MovedChart<T>)],
@@ -1048,9 +1048,8 @@ fn meeting_lines_hold<T: Decide>(
         adjacent.insert((ka.min(kb), ka.max(kb)));
     }
     // The planes parallel to the axis: each with its operand and moved
-    // `(m̂, c)`, whether it moves, its material side (`+1` where its
-    // stored normal points out of the material), and whether it is
-    // proven to support the operand.
+    // `(m̂, c)`, whether it moves, and its material side (`+1` where its
+    // stored normal points out of the material).
     let mut caps = Vec::new();
     for &(face, c, old, moves) in &rows {
         let (Constraint::AxisParallel { m: m0, c: c0 }, Constraint::AxisParallel { m, c: cn }) =
@@ -1063,22 +1062,75 @@ fn meeting_lines_hold<T: Decide>(
         } else {
             -T::one()
         };
-        let supports = match &frame.region.cover {
-            Some(cover) => matches!(
-                decide(
-                    "offset_axial_meeting_line_support",
-                    Margin::of(cover.support(m0 * out) - c0 * out),
-                    band,
-                )
-                .map_err(|source| ReplaceFaceError::Escalated { source })?,
-                Sign::Zero | Sign::Negative
-            ),
-            None => false,
-        };
-        caps.push((face, c, (m0, c0), (m, cn), moves, out, supports));
+        caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
-    for (i, &(face_a, a, old_a, new_a, moves_a, ..)) in caps.iter().enumerate() {
-        for &(face_b, b, old_b, new_b, moves_b, ..) in &caps[i + 1..] {
+    // Each plane's support, read where a pair's cut first asks for it,
+    // with its decision's recording; and the planes the pair being read
+    // asked of.
+    let mut support: Vec<Option<(bool, geom_core::k_stats::Detached)>> =
+        caps.iter().map(|_| None).collect();
+    let mut asked: Vec<usize> = Vec::new();
+    let outcome = meeting_pairs(
+        body,
+        (scope, &rows, &caps),
+        &adjacent,
+        frame,
+        band,
+        (&mut support, &mut asked),
+    );
+    // **Where a support's escalation stays on the log.** An undecided
+    // support reads as no support, so its line is read. Where the pair
+    // that asked then refuses or escalates, a finer band could have
+    // proven the cut and skipped the line: the outcome may rest on the
+    // escalation, which stays. Where the stage holds, proving more
+    // supports only skips more lines, and a skipped line refuses
+    // nothing, so no outcome rests on it and it is spliced superseded.
+    for (k, read) in support.into_iter().enumerate() {
+        if let Some((_, log)) = read {
+            if outcome.is_err() && asked.contains(&k) {
+                geom_core::k_stats::splice(log);
+            } else {
+                geom_core::k_stats::splice_superseded(log);
+            }
+        }
+    }
+    outcome
+}
+
+/// One axis-parallel plane of [`meeting_lines_hold`]: a face of it, its
+/// chart, its operand and moved `(m̂, c)`, whether it moves, and its
+/// material side.
+type Cap<'c, T> = (
+    FaceKey,
+    &'c MovedChart<T>,
+    (Vec3<T>, T),
+    (Vec3<T>, T),
+    bool,
+    T,
+);
+
+/// [`meeting_lines_hold`]'s walk over the pairs of `caps`, reading each
+/// plane's support into `support` when a pair's cut first asks for it,
+/// and the planes the pair last read asked of into `asked`.
+#[allow(clippy::type_complexity)] // the stage's own rows, read once
+fn meeting_pairs<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (scope, rows, caps): (
+        &crate::offset_together::Scope,
+        &[(FaceKey, &MovedChart<T>, Constraint<T>, bool)],
+        &[Cap<'_, T>],
+    ),
+    adjacent: &std::collections::BTreeSet<(SurfaceKey, SurfaceKey)>,
+    frame: &Frame<T>,
+    band: Band,
+    (support, asked): (
+        &mut [Option<(bool, geom_core::k_stats::Detached)>],
+        &mut Vec<usize>,
+    ),
+) -> Result<(), ReplaceFaceError<T>> {
+    for (i, &(face_a, a, old_a, new_a, moves_a, _)) in caps.iter().enumerate() {
+        for &(face_b, b, old_b, new_b, moves_b, _) in &caps[i + 1..] {
+            asked.clear();
             if adjacent.contains(&(a.old_key.min(b.old_key), a.old_key.max(b.old_key))) {
                 continue;
             }
@@ -1104,16 +1156,25 @@ fn meeting_lines_hold<T: Decide>(
             let rho_of = |(alpha, beta): (T, T)| Vec3::new(alpha, beta, T::zero()).norm();
             let (rho_old, rho_new) = (rho_of(foot_old), rho_of(foot_new));
             let on_line = frame.axis.origin + pair.e1 * foot_new.0 + pair.e2 * foot_new.1;
-            let cutters = caps
-                .iter()
-                .filter(|&&(_, k, _, _, _, _, supports)| {
-                    supports && k.old_key != a.old_key && k.old_key != b.old_key
-                })
-                .map(|&(_, _, _, plane, _, out, _)| (plane, out));
+            let mut cutters = Vec::new();
+            for (k, &(_, chart, (m0, c0), plane, _, out)) in caps.iter().enumerate() {
+                if chart.old_key == a.old_key || chart.old_key == b.old_key {
+                    continue;
+                }
+                asked.push(k);
+                let (supports, _) = support[k].get_or_insert_with(|| {
+                    geom_core::k_stats::detached(|| {
+                        supports_scope(body, scope.faces_in_scope(), (m0 * out, c0 * out), band)
+                    })
+                });
+                if *supports {
+                    cutters.push((plane, out));
+                }
+            }
             if cut_away(on_line, cutters, band)? {
                 continue;
             }
-            for &(wall, w, old_w, moves_w) in &rows {
+            for &(wall, w, old_w, moves_w) in rows {
                 let (Some(before), Some(after)) = (Reach::of(old_w), Reach::of(w.constraint))
                 else {
                     continue;
@@ -1323,6 +1384,43 @@ pub(crate) fn is_axial_in<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(true)
+}
+
+/// **Whether the plane `n·x = c` supports the scope**, `n` its unit
+/// outward normal and `faces` the scope's: every face reads a support
+/// along `n` ([`crate::cover::face_support_along`], an upper bound read
+/// off its boundary and its carrier's crest on it, never off a pruning
+/// cover), and the greatest less `c` decides `Zero` or `Negative`.
+///
+/// Anything else is no support: a face whose support is not read, no
+/// face, a `Positive`, and an indeterminate margin. The plane is then not
+/// proven to support the scope, the line it would cut away is read, and
+/// the door refuses where that line crosses a wall. A looser bound only
+/// proves fewer planes, so the bound's slack (an ellipse, spiric or
+/// spline edge's cover) refuses more, never cuts a line it should read.
+/// The decision's escalation is the caller's to keep or supersede
+/// ([`meeting_lines_hold`]).
+fn supports_scope<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    (n, c): (Vec3<T>, T),
+    band: Band,
+) -> bool {
+    let read: Option<Vec<T>> = faces
+        .into_iter()
+        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        .collect();
+    let Some(greatest) = read.and_then(|supports| supports.into_iter().reduce(T::max)) else {
+        return false;
+    };
+    matches!(
+        decide(
+            "offset_axial_meeting_line_support",
+            Margin::of(greatest - c),
+            band
+        ),
+        Ok(Sign::Zero | Sign::Negative)
+    )
 }
 
 /// The revolution axis of the solids `scope` names, read off the first
@@ -5509,5 +5607,59 @@ mod frame_route_rows {
             ),
             ReplaceFaceError::TogetherAxialEdge { .. }
         ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod support_rows {
+    use super::supports_scope;
+    use crate::test_support_fixtures::sphere_cap;
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A curved face's crest decides the support.** The unit ball
+    /// below `z = 0.6`: its rim disc reaches `0.8` along `x`, its sphere
+    /// cap `1`, at the equator inside the cap. The plane `x = 1` supports
+    /// it; `x = 0.9` does not, though the disc alone would say it does;
+    /// and a plane between the two in the band's indeterminate zone is
+    /// not proven to.
+    #[test]
+    fn a_sphere_caps_crest_decides_which_planes_support_it() {
+        let (body, _) = sphere_cap(0.6, Tol::witness());
+        let faces = || body.faces().map(|(k, _)| k).collect::<Vec<_>>();
+        let x = Vec3::unit_x();
+        assert!(
+            supports_scope(&body, faces(), (x, 1.0), band()),
+            "x = 1 is the ball's support along x"
+        );
+        assert!(
+            !supports_scope(&body, faces(), (x, 0.9), band()),
+            "x = 0.9 cuts the cap's equator, yet reads a support"
+        );
+        let between = 1.0 - 0.5 * (band().zero() + band().escalate());
+        assert!(
+            !supports_scope(&body, faces(), (x, between), band()),
+            "x = {between}, in the band's indeterminate zone of the crest, reads a support"
+        );
+    }
+
+    /// **A face whose support is not read proves nothing.** The unit
+    /// cylinder about `z` through a lone vertex reaches past any plane
+    /// along `y`; even `y = 100` is not proven to support it.
+    #[test]
+    fn a_face_whose_support_is_not_read_supports_nothing() {
+        let (body, face) = crate::cover::face_support_rows::lone_vertex_face(Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        });
+        assert!(
+            !supports_scope(&body, [face], (Vec3::unit_y(), 100.0), band()),
+            "a lone-vertex cylinder reads supported by y = 100"
+        );
     }
 }
