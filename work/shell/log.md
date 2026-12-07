@@ -1608,3 +1608,5 @@ Ev said go.
 - Two re-check notes go to PR 8639's fix pass, which carries 8611's code:
   - `at_the_farther_anchor`'s parameter is named `region`, so cover-kind-match's intersect.rs 5→4 fell without the site being cleared. Rename it `reach` so the gate counts it in closed_door.rs.
   - The new farther-anchor row is named on SECTCONE's decided-twice item for whoever settles it.
+- 01:26Z: The PR 8639 focused re-check APPROVED 37eb329e. The deleted `at_the_farther_anchor` is equivalent, since `Surface::frame` is the same stored anchor, and the about-min mutant is red.
+  - One NOTE: the countersink row pins only c1, and an inverted frustum makes c2 matter (demonstrated). The lane adds that fixture before the merge, with the drop-c2 mutant run red. No further review is needed for one test fixture with a known mutant.
