@@ -455,16 +455,16 @@ pub(crate) fn split(
     // alone, as the spline arm holds its own triangles: that arm reads no
     // fold either (its winding census is the analytic arms'), so a split
     // piece there is held to what every other triangle of its face is.
-    let outward = |p| match &row {
-        ChartRow::Analytic(analytic) => Some(analytic.outward(sense, p).vec()),
-        ChartRow::Spline { .. } => None,
+    let folded = |normal, tri, singular| match &row {
+        ChartRow::Analytic(analytic) => analytic.folded(sense, normal, tri, singular),
+        ChartRow::Spline { .. } => false,
     };
-    held(face, made, &row, &outward, run)
+    held(face, made, &row, &folded, run)
 }
 
 /// **The pieces of a split, read as their face's lane reads a triangle**:
-/// each on the face's certificate (`row`), and, where `outward` answers,
-/// wound with the face.
+/// each on the face's certificate (`row`), and wound with the face where
+/// `folded` reads a fold ([`crate::validate::folded`]).
 ///
 /// The certificate reads a piece's corners as a set: a cylinder's or
 /// sphere's its three points, a cone's each chart point with its own
@@ -483,11 +483,11 @@ fn held(
     face: FaceKey,
     pieces: impl Iterator<Item = Piece>,
     row: &ChartRow<'_>,
-    outward: &dyn Fn(Point3<f64>) -> Option<geom_core::Vec3<f64>>,
+    folded: &dyn Fn(geom_core::Vec3<f64>, [Point3<f64>; 3], [bool; 3]) -> bool,
     run: &Run<'_>,
 ) -> Result<(), TessellateError> {
     let mut verdict = cert::FaceVerdict::new();
-    let mut folded = false;
+    let mut a_fold = false;
     for piece in pieces {
         let (tri, uv, singular) = (piece.map(|c| c.0), piece.map(|c| c.1), piece.map(|c| c.2));
         #[cfg(test)]
@@ -495,10 +495,9 @@ fn held(
         let (bound, scale) = row.cert(tri, uv, singular);
         verdict.read(bound, run.delta, scale, run.eps);
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-        folded |= outward(crate::validate::centroid(tri))
-            .is_some_and(|n| crate::validate::wound_against(normal, n));
+        a_fold |= folded(normal, tri, singular);
     }
-    if folded {
+    if a_fold {
         return Err(TessellateError::FoldedTriangle { face });
     }
     verdict.refusal(face, run.delta)
@@ -861,8 +860,8 @@ mod tests {
         let ChartRow::Analytic(analytic) = &row else {
             panic!("a cylinder's row is analytic");
         };
-        let outward = |p| Some(analytic.outward(sense, p).vec());
-        let none = |_| None;
+        let folded = |normal, tri, singular| analytic.folded(sense, normal, tri, singular);
+        let none = |_, _, _| false;
         let uv = [[0.0, 0.5], [0.3, 0.5], [0.0, 1.5]];
         let tri = uv.map(|[u, v]| surface.eval(u, v));
         let reversed = [tri[0], tri[2], tri[1]];
@@ -874,11 +873,8 @@ mod tests {
             eps: Eps::at(Tol::witness()),
         };
         // Which winding is outward is the face's sense: read it.
-        let wound = |t: [Point3<f64>; 3]| {
-            let n = (t[1] - t[0]).cross(t[2] - t[0]);
-            n.dot(analytic.outward(sense, crate::validate::centroid(t)).vec()) > 0.0
-        };
-        let ((good, guv), (bad, buv)) = if wound(tri) {
+        let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+        let ((good, guv), (bad, buv)) = if !analytic.folded(sense, n, tri, [false; 3]) {
             ((tri, uv), (reversed, ruv))
         } else {
             ((reversed, ruv), (tri, uv))
@@ -887,19 +883,19 @@ mod tests {
             std::iter::once(core::array::from_fn(|q| (t[q], uv[q], false)))
         };
         assert!(
-            held(face, piece(good, guv), &row, &outward, &run(0.1)).is_ok(),
+            held(face, piece(good, guv), &row, &folded, &run(0.1)).is_ok(),
             "within δ: held"
         );
         assert!(
             matches!(
-                held(face, piece(good, guv), &row, &outward, &run(1e-6)),
+                held(face, piece(good, guv), &row, &folded, &run(1e-6)),
                 Err(TessellateError::CertificateExceeded { .. })
             ),
             "past δ: the certificate refuses"
         );
         assert!(
             matches!(
-                held(face, piece(bad, buv), &row, &outward, &run(0.1)),
+                held(face, piece(bad, buv), &row, &folded, &run(0.1)),
                 Err(TessellateError::FoldedTriangle { .. })
             ),
             "wound against the face: a fold"
@@ -1230,10 +1226,10 @@ mod tests {
             })
             .expect("a torus face");
         let uv = [
-            [0.858_62, 1.002_137_28],
-            [0.185_864, 3.764_659_04],
-            [0.845_368, 0.873_177_48],
-            [0.769_88, 3.882_559_76],
+            [0.838_315, 0.589_42],
+            [1.213_745, 2.318_297],
+            [0.831_315, 1.576_6],
+            [1.464_399, 2.133_537],
         ];
         let mut positions: Vec<Point3<f64>> = uv.iter().map(|&[u, v]| surface.eval(u, v)).collect();
         let mut triangles = vec![[0, 1, 2], [1, 0, 3]];
@@ -1263,14 +1259,11 @@ mod tests {
         let ChartRow::Analytic(analytic) = &row else {
             panic!("a torus's row is analytic");
         };
-        for t in &triangles {
-            let p = t.map(|i: u32| positions[i as usize]);
+        for noted in &splits.noted {
+            let p = triangles[noted.tri as usize].map(|i: u32| positions[i as usize]);
             let n = (p[1] - p[0]).cross(p[2] - p[0]);
             assert!(
-                !crate::validate::wound_against(
-                    n,
-                    analytic.outward(sense, crate::validate::centroid(p)).vec()
-                ),
+                !analytic.folded(sense, n, p, noted.singular),
                 "each triangle is wound with the face"
             );
         }
