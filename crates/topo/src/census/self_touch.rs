@@ -1488,7 +1488,7 @@ fn review_probe_on_face_cone_shapes() {
         ("away (control)", [0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3], false),
         ("one edge up 0.1", [0.0, 0.3, 0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3], true),
         ("one edge up 1e-3", [0.0, 0.3, 1e-3], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3], true),
-        ("one edge in plane", [0.0, 0.3, 0.0], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3], true),
+        ("one edge in plane (sides read one material; the question refuses it)", [0.0, 0.3, 0.0], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3], false),
         ("two edges up", [0.0, 0.3, 0.1], [0.3, 0.0, 0.1], [0.0, 0.0, -0.3], true),
         ("third edge up", [0.3, 0.0, -0.1], [0.0, 0.3, -0.1], [0.0, 0.0, 0.3], true),
         ("all in (control)", [0.3, 0.0, 0.1], [0.0, 0.3, 0.1], [0.0, 0.0, 0.3], true),
