@@ -43,3 +43,15 @@ departure's rate over a cell reads the chart's partials in world
 coordinates
 (`a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`),
 which a mirror makes wider: the first thing to measure.
+
+## 2026-12-07: a second departure behind the first (PR 8643's review)
+
+With `P` out of scope (every face but `P`, mirrored, `Interval`, 1e-12),
+the walk refuses at a second departure:
+`Uncertified { a: S, b: stepL, shared: Edge 6v1, arm: Departure }`
+(0.30 s alone, gate profile), the ruling `S` shares with the other step
+wall. `S` against `stepR` alone reads the first (0.07 s). Main and the
+branch read both alike. The notch whose rim stands 0.03, 0.3 or five
+bands over `P` reads the first as its whole body's verdict, mirrored, at
+`Interval` and 1e-12, whatever the gap
+(`revolved_notch_bodies::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`).
