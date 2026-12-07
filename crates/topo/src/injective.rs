@@ -926,14 +926,11 @@ impl Boundary {
     }
 
     /// The vertices the face's own chart identifies: one its loops start
-    /// two half-edges at, and a null edge's.
+    /// two half-edges at, and a collapsed side's ([`Self::collapsed`]).
     fn self_vertices(&self) -> BTreeSet<VertexKey> {
         let mut starts: BTreeMap<VertexKey, usize> = BTreeMap::new();
         let mut out = BTreeSet::new();
         for e in &self.edges {
-            if e.arc.is_none() {
-                out.extend(e.ends);
-            }
             for u in &e.uses {
                 *starts
                     .entry(if u.plus { e.ends[0] } else { e.ends[1] })
@@ -941,15 +938,22 @@ impl Boundary {
             }
         }
         out.extend(starts.into_iter().filter(|&(_, n)| n > 1).map(|(v, _)| v));
+        out.extend(self.collapsed());
         out
     }
 
-    /// The vertices of null edges.
+    /// **The vertices a side of the chart collapses to**: a null edge's,
+    /// and one tier 3 placed on the chart's singular set
+    /// ([`Facts::singular`]), a spline net's collapsed side among them,
+    /// which its loop may hold with no null edge there. Every point of the
+    /// face on that side is the vertex; a trimmed face may hold one such
+    /// point only.
     fn collapsed(&self) -> BTreeSet<VertexKey> {
         self.edges
             .iter()
             .filter(|e| e.arc.is_none())
             .flat_map(|e| e.ends)
+            .chain(self.facts.iter().flat_map(|f| f.singular.iter().copied()))
             .collect()
     }
 }
@@ -1239,6 +1243,10 @@ pub(crate) fn certify_self(
     band: Band,
     face: &FacePoses,
 ) -> Outcome {
+    // Before the departure, which reads no collapsed side: past it such
+    // a pair would split at every depth. Refused, never certified, so a
+    // crossing near the vertex is not hidden by reading the vertex as
+    // shared; only a meeting at the vertex itself is not a crossing.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
         return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -29537,6 +29545,62 @@ mod presentation_rows {
                     if matches!(&q.zero, Zero::Side(_, a) if a.vertex == Some(vertex(3)))
             ),
             "a vertex check 6 placed no pole at is not read as one"
+        );
+    }
+
+    /// **A face against itself touches at its collapsed side's vertex**
+    /// where its loop holds no null edge there: the octant's pole, placed
+    /// by check 6, is a point the chart reaches along the whole side
+    /// `v = π/2`, so two cells of the face reaching that side apart in
+    /// `u` share it ([`Shared::of`]) and refuse `CollapsedChart` naming
+    /// it ([`certify_self`]), never left to the distance test, which
+    /// reads the two chart points of that one point at distance zero.
+    /// Where check 6 placed no pole the face shares nothing with itself.
+    /// Red if the placed vertex is not self-identified, or if the pair is
+    /// read past it.
+    #[test]
+    fn a_collapsed_sides_vertex_is_one_the_face_shares_with_itself() {
+        let (s, b) = octant();
+        let top = Interval::pi().hi() * 0.5;
+        let local = Local {
+            edges: vec![1, 2],
+            vertices: vec![vertex(3)],
+        };
+        let piece = |b, u| Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v: (1.5, top),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let shared = Shared::of(&b, &b, true);
+        let near = Near::of(&shared, &local, &local);
+        assert_eq!(
+            near.vertices,
+            vec![vertex(3)],
+            "the pole is shared: {shared:?}"
+        );
+        let got = certify_self(
+            &piece(&b, (0.0, 0.2)),
+            &piece(&b, (1.2, 1.5)),
+            &near,
+            band(),
+            &FacePoses::default(),
+        );
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. }) if v == vertex(3)
+            ),
+            "two cells at the pole apart in u refuse naming it: {got:?}"
+        );
+        let unplaced = b.clone().with_singular(&[]);
+        assert!(
+            Shared::of(&unplaced, &unplaced, true).is_empty(),
+            "an unplaced vertex the loop starts once is not self-identified"
         );
     }
 
