@@ -2286,3 +2286,14 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Filed:** P2 `a-post-unioned-onto-a-tubed-ball-refuses-the-extent-scan-the-other-order-builds`.
   - **The single FULL review (Opus) is dispatched.**
   - **Leftover branches:** `splice/keys-only-mint-probe-{rc-1e6,rc-1e9,fast}` remain on the remote, because deletes are refused (403) through the proxy. For Ev to remove.
+- 2026-12-07 03:00Z — **PR 8653 FULL review: APPROVE-WITH-FIXES** (`session_01BJC3B5U4KJY6GTLhVJJZdm`). No BLOCKER and no MAJOR.
+  - **Proved:** the band door is the keys-only door wherever nothing is owed.
+  - **Probe:** a keys-only-first probe at all five sites fires only in the new fixture.
+  - **MINOR:** the four sibling sites are untested, being equivalent where nothing is owed. The fixture checks `is_some` rather than validating.
+  - **Adjudication:**
+    - keep the siblings, file the P2 for their fixtures, and say so in the PR body;
+    - the docs say the moves mint;
+    - the fixture validates its pcurves;
+    - the nits;
+    - the state sync last.
+  - The fix pass was sent to lane D. Its slow set is pending in the reviewer's session.
