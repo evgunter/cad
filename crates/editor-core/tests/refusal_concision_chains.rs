@@ -3211,7 +3211,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::CellOffItsSide {
                 side: topo::PlaneSide::Below,
                 cell: EntityId::Edge(edge),
-                reading: topo::HalfSpaceReading::Point(Err(diag())),
+                reading: topo::HalfSpaceReading::Point(diag().margin),
             },
         ),
         (
