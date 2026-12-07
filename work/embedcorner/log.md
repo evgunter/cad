@@ -1905,3 +1905,19 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
   - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
   - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.
+
+- 2026-12-07 01:20Z — **A (PR 8644) is merged at `9b43e27523`**, from head `cfc633e2ce`. The row is closed.
+  - **The fix pass, on the orchestrator's read:** I checked the diff `dcbdfe71bd..e05d34741a` line by line. Outside the tests only doc comments changed:
+    - `SELF_INTERSECTION_CORNER`;
+    - `present_plane`'s two-line-corner paragraph;
+    - the `pieces` header;
+    - the argument's separator list, which now names where a new kind is argued.
+  - **What the tests gained:**
+    - `the_quadrant_holds…` pins each reach to the cell's farthest projection within the band, so ×2 and ×4 are red;
+    - a new crossing control, `an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted`, which reds under undercover (y×1e-3) and under the quadrant flipped across the rim;
+    - two P3 rows filed: the F1 + N-1 completeness gaps, and the projection spelled three times.
+  - **Results:** rows 13/13 at all three ε, and all 10 mutants red. The census and mutant table are on `embedcorner/acute-corner-quadrant-measure` (5352731898).
+  - **CI:**
+    - GitHub read the PR as `dirty`. The only overlap was `work/embedchart/log.md`, which merges by union locally, but GitHub's merge does not run the union driver. The lane merged main.
+    - Gate ok on `cfc633e2ce`. I merged before the closure job, which runs outside the gate, finished. I'll read it when it lands.
+  - Lane session_013QoYWXpUcm7mdyRJnjS2fv is archived. D (8651) merges main in its fix pass.

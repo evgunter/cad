@@ -2,8 +2,9 @@
 id: main-red-three-embedding-rows-refuse-plane-against-torus-turned-since-the-square-run-reading
 kind: issue
 title: main red (slow set): three sweep embedding rows refuse Departure, plane against torus across an edge, in turned and mirrored poses since PR 8450
-status: review
-branch: embedchart/plane-torus-turned
+status: closed
+closed: 2026-12-07
+pr: 8636
 opened: 2026-12-06
 priority: P0
 cost: M
@@ -84,3 +85,7 @@ four cells.
 departure reads the pair apart under either (`over_each`). Each graph is
 a separator of its own, so the reading certifies what either did; it
 narrows nothing PR 8450 certified.
+
+## Closed (2026-12-07, PR 8636)
+
+At a run, `graphs_part` reads each graph `graphs_of` offers (square to both first, then the carrier's direction, built lazily) for its own signs and takes `.any`. Dual review. The three rows pass hosted (probe run 47722982927: barrel 153 s, octagon 71 s, support face 42 s). Census door, posed census and tour unchanged. Mutants M1–M4 are red on a fast unit row. PR 8450's debt is repaid.

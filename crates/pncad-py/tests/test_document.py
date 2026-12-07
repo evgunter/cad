@@ -1467,7 +1467,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.bind = start.step
         opened = start.fillet(0.5 * m)
         self.fillet = opened.step
-        top = opened.toward(0, 1).to((2 * m, 2 * m)).line_to((0 * m, 2 * m))
+        far = opened.toward(0, 1).to((2 * m, 2 * m))
+        self.far = far.step
+        top = far.line_to((0 * m, 2 * m))
         self.top = top.step
         self.loop = top.line_to(Start)
         self.doc = Doc()
@@ -1480,18 +1482,23 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.assertNotEqual(a, self.doc.step(self.b, 0, self.top))
         self.assertEqual(self.doc.step_ids(self.a)[0][self.top.index], a)
 
-    def test_the_right_wall_is_the_fillets_run_out(self):
-        wall = self.doc.piece(self.a, 0, self.fillet.run_out)
-        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.fillet), Role.RunOut))
+    def test_the_right_wall_is_the_far_ends_leg(self):
+        wall = self.doc.piece(self.a, 0, self.far.leg)
+        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.far), Role.Leg))
         self.assertIn(wall, self.doc.pieces(self.a)[0])
 
     def test_the_accessors_are_the_verbs_role_list(self):
         self.assertEqual(self.top.leg.role, Role.Leg)
         self.assertEqual(
-            [self.fillet.run_in.role, self.fillet.arc.role, self.fillet.run_out.role],
-            [Role.RunIn, Role.Arc, Role.RunOut],
+            [self.fillet.run_in.role, self.fillet.arc.role],
+            [Role.RunIn, Role.Arc],
         )
-        for handle, role in ((self.top, "arc"), (self.fillet, "leg"), (self.bind, "leg")):
+        for handle, role in (
+            (self.top, "arc"),
+            (self.fillet, "leg"),
+            (self.fillet, "run_out"),
+            (self.bind, "leg"),
+        ):
             with self.assertRaises(AttributeError, msg=f"{handle!r}.{role}"):
                 getattr(handle, role)
         ring = circle_split((0 * m, 0 * m), 1 * m, 3, 0 * rad)
