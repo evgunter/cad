@@ -358,3 +358,68 @@ fn no_tilt_in_the_band_reaches_the_cone_corner_escalation() {
         "no union in the band built, so no split reached the fusion"
     );
 }
+
+/// **The L's top plane records the cube's cone vertex on the section
+/// face of the side under it.** The two-cone union split by `z = 1`, the
+/// L's top plane, either way up. The cube's vertex at the pinch is
+/// decided ON with one run, so it mints no null edge, and the side
+/// `z ≤ 1`, whose section face runs on round the pinch (the L's top and
+/// the cube's trace merged), holds it inside that face: one vertex–face
+/// record citing its `SplitOn` row, the split's one row. The side
+/// `z ≥ 1` records nothing, and both pass tier 3′ against their records.
+///
+/// Red where the split leaves the touch unrecorded: the `z ≤ 1` side's
+/// tier 3′ finds `UnrecordedContact { VertexOnFace }` at the pinch.
+#[test]
+fn the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it() {
+    let two = united(&ell(), &cube());
+    for up in [true, false] {
+        let what = format!("the normal {}", if up { "+z" } else { "−z" });
+        let s = if up { 1.0 } else { -1.0 };
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, s), t());
+        let r = split(&two.body, &plane, t()).unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        let [row] = r.coincidences.as_slice() else {
+            panic!(
+                "{what}: the split's rows {:?}, not the vertex's one",
+                r.coincidences
+            );
+        };
+        assert_eq!(row.site, topo::DecisionSite::SplitOn, "{what}: {row:?}");
+        let (under, over) = if up {
+            (&r.below, &r.above)
+        } else {
+            (&r.above, &r.below)
+        };
+        let (SplitPart::Body(under), SplitPart::Body(over)) = (under, over) else {
+            panic!("{what}: a side is empty");
+        };
+        let [record] = under.records().rows() else {
+            panic!(
+                "{what}: z ≤ 1 records {:?}, not the vertex's one",
+                under.records()
+            );
+        };
+        let topo::ContactKind::VertexFace(v, _) = record.kind() else {
+            panic!("{what}: z ≤ 1 records {record:?}, not a vertex on a face");
+        };
+        assert!(
+            under
+                .vertex_points()
+                .any(|(k, p)| k == v && [p.x, p.y, p.z] == PINCH_AT),
+            "{what}: the recorded vertex {v:?} is not at the pinch"
+        );
+        assert_eq!(under.records().decided(), vec![0], "{what}: its citation");
+        assert!(
+            over.records().is_empty(),
+            "{what}: z ≥ 1 records {:?}",
+            over.records()
+        );
+        for (side, b) in [("z ≤ 1", under), ("z ≥ 1", over)] {
+            assert_eq!(
+                validate_pseudomanifold(b, b.records(), t()),
+                Ok(()),
+                "{what}: {side}'s tier 3′"
+            );
+        }
+    }
+}

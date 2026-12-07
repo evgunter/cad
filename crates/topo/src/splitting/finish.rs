@@ -191,6 +191,7 @@ mod raw {
                 mints: super::PlaneMints {
                     coincident,
                     on_lines: rows.on_lines,
+                    one_run: rows.one_run,
                 },
             }
         }
@@ -219,11 +220,14 @@ mod raw {
 /// **What the split minted on the plane that its records state**: its
 /// slits' coincident edge pairs, and the operand's line edges lying in
 /// the plane, along which a pinch's two copies run
-/// ([`Sides::minted_contacts`]).
+/// ([`Sides::minted_contacts`]); and the operand vertices decided ON
+/// with one run on a side, which a section face can hold
+/// ([`Sides::on_vertex_contacts`]).
 #[derive(Debug)]
 pub(in crate::splitting) struct PlaneMints {
     pub(in crate::splitting) coincident: Vec<Coincident>,
     pub(in crate::splitting) on_lines: Vec<super::OnLine>,
+    pub(in crate::splitting) one_run: Vec<(VertexKey, geom_core::MarginDiag)>,
 }
 
 /// **Two coincident edges the split minted** (a slit's,
@@ -304,6 +308,78 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     }
 }
 
+impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **The records of the operand vertices decided ON that a side holds
+    /// inside one of its section faces** (`one_run`, each with the margin
+    /// that decided it): a vertex whose neighbourhood leaves one run on a
+    /// side mints no null edge, so where the side's section face runs on
+    /// round it (a pit's apex, with material on both sides of the plane
+    /// there) the side touches itself at the vertex. Each such vertex is
+    /// recorded on its side, a vertex–face record citing its `SplitOn`
+    /// row, added to `rows`. A vertex on a section face's boundary, or
+    /// outside every one, is no touch the cut made.
+    ///
+    /// # Errors
+    ///
+    /// [`SplitFinishError::OnVertexUnplaced`] where a section face's
+    /// containment door refuses the vertex.
+    pub(in crate::splitting) fn on_vertex_contacts(
+        &self,
+        one_run: &[(VertexKey, geom_core::MarginDiag)],
+        rows: &mut Vec<crate::Coincidence>,
+        band: geom_core::Band,
+        out: &mut SplitContacts,
+    ) -> Result<(), SplitFinishError> {
+        for (side, body) in self.listed() {
+            for &(v, margin) in one_run {
+                let Some(vertex) = body.get_vertex(v) else {
+                    continue;
+                };
+                let at = body.point_of(v, vertex);
+                let bounded = body.faces_of_vertex(v).unwrap_or_default();
+                for (face, _) in body.faces() {
+                    if !self.naming.holds_section(face) || bounded.contains(&face) {
+                        continue;
+                    }
+                    let held = crate::held::Held::decided(at, margin);
+                    let placed = crate::contain::placement_on_carrier(body, face, held, band)
+                        .map_err(|error| SplitFinishError::OnVertexUnplaced {
+                            vertex: v,
+                            face,
+                            error,
+                        })?
+                        .0;
+                    if placed
+                        != crate::contain::CurvedPlacement::Trim(Some(crate::FaceContainment::In))
+                    {
+                        continue;
+                    }
+                    let row = super::split_on_row(rows, v, margin);
+                    let record =
+                        crate::boolean::Contact::new(body, Cell::Vertex(v), Cell::Face(face))
+                            .map(|pair| {
+                                crate::coincidence::Cited::new(
+                                    pair,
+                                    crate::coincidence::Cites::decided(row),
+                                )
+                            })
+                            .unwrap_or_else(|e| {
+                                unreachable!(
+                                    "vertex {v:?} bounds no face of its side it lies inside, \
+                                 {face:?}: {e:?}"
+                                )
+                            });
+                    match side {
+                        PlaneSide::Above => out.above.push(record),
+                        _ => out.below.push(record),
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 impl<'a, T: Real> Sides<'a, T> {
     /// **The records of the coincident edge pairs the split minted**
     /// (`coincident`, a slit's two edges over an operand edge ON the
@@ -323,6 +399,7 @@ impl<'a, T: Real> Sides<'a, T> {
         PlaneMints {
             coincident,
             on_lines,
+            ..
         }: &PlaneMints,
         rows: &mut Vec<crate::Coincidence>,
     ) -> Result<SplitContacts, FinishDesync> {
@@ -1216,6 +1293,17 @@ pub enum SplitFinishError {
         /// The carry's refusal.
         refusal: CarryRefusal,
     },
+    /// The containment door refused to place an operand vertex decided
+    /// ON the plane, with one run on its side, against a section face of
+    /// that side ([`Sides::on_vertex_contacts`]).
+    OnVertexUnplaced {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The section face.
+        face: FaceKey,
+        /// The door's refusal.
+        error: crate::contain::ContainError,
+    },
     /// A side, sorted into its solids, is not a finished body
     /// ([`crate::AtRestPolicy::finish`], the gate the Boolean's result
     /// passes): every finding, each read through its family. `side` is
@@ -1560,6 +1648,21 @@ impl SplitFinishError {
                  along it have no decision to record. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
+            Self::OnVertexUnplaced {
+                vertex,
+                face,
+                error,
+            } => {
+                write!(
+                    f,
+                    "a vertex {vertex:?} lying in the cut could not be placed against the cut \
+                     face {face:?}: "
+                )?;
+                match at {
+                    Some(at) => f.write_str(&error.render(at)),
+                    None => write!(f, "{error}"),
+                }
+            }
             Self::SlitHoming { error, .. } => error.render_as(
                 f,
                 "placing a slit an edge in the cut leaves",
