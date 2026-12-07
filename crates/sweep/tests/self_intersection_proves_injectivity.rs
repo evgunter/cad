@@ -11362,3 +11362,50 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The tube door's full torus about `y`, `R = 2`, tube radius `minor`:
+/// two half-tube faces sharing both latitude seams, the inner and the
+/// outer equator.
+fn tube_torus(minor: f64) -> Body<f64> {
+    sweep::tube_along_arc::<f64>(
+        sweep::test_support::tube_frame(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            tol(),
+        ),
+        2.0,
+        sweep::TubeWindow::Full,
+        minor,
+        tol(),
+    )
+    .expect("the torus builds")
+    .body
+    .into_body()
+}
+
+/// **A torus thin against its major circle is embedded**, its two
+/// half-tube faces read across both seams they share: the shelled
+/// torus's cavity at a wall a micrometre short of its tube. A cell of a
+/// half tube holds both seams as opposite sides until it is cut between
+/// them, and no presentation reads such a cell, so its pairs certify only
+/// once the tube is cut across. Red where a touching pair is halved by
+/// metres alone: the major circle is the longer axis until a cell is
+/// about as long as the tube is round, and the walk cuts slices of the
+/// tube until the pair budget runs out (`1e-6`: 65,533 splits, none
+/// certified).
+#[test]
+fn a_thin_torus_whose_halves_share_both_seams_is_embedded() {
+    for minor in [1e-2, 1e-4, 1e-6] {
+        let body = tube_torus(minor);
+        assert_eq!(body.faces().count(), 2, "two half tubes");
+        let report = embedding(&body);
+        println!("[thintorus] minor {minor}: {:?} {:?}", report.verdict, report.receipt);
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "the torus of tube radius {minor} is embedded: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+}
