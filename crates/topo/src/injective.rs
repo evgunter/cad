@@ -40877,6 +40877,69 @@ mod presentation_rows {
         assert_eq!(got, Some(Sign::Positive), "the corner beside the notch");
     }
 
+    /// REVIEW PROBE (8667): the beside quadrant an ulp short of the
+    /// shared line names the corner, the rectangle moved out to the line,
+    /// and is signed there by a plane through the vertex.
+    #[test]
+    fn review_probe_beside_an_ulp_short_names_the_corner_moved_out() {
+        let cell = ((0.5f64.next_up(), 0.75), (0.25, 0.5));
+        let got = presented_near(
+            &sheet(),
+            &notched(),
+            &[2, 3],
+            (&[3], &[vertex(4)]),
+            cell,
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some((p.zero, (p.x, p.y))),
+                _ => None,
+            },
+        );
+        assert!(
+            matches!(got, Some((Zero::Point(Side::XLo, Side::YHi, _), r)) if r == ((0.5, 0.75), (0.25, 0.5))),
+            "{got:?}"
+        );
+    }
+
+    /// REVIEW PROBE (8667): a separator through the vertex that vanishes
+    /// along one of the corner's sides, or rises across one side and
+    /// falls across the other, does not sign the beside cell.
+    #[test]
+    fn review_probe_beside_a_separator_zero_along_a_side_does_not_sign() {
+        let on = On {
+            edges: Vec::new(),
+            vertices: vec![vertex(4)],
+            whole: false,
+            run: None,
+        };
+        // the sheet is (u, v) -> (u, 0, v).
+        for (what, n, want) in [
+            ("x = 1/2, along XLo", [1.0, 0.0, 0.0], None),
+            ("z = 1/2, along YHi", [0.0, 0.0, 1.0], None),
+            ("x + z = 1, mixed", [1.0, 0.0, 1.0], None),
+            ("x - z = 0, both into", [1.0, 0.0, -1.0], Some(Sign::Positive)),
+            ("-x + z = 0, both out", [-1.0, 0.0, 1.0], Some(Sign::Negative)),
+        ] {
+            let plane = Psi::Linear {
+                n: Vec3::new(iv0(n[0]), iv0(n[1]), iv0(n[2])),
+                q: Point3::new(iv0(0.5), iv0(0.0), iv0(0.5)),
+            };
+            let got = presented_near(
+                &sheet(),
+                &notched(),
+                &[2, 3],
+                (&[3], &[vertex(4)]),
+                ((0.5, 0.75), (0.25, 0.5)),
+                |p| match p {
+                    Ok(Presentation::Of(p)) => {
+                        signed(&plane, Some(&on), &p, None, arm(1.0), band())
+                    }
+                    _ => panic!("presented"),
+                },
+            );
+            assert_eq!(got, want, "{what}");
+        }
+    }
+
     /// **A cylinder face's reflex corner of a ruling and a parallel**, at
     /// `V = (1, ½)` (vertex 1) of [`cylinder`]: the ruling `u = 1` (edge
     /// 10) run down from `V` to `(1, 0)` (vertex 10), the face at `u > 1`,
