@@ -182,6 +182,45 @@ fn against_the_unit_ball(pose: &str, small: &AtRestBody<f64>, r: f64, d: f64, wa
     );
 }
 
+/// The SPLICE item that rules the refusal at the `10⁻⁵` pose.
+const DEPARTURE_ITEM: &str =
+    "work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md";
+
+/// **Each op of `a` and `b` in `ops` refuses its departure**, at the
+/// default band: the small ball's section edge lies within the band of its
+/// partner over its whole span, and the boolean refuses `Escalated` on
+/// `curve_face_departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
+/// would have read stands down, saying so.
+fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, ops: &[&str]) {
+    let tol = Tol::witness();
+    for &op in ops {
+        let out = match op {
+            "a ∪ b" => topo::union(a, b, tol),
+            "b ∪ a" => topo::union(b, a, tol),
+            "a ∩ b" => topo::intersect(a, b, tol),
+            "b ∩ a" => topo::intersect(b, a, tol),
+            "a ∖ b" => topo::subtract(a, b, tol),
+            "b ∖ a" => topo::subtract(b, a, tol),
+            _ => unreachable!("an op of the six"),
+        };
+        let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
+            && format!("{out:?}").contains("curve_face_departure");
+        assert!(
+            refused,
+            "{pose}, {op}: pinned to refuse Escalated on curve_face_departure ({DEPARTURE_ITEM}), \
+             got {:?}",
+            out.map(|r| r.body().is_some())
+        );
+    }
+    test_utils::vacuity::stood_down(
+        pose,
+        &format!(
+            "the meshing of {ops:?} at this pose: each refuses its departure at the default \
+             band ({DEPARTURE_ITEM})"
+        ),
+    );
+}
+
 /// The item's two witnesses. The plain pair cuts both balls in and
 /// meshes. In the lens union the small ball crosses one trimmed sphere
 /// face of the union (and clears its other sphere, so the two share the
@@ -381,8 +420,8 @@ fn tilted_and_spun_charts_build() {
 /// `10⁻³` ball centred on the unit sphere (its circle passes about
 /// `5·10⁻⁷` from its own poles): each builds every op at its closed form.
 /// The cut keeps each ball's own chart, so the circle stays beside the
-/// unit ball's pole. The chord schedule is fine only where the circle
-/// passes the pole, and every op draws at `10⁻⁵`; at `10⁻⁷` a triangle
+/// unit ball's pole. At `10⁻⁵` every op refuses its departure at the
+/// default band ([`refuses_its_departure`]); at `10⁻⁷` a triangle
 /// folds beside the pole in each union and `a ∖ b` ([`Want::Folds`])
 /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
 /// A face that keeps such a circle as a ring beside its chart pole (the
@@ -404,14 +443,23 @@ fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
     }
     let r = 0.01f64;
     let theta = (1.0 - r * r / 2.0).acos();
-    for (delta, wants) in [
-        (1e-5, [Draws; 6]),
-        (1e-7, [Folds, Folds, Folds, Draws, Draws, Draws]),
-    ] {
+    let beside = |delta: f64| {
         let a = theta + delta;
-        let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
-        against_the_unit_ball(&format!("δ {delta:e}"), &small, r, 1.0, wants);
-    }
+        toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0)
+    };
+    refuses_its_departure(
+        "δ 1e-5",
+        &unit(),
+        &beside(1e-5),
+        &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
+    );
+    against_the_unit_ball(
+        "δ 1e-7",
+        &beside(1e-7),
+        r,
+        1.0,
+        [Folds, Folds, Folds, Draws, Draws, Draws],
+    );
     let tiny = toward(1e-3, 1.0, Vec3::new(0.0, 0.0, 1.0), 0.0);
     against_the_unit_ball("r 1e-3 on the sphere", &tiny, 1e-3, 1.0, [Draws; 6]);
 }
@@ -420,11 +468,12 @@ fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
 /// fold cure converges.** The unit ball against the radius-`0.01` ball
 /// whose circle passes `10⁻³`, `10⁻⁵` and `10⁻⁷` rad from the unit
 /// ball's pole, each union and `a ∖ b`, at δ from `2·10⁻¹` to `2·10⁻⁴`.
-/// At `10⁻³` and `10⁻⁵` every cell meshes, closed, wound outward and
+/// At `10⁻⁵` each op refuses its departure at the default band
+/// ([`refuses_its_departure`]). At `10⁻³` every cell meshes, closed, wound outward and
 /// enclosing the body's volume within its chordal deficit: a fold beside
 /// the pole is split, and the splits converge on one limit point, the
-/// longest cells taking 12 rounds (`10⁻³`, δ `5·10⁻²`) and 11 (`10⁻⁵`,
-/// δ `2·10⁻²`), inside the fold budget of 32
+/// longest cell taking 12 rounds (`10⁻³`, δ `5·10⁻²`), inside the fold
+/// budget of 32
 /// (`mesh::trimmed::MAX_FOLD_ROUNDS`; a cell the loop stops converging
 /// on refuses, and the row goes red). At `10⁻⁷` the cells at δ `2·10⁻¹`,
 /// `10⁻¹`, `7·10⁻²`, `10⁻³` and `2·10⁻⁴` mesh; at `5·10⁻²`, `2·10⁻²` and
@@ -448,6 +497,16 @@ fn a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_conv
     for off in [1e-3, 1e-5, 1e-7] {
         let a = theta + off;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        #[allow(clippy::float_cmp)]
+        if off == 1e-5 {
+            refuses_its_departure(
+                "1e-5 from the pole",
+                &unit(),
+                &small,
+                &["a ∪ b", "b ∪ a", "a ∖ b"],
+            );
+            continue;
+        }
         for (op, out) in [
             ("a ∪ b", topo::union(&unit(), &small, tol)),
             ("b ∪ a", topo::union(&small, &unit(), tol)),
@@ -513,7 +572,8 @@ fn two_trimmed_spheres_build() {
 /// projected image (C4), whose sector pieces refine toward the pole and
 /// certify while the arc stays clear of it, and every op's volume holds.
 /// At `10⁻³` the mesher draws every op, the ring reader placing the
-/// circle where a face keeps it as a ring, and at `10⁻⁵` too. At `10⁻⁷`
+/// circle where a face keeps it as a ring. At `10⁻⁵` every op refuses its
+/// departure at the default band ([`refuses_its_departure`]). At `10⁻⁷`
 /// a triangle folds over the chord beside the pole in each union and
 /// `a ∖ b`, which refuses typed ([`Want::Folds`]); the others draw.
 /// The distances are band-relative (at `ε = 10⁻⁶` the `10⁻⁵` circle's
@@ -539,6 +599,16 @@ fn a_trimmed_face_cut_beside_its_pole_builds() {
     for delta in [1e-3, 1e-5, 1e-7] {
         let a = theta + delta;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        #[allow(clippy::float_cmp)]
+        if delta == 1e-5 {
+            refuses_its_departure(
+                "trimmed, δ 1e-5",
+                &trimmed,
+                &small,
+                &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
+            );
+            continue;
+        }
         assert_six(
             &format!("trimmed, δ {delta:e}"),
             &trimmed,

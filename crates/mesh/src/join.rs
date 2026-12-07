@@ -315,7 +315,9 @@ pub(crate) struct Run<'a> {
 /// the order the sides come in. A point that is a held vertex is refused:
 /// no face that reads folds on its own triangles reaches it (the triangle
 /// that would hold it reads as a fold first, and the fold's cure re-lays
-/// the face), and no body built through the public doors does.
+/// the face). No body was found that does: none in a census of 300 cells
+/// beside a sphere's pole, and none at a cone's apex, where it was sought
+/// (`work/tesslane/a-split-point-on-its-own-triangles-apex-refuses-where-a-cure-is-possible.md`).
 ///
 /// On a plane the foot of a side's straight midpoint is that midpoint, and
 /// a piece lies in its triangle's plane, inside it: it can neither fold
