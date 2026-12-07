@@ -241,6 +241,20 @@ use crate::live::{dangling_link, linked, proven};
 use crate::offset_derive::WallSlot;
 use crate::validate::ValidationError;
 
+/// **Why a moved edge's place is not read soundly**
+/// ([`ReplaceFaceError::MovedEdgeOffRegion`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MovedEdgeCause {
+    /// `offset_moved_edge_dihedral` decided the two surfaces tangent at
+    /// the old edge: the section slides without bound
+    /// (`replace_face::moved_region`).
+    TangentDihedral,
+    /// `offset_moved_edge_in_region` decided the edge the section became
+    /// outside the ball its poses were read across
+    /// (`replace_face::inside_its_reading`).
+    OffItsReading,
+}
+
 /// Typed refusal of the face-replacement door. Scalar payloads echo the
 /// classified quantity's ingredients — data, not a decision (the offset
 /// door's echo convention, one layer up).
@@ -403,17 +417,14 @@ pub enum ReplaceFaceError<T: Real> {
         other_kind: SurfaceKind,
     },
     /// **The moved edge's place is not read soundly** ([`moved_region`],
-    /// [`inside_its_reading`]): the two surfaces stand tangent at the old
-    /// edge, the section's place is second-order in the move there, or
-    /// the edge the section became left the ball its poses were read
-    /// across.
+    /// [`inside_its_reading`]), for the cause given.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedEdgeOffRegion {
         /// The edge.
         edge: EdgeKey,
-        /// Which.
-        why: &'static str,
+        /// Which reading refused it.
+        cause: MovedEdgeCause,
     },
     /// **The C5 boundary, asked about the POSE.** The pair has a route
     /// arm, but that arm is configuration-scoped and the moved surface
@@ -1130,9 +1141,18 @@ impl<T: Real> ReplaceFaceError<T> {
                     as_fit(*other_kind),
                 )
             }
-            Self::MovedEdgeOffRegion { why, .. } => write!(
+            Self::MovedEdgeOffRegion { cause, .. } => write!(
                 f,
-                "an edge of the offset face cannot be placed soundly: {why}. {NOT_YET_ENDING}"
+                "an edge of the offset face cannot be placed soundly: {}. {NOT_YET_ENDING}",
+                match cause {
+                    MovedEdgeCause::TangentDihedral => {
+                        "the two surfaces stand tangent at the old edge, so the section slides \
+                         without bound"
+                    }
+                    MovedEdgeCause::OffItsReading => {
+                        "the moved edge left the region its section was read over"
+                    }
+                }
             ),
             Self::NeighborPoseUnroutable {
                 kind, other_kind, ..
@@ -2408,9 +2428,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
-            read_ends(plan, &moved, None, band, tol, T::spline_foot())?;
-            pair_over_its_span(plan, band)?;
-            inside_its_reading(plan, band)?;
+            end_derived(plan, &moved, band, tol, T::spline_foot())?;
         } else if rooted(plan.start) || rooted(plan.end) {
             // A transported edge whose corner a root placed ends there.
             let seeds = (plan.spec.param_start, plan.spec.param_end);
@@ -3766,7 +3784,7 @@ fn derive_edge<'w, 's, T: Decide>(
     let read_over =
         match moved_region(old, (t0, t1), (new_surface, neighbour), &region, band).map_err(esc)? {
             Ok(read_over) => read_over,
-            Err(why) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, why }),
+            Err(cause) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
         };
     let section = crate::offset_derive::section_of(
         || {
@@ -5243,122 +5261,122 @@ fn read_ends<T: Decide>(
     Ok(())
 }
 
-/// **The ball a moved edge can occupy**, for a section the closed forms
-/// and the section value read across it: the old edge's ball, inflated
-/// by twice the first-order slide of the section along the two surfaces,
+/// **The ball a moved edge's section is read across**, for a pair whose
+/// section is read across the region
+/// ([`geom_brep::pair_section::reads_region`]; a sphere or torus side
+/// reads its own ball, two planes their line, a spline wall its lane, and
+/// those take `None`): the old edge's ball, inflated by twice the
+/// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
-/// edge's middle (the move it carries there, in metres) and `θ` the
-/// angle between their normals there. `None` for a pair whose section
-/// is not read across the region ([`geom_brep::pair_section::reads_region`]:
-/// a sphere or torus side reads its own ball, two planes their line, a
-/// spline wall its lane).
+/// edge's middle and `θ` the angle between their normals there.
 ///
-/// Two readings guard it, at the middle:
-/// - `offset_moved_edge_dihedral`: `sin θ`, levered at the old edge's
-///   ball. A decided `Zero` is a tangent pair, whose section slides
-///   without bound: refused ([`ReplaceFaceError::MovedEdgeOffRegion`]).
-/// - `offset_moved_edge_bend`: `½·sin θ − κ·s`, `s` the slide and `κ`
-///   the larger normal curvature of the two surfaces along the slide's
-///   direction, levered at the inflated radius. Where it is decided
-///   positive, the slide is first-order to within a factor of two (a
-///   ruling of a plane against a cylinder at angle `φ` slides between
-///   `s` and `2s` there), which the factor two in the radius covers;
-///   otherwise the place is second-order in the move: refused.
+/// **The radius is a hit-rate heuristic, not a bound.** It is read at
+/// one point and to first order: the slide is larger where `sin θ` dips
+/// along the edge, a ruling moved toward tangency slides past twice it, and a
+/// cylinder's residual under-reads a move far past its radius. Soundness
+/// is the containment the edge is held to once its ends are read
+/// ([`inside_its_reading`]): an edge the ball misses refuses there,
+/// whatever made the ball short.
 ///
-/// Either reading in band escalates. A slide past the float range is
-/// not read here (`None`): the range readings downstream refuse the move.
-/// The point is one, so the ball is
-/// not a bound over the whole edge; what keeps an under-sized ball from
-/// answering is the containment the edge is held to once its ends are
-/// read ([`inside_its_reading`]).
+/// `offset_moved_edge_dihedral` reads `sin θ`, levered at the old edge's
+/// ball, and keeps the radius finite: a decided `Zero` is a tangent pair,
+/// whose section slides without bound, refused
+/// ([`MovedEdgeCause::TangentDihedral`]); in band it escalates. A slide
+/// past the float range is not read here (`None`): the range readings
+/// downstream refuse the move.
 fn moved_region<T: Decide>(
     old: &Curve3<T>,
     (t0, t1): (T, T),
     (a, b): (&Surface<T>, &Surface<T>),
     region: &geom_brep::Reach<T>,
     band: Band,
-) -> Result<Result<Option<geom_brep::ExtentBall<T>>, &'static str>, Indeterminate> {
+) -> Result<Result<Option<geom_brep::ExtentBall<T>>, MovedEdgeCause>, Indeterminate> {
     if !geom_brep::pair_section::reads_region(a.kind(), b.kind()) {
         return Ok(Ok(None));
     }
     let ball = region.ball();
-    let tm = geom::mid_param(t0, t1);
-    let (mid, along) = old.ders1(tm);
-    let along = along.normalize();
-    let gradient = |s| geom_brep::implicit_gradient(s, mid);
-    let (ga, gb) = (gradient(a), gradient(b));
-    let (na, nb) = (ga.normalize(), gb.normalize());
-    let sine = na.cross(nb).norm();
+    let mid = old.eval(geom::mid_param(t0, t1));
+    let normal = |s| geom_brep::implicit_gradient(s, mid).normalize();
+    let sine = normal(a).cross(normal(b)).norm();
     match decide(
         "offset_moved_edge_dihedral",
         Margin::levered(sine, ball.lever()),
         band,
     )? {
         Sign::Positive => {}
-        Sign::Zero | Sign::Negative => {
-            return Ok(Err(
-                "the two surfaces stand tangent at the old edge, so the section \
-                           slides without bound",
-            ));
-        }
+        Sign::Zero | Sign::Negative => return Ok(Err(MovedEdgeCause::TangentDihedral)),
     }
     let slide = (geom_brep::implicit_residual(a, mid).abs()
         + geom_brep::implicit_residual(b, mid).abs())
         / sine;
-    let bend = |s, g: Vec3<T>, n: Vec3<T>| {
-        let w = n.cross(along).normalize();
-        geom_brep::implicit_hessian_form(s, mid, w).abs() / g.norm()
-    };
-    let kappa = bend(a, ga, na).max(bend(b, gb, nb));
     let radius = ball.radius() + T::from_f64(2.0) * slide;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
-    if !geom_core::is_finite_length(radius) || !geom_core::is_finite_length(kappa * slide) {
+    if !geom_core::is_finite_length(radius) {
         return Ok(Ok(None));
     }
     // Unsourced lever: the old edge's cover ball inflated by twice the
     // section's first-order slide, a region no entity holds yet: the
     // moved edge's, read before the edge exists and held to it by
     // `inside_its_reading` once its ends are read.
-    let inflated = geom_brep::ExtentBall::unsourced(ball.center(), radius);
-    match decide(
-        "offset_moved_edge_bend",
-        Margin::levered(T::from_f64(0.5) * sine - kappa * slide, inflated.lever()),
-        band,
-    )? {
-        Sign::Positive => {}
-        Sign::Zero | Sign::Negative => {
-            return Ok(Err(
-                "the section's place is second-order in the move at the old edge",
-            ));
-        }
-    }
-    Ok(Ok(Some(inflated)))
+    Ok(Ok(Some(geom_brep::ExtentBall::unsourced(
+        ball.center(),
+        radius,
+    ))))
 }
 
-/// **A derived section's edge lies inside the ball its poses were read
-/// across.** Every pose reading levers its margins at that ball
-/// ([`moved_region`]), so a reading is sound for the edge only where the
-/// edge, read over its own span once its ends are, lies inside it:
-/// `offset_moved_edge_in_region`, the ball's radius less the edge cover's
-/// distance from its centre plus the cover's radius, decided positive.
-/// Otherwise the moved edge left the region its section was read over:
-/// refused ([`ReplaceFaceError::MovedEdgeOffRegion`]), in band escalated.
-fn inside_its_reading<T: Decide>(
+/// **A derived edge's ends, and what is read again over the edge it
+/// became**: [`read_ends`] puts its ends at its corners; then, over the
+/// edge's own span, a line pair through a cone's apex is read again
+/// ([`pair_over_its_span`]) and the edge is held inside the ball its
+/// section was read across ([`inside_its_reading`]).
+fn end_derived<T: Decide>(
     plan: &mut EdgePlan<T>,
+    moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
+    tol: Tol,
+    spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
-    let Some(read_over) = plan.read_over.take() else {
+    read_ends(plan, moved, None, band, tol, spline_foot)?;
+    if plan.apex_pair.is_none() && plan.read_over.is_none() {
         return Ok(());
-    };
-    let cover = region_reach(
+    }
+    let reach = its_own_reach(plan)?;
+    pair_over_its_span(plan, &reach, band)?;
+    inside_its_reading(plan, &reach, band)
+}
+
+/// The derived edge's cover over its own span, as the region read over
+/// the edge it became.
+fn its_own_reach<T: Decide>(
+    plan: &EdgePlan<T>,
+) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+    region_reach(
         plan.edge,
         crate::cover::arc_cover(
             &plan.spec.carrier,
             (plan.spec.param_start, plan.spec.param_end),
         ),
-    )?
-    .ball();
+    )
+}
+
+/// **A derived section's edge lies inside the ball its poses were read
+/// across.** Every pose reading levers its margins at that ball
+/// ([`moved_region`]), so a reading is sound for the edge only where the
+/// edge, `reach` its cover over its own span, lies inside it:
+/// `offset_moved_edge_in_region`, the ball's radius less the edge cover's
+/// distance from its centre plus the cover's radius, decided positive.
+/// Otherwise the moved edge left the region its section was read over:
+/// refused ([`MovedEdgeCause::OffItsReading`]), in band escalated.
+fn inside_its_reading<T: Decide>(
+    plan: &mut EdgePlan<T>,
+    reach: &geom_brep::Reach<T>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    let Some(read_over) = plan.read_over.take() else {
+        return Ok(());
+    };
+    let cover = reach.ball();
     let margin =
         read_over.radius() - ((cover.center() - read_over.center()).norm() + cover.radius());
     match decide("offset_moved_edge_in_region", Margin::of(margin), band)
@@ -5367,7 +5385,7 @@ fn inside_its_reading<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(ReplaceFaceError::MovedEdgeOffRegion {
             edge: plan.edge,
-            why: "the moved edge left the region its section was read over",
+            cause: MovedEdgeCause::OffItsReading,
         }),
     }
 }
@@ -5383,25 +5401,19 @@ fn inside_its_reading<T: Decide>(
 /// pair there too.
 fn pair_over_its_span<T: Decide>(
     plan: &mut EdgePlan<T>,
+    reach: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     let Some((plane, cone)) = plan.apex_pair.take() else {
         return Ok(());
     };
-    let reach = region_reach(
-        plan.edge,
-        crate::cover::arc_cover(
-            &plan.spec.carrier,
-            (plan.spec.param_start, plan.spec.param_end),
-        ),
-    )?;
     let refused = |verdict| ReplaceFaceError::EdgeSection {
         edge: plan.edge,
         kind: plane.kind(),
         other_kind: cone.kind(),
         verdict,
     };
-    match geom_brep::plane_cone_section(&plane, &cone, &reach, band) {
+    match geom_brep::plane_cone_section(&plane, &cone, reach, band) {
         Ok(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(()),
         Ok(geom_brep::PlaneConeSection::OpenConic(section)) => {
             Err(refused(crate::offset_derive::SectionVerdict::OpenConic {
@@ -5925,46 +5937,66 @@ mod pose_reach_rows {
         )
     }
 
-    /// **A ruling moved toward tangency refuses where its place is
-    /// second-order in the move.** The first-order slide `d / sin φ`
-    /// holds only while `d / sin² φ` stays under a half
-    /// (`offset_moved_edge_bend`): at ruling angle 0.5 a move between
-    /// `½ sin² φ` and `1 − cos φ`, past that and still short of the
-    /// tangent plane, refuses typed, and at ruling angle 0.1 one whose
-    /// margin lands in the band escalates on that reading, in both
-    /// orders. A lane that
-    /// reads the section over a first-order ball past where the slide is
-    /// first-order: red.
+    /// The derived ruling, checked to be the moved one through
+    /// `(cos φ′, sin φ′)`, `cos φ′ = cos φ + d`, and held inside the ball
+    /// its section was read over.
+    fn the_moved_ruling(plan: &mut super::EdgePlan<f64>, phi: f64, d: f64, label: &str) {
+        assert!(plan.refused.is_none(), "({label}): {:?}", plan.refused);
+        let phi_moved = (phi.cos() + d).acos();
+        let on = Point3::new(phi_moved.cos(), phi_moved.sin(), 0.5);
+        let Curve3::Line(line) = &plan.spec.carrier else {
+            panic!("({label}): a ruling: {:?}", plan.spec.carrier)
+        };
+        let w = on - line.origin;
+        let off = (w - line.dir.get() * w.dot(line.dir.get())).norm();
+        assert!(off < 1e-12, "({label}): the moved ruling, {off:e} off it");
+        let reach = super::its_own_reach(plan).expect("a line's cover");
+        super::inside_its_reading(plan, &reach, band())
+            .unwrap_or_else(|e| panic!("({label}): inside its reading, got {e:?}"));
+    }
+
+    /// **A ruling moved toward tangency, past where its slide is
+    /// first-order, serves the true ruling.** At ruling angle 0.5 a move
+    /// of `½(½ sin² φ + 1 − cos φ)`, and at ruling angle 0.1 one of
+    /// `½ sin² φ` less three zeros, where the slide `φ − φ′` is about
+    /// twice the first-order `d / sin φ`: both derive the moved ruling,
+    /// inside the ball they were read over, in both orders. The region's
+    /// inflation is a hit-rate heuristic; a lane that refused these
+    /// on a first-order bound, or picked the other ruling: red.
     #[test]
-    fn a_ruling_moved_toward_tangency_refuses_second_order_typed() {
-        // At ruling angle 0.5 the window between `½ sin² φ`, where the
-        // bend's margin crosses zero, and `1 − cos φ`, where the plane
-        // leaves the cylinder, puts the margin at about `−8e-3`: definite
-        // at every ε row.
+    fn a_ruling_moved_toward_tangency_serves_the_true_ruling() {
         let wide: f64 = 0.5;
-        let (moved, cylinder, old) = ruling_pose(
-            wide,
-            0.5 * (0.5 * wide.sin() * wide.sin() + 1.0 - wide.cos()),
-        );
-        for (label, a, b) in [
-            ("plane, cyl", &moved, &cylinder),
-            ("cyl, plane", &cylinder, &moved),
-        ] {
-            let got = derived_ruling(a, b, &old);
-            assert!(
-                matches!(got, Err(super::ReplaceFaceError::MovedEdgeOffRegion { .. })),
-                "({label}): second-order, refused typed, got {:?}",
-                got.map(|p| p.spec.carrier)
-            );
-        }
-        // At ruling angle 0.1, the bend's margin `½ sin φ − d / sin φ`,
-        // levered at the inflated radius `½ + 2·d / sin φ`, set to three
-        // zeros.
         let phi: f64 = 0.1;
         let (sine, zero) = (phi.sin(), band().zero());
         let slide = 0.5 * sine;
-        let d = sine * (slide - 3.0 * zero / (0.5 + 2.0 * slide));
-        let (moved, cylinder, old) = ruling_pose(phi, d);
+        for (phi, d) in [
+            (
+                wide,
+                0.5 * (0.5 * wide.sin() * wide.sin() + 1.0 - wide.cos()),
+            ),
+            (phi, sine * (slide - 3.0 * zero / (0.5 + 2.0 * slide))),
+        ] {
+            let (moved, cylinder, old) = ruling_pose(phi, d);
+            for (label, a, b) in [
+                ("plane, cyl", &moved, &cylinder),
+                ("cyl, plane", &cylinder, &moved),
+            ] {
+                let mut plan = derived_ruling(a, b, &old)
+                    .unwrap_or_else(|e| panic!("({label}, φ {phi}): derives, got {e:?}"));
+                the_moved_ruling(&mut plan, phi, d, label);
+            }
+        }
+    }
+
+    /// **A ruling on the tangent plane refuses at its dihedral.** The
+    /// plane tangent to the cylinder along the old ruling (`φ = 0`,
+    /// unmoved): the two normals agree there, so the region's slide
+    /// `d / sin θ` has no reading, refused typed
+    /// ([`super::MovedEdgeCause::TangentDihedral`]) in both orders. A
+    /// dihedral that is not read: red.
+    #[test]
+    fn a_ruling_on_the_tangent_plane_refuses_at_its_dihedral() {
+        let (moved, cylinder, old) = ruling_pose(0.0, 0.0);
         for (label, a, b) in [
             ("plane, cyl", &moved, &cylinder),
             ("cyl, plane", &cylinder, &moved),
@@ -5973,24 +6005,25 @@ mod pose_reach_rows {
             assert!(
                 matches!(
                     got,
-                    Err(super::ReplaceFaceError::Escalated { ref source })
-                        if source.predicate == Some("offset_moved_edge_bend")
+                    Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                        cause: super::MovedEdgeCause::TangentDihedral,
+                        ..
+                    })
                 ),
-                "({label}): in band of the bend, escalated, got {:?}",
+                "({label}): tangent, refused at the dihedral, got {:?}",
                 got.map(|p| p.spec.carrier)
             );
         }
     }
 
-    /// **Where the bend reads first-order, the inflated ball holds the
-    /// moved ruling.** At ruling angle `0.1` a move of `0.45·sin² φ` passes
-    /// the bend, though the ruling truly slides `φ − φ′`, up to twice the
-    /// first-order `d / sin φ` near the guard. The derived ruling is the
-    /// moved one (through `(cos φ′, sin φ′)`), and it lies inside the ball
-    /// its section was read over. A region inflated by the first-order
-    /// slide alone, or a pick of the other ruling: red.
+    /// **The inflated ball holds a ruling slid past first order.** At
+    /// ruling angle `0.1` a move of `0.45·sin² φ` slides the ruling
+    /// `φ − φ′`, more than the first-order `d / sin φ`. The derived ruling
+    /// is the moved one (through `(cos φ′, sin φ′)`), and it lies inside
+    /// the ball its section was read over. A region inflated by the
+    /// first-order slide alone, or a pick of the other ruling: red.
     #[test]
-    fn a_ruling_moved_within_the_bend_stays_inside_its_reading() {
+    fn a_ruling_slid_past_first_order_stays_inside_its_reading() {
         let phi: f64 = 0.1;
         let d = 0.45 * phi.sin() * phi.sin();
         let (moved, cylinder, old) = ruling_pose(phi, d);
@@ -6002,13 +6035,6 @@ mod pose_reach_rows {
         ] {
             let mut plan = derived_ruling(a, b, &old)
                 .unwrap_or_else(|e| panic!("({label}): the ruling derives, got {e:?}"));
-            assert!(plan.refused.is_none(), "({label}): {:?}", plan.refused);
-            let Curve3::Line(line) = &plan.spec.carrier else {
-                panic!("({label}): a ruling: {:?}", plan.spec.carrier)
-            };
-            let w = on - line.origin;
-            let off = (w - line.dir.get() * w.dot(line.dir.get())).norm();
-            assert!(off < 1e-12, "({label}): the moved ruling, {off:e} off it");
             let ball = plan.read_over.expect("a section read over a ball");
             let true_slide = (on - Point3::new(phi.cos(), phi.sin(), 0.5)).norm();
             assert!(
@@ -6018,8 +6044,7 @@ mod pose_reach_rows {
                 d / phi.sin(),
                 ball.radius()
             );
-            super::inside_its_reading(&mut plan, band())
-                .unwrap_or_else(|e| panic!("({label}): inside its reading, got {e:?}"));
+            the_moved_ruling(&mut plan, phi, d, label);
         }
     }
 
@@ -6061,6 +6086,86 @@ mod pose_reach_rows {
         }
     }
 
+    /// **Two parallel cylinders moved apart past touching have no
+    /// ruling.** The pair of the row above, the first shrunk to radius
+    /// 0.4, so its wall stands 0.1 short of the held one's: the section
+    /// is empty, refused as the section's own `NoBranch`, in both orders.
+    /// A lane that served a ruling off either cylinder, or refused
+    /// untyped: red.
+    #[test]
+    fn two_parallel_cylinders_moved_apart_have_no_ruling() {
+        let cylinder = |x: f64, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let (shrunk, held) = (cylinder(0.0, 0.4), cylinder(1.5, 1.0));
+        let old = Curve3::line(
+            Point3::new(0.75, (1.0f64 - 0.75 * 0.75).sqrt(), 0.0),
+            geom_core::UnitVec3::exact_z(),
+        );
+        for (label, a, b) in [
+            ("shrunk, held", &shrunk, &held),
+            ("held, shrunk", &held, &shrunk),
+        ] {
+            let plan = derived_ruling(a, b, &old)
+                .unwrap_or_else(|e| panic!("({label}): the plan derives, got {e:?}"));
+            assert!(
+                matches!(
+                    plan.refused,
+                    Some(super::ReplaceFaceError::EdgeSection {
+                        verdict: crate::offset_derive::SectionVerdict::NoBranch,
+                        ..
+                    })
+                ),
+                "({label}): no branch, got {:?} / {:?}",
+                plan.refused,
+                plan.spec.carrier
+            );
+        }
+    }
+
+    /// **The staged loop's ends hold the edge inside its reading**
+    /// ([`super::end_derived`]): the ruling row's derived plan, its
+    /// corner moved onto the moved ruling, ends there and stands inside
+    /// the ball it was read over; the same plan read over a ball of
+    /// radius `0.01` about the old edge's middle, which the moved corner
+    /// stands `≈ 0.1` from, refuses off its reading. An `end_derived` that
+    /// does not ask containment: red.
+    #[test]
+    fn a_derived_edge_ended_off_its_reading_refuses_typed() {
+        let phi: f64 = 0.1;
+        let d = 0.45 * phi.sin() * phi.sin();
+        let (moved, cylinder, old) = ruling_pose(phi, d);
+        let phi_moved = (phi.cos() + d).acos();
+        let corner = Point3::new(phi_moved.cos(), phi_moved.sin(), 0.5);
+        let corners =
+            std::collections::BTreeMap::from([(crate::entity::VertexKey::default(), corner)]);
+        let end = |plan: &mut super::EdgePlan<f64>| {
+            super::end_derived(
+                plan,
+                &corners,
+                band(),
+                geom_core::Tol::witness(),
+                None::<geom_core::NoLane>,
+            )
+        };
+        let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
+        end(&mut plan).unwrap_or_else(|e| panic!("inside its reading, got {e:?}"));
+        let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
+        plan.read_over = Some(geom_brep::ExtentBall::fixture(old.eval(0.5), 0.01));
+        let got = end(&mut plan);
+        assert!(
+            matches!(
+                got,
+                Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                    cause: super::MovedEdgeCause::OffItsReading,
+                    ..
+                })
+            ),
+            "ended off its reading, refused typed, got {got:?}"
+        );
+    }
+
     /// **An edge outside the ball its section was read over refuses.**
     /// The ruling row's derived plan, its ball shrunk to the old edge's
     /// own: the moved ruling lies outside it, so its poses were read at a
@@ -6071,9 +6176,16 @@ mod pose_reach_rows {
         let (moved, cylinder, old) = ruling_pose(phi, 0.45 * phi.sin() * phi.sin());
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
         plan.read_over = Some(span(&old, (0.0, 1.0)).ball());
-        let got = super::inside_its_reading(&mut plan, band());
+        let reach = super::its_own_reach(&plan).expect("a line's cover");
+        let got = super::inside_its_reading(&mut plan, &reach, band());
         assert!(
-            matches!(got, Err(super::ReplaceFaceError::MovedEdgeOffRegion { .. })),
+            matches!(
+                got,
+                Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                    cause: super::MovedEdgeCause::OffItsReading,
+                    ..
+                })
+            ),
             "outside its reading, refused typed, got {got:?}"
         );
     }
@@ -6782,7 +6894,8 @@ mod pair_over_its_span_rows {
                 apex_pair: Some((plane.clone(), cone.clone())),
                 read_over: None,
             };
-            let got = pair_over_its_span(&mut plan, band);
+            let reach = super::its_own_reach(&plan).unwrap();
+            let got = pair_over_its_span(&mut plan, &reach, band);
             match (&got, kept) {
                 (Ok(()), true) => {}
                 (
@@ -6855,7 +6968,8 @@ mod pair_over_its_span_rows {
                 apex_pair: Some((plane, cone.clone())),
                 read_over: None,
             };
-            let got = pair_over_its_span(&mut plan, band);
+            let reach = super::its_own_reach(&plan).unwrap();
+            let got = pair_over_its_span(&mut plan, &reach, band);
             match (&got, kept) {
                 (Ok(()), true) => {}
                 (

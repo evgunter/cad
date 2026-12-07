@@ -6474,7 +6474,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "MovedEdgeOffRegion",
                 R::MovedEdgeOffRegion {
                     edge,
-                    why: "the moved edge left the region its section was read over",
+                    cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
             (

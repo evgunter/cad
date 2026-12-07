@@ -1714,6 +1714,11 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
 #[must_use]
 pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
+        // Kept by hand beside the dispatch it mirrors: the arms that ask
+        // `region_of` in `pair_section` (cylinder×cylinder, a cone against
+        // a cylinder or a cone, plane×cylinder) and the plane × cone door,
+        // which reads `DoorReach::region` (`ClosedDoor::read`). An arm that
+        // starts or stops reading the region changes its row here.
         Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone(_) => true,
         Arm::CylinderSphere
         | Arm::SphereTorus

@@ -808,9 +808,8 @@ fn nearest<T: Decide>(
 /// the ball about `region`) or, where the value reads the pair elsewhere,
 /// through the door it names ([`geom_brep::ClosedDoor::read`], across the
 /// old edge, [`geom_brep::DoorReach::Edge`]). A section that is no closed
-/// form's refuses as [`SectionVerdict::Value`]. Plane × cylinder reads
-/// its closed form over `region` itself. Two planes'
-/// line is placed at the old carrier's middle.
+/// form's refuses as [`SectionVerdict::Value`]. Two planes' line is
+/// placed at the old carrier's middle.
 ///
 /// `extent` is the old edge's extent from below
 /// ([`geom_brep::edge_extent_inf`]), read where a Positive is acted on
