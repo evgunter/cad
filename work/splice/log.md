@@ -2306,3 +2306,11 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Filed:** P3 `a-tangent-curves-side-of-a-sector-bound-is-read-twice`.
   - **Probes:** the fast set 10704/10704; 1e-6 slow 25/25; default-ε slow 286/288, the two reds main's.
   - **The second delta review (Opus)** is dispatched: `session_01BJC3B28EczefAdsQ1aJwyE`.
+- 2026-12-07 03:31Z — **PR 8579's second delta review: APPROVE-WITH-FIXES** (`session_01BJC3B28EczefAdsQ1aJwyE`).
+  - **Correct:** the stretch fix (extra poses on both wall kinds; the revert reds them), the squarer-wall sign, and `PairRecord::ray`'s agreement with `germ_dir` (inverting it reds 11 fast rows).
+  - **MAJOR:** the torus probe row guards nothing. Under the squarer rule its parallel takes the cylinder, so it stays green under the revert. The reviewer supplied a red pose: a parallel off the outer equator, which takes the plane wall.
+  - **MINOR:**
+    - `wall`'s doc on sphere circles;
+    - `insert.rs:399` carries the ray across a tangent bound on an unproven normal premise.
+  - **NITs** were taken.
+  - **The final small pass** was sent to lane A. I read the diff, then merge; no further review.
