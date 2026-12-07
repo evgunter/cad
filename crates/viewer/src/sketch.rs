@@ -1819,10 +1819,7 @@ fn preview_replayed(
 /// the close runs straight on, and another spelling that happens to
 /// replay is not an answer to that. Any other refusal is said in
 /// `line_to Start`'s words.
-fn replay_provisionally_closed(
-    steps: &[Step<f64>],
-    tol: Tol,
-) -> Result<Closed, ReplayError<f64>> {
+fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
     let closed_by = |straight_on: bool, seam_declared: bool| {
         let start = if seam_declared {
             Target::StartArriving

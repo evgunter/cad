@@ -671,7 +671,11 @@ pub(crate) fn read_off<T: Real>(
 /// none, `Some(None)` where its pieces are not contiguous.
 fn owned_span(pieces: &[Piece], step: usize) -> Option<Option<StepSpan>> {
     let start = pieces.iter().position(|p| p.step == step)?;
-    let end = start + pieces[start..].iter().take_while(|p| p.step == step).count();
+    let end = start
+        + pieces[start..]
+            .iter()
+            .take_while(|p| p.step == step)
+            .count();
     Some(
         pieces[end..]
             .iter()
