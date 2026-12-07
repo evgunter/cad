@@ -134,11 +134,27 @@ jobs:
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+          export CAD_CENSUS_METER="$RUNNER_TEMP/census-meter.tsv"
+          start=$(date +%s)
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          echo "SCRATCH test wall seconds: $(( $(date +%s) - start ))"
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
+      - name: SCRATCH census meter
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/census-meter.tsv"
+          [ -f "$f" ] || { echo "no meter file"; exit 0; }
+          awk -F'\t' '{n[$1]++; t[$1]+=$2} END {for (k in n) printf "METER %s calls=%d seconds=%.3f\n", k, n[k], t[k]}' "$f"
+      - name: SCRATCH junit times
+        if: always()
+        run: |
+          j=$(find target/nextest -name junit.xml | head -1)
+          [ -n "$j" ] && python3 -c "import sys,xml.etree.ElementTree as E; r=E.parse(sys.argv[1]).getroot(); ts=r.iter('testcase'); s=0;n=0
+          for t in ts: s+=float(t.get('time',0)); n+=1
+          print('JUNIT tests=%d summed_seconds=%.1f'%(n,s))" "$j" || true
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"

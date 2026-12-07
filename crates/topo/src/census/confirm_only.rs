@@ -52,14 +52,16 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 ) -> Confirmation {
     let mut errors = Vec::new();
     if !contacts.is_empty() {
-        super::confirm_records(
-            body,
-            &super::snapshot(body),
-            contacts,
-            band,
-            (region, super::Reading::Sides),
-            &mut errors,
-        );
+        crate::census_meter::timed("confirm", || {
+            super::confirm_records(
+                body,
+                &super::snapshot(body),
+                contacts,
+                band,
+                (region, super::Reading::Sides),
+                &mut errors,
+            );
+        });
     }
     let mut out = Confirmation::default();
     for finding in errors {
