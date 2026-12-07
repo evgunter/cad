@@ -2,7 +2,8 @@
 id: a-boolean-parting-after-the-output-merge-leaves-a-mergeable-pair
 kind: issue
 title: The Boolean's parting of an edge lying in a curved face runs after the output merge and leaves a mergeable planar pair that check 12 refuses
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -63,3 +64,7 @@ pieces are then an open band the merge glues into one face.
 
 The fix runs the output stage's merge and join again after the
 parting (`ops.rs` `merge_after_parting`), at both doors that part.
+
+## 2026-12-07 — closed by PR 8682
+
+The Boolean runs its output stage's merge and join again after the parting (`ops.rs` `merge_after_parting`) at both doors that part, so its output's faces are maximal again. The records are re-landed on the merge's lineage with their citations, and the parting's own row is re-read onto the kept face, which lies on the same carrier; a kill that would change a cell's kind refuses `JoinDesync`. The `unmerged` run set is gone: both subtractions build at three ε, pinned by `live_records` (records and rows name live cells; the parted pair is recorded edge to edge). Two arms no row reaches are filed as `the-merge-after-the-parting-has-arms-no-row-reaches` (P2), and the slivers' merge order as `the-slivers-merge-runs-after-the-output-merge` (P3). The re-read retires when `heldrecords/spell-parting` spells the parting's row in input cells. (HELDRECORDS orchestrator)
