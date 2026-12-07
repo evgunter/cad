@@ -1996,6 +1996,7 @@ pub(crate) mod tests {
     fn a_faces_lane_is_the_routes_and_an_unrouted_key_refuses() {
         use crate::tessellate::{Lane, Routes};
         use geom_core::Point2;
+        use profile::RawLoop;
         let washer = revolved(profile::ProfileLoop::polygon([
             Point2::new(1.0, 0.0),
             Point2::new(2.0, 0.0),
