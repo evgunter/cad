@@ -184,6 +184,7 @@ pub(crate) mod glue;
 pub(crate) mod injective;
 #[cfg(test)]
 mod near_run_bodies;
+pub(crate) mod order_two;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;

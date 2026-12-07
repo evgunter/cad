@@ -893,6 +893,12 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
+        R::TangentContact { radius, .. } => format!(
+            "two walls leave what they share along one tangent ray and, at a point of it, could \
+             cross beside it deeper than the band; the radius of their relative curvature there \
+             is {radius:e} m"
+        )
+        .into(),
         R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
@@ -918,9 +924,10 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. }
+        | R::TangentContact { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
