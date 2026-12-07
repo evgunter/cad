@@ -50,3 +50,36 @@ answer for `Structure`, scheduled by then.
 - `slit.rs:1848` `holding`, its `Placed::On(lies)` arm at `:1877`.
 - `slit.rs:3019` `edge_on_face`.
 - `crates/topo/src/census.rs:6677` `ee_collinear_lane`, the exemption.
+
+## 2026-12-07 — unblocked, not folded into `heldrecords/spell-parting`
+
+The parting's own row is now spelled in the op's input cells
+(`crates/topo/src/boolean/slit.rs` `part_riders`, the `own` reading
+before `part`, through `crate::boolean::ops::spell`), and an operation's
+rows cannot hold a result cell by type (`topo::Coincidence<RowCell>`),
+so editor-core names it and this row is no longer blocked on naming.
+It was left out of that PR as not cheap:
+
+- **A plane line can be an edge the op minted.** `line_backing` backs a
+  section edge lying in a third face by the records it finds; the own
+  row's spelling reads a minted edge as no input edge and refuses
+  `EdgeInFaceGap::MintedEdge`. Moving plane lines onto the own row turns
+  every such build into that refusal until a minted edge has an input
+  spelling, the one `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`
+  asks for. How many suite cases reach it is not measured.
+- The site rename (`LineOnCurvedFace` → one line site) moves pncad-py's
+  tag `line_on_curved_face` (`crates/pncad-py/src/tags.rs`).
+
+**The open item: a `Structure` chord whose edge and face are one
+operand's owes no Boolean row.** `[coincidence.booleans]`: "Each
+operator decides every meeting between its operands at the coincidence
+door; a meeting inside one operand is that operand's decision,
+carried." On a plane the line's residual is affine, so its two ends
+decide it, and an end that is a vertex of the face's own loops lies
+there by that operand's structure: nothing is decided for a Boolean row
+to record. The census-exemption question this row raises for
+`Structure` is unchanged: such a chord's two edges still have no
+decision to cite. That differs from an operand's edge read on its own
+operand's face only through the op (a face a coplanar merge kept on
+that operand's key, holding the other operand's region): the op decided
+that one, and owes the row.

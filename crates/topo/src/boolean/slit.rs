@@ -87,7 +87,11 @@
 //! two coincident edges, or a line's on a curved floor, are recorded, an
 //! edge–edge record citing the parting's own row of the edge lying in
 //! the face ([`edge_on_face`]): their ends do not decide their interior.
-//! A line's on a plane cite its ends ([`line_backing`], above). The
+//! The row names the input edge and the input face whose carriers the
+//! reading read, as every row of the op names its inputs' cells; an edge
+//! the op minted, on no input edge, refuses
+//! ([`EdgeInFaceGap::MintedEdge`]). A line's on a plane cite its ends
+//! ([`line_backing`], above). The
 //! reading
 //! ([`holding`]) finds an edge whose carrier lies on the face's surface,
 //! a line on a plane, cylinder or cone and a circle or an ellipse on a
