@@ -192,6 +192,11 @@ pub(crate) struct RecordTies {
     /// of a class is a confirmed record of its own
     /// (`census::self_ties`).
     pub(crate) edges: Vec<Vec<(EdgeKey, bool)>>,
+    /// **Each vertex a record ties to a point inside a line edge**: the
+    /// question reads the vertex and that point as one shared vertex, the
+    /// edge's rim cut there on each of its faces
+    /// (`clearance::PointTies::cuts`).
+    pub(crate) on_edges: Vec<(VertexKey, EdgeKey)>,
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
@@ -286,7 +291,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// **Keep tier 3′'s ties** ([`RecordTies`]) and each face's run from
     /// each vertex one of them ties: the faces at either vertex meet the
     /// other's there with no edge, as at a shared point key
-    /// ([`Self::keep_fan_runs`]).
+    /// ([`Self::keep_fan_runs`]). A vertex tied inside an edge is met
+    /// there by the edge's faces too, so each keeps its run from the
+    /// vertex's point under the vertex's key.
     pub(crate) fn keep_record_ties(
         &mut self,
         body: &Body<T>,
@@ -295,15 +302,27 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     ) where
         T: geom_core::Decide,
     {
-        if !ties.vertices.is_empty() {
+        if !ties.vertices.is_empty() || !ties.on_edges.is_empty() {
             let wedges = crate::WedgeReach::new(body, band);
-            for &v in ties.vertices.iter().flatten() {
-                let faces: Vec<FaceKey> = body
-                    .half_edges
+            let at = |v: VertexKey| -> Vec<FaceKey> {
+                body.half_edges
                     .iter()
                     .filter(|(_, he)| he.start == v)
                     .filter_map(|(k, _)| body.face_of_half_edge(k))
-                    .collect();
+                    .collect()
+            };
+            for &v in ties.vertices.iter().flatten() {
+                self.keep_runs_at(body, &wedges, v, &at(v));
+            }
+            for &(v, e) in &ties.on_edges {
+                let mut faces = at(v);
+                faces.extend(
+                    body.edges
+                        .get(e)
+                        .into_iter()
+                        .flat_map(|edge| [edge.he_plus, edge.he_minus])
+                        .filter_map(|he| body.face_of_half_edge(he)),
+                );
                 self.keep_runs_at(body, &wedges, v, &faces);
             }
         }
