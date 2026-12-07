@@ -1951,7 +1951,9 @@ mod review_probe_rows {
         }
     }
     fn touch() -> ValidationError {
-        ValidationError::CensusEscalated { cause: cause("plane_eq_offset") }
+        ValidationError::CensusEscalated {
+            cause: cause("plane_eq_offset"),
+        }
     }
     fn read(f: Vec<ValidationError>) -> Option<super::CensusEscalation> {
         NotFinished::for_tests(f).census_escalation()
@@ -1993,7 +1995,13 @@ mod review_probe_rows {
                 diag: cause("contact_gap"),
             }),
         };
-        assert_eq!(read(vec![touch(), faces.clone()]).unwrap().decision, CensusDecision::Touch);
-        assert_eq!(read(vec![faces, touch()]).unwrap().decision, CensusDecision::FacesTouch);
+        assert_eq!(
+            read(vec![touch(), faces.clone()]).unwrap().decision,
+            CensusDecision::Touch
+        );
+        assert_eq!(
+            read(vec![faces, touch()]).unwrap().decision,
+            CensusDecision::FacesTouch
+        );
     }
 }

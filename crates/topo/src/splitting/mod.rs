@@ -1741,3 +1741,42 @@ mod edge_in_plane_rows {
         }
     }
 }
+
+/// Review probe: the same in-band finding, rendered old fold vs new arm.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod review_render_probe {
+    use super::{SplitError, SplitFinishError};
+    #[test]
+    fn probe_render_old_vs_new() {
+        let diag = geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some("contact_gap"),
+            terminal_sliver: false,
+        };
+        for f in [
+            crate::ValidationError::CensusEscalated { cause: diag },
+            crate::ValidationError::CensusUnsupported {
+                subject: crate::validate::CensusSubject::FacePair(
+                    Default::default(),
+                    Default::default(),
+                ),
+                cause: crate::validate::CensusUnsupportedCause::ContactLane(
+                    crate::contact::ContactRefusal::Escalated { diag },
+                ),
+            },
+        ] {
+            let findings = crate::NotFinished::for_tests(vec![f]);
+            let side = crate::splitting::PlaneSide::Above;
+            let old = SplitError::Finish(SplitFinishError::ResultNotAtRest {
+                side,
+                findings: findings.clone(),
+            })
+            .render(geom_brep::recourse::Reading::Build);
+            let new = SplitError::Finish(SplitFinishError::at_rest(side, findings))
+                .render(geom_brep::recourse::Reading::Build);
+            eprintln!("OLD: {old}\nNEW: {new}\n");
+        }
+    }
+}
