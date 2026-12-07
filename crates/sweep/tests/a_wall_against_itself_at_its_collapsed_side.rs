@@ -231,3 +231,28 @@ fn a_lune_is_refused_at_the_loft_door_at_interval() {
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
     }
 }
+
+/// MEASUREMENT ONLY: the pinned corner's walk, the self-pair refusal
+/// skipped under `CPR_SKIP_SELF`, two-face pairs at a collapsed vertex
+/// traced under `CPR_TRACE`.
+#[test]
+fn cpr_probe_the_walk_past_the_self_pair() {
+    for (name, body) in [("pinned", pinned_corner::<f64>())]
+        .into_iter()
+        .chain(lune::<f64>().ok().map(|b| ("lune", b)))
+    {
+        for (pose, body) in poses(&body) {
+            let of = topo::geometric(&body, tol()).unwrap();
+            let report = topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol()).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                },
+            );
+            eprintln!("CPR body {name} / {pose}: faces {} verdict {:?} receipt {:?}", body.faces().count(), report.verdict, report.receipt);
+        }
+    }
+}

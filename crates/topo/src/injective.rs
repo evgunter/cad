@@ -1249,6 +1249,9 @@ pub(crate) fn certify_self(
     // shared; only a meeting at the vertex itself is not a crossing.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
+        if std::env::var_os("CPR_SKIP_SELF").is_some() {
+            return Outcome::Certified { corner: false };
+        }
         return Outcome::Refuse(EngineRefusal::CollapsedChart {
             face: x.face,
             side: Which::First,
@@ -1283,7 +1286,30 @@ pub(crate) fn certify_pair_in(
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    departure(x, y, near, band, true, faces)
+    let got = departure(x, y, near, band, true, faces);
+    if std::env::var_os("CPR_TRACE").is_some() {
+        let col = |p: &Piece<'_>| {
+            let c = p.boundary.collapsed();
+            near.vertices.iter().copied().filter(|v| c.contains(v)).collect::<Vec<_>>()
+        };
+        let (cx, cy) = (col(x), col(y));
+        if !cx.is_empty() || !cy.is_empty() {
+            let desc = |p: &Piece<'_>, ed: &[usize]| {
+                let sx = FacePoses::default();
+                let po = Poses::of(&sx);
+                let pr = present(p, ed, &near.vertices, band, &po);
+                let kind = match p.surface { Surface::Nurbs(_) => "nurbs", Surface::Plane{..} => "plane", _ => "other" };
+                let pres = match &pr {
+                    Ok(pp) => format!("{:?}", pp.pieces().iter().map(|q| (q.x, q.y, format!("{:?}", q.zero))).collect::<Vec<_>>()),
+                    Err(e) => format!("Err({e:?})"),
+                };
+                format!("{:?} {kind} whole={} u={:?} v={:?} pres={pres}", p.face, p.whole, p.u, p.v)
+            };
+            eprintln!("CPR pair near={near:?} colx={cx:?} coly={cy:?}\n  X {}\n  Y {}\n  -> {got:?}",
+                desc(x, &near.side(false)), desc(y, &near.side(true)));
+        }
+    }
+    got
 }
 
 // ------------------------------------------------------------ helpers
