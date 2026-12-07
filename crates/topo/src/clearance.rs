@@ -93,6 +93,15 @@
 //! region. [`BoundReport::decided`] counts the cells and witness
 //! stations the doors decided.
 //!
+//! Under the injectivity question a plane face's cell that its own
+//! support leaves undecided is read once more as the face's part of it
+//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! carrier past the corner too, which may reach a face the face itself
+//! stands clear of. That part is the injectivity arms' presentation, so
+//! a pair it parts rests on the presentation's concessions
+//! ([`crate::injective`]'s *The ε concessions*), as a touching pair's
+//! certificate does.
+//!
 //! # No ε here, and the funnelled compares
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
@@ -2579,10 +2588,8 @@ where
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
-        // injectivity question reads a plane face's part of its cell
-        // last, where the cell's own support leaves the pair open: a
-        // cell holding the face's corner holds its carrier beyond it too,
-        // which may reach the other face where the face does not.
+        // injectivity question then reads a plane face's part of its cell
+        // ([`parted_on_faces`]).
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2728,37 +2735,6 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
-            {
-                let sep = separation(&pair.a.enc, &pair.b.enc);
-                let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
-                let sup = support_separation((x, pair.a, &ha), (y, pair.b, &hb));
-                eprintln!(
-                    "TMP_TRACE floor stop={stop:?} faces=({:?},{:?}) depth={} below={} above={} \
-                     sh={sh:?} along={along:?} sep=[{:e},{:e}] support={:?} a.u={:?} a.v={:?} \
-                     b.u={:?} b.v={:?} x.win=({:?},{:?}) y.win=({:?},{:?}) a.enc={:?} b.enc={:?} \
-                     xs={:?} ys={:?}",
-                    x.face,
-                    y.face,
-                    pair.depth,
-                    split.below,
-                    split.above,
-                    sep.lo(),
-                    sep.hi(),
-                    sup.map(|s| (s.lo(), s.hi())),
-                    pair.a.u,
-                    pair.a.v,
-                    pair.b.u,
-                    pair.b.v,
-                    x.u,
-                    x.v,
-                    y.u,
-                    y.v,
-                    pair.a.enc,
-                    pair.b.enc,
-                    x.surface,
-                    y.surface,
-                );
-            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,

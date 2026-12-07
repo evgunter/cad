@@ -1266,7 +1266,11 @@ Flagged, NOT fixed here (dispositions):
   each support the hull of `⟨P, n⟩` over the cell's restricted,
   dehomogenized control points (`NurbsSurface::rect_net`), an analytic
   carrier's mean-value form about the cell's centre (its partials
-  enclosed over the whole cell), or the cell's box. `L` bounds the cells' separation
+  enclosed over the whole cell), or the cell's box. Under the
+  injectivity question, where those leave the pair open, a plane face's
+  cell is read again as the face's part of it (`parted_on_faces`): the
+  corners of the rectangles presenting it with no shared cell
+  (`injective::plane_part_corners`), whose hull holds that part. `L` bounds the cells' separation
   from below, so the comparand is honest METRES against the linear band
   and **the site is not flagged**. Only `Sign::Positive` is read, and it
   discharges the pair under either bound: `L` bounds the separation from

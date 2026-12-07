@@ -335,3 +335,37 @@ fn the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself() {
         );
     }
 }
+
+/// **The fin crown is embedded at the at-rest gate's budgets, at every
+/// pose.** Its top fan's face at the slit's mouth corner `c0` and its
+/// bottom fan's face at the other mouth corner `c2` share nothing, and
+/// the two corners stand about 7e-7 apart. A cell holding either corner
+/// holds its plane beyond the face too, where the two carriers cross,
+/// so no cell the depth budget reaches parts the two cells; the faces'
+/// parts of them stand 5.5e-7 apart across the bottom face's plane.
+#[test]
+fn the_fin_crown_is_embedded_at_the_gates_budgets() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    if !fin_builds() {
+        return;
+    }
+    let band = Band::linear(t()).unwrap();
+    for pose in poses() {
+        let crown = posed_fin_crown(&pose, t());
+        let body: &Body<f64> = &crown;
+        let report = embedded(
+            &crown.geometric(),
+            body.faces().map(|(f, _)| f).collect(),
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(report.verdict, Embedding::Embedded),
+            "{}: the fin crown is embedded within the gate's budgets: {report:?}",
+            pose.label
+        );
+    }
+}
