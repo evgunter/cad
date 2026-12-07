@@ -104,6 +104,7 @@ names-boolean               1  offset_derive.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
 names-boolean               1  one_region.rs
+names-boolean               5  point_key_ties.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              24  props.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              19  record_ties.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              10  replace_face.rs
@@ -114,10 +115,10 @@ names-boolean              36  shell.rs
 names-boolean               1  solid_contain/curved_edges.rs  # work/onecopy/the-containment-move-leaves-two-names-in-boolean
 names-boolean               2  surgery.rs
 names-boolean              25  test_support_holdings.rs
-names-boolean               6  test_support_samples.rs
+names-boolean               7  test_support_samples.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 names-boolean              26  test_support_volume.rs
 names-boolean              33  tier3_tests.rs
-names-boolean              33  validate.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+names-boolean              35  validate.rs  # work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 
 names-splitting             3  cell_region.rs
 names-splitting            52  census.rs

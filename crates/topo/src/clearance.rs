@@ -3990,7 +3990,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         return unsupported("the pending face");
     };
     let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
-        return unsupported("a face whose boundary carries no sound enclosure");
+        return unsupported(if ties.cuts_face(body, face) {
+            "a face whose rim a vertex tie cuts where the cut does not read"
+        } else {
+            "a face whose boundary carries no sound enclosure"
+        });
     };
     // The boundary's range of `(x − origin)·dir`: the hull of each
     // piece's support along `dir`, which holds the boundary and is tight
@@ -4451,7 +4455,7 @@ pub(crate) struct PointTies {
     vertices: BTreeMap<VertexKey, VertexKey>,
     edges: BTreeMap<EdgeKey, (EdgeKey, bool)>,
     /// Each line edge a record ties a vertex inside, with those vertices.
-    cuts: BTreeMap<EdgeKey, Vec<VertexKey>>,
+    resting: BTreeMap<EdgeKey, Vec<VertexKey>>,
     /// Each face a record ties a vertex inside, with those vertices.
     punctures: BTreeMap<FaceKey, Vec<VertexKey>>,
 }
@@ -4499,9 +4503,9 @@ impl PointTies {
             .filter_map(|class| Some((class.first()?.0, class)))
             .flat_map(|(least, class)| class.iter().map(move |&(e, o)| (e, (least, o))))
             .collect();
-        let mut cuts: BTreeMap<EdgeKey, Vec<VertexKey>> = BTreeMap::new();
+        let mut resting: BTreeMap<EdgeKey, Vec<VertexKey>> = BTreeMap::new();
         for &(v, e) in &records.on_edges {
-            cuts.entry(e).or_default().push(v);
+            resting.entry(e).or_default().push(v);
         }
         let mut punctures: BTreeMap<FaceKey, Vec<VertexKey>> = BTreeMap::new();
         for &(v, f) in &records.on_faces {
@@ -4510,7 +4514,7 @@ impl PointTies {
         Self {
             vertices,
             edges,
-            cuts,
+            resting,
             punctures,
         }
     }
@@ -4532,6 +4536,17 @@ impl PointTies {
         self.edges.get(&e).copied().unwrap_or((e, false))
     }
 
+    /// Whether a vertex tie rests inside an edge of `face`.
+    fn cuts_face<T: Real>(&self, body: &Body<T>, face: FaceKey) -> bool {
+        self.resting.keys().any(|&e| {
+            body.get_edge(e).is_some_and(|edge| {
+                [edge.he_plus, edge.he_minus]
+                    .iter()
+                    .any(|&he| body.face_of_half_edge(he) == Some(face))
+            })
+        })
+    }
+
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
     /// parameter: one cut per class of the vertices a record ties inside
     /// it, each read on `carrier`, the edge's lifted line, at the foot of
@@ -4547,7 +4562,7 @@ impl PointTies {
         span: (Interval, Interval),
         point: impl Fn(&Point3<T>) -> Point3<Interval>,
     ) -> Option<Vec<Cut>> {
-        let Some(vs) = self.cuts.get(&e) else {
+        let Some(vs) = self.resting.get(&e) else {
             return Some(Vec::new());
         };
         let line = carrier.as_line()?;
@@ -4573,8 +4588,11 @@ impl PointTies {
 }
 
 /// **A point inside an edge where the question cuts its rim**
-/// ([`PointTies::cuts`]): its parameter on the edge's carrier, the class
-/// name of the vertex a record ties there, that vertex, and its point.
+/// ([`PointTies::cuts`]): its parameter on the edge's carrier (the
+/// vertex's foot), the class name of the vertex a record ties there, that
+/// vertex, and its point. The pieces' shared end, named `name`, stands for
+/// the vertex's point, `at`, as every vertex of a lifted boundary does:
+/// the foot only orders the cuts and spans the pieces.
 #[derive(Clone, Copy, Debug)]
 struct Cut {
     t: Interval,
@@ -4659,16 +4677,23 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // Each edge of the face a tie cuts ([`PointTies::cuts`]), and each
-        // of its half-edges' chart points at the cuts, in its order.
+        // A tie is read on a plane alone: tier 3′ cuts only a line between
+        // planar faces, and punctures only a planar face.
+        let plane = matches!(f.surface(), Ok(geom::Surface::Plane { .. }));
+        // Each edge of the face a tie cuts ([`PointTies::cuts`]).
         let mut cut: BTreeMap<EdgeKey, Vec<Cut>> = BTreeMap::new();
-        for &ek in ties.cuts.keys() {
+        for &ek in ties.resting.keys() {
             let e = body.get_edge(ek)?;
             if ![e.he_plus, e.he_minus]
                 .iter()
                 .any(|&he| body.face_of_half_edge(he) == Some(face))
             {
                 continue;
+            }
+            // Each piece is read off its carrier and span alone, as a plane
+            // reads a rim.
+            if !plane {
+                return None;
             }
             let curve = body.proven_edge(ek).certified()?;
             let (t0, t1) = curve.params();
@@ -4678,9 +4703,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 ties.cuts(body, ek, &carrier, (lift.of(t0), lift.of(t1)), point)?,
             );
         }
-        let mut cut_images: BTreeMap<HalfEdgeKey, Vec<Point2<Interval>>> = BTreeMap::new();
         // Each vertex a tie rests inside the face: a vertex of its lifted
         // boundary under its class's name, on no rim.
+        if ties.punctures.contains_key(&face) && !plane {
+            return None;
+        }
         for &own in ties.punctures.get(&face).into_iter().flatten() {
             let at = point(body.points.get(body.vertices.get(own)?.point)?);
             let name = ties.class(own);
@@ -4772,21 +4799,12 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
-                    if let Some(cuts) = own_edge.get(&row.half_edge).and_then(|e| cut.get(e)) {
-                        let lifted = row.pcurve.map_scalar(lift.sealed());
-                        cut_images.insert(
-                            row.half_edge,
-                            cuts.iter().map(|c| lifted.eval(c.t)).collect(),
-                        );
-                    }
                 }
             }
         }
         if let (Some(hull), Some((periodic, _))) = (loops, chart) {
             out.loops = [0, 1].map(|k| Some(hull[k]).filter(|(lo, hi)| !periodic[k] && lo <= hi));
         }
-        // Each cut edge's pieces' indices in `out.edges`, in its order.
-        let mut cut_rims: BTreeMap<EdgeKey, Vec<usize>> = BTreeMap::new();
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
@@ -4868,39 +4886,20 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .chain(cuts.iter().map(|c| c.name))
                 .chain(std::iter::once(ends[1]))
                 .collect();
-            let mut pieces = Vec::with_capacity(cuts.len() + 1);
             for k in 0..=cuts.len() {
                 let key = piece_key(body, ek, k)?;
                 named.edges.entry(key).or_default().insert(ek);
-                let piece_uses = hes
+                // A plane reads no chart image or row of a rim: its chart
+                // curve is derived from the rim's carrier and span.
+                let piece_uses = uses
                     .iter()
-                    .zip(&uses)
-                    .map(|(he, whole): (&HalfEdgeKey, &Use)| {
-                        let at = cut_images.get(he);
-                        let image = whole.image.zip(at).and_then(|([p, q], mid)| {
-                            let points: Vec<_> = std::iter::once(p)
-                                .chain(mid.iter().copied())
-                                .chain(std::iter::once(q))
-                                .collect();
-                            Some([*points.get(k)?, *points.get(k + 1)?])
-                        });
-                        Use {
-                            plus: whole.plus,
-                            image,
-                            iso: whole.iso.map(|iso| Iso { full: false, ..iso }),
-                            curve: images.get(he).and_then(|(.., c)| c.clone()).and_then(
-                                |(row, _)| {
-                                    injective::ChartCurve::of(
-                                        row,
-                                        (bounds[k].lo(), bounds[k + 1].hi()),
-                                        false,
-                                    )
-                                },
-                            ),
-                        }
+                    .map(|whole: &Use| Use {
+                        plus: whole.plus,
+                        image: None,
+                        iso: None,
+                        curve: None,
                     })
                     .collect();
-                pieces.push(out.edges.len());
                 out.edges.push(Rim {
                     key,
                     stated: stated.clone(),
@@ -4909,24 +4908,22 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     uses: piece_uses,
                 });
             }
-            cut_rims.insert(ek, pieces);
         }
-        out.outer = outer.filter(|o| !o.is_empty()).and_then(|o| {
-            let mut rows = Vec::new();
-            for &he in &o {
-                let ek = *edge_of.get(&he)?;
-                let own = own_edge.get(&he).copied().unwrap_or(ek);
-                let e = proven(&body.edges, own, EntityId::Edge);
-                let along = (e.he_plus == he) != ties.edge_class(own).1;
-                match cut_rims.get(&ek) {
-                    // A cut rim's pieces, in the order the loop runs them.
-                    Some(pieces) if along => rows.extend(pieces.iter().map(|&i| (i, along))),
-                    Some(pieces) => rows.extend(pieces.iter().rev().map(|&i| (i, along))),
-                    None => rows.push((out.edges.iter().position(|r| r.key == ek)?, along)),
-                }
-            }
-            Some(rows)
-        });
+        // A face a tie cuts lists no walk of its outer loop: its rim's
+        // pieces are no rows of the loop's lift.
+        out.outer = outer
+            .filter(|o| !o.is_empty() && cut.is_empty())
+            .and_then(|o| {
+                o.iter()
+                    .map(|&he| {
+                        let ek = *edge_of.get(&he)?;
+                        let i = out.edges.iter().position(|r| r.key == ek)?;
+                        let own = own_edge.get(&he).copied().unwrap_or(ek);
+                        let e = proven(&body.edges, own, EntityId::Edge);
+                        Some((i, (e.he_plus == he) != ties.edge_class(own).1))
+                    })
+                    .collect()
+            });
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out, named))
     })

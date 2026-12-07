@@ -95,16 +95,21 @@ fn at_pinch(body: &Body<f64>, at: [f64; 3]) -> [VertexKey; 2] {
 /// 3 would keep ([`crate::Geometric::fixture`]) and the vertex ties
 /// `tied`, kept as tier 3′ keeps a confirmed record's.
 fn verdict(body: &Body<f64>, tied: &[[VertexKey; 2]]) -> Embedding {
-    let fixture = crate::Geometric::fixture(body);
-    let mut facts = fixture.facts().clone();
-    facts.keep_record_ties(
+    verdict_tied(
         body,
         RecordTies {
             vertices: tied.to_vec(),
             ..RecordTies::default()
         },
-        band(),
-    );
+    )
+}
+
+/// The question the gate asks of `body`'s one solid over `ties`, kept as
+/// tier 3′ keeps a confirmed record's.
+fn verdict_tied(body: &Body<f64>, ties: RecordTies) -> Embedding {
+    let fixture = crate::Geometric::fixture(body);
+    let mut facts = fixture.facts().clone();
+    facts.keep_record_ties(body, ties, band());
     let of = crate::Geometric::new(body, Arc::new(facts));
     let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
     let [solid] = solids.as_slice() else {
@@ -519,4 +524,168 @@ fn a_recorded_vertex_on_a_face_is_shared_and_only_there() {
         }
         Ok(_) => panic!("the second apex's meeting is stated by no tie, and the gate passed"),
     }
+}
+
+/// A parallelepiped `o + u·a + v·b + w·c`.
+type Part = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+
+/// A part with its corner at `o`, turned away from the unit cube's edge
+/// `y = z = 0` that `o` rests inside.
+fn resting(o: [f64; 3]) -> Part {
+    (o, [0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5])
+}
+
+/// **The unit cube and `parts`, one solid**: each part's shell grafted
+/// into the cube's solid. Returns the body, each part's corner at its
+/// `o`, and the cube's edge along `y = z = 0`. Tier 1 refuses a solid of
+/// several outer shells, so these bodies are asked of the question
+/// directly, never finished.
+fn cube_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
+    let mut body =
+        crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let point = |body: &Body<f64>, v: VertexKey| {
+        body.vertex_points()
+            .find(|&(w, _)| w == v)
+            .map(|(_, p)| p)
+            .expect("a live vertex")
+    };
+    let edge = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            [s, t].iter().all(|&v| {
+                let p = point(&body, v);
+                p.y == 0.0 && p.z == 0.0
+            })
+        })
+        .expect("the cube's edge along y = z = 0");
+    let keep = body
+        .solids()
+        .map(|(s, _)| s)
+        .next()
+        .expect("the cube's solid");
+    let mut corners = Vec::new();
+    for &(o, a, b, c) in parts {
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                Point3::new(k(0), k(1), k(2))
+            },
+            tol(),
+        );
+        let before: Vec<VertexKey> = body.vertices.keys().collect();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
+        for sh in body.solids.remove(gone).expect("the part's solid").shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|&v| {
+                !before.contains(&v) && point(&body, v).equals_exactly(Point3::from_array(o))
+            })
+            .expect("the part's corner");
+        corners.push(corner);
+    }
+    (body, corners, edge)
+}
+
+/// **A vertex tied inside an edge is read where it rests and nowhere
+/// else, wherever it lies along the edge.** The unit cube with parts
+/// cornered inside its edge `y = z = 0`, turned away from its material,
+/// each tied to the edge as tier 3′ keeps a confirmed vertex–edge record,
+/// asked of the question directly:
+///
+/// - one part at `x = 1/2`, tied: embedded; untied: a meeting no tie
+///   states (`Crosses`);
+/// - two and three parts, their ties listed out of the edge's order: the
+///   cuts are read in the edge's order, embedded;
+/// - one tied part and a block crossing the face `y = 0` away from the
+///   edge, or the edge on either piece of its cut rim: `Crosses`, the tie
+///   excusing its own point and nothing else;
+/// - a tie whose vertex rests on the edge's line past its end, which no
+///   confirmed record states: the cut does not read, and the question
+///   refuses naming it.
+#[test]
+fn a_vertex_tied_inside_an_edge_is_read_where_it_rests_and_nowhere_else() {
+    let tied = |order: &[usize], corners: &[VertexKey], edge| RecordTies {
+        on_edges: order.iter().map(|&i| (corners[i], edge)).collect(),
+        ..RecordTies::default()
+    };
+    let crossing_face = (
+        [0.7, -0.1, 0.3],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.3, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    let crossing_piece = |x: f64| {
+        (
+            [x, -0.1, -0.1],
+            [0.05, 0.0, 0.0],
+            [0.0, 0.2, 0.0],
+            [0.0, 0.0, 0.2],
+        )
+    };
+    let rows: [(&str, Vec<Part>, &[usize], bool); 7] = [
+        ("one tied", vec![resting([0.5, 0.0, 0.0])], &[0], true),
+        ("one untied", vec![resting([0.5, 0.0, 0.0])], &[], false),
+        (
+            "two, listed out of order",
+            vec![resting([0.25, 0.0, 0.0]), resting([0.75, 0.0, 0.0])],
+            &[1, 0],
+            true,
+        ),
+        (
+            "three, listed out of order",
+            vec![
+                resting([0.25, 0.0, 0.0]),
+                resting([0.75, 0.0, 0.0]),
+                resting([0.5, 0.0, 0.0]),
+            ],
+            &[1, 2, 0],
+            true,
+        ),
+        (
+            "tied, and a block through the face y = 0",
+            vec![resting([0.5, 0.0, 0.0]), crossing_face],
+            &[0],
+            false,
+        ),
+        (
+            "tied, and a block through the edge past the cut",
+            vec![resting([0.5, 0.0, 0.0]), crossing_piece(0.55)],
+            &[0],
+            false,
+        ),
+        (
+            "tied, and a block through the edge before the cut",
+            vec![resting([0.5, 0.0, 0.0]), crossing_piece(0.4)],
+            &[0],
+            false,
+        ),
+    ];
+    for (what, parts, order, embeds) in rows {
+        let (body, corners, edge) = cube_and_parts(&parts);
+        let got = verdict_tied(&body, tied(order, &corners, edge));
+        if embeds {
+            assert!(matches!(got, Embedding::Embedded), "{what}: {got:?}");
+        } else {
+            assert!(matches!(got, Embedding::Crosses(_)), "{what}: {got:?}");
+        }
+    }
+    let (body, corners, edge) = cube_and_parts(&[resting([1.5, 0.0, 0.0])]);
+    let got = verdict_tied(&body, tied(&[0], &corners, edge));
+    assert!(
+        matches!(
+            got,
+            Embedding::Refused(crate::clearance::EngineRefusal::Unsupported {
+                carrier: "a face whose rim a vertex tie cuts where the cut does not read",
+                ..
+            })
+        ),
+        "a tie past the edge's end: {got:?}"
+    );
 }
