@@ -3746,7 +3746,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             Crossed::Edge(..) => *on_loops.get(&k).ok_or_else(desync)?,
             Crossed::Corner(corner) => corner,
         };
-        let split = body.split_edge_at(edge, crossing.at, crossing.point, tol)?;
+        let split = body.split_edge_onto(edge, crossing.at, on_boundary, tol)?;
         pieces.push(split.new_edge);
         division_minted.push((split.new_edge, edge));
         ends.push(split.vertex);
@@ -4153,7 +4153,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             _ => return Err(refused(EdgeInFaceGap::Unplaced)),
         }
     }
-    let split = body.split_edge_at(g, at, point, tol)?;
+    let split = body.split_edge_onto(g, at, v, tol)?;
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
     for row in records.rows() {

@@ -499,7 +499,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             // attached; the typed Euler error stays nested whole.
             let landing = segment.and_then(|ends| segment_crossings.get(&ends).copied());
             let created = match landing {
-                Some(onto) => { let b = body.resolve_vertex_point(onto, crate::live::Proven); body.split_edge_at(target, t, b, tol) }
+                Some(onto) => body.split_edge_onto(target, t, onto, tol),
                 None => body.split_edge(target, t, tol),
             }
             .map_err(|source| SplitReduceError::CrossingInsertion {
