@@ -258,8 +258,8 @@ pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// nothing on: the sum of the two faces' unit outward normals at the
 /// shared side's middle, its sign alone read off its enclosure against no
 /// band ([`cusp`]). An enclosure that does not exclude zero is "the two
-/// faces' normals may be opposed somewhere in the cell"; the reading
-/// routes a refusal and certifies nothing.
+/// faces' normals may be opposed at a point of the shared edge in the
+/// cell"; the reading routes a refusal and certifies nothing.
 pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
 /// The funnel site of the second-order arm: how deep two faces leaving
 /// a contact along one tangent ray could cross beside it, the first
@@ -3022,10 +3022,14 @@ impl<'a> Presented<'a> {
         Some([unit(vmid(self.leaving(xs)))?, unit(vmid(self.leaving(ys)))?])
     }
 
-    /// **The outward unit normal over the side or curve on the shared
-    /// edge**, enclosed over all of it, of a face of sense `sense` (the
-    /// cusp test's reading); `None` where no one side or curve is on it,
-    /// or the chart's normal is not enclosed off zero.
+    /// **The outward unit normal at the middle of the side or curve on
+    /// the shared edge**, an enclosure of the point's own (a rounding
+    /// wide), of a face of sense `sense` (the cusp test's reading); `None`
+    /// where no one side or curve is on it, or the chart's normal there is
+    /// not enclosed off zero. Read at a point, not over the side: over a
+    /// side of a spline chart the jet's enclosure wraps the normal to
+    /// every direction, which a sign of the normals' sum could not tell
+    /// from opposed (the twisted loft's seam at `Interval`).
     fn shared_normal(&self, sense: bool) -> Option<Vec3<Interval>> {
         let (u, v) = match &self.zero {
             // An open side may run past the shared edge's end into the
@@ -3036,10 +3040,12 @@ impl<'a> Presented<'a> {
             // [`Zero::Through`], which is through a vertex, on no shared
             // edge.
             &(Zero::Side(side, _) | Zero::Past(side, _)) => {
-                let (x, y) = self.side_box(side, self.span(side));
+                let (lo, hi) = self.span(side);
+                let m = geom::mid_param(lo, hi);
+                let (x, y) = self.side_box(side, (m, m));
                 self.chart(iv(x), iv(y))
             }
-            Zero::Curve(_, c) => c.over(),
+            Zero::Curve(_, c) => c.middle(),
             // No one side or curve on a shared edge.
             Zero::None | Zero::Corner(..) | Zero::Point(..) | Zero::Through(..) => return None,
         };
@@ -6945,9 +6951,10 @@ impl Curved {
         }
     }
 
-    /// The chart's enclosure of the curve over its whole parameters.
-    fn over(&self) -> (Interval, Interval) {
-        let [u, v] = self.form.chart().at(iv(self.t));
+    /// The chart point at the middle of the side's parameters.
+    fn middle(&self) -> (Interval, Interval) {
+        let t = at(geom::mid_param(self.t.0, self.t.1));
+        let [u, v] = self.form.chart().at(t);
         (u, v)
     }
 }
@@ -15617,9 +15624,10 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// ([`Presented::shared_normal`]), on a pair whose shared edge tier 3
 /// classed nothing, so there is no fact of tier 3's to read: the
 /// certificate reads a sign of its own, whether the enclosure of
-/// `n_x + n_y` over the cell excludes zero, with no length and no band
+/// `n_x + n_y` at the middle of the side each presents on the edge (a
+/// point's, a rounding wide) excludes zero, with no length and no band
 /// ([`SELF_INTERSECTION_CUSP`]). Where it does not, the normals may be
-/// opposed somewhere in the cell; the second-order arm reads only an edge
+/// opposed there; the second-order arm reads only an edge
 /// tier 3 classed an end ([`second_order_edge`]), so such a pair splits
 /// to `CUSP_DEPTH` and refuses naming it. It routes a refusal and
 /// certifies nothing.
