@@ -148,3 +148,11 @@
   - MINOR: the puncture's class naming is unpinned (mutant C survives); no pin has a puncture near a rim edge.
   - Style: three spellings of "a face is a plane"; a puncture inserted by class name could be overwritten silently.
 - 2026-12-07 (orchestrator): fix pass sent for 8737. It pins class naming, lands the near-rim and edge-in-face rows, fails loud on the overwrite, names the puncture in the curved-face refusal, and gives planarity one home if cheap. Reviewer sessions archived.
+- 2026-12-07 (orchestrator): PR 8729 (vertex–edge ties) merged into `embedgate/gate` (fb5fa6b9df).
+  - CI at d42bb86de: lint green.
+  - test (kernel) red with the gate's known set: the lane's base list, the slit/keel/apex rows and contact9, with the pit and the mould still red until 8737.
+  - mesh red on the two collapsed_rows rows (EMBED's certificate row).
+  - mesh also red on reach_probes `a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`: the gate refuses it Departure at a shared edge. That is EMBEDCHART's departure bucket; it arrived with the main merge, and main is green there with no gate.
+- 2026-12-07 (orchestrator): PR 8737 fix pass is at 27b9ee88a.
+  - Mutant C is pinned. The review probes landed as asserted rows. A puncture whose class name is already held refuses loud. The refusal text names the puncture. `census::planar` is the one home.
+  - The lane was asked to merge the gate's new head so the diff is face-only.
