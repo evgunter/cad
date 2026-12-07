@@ -340,12 +340,7 @@ pub(crate) fn split(
     if matches!(surface, geom::Surface::Plane { .. }) {
         for &(a, b) in sides {
             let mid = straight_midpoint(positions[a as usize], positions[b as usize]);
-            match landing(face, (a, b), positions, triangles, mid)? {
-                Some(apex) => {
-                    flip(face, (a, b), apex, triangles);
-                }
-                None => cut(face, (a, b), positions, mid, triangles, |_, _| {}),
-            }
+            cut(face, (a, b), positions, mid, triangles, |_, _| {});
         }
         return Ok(());
     }
@@ -363,16 +358,18 @@ pub(crate) fn split(
         }));
     }
     let mut pieces = vec![false; triangles.len()];
-    for &(a, b) in sides {
+    // One side: split at its apex where it lands on one (`landing`), else,
+    // unless `landing_only`, at its point. Answers whether it was split; in
+    // `landing_only` a side that does not land, or whose landing refuses,
+    // is left for later.
+    let mut step = |(a, b): Side, landing_only: bool| -> Result<bool, TessellateError> {
         // The side's two triangles, as the census counted them: one scan
         // of the patch per side (and `cut` scans it again), so sides times
         // triangles. Measured, not guarded: on the crossing rods at δ 0.1,
         // the fixture the split adds most to, the census and the split
         // together take 1.1 % of the meshing call (an unoptimized build,
         // 512 triangles), so the scan is not indexed.
-        let on: Vec<usize> = (0..triangles.len())
-            .filter(|&i| crate::walk::sides(triangles[i]).contains(&(a, b)))
-            .collect();
+        let on: Vec<usize> = on_side(triangles, (a, b)).iter().map(|&(i, _)| i).collect();
         let [one, two] = on[..] else {
             unreachable!(
                 "face {face:?}: the census splits side {:?}, which two of its triangles have, and {} have it",
@@ -423,7 +420,12 @@ pub(crate) fn split(
             eb,
         );
         let point = surface.eval(m[0], m[1]);
-        if let Some(apex) = landing(face, (a, b), positions, triangles, point)? {
+        let landed = match landing(face, (a, b), positions, triangles, point) {
+            Ok(landed) => landed,
+            Err(_) if landing_only => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(apex) = landed {
             let [(i, q), (j, r)] = flip(face, (a, b), apex, triangles);
             let (Some(c), Some(d)) = (charts[i], charts[j]) else {
                 unreachable!(
@@ -439,7 +441,10 @@ pub(crate) fn split(
             charts[i] = Some([h, y, z]);
             pieces[i] = true;
             pieces[j] = true;
-            continue;
+            return Ok(true);
+        }
+        if landing_only {
+            return Ok(false);
         }
         #[allow(clippy::cast_possible_truncation)]
         let mid = Corner {
@@ -462,6 +467,30 @@ pub(crate) fn split(
             charts.push(Some([mid, y, z]));
             pieces.push(true);
         });
+        Ok(true)
+    };
+    // Every side that lands on an apex first, until none does, then the
+    // rest in order: a cut moves the apex of the triangles it cuts to its
+    // own point, so a side cut before one that lands could take that
+    // side's apex away (and leave it a held vertex that is no corner), and
+    // a flip mints nothing and moves no side's point. A flip does change
+    // the triangles on four other sides, so which sides land is read
+    // again after each.
+    let mut rest = sides.to_vec();
+    while let Some(k) = {
+        let mut landed = None;
+        for (k, &side) in rest.iter().enumerate() {
+            if step(side, true)? {
+                landed = Some(k);
+                break;
+            }
+        }
+        landed
+    } {
+        rest.remove(k);
+    }
+    for &side in &rest {
+        step(side, false)?;
     }
     let made = triangles
         .iter()
@@ -677,13 +706,21 @@ fn straight_midpoint(pa: Point3<f64>, pb: Point3<f64>) -> Point3<f64> {
 /// third corner is the pole; at a regular vertex, a triangle whose apex
 /// is the foot, standing across its surface's normal.
 ///
+/// "Is `point` this vertex" is asked two ways. For a corner of the side's
+/// triangles it is the winding read on the halves the split would make,
+/// the read that would refuse them. Any other held vertex is on no
+/// piece, so no winding read reaches it, and it is asked by distance,
+/// against the rounding allowance at their scale.
+///
 /// # Errors
 ///
 /// [`TessellateError::Triangulation`] where halves of both triangles
 /// cannot be wound, or where `point` is within the rounding allowance of
-/// a vertex the patch holds that is no corner of the side's triangles
-/// (whose own triangles then lie over the side's): the face's
-/// triangulation cannot be joined there.
+/// a vertex the patch holds that is no corner of the side's triangles:
+/// the face's triangulation cannot be joined there. The one way known
+/// into it is the split's own: a side cut first takes an apex that a
+/// later side's point lands on out of that side's triangles, which
+/// [`split`] forestalls by taking every side that lands first.
 fn landing(
     face: FaceKey,
     (a, b): Side,
@@ -694,10 +731,8 @@ fn landing(
     let at = |i: u32| positions[i as usize];
     let mut corners = vec![a, b];
     let mut apexes = Vec::new();
-    for t in triangles {
-        let Some(q) = (0..3).find(|&q| edge_key(t[q], t[(q + 1) % 3]) == (a, b)) else {
-            continue;
-        };
+    for (i, q) in on_side(triangles, (a, b)) {
+        let t = triangles[i];
         let (x, y, z) = (t[q], t[(q + 1) % 3], t[(q + 2) % 3]);
         corners.push(z);
         let unwound = |tri: [Point3<f64>; 3]| crate::validate::resolved_normal(tri).is_err();
@@ -727,10 +762,7 @@ fn landing(
 /// before the split; the apex triangle's index holds the half on the
 /// side's second end, the other's the half on its first.
 fn flip(face: FaceKey, (a, b): Side, apex: u32, triangles: &mut [[u32; 3]]) -> [(usize, usize); 2] {
-    let at = |t: [u32; 3]| (0..3).find(|&q| edge_key(t[q], t[(q + 1) % 3]) == (a, b));
-    let on: Vec<(usize, usize)> = (0..triangles.len())
-        .filter_map(|i| Some((i, at(triangles[i])?)))
-        .collect();
+    let on = on_side(triangles, (a, b));
     let [one, two] = on[..] else {
         unreachable!(
             "face {face:?}: the census splits side {:?}, which two of its triangles have, and {} have it",
@@ -750,6 +782,21 @@ fn flip(face: FaceKey, (a, b): Side, apex: u32, triangles: &mut [[u32; 3]]) -> [
     [(i, q), (j, r)]
 }
 
+/// **The triangles on side `(a, b)`**: each one's index and the index in
+/// it of the corner the side starts at, in the triangle's winding.
+fn on_side(triangles: &[[u32; 3]], (a, b): Side) -> Vec<(usize, usize)> {
+    triangles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            Some((
+                i,
+                (0..3).find(|&q| edge_key(t[q], t[(q + 1) % 3]) == (a, b))?,
+            ))
+        })
+        .collect()
+}
+
 /// Appends `point` and makes each of the two triangles on side `(a, b)`
 /// two: the half on `a` at the triangle's index, the half on `b` appended,
 /// both wound as it was. `each` is told each triangle cut and the index of
@@ -765,17 +812,15 @@ fn cut(
     #[allow(clippy::cast_possible_truncation)]
     let m = positions.len() as u32;
     positions.push(point);
-    let mut on = 0;
-    for i in 0..triangles.len() {
+    let on = on_side(triangles, (a, b));
+    for &(i, q) in &on {
         let t = triangles[i];
-        if let Some(q) = (0..3).find(|&q| edge_key(t[q], t[(q + 1) % 3]) == (a, b)) {
-            on += 1;
-            let (x, y, z) = (t[q], t[(q + 1) % 3], t[(q + 2) % 3]);
-            each(i, q);
-            triangles[i] = [x, m, z];
-            triangles.push([m, y, z]);
-        }
+        let (x, y, z) = (t[q], t[(q + 1) % 3], t[(q + 2) % 3]);
+        each(i, q);
+        triangles[i] = [x, m, z];
+        triangles.push([m, y, z]);
     }
+    let on = on.len();
     if on != 2 {
         unreachable!(
             "face {face:?}: the census splits side {:?}, which two of its triangles have, and {on} have it",
@@ -1475,9 +1520,7 @@ mod tests {
     /// apex at the foot of their midpoint. Each time the split appends no
     /// point and leaves two triangles, both on the apex, neither on the
     /// side, each wound f64 can read; minting the foot instead leaves a
-    /// piece on two copies of the apex. Where the foot is a held vertex
-    /// that is no apex of the side's triangles (a fifth corner on a
-    /// triangle of its own), the face refuses `Triangulation`.
+    /// piece on two copies of the apex.
     #[test]
     fn a_split_at_a_held_vertex_mints_no_second_copy() {
         use core::f64::consts::{FRAC_PI_2, PI};
@@ -1529,14 +1572,166 @@ mod tests {
                 "{what}: every triangle's winding resolves"
             );
         }
-        let (got, _, _) = split_beside(
-            [a, b, [1.0, 0.5], [1.0, 0.1], foot],
-            [false; 5],
-            &[[4, 2, 0]],
+    }
+
+    /// The reviewer's patch on the unit ball: the pole (0), two chord
+    /// points across its axis (1, 2) and two more (3, 4); triangles
+    /// `[1, 2, 0]`, `[2, 1, 3]`, `[1, 0, 4]`, each noted.
+    fn across_the_pole() -> (Vec<Point3<f64>>, Vec<[u32; 3]>, super::Splits) {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let (_, _, surface) = the_ball_sphere();
+        let uv = [
+            [PI, FRAC_PI_2],
+            [1.570_796_326_988_963_3, 1.311_874_784_788_655_6],
+            [4.712_388_980_578_744, 1.311_874_784_788_655_8],
+            [PI, 0.9],
+            [0.9, 1.25],
+        ];
+        let singular = [true, false, false, false, false];
+        let positions = uv.iter().map(|&[u, v]| surface.eval(u, v)).collect();
+        let triangles = vec![[1, 2, 0], [2, 1, 3], [1, 0, 4]];
+        let noted = triangles
+            .iter()
+            .enumerate()
+            .map(|(i, t): (usize, &[u32; 3])| super::Noted {
+                tri: u32::try_from(i).unwrap(),
+                uv: t.map(|q| uv[q as usize]),
+                singular: t.map(|q| singular[q as usize]),
+            })
+            .collect();
+        (positions, triangles, super::Splits { noted })
+    }
+
+    /// A triangle list as a set: each turned to start at its least id,
+    /// sorted.
+    fn as_set(triangles: &[[u32; 3]]) -> Vec<[u32; 3]> {
+        let mut set: Vec<[u32; 3]> = triangles
+            .iter()
+            .map(|&t| {
+                let q = (0..3).min_by_key(|&q| t[q]).unwrap();
+                [t[q], t[(q + 1) % 3], t[(q + 2) % 3]]
+            })
+            .collect();
+        set.sort_unstable();
+        set
+    }
+
+    /// **The split's answer does not turn on the order of its sides.** The
+    /// reviewer's patch, with the side from the pole (0, 1) and the side
+    /// across it (1, 2) both split. In id order the pole side was cut
+    /// first, which took the pole out of the across side's triangles, and
+    /// the across side's point then landed on the pole as a vertex that
+    /// is no corner: `Triangulation`; reversed, it meshed. Now both orders
+    /// split the across side at the pole first: one point appended, the
+    /// same triangles, every one wound.
+    ///
+    /// *Breaks if* the sides are split in the order given whatever lands.
+    #[test]
+    fn a_split_lands_its_sides_on_their_apexes_before_it_mints() {
+        let (body, face, _) = the_ball_sphere();
+        let bounds = FaceBounds::new();
+        let run = Run {
+            body: &body,
+            bounds: &bounds,
+            delta: 0.1,
+            eps: Eps::at(Tol::witness()),
+        };
+        let mut got = Vec::new();
+        for order in [[side(0, 1), side(1, 2)], [side(1, 2), side(0, 1)]] {
+            let (mut positions, mut triangles, splits) = across_the_pole();
+            super::split(face, &order, &splits, &run, &mut positions, &mut triangles)
+                .unwrap_or_else(|e| panic!("{order:?}: the patch splits, got {e:?}"));
+            assert_eq!(positions.len(), 6, "{order:?}: one point appended");
+            assert_eq!(
+                crate::validate::first_unresolved(&positions, &triangles),
+                None,
+                "{order:?}: every triangle wound"
+            );
+            got.push(as_set(&triangles));
+        }
+        assert_eq!(got[0], got[1], "both orders make the same triangles");
+    }
+
+    /// **`landing`'s refusing arms and its second half, read directly.**
+    /// - *A stray vertex*, in the shape the split made before it took the
+    ///   sides that land first: the reviewer's patch with the pole side
+    ///   cut first, so the across side's point lands on the pole, which
+    ///   is no corner of that side's triangles any more: `Triangulation`.
+    /// - *Two apexes*: a side whose two triangles' apexes are both at its
+    ///   point, one ulp apart: `Triangulation`.
+    /// - *The second half alone*: an apex triangle whose half on the
+    ///   side's second end is collinear (the point on the line through
+    ///   that end and the apex) while the half on its first end winds:
+    ///   the apex, read on the second half.
+    ///
+    /// *Breaks if* an arm answers anything else, or only the first half is
+    /// read.
+    #[test]
+    fn landing_refuses_a_stray_vertex_and_two_apexes_and_reads_both_halves() {
+        let face = topo::FaceKey::default();
+        let (_, _, surface) = the_ball_sphere();
+        let (mut positions, mut triangles, splits) = across_the_pole();
+        let foot = |positions: &[Point3<f64>], a: usize, b: usize, ea, eb| {
+            let m = point_at(&surface, (positions[a], positions[b]), ea, eb);
+            surface.eval(m[0], m[1])
+        };
+        let uv = |i: usize, k: usize| {
+            let n = &splits.noted[i];
+            (n.uv[k], n.singular[k])
+        };
+        // Side (0, 1) in triangle [1, 2, 0]: 0 is its corner 2, 1 its corner 0.
+        let pole_side = foot(&positions, 0, 1, uv(0, 2), uv(0, 0));
+        super::cut(
+            face,
+            side(0, 1),
+            &mut positions,
+            pole_side,
+            &mut triangles,
+            |_, _| {},
         );
+        let across = foot(&positions, 1, 2, uv(0, 0), uv(0, 1));
         assert!(
-            matches!(got, Err(TessellateError::Triangulation { .. })),
-            "a foot on a held vertex that is no apex of the side's triangles refuses, got {got:?}"
+            matches!(
+                super::landing(face, side(1, 2), &positions, &triangles, across),
+                Err(TessellateError::Triangulation { .. })
+            ),
+            "a point on a held vertex that is no corner refuses"
+        );
+
+        let point = Point3::new(0.0, 0.5, 0.0);
+        let twin = Point3::new(0.0, 0.5_f64.next_up(), 0.0);
+        let positions = [
+            Point3::new(-1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            point,
+            twin,
+        ];
+        assert!(
+            matches!(
+                super::landing(face, side(0, 1), &positions, &[[0, 1, 2], [1, 0, 3]], point),
+                Err(TessellateError::Triangulation { .. })
+            ),
+            "two apexes at the point refuse"
+        );
+
+        let positions = [
+            Point3::new(-1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(0.0, -1.0, 0.0),
+        ];
+        let on_second = Point3::new(-0.5, 1.5, 0.0);
+        assert_eq!(
+            super::landing(
+                face,
+                side(0, 1),
+                &positions,
+                &[[0, 1, 2], [1, 0, 3]],
+                on_second
+            )
+            .unwrap(),
+            Some(2),
+            "the second half alone unwound lands on the apex"
         );
     }
 }
