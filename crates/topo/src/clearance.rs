@@ -2723,6 +2723,36 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            {
+                let sep = separation(&pair.a.enc, &pair.b.enc);
+                let sup = support_separation((x, pair.a), (y, pair.b));
+                eprintln!(
+                    "TMP_TRACE floor stop={stop:?} faces=({:?},{:?}) depth={} below={} above={} \
+                     sh={sh:?} along={along:?} sep=[{:e},{:e}] support={:?} a.u={:?} a.v={:?} \
+                     b.u={:?} b.v={:?} x.win=({:?},{:?}) y.win=({:?},{:?}) a.enc={:?} b.enc={:?} \
+                     xs={:?} ys={:?}",
+                    x.face,
+                    y.face,
+                    pair.depth,
+                    split.below,
+                    split.above,
+                    sep.lo(),
+                    sep.hi(),
+                    sup.map(|s| (s.lo(), s.hi())),
+                    pair.a.u,
+                    pair.a.v,
+                    pair.b.u,
+                    pair.b.v,
+                    x.u,
+                    x.v,
+                    y.u,
+                    y.v,
+                    pair.a.enc,
+                    pair.b.enc,
+                    x.surface,
+                    y.surface,
+                );
+            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,

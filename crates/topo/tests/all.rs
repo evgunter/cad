@@ -518,5 +518,7 @@ mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
 mod the_placed_boolean_door_is_the_pair_door;
 #[path = "three_solids_on_one_line.rs"]
 mod three_solids_on_one_line;
+#[path = "tmp_planar_probe.rs"]
+mod tmp_planar_probe;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
