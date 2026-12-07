@@ -63,7 +63,7 @@ use topo::{Body, FaceKey};
 use crate::cert;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
 use crate::sizing::{
-    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, turn_count,
+    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, window_count,
 };
 use crate::types::TessellateError;
 
@@ -346,17 +346,27 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// Whether each chart axis, `(u, v)`, is an angle, whose windows are
-    /// counted with the angular cap (`sizing::turn_count`): `u` is an
-    /// azimuth on every analytic chart, and `v` a latitude or a tube angle
-    /// but on the cylinder and the cone, where it is metres along a
-    /// ruling.
+    /// counted with the angular cap: the surface's own answer
+    /// ([`Surface::angle_periods`], the one home of it).
     pub(crate) fn angular(&self) -> (bool, bool) {
-        match self.kind() {
-            Analytic::Cylinder { .. } | Analytic::Cone { .. } => (true, false),
-            Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
-                (true, true)
-            }
-        }
+        self.surface
+            .angle_periods()
+            .map_or((false, false), |(u, v)| (u.is_some(), v.is_some()))
+    }
+
+    /// The counts of the windows `(uspan, vspan)` at the steps `(hu, hv)`,
+    /// each through `sizing::window_count` on its axis ([`Self::angular`]).
+    ///
+    /// # Errors
+    ///
+    /// `sizing::window_count`'s.
+    pub(crate) fn counts(
+        &self,
+        (uspan, vspan): (f64, f64),
+        (hu, hv): (f64, f64),
+    ) -> Result<(usize, usize), TessellateError> {
+        let (au, av) = self.angular();
+        Ok((window_count(uspan, hu, au)?, window_count(vspan, hv, av)?))
     }
 
     /// The steps a lane's lattice lays, `(column, row step)`, from the
@@ -405,8 +415,8 @@ impl<'a> AnalyticRow<'a> {
     /// lane's triangles over the iso-rectangles it divides into, where the
     /// rows made 1.2 to 223 times.
     ///
-    /// The sphere, the torus and the spindle sheet: uniform, the angular
-    /// count of `v1 − v0` at `hv` (`sizing::turn_count`) gaps.
+    /// The sphere, the torus and the spindle sheet: uniform, `v1 − v0`
+    /// counted at `hv` on its axis ([`Self::counts`]) gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
@@ -473,7 +483,7 @@ impl<'a> AnalyticRow<'a> {
             }
             Analytic::Cylinder { .. } => Ok(Vec::new()),
             Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
-                let n = turn_count(v1 - v0, hv)?;
+                let (_, n) = self.counts((0.0, v1 - v0), (f64::INFINITY, hv))?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
         }
@@ -742,6 +752,68 @@ mod tests {
     use super::AnalyticRow;
     use geom::Surface;
     use geom_core::{Point3, Vec3};
+
+    /// **Which chart axis is an angle, through the counts.** A whole turn
+    /// at a vacuous step on each axis of each analytic kind: eight pieces
+    /// on an angle's axis (the angular cap), one on a length's (a
+    /// cylinder's and a cone's `v`, metres along a ruling). A kind whose
+    /// `v` is miscounted as a length, or a ruling's as an angle, reds here.
+    #[test]
+    fn a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths() {
+        let frame = || geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let tol = geom_core::Tol::witness();
+        let kinds = [
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 1),
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: geom::HalfAngle::fixture(0.4),
+                },
+                (8, 1),
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 8),
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    ring: geom::RingTorus::fixture(2.0, 0.6, tol),
+                },
+                (8, 8),
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(0.5, 1.0, tol),
+                },
+                (8, 8),
+            ),
+        ];
+        let tau = core::f64::consts::TAU;
+        for (what, surface, want) in kinds {
+            let row = AnalyticRow::new(&surface, 1.0).unwrap();
+            assert_eq!(
+                row.counts((tau, tau), (f64::INFINITY, f64::INFINITY)),
+                Ok(want),
+                "{what}: a whole turn on each axis"
+            );
+        }
+    }
 
     /// **The cone's and the torus's certificates hold their triangles'
     /// true deviation.** On triangles laid in each chart (spans from a

@@ -982,6 +982,21 @@ pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError>
     ceil_count(span, turn_step(span, step)?)
 }
 
+/// The count of a window of `span` at `step` on a chart axis: the
+/// angular count ([`turn_count`]) where the axis is an angle, the plain
+/// ceiling ([`ceil_count`]) where it is a length.
+///
+/// # Errors
+///
+/// [`ceil_count`]'s.
+pub(crate) fn window_count(span: f64, step: f64, angle: bool) -> Result<usize, TessellateError> {
+    if angle {
+        turn_count(span, step)
+    } else {
+        ceil_count(span, step)
+    }
+}
+
 /// The widest piece an angular window of `span` is cut into at `step`:
 /// the lesser of `step` and [`MAX_ANGULAR_STEP`], what [`turn_count`]
 /// counts with.

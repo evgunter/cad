@@ -21,6 +21,9 @@ use topo::Body;
 
 use crate::common::{axis_y, validated};
 
+/// A profile loop, built afresh for each revolve.
+type Profile = fn() -> ProfileLoop<f64>;
+
 fn turned(lp: ProfileLoop<f64>, angle: f64) -> Body<f64> {
     revolve(
         &validated(vec![lp]),
@@ -44,7 +47,7 @@ fn reads(exact: f64) -> Vec<f64> {
 
 #[test]
 fn a_revolve_by_a_whole_fraction_of_a_turn_meshes_alike_however_it_was_read() {
-    let bodies: [(&str, fn() -> ProfileLoop<f64>); 3] = [
+    let bodies: [(&str, Profile); 3] = [
         ("cylinder", || {
             ProfileLoop::polygon([
                 Point2::new(0.0, 0.0),

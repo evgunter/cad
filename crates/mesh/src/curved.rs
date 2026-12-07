@@ -214,7 +214,7 @@ use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
 use crate::cert;
 use crate::chart_table::{Analytic, AnalyticRow};
-use crate::sizing::{Eps, SizingTols, turn_count};
+use crate::sizing::{Eps, SizingTols};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
 use crate::walk::{Chart, UvPoint, gap_is_noise, loop_polygon};
@@ -1212,9 +1212,9 @@ pub(crate) fn cdt_metric(
     row.cell_metric(u, v, counts)
 }
 
-/// The interior grid counts `(nu, nv)` for the face's UV spans, each the
-/// angular count (`sizing::turn_count`) of its span at the face's chart
-/// row's step on that axis ([`AnalyticRow::steps`]).
+/// The interior grid counts `(nu, nv)` for the face's UV spans at the
+/// face's chart row's steps ([`AnalyticRow::steps`]), each counted on its
+/// axis ([`AnalyticRow::counts`]: the angular count on an angle's).
 ///
 /// `has_pole` and `meridian_interior` describe the boundary walk's
 /// chart singularity: whether it carries a pole/apex entry at all, and
@@ -1229,7 +1229,8 @@ pub(crate) fn cdt_metric(
 /// all three, for every input there is, and the `debug_assert`s below
 /// say so in a form that fails if it ever stops being true. The spindle
 /// arm floors its rows; the sphere's wrap strip spans `π` in `v`, which
-/// the angular count (`sizing::turn_count`) sizes to four rows or more, and its arm asserts that the floor has nothing to do.
+/// the angular count (`sizing::turn_count`) sizes to four rows or more,
+/// and its arm asserts that the floor has nothing to do.
 ///
 /// A count of 1 on either axis empties the interior grid's
 /// `1..nu × 1..nv` ranges, so the OTHER axis' schedule is computed and
@@ -1250,14 +1251,17 @@ fn grid_counts(
     meridian_interior: usize,
     wrap_strip: bool,
 ) -> Result<(usize, usize), TessellateError> {
-    let (hu, hv) = row.steps(crate::correction::first_guess_target(delta));
+    let (nu, nv) = row.counts(
+        (uspan, vspan),
+        row.steps(crate::correction::first_guess_target(delta)),
+    )?;
     match row.kind() {
         Analytic::Cylinder { .. } => {
             debug_assert!(!has_pole, "a cylinder's row lists no singular point");
             debug_assert!(!wrap_strip, "a cylinder's row lists no singular point");
             // `(nu, 1)`: ruled in v at constant radius, so no rows in
             // any column count; the cone arm below has the same shape.
-            Ok((turn_count(uspan, hu)?, 1))
+            Ok((nu, 1))
         }
         // `(nu, 1)`, the cylinder's shape and for its reason: no rows.
         // `cert::cert_cone` charges a chord across `Δu` no more than its
@@ -1270,10 +1274,9 @@ fn grid_counts(
         // triangles and move no bound.
         Analytic::Cone { .. } => {
             debug_assert!(!wrap_strip, "a cone's row lists one singular point");
-            Ok((turn_count(uspan, hu)?, 1))
+            Ok((nu, 1))
         }
         Analytic::Sphere { .. } => {
-            let (nu, nv) = (turn_count(uspan, hu)?, turn_count(vspan, hv)?);
             // D2 addendum row 5 — and the whole warrant for calling
             // this arm PROPHYLACTIC rather than corrective
             // (`pole_columns`). Assert the MECHANISM, not the
@@ -1300,15 +1303,12 @@ fn grid_counts(
         Analytic::Torus { .. } => {
             debug_assert!(!has_pole, "a torus's row lists no singular point");
             debug_assert!(!wrap_strip, "a torus's row lists no singular point");
-            Ok((turn_count(uspan, hu)?, turn_count(vspan, hv)?))
+            Ok((nu, nv))
         }
         // The torus's steps; an apex is a pole entry, so a face at one
         // takes the pole column rule as the sphere's does, and a wrap
         // strip between its two apexes the row floor.
-        Analytic::Spindle { .. } => Ok((
-            pole_columns(turn_count(uspan, hu)?, has_pole),
-            meridian_rows(turn_count(vspan, hv)?, wrap_strip),
-        )),
+        Analytic::Spindle { .. } => Ok((pole_columns(nu, has_pole), meridian_rows(nv, wrap_strip))),
     }
 }
 
@@ -1324,7 +1324,7 @@ mod tests {
     //! and the sweep showing nothing this build authors trips it.
 
     use super::*;
-    use crate::sizing::{MAX_ANGULAR_STEP, ceil_count};
+    use crate::sizing::{MAX_ANGULAR_STEP, ceil_count, turn_count};
     use geom_core::Tol;
     use geom_core::{Affine3, Point2, Vec2, Vec3};
     use profile::{
