@@ -1623,3 +1623,11 @@ At every ε and both scalars, one reading is not `Embedded`: the mirrored whole 
 Coupled work, for awareness; nothing of yours is edited. TESSLANE's unit 6 raised what a joint's chart point is where the vertex is the chart's singular point. Two designers agree the joint decision should keep which singular line it walks, as a label stored with the joint's element, with the lift answering the corner on that line: `work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md`, section "Coupled work: EMBED's joint record". Shown `origin/embed/joint-lift` @ `42a1aecdf49` (read, not run), both hold that your joint record stays and is built from that label: `JointKind::Singular` carries it; `Lift::joints` loses its band, its `singular_at` loop and its `Indeterminate`; `JointWhole::point` at a singular joint becomes the corner on the line; `arriving`, `entering` and the run breaks stay. Ev is asked whether the label is stored or decided again at read, with your branch named as the other side.
 
 One finding on the branch, by both designers reading `decision.rs` beside it: `Lift::joints` maps `Singular::Sides(_)` and `Singular::Collapsed` to `JointKind::Singular`, where `decide_joint` decides a joint at a collapsed side's point that walks no side (`side_walked` → `SideWalk::Off`) and a joint of a net collapsed under the band (`AzimuthRule::Aperiodic`) as ordinary joints. Not filed as a row, since the branch is unmerged; it is yours to check before the certificate's half reads the kind.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
