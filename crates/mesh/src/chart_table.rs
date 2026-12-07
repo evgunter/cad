@@ -9,11 +9,11 @@
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
 //! - on an analytic chart, the **lattice** the chart lane lays from those
-//!   steps ([`AnalyticRow::lattice_steps`]: rows every `ρ_max` times the
-//!   columns' counted width on a cone, square in 3-D at the face's widest
-//!   radius), the rows it lays over a face's
-//!   `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the cone
-//!   graded to the row's own radius, and none on the cylinder), with
+//!   steps: the rows it lays over a face's `v` window
+//!   ([`AnalyticRow::lattice_rows`]: that step's; on the cone every
+//!   `ρ_max` times the columns' counted width, square in 3-D at the face's
+//!   widest radius and graded to the row's own radius; none on the
+//!   cylinder), with
 //!   **the floor of one row** on a strip the lane says lies on one
 //!   meridian, and the plane its triangulation runs in: the chart in its
 //!   **metric** ([`AnalyticRow::trimmed_metric`]), or on the cone its
@@ -374,31 +374,14 @@ impl<'a> AnalyticRow<'a> {
         ceil_count(span, self.width(axis, step))
     }
 
-    /// The steps a lane's lattice lays, `(column, row step)`, from the
-    /// width its columns are counted at ([`Self::width`] on `u`) and the
-    /// cell step `hv`
-    /// ([`Self::steps`]): on a cone, rows every `ρ_max·column` metres,
-    /// square in 3-D at the face's largest radius at that width, which
-    /// shape the triangulation and move no bound; elsewhere `hv` as it is
-    /// (a cylinder's unbounded: [`Self::lattice_rows`] lays no row there).
-    /// The width is finite where `hu` is `+∞`.
-    ///
-    /// A cone's row step has one reader: the chart lane lays
-    /// [`Self::lattice_rows`] from it, graded. It lays none on a face it
-    /// walks (`crate::ruled_walk`).
-    pub(crate) fn lattice_steps(&self, column: f64, hv: f64) -> (f64, f64) {
-        match self.kind() {
-            Analytic::Cone { rho_max: lever, .. } => (column, lever * column),
-            Analytic::Cylinder { .. }
-            | Analytic::Sphere { .. }
-            | Analytic::Torus { .. }
-            | Analytic::Spindle { .. } => (column, hv),
-        }
-    }
-
     /// **The interior rows of the chart lane's lattice over the face's
-    /// `v` window `(v0, v1)`**, from the lattice steps `(hu, hv)`
-    /// ([`Self::lattice_steps`]), ascending.
+    /// `v` window `(v0, v1)`**, ascending, from `hu`, the width its
+    /// columns are counted at ([`Self::width`] on `u`), and `hv`, the cell
+    /// step ([`Self::steps`]). On a cone the row step is `ρ_max·hu`
+    /// metres, square in 3-D at the face's largest radius at that width,
+    /// and shapes the triangulation without moving a bound; it reads the
+    /// width, not the step, which may be `+∞`. A cone's rows are laid
+    /// only on a face the lane does not walk (`crate::ruled_walk`).
     ///
     /// **The cylinder: none.** Argued: every line `u = const` is straight
     /// on the surface, so a triangle's deviation is set by its span round
@@ -493,7 +476,11 @@ impl<'a> AnalyticRow<'a> {
         #[allow(clippy::cast_precision_loss)]
         let lerp = |a: f64, b: f64, j: usize, n: usize| a + (b - a) * (j as f64 / n as f64);
         match self.kind() {
-            Analytic::Cone { half_angle, .. } => {
+            Analytic::Cone {
+                half_angle,
+                rho_max: lever,
+            } => {
+                let hv = lever * hu;
                 // `√|v|` signed: one formula for a window on either nappe
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
@@ -1001,10 +988,11 @@ mod tests {
                 let what = format!("α {half_angle}, window ({low}, {widest}), target {target}");
                 let (sin, cos) = half_angle.sin_cos();
                 let row = AnalyticRow::new(&cone, widest * sin).unwrap();
-                // A column of the step's own width.
-                let (hu, hv) = row.steps(target);
-                let (hu, hv) = row.lattice_steps(hu, hv);
-                let rows = row.lattice_rows((low, widest), (hu, hv), false).unwrap();
+                // A column of the step's own width, and the row step the
+                // cone arm lays from it.
+                let (hu, cell) = row.steps(target);
+                let rows = row.lattice_rows((low, widest), (hu, cell), false).unwrap();
+                let hv = widest * sin * hu;
                 // The lattice's own sag at its widest radius: the rim
                 // chord across one column there.
                 let lattice_sag = sag(half_angle, (0.0, widest), (hu, widest));
@@ -1084,7 +1072,9 @@ mod tests {
                         rows[0]
                     );
                 }
-                let mirrored = row.lattice_rows((-widest, -low), (hu, hv), false).unwrap();
+                let mirrored = row
+                    .lattice_rows((-widest, -low), (hu, cell), false)
+                    .unwrap();
                 assert!(
                     mirrored.len() == rows.len()
                         && mirrored

@@ -653,11 +653,8 @@ pub(crate) fn tessellate_trimmed(
                 a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
             )?;
             let width = a.width(geom_brep::ChartAxis::U, hu);
-            let rows = a.lattice_rows(
-                (v0, v1),
-                a.lattice_steps(width, hv),
-                on_one_meridian(&polygon, (u0, u1)),
-            )?;
+            let rows =
+                a.lattice_rows((v0, v1), (width, hv), on_one_meridian(&polygon, (u0, u1)))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
