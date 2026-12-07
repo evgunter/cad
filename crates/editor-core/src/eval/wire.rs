@@ -6320,7 +6320,7 @@ impl Arrivals {
         self,
         body: &topo::Body<T>,
         table: &names::NameTable,
-        rows: Vec<topo::Coincidence>,
+        rows: Vec<topo::OwnRow>,
     ) -> (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>) {
         let named = crate::checks::at_rest::arrival_rows(
             body,

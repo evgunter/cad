@@ -166,7 +166,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             else {
                 return None;
             };
-            let surface = body.face_surface(face).ok()?;
+            let surface = body.proven_face(face).surface().ok()?;
             let window =
                 geom_brep::Reach::Ball(crate::cover::face_ball_about(body, face, at, band).ok()?);
             section_span(
@@ -200,7 +200,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             .map(|(k, sector)| {
                 let (end, start) = (&star.bounds[k], star.start(k));
                 let face = match sector.at {
-                    StarFace::Tangent(_) => body.face_surface(sector.face).ok().cloned(),
+                    StarFace::Tangent(_) => body.proven_face(sector.face).surface().ok().cloned(),
                     StarFace::Apex(_) => None,
                 };
                 let arm = face.as_ref().and_then(|surface| {
