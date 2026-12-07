@@ -12,6 +12,7 @@ cost: E
 Found by `heldrecords/split-escalation-typed`'s sweep. That branch maps a finish whose every finding is a census reading in band (`topo::NotFinished::census_escalation`, `finish.rs`) to the split's `SplitFinishError::ResultEscalated` and the Boolean's `BooleanError::Escalated { decision: BooleanDecision::Census(_) }`. Every other door that finishes a body it built still folds the same reading into its not-finished variant, with no decision or margin:
 
 - `crates/topo/src/shell.rs` `ShellError::NotValid` (the `Fed::NotFinished` arm);
+- `crates/topo/src/finish.rs`, the leaf move door (`Replay::moved_by`), `MoveError::NotFinished`;
 - `crates/sweep/src/extrude.rs` `ExtrudeError::NotFinished`, `loft.rs` `LoftError::NotFinished`, `path_sweep.rs` `PathSweepError::NotFinished`, `revolve/mod.rs` `RevolveError::NotFinished` (and `revolve/tube.rs` through it), `blend/surgery.rs` `BlendError::NotFinished`;
 - `crates/editor-core/src/eval/wire.rs` and `eval/wire/distribute.rs` `NodeErrorKind::NotFinished`, `product.rs` `ProductError::ProductInvalid`;
 - `crates/pncad/src/export.rs` `ComposeError::NotFinished` and `ProductError::ProductInvalid`;

@@ -918,8 +918,6 @@ pub(crate) const CORNER_EDGES: &str = corner_edges!();
 /// The lever of a ring a fate cut cannot wind
 /// ([`BooleanDecision::CutRingWinding`]): the ring bounds the region the
 /// kept face holds of the dropped one, so moving the parts widens it.
-const CENSUS_LEVER: &str = "move the parts so the cells the operation recorded touching clearly touch or lie clearly apart";
-
 const CUT_RING_WINDING: &str = "move the parts so the region one coincident face holds of the other spans clearly more than \
      the tolerance";
 
@@ -1242,6 +1240,9 @@ enum Ending {
     /// margin the refusal carries binds the operation, and no tolerance is
     /// offered: the walk's one table still gives the lever.
     Placement(ContainDecision, Escalation),
+    /// A census reading of the result: the census's own recourse for
+    /// its finding ([`crate::CensusEscalation::recourse`]).
+    Census(crate::CensusDecision),
 }
 
 impl Ending {
@@ -1254,6 +1255,12 @@ impl Ending {
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
+            Self::Census(decision) => crate::CensusEscalation {
+                decision,
+                cause: *diag,
+            }
+            .recourse()
+            .into_owned(),
         }
     }
 }
@@ -1617,9 +1624,17 @@ impl BooleanDecision {
             Self::LineWedges => Ending::Lever(LINE_WEDGES_LEVER),
             Self::EdgeOnFaces => Ending::Lever(crate::merge_faces::EDGE_ON_FACES_LEVER),
             Self::Sphere(question) => question.ending(),
-            // Every definite verdict passes: the record confirmed, or
-            // read false, which is the record's refusal of its own.
-            Self::Census(_) => Ending::Lever(CENSUS_LEVER),
+            // The walk's decision ends as the Boolean's own containment
+            // escalation does, offering no tolerance (`Ending::Placement`).
+            Self::Census(crate::CensusDecision::Containment {
+                decision,
+                escalation,
+            }) => Self::Containment {
+                decision,
+                escalation,
+            }
+            .ending(diag),
+            Self::Census(decision) => Ending::Census(decision),
             // A broken invariant, as the check's definite refusal says.
             Self::SelfCheck(_) => Ending::Unsized(Unsized::Defect),
         }
@@ -1909,12 +1924,21 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
                 BooleanDecisionKind::Census => [
                     crate::CensusDecision::Touch,
+                    crate::CensusDecision::SpanOverlap,
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
-                    crate::CensusDecision::Containment,
                 ]
+                .into_iter()
+                .chain(
+                    crate::boolean::CONTAINMENT_RAISED.map(|(decision, escalation)| {
+                        crate::CensusDecision::Containment {
+                            decision,
+                            escalation,
+                        }
+                    }),
+                )
                 .map(BooleanDecision::Census)
-                .to_vec(),
+                .collect(),
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
                 }
@@ -1996,6 +2020,9 @@ pub(in crate::boolean) mod tests {
         /// The containment walk's decision's own lever, which its rows in
         /// `contain` pin independently, and no tolerance.
         Placement(ContainDecision, Escalation),
+        /// The census's own subject and recourse for its finding, which
+        /// `finish`'s and `validate`'s rows pin independently.
+        Census(crate::CensusDecision),
     }
 
     /// Each coincidence's subject, as a literal.
@@ -2490,20 +2517,21 @@ pub(in crate::boolean) mod tests {
                 "whether a split point lies on the circle it was placed on",
                 Ending::Defect,
             ),
-            BooleanDecision::Census(decision) => (
-                match decision {
-                    crate::CensusDecision::Touch => "whether two parts of the body touch",
-                    crate::CensusDecision::FacesTouch => "whether two faces touch",
-                    crate::CensusDecision::RegionsOverlap => "whether two faces' regions overlap",
-                    crate::CensusDecision::Containment => {
-                        "whether a point lies inside a face, on its boundary, or outside it"
-                    }
-                },
-                Ending::Lever(
-                    "Recourse: move the parts so the cells the operation recorded touching \
-                     clearly touch or lie clearly apart",
-                ),
+            BooleanDecision::Census(crate::CensusDecision::Containment {
+                decision,
+                escalation,
+            }) => (
+                crate::contain::placement_subject(decision),
+                want(
+                    BooleanDecision::Containment {
+                        decision,
+                        escalation,
+                    },
+                    readable,
+                )
+                .1,
             ),
+            BooleanDecision::Census(decision) => (decision.subject(), Ending::Census(decision)),
             BooleanDecision::CutRingWinding => (
                 "which way a ring that the cut of a coincident face closes winds",
                 Ending::Lever(
@@ -2667,6 +2695,18 @@ pub(in crate::boolean) mod tests {
                             "{label}: {text}"
                         );
                         assert!(!text.contains("tighten"), "{label}: {text}");
+                    }
+                    Ending::Census(d) => {
+                        assert!(
+                            matches!(decision.ending(&diag), super::Ending::Census(c) if c == d),
+                            "{label}: the census's decision, carried"
+                        );
+                        let recourse = crate::CensusEscalation {
+                            decision: d,
+                            cause: diag,
+                        }
+                        .recourse();
+                        assert_eq!(tail, Some(recourse.as_ref()), "{label}: {text}");
                     }
                 }
             }

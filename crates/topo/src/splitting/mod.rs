@@ -1460,7 +1460,9 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// ([`SplitFinishError::ResultInvalid`]) and, as sorted into its
 /// solids, finished at its scalar ([`crate::AtRestPolicy::finish`], the
 /// gate the Boolean's result passes; [`SplitFinishError::ResultNotAtRest`]
-/// carries every finding). So at a certifying scalar no side is returned
+/// carries every finding, and [`SplitFinishError::ResultEscalated`] a
+/// refusal every finding of which is the census reading a record of the
+/// side in band). So at a certifying scalar no side is returned
 /// that [`crate::validate_geometric`] refuses. A pinch side's pieces
 /// touching at a vertex need no contact record, since their copies of
 /// the pinched vertex share its point key, and the ON verdict that
@@ -1502,7 +1504,7 @@ where
             // at the Boolean's gate: the side answers with the finish's
             // finding set, sorted where the sort reads it whole.
             let not_at_rest =
-                |findings| SplitError::from(SplitFinishError::at_rest(side, findings));
+                |findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings });
             // No record is handed: the operand's records are carried to
             // the sides below, once both are sorted, so a side refused
             // here answers without what its carry would have found
@@ -1671,10 +1673,15 @@ mod gate_reads_carried_records {
                 );
                 let text =
                     SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
+                let own = findings[0].to_string();
+                let recourse = escalation.recourse();
                 assert!(
-                    text.contains("whether two parts of the body touch")
-                        && text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
-                    "the decision's subject, ending in the split's lever: {text}"
+                    own.ends_with(recourse.as_ref())
+                        && text.ends_with(recourse.as_ref())
+                        && text.contains("whether two parts of the body touch")
+                        && !text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
+                    "the decision's subject, ending in the finding's own recourse \
+                     {recourse:?}, not the plane's: {text}"
                 );
             }
             other => panic!(

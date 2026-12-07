@@ -7104,7 +7104,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {
-        crate::finish::Fed::NotFinished(findings) => BooleanError::result_refused(findings),
+        crate::finish::Fed::NotFinished(findings) => BooleanError::ResultInvalid { findings },
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;

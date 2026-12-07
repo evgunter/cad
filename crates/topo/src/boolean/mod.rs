@@ -4841,11 +4841,14 @@ pub enum BooleanError {
     /// finished bodies, so no finding is carried in from an operand:
     /// each is a defect in what the door built, a wrong verdict of the
     /// validator's own, or a reading in band its family's lever reaches.
+    /// A refusal every finding of which is the census reading a recorded
+    /// pair in band is not this but [`Self::Escalated`] with
+    /// [`BooleanDecision::Census`] ([`crate::NotFinished::census_escalation`]).
     ///
     /// No ladder reads it (raised by the result's gate, after the reduction where every reader of
     /// [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in for a class it does not
-    /// have: its findings mix readings in band and kernel faults. The first ladder that reads one
-    /// splits it by cause.
+    /// have: its findings mix tier 3's readings in band and kernel faults. The first ladder that
+    /// reads one splits it by cause.
     ResultInvalid {
         /// The finish's findings.
         findings: crate::NotFinished,

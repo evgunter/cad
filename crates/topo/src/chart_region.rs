@@ -408,7 +408,7 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
     "Recourse: rescale the model so every edge length is an ordinary number";
 
 /// What [`ChartRegionError::Escalated`] leaves undecided.
-const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
+pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
 impl ChartRegionError {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), by

@@ -1581,17 +1581,16 @@ impl SplitFinishError {
             ),
             Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::ResultEscalated {
-                side,
-                escalation: crate::CensusEscalation { decision, cause },
-                ..
-            } => cause
+                side, escalation, ..
+            } => escalation
+                .cause
                 .undecided(
                     format_args!(
                         "on the {} side of the plane, {}",
                         side.word(),
-                        decision.subject()
+                        escalation.decision.subject()
                     ),
-                    cause.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
+                    escalation.recourse(),
                 )
                 .fmt(f),
             Self::ResultNotAtRest { side, findings } => write!(
