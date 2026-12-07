@@ -73,3 +73,36 @@ extended to a vertex on one clip whose edge is not shared. Whether the
 separators then part a tangent pair at the vertex is not measured: the
 heading bisector through a `Seam` ruling must lean across the common
 tangent plane, not along it.
+
+## Read by `embedchart/reflex-unshared-clip` (2026-12-06)
+
+`zero_of` names the corner point where one clip holds the vertex: a
+`rect_corners` corner (the touch unchanged: each line at the cell's side
+or outside it by `few_ulps`, never inside) at a loose vertex held by
+exactly one line clip whose side is one of the corner's two, where the
+pair shares an edge in reach. With no edge shared in reach the side
+through the vertex is read, as before
+(`a_vertex_on_a_clip_is_its_side_through_not_the_corner`).
+
+**The first witness stays refusing here.** On the copy a turn up the
+ruling's line is placed `[7.853981633974483, 7.853981633974484]`, an
+ulp wide, and the cell's `XHi` is `7.853981633974484`, `5.8e-16` past
+`5π/2`: the line lies an ulp inside the cell. `present_chart` reads it
+outside the cell by the touch's other sense (a cell reaching no more
+than `few_ulps` past a line onto its face side), but `rect_corners`
+keeps the stored touch's sense only, so the vertex is no corner of the
+rectangle and the zero is none. That is not a period-handling defect:
+the line is enclosed right, and the cell's dyadic bound lands past the
+true line on that copy (on the stored copy, `f64(π/2)` is `6.1e-17`
+short of `π/2`, the other two witnesses' case).
+
+**No witness turns on this alone.** With the corner named, the second
+and third witnesses' cylinders read `None` under every separator: the
+plane through a tangent ruling leans off the tangent plane by about a
+cell's eighth, `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`
+(EMBEDSMOOTH). The Cylinder/Cylinder witness is certified at its vertex
+and then refuses on the distance walk, a tangent neighbour pair with no
+shared cell in reach
+(`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`,
+EMBEDWALK).
+
