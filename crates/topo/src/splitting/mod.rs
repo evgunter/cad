@@ -1748,3 +1748,52 @@ mod edge_in_plane_rows {
         }
     }
 }
+
+/// Review probe (delta): one in-band finding, the split's and the Boolean's text.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod review_render_probe {
+    use super::{SplitError, SplitFinishError};
+    #[test]
+    fn probe_render_split_vs_boolean() {
+        let diag = |p| geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some(p),
+            terminal_sliver: false,
+        };
+        let un = |cause| crate::ValidationError::CensusUnsupported {
+            subject: crate::validate::CensusSubject::FacePair(Default::default(), Default::default()),
+            cause,
+        };
+        let mut fs = vec![
+            crate::ValidationError::CensusEscalated { cause: diag("plane_eq_offset") },
+            crate::ValidationError::CensusEscalated { cause: diag(crate::census::SPAN_ROUNDING) },
+            un(crate::validate::CensusUnsupportedCause::ContactLane(
+                crate::contact::ContactRefusal::Escalated { diag: diag("contact_gap") },
+            )),
+            un(crate::validate::CensusUnsupportedCause::ChartRegion(
+                crate::ChartRegionError::Escalated(diag("region_overlap")),
+            )),
+        ];
+        for (decision, escalation) in crate::contain::CONTAINMENT_RAISED {
+            fs.push(un(crate::validate::CensusUnsupportedCause::Containment(
+                crate::ContainError::Escalated { decision, escalation, diag: diag("loop_boundary") },
+            )));
+        }
+        for f in fs {
+            let own = f.to_string();
+            let findings = crate::NotFinished::for_tests(vec![f]);
+            let side = crate::splitting::PlaneSide::Above;
+            let split = SplitError::Finish(SplitFinishError::at_rest(side, findings.clone()))
+                .render(geom_brep::recourse::Reading::Build);
+            let e = findings.census_escalation().unwrap();
+            let boolean = crate::BooleanError::Escalated {
+                decision: crate::BooleanDecision::Census(e.decision),
+                diag: e.cause,
+            }
+            .render(geom_brep::recourse::Reading::Build);
+            eprintln!("OWN: {own}\nSPLIT: {split}\nBOOL: {boolean}\n");
+        }
+    }
+}
