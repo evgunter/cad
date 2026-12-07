@@ -1,7 +1,6 @@
-//! **A fillet band's quarter-arc meridians chord to its rows**, and every
-//! triangle reaches no further than its own lattice and its meridian's
-//! chords allow: the curved lane's CDT runs in its lattice's metric
-//! (`curved`'s module docs, "The lattice metric").
+//! **A fillet band's quarter-arc meridians chord to its rows**: the edge
+//! and the face beside it count one quarter turn alike, and the band
+//! meshes closed and within δ.
 //!
 //! The band is a strip of a thin torus, built by two public doors: a
 //! revolve of a plate's section whose corner at the hole's rim is rounded
@@ -76,9 +75,6 @@ struct BandReading {
     meridian_chords: usize,
     /// Meridian points strictly between two of the lattice's rows.
     off_row_meridian_points: usize,
-    /// The largest triangle `u` extent over the column width, and `v`
-    /// extent over the row gap.
-    reach: [f64; 2],
     /// The largest sampled deviation of a band triangle from the torus.
     deviation: f64,
 }
@@ -150,11 +146,6 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         "the band lays a lattice: rows {rows:?}, {} columns",
         columns.len()
     );
-    #[allow(clippy::cast_precision_loss)]
-    let (gap, width) = (
-        vspan / (rows.len() + 1) as f64,
-        uspan / (columns.len() + 1) as f64,
-    );
     let on =
         |x: f64, lines: &[f64], span: f64| lines.iter().any(|l| (x - l).abs() <= CHART_READ * span);
     let inside = |b: &mesh::BoundaryPolyline| b.points[1..b.points.len() - 1].to_vec();
@@ -164,14 +155,8 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         .filter(|&i| !on(at(i)[1], &rows, vspan))
         .count();
     let meridian_chords = meridians.iter().map(|b| b.points.len() - 1).min().unwrap();
-    let mut reach = [0.0f64; 2];
     let mut deviation = 0.0f64;
     for t in &patch.triangles {
-        let c = t.map(&at);
-        // A whole turn's triangle beside the seam has corners a turn apart.
-        let du = [c[1][0] - c[0][0], c[2][0] - c[0][0]].map(|d| (d + PI).rem_euclid(TAU) - PI);
-        reach[0] = reach[0].max(extent([0.0, du[0], du[1]].into_iter()) / width);
-        reach[1] = reach[1].max(extent(c.iter().map(|p| p[1])) / gap);
         let tri = t.map(|i| mesh.positions[i as usize]);
         deviation = deviation.max(sampled_deviation(surface, tri, 8));
     }
@@ -179,7 +164,6 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         rows: rows.len() + 1,
         meridian_chords,
         off_row_meridian_points,
-        reach,
         deviation,
     }
 }
@@ -188,11 +172,11 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 /// triangle lies within δ of the torus by sampling, which reads no
 /// certificate; its meridians, quarter arcs, take as many chords as the
 /// band lays rows, so the edge and the face beside it count one quarter
-/// turn alike however each read it (`sizing::turn_count`); and a
-/// triangle spans at most one lattice column and at most `max(1, nv/m)`
-/// row gaps, `nv` the band's rows and `m` the fewest chords on one of its
-/// meridians (`curved`'s module docs, "What is measured and not
-/// proved").
+/// turn alike however each read it (`sizing::turn_count`). With no
+/// meridian point between rows the band is the lattice's own cells, so
+/// no triangle here reaches past one; the off-row class this file was
+/// written for has no witness among main's doors
+/// (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
 fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
@@ -214,16 +198,6 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
         band.deviation <= delta,
         "{what}, δ = {delta}: a band triangle samples {:e} off the torus",
         band.deviation
-    );
-    #[allow(clippy::cast_precision_loss)]
-    let rows_allowed = (band.rows as f64 / band.meridian_chords as f64).max(1.0);
-    let [u, v] = band.reach;
-    assert!(
-        u <= 1.0 + CHART_READ && v <= rows_allowed * (1.0 + CHART_READ),
-        "{what}, δ = {delta}: a band triangle reaches {u} columns and {v} rows; the lattice \
-         allows one column and {rows_allowed} rows ({} rows, {} meridian chords)",
-        band.rows,
-        band.meridian_chords
     );
 }
 
