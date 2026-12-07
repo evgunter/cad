@@ -1369,11 +1369,27 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
     /// does not decide positive over the piece refuses
     /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
-    /// pole end, whose azimuth is the reduced radial's.
+    /// pole end, whose azimuth is the reduced radial's. A net's image
+    /// asked past the net's knot domain refuses
+    /// ([`NoSpeedBound::OutsideDomain`]), as a general image's does:
+    /// there the image is the end span's polynomial extended, and each
+    /// piece's box reads only what of `[t0, t1]` lies on its own knots.
     pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
         if self.pole.is_some() {
             return Err(NoSpeedBound::ThroughSingularSet);
+        }
+        // The asked span against the domain, before any piece clips it
+        // to its own knots (`frame_rate_clipped`, `frame_box_clipped`).
+        if let FramedCarrier::Net(net) = &self.carrier {
+            let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
+            else {
+                return Err(NoSpeedBound::NotASpan);
+            };
+            let (d0, d1) = net.domain();
+            if !(a >= d0 && b <= d1) {
+                return Err(NoSpeedBound::OutsideDomain);
+            }
         }
         let (lo, hi) = self.overlapped(t0, t1).ok_or(NoSpeedBound::NotASpan)?;
         let mut acc: Option<ChartWindow<T>> = None;
