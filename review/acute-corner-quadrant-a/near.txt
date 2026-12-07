@@ -1,0 +1,176 @@
+REVIEW zero θ 1e-2 shared 0 mfalse: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-2 shared 0 mtrue: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-2 shared 1 mfalse: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-2 shared 1 mtrue: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-4 shared 0 mfalse: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-4 shared 0 mtrue: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-4 shared 1 mfalse: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-4 shared 1 mtrue: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-6 shared 0 mfalse: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-6 shared 0 mtrue: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-6 shared 1 mfalse: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-6 shared 1 mtrue: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-8 shared 0 mfalse: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-8 shared 0 mtrue: [Certified { corner: false }, Certified { corner: false }]
+REVIEW zero θ 1e-8 shared 1 mfalse: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW zero θ 1e-8 shared 1 mtrue: [Cusp { shared: Edge(EdgeKey(1v1)) }, Cusp { shared: Edge(EdgeKey(1v1)) }]
+REVIEW near: θ 1e-2 φ 0e0 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 0e0 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 0e0 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-2 φ 0e0 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-2 φ 1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-2 φ 1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-2 φ -1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-2 φ -1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-2 φ 1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-2 φ 1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-2 φ -1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-2 φ -1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-2 φ 1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-6 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-6 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-6 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-6 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-3 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 1e-3 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-3 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ -1e-3 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 3e-1 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 3e-1 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-2 φ 3e-1 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-2 φ 3e-1 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 0e0 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 0e0 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 0e0 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ 0e0 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-4 φ -1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-4 φ 1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-3 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 1e-3 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-3 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ -1e-3 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 3e-1 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 3e-1 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-4 φ 3e-1 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-4 φ 3e-1 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 0e0 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 0e0 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 0e0 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ 0e0 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 1e-3 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ 1e-3 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ -1e-3 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-6 φ -1e-3 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-6 φ 3e-1 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 3e-1 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-6 φ 3e-1 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-6 φ 3e-1 shared 1 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 0e0 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 0e0 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 0e0 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ 0e0 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-12 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-12 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-12 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-12 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-9 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-9 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-9 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-9 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-6 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-6 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-6 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-6 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 1e-3 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ 1e-3 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-3 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-3 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ -1e-3 shared 1 mfalse: certified 0/2
+REVIEW near: θ 1e-8 φ -1e-3 shared 1 mtrue: certified 0/2
+REVIEW near: θ 1e-8 φ 3e-1 shared 0 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 3e-1 shared 0 mtrue: certified 2/2
+REVIEW near: θ 1e-8 φ 3e-1 shared 1 mfalse: certified 2/2
+REVIEW near: θ 1e-8 φ 3e-1 shared 1 mtrue: certified 2/2

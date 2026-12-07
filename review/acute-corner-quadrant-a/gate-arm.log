@@ -1,0 +1,225 @@
+   Compiling topo v0.0.0 (/tmp/claude-0/s/356086018197/scratchpad/gwt/crates/topo)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5m 10s
+────────────
+ Nextest run ID cac1045a-699e-4db1-b459-f22862f105ce with nextest profile: default
+    Starting 18 tests across 1 binary (1285 tests skipped)
+       START [         ] ( 1/18) topo::all contact9_side_codes::a_declared_offset_and_tilt_each_in_band_do_not_bridge_their_sum
+
+running 1 test
+test contact9_side_codes::a_declared_offset_and_tilt_each_in_band_do_not_bridge_their_sum ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.01s
+
+        PASS [   0.022s] ( 1/18) topo::all contact9_side_codes::a_declared_offset_and_tilt_each_in_band_do_not_bridge_their_sum
+       START [         ] ( 2/18) topo::all contact9_side_codes::a_declared_plane_tilt_is_read_across_the_faces
+
+running 1 test
+test contact9_side_codes::a_declared_plane_tilt_is_read_across_the_faces ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.01s
+
+        PASS [   0.014s] ( 2/18) topo::all contact9_side_codes::a_declared_plane_tilt_is_read_across_the_faces
+       START [         ] ( 3/18) topo::all contact9_side_codes::a_dip_inside_the_band_still_reads_on
+
+running 1 test
+test contact9_side_codes::a_dip_inside_the_band_still_reads_on ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.04s
+
+        PASS [   0.042s] ( 3/18) topo::all contact9_side_codes::a_dip_inside_the_band_still_reads_on
+       START [         ] ( 4/18) topo::all contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed
+
+running 1 test
+test contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.28s
+
+        PASS [   0.284s] ( 4/18) topo::all contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed
+       START [         ] ( 5/18) topo::all contact9_side_codes::a_pierce_germ_line_is_read_at_the_sectors_reach
+
+running 1 test
+test contact9_side_codes::a_pierce_germ_line_is_read_at_the_sectors_reach ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.06s
+
+        PASS [   0.067s] ( 5/18) topo::all contact9_side_codes::a_pierce_germ_line_is_read_at_the_sectors_reach
+       START [         ] ( 6/18) topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex
+
+running 1 test
+TRACE refuse(split Depth { max_cell_depth: 40 }) arm=Departure shared=Edge(EdgeKey(17v1)) depth=40 FaceKey(1v1)/FaceKey(8v5) a.u=(9.999961853027344, 10.0) a.v=(-3.814697265625e-5, 0.0) b.u=(-0.0010606601717798227, -0.0010599530649986334) b.v=(0.00035319983720267985, 0.00035355339059327424) near=Some(Near { edges: [(5, 1)], vertices: [VertexKey(14v1)] })
+  note: EXIT unpresented refine=None classes=[(EdgeKey(17v1), Some(Crease(Convex)))]
+   px=Err(Local)
+   py=Err(Local)
+
+thread 'contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex' (4922) panicked at crates/topo/tests/contact9_side_codes.rs:86:9:
+1 mm edges: −: an answer, got the Boolean's result is not a finished body, so no body is returned: whether the boundary meets itself is undecided: no local certificate discharged two touching faces (Departure arm). Recourse: loosen the tolerance, as a last resort; this refusal may indicate a kernel bug worth reporting
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: all::contact9_side_codes::body_of::{closure#0}
+             at ./tests/contact9_side_codes.rs:86:9
+   3: unwrap_or_else<topo::boolean::ops::BooleanResult<f64>, topo::boolean::BooleanError, all::contact9_side_codes::body_of::{closure_env#0}>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1622:23
+   4: body_of
+             at ./tests/contact9_side_codes.rs:85:15
+   5: answers
+             at ./tests/contact9_side_codes.rs:208:15
+   6: a_pierce_reads_a_dipping_edge_at_its_far_vertex
+             at ./tests/contact9_side_codes.rs:265:9
+   7: {closure#0}
+             at ./tests/contact9_side_codes.rs:253:53
+   8: call_once<all::contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex::{closure_env#0}, ()>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex ... FAILED
+
+failures:
+
+failures:
+    contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.26s
+
+        FAIL [   0.280s] ( 6/18) topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex
+       START [         ] ( 7/18) topo::all contact9_side_codes::a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on
+
+running 1 test
+test contact9_side_codes::a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.05s
+
+        PASS [   0.059s] ( 7/18) topo::all contact9_side_codes::a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on
+       START [         ] ( 8/18) topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex
+
+running 1 test
+TRACE refuse(split Depth { max_cell_depth: 40 }) arm=Departure shared=Edge(EdgeKey(17v1)) depth=40 FaceKey(1v3)/FaceKey(8v3) a.u=(-0.0010606601717872987, -0.0010599530649919575) a.v=(0.0006117600632475895, 0.0006123724357092196) b.u=(-3.0000114440918004, -2.9999923706054723) b.v=(-3.0000114440917987, -2.9999923706054705) near=Some(Near { edges: [(2, 4)], vertices: [VertexKey(10v1), VertexKey(12v1)] })
+  note: EXIT unpresented refine=None classes=[(EdgeKey(17v1), Some(Crease(Convex)))]
+   px=Err(Local)
+   py=Err(Local)
+
+thread 'contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex' (4936) panicked at crates/topo/tests/contact9_side_codes.rs:86:9:
+1 mm edges: −: an answer, got the Boolean's result is not a finished body, so no body is returned: whether the boundary meets itself is undecided: no local certificate discharged two touching faces (Departure arm). Recourse: loosen the tolerance, as a last resort; this refusal may indicate a kernel bug worth reporting
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: all::contact9_side_codes::body_of::{closure#0}
+             at ./tests/contact9_side_codes.rs:86:9
+   3: unwrap_or_else<topo::boolean::ops::BooleanResult<f64>, topo::boolean::BooleanError, all::contact9_side_codes::body_of::{closure_env#0}>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1622:23
+   4: body_of
+             at ./tests/contact9_side_codes.rs:85:15
+   5: answers
+             at ./tests/contact9_side_codes.rs:208:15
+   6: a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex
+             at ./tests/contact9_side_codes.rs:298:9
+   7: {closure#0}
+             at ./tests/contact9_side_codes.rs:286:59
+   8: call_once<all::contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex::{closure_env#0}, ()>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex ... FAILED
+
+failures:
+
+failures:
+    contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.22s
+
+        FAIL [   0.235s] ( 8/18) topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex
+       START [         ] ( 9/18) topo::all contact9_side_codes::a_wedge_sweep_bridges_then_escalates_then_contradicts
+
+running 1 test
+test contact9_side_codes::a_wedge_sweep_bridges_then_escalates_then_contradicts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.04s
+
+        PASS [   0.050s] ( 9/18) topo::all contact9_side_codes::a_wedge_sweep_bridges_then_escalates_then_contradicts
+       START [         ] (10/18) topo::all contact9_side_codes::the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read
+
+running 1 test
+test contact9_side_codes::the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.02s
+
+        PASS [   0.026s] (10/18) topo::all contact9_side_codes::the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read
+       START [         ] (11/18) topo::all contact9_side_codes::the_splitting_twin_reads_the_dipping_edge_at_its_far_vertex
+
+running 1 test
+test contact9_side_codes::the_splitting_twin_reads_the_dipping_edge_at_its_far_vertex ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.01s
+
+        PASS [   0.022s] (11/18) topo::all contact9_side_codes::the_splitting_twin_reads_the_dipping_edge_at_its_far_vertex
+       START [         ] (12/18) topo::all sliver_shell_role::a_millimetre_cube_on_a_thin_plate_builds
+
+running 1 test
+test sliver_shell_role::a_millimetre_cube_on_a_thin_plate_builds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.06s
+
+        PASS [   0.074s] (12/18) topo::all sliver_shell_role::a_millimetre_cube_on_a_thin_plate_builds
+       START [         ] (13/18) topo::all sliver_shell_role::a_near_tangent_wedge_tens_of_bands_thick_reads_outer
+
+running 1 test
+SKIPPED (eps too wide for the pose): the near-tangent wedge is a band or less thick at this ε, or past its pose's band
+test sliver_shell_role::a_near_tangent_wedge_tens_of_bands_thick_reads_outer ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (13/18) topo::all sliver_shell_role::a_near_tangent_wedge_tens_of_bands_thick_reads_outer
+       START [         ] (14/18) topo::all sliver_shell_role::a_near_tangent_wedge_whose_volume_is_in_band_reads_its_role_off_a_ray
+
+running 1 test
+SKIPPED (eps too wide for the pose): the near-tangent wedge is a band or less thick at this ε, or past its pose's band
+test sliver_shell_role::a_near_tangent_wedge_whose_volume_is_in_band_reads_its_role_off_a_ray ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.00s
+
+        PASS [   0.008s] (14/18) topo::all sliver_shell_role::a_near_tangent_wedge_whose_volume_is_in_band_reads_its_role_off_a_ray
+       START [         ] (15/18) topo::all sliver_shell_role::a_needle_reads_every_pair_of_its_cells_definite
+
+running 1 test
+test sliver_shell_role::a_needle_reads_every_pair_of_its_cells_definite ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.07s
+
+        PASS [   0.076s] (15/18) topo::all sliver_shell_role::a_needle_reads_every_pair_of_its_cells_definite
+       START [         ] (16/18) topo::all sliver_shell_role::a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders
+
+running 1 test
+test sliver_shell_role::a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.03s
+
+        PASS [   0.036s] (16/18) topo::all sliver_shell_role::a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders
+       START [         ] (17/18) topo::all sliver_shell_role::a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it
+
+running 1 test
+test sliver_shell_role::a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.57s
+
+        PASS [   0.576s] (17/18) topo::all sliver_shell_role::a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it
+       START [         ] (18/18) topo::all sliver_shell_role::a_wedge_beside_a_lump_is_a_solid_of_its_own
+
+running 1 test
+test sliver_shell_role::a_wedge_beside_a_lump_is_a_solid_of_its_own ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1302 filtered out; finished in 0.06s
+
+        PASS [   0.066s] (18/18) topo::all sliver_shell_role::a_wedge_beside_a_lump_is_a_solid_of_its_own
+────────────
+     Summary [   1.953s] 18 tests run: 16 passed, 2 failed, 1285 skipped
+        FAIL [   0.280s] ( 6/18) topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex
+        FAIL [   0.235s] ( 8/18) topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex
+error: test run failed
+EXIT 100

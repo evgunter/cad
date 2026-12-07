@@ -6463,7 +6463,20 @@ fn present_plane<'a>(
             positive(lean(n, w), SELF_INTERSECTION_CORNER)
                 && positive(lean(e, w), SELF_INTERSECTION_CORNER)
         };
-        let acute = in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a);
+        let mutv = std::env::var("REVIEW_MUT").unwrap_or_default();
+        let mutant = |m: &str| mutv.split(',').any(|x| x == m);
+        let acute = if mutant("M0") {
+            false
+        } else if mutant("M4") {
+            // the spike test read off the bisector: the normals' sum's stand-off
+            let (u1, u2) = (unit(n1), unit(n2));
+            let r = [u1[0] + u2[0], u1[1] + u2[1]];
+            positive(lean(r, u1) * length(a), SELF_INTERSECTION_CORNER)
+                && positive(lean(r, u2) * length(bv), SELF_INTERSECTION_CORNER)
+                && positive(lean(a, bv), SELF_INTERSECTION_CORNER)
+        } else {
+            in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a)
+        };
         // The cell stays short of each edge's far end, measured along
         // the edge: past it the face is bounded by what follows the edge,
         // which this arm does not read, so nothing is presented there and
@@ -6537,9 +6550,20 @@ fn present_plane<'a>(
         let shared = match (near_edges.contains(&e1), near_edges.contains(&e2)) {
             (true, false) => Some((e1, a, n1, (v1, w1))),
             (false, true) => Some((e2, bv, n2, (v2, w2))),
+            _ if mutant("M1") => Some((e1, a, n1, (v1, w1))),
             _ => None,
         };
-        if acute && let Some((e, ev, nv, on)) = shared {
+        if (acute || mutant("M5")) && let Some((e, ev, nv, on)) = shared {
+            let other = if e == e1 { bv } else { a };
+            let nv = if mutant("M8") { [-nv[0], -nv[1]] } else { nv };
+            let nv = if mutant("M6") {
+                let (t1, t2) = (unit(a), unit(bv));
+                let r = unit([t1[0] + t2[0], t1[1] + t2[1]]);
+                let l = length(ev);
+                [r[0] * l, r[1] * l]
+            } else {
+                nv
+            };
             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
                 return Err(Unpresented::Local);
             }
@@ -6547,6 +6571,11 @@ fn present_plane<'a>(
             let d = [cell_u - o.x, cell_v - o.y];
             let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
             let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
+            let (x, y) = if mutant("M9") {
+                coords(o, ev, other, Point2::new(cell_u, cell_v))
+            } else {
+                (x, y)
+            };
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local);
             }
@@ -6560,9 +6589,16 @@ fn present_plane<'a>(
                     a: ev,
                     b: nv,
                 },
-                x: (0.0, x.hi()),
-                y: (0.0, y.hi()),
-                zero: zero(e, on)(x),
+                x: (0.0, if mutant("M10") { 4.0 * x.hi() } else { x.hi() }),
+                y: (0.0, if mutant("M10") { 4.0 * y.hi() } else if mutant("M11") { 1e-3 * y.hi() } else { y.hi() }),
+                zero: if mutant("M7") {
+                    match zero(e, on)(x) {
+                        Zero::Side(_, al) => Zero::Side(Side::XLo, al),
+                        z => z,
+                    }
+                } else {
+                    zero(e, on)(x)
+                },
                 corner: false,
                 cache: Cache::default(),
             })));
@@ -6584,7 +6620,7 @@ fn present_plane<'a>(
         // there it is `Structural`, whatever the pair shares; a cell off
         // the vertex may be split to one holding one edge, which is read
         // alone, so there it is `Local`.
-        let ray = if acute {
+        let ray = if acute && !mutant("M2") {
             let (t1, t2) = (unit(a), unit(bv));
             [t1[0] + t2[0], t1[1] + t2[1]]
         } else {
@@ -6627,7 +6663,7 @@ fn present_plane<'a>(
          -> Result<Option<Presented<'a>>, Unpresented> {
             let l = length(e);
             let r = [ray[0] * l, ray[1] * l];
-            let (x, y) = if acute {
+            let (x, y) = if acute && !mutant("M3") {
                 let onto = |w: [Interval; 2]| {
                     ((cell_u - o.x) * w[0] + (cell_v - o.y) * w[1]) / (length(w) * length(w))
                 };
@@ -13967,6 +14003,7 @@ fn first_order(
         }
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
+        if std::env::var_os("REVIEW_TRACE").is_some() { eprintln!("RTRACE vacuous"); }
         return Outcome::Certified { corner: false };
     }
     // What tier 3 decided on the shared edges the pair is near, and the
@@ -13996,7 +14033,7 @@ fn first_order(
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
-                corner: [&px, &py]
+                corner: { if std::env::var_os("REVIEW_TRACE").is_some() { eprintln!("RTRACE end"); } [&px, &py] }
                     .into_iter()
                     .filter_map(|p| p.as_ref().ok())
                     .any(|p| p.pieces().iter().any(|q| q.corner)),
@@ -14092,6 +14129,7 @@ fn first_order(
                     }
                 }
             }
+            if std::env::var_os("REVIEW_TRACE").is_some() { eprintln!("RTRACE carrier"); }
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -14132,7 +14170,7 @@ fn first_order(
         };
         let shared = SharedCell::Vertex(v);
         return match read {
-            Pencil::Parted { corner, .. } => Outcome::Certified { corner },
+            Pencil::Parted { corner, .. } => { if std::env::var_os("REVIEW_TRACE").is_some() { eprintln!("RTRACE pencil"); } Outcome::Certified { corner } },
             Pencil::Contradicted(edge) => Outcome::Refuse(EngineRefusal::TurnContradicted {
                 a: x.face,
                 b: y.face,
@@ -14183,11 +14221,23 @@ fn first_order(
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
     let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
-        planes_through(x, y, near, qx, qy)
-            .into_iter()
-            .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
-            || tied_apart(x, y, near, qx, qy, band)
+        let tr = std::env::var_os("REVIEW_TRACE").is_some();
+        for sep in planes_through(x, y, near, qx, qy) {
+            let dbg = match &sep.0 { Psi::Linear { n, q } => format!("Linear n {n:?} q {q:?}"), _ => "other".to_string() };
+            if apart(qx, qy, sep) {
+                if tr { eprintln!("RTRACE planes_through parts: {dbg} qx {:?} {:?} qy {:?} {:?} zx {} zy {}", qx.x, qx.y, qy.x, qy.y, matches!(qx.zero, Zero::Side(..)), matches!(qy.zero, Zero::Side(..))); }
+                return true;
+            }
+        }
+        if graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep)) {
+            if tr { eprintln!("RTRACE graph parts"); }
+            return true;
+        }
+        if tied_apart(x, y, near, qx, qy, band) {
+            if tr { eprintln!("RTRACE tied parts"); }
+            return true;
+        }
+        false
     };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
@@ -14273,6 +14323,7 @@ fn first_order(
                     .into_iter()
                     .any(|sep| apart(rx, ry, sep))
             }) {
+                if std::env::var_os("REVIEW_TRACE").is_some() { eprintln!("RTRACE alone {:?} {:?}", rx.pieces().iter().map(|p| (p.x, p.y)).collect::<Vec<_>>(), ry.pieces().iter().map(|p| (p.x, p.y)).collect::<Vec<_>>()); }
                 return Outcome::Certified {
                     corner: corner(&rxs) || corner(&rys),
                 };
@@ -20712,6 +20763,258 @@ mod presentation_rows {
                         "{what}, pierced: {got:?}"
                     );
                 }
+            }
+        }
+    }
+
+    // ------------------------------------------- REVIEW PROBES (reviewer A, not for merge)
+
+    fn rv_chart(s: &(Surface<Interval>, Boundary), p: [f64; 3]) -> [f64; 2] {
+        let Surface::Plane { frame } = s.0 else { panic!() };
+        let (o, u, v) = (frame.origin(), frame.u_ref(), frame.v_ref());
+        let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let d = [p[0] - m(o.x), p[1] - m(o.y), p[2] - m(o.z)];
+        [
+            d[0] * m(u.x) + d[1] * m(u.y) + d[2] * m(u.z),
+            d[0] * m(v.x) + d[1] * m(v.y) + d[2] * m(v.z),
+        ]
+    }
+
+    /// Claim 1: every sampled point of the face in the cell lies in some piece;
+    /// the quadrant's extents are the cell's orthogonal projections (tight).
+    #[test]
+    fn review_probe_superset() {
+        let with_v = both_rims_and_vertex_1();
+        let without_v = Local { edges: vec![0, 1], vertices: vec![] };
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let mut quads = 0;
+        let mut checked = 0usize;
+        for theta in [1e-2_f64, 1e-3, 1e-4, 1e-6, 1e-8, 0.3, 1.0, 1.5] {
+            for mirrored in [false, true] {
+                for sense in [true, false] {
+                    let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+                    let f = if sense { f } else { reversed(f) };
+                    let sy = if mirrored { -1.0 } else { 1.0 };
+                    // chart images of the sector's two directions
+                    let c1 = rv_chart(&f, [1.0, 0.0, 0.0]);
+                    let c2 = rv_chart(&f, [theta.cos(), sy * theta.sin(), 0.0]);
+                    let _ = (c1, c2);
+                    let wv = rv_chart(&f, [0.0, sy, 0.0]);
+                    let mut cells: Vec<((f64, f64), (f64, f64), bool)> = vec![
+                        ((-0.05, 0.05), (-0.05, 0.05), true),
+                        ((-0.5, 0.5), (-0.5, 0.5), true),
+                        ((-1e-3, 2e-3), (-1e-3, 1e-3), true),
+                        ((-1e-9, 3e-9), (-2e-9, 2e-9), true),
+                    ];
+                    // off the vertex: straddling the shared line, and on each side
+                    for (x0, x1) in [(0.5, 1.5), (3.0, 4.0), (8.0, 9.0)] {
+                        let w = (x1 * theta.sin()).max(1e-9);
+                        for (y0, y1) in [(-0.3, 0.3), (-w, 2.0 * w), (1e-12, 2.0 * w), (0.3 * w, 0.6 * w)]
+                        {
+                            for sgn in [1.0, -1.0] {
+                                let (a, b) = if sgn > 0.0 { (y0, y1) } else { (-y1, -y0) };
+                                cells.push(((x0, x1), (a, b), false));
+                            }
+                        }
+                    }
+                    for (cu, cv, holds) in cells {
+                        for shared in [0usize, 1] {
+                            for near_v in [true, false] {
+                                let local = if holds { &with_v } else { &without_v };
+                                let nv: Vec<VertexKey> = if near_v { vec![vertex(1)] } else { vec![] };
+                                let cell = cell_of(&f, local, cu, cv);
+                                let what = format!(
+                                    "θ {theta:e} m{mirrored} s{sense} shared {shared} cell {cu:?}×{cv:?}"
+                                );
+                                let Ok(presented) = present_plane(&cell, &[shared], &nv, band()) else {
+                                    continue;
+                                };
+                                let pieces = presented.pieces();
+                                if pieces.len() == 1 && theta < 1.5 {
+                                    quads += 1;
+                                }
+                                let frames: Vec<_> = pieces
+                                    .iter()
+                                    .map(|q| {
+                                        let Map::Affine { o, a, b } = q.map else { panic!() };
+                                        (o.map(mid), a.map(mid), b.map(mid), q.x, q.y)
+                                    })
+                                    .collect();
+                                // enclosure tightness for the quadrant
+                                if let [(o, a, b, x, y)] = frames.as_slice() {
+                                    let l2 = a[0] * a[0] + a[1] * a[1];
+                                    let mut mx = f64::NEG_INFINITY;
+                                    let mut my = f64::NEG_INFINITY;
+                                    for cx in [cu.0, cu.1] {
+                                        for cy in [cv.0, cv.1] {
+                                            let d = [cx - o[0], cy - o[1]];
+                                            mx = mx.max((d[0] * a[0] + d[1] * a[1]) / l2);
+                                            my = my.max((d[0] * b[0] + d[1] * b[1]) / l2);
+                                        }
+                                    }
+                                    let ok = |h: f64, m: f64| h >= m - 1e-12 * m.abs().max(1e-300) - 1e-15 && h <= m + 1e-9 * m.abs() + 1e-15;
+                                    if theta < 1.5 {
+                                        assert!(ok(x.1, mx) && ok(y.1, my), "{what}: extents {x:?} {y:?} vs projections {mx} {my}");
+                                        assert!(x.0 == 0.0 && y.0 == 0.0, "{what}");
+                                    }
+                                }
+                                for i in 0..=40 {
+                                    for j in 0..=40 {
+                                        let at = theta * (1e-6 + (1.0 - 2e-6) * f64::from(i) / 40.0);
+                                        let r = cu.0.max(0.0) + (cu.1.max(0.0) - cu.0.max(0.0)) * f64::from(j) / 40.0;
+                                        let r = r / at.cos().max(1e-3);
+                                        if r <= 0.0 || r >= 9.99 {
+                                            continue;
+                                        }
+                                        let p = rv_chart(&f, [r * at.cos(), sy * r * at.sin(), 0.0]);
+                                        let _ = wv;
+                                        if !(cu.0 <= p[0] && p[0] <= cu.1 && cv.0 <= p[1] && p[1] <= cv.1) {
+                                            continue;
+                                        }
+                                        checked += 1;
+                                        let held = frames.iter().any(|&(o, a, b, x, y)| {
+                                            let d = [p[0] - o[0], p[1] - o[1]];
+                                            let det = a[0] * b[1] - a[1] * b[0];
+                                            let (s, t) = (
+                                                (d[0] * b[1] - d[1] * b[0]) / det,
+                                                (a[0] * d[1] - a[1] * d[0]) / det,
+                                            );
+                                            let tol = 1e-9 * (x.1.abs() + y.1.abs()) + 1e-12;
+                                            x.0 - tol <= s && s <= x.1 + tol && y.0 - tol <= t && t <= y.1 + tol
+                                        });
+                                        assert!(held, "{what}: {p:?} at {at} r {r} in no piece; {frames:?}");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("REVIEW superset: quadrants {quads}, points checked {checked}");
+        assert!(quads > 0 && checked > 0);
+    }
+
+    /// Claim 5c: the quadrant's sine is the face's, term by term, at 1e-2..1e-8, both fold signs.
+    #[test]
+    fn review_probe_sine() {
+        let local = both_rims_and_vertex_1();
+        for theta in ACUTE_ANGLES {
+            if acute_lean_clears(theta) != Some(true) {
+                continue;
+            }
+            for phi in [0.5_f64, -0.5, 1e-3, -1e-3, 1.5] {
+                for shared in [0, 1] {
+                    for mirrored in [false, true] {
+                        for sense in [true, false] {
+                            let [f, g] = acute_fold(theta, phi, shared, mirrored, sense);
+                            let about = (-0.5, 0.5);
+                            let (x, y) = (
+                                cell_keyed(1, &f, &local, about, about),
+                                cell_keyed(2, &g, &local, about, about),
+                            );
+                            let what = format!("θ {theta:e} φ {phi} shared {shared} m{mirrored} s{sense}");
+                            let Ok(Presentation::Of(q)) = present_plane(&x, &[shared], &[vertex(1)], band()) else {
+                                panic!("{what}: one piece");
+                            };
+                            let psi = Psi::Carrier(implicit_of(&y, band()).expect("carrier"));
+                            let got = sign_on(&psi, None, &q, None, band());
+                            let Some(Departs::At(_, sine)) = got else {
+                                panic!("{what}: {got:?}");
+                            };
+                            let want = phi.sin().abs();
+                            assert!(
+                                (sine.lo() - want).abs() <= 1e-9 * want.max(1e-3) && (sine.hi() - want).abs() <= 1e-9 * want.max(1e-3),
+                                "{what}: sine {sine:?} vs {want}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Claim 3: a near-coincident pair with one edge shared and the other not:
+    /// the face folded off the shared rim by a small φ (its far rim near the
+    /// floor's other rim). φ = 0 overlaps and must not certify.
+    #[test]
+    fn review_probe_near_coincident_one_edge_shared() {
+        let mut rows = Vec::new();
+        for theta in [1e-2_f64, 1e-4, 1e-6, 1e-8] {
+            for phi in [0.0_f64, 1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3, 0.3] {
+                for shared in [0, 1] {
+                    for mirrored in [false, true] {
+                        let faces = acute_fold(theta, phi, shared, mirrored, true);
+                        let got = acute_departure(&faces, &[(shared, 1)]);
+                        let c = got.iter().filter(|g| matches!(g, Outcome::Certified { .. })).count();
+                        if phi == 0.0 {
+                            println!("REVIEW zero θ {theta:e} shared {shared} m{mirrored}: {got:?}");
+                        }
+                        rows.push(format!("θ {theta:e} φ {phi:e} shared {shared} m{mirrored}: certified {c}/2"));
+                    }
+                }
+            }
+        }
+        for r in rows {
+            println!("REVIEW near: {r}");
+        }
+    }
+
+    /// Both edges shared: the sector, and what it reads.
+    #[test]
+    fn review_probe_both_shared_and_windows() {
+        let local = both_rims_and_vertex_1();
+        for theta in [1e-2_f64, 1e-4, 1e-6, 1e-8] {
+            let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), false);
+            let cell = cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5));
+            let both = read(present_plane(&cell, &[0, 1], &[vertex(1)], band()));
+            let one = read(present_plane(&cell, &[1], &[vertex(1)], band()));
+            let vtx = read(present_plane(&cell, &[], &[vertex(1)], band()));
+            println!("REVIEW both θ {theta:e}: both {both:?} | one {one:?} | vertex {vtx:?}");
+        }
+        // the window: decided acute (quadrant) but the ray's spike test refuses
+        let eps = Tol::witness().eps();
+        for k in [0.5_f64, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 25.0, 30.0, 35.0, 40.0, 50.0, 60.0] {
+            let theta = k * eps / ACUTE_REACH;
+            let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), false);
+            let cell = cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5));
+            let one = read(present_plane(&cell, &[1], &[vertex(1)], band()));
+            let vtx = read(present_plane(&cell, &[], &[vertex(1)], band()));
+            let one_k = matches!(one, Read::Of(..));
+            println!("REVIEW window width {k}ε: shared-edge quadrant {one_k} | vertex {vtx:?}");
+        }
+        // near right angle and near straight, reflex
+        for theta in [core::f64::consts::FRAC_PI_2 - 1e-12_f64, core::f64::consts::FRAC_PI_2 + 1e-12, core::f64::consts::PI - 1e-12, 4.0, 2.0 * core::f64::consts::PI - 1e-3] {
+            let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), false);
+            let cell = cell_of(&f, &local, (-0.05, 0.05), (-0.05, 0.05));
+            let one = read(present_plane(&cell, &[1], &[vertex(1)], band()));
+            println!("REVIEW band θ {theta}: {one:?}");
+        }
+    }
+
+    /// Claim 2, mechanically: a partner lying in the floor's plane past the
+    /// needle's other rim, inside the quadrant but off the face, with the
+    /// floor's rim 1 declared shared so the floor reads its quadrant. The
+    /// declaration is a lie about the partner (it holds no such rim); the
+    /// probe asks only whether a separator signs the quadrant's off-face part.
+    #[test]
+    fn review_probe_partner_in_the_off_face_part() {
+        for theta in [1e-2_f64, 1e-4, 1e-6] {
+            for mirrored in [false, true] {
+                let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+                let g = acute_sector(PZ, heading(2.0 * theta.to_degrees()), heading(3.0 * theta.to_degrees()), (1, 9), mirrored);
+                let local = both_rims_and_vertex_1();
+                let about = (-0.5, 0.5);
+                println!("REVIEW offface reads f {:?} g {:?}",
+                    read(present_plane(&cell_keyed(1, &f, &local, about, about), &[1], &[vertex(1)], band())),
+                    read(present_plane(&cell_keyed(2, &g, &local, about, about), &[1], &[vertex(1)], band())));
+                if let Ok(Presentation::Of(q)) = present_plane(&cell_keyed(1, &f, &local, about, about), &[1], &[vertex(1)], band()) {
+                    let gc = cell_keyed(2, &g, &local, about, about);
+                    let psi = Psi::Carrier(implicit_of(&gc, band()).expect("carrier"));
+                    println!("REVIEW offface sign of f's quadrant on g's carrier: {:?}", sign_on(&psi, None, &q, None, band()));
+                }
+                let got = acute_departure(&[f, g], &[(1, 1)]);
+                println!("REVIEW offface θ {theta:e} m{mirrored}: {got:?}");
             }
         }
     }
