@@ -2350,12 +2350,13 @@ impl<T: Decide> Cone<T> {
             .map(|(k, s)| {
                 let read = self.settle_side(s, q, rd);
                 let decided_off = matches!(read, Ok(Sign::Positive | Sign::Negative));
+                // A given side is taken where the cone's own reading did not
+                // decide its sign, or a departure gave it.
+                let taken = departed.contains(&k) || !decided_off;
                 let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read) {
                     (None, read) => (read, true),
                     (Some(&(_, side)), Ok(sign)) if sign == side => (Ok(side), true),
-                    (Some(&(_, side)), read)
-                        if departed.contains(&k) || matches!(read, Ok(Sign::Zero) | Err(_)) =>
-                    {
+                    (Some(&(_, side)), read) if taken => {
                         let place = s.place(p, q, rd).ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
@@ -2371,11 +2372,14 @@ impl<T: Decide> Cone<T> {
                         let off = decided_off || place == Some(Place::Outside);
                         return Ok(((against, false), off));
                     }
-                    (Some(_), _) => {
+                    (Some(_), Ok(_)) => {
                         return Err(Unread::Side {
                             sector: k,
                             why: Unsettled::Contradicted,
                         });
+                    }
+                    (Some(_), Err(_)) => {
+                        unreachable!("a given side the cone's reading did not decide is taken")
                     }
                 };
                 let against = self.against_on(k, q, side, rd)?;

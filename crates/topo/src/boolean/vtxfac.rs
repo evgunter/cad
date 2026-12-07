@@ -1007,7 +1007,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     .filter(|on| on.by.at_first_order()),
             )),
             _ => first.and_then(|(code, on)| {
-                super::sectors::charge_tie(on.as_ref(), band)?;
+                super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
                 Ok((code, on))
             }),
         };

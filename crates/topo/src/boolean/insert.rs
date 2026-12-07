@@ -547,6 +547,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 (b_body, contact.b),
                 (&a_sectors[r.a], r.sa),
                 (&b_sectors[r.b], r.sb),
+                r.ray,
                 declared,
                 band,
             ),
@@ -2620,6 +2621,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
     (b_body, b_vertex): (&Body<T>, VertexKey),
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
+    ray: Option<bool>,
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Leaned<T>, BooleanError> {
@@ -2651,7 +2653,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
                 band,
             );
         }
-        return germ_dir((sa, codes_a), (sb, codes_b), band);
+        return germ_dir((sa, codes_a), (sb, codes_b), ray, band);
     }
     let s_a = a_body.proven_face(sa.face).expect_described().clone();
     let s_b = b_body.proven_face(sb.face).expect_described().clone();
@@ -2710,7 +2712,9 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 /// pierce germ is signed by its transition's. A's sector is the cut, B's
 /// face its datum. The record's B codes must name the same ray from B's
 /// side (`n_b × n_a` signed by B's Out bound), which is a comparison of
-/// codes, checked in every build. Membership is not read: the pair search
+/// codes, checked in every build, as is that they name the ray the pair
+/// search recorded the crossing on, where it recorded one
+/// ([`PairRecord::ray`]). Membership is not read: the pair search
 /// records a pair by its cut rule (`sectors::pair_search`), and a bound
 /// read by its departure can stand on the side its direction does not.
 ///
@@ -2721,6 +2725,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 fn germ_dir<T: geom_brep::ScalarLanes>(
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
+    ray: Option<bool>,
     band: Band,
 ) -> Result<Leaned<T>, BooleanError> {
     // A surviving record carries one In and one Out code per side
@@ -2736,6 +2741,16 @@ fn germ_dir<T: geom_brep::ScalarLanes>(
     if out(codes_b) == out(codes_a) {
         return Err(BooleanError::ClassificationInvariant {
             what: "a crossing record's two sides' codes name opposite rays of its germ line",
+        });
+    }
+    // The ray the pair search recorded the crossing on, where it recorded
+    // one (`sectors::cut_ray`): the codes, reclassified since, name it.
+    if let Some(plus) = ray
+        && plus != (out(codes_a) == crate::star::CutEnd::Start)
+    {
+        return Err(BooleanError::ClassificationInvariant {
+            what: "a crossing record's codes name the other ray of its germ line than the pair \
+                   search recorded",
         });
     }
     let line = crate::star::germ_line(
@@ -3108,6 +3123,7 @@ mod tests {
             sb,
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3348,6 +3364,7 @@ mod tests {
             sb: (sa.1, sa.0),
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3523,6 +3540,7 @@ mod tests {
             sb: (sa.1, sa.0),
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -3968,6 +3986,7 @@ mod tests {
             sb,
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -4099,7 +4118,8 @@ mod tests {
         );
         // A crossing's B codes are the flip of its A codes.
         let codes = (SideCode::Out, SideCode::In);
-        let err = germ_dir((&sa, codes), (&sb, (codes.1, codes.0)), band).expect_err("in band");
+        let err =
+            germ_dir((&sa, codes), (&sb, (codes.1, codes.0)), None, band).expect_err("in band");
         assert!(
             matches!(
                 err,
@@ -4885,6 +4905,7 @@ mod tests {
                 sb,
                 intersect: true,
                 coincident: None,
+                ray: None,
             };
             let r = PairRecord {
                 sa: clean(sa),

@@ -1371,6 +1371,11 @@ pub(super) struct PairRecord {
     /// Why the pair is one coincidence, where it is: the record
     /// [`Self::coincident`] makes, every code `On`.
     pub coincident: Option<super::fan::Coincident>,
+    /// Which ray of the two tangent planes' line `m = n_a × n_b` the pair
+    /// search recorded the crossing on ([`cut_ray`]), `true` for `+m`; the
+    /// germ read from the record's codes after reclassification is held
+    /// to it (`insert::germ_dir`). `None` for any other record.
+    pub ray: Option<bool>,
 }
 
 impl PairRecord {
@@ -1389,6 +1394,7 @@ impl PairRecord {
             sb: on,
             intersect: true,
             coincident: Some(by),
+            ray: None,
         }
     }
 
@@ -1633,6 +1639,10 @@ fn sectors_coincide(read: DeclarationRead, diag: geom_core::Indeterminate) -> Bo
     BooleanError::coincidence(Coincide::Sectors, read, diag)
 }
 
+/// **The lever of a bend no curvature bound bounds** (a crease): the least
+/// positive one, whose charge clears no verdict ([`charged_side`]).
+const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
+
 /// **A curve's side of a bound where no wall reads it** ([`curve_side`]):
 /// its direction `dir` at its reach against the bound's left about `n`,
 /// charged for the larger curvature either carrier has over its span
@@ -1656,7 +1666,7 @@ fn charged_side<T: Decide>(
     let lever = if geom_core::is_finite_length(kappa) {
         T::one() / kappa
     } else {
-        T::from_f64(f64::MIN_POSITIVE)
+        T::from_f64(CREASE_LEVER)
     };
     let datum = FaceDatum {
         reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
@@ -1672,11 +1682,7 @@ fn charged_side<T: Decide>(
             SideCode::On => Sign::Zero,
         }),
         FirstOrder::Tied(tie) => {
-            if !tie.by.at_first_order()
-                && let Some(verdict) = geom_brep::recourse::Refused::of(tie.decided, band)
-            {
-                return Err(BooleanError::CurvedSectorSideUnsupported { verdict });
-            }
+            charge_tie(Some((&tie.by, tie.decided)), band)?;
             Ok(Sign::Zero)
         }
     }
@@ -2915,10 +2921,10 @@ pub(super) fn sector_code<T: Decide>(
 /// One sector's two side codes, `(start, end)`.
 type SidePair = (SideCode, SideCode);
 
-/// **Which end of a cut sector its germ ray leaves from** (`star`'s cut
-/// rule, [`crate::star::germ_line`]'s `above`): the start where the start
-/// bound reads `Out` or the end bound `In`, a bound read `On` carrying
-/// the ray along itself.
+/// **Which end of a cut sector with no bound read `On` its germ ray
+/// leaves from** (`star`'s cut rule, [`crate::star::germ_line`]'s
+/// `above`): the start where the start bound reads `Out` or the end bound
+/// `In`. A sector with a bound read `On` is [`cut_ray`]'s.
 fn cut_above(codes: SidePair) -> bool {
     codes.0 == SideCode::Out || codes.1 == SideCode::In
 }
@@ -3123,7 +3129,10 @@ fn charged_read<T: Decide>(
         FaceDatum::of_face(normal, other.bend, lever),
         rd,
     )?;
-    charge_tie(read.tie.as_ref().map(|tie| &tie.on), band)?;
+    charge_tie(
+        read.tie.as_ref().map(|tie| (&tie.on.by, tie.on.decided)),
+        band,
+    )?;
     Ok(read)
 }
 
@@ -3131,10 +3140,13 @@ fn charged_read<T: Decide>(
 /// verdict the band decided that the curvature charge ties is no side
 /// ([`BooleanError::CurvedSectorSideUnsupported`]); a first-order tie,
 /// and no tie, pass. [`charged_read`]'s and the pierce entries' rule.
-pub(super) fn charge_tie(on: Option<&OnReading>, band: Band) -> Result<(), BooleanError> {
-    match on {
-        Some(on) if !on.by.at_first_order() => {
-            match geom_brep::recourse::Refused::of(on.decided, band) {
+pub(super) fn charge_tie(
+    tie: Option<(&crate::bound_side::TiedBy, Decided)>,
+    band: Band,
+) -> Result<(), BooleanError> {
+    match tie {
+        Some((by, decided)) if !by.at_first_order() => {
+            match geom_brep::recourse::Refused::of(decided, band) {
                 Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
                 None => Ok(()),
             }
@@ -3356,14 +3368,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             // read On carrying the ray along itself. The pair meets in a
             // germ where the two cuts name one ray of `m = n_a × n_b`
             // ([`cut_ray`]).
-            if planes {
+            let ray = if planes {
                 let m = sa.tangent().vec().cross(sb.tangent().vec());
-                if cut_ray(sa, sb, sa_codes, m, true, band)?
-                    != cut_ray(sb, sa, sb_codes, m, false, band)?
-                {
+                let ray = cut_ray(sa, sb, sa_codes, m, true, band)?;
+                if ray != cut_ray(sb, sa, sb_codes, m, false, band)? {
                     continue;
                 }
-            }
+                Some(ray)
+            } else {
+                None
+            };
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -3371,6 +3385,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 sb: sb_codes,
                 intersect: true,
                 coincident: None,
+                ray,
             });
         }
     }
