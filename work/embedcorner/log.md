@@ -1892,3 +1892,16 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Filed P3:** `a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced`, the chart twin the lane named and did not trace.
   - The bucket's other 8 tests are unidentified: no committed list exists.
   - 8644 and 8651 both edit `injective.rs` off main. Whichever lands second merges main.
+
+- 2026-12-07 00:20Z — **A (PR 8644): both reviews are in, APPROVE-WITH-FIXES, no MAJOR.**
+  - **What held up:** the superset and the sine survive heavy probing, every mutant is red, and both reviewers' census re-runs match the lane's.
+  - **One fix pass was sent to the lane** (session_013QoYWXpUcm7mdyRJnjS2fv):
+    - a row bounding the quadrant's extents from above (A F4, B M-2: ×2 and ×4 inflation survive every PR row);
+    - a crossing control that a quadrant-region mutant can red;
+    - the stale `present_plane`/`pieces` docs and the dot-product lean in `SELF_INTERSECTION_CORNER`'s doc;
+    - one P3 row for two completeness gaps: corners 12–20ε wide refuse `Structural` when the vertex is shared alone (A F1), and a partner folded 1e-3 off the rim refuses at θ ≤ 1e-6 (B N-1);
+    - in the body, F6 scoped to plane partners, the row status set to `review`, and the census files pushed to a measure branch;
+    - a P3 for the projection's three copies, with no non-test refactor in this pass.
+  - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
+  - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
+  - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.
