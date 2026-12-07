@@ -2476,3 +2476,15 @@ not run there. Filed as
 - 2026-12-07 13:35Z — **PR 8717 MERGED.** Two lines in sectors.rs now read through `proven_face(face).surface()`, the FaceView door, and the PR closes TESSLANE's `main-red-the-public-surface-door-gate…` row. The lane showed the gate test green locally (`--run-ignored all`) and topo fast 4836/4836. I read the diff myself and merged with `gate ok` green and only closure pending: a trivial change, so merging is my judgement. Lane F is archived; its P0 work is done.
 
 2026-12-07 13:36Z — Lane F's 13:33 note (my 12:45 message reached it late): 8717 was cut from its 8693 tip with main merged, branch `splice/sectors-reads-face-surface-through-its-view`; it also pushed two commits (c2d9d7d20f) to the 8693 branch after that PR merged at 9a56cc2811. Those are not in main and are superseded by 8717; nothing to do. Lane F already archived.
+
+2026-12-07 13:46Z — PR 8706 R2 (Opus) reports REQUEST-CHANGES at dab204d45. Majors:
+- **M1:** the aligned ∩ now ships the pinched crescent with each wall's π seam on the ruling, where README:587 (Ev, PR 5395) asks for two cusp edges. Tier 3′ passes it only because of a blind spot, and the test pins `NonManifoldEdge{count:4}`. Main refused this typed.
+- **M2:** the wall reading in `bounds_overlap` is unwitnessed. Mutant B, which reverts it to directions, turns 0 rows red; the guard and `stands_on` deletion carry every row.
+
+Minors:
+- m1: `crescent` is not gated on a tie.
+- m2: `?` short-circuit in `bounds_overlap`.
+- m3: the docs promise a spline crescent that is never read.
+- m4: wall-less flush rims are unguarded and unwitnessed.
+
+R2 also corrects my brief: `charged_side` does not read 8693's `ChartLever`. Holding adjudication for R1.
