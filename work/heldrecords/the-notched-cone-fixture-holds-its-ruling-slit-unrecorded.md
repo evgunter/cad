@@ -42,3 +42,16 @@ its records). Its rows then read their bodies' records. Otherwise the
 exemption's removal turns these four rows red, and the Boolean row's
 red would be the fixture's, not the Boolean's.
 
+
+## 2026-12-07 — the fixture records its slit (`heldrecords/notched-cone`)
+
+`notched_cone` finishes through `topo::finish(Built::of(..).recording(..))`
+holding one edge–edge record of the ruling's two edges, citing
+`Backing::Decided(0)`: the construction's one decision on the pair, the
+lens chord `line(p, a)` laid on `line(a, p)`. Each row reads its
+body's records; every result holding the slit carries the record from
+its operand (`Carried { input, record: 0 }`), and none mints one. With
+the exemption off, all four rows build (main: all four refuse
+`UnrecordedContact { EdgeEdgeOverlap }`). The sibling found in the
+sweep is filed as
+`the-doubled-lines-slit-rows-read-tier-3-prime-without-their-bodies-records`.
