@@ -42,10 +42,6 @@ fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::Body<f64>> 
                  the profile's apex-end sliver clearance or the spindle's kernel limit: {e:?}",
                 tol.eps()
             );
-            eprintln!(
-                "U6BUILD bulge {bulge} {rev:?}: refused {}",
-                if sliver { "sliver" } else { "limit" }
-            );
             test_utils::vacuity::stood_down(
                 "the revolve door refuses the lemon at ε 1e-12",
                 "nothing about this lemon's mesh at this ε",
