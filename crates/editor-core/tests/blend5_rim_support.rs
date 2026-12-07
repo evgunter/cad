@@ -5,7 +5,7 @@
 //! table.
 //!
 //! **What is first here is the ANNULUS, not the rim phase.** The rim
-//! phase already reached `names::emit_fillet` from the registry: the
+//! phase already reached `names::emit_blend` from the registry: the
 //! corpus's `die_composed` and `die_composed_tour` carve LADDER rims
 //! (their pip cavities), which is why those two documents' name-table
 //! digests are the ones the rim vocabulary moves — pinned by
@@ -155,7 +155,7 @@ fn trims(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<(RimSupport, Surface<f64
 }
 
 /// **The rim phase reaches the emitter at all** — the annulus twin of
-/// the die's open-chain rows. `check_total` runs inside `name_fillet`,
+/// the die's open-chain rows. `check_total` runs inside `name_blend`,
 /// so a green table is already the statement that every entity the
 /// annulus surgery minted or spared is named.
 #[test]

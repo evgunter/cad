@@ -632,10 +632,9 @@ mod instrument {
             // One atom at the top, by op and arguments.
             let x = f(PARAM);
             let o = f(OPAQUE);
-            let over = Some(Arc::new(Form::quotient(
-                Poly::indet(PARAM),
-                Poly::indet(OPAQUE),
-            )));
+            let over = Some(Arc::new(
+                Form::quotient(Poly::indet(PARAM), Poly::indet(OPAQUE)).unwrap(),
+            ));
             let atoms_at: [AtTop<'_>; 9] = [
                 (
                     "abs of the parameter",

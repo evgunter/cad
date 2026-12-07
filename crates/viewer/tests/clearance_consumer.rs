@@ -533,71 +533,262 @@ fn the_witness_is_offered_only_for_the_shown_documents_run() {
     );
 }
 
-/// **The create door writes each shape of bound**, through the
-/// document's own insert door: `≥`, `≤`, `=` and the band, each the
-/// assertion tool's choice for a clearance, every end at the one length it is given; a
-/// band's upper end is then moved at its own row.
+/// The clearance's bounds, each end's variable's value.
+fn bound_values(session: &DocSession, id: RecipeNodeId) -> ClearanceBounds<f64> {
+    let doc = session.committed_doc();
+    let Some(Node::Assertion(pncad::document::Claim::Clearance { bounds, .. })) = doc.node(id)
+    else {
+        panic!("a clearance assertion");
+    };
+    let value = |var| match viewer::props::variable_value(doc, var) {
+        Some(viewer::props::SlotValue::Continuous(v)) => v,
+        other => panic!("a bound is a length: {other:?}"),
+    };
+    bounds
+        .try_map(|&var| Ok::<_, ()>(value(var)))
+        .expect("lengths")
+}
+
+/// **The create door inserts at least, and the shape is the
+/// requirement's row**: the assertion tool's one commit writes `≥` at
+/// the length it is given, and the shape row's op
+/// (`SessionOp::SetBoundShape`) then rewrites the claim through the
+/// document's door, keeping the ends it can: `≥ c` widened to a band
+/// keeps `c` low and gains a high end at contact; the band narrowed to
+/// `=` keeps its low end; `≤` keeps nothing it can and gains its high
+/// end at contact. Each change is one undo step.
 ///
-/// Red if a choice writes another shape, or the band's ends swap.
+/// Red if the tool inserts another shape, a kept end loses its value,
+/// a gained end is not contact, the ends swap, or undo does not step
+/// back one shape.
 #[test]
-fn the_assertion_tool_writes_each_shape_of_clearance_bound() {
-    use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
+fn the_tool_inserts_at_least_and_the_shape_row_keeps_the_ends_it_can() {
+    use pncad::document::{BoundEnd, BoundShape, SlotId};
+    use viewer::combine::{AssertionMeasure, AssertionTool};
     let tol = Tol::witness();
     let (mut session, left, right) = scene(tol, None);
     let wall = facing_wall(&session, left);
     let mut tool = AssertionTool::new();
     tool.seat_face(session.committed_doc(), wall.clone());
     assert!(tool.seat_body(session.committed_doc(), right).is_none());
-    for (choice, _) in BoundChoice::ALL {
-        let op = tool
-            .op(AssertionMeasure::Clearance
-                .claim(choice, len(0.005))
-                .expect("every shape bounds a clearance"))
-            .expect("both seats are held");
-        let id = add(&mut session, op);
-        // A band's upper end moved apart at its own row, so ends that
-        // swapped would read back swapped.
-        if choice == BoundChoice::Between {
-            let moved = session.perform(SessionOp::SetSlotExpression {
-                node: id,
-                slot: pncad::document::SlotId::ClearanceBound(pncad::document::BoundEnd::High),
-                text: "20 mm".to_owned(),
-            });
-            assert!(moved.refusal.is_none(), "{:?}", moved.refusal);
-        }
+    let op = tool
+        .op(AssertionMeasure::Clearance.claim(tool.relation(), len(0.005)))
+        .expect("both seats are held");
+    let id = add(&mut session, op);
+    assert_eq!(bound_values(&session, id), ClearanceBounds::AtLeast(0.005));
+    {
         let doc = session.committed_doc();
-        let Some(Node::Assertion(pncad::document::Claim::Clearance { a, b, bounds })) =
-            doc.node(id)
+        let Some(Node::Assertion(pncad::document::Claim::Clearance { a, b, .. })) = doc.node(id)
         else {
-            panic!("{choice:?} writes a clearance assertion");
+            panic!("a clearance assertion");
         };
-        let value = |var| match viewer::props::variable_value(doc, var) {
-            Some(viewer::props::SlotValue::Continuous(v)) => v,
-            other => panic!("a bound is a length: {other:?}"),
-        };
-        let written = bounds
-            .try_map(|&var| Ok::<_, ()>(value(var)))
-            .expect("lengths");
-        let want = match choice {
-            BoundChoice::AtLeast => ClearanceBounds::AtLeast(0.005),
-            BoundChoice::AtMost => ClearanceBounds::AtMost(0.005),
-            BoundChoice::Equal => ClearanceBounds::Equal(0.005),
-            BoundChoice::Between => ClearanceBounds::Within {
-                lo: 0.005,
-                hi: 0.02,
-            },
-        };
-        assert_eq!(written, want, "{choice:?}");
         assert_eq!(
             doc.selection(*a).map(|s| s.names.clone()),
             Some(vec![wall.name.clone()]),
-            "{choice:?}: the first seat is the picked face"
+            "the first seat is the picked face"
         );
-        assert!(
-            doc.selection(*b).is_none(),
-            "{choice:?}: the second seat is the body"
-        );
+        assert!(doc.selection(*b).is_none(), "the second seat is the body");
     }
+
+    let shape = |session: &mut DocSession, shape| {
+        let outcome = session.perform(SessionOp::SetBoundShape { node: id, shape });
+        assert!(
+            outcome.refusal.is_none(),
+            "{shape:?}: {:?}",
+            outcome.refusal
+        );
+        assert_eq!(outcome.committed.len(), 1, "{shape:?} is one edit");
+    };
+    shape(&mut session, BoundShape::Within);
+    // The gained end moved apart at its own row, so ends that swapped
+    // would read back swapped.
+    let moved = session.perform(SessionOp::SetSlotExpression {
+        node: id,
+        slot: SlotId::ClearanceBound(BoundEnd::High),
+        text: "20 mm".to_owned(),
+    });
+    assert!(moved.refusal.is_none(), "{:?}", moved.refusal);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::Within {
+            lo: 0.005,
+            hi: 0.02
+        },
+        "the band keeps the low end and gains the high one"
+    );
+    shape(&mut session, BoundShape::Equal);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::Equal(0.005),
+        "`=` keeps the low end"
+    );
+    shape(&mut session, BoundShape::AtMost);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::AtMost(0.005),
+        "`= c` is both ends at c, so `≤` keeps c"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::Equal(0.005),
+        "one undo steps back one shape"
+    );
+    shape(&mut session, BoundShape::Within);
+    assert_eq!(
+        bound_values(&session, id),
+        ClearanceBounds::Within {
+            lo: 0.005,
+            hi: 0.005
+        },
+        "`= c` made a band is [c, c]"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    let unchanged = session.perform(SessionOp::SetBoundShape {
+        node: id,
+        shape: BoundShape::Equal,
+    });
+    assert!(
+        unchanged.refusal.is_none() && unchanged.committed.is_empty(),
+        "the shape it has is no action: {unchanged:?}"
+    );
+}
+
+/// **An end a shape drops that read a variable is said, and undo
+/// brings it back**: a requirement whose low end reads `gap`, changed
+/// to `≤`, drops that end, and the action reports it
+/// (`Maintenance::BoundDropped`, naming the requirement, the end and
+/// `gap`) as a notice the frame shows. `gap` stays declared, and undo
+/// restores the low end reading it. A value claim's row offers no band,
+/// and the door refuses one.
+///
+/// Red if the dropped reader goes in silence, the variable goes with
+/// it, undo does not restore the formula, or a band over a value is
+/// written.
+#[test]
+fn a_dropped_end_that_read_a_variable_is_said_and_undo_restores_it() {
+    use pncad::document::{BoundEnd, BoundShape, Maintenance, SlotId};
+    let tol = Tol::witness();
+    let (mut session, left, right) = scene(tol, None);
+    let id = add(
+        &mut session,
+        requirement(left, right, ClearanceBounds::AtLeast(len(0.0))),
+    );
+    let declared = session.perform(SessionOp::DeclareVar {
+        name: pncad::document::VarName::new("gap").expect("a name"),
+        value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.005),
+    });
+    assert!(declared.refusal.is_none(), "{:?}", declared.refusal);
+    let low = SlotId::ClearanceBound(BoundEnd::Low);
+    let written = session.perform(SessionOp::SetSlotExpression {
+        node: id,
+        slot: low,
+        text: "gap * 2".to_owned(),
+    });
+    assert!(written.refusal.is_none(), "{:?}", written.refusal);
+    let gap = session.committed_doc().var_named("gap").expect("declared");
+    let formula = |session: &DocSession| {
+        let doc = session.committed_doc();
+        doc.slot_expansion(id, low)
+            .map(|formula| doc.unparse(&formula))
+    };
+    let written = formula(&session);
+    assert!(
+        written.as_deref().is_some_and(|text| text.contains("gap")),
+        "the low end reads gap: {written:?}"
+    );
+
+    let above = session.perform(SessionOp::SetBoundShape {
+        node: id,
+        shape: BoundShape::AtMost,
+    });
+    assert!(above.refusal.is_none(), "{:?}", above.refusal);
+    let dropped: Vec<_> = above
+        .maintenance
+        .iter()
+        .filter_map(|row| match row {
+            Maintenance::BoundDropped {
+                assertion,
+                end,
+                reads,
+            } => Some((
+                assertion.id(),
+                *end,
+                reads.iter().map(|var| var.id()).collect::<Vec<_>>(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        dropped,
+        vec![(id, BoundEnd::Low, vec![gap])],
+        "the reader is said"
+    );
+    let notices: Vec<String> = viewer::frame::maintenance_notices(&above.maintenance)
+        .map(|notice| notice.text())
+        .collect();
+    assert!(
+        notices
+            .iter()
+            .any(|text| text.contains("low bound read gap") && text.contains("dropped")),
+        "the frame says it: {notices:?}"
+    );
+    assert!(
+        session.committed_doc().var(gap).is_some(),
+        "the variable outlives the end"
+    );
+    assert_eq!(
+        session
+            .committed_doc()
+            .node(id)
+            .map(pncad::document::Node::slots),
+        Some(vec![SlotId::ClearanceBound(BoundEnd::High)]),
+        "`≤` holds the high end alone"
+    );
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert_eq!(
+        formula(&session),
+        written,
+        "undo restores the low end's formula"
+    );
+
+    let gap_claim = add(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: AssertedSeat::Body(left.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: Formula::count(1),
+        },
+    );
+    let Some(Node::Assertion(claim)) = session.committed_doc().node(gap_claim) else {
+        panic!("an assertion");
+    };
+    assert!(
+        viewer::combine::shape_choices(claim)
+            .iter()
+            .all(|(shape, _)| *shape != BoundShape::Within),
+        "the row offers a value no band"
+    );
+    let band = session.perform(SessionOp::SetBoundShape {
+        node: gap_claim,
+        shape: BoundShape::Within,
+    });
+    assert!(
+        matches!(
+            band.refusal,
+            Some(viewer::session::Refusal::Edit(ref error))
+                if matches!(**error, pncad::document::EditError::BoundShape {
+                    fault: pncad::document::BoundShapeFault::BandOverValue,
+                    ..
+                })
+        ),
+        "a band over a value refuses at the door: {:?}",
+        band.refusal
+    );
 }
 
 /// **A clearance's bounds are its rows**: the tool inserts contact, and
@@ -612,7 +803,6 @@ fn the_assertion_tool_writes_each_shape_of_clearance_bound() {
 #[test]
 fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
     use pncad::document::{BoundEnd, SlotId};
-    use viewer::combine::BoundChoice;
     let tol = Tol::witness();
     let (mut session, left, right) = scene(tol, None);
     let slots = |session: &DocSession, id| {
@@ -625,22 +815,26 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
         SlotId::ClearanceBound(BoundEnd::Low),
         SlotId::ClearanceBound(BoundEnd::High),
     );
-    for (choice, want) in [
-        (BoundChoice::AtLeast, vec![low]),
-        (BoundChoice::AtMost, vec![high]),
-        (BoundChoice::Equal, vec![low]),
-        (BoundChoice::Between, vec![low, high]),
+    for (bounds, want) in [
+        (ClearanceBounds::AtLeast(len(0.0)), vec![low]),
+        (ClearanceBounds::AtMost(len(0.0)), vec![high]),
+        (ClearanceBounds::Equal(len(0.0)), vec![low]),
+        (
+            ClearanceBounds::Within {
+                lo: len(0.0),
+                hi: len(0.0),
+            },
+            vec![low, high],
+        ),
     ] {
-        let id = add(
-            &mut session,
-            requirement(left, right, choice.bounds(len(0.0))),
-        );
-        assert_eq!(slots(&session, id), want, "{choice:?}: one row per end");
+        let shape = bounds.shape();
+        let id = add(&mut session, requirement(left, right, bounds));
+        assert_eq!(slots(&session, id), want, "{shape:?}: one row per end");
     }
 
     let id = add(
         &mut session,
-        requirement(left, right, BoundChoice::AtLeast.bounds(len(0.0))),
+        requirement(left, right, ClearanceBounds::AtLeast(len(0.0))),
     );
     session.pump();
     assert_eq!(cleared(&session, id).state(), "Holds", "contact holds");
@@ -689,7 +883,7 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
     );
 }
 
-/// **A tree pick of a body the world draws twice is refused at the
+/// **A graph pick of a body the world draws twice is refused at the
 /// pick, in the tool's words**: it names no one part, so the tool seats
 /// nothing and asks for the copy in the picture — rather than seating
 /// the construction for the insert door to refuse in a placement's
@@ -1019,12 +1213,11 @@ fn two_pattern_members_faces_are_witnessed_where_each_stands() {
 #[test]
 fn a_variable_a_clearance_bound_reads_focuses_nothing() {
     use pncad::document::{BoundEnd, SlotId};
-    use viewer::combine::BoundChoice;
     let tol = Tol::witness();
     let (mut session, left, right) = scene(tol, None);
     let id = add(
         &mut session,
-        requirement(left, right, BoundChoice::AtLeast.bounds(len(0.0))),
+        requirement(left, right, ClearanceBounds::AtLeast(len(0.0))),
     );
     let declared = session.perform(SessionOp::DeclareVar {
         name: pncad::document::VarName::new("gap").expect("a name"),
@@ -1063,20 +1256,21 @@ fn a_variable_a_clearance_bound_reads_focuses_nothing() {
 #[test]
 fn a_bound_that_does_not_evaluate_names_its_own_end() {
     use pncad::document::{BoundEnd, NodeErrorKind, SlotId};
-    use viewer::combine::BoundChoice;
     let tol = Tol::witness();
-    for (choice, end) in [
-        (BoundChoice::AtLeast, BoundEnd::Low),
-        (BoundChoice::AtMost, BoundEnd::High),
-        (BoundChoice::Equal, BoundEnd::Low),
-        (BoundChoice::Between, BoundEnd::Low),
-        (BoundChoice::Between, BoundEnd::High),
+    let band = || ClearanceBounds::Within {
+        lo: len(0.001),
+        hi: len(0.001),
+    };
+    for (bounds, end) in [
+        (ClearanceBounds::AtLeast(len(0.001)), BoundEnd::Low),
+        (ClearanceBounds::AtMost(len(0.001)), BoundEnd::High),
+        (ClearanceBounds::Equal(len(0.001)), BoundEnd::Low),
+        (band(), BoundEnd::Low),
+        (band(), BoundEnd::High),
     ] {
+        let choice = bounds.shape();
         let (mut session, left, right) = scene(tol, None);
-        let id = add(
-            &mut session,
-            requirement(left, right, choice.bounds(len(0.001))),
-        );
+        let id = add(&mut session, requirement(left, right, bounds));
         let declared = session.perform(SessionOp::DeclareVar {
             name: pncad::document::VarName::new("z").expect("a name"),
             value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Scalar, 0.0),

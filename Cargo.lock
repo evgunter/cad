@@ -1110,6 +1110,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gate-features"
+version = "0.0.0"
+dependencies = [
+ "bvh",
+ "editor-core",
+ "geom",
+ "geom-brep",
+ "geom-core",
+ "pncad",
+ "profile",
+ "sweep",
+ "topo",
+]
+
+[[package]]
 name = "gauss-quad"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2752,6 +2767,7 @@ version = "0.0.0"
 dependencies = [
  "geom-brep",
  "pncad",
+ "pncad-py",
  "pyo3",
  "quantity",
  "serde_json",
@@ -3762,6 +3778,7 @@ dependencies = [
  "mesh",
  "profile",
  "quantity",
+ "step-export",
  "sweep",
  "test-utils",
  "topo",
@@ -3992,14 +4009,11 @@ dependencies = [
  "geom-brep",
  "geom-core",
  "libm",
- "mesh",
  "num-bigint",
  "proptest",
  "quantity",
  "rayon",
  "slotmap",
- "step-export",
- "stl",
  "strum",
  "test-utils",
  "topo",

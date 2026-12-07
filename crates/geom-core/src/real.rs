@@ -513,10 +513,12 @@ pub trait Real:
     /// Embeds an `f64` exactly (a point interval, a constant dual number).
     ///
     /// **For a constant only**, and a constant enters by where it comes
-    /// from (DL5.2): a number the source wrote through [`Real::lit`], a
-    /// count through [`Real::count`], a band through
+    /// from (DL5.2): a number the source wrote through [`Real::lit`],
+    /// an integer through [`Real::integer`], a share that `f64`
+    /// structure holds through [`Real::share`], a band through
     /// [`crate::BandWidth::at`], an authored value through the
-    /// document's parameter door. This is the step those doors and a
+    /// document's parameter door, a test's number through the test's
+    /// door (`geom_core::test_support::fixture`). This is the step those doors and a
     /// scalar's own impl take; which other calls still stand, and the
     /// work item each is owed to, is `scripts/gates/from-f64-allowlist.sh`.
     ///
@@ -537,21 +539,49 @@ pub trait Real:
         crate::constant::lit(c)
     }
 
-    /// **A count**, at this scalar ([`crate::Count`]): a number of
-    /// pieces, an index, a degree. The integer itself at every scalar,
-    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    /// **An integer**, at this scalar ([`crate::Integer`]): a count, an
+    /// index, a degree, a rational's part. The integer itself at every
+    /// scalar, a literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count<N: crate::Count>(n: N) -> Self {
-        crate::constant::count(n)
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        crate::constant::integer(n)
     }
 
-    /// **The `f64` quotient of two counts**, at this scalar: a
-    /// schedule's fraction `i/n` as the one `f64` the schedule names,
-    /// a point at an enclosure scalar and never the enclosure of the
-    /// rational. The same number at every valuation, as its counts are.
+    /// **A share that `f64` structure holds bit for bit**, at this
+    /// scalar ([`crate::Share`]): a knot, a break. The one `f64` the
+    /// structure reads ([`crate::Share::get`]) at `f64`, its point at an
+    /// enclosure scalar and never the enclosure of the rational, a
+    /// literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
-        crate::constant::count_ratio(num, den)
+    fn share(s: crate::Share) -> Self {
+        crate::constant::share(s)
+    }
+
+    /// **Station `i` of `n` along the span `[t0, t1]`**, whose ends are
+    /// held at this scalar: `t0 + (t1 − t0)·(i/n)` in that order, the
+    /// share `i/n` formed at this scalar from the two integers. Nothing
+    /// re-enters: the ends keep what they carry, no `f64` quotient is
+    /// made, and the result is a point of their span (DL5.2, the
+    /// paragraph after the table).
+    ///
+    /// - `f64`: the expression as written, the share its correctly
+    ///   rounded quotient. `i = n` is `t0 + (t1 − t0)`, which is not
+    ///   `t1` in general: a schedule that names its ends assigns them.
+    /// - an enclosure scalar: the ends' enclosures carried through; the
+    ///   share a point where an `f64` holds it (a dyadic count) and the
+    ///   enclosure of the rational, an ulp or two wide, where none does.
+    /// - [`crate::Sym`]: affine in the two ends, their symbols kept, the
+    ///   coefficient `i · Inv(n)`, whose form is the rational `i/n`.
+    /// - a dual: each end's tangent weighted by its side of the share.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0`, on `i > n`, and on an integer of 2⁵³ or more: a
+    /// schedule's broken precondition, refused so that what returns is
+    /// a point of the span.
+    #[must_use]
+    fn station<I: crate::Natural, N: crate::Natural>(t0: Self, t1: Self, i: I, n: N) -> Self {
+        crate::constant::station(t0, t1, i, n)
     }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
@@ -2792,7 +2822,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
+        T::one() - q / T::integer((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }

@@ -152,3 +152,21 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 (e, z0, rc) (52.73, -20.89, 3.835)`, tilt 0,
 `Degeneracy { tangent: 1.048, top: 2.96e-9 }`. The PR touches no
 section code.
+
+- 2026-11-25 — **another seed, from HELDRECORDS' PR 7783 evidence run** (default ε, full default profile): `0xa248c5121bcb5060` at `CAD_FUZZ_EFFORT=1`, one mismatch, `R 0.41292665941255036, r 0.19034989408403494, (e, z0, rc) (0.1695379755981183, -0.13807672361394843, 0.40878122953527124), tilt 0`: R-tan at `Degeneracy { tangent: 0.0005242136674796782, top: 1.2244823488494205e-9 }`, `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `heldrecords/split-on` at `80f11deb86`, which that diff does not touch here.
+
+**Another seed (2026-12-06, HELDRECORDS' `stack-land` lane, PR 7421's evidence run).** `CAD_FUZZ_SEED=0xf6389b4afc23bd89 CAD_FUZZ_EFFORT=1` at the default ε gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 8.004, r 1.735, top 7.8e-10`; `R 61.00, r 53.90, top 1.37e-9`). The same seed fails identically on main `1fbb4577f2` (a local replay).
+
+- 2026-12-06 — another seed, at ε 1e-12, from SPLICE's probe run 47621659616 on `splice/torus-composite-about-the-core`. It reproduces on main's own sources (measured locally with that branch's composite files reverted): `CAD_FUZZ_SEED=0xea3865411a2e46a3 CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12` gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`. The first is R 0.4298432799266983, r 0.32816285525475514, (e, z0, rc) (−0.32815799433610315, 0.2517791924804135, 0.12717846218889658), tilt 0, `Degeneracy { tangent: 0.0508, top: 1.05e-12 }`. The second is R 0.08135716562155763, r 0.04727786259921034, (e, z0, rc) (−0.055213247857413925, 0.03899764094808669, 0.09014969189334465), tilt 1.87e-14, `Degeneracy { tangent: 0.00387, top: 3.76e-13 }`.
+- 2026-12-07 — two more seeds at ε 1e-9, from SPLICE's `probe.yml` runs of `topo`'s `boolean::` lib tests with the slow set on `splice/keys-only-mint-on-the-spouted-fold` (a branch whose diff, the chord join's ring re-homing, this surface-pair test does not reach): run 47717981335, `CAD_FUZZ_SEED=0xd5947a181031e10b` (1 mismatch), and run 47733600998, `CAD_FUZZ_SEED=0xb010e0f3d4da78f7` (3 mismatches), each a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`:
+
+  ```
+  1 mismatches (reproduce with CAD_FUZZ_SEED=0xd5947a181031e10b CAD_FUZZ_EFFORT=1):
+  a strip crossing at a tube circle's top: R 8.296501864680115, r 1.5547657886998119, (e, z0, rc) (-6.675307916337892, -0.33097735508989157, 2.486824685047768), tilt 0: R-tan at Degeneracy { tangent: 0.6010815412580643, top: 1.6745018704966697e-9 }: Tangent("section_torus_square_wall_fold_half")
+  ```
+  ```
+  3 mismatches (reproduce with CAD_FUZZ_SEED=0xb010e0f3d4da78f7 CAD_FUZZ_EFFORT=1):
+  a strip crossing at a tube circle's top: R 0.326566849087906, r 0.01922650457709257, (e, z0, rc) (0.3476155358045749, -0.27040959353404215, 0.7194545342209956), tilt 0: R-tan at Degeneracy { tangent: 0.012290485187594569, top: 3.798793613007945e-9 }: Tangent("section_torus_square_wall_fold_half")
+  a strip crossing at a tube circle's top: R 0.050102512351824884, r 0.033716348212343, (e, z0, rc) (0.04131102604878803, -0.05506559768901357, 0.02308853973183138), tilt 0: R-tan at Degeneracy { tangent: 0.0010419048795572011, top: 3.8298756527277433e-10 }: Tangent("section_torus_square_wall_fold_half")
+  a strip crossing at a tube circle's top: R 0.025453166810490795, r 0.022742380700109907, (e, z0, rc) (-0.024487797018111372, -0.023733740754324377, 0.0013837398860348036), tilt 0: R-tan at Degeneracy { tangent: 0.0003727547398163916, top: 8.95787435114398e-10 }: Tangent("section_torus_square_wall_fold_half")
+  ```

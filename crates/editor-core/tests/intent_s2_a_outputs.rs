@@ -464,6 +464,7 @@ fn every_node_shape_states_its_signature() {
         .collect();
     let want = [
         "Profile -> [profile:Profile]",
+        "Path -> [path:Path]",
         "Extrude -> [body:Body, space:Space]",
         "Revolve -> [body:Body, axis:Axis, space:Space]",
         "Tube -> [body:Body, space:Space]",
@@ -514,6 +515,7 @@ fn a_pose_kind_names_its_subgroup_family() {
         (VarKind::Body, None),
         (VarKind::Bodies, None),
         (VarKind::Profile, None),
+        (VarKind::Path, None),
     ];
     for (kind, family) in want {
         assert_eq!(kind.symmetry(), family, "{kind:?}");

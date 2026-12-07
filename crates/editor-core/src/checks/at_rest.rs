@@ -316,7 +316,10 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(&said.read(doc, evaluation)?, band)?
+        said.pose_kinds(
+            &said.read(doc, &crate::eval::Results::of(&evaluation.nodes))?,
+            band,
+        )?
     } else {
         [None, None]
     };
@@ -473,7 +476,7 @@ impl Saying {
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
-        evaluation: &'e Evaluation<T>,
+        results: &'e crate::eval::Results<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
         for (i, cell) in self.cells.iter().enumerate() {
@@ -481,17 +484,16 @@ impl Saying {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at =
-                crate::eval::resolve_name(doc, &evaluation.nodes, slot, *read, name, |error| {
-                    crate::eval::NodeErrorKind::SelectResolve {
-                        slot,
-                        var: *read,
-                        reference: 0,
-                        error,
-                    }
-                })
-                .ok()?;
-            let body = crate::eval::reference_body(doc, &evaluation.nodes, slot, *read, at).ok()?;
+            let at = crate::eval::resolve_name(doc, results, slot, *read, name, |error| {
+                crate::eval::NodeErrorKind::SelectResolve {
+                    slot,
+                    var: *read,
+                    reference: 0,
+                    error,
+                }
+            })
+            .ok()?;
+            let body = crate::eval::reference_body(doc, results, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -561,8 +563,10 @@ impl Saying {
     /// decides a bound at, the cells resolved and read as the measure
     /// resolves and reads them ([`crate::eval::resolve_name`]): each as
     /// the pose its carrier has where the row is one of poses, a split's
-    /// tool as its plane against the vertex, read in `env` (the member's,
-    /// for a tool that repeats). `None` where a cell does not read.
+    /// tool as its plane against the row's other cell (a vertex as its
+    /// point, a line edge by its two ends, each carried into the space
+    /// the plane is read in), read in `env` (the member's, for a tool
+    /// that repeats). `None` where a cell does not read.
     #[allow(clippy::type_complexity)] // the two halves of one reading
     fn zeros<P, T>(
         &self,
@@ -580,7 +584,8 @@ impl Saying {
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let read = self.read(doc, evaluation)?;
+        let results = crate::eval::Results::of(&evaluation.nodes);
+        let read = self.read(doc, &results)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -589,32 +594,38 @@ impl Saying {
             let [(seat, ent)] = read.cells.as_slice() else {
                 return None;
             };
-            let Carrier::Point { at, .. } = crate::eval::measure::carrier_of(*seat, *ent, band)
-            else {
-                return None;
+            // The row's cell in the space the tool's plane is read in: a
+            // vertex as a point, a line edge lying on the plane by its
+            // two ends.
+            let cell = match crate::eval::measure::carrier_of(*seat, *ent, band) {
+                Carrier::Point { at, .. } => Carrier::Pose {
+                    pose: Pose::Point(read.computing.point_in_space(at)),
+                    reach: None,
+                },
+                Carrier::Line {
+                    dir,
+                    ends: Some([start, end]),
+                    cell,
+                } => Carrier::Line {
+                    dir: read.computing.vec_in_space(dir),
+                    ends: Some([start, end].map(|p| read.computing.point_in_space(p))),
+                    cell,
+                },
+                _ => return None,
             };
             let roled = crate::pose::RoleRead {
                 read: tool,
                 role: self.tool_role,
             };
             let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &evaluation.nodes, roled, env, tol)
-                    .ok()?;
+                crate::eval::read_pose(P::evaluable(doc)?, &results, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
             };
-            let vertex = Carrier::Pose {
-                pose: Pose::Point(read.computing.point_in_space(at)),
-                reach: None,
-            };
             (
                 [None, None],
-                if t == 0 {
-                    [plane, vertex]
-                } else {
-                    [vertex, plane]
-                },
+                if t == 0 { [plane, cell] } else { [cell, plane] },
             )
         } else if self.poses {
             let kinds = self.pose_kinds(&read, band)?;
@@ -841,7 +852,8 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// tangent. A `Distance = 0` between the poses read off the two cells
 /// (an axis off a cylinder, a cone or a torus, a centre off a sphere)
 /// says a coincidence of poses, and a `Gap = 0` or a `Distance = 0`
-/// between a split's tool and a vertex says the vertex lies on it. By
+/// between a split's tool and a vertex or a line edge says the cell
+/// lies on it. By
 /// the kinds of row the kernel decides:
 ///
 /// | site | relation | what says it |
@@ -855,7 +867,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | `Distance` between the poses, two axes read parallel (a sphere's support its centre) |
 /// | `CrossingCylinders` | `AxesMeet` | `Distance` between the two axes |
 /// | `CrossingCylinders` | `SameRadius` | nothing: two radii written apart |
-/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex |
+/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex, or the line edge lying on it |
 /// | `BatteryTurn` | `CommonFoot` | nothing: two feet only the blend computes |
 /// | `BatteryJoint` | `Tangent` | nothing |
 /// | `ProfileJunction` | `SameOriented`, `Tangent`, over pieces | nothing |
@@ -1621,54 +1633,60 @@ pub(crate) fn copy_groups<T: Decide + topo::AtRestPolicy>(
         .collect()
 }
 
-/// **A cell of the gathered product, named as its copy reads it**:
-/// which copy holds it (by its index in `copies`) and the cell as that
-/// copy's placement output names it, `None` for a cell of no copy.
-pub(crate) fn copy_cell<T: Decide + topo::AtRestPolicy>(
-    body: &Body<T>,
+/// **A cell of an assembled body, named as the read its arrival
+/// entered through names it**: the body's name for it (`names`, keyed
+/// by that read) with the read's key taken off.
+fn arrival_cell(
     names: &NameTable,
-    copies: &[GatheredCopy<T>],
-    groups: &BTreeMap<SolidKey, u32>,
+    read: VarId,
     cell: topo::Cell,
-) -> Option<(usize, crate::coincide::NamedCell)> {
+) -> Option<crate::coincide::NamedCell> {
     let key = match cell {
         topo::Cell::Face(f) => EntityKey::Face(f),
         topo::Cell::Edge(e) => EntityKey::Edge(e),
         topo::Cell::Vertex(v) => EntityKey::Vertex(v),
     };
-    let copy = *groups.get(&topo::census_cell_solid(body, cell)?)? as usize;
-    let input = copies[copy].var;
     let name = names.name_of(&EntityRef { body: 0, key })?;
-    let name = keyed_by(name, input).unwrap_or(name).clone();
-    Some((copy, crate::coincide::NamedCell::Entity { input, name }))
+    let name = keyed_by(name, read).unwrap_or(name).clone();
+    Some(crate::coincide::NamedCell::Entity { input: read, name })
 }
 
-/// **The census's rows between two copies, named** (D1 (iii), D10):
-/// each row [`topo::record_at_rest`] recorded between two copies, its
-/// cells named as each copy's placement reads them, and the two copies
-/// it is about. The `unproven-coincidence` check reports each the door
-/// does not prove.
-pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
+/// **One row a door's census decided between two of its arrivals**
+/// ([`arrival_rows`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ArrivalRow {
+    /// The two arrivals, the lesser first.
+    pub arrivals: (u32, u32),
+    /// The decision, each cell named as its arrival's read names it.
+    pub row: crate::coincide::NamedCoincidence,
+}
+
+/// **A door's census rows between its arrivals, named** (D1 (iii),
+/// D10): each row [`topo::record_at_rest`] or `flush_at_rest` decided
+/// over an assembled `body`, the two arrivals it is between
+/// (`arrival_of`), and its cells as each arrival's read (`read_of`)
+/// names them through `names`, the body's table.
+pub(crate) fn arrival_rows<T: geom_core::Real>(
     body: &Body<T>,
     names: &NameTable,
-    copies: &[GatheredCopy<T>],
+    arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
+    read_of: &dyn Fn(u32) -> VarId,
     rows: Vec<topo::Coincidence>,
-) -> Vec<AtRestRow> {
-    let groups = copy_groups(copies);
+) -> Vec<ArrivalRow> {
     let named = |cell: topo::RowCell| {
         let topo::RowCell::Result { cell } = cell else {
             return None;
         };
-        copy_cell(body, names, copies, &groups, cell)
+        let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
+        Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
-    let by = |x: usize| copy_ref(&copies[x]);
     rows.into_iter()
         .map(|row| {
-            let [Some((ca, na)), Some((cb, nb))] = row.cells.map(named) else {
-                unreachable!("a row the census recorded between copies names a cell of each")
+            let [Some((a, na)), Some((b, nb))] = row.cells.map(named) else {
+                unreachable!("a row the census recorded between arrivals names a cell of each")
             };
-            AtRestRow {
-                copies: (by(ca.min(cb)), by(ca.max(cb))),
+            ArrivalRow {
+                arrivals: (a.min(b), a.max(b)),
                 row: crate::coincide::NamedCoincidence {
                     cells: vec![na, nb],
                     relation: row.relation,
@@ -1679,6 +1697,48 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
                 },
             }
         })
+        .collect()
+}
+
+/// **The census's rows between two copies, named** (D1 (iii), D10):
+/// each row [`topo::record_at_rest`] recorded between two copies, its
+/// cells named as each copy's placement reads them, and the two copies
+/// it is about ([`arrival_rows`], each copy one arrival). The
+/// `unproven-coincidence` check reports each the door does not prove.
+pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
+    body: &Body<T>,
+    names: &NameTable,
+    copies: &[GatheredCopy<T>],
+    rows: Vec<topo::Coincidence>,
+) -> Vec<AtRestRow> {
+    let groups = copy_groups(copies);
+    let rows = arrival_rows(
+        body,
+        names,
+        &|solid| groups.get(&solid).copied(),
+        &|copy| copies[copy as usize].var,
+        rows,
+    );
+    of_copies(copies, rows)
+}
+
+/// `rows` between arrivals, each arrival the copy at its place in
+/// `copies` ([`AtRestRow`]).
+pub(crate) fn of_copies<T: Decide + topo::AtRestPolicy>(
+    copies: &[GatheredCopy<T>],
+    rows: impl IntoIterator<Item = ArrivalRow>,
+) -> Vec<AtRestRow> {
+    let by = |x: u32| copy_ref(&copies[x as usize]);
+    rows.into_iter()
+        .map(
+            |ArrivalRow {
+                 arrivals: (a, b),
+                 row,
+             }| AtRestRow {
+                copies: (by(a), by(b)),
+                row,
+            },
+        )
         .collect()
 }
 
@@ -1757,10 +1817,6 @@ fn intersection(
     match topo::boolean_placed(
         topo::BooleanOp::Intersect,
         (placed(body_a), placed(body_b)),
-        &topo::BooleanInputs {
-            records_a: topo::FinishedBody::records(&*body_a.0).carried(),
-            records_b: topo::FinishedBody::records(&*body_b.0).carried(),
-        },
         topo::SweepStrategy::Realized,
         tol,
     ) {

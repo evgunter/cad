@@ -1359,7 +1359,7 @@ spline span against an analytic face) decides by `Decide` signs on
 Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
-answers at every deciding scalar, a dual the meetings its base build
+answers at every deciding scalar, a dual the meetings its value
 finds. The spline-face arm reads by enclosures. A meeting's place on
 the span is *solved* or *proposed* (`curve_face::Place`): a closed
 form's root is a `T`; a searched root (the ring composite's, a line's
@@ -1380,11 +1380,11 @@ proposal's other candidates. A proposal becomes a stored
 `T` through one door, each scalar's own side of it
 (`curve_face::StoresCrossing`, `Place::stored`): where the scalar
 certifies, the candidate is admitted by its check, its point read ON
-the surface within the band's zero, a line's candidate against a chart
-first moved toward the chart inside its bracket, a search step ahead of
-the check and never in place of it; at a dual the base
-build's bits are kept and the tangent is the one the equation the root
-solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+the surface within the band's zero, a conic's bisected root and a
+line's crossing of a chart only inside the bracket their search proved
+holds the crossing; at a dual the value the
+base scalar's side admitted is kept, bit for bit, and the tangent is
+the one the equation the root solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
@@ -1392,11 +1392,12 @@ parameter back with what bounds its other candidates
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound
-refusing at the door; at a dual the base build's reach is stated beside
-the lifted value. A conic's bisected root and a line's cell on a spline
-chart state no reach, and are stored as unbounded
-(`curve_face::Candidates::Unbounded`): their readers read the candidate
-alone. A searched crossing with a reach is placed on its span
+refusing at the door; at a dual the reach the base scalar's side
+stated when it admitted the value is kept beside the lifted value. A conic's bisected root and a line's crossing of a
+spline chart are admitted only inside the bracket their search closed
+on (`half_angle::Bisected`, `curve_face::line_patch::Advance`), and
+that bracket's length is their reach. A searched crossing is placed on
+its span
 (`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or
 the reading refuses (`Unsettled::Reach`). A run of a spline span
@@ -1480,7 +1481,12 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. The meeting's place is
+surface is that end's meeting and no inside one. Two spans' meetings
+take the rule too (`curve_pair::meet`): a meeting inside one span that a
+run of it, from an end holding a meeting, joins to that end, the run
+certified on the other span's carrier (a line or a circle,
+`curve_face::carrier_distance::run_on_curve`), is that end's meeting and
+leaves no root of its own. The meeting's place is
 the run's one root's (a proposal where a search found it), and the run
 is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the

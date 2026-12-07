@@ -90,6 +90,7 @@ fn wired() -> (
 ) {
     let doc = ProfileDoc::empty_derived("wire_operand_door", Tol::witness());
     let (doc, profile) = insert(doc, Node::Profile(desc(vec![square(0.0, 0.0, 1.0)])));
+    let (doc, path) = insert(doc, editor_core::test_support::straight_path(1.0));
     let (doc, body) = insert(
         doc,
         Node::Extrude {
@@ -299,9 +300,8 @@ fn wired() -> (
         Owes::EditDoor(VarKind::Body, SlotKind::Is(VarKind::Profile)),
         Node::Sweep {
             profile: body.into(),
-            path: profile.into(),
-            stations: Formula::count(3),
-            v_degree: Formula::count(1),
+            path: path.into(),
+            heading: ang(0.0),
         },
         body,
     );
@@ -438,8 +438,8 @@ mod source_rules {
     use test_utils::source::{boundary_before, line};
 
     const WIRE: &str = include_str!("../src/eval/wire.rs");
-    const SPLIT: &str = include_str!("../src/verbs/split.rs");
     const MOD: &str = include_str!("../src/eval/mod.rs");
+    const POSE: &str = include_str!("../src/eval/wire/pose.rs");
 
     /// The byte range of the operand door, located once.
     fn door() -> std::ops::Range<usize> {
@@ -568,13 +568,12 @@ mod source_rules {
     ///   is non-empty and would no longer be covered. That is what
     ///   replaces a count floor here.
     ///
-    /// Two arguments are admitted without naming the vocabulary, and
-    /// both are FORWARDED LABELS rather than fresh words — the final
-    /// path segment is `expected` or `<x>_expected`, and the spelling
-    /// is pinned where the thing is declared. A door's own `expected`
-    /// parameter (the two calls inside the sentinels, and only there)
-    /// and `verb.tool_expected`, whose value the row below reads out of
-    /// `fn split` itself.
+    /// One argument is admitted without naming the vocabulary, as a
+    /// FORWARDED LABEL rather than a fresh word: a door's own `expected`
+    /// parameter, inside the sentinels and only there. One mention is
+    /// admitted outside a door call: inside an `unreachable!` message,
+    /// which reports a kernel bug in the vocabulary's words rather than
+    /// refusing a document.
     #[test]
     fn every_expected_phrase_comes_from_the_vocabulary() {
         let code = source::blanked(source::code_and_literals, "eval/wire.rs", WIRE);
@@ -584,6 +583,19 @@ mod source_rules {
         for prefix in ["super::family::", "super::phrase::"] {
             vocabulary.extend(source::required_matches(&code, "eval/wire.rs", prefix));
         }
+        // A kernel-bug panic's message is no refusal: it may name a
+        // phrase to say what the door admitted, and decides no word.
+        // Its span is read in the code-only view, where every bracket
+        // is a real one.
+        let bare = source::blanked(source::code_only, "eval/wire.rs", WIRE);
+        let panics: Vec<std::ops::Range<usize>> = bare
+            .match_indices("unreachable!(")
+            .map(|(at, _)| {
+                let open = at + "unreachable!".len();
+                open..source::balanced_end(&bare, open).expect("the panic's paren closes")
+            })
+            .collect();
+        vocabulary.retain(|at| !panics.iter().any(|p| p.contains(at)));
         // Set B: every door call's `expected` argument that names one.
         let doors = doors(&code);
         assert!(
@@ -606,19 +618,14 @@ mod source_rules {
                 };
                 let whole = &args[arg.clone()];
                 let text = whole.trim();
-                // A FORWARDED LABEL is not a fresh word: its final
-                // path segment is `expected` or `<x>_expected`, and
-                // its own spelling is pinned where it is DECLARED —
-                // the door's own parameter needs no pin, and
-                // `verb.tool_expected` has the split row below. A
-                // hoisted const (`const R2: &str = "split";`) has no
-                // such segment and fails the form test, which is the
-                // move a `plain_string_literal` test would have
-                // passed.
-                let last = text.rsplit('.').next().unwrap_or(text);
-                if last == "expected" || last.ends_with("_expected") {
+                // A FORWARDED LABEL is not a fresh word: the door's own
+                // `expected` parameter, inside the door. A hoisted
+                // const (`const R2: &str = "split";`) is not one and
+                // fails the form test, which is the move a
+                // `plain_string_literal` test would have passed.
+                if text.rsplit('.').next() == Some("expected") {
                     assert!(
-                        last != "expected" || door.contains(&at),
+                        door.contains(&at),
                         "eval/wire.rs line {}: `{name}` forwards a bare `expected` from \
                          outside the operand door",
                         line(WIRE, at)
@@ -655,46 +662,43 @@ mod source_rules {
         );
     }
 
-    /// **The split verb's `tool_expected` is a vocabulary const too.**
+    /// **A split's tool refusal says "plane pose", byte for byte.**
     ///
-    /// It is the one `expected:` this crate carries as correspondence
-    /// DATA rather than as a door argument, so the door census above
-    /// cannot see it. Read out of `fn split`'s own `SplitVerb` literal
-    /// — not by searching the file for `tool_expected:`, which also
-    /// matches the field DECLARATION and would leave the row non-empty
-    /// while the real initializer moved.
+    /// A split's tool seat admits a plane pose alone, and the refusal a
+    /// read there gets when it carries some other pose is built in
+    /// `eval/wire/pose.rs`, outside the door census above. Two links pin
+    /// its words: the plane arm of that refusal names
+    /// `phrase::PLANE_POSE`, and the const is declared as `"plane "`
+    /// before the `pose` family word, whose spelling
+    /// `every_family_word_has_exactly_one_const` pins to its arm head.
     #[test]
-    fn the_split_tools_label_comes_from_the_vocabulary() {
-        let code = source::blanked(source::code_and_literals, "verbs/split.rs", SPLIT);
-        let head = code
-            .find("pub(crate) fn split<")
-            .expect("`fn split` is declared");
-        let source::ItemBody::Body(body) = source::item_body(&code, head) else {
-            panic!("`fn split` has a body");
-        };
-        let open = body.start
-            + code[body.clone()]
-                .find("SplitVerb {")
-                .expect("`fn split` returns a `SplitVerb` literal")
-            + "SplitVerb ".len();
-        let close = source::balanced_end(&code, open).expect("the literal closes");
-        let fields = &code[open + 1..close];
-        let mut found: Vec<&str> = source::top_level_split(fields, ',')
-            .into_iter()
-            .filter_map(|r| fields[r].trim().strip_prefix("tool_expected:"))
-            .collect();
+    fn the_plane_pose_refusal_says_plane_pose() {
+        let pose = source::blanked(source::code_and_literals, "eval/wire/pose.rs", POSE);
+        let arm = "crate::SlotKind::Is(K::Plane) => ";
+        let at: Vec<usize> = pose.match_indices(arm).map(|(at, _)| at).collect();
         assert_eq!(
-            found.len(),
+            at.len(),
             1,
-            "`fn split`'s `SplitVerb` literal sets `tool_expected` {} times, not once",
-            found.len()
+            "eval/wire/pose.rs: the pose refusal's plane arm appears {} times, not once",
+            at.len()
         );
-        let value = found.remove(0).trim();
-        assert!(
-            value.starts_with("crate::eval::phrase::")
-                || value.starts_with("crate::eval::family::"),
-            "verbs/split.rs: `tool_expected` is `{value}` — the correspondence owns the FIELD, \
-             and `eval::phrase` owns the word"
+        let said = pose[at[0] + arm.len()..]
+            .split(',')
+            .next()
+            .expect("the arm has a value")
+            .trim();
+        assert_eq!(
+            said,
+            "phrase::PLANE_POSE",
+            "eval/wire/pose.rs line {}: a plane seat's refusal names the vocabulary's phrase",
+            line(POSE, at[0])
+        );
+        let text = source::blanked(source::code_and_literals, "eval/mod.rs", MOD);
+        let decl = "pub(crate) const PLANE_POSE: &str = concat!(\"plane \", family_word!(pose));";
+        assert_eq!(
+            text.matches(decl).count(),
+            1,
+            "eval/mod.rs: `PLANE_POSE` is spelled `{decl}`, once"
         );
     }
 

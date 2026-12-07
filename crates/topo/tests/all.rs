@@ -127,8 +127,6 @@ mod bool4r2_base_probe;
 mod bool4r2_probes;
 #[path = "boolean_covered.rs"]
 mod boolean_covered;
-#[path = "boolean_discards.rs"]
-mod boolean_discards;
 #[path = "boolean_pinch_copies.rs"]
 mod boolean_pinch_copies;
 #[path = "box_with_hole.rs"]
@@ -169,8 +167,6 @@ mod contact9_side_codes;
 mod contained_flush_witness;
 #[path = "corner_table.rs"]
 mod corner_table;
-#[path = "crosslap_rest.rs"]
-mod crosslap_rest;
 #[path = "cube_by_hand.rs"]
 mod cube_by_hand;
 #[path = "cube_doors_agree.rs"]
@@ -235,8 +231,6 @@ mod m4_remint_transform;
 mod m5_pr7_split_meter;
 #[path = "m5_pr8_bvh_diff.rs"]
 mod m5_pr8_bvh_diff;
-#[path = "m5_s1_rest_zip.rs"]
-mod m5_s1_rest_zip;
 #[path = "m6_2_fitted_at_rest.rs"]
 mod m6_2_fitted_at_rest;
 #[path = "m6_3_chart_completion.rs"]
@@ -263,8 +257,6 @@ mod mate9_crossing_rung;
 mod merge_skip;
 #[path = "mesh12_parse_vs_certification.rs"]
 mod mesh12_parse_vs_certification;
-#[path = "mesh12_rim_row_reach.rs"]
-mod mesh12_rim_row_reach;
 #[path = "missed_ray_side.rs"]
 mod missed_ray_side;
 #[path = "narrow_needle_containment.rs"]
@@ -367,10 +359,6 @@ mod review_mate4a_r2_probes;
 mod review_mate9_r1_probes;
 #[path = "review_mate9_r2_probes.rs"]
 mod review_mate9_r2_probes;
-#[path = "review_s1_controls.rs"]
-mod review_s1_controls;
-#[path = "review_s1_probes.rs"]
-mod review_s1_probes;
 #[path = "review_s6_probe.rs"]
 mod review_s6_probe;
 #[path = "review_ssiflat_r1_probes.rs"]

@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, ProfileProgram, RecipeNodeId,
-    Said, Sentence, SlotId, VarId, VarName,
+    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -21,6 +21,7 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
+use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
@@ -56,6 +57,7 @@ impl ViewerBehavior<'_> {
         ui.heading("Properties");
         ui.separator();
         self.create_ui(ui);
+        self.repick_tool_ui(ui);
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
         // Under the node's name, above everything that edits it: what
@@ -102,8 +104,25 @@ impl ViewerBehavior<'_> {
                     node,
                     self.session.part_files(),
                 );
-                relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops);
-                relation_rows(ui, doc, Direction::ReadBy, &related.read_by, self.ops);
+                // Aimed over the document the rows are drawn from, so a
+                // row offers the button exactly where it shows the read;
+                // a value gesture's scratch shares the committed graph,
+                // whose door the commit enters.
+                let tol = self.session.tol();
+                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot, tol);
+                let repick =
+                    relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
+                relation_rows(
+                    ui,
+                    doc,
+                    Direction::ReadBy,
+                    &related.read_by,
+                    self.ops,
+                    |_| None,
+                );
+                if let Some(tool) = repick {
+                    self.tools.open_repick(tool);
+                }
             }
             // Slot rows for the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
@@ -377,7 +396,7 @@ impl ViewerBehavior<'_> {
 
     /// **A named source's row** (VARIABLES VR4): `bracket = B`, and its
     /// body field, set by picking — the button re-points the source onto
-    /// the body selected in the tree or the picture
+    /// the body selected in the graph or the picture
     /// ([`crate::session::DocSession::repoint_button`]), disabled with the
     /// reason where the offer would withhold it.
     fn source_row_ui(&mut self, ui: &mut egui::Ui, row: &crate::props::SourceRow) {
@@ -413,6 +432,11 @@ impl ViewerBehavior<'_> {
         let profile = admits(self.session.committed_doc(), node, NodeKindWanted::Profile);
         if profile && self.edit_profile_ui(ui, node) {
             return;
+        }
+        if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
+            && let Some(shape) = bound_shape_row(ui, claim)
+        {
+            self.ops.push(SessionOp::SetBoundShape { node, shape });
         }
         for group in groups {
             self.slot_group_ui(ui, node, group);
@@ -696,9 +720,12 @@ impl ViewerBehavior<'_> {
     /// again here would be one fact spelled twice in one pane, which
     /// this panel does nowhere.
     ///
-    /// The body's toggle pushes [`SessionOp::SetBodyOn`], whose door
-    /// runs [`crate::display::drawing_check`] — the test that gates this
-    /// section — so the toggle is offered exactly where the op accepts.
+    /// The body's toggle pushes [`SessionOp::SetBodyOn`], whose
+    /// admission ([`crate::session::DocSession::body_toggle_refusal`])
+    /// is the test that gates this section, so the toggle is offered
+    /// exactly where the op accepts. A node the op would refuse has no
+    /// section at all rather than a disabled toggle: every profile,
+    /// measure and datum would otherwise wear one.
     pub(crate) fn display_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         // **The COMMITTED document, because that is the one the doors
         // read.** `set_body_on` and `begin_free_move` are handed
@@ -708,10 +735,12 @@ impl ViewerBehavior<'_> {
         // in for. Reading the same document makes the agreement
         // structural instead of circumstantial.
         let doc = self.session.committed_doc();
-        // The fault is discarded HERE, at the party that decides the
+        // The refusal is discarded HERE, at the party that decides the
         // two refusals are one answer, rather than by a door that
         // answered a `bool` and could not have offered anything else.
-        if crate::display::drawing_check(doc, node).is_err() {
+        // It is the op's own admission, read through the session's one
+        // spelling of it.
+        if self.session.body_toggle_refusal(node).is_some() {
             return;
         }
         ui.separator();
@@ -1541,6 +1570,21 @@ enum SlotDoor {
     Name,
 }
 
+/// **An assertion's bound shape row**: the shapes its claim can take
+/// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
+/// the shape a click chose, where it is another.
+pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
+    let held = claim.shape();
+    let mut chosen = held;
+    ui.horizontal(|ui| {
+        ui.label("bound");
+        for &(shape, label) in crate::combine::shape_choices(claim) {
+            ui.radio_value(&mut chosen, shape, label);
+        }
+    });
+    (chosen != held).then_some(chosen)
+}
+
 /// **A selected node's heading**: as the landed document holds it
 /// ([`crate::tree::node_label`]) — the document the picture and the
 /// face header beside it speak — and, where that document does not hold
@@ -1629,16 +1673,22 @@ pub(crate) fn placement_controls(
 /// then `through` and the named variable read, where there is one. Each
 /// entry is a link that selects what it names, or words where it names
 /// nothing this document holds. Nothing at all for no rows.
+///
+/// **A row whose seat `aim` opens the re-pick tool on carries the
+/// tool's button** ([`ToolKind::button`]), and the answer is the tool a
+/// click opened.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
-) {
+    aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
+) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
-        return;
+        return None;
     }
+    let mut opened = None;
     ui.weak(direction.heading());
     for row in rows {
         ui.horizontal_wrapped(|ui| {
@@ -1650,8 +1700,24 @@ pub(crate) fn relation_rows(
                 ui.label(THROUGH);
                 related_entry(ui, on_screen, through, ops);
             }
+            let tool = match row.seat {
+                crate::relations::Seat::Operand(slot) => aim(slot),
+                crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
+            };
+            if let Some(tool) = tool
+                && ui
+                    .small_button(ToolKind::Repick.button())
+                    .on_hover_text(format!(
+                        "pick what the {} reads from now on",
+                        row.seat.label()
+                    ))
+                    .clicked()
+            {
+                opened = Some(tool);
+            }
         });
     }
+    opened
 }
 
 /// The word between what a read reaches and the named variable it
@@ -1675,7 +1741,7 @@ pub(crate) fn related_entry(
 /// ([`PickedName`]), and the node its Delete deletes — the feature the
 /// words name ([`PickedName::feature`]), so the button deletes what the
 /// label names. It is the node [`crate::session::FaceSelection::feature`]
-/// answers too, so the tree highlights what the header deletes.
+/// answers too, so the graph marks what the header deletes.
 pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
@@ -2829,6 +2895,48 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
 
+    /// **An assertion's shape row answers the shape a click chose**: a
+    /// clearance's row offers every shape, and a click on `between`
+    /// answers the band; a click on the shape it has answers nothing;
+    /// a value claim's row offers no band.
+    ///
+    /// Red if a click answers another shape or none, the held shape is
+    /// answered as a change, or a value is offered a band.
+    #[test]
+    fn the_bound_shape_row_answers_the_shape_clicked() {
+        use pncad::document::{AssertionRelation, BoundShape, Claim, ClearanceBounds, VarId};
+        let var = VarId::new(0, test_utils::refusal::tagged(7));
+        let clearance = Claim::Clearance {
+            a: var,
+            b: var,
+            bounds: ClearanceBounds::AtLeast(var),
+        };
+        let clicked = |claim: &Claim, label: &str| {
+            let chosen = Cell::new(None);
+            painted_after_clicking(label, |ui| {
+                if let Some(shape) = super::bound_shape_row(ui, claim) {
+                    chosen.set(Some(shape));
+                }
+            });
+            chosen.get()
+        };
+        assert_eq!(clicked(&clearance, "between"), Some(BoundShape::Within));
+        assert_eq!(clicked(&clearance, "at least"), None, "the shape it has");
+        let value = Claim::Value {
+            value: var,
+            bound: var,
+            relation: AssertionRelation::AtMost,
+        };
+        assert_eq!(clicked(&value, "exactly"), Some(BoundShape::Equal));
+        let painted = painted_text(|ui| {
+            let _ = super::bound_shape_row(ui, &value);
+        });
+        assert!(
+            painted.contains("at most") && !painted.contains("between"),
+            "a value is offered no band: {painted}"
+        );
+    }
+
     /// **A placement's mates are listed with their remove buttons, and
     /// each button removes its own mate**; a value has no line and no
     /// button, and the editor's door stands under the list.
@@ -2905,10 +3013,10 @@ mod tests {
     }
 
     /// **The header's Delete deletes the node its label calls the
-    /// feature, the node the tree highlights.** A name the attribution
+    /// feature, the node the graph marks selected.** A name the attribution
     /// walk cannot classify (here, no path) is said as made by its own
     /// node; the header deletes that one, says the drawn node as where
-    /// the pick was taken, and `FaceSelection::feature` — what the tree
+    /// the pick was taken, and `FaceSelection::feature` — what the graph
     /// highlights — answers the same node. A classified cap likewise.
     #[test]
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
@@ -2930,7 +3038,7 @@ mod tests {
         assert_eq!(
             unclassified.feature(),
             named,
-            "the tree's feature is the header's"
+            "the graph's feature is the header's"
         );
         let by = pncad::document::Speaker::TAG;
         let (said, feature) = super::entity_header(&PickedName::face(&unclassified), by);
@@ -2950,7 +3058,7 @@ mod tests {
                 named
             ),
         );
-        assert_eq!(cap.feature(), named, "the tree's feature is the header's");
+        assert_eq!(cap.feature(), named, "the graph's feature is the header's");
     }
 
     /// **Admission greys `range?`**: a refused run's button takes no
@@ -3587,9 +3695,9 @@ mod verdict_tests {
         );
     }
 
-    /// **A tree pick is kept from the shown document**: a node inserted
+    /// **A graph pick is kept from the shown document**: a node inserted
     /// since the last landing is held by the shown document alone, and
-    /// the feature tree draws it there, so the selection keeps it as
+    /// the Properties pane draws it there, so the selection keeps it as
     /// the shown document says it.
     #[test]
     fn a_tree_pick_of_a_node_not_yet_landed_keeps_its_label() {

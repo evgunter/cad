@@ -2122,6 +2122,7 @@ mod display_tests {
                 super::super::role::ProfileVertexRef::Piece {
                     step: crate::node::StepId::new(0, test_utils::refusal::tagged(0)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 },
             )],
         };
@@ -2319,6 +2320,7 @@ mod display_tests {
                             super::super::role::ProfileVertexRef::Piece {
                                 step: crate::node::StepId::new(0, test_utils::refusal::tagged(2)),
                                 role: crate::names::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     }),
@@ -3012,6 +3014,7 @@ mod conventional_vertex_tests {
         ProfileVertexRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::RunOut,
+            member: Vec::new(),
         }
     }
 
@@ -3028,6 +3031,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3161,6 +3165,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3282,6 +3287,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();

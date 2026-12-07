@@ -659,14 +659,7 @@ pub fn union<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Union,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∩* B (module docs).
@@ -688,14 +681,7 @@ pub fn intersect<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Intersect,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∖* B (module docs).
@@ -717,24 +703,54 @@ pub fn subtract<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Subtract,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
 }
 
-/// The shared pipeline (module docs), with an explicit
-/// [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
+/// The shared pipeline (module docs), each operand's own records
+/// ([`crate::FinishedBody::records`]) carried into the result, with an
+/// explicit [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
 /// the tree only changes candidate GENERATION, so both strategies
 /// produce bit-identical results; the differential suite runs full
 /// ops through both and pins exactly that. Production wrappers pass
 /// [`SweepStrategy::Realized`]. It is the placed door
 /// ([`boolean_placed`]) over two operands already in the computing
 /// frame, so the two are one implementation.
+///
+/// # The records are the operands'
+///
+/// No caller hands the op a record: the door takes none, and the type
+/// the op carries them in is the boolean engine's own.
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::BooleanInputs> = None;
+/// ```
+///
+/// ```compile_fail,E0061
+/// fn op(a: &topo::AtRestBody<f64>, records: &topo::OperandRecords) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         records,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// The same call without the records compiles:
+///
+/// ```
+/// fn op(a: &topo::AtRestBody<f64>) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// # Panics
 ///
@@ -749,14 +765,13 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
     b: &F,
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<F::Scalar>, BooleanError>
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_placed(op, (Placed::own(a), Placed::own(b)), inputs, strategy, tol)
+    boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
         .map(|(result, _)| result)
         .map_err(|refusal| match refusal {
             PlacedBooleanError::Boolean(error) => error,
@@ -872,7 +887,8 @@ pub enum PlacedBooleanError {
 
 /// **The pair Boolean over two placed operands**: each taken into the
 /// computing frame by its placement ([`Placed::taken`], `a` first), then
-/// the shared pipeline over the two (module docs; a subtract whose tool
+/// the shared pipeline over the two, each one's own records carried
+/// (module docs; a subtract whose tool
 /// is cut by material first, `nary::cut_by_material`), returned with the
 /// two it read ([`PairTaken`]). The moves are the
 /// door's, so an operand's data is read into another's frame here and
@@ -892,7 +908,6 @@ pub enum PlacedBooleanError {
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<(BooleanResult<F::Scalar>, PairTaken<'p, F>), PlacedBooleanError>
@@ -909,6 +924,7 @@ where
         b: taken(b, super::Operand::B)?,
     };
     let (a, b) = (&*read.a, &*read.b);
+    let inputs = &BooleanInputs::of(a, b);
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
@@ -1359,7 +1375,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         merged,
         slivers,
         edge_joins,
-        killed_lineage,
+        mut killed_lineage,
         class_zeros,
     } = finish_output(
         &mut body,
@@ -1382,13 +1398,30 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+    let (parted, contacts) =
+        super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+    let (contacts, remerge) = merge_after_parting(
+        &mut body,
+        &parted,
+        contacts,
+        &mut coincidences,
+        &mut seam_edges,
+        &mut killed_lineage,
+        band,
+        tol,
+    )?;
+    let (merged, output, edge_joins) = Remerge::fold(
+        remerge,
+        (merged, output, edge_joins),
+        &mut coincidences,
+        |zeros| join_rows(zeros, &ledger, views, [a, b]),
+    )?;
     body.sweep_and_close();
     let body = gate(
         finished,
-        &Held::of(&contacts, decls),
+        &Held::of((&contacts, &coincidences), decls),
         &decls.operands,
         band,
         tol,
@@ -1492,6 +1525,230 @@ fn name_parted(
         });
     }
     Ok(())
+}
+
+/// **The output stage's merge and join, again after the parting**
+/// ([`super::slit::part_riders`]). The merge is the op's final stage
+/// (`docs/DESIGN.md`, the merge stage), and a parting comes after the
+/// output's first one: dividing a face along an edge lying in it can
+/// leave pieces the merge glues, a curved wall's run round its period
+/// opened along the parted edge among them. Where anything was parted,
+/// the faces are merged and the edges joined once more
+/// ([`finish_output`]'s merge, re-description and join, the join
+/// leaving every vertex a record or a row of the result's cells names,
+/// where the first stage leaves those its carry lands records on), and
+/// the records are carried onto the merged faces with their own
+/// citations. A row of the op's own on a cell of the result
+/// ([`crate::RowCell::Result`]) is read on the face a merge kept in
+/// place of one it absorbed.
+///
+/// Returns the records, and the second stage where it merged a group.
+///
+/// # Errors
+///
+/// The merge's, the description's and the join's, as
+/// [`finish_output`]'s; [`BooleanError::CarryRefused`]
+/// ([`super::RefusedRow::PartingMerge`]) for a record the carry onto
+/// the merged faces cannot place; [`BooleanError::JoinDesync`] for a
+/// row of the result's cells the second stage killed into a cell of
+/// another kind.
+#[allow(clippy::too_many_arguments)] // the stage's inputs, as `finish_output`'s
+fn merge_after_parting<T: Decide + AtRestPolicy>(
+    body: &mut Body<T>,
+    parted: &[super::slit::Parted],
+    contacts: ContactRecords,
+    coincidences: &mut [crate::Coincidence],
+    seam_edges: &mut SeamEdges,
+    killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    band: Band,
+    tol: Tol,
+) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
+    if parted.is_empty() {
+        return Ok((contacts, None));
+    }
+    let split_from = super::edge_join::split_records(body);
+    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
+    if merged.groups.is_empty() {
+        return Ok((contacts, None));
+    }
+    super::edge_join::record_killed_lineage(
+        killed_lineage,
+        &split_from,
+        merged
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied()),
+    );
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
+    let result_cell = |c: crate::RowCell| match c {
+        crate::RowCell::Result { cell } => Some(cell),
+        crate::RowCell::Input { .. } | crate::RowCell::Tool => None,
+    };
+    let recorded: BTreeSet<VertexKey> = contacts
+        .rows()
+        .iter()
+        .flat_map(|r| r.record.cells())
+        .chain(
+            coincidences
+                .iter()
+                .flat_map(crate::Coincidence::every_cell)
+                .filter_map(result_cell),
+        )
+        .filter_map(|c| match c {
+            Cell::Vertex(v) => Some(v),
+            Cell::Edge(_) | Cell::Face(_) => None,
+        })
+        .collect();
+    let (joins, class_zeros) = join_stage(
+        body,
+        &mut Descendants::default(),
+        &recorded,
+        &split_from,
+        killed_lineage,
+        band,
+        tol,
+    )?;
+    seam_edges.retain(|&e| body.get_edge(e).is_some());
+    merged.joins = joins;
+    let lineage = merged.lineage();
+    let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
+    let landed = super::records::landings(
+        &cells,
+        &lineage,
+        (&[&*body], None),
+        &mut super::records::Confirms::new(1),
+        band,
+        T::region_lane(),
+    )
+    .map_err(|refusal| BooleanError::CarryRefused {
+        row: super::RefusedRow::PartingMerge,
+        refusal,
+    })?;
+    let mut carried = ContactRecords::default();
+    for l in landed {
+        // A merge's lineage mints nothing, so no landing reads as a
+        // minted meeting: a guard, failing loud.
+        if l.minted {
+            return Err(BooleanError::JoinDesync {
+                what: "a record carried onto the faces merged after the parting landed on two \
+                       cells the merge minted",
+            });
+        }
+        carried.push(Cited::new(l.pair, contacts.rows()[l.row].cites.clone()));
+    }
+    for row in coincidences.iter_mut() {
+        for cell in row.cells.iter_mut().chain(row.more.iter_mut().flatten()) {
+            let crate::RowCell::Result { cell } = cell else {
+                continue;
+            };
+            match lineage.fate(*cell) {
+                crate::Fate::Kept { .. } => {}
+                crate::Fate::Substituted(by)
+                    if core::mem::discriminant(&by) == core::mem::discriminant(cell) =>
+                {
+                    *cell = by;
+                }
+                _ => {
+                    return Err(BooleanError::JoinDesync {
+                        what: "a row of the result's own cells names a cell the merge after the \
+                               parting killed into a cell of another kind",
+                    });
+                }
+            }
+        }
+    }
+    Ok((
+        carried,
+        Some(Remerge {
+            merged,
+            class_zeros,
+        }),
+    ))
+}
+
+/// **What the merge after the parting made** ([`merge_after_parting`]):
+/// its groups, with the joins after it in [`MergeCoplanarOutcome::joins`](crate::merge_faces::MergeCoplanarOutcome::joins),
+/// and the class Zeros those joins acted on ([`join_rows`]).
+struct Remerge {
+    merged: crate::merge_faces::MergeCoplanarOutcome,
+    class_zeros: Vec<super::edge_join::ClassZero>,
+}
+
+/// The output stage's naming rows: its merge, its substitutions and its
+/// joins ([`BooleanNaming`]).
+type OutputRows = (
+    crate::merge_faces::MergeCoplanarOutcome,
+    crate::lineage::Substitutions,
+    Vec<super::EdgeJoin>,
+);
+
+impl Remerge {
+    /// `first`, the output stage's rows, with the merge after the
+    /// parting's after them where it ran ([`Self::after`]); the rows of
+    /// the class Zeros its joins acted on, as `zero_rows` reads them,
+    /// added to `coincidences`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::after`].
+    fn fold(
+        remerge: Option<Self>,
+        (merged, mut output, mut joins): OutputRows,
+        coincidences: &mut Vec<crate::Coincidence>,
+        zero_rows: impl FnOnce(&[super::edge_join::ClassZero]) -> Vec<crate::Coincidence>,
+    ) -> Result<OutputRows, BooleanError> {
+        let Some(remerge) = remerge else {
+            return Ok((merged, output, joins));
+        };
+        coincidences.extend(zero_rows(&remerge.class_zeros));
+        let merged = remerge.after(merged, &mut output, &mut joins)?;
+        Ok((merged, output, joins))
+    }
+
+    /// The output stage's naming rows with this stage's after them:
+    /// `first`'s groups, each one this stage absorbed or kept again
+    /// folded into this stage's group, so each live face's group names
+    /// every face it holds; `output`'s substitutions, then this stage's
+    /// ([`output_substitutions`]); `joins`, then this stage's. The skips
+    /// are this stage's, which read the whole body again.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::LineageRow`] at the first row the substitutions
+    /// refuse.
+    fn after(
+        self,
+        first: crate::merge_faces::MergeCoplanarOutcome,
+        output: &mut crate::lineage::Substitutions,
+        joins: &mut Vec<super::EdgeJoin>,
+    ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
+        let Self { merged, .. } = self;
+        output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
+        joins.extend(merged.joins.iter().copied());
+        let mut earlier = first.groups;
+        let mut groups = Vec::new();
+        for mut g in merged.groups {
+            let (into, rest): (Vec<_>, Vec<_>) = earlier
+                .into_iter()
+                .partition(|f| f.kept == g.kept || g.absorbed.contains(&f.kept));
+            earlier = rest;
+            for f in into.into_iter().rev() {
+                g.absorbed.splice(0..0, f.absorbed);
+                g.killed_edges.splice(0..0, f.killed_edges);
+                g.rings_made.splice(0..0, f.rings_made);
+                g.killed_vertices.splice(0..0, f.killed_vertices);
+            }
+            groups.push(g);
+        }
+        earlier.extend(groups);
+        Ok(crate::merge_faces::MergeCoplanarOutcome {
+            groups: earlier,
+            joins: Vec::new(),
+            skipped: merged.skipped,
+            placeholders: merged.placeholders,
+        })
+    }
 }
 
 /// `map` with each vertex on either side read as the vertex a zip's
@@ -3264,7 +3521,9 @@ pub(super) struct OutputStage {
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
 /// op's one `desc`. The result then has maximal faces and maximal edges,
-/// and its records are carried over `desc` after. `seam_edges` loses the
+/// and its records are carried over `desc` after; where a parting then
+/// divides a face, [`merge_after_parting`] merges and joins again, and
+/// only after it are the faces maximal. `seam_edges` loses the
 /// edges the closing and the slivers' merge kill.
 ///
 /// # Errors
@@ -4893,7 +5152,6 @@ fn carried<T: Decide + AtRestPolicy>(
             &mut confirms,
             band,
             T::region_lane(),
-            None,
         )
         .map_err(|refusal| {
             // A carried record cites the operand's record it is; a ring
@@ -6284,7 +6542,6 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         confirms,
         band,
         T::region_lane(),
-        None,
     )
     .map_err(refused)?;
     landed
@@ -6667,6 +6924,9 @@ fn lowered_faces<T: Real>(
 /// ([`gate`]): each record's two faces, carried, must lie in two shells.
 pub(super) struct Held<'a> {
     contacts: &'a ContactRecords,
+    /// How many rows the op returns beside the body, which `contacts`
+    /// cite ([`crate::Backing::Decided`]).
+    rows: usize,
     records: [&'a OperandRecords; 2],
 }
 
@@ -6676,19 +6936,22 @@ impl Held<'static> {
     fn nothing() -> Self {
         Self {
             contacts: Box::leak(Box::default()),
+            rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
         }
     }
 }
 
 impl<'a> Held<'a> {
-    /// The records `contacts` carries from `decls`' operands.
+    /// The records `contacts` carries from `decls`' operands, citing
+    /// `rows`, the rows the op returns.
     pub(super) fn of<T: geom_brep::ScalarLanes>(
-        contacts: &'a ContactRecords,
+        (contacts, rows): (&'a ContactRecords, &[crate::Coincidence]),
         decls: &'a Glue<T>,
     ) -> Self {
         Self {
             contacts,
+            rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
         }
     }
@@ -6767,6 +7030,13 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    // A record cites a row the op hands back beside the body, which the
+    // carry renumbered it onto.
+    if held.contacts.cites_past(held.rows).is_some() {
+        return Err(BooleanError::JoinDesync {
+            what: "a contact record cites a row the op does not return",
+        });
+    }
     let mut body = body;
     // The sort reads stored rows on a spline face, which no closed-form
     // lift derives, so it reads them completed. A face completion leaves
@@ -8642,7 +8912,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 merged,
                 slivers,
                 edge_joins,
-                killed_lineage,
+                mut killed_lineage,
                 class_zeros,
             } = finish_output(
                 &mut body,
@@ -8674,10 +8944,29 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [a_pristine, b_pristine],
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+            let (parted, contacts) =
+                super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
+            let mut seam_edges = SeamEdges::default();
+            seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
+            let (contacts, remerge) = merge_after_parting(
+                &mut body,
+                &parted,
+                contacts,
+                &mut coincidences,
+                &mut seam_edges,
+                &mut killed_lineage,
+                band,
+                tol,
+            )?;
+            let (merged, output, edge_joins) = Remerge::fold(
+                remerge,
+                (merged, output, edge_joins),
+                &mut coincidences,
+                |zeros| join_rows(zeros, &ledger, views, [a_pristine, b_pristine]),
+            )?;
             let body = gate(
                 body,
-                &Held::of(&contacts, decls),
+                &Held::of((&contacts, &coincidences), decls),
                 &decls.operands,
                 band,
                 tol,
@@ -8729,7 +9018,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 null_copies: super::null_copy_rows(&red.null_edges),
                 edge_joins,
                 killed_lineage,
-                seam_edges: parted.iter().flat_map(|p| [p.kept, p.minted]).collect(),
+                seam_edges: seam_edges.listed,
                 face_fragments_a,
                 face_fragments_b,
                 cone_splits,
@@ -9038,7 +9327,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     )?;
     let body = gate(
         body,
-        &Held::of(&contacts, decls),
+        &Held::of((&contacts, &coincidences), decls),
         &decls.operands,
         band,
         tol,
