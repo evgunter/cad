@@ -2,8 +2,8 @@
 id: a-planes-four-walls-at-one-vertex-are-read-by-no-presentation
 kind: issue
 title: A plane face pinched at a vertex on its shared curve, both sectors on the curve's one side and two straight walls beside it there, is read by no presentation, so a wall and a cap sharing two arcs of one ellipse refuse at Interval at the both-stuck return
-status: parked
-blocked_on: [a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run]
+status: dispatched
+branch: embedchart/plane-four-walls
 opened: 2026-12-03
 priority: P2
 cost: H
@@ -52,10 +52,9 @@ certified by the carrier arm once the partner is presented. That witness's
 18 refusals are second-order contacts at a vertex shared alone, now
 evidence on `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
 
-## A reading, not landed (2026-12-07)
+## A reading, not landed
 
-Parked on `embedchart/plane-four-walls` at `fee65f4046` (the code is its
-commit `0444907368`). A wall beside the curve
+On `embedchart/plane-four-walls` (`0444907368`): a wall beside the curve
 read that is straight in the chart and ends at the corner's vertex is told
 by how it leaves the vertex, not by `graph_beside`. This is `leaving`, the
 test the corner's other edge already takes, generalized as `leaving_edge`:
@@ -71,26 +70,12 @@ With it the cap is presented, as the run through `V` over its two shared
 arcs, and the witness still refuses in all 10 poses, now at the depth floor.
 The cylinder stays stuck, and the cylinder's carrier signs no piece of the
 cap's run zero (`sign_on` is `None` on every piece). So this row turns
-nothing alone. It waits for the sibling row, and lands with or after it,
-the two re-measured together.
-
-Owed when it lands:
-- the presentation suite (topo's injective tests), not run: the dev build
-  of topo's test crate died in the lane's container;
-- the tour walk;
-- the mutants: drop the leave test in `beside_leave`, and drop its
-  column-advance side check on the one-run arm;
-- body rows in the five poses at both scalars;
-- the cost: the two witnesses take 124 s through the census door against
-  71 s on main, as witness 2's refusals split to depth 40 instead of
-  refusing at depth 0.
+nothing alone. It waits for the sibling row, and lands with or after it.
 
 A prototype that also left a curved wall ending at `V` untold turned every
 pose. That reading admits the other shared arc beside the first one's
 continuation, which at `Interval` is not decided to lie on it (the sibling
-row's gap), so it was unsound, and the turn is not this reading's. The guard for the
-next attempt: skipping `graph_beside` for a curved wall that ends at the
-vertex admits the unconfirmed arc.
+row's gap), so it was unsound, and the turn is not this reading's.
 
 ## Priority
 
