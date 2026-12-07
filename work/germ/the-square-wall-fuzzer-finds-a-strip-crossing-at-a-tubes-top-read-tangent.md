@@ -170,3 +170,15 @@ section code.
   a strip crossing at a tube circle's top: R 0.050102512351824884, r 0.033716348212343, (e, z0, rc) (0.04131102604878803, -0.05506559768901357, 0.02308853973183138), tilt 0: R-tan at Degeneracy { tangent: 0.0010419048795572011, top: 3.8298756527277433e-10 }: Tangent("section_torus_square_wall_fold_half")
   a strip crossing at a tube circle's top: R 0.025453166810490795, r 0.022742380700109907, (e, z0, rc) (-0.024487797018111372, -0.023733740754324377, 0.0013837398860348036), tilt 0: R-tan at Degeneracy { tangent: 0.0003727547398163916, top: 8.95787435114398e-10 }: Tangent("section_torus_square_wall_fold_half")
   ```
+
+## 2026-12-07 — another seed, from `heldrecords/lineage-read`'s measurement
+
+Hosted `probe.yml` (topo, default ε, slow set) on head `heldrecords/lineage-read`
+(a change to the Boolean's parting, nowhere near the section
+certificate) drew seed `0x34f97ecdc797afda`: one mismatch, "a strip
+crossing at a tube circle's top", R 0.04634372730460257, r
+0.034847069949672356, (e, z0, rc) (0.14757276946079678,
+-0.1561025111125514, 0.1579563212969106), tilt 1.4666512500679065e-12:
+R-tan at `Degeneracy { tangent: 0.006751481953659544, top:
+4.9059168394371966e-9 }`, `Tangent("section_torus_square_wall_fold_half")`.
+The base run (main `89b6255c7`, another seed) passed.
