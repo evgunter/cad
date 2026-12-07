@@ -56,6 +56,8 @@ mod euler_cube_support;
 
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
+#[path = "a_fraction_of_a_turn_counts_alike.rs"]
+mod a_fraction_of_a_turn_counts_alike;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "budget_meter.rs"]

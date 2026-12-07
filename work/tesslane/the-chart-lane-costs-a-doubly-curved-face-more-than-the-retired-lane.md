@@ -1,7 +1,7 @@
 ---
 id: the-chart-lane-costs-a-doubly-curved-face-more-than-the-retired-lane
 kind: issue
-title: The chart lane takes 1.2-1.6x the retired lane's time on a sphere, spindle or torus face at equal triangles: the fold read, emit's sort before dedup, and hashing
+title: The chart lane takes 1.1-1.8x the retired lane's time on a sphere, spindle or torus face at equal triangles: the fold read, emit's sort before dedup, and hashing
 status: open
 priority: P3
 cost: E

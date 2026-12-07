@@ -34,3 +34,9 @@ On PROFILE's branch (`profile/circle-lowers-to-one-segment`, its `edit_bore_two_
 ## What closing it takes
 
 The lemma of `one-containment-lemma-for-an-oblique-boundary`, for an iso run whose points are not all lattice nodes: a bound on how far a constrained Delaunay triangle beside such a point reaches, in the lattice metric (the rule above, proved), and the curved lane's step solved against it. Where `m < nv`, a triangle on a meridian chord spans more than one row, which the half-cell theorem does not cover: the bound has to price that. No headroom factor is to stand in for it.
+
+## Evidence from the angular-cap unit (2026-12-07)
+
+With the cap at 9π/32 applied once where an angular window is counted (`sizing::turn_step`), the first source above is gone on the bodies that showed it: on the revolved section (whole turn, a quarter turn, two radians; hole 0.6, r = 5e-3) and the fillet door's plate (holes of 2, 3 and 5 arcs; r = 1e-3 and 5e-3), at δ = 3e-3, 1e-3, 5e-4, 3e-4, 2e-4 and 1e-4, every band's meridians take as many chords as it lays rows and no meridian point sits between rows. `the_one_slit_band.rs` now pins that agreement, so it no longer carries a witness of this row's class; the rim carried by several edges (the second source) is the one measured on main that remains, and a row that pins the reach rule needs a body from it.
+
+On the tree PR 8686 lands (unit 6's chart lane under it, PR 8613), the witness returns only with the cap put back at π/4: a hosted run of `mesh` with its slow set on that mutant (run 47917675851, 600 tests) reds `the_one_slit_band::a_revolved_bands_meridians_chord_to_its_rows` with "a whole turn, δ = 0.003: 3 rows against 2 meridian chords, 1 meridian points between rows". So a body for this row's reach rule can still be made by a test that counts a band's rows and chords at different widths; no public door builds one at the landed cap among the doors measured above.
