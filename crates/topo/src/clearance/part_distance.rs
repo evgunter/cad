@@ -209,7 +209,8 @@ const PLACEMENT_PIECES: u32 = 1 << 16;
 /// the piece refuses where a station within the band of it is found, and
 /// is cut where its carrier distance straddles the band. Any other piece
 /// is cut, which ends the run. `None` where this reading does not decide:
-/// a carrier with no closed form or reach here, `L` not past the band, a
+/// a carrier with no closed form or reach here, a quarter of the reach
+/// not past the band (the caller holds the trim's share past it), a
 /// station on the chart's singular set or not within `L` of the piece,
 /// the door answering neither `In` nor `Out`, a window read through a
 /// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
@@ -225,10 +226,12 @@ fn by_placement(
     }
     let surface = w.surface;
     let reach = geom::cover::carrier_reach(surface)?;
-    let l = trim_low.min(0.25 * reach);
-    if !past_the_band(l, band) {
+    // The caller asks only where `trim_low` is past the band
+    // ([`distance_to_face`]); what is left to check is the reach's share.
+    if !past_the_band(0.25 * reach, band) {
         return None;
     }
+    let l = trim_low.min(0.25 * reach);
     let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
         PartAt::Edge(_, span) => Some((lo_signed(span.0), hi(span.1))),
         PartAt::Point(_) => None,
