@@ -142,3 +142,9 @@
   - MINOR: VertexCurvedFace is unpinned (a mutant survives); it fails closed behind boundary_of.
   - NOTEs: the curved-face Unsupported text misnames its cause; no committed pin shows an edge lying in the face at a puncture caught by the question; the planarity rule lives in two homes.
   - Awaiting B.
+- 2026-12-07 (orchestrator): PR 8737 reviewer B: merge, nothing blocking.
+  - Probes: crossings near the puncture and a cut plus a puncture read Crosses. Punctures near a rim or corner read Embedded. Off-face confirms stale at 10ε. Six into-material cone shapes refuse at the sides.
+  - Masked refusals: confirmed for one test. Census on a subset: 29 → 24 red, VertexFace 15 → 0, none green → red.
+  - MINOR: the puncture's class naming is unpinned (mutant C survives); no pin has a puncture near a rim edge.
+  - Style: three spellings of "a face is a plane"; a puncture inserted by class name could be overwritten silently.
+- 2026-12-07 (orchestrator): fix pass sent for 8737. It pins class naming, lands the near-rim and edge-in-face rows, fails loud on the overwrite, names the puncture in the curved-face refusal, and gives planarity one home if cheap. Reviewer sessions archived.
