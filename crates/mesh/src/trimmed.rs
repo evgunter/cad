@@ -63,11 +63,7 @@
 //! runs along the row through the face's turn there, so each run of the
 //! loop between two such points already sits where the face is. A face
 //! holding a row's point inside it winds about it, and the door refuses
-//! it ([`TessellateError::DomainUnread`]); a tilted circle passing so
-//! near a sphere's pole that its chord schedule asks one edge
-//! for more than the sphere arm's budget ([`MAX_SPHERE_EDGE_CHORDS`],
-//! `chords::tighten`) refuses typed
-//! ([`TessellateError::SphereTrimShape`]). On every analytic arm a trim polygon wound
+//! it ([`TessellateError::DomainUnread`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
 //! ([`TessellateError::TrimLoopOrientation`]), and a triangle folded
 //! over the chord beside it gets a point inside it and the face is
@@ -374,21 +370,25 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// refuses [`TessellateError::FoldedTriangle`]. **Termination.** A
 /// typed-refusal backstop rather than a tuning knob, and its own: a fold
 /// never spends a correction's round
-/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). Measured, and not
-/// guarded: over the `mesh` suite at
-/// ε 10⁻⁹, 10⁻⁶ and 10⁻¹² and `sweep`'s meshing modules, a face that
-/// meshes took at most three (the table is in
-/// `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`);
-/// the faces that reach this budget refuse as they did before the cure
-/// split folds (`sweep`'s `spheres_crossing_off_every_edge` beside its
-/// pole). Read through [`budget`].
+/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). What it rests on,
+/// measured: near a sphere's pole a fold's split can stand edge-on again
+/// beside itself, and the loop converges on one limit point, the
+/// centroid landing either side of it with the swing halving about every
+/// two rounds until no triangle stands edge-on. Its value is set from the
+/// rounds the suites' faces were measured to take (`crates/mesh/README.md`,
+/// the termination bullet). A face whose splits multiply its
+/// folds instead (that family at 10⁻⁷) does not converge at any budget,
+/// and refuses as the fold ([`Rounds::curing_a_fold`]). The cure is the
+/// sphere arm's plane
+/// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
+/// Read through [`budget`].
 ///
 /// **The ceiling on one face's triangulations is the two budgets' sum
 /// and one**: each rebuild raises one count, a count is raised only
 /// below its budget, so a face is triangulated at most
 /// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
 /// is accepted or refuses.
-const MAX_FOLD_ROUNDS: usize = 6;
+const MAX_FOLD_ROUNDS: usize = 32;
 
 /// The fold budget: `rounds`, or under `cfg(test)` an override a row
 /// sets to reach an exhaustion through the real call path
@@ -402,27 +402,33 @@ fn budget(rounds: usize) -> usize {
     rounds
 }
 
+/// **A refusal of face `fk`'s attempt, as the face refuses**: while a
+/// fold's split is being tried (`curing`), the cure's own debris (a
+/// triangle of this face inside the rounding, `UnresolvedWinding` on
+/// `fk`: the splits multiplied the folds until one stood edge-on) refuses
+/// as the fold, which asked for the rebuild. Any other refusal is its
+/// own, and keeps its type: nothing else is the cure's to rename. Only
+/// that debris and the fold reach a cure today (measured over `mesh` and
+/// `sweep`'s meshing modules at the three ε rows).
+fn mid_cure(e: TessellateError, fk: FaceKey, curing: bool) -> TessellateError {
+    let debris = matches!(e, TessellateError::UnresolvedWinding { face, .. } if face == fk);
+    if curing && debris {
+        TessellateError::FoldedTriangle { face: fk }
+    } else {
+        e
+    }
+}
+
 /// The rebuilds one face has spent, by cause.
 #[derive(Default)]
 struct Rounds {
     folds: usize,
     corrections: usize,
+    /// Whether the last rebuild was asked by a fold and the census has
+    /// not yet read the attempt that follows: the cure's own debris before
+    /// it (a triangle of this face inside the rounding) is the fold's.
+    curing_a_fold: bool,
 }
-
-/// **The sphere arm's per-edge chord budget**, `2^16`. **Work**: it
-/// bounds what one face's CDT is asked to hold, as `sizing::MAX_COUNT`
-/// bounds an allocation. A tilted circle passing a chart pole at polar
-/// distance `d` asks about `ρ_c·Δt/(r·d·h_u)` chords of its edge
-/// (`chords::tighten`), and every one enters the face's CDT.
-/// Measured in release on the tilted pair of unit balls (PR 5920's
-/// second fix pass): 3.7·10⁴ boundary points mesh in 0.2–0.3 s, and
-/// 5.7·10⁵ take 18–62 s per attempt, ending folded either way. The
-/// budget keeps one face's boundary under about 10⁵ points, about a
-/// second; an edge asking more refuses `SphereTrimShape { ChordBudget }`
-/// at once. It is a count, not a share of the lattice, so a coarser δ
-/// (which asks fewer chords) never refuses where a finer one meshes. A
-/// circle far from the poles reaches it only at a δ about `10⁻⁹·r`.
-pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 
 /// **How far a lattice node keeps from the face's boundary**, in its own
 /// steps: a node is laid only where the box this share of its step each
@@ -755,7 +761,7 @@ pub(crate) fn tessellate_trimmed(
                 break;
             }
             Err(e) => {
-                outcome = Some(Err(e));
+                outcome = Some(Err(mid_cure(e, fk, rounds.curing_a_fold)));
                 break;
             }
         }
@@ -1114,9 +1120,13 @@ impl TrimmedFace<'_> {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
+            rounds.curing_a_fold = true;
             candidates.extend(folds);
             return Ok(Next::Rebuild);
         }
+        // No fold is left: the cure is done, and what follows refuses as
+        // itself.
+        rounds.curing_a_fold = false;
         // THE CORRECTION (module docs): every triangle read over δ has
         // queued a point, and the face is triangulated again with them.
         if let Some(points) = refine.round(&measure.verdict, rounds.corrections) {
@@ -3878,6 +3888,49 @@ pub(super) mod tests {
         ChordPass, Creases, FixedVertexHandle, Node, SpadePoint, TessellateError, TrimPolygon,
         chain_creases, one_location_per_branch,
     };
+
+    /// **Mid-cure, only the cure's own debris is renamed the fold.** An
+    /// `UnresolvedWinding` on the curing face refuses as `FoldedTriangle`;
+    /// the same on another face, any other refusal, and any refusal while
+    /// no fold is being cured keep their own type.
+    ///
+    /// *Breaks if* the rename reaches past its debris.
+    #[test]
+    fn mid_cure_renames_only_the_cures_own_debris() {
+        let brick = sweep::test_support::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            geom_core::Tol::witness(),
+        );
+        let mut faces = brick.faces().map(|(k, _)| k);
+        let (fk, other) = (faces.next().unwrap(), faces.next().unwrap());
+        let unresolved = |face| TessellateError::UnresolvedWinding {
+            face,
+            unresolved: Box::new(crate::validate::Unresolved {
+                corners: [[0.0; 3]; 3],
+                height: 0.0,
+                allowance: 1.0,
+            }),
+        };
+        let missing = TessellateError::MissingEntity { what: "a row" };
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, true),
+            TessellateError::FoldedTriangle { face } if face == fk
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(other), fk, true),
+            TessellateError::UnresolvedWinding { face, .. } if face == other
+        ));
+        assert!(matches!(
+            super::mid_cure(missing, fk, true),
+            TessellateError::MissingEntity { .. }
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, false),
+            TessellateError::UnresolvedWinding { .. }
+        ));
+    }
 
     /// Whether any mesh id appears at two DIFFERENT UV locations in the
     /// trim polygon — the second ingredient of #678's non-manifold fan

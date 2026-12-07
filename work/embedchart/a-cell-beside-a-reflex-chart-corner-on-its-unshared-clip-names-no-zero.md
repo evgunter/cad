@@ -2,8 +2,9 @@
 id: a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero
 kind: issue
 title: A curved face's cell in the quadrant beside a reflex chart corner, the vertex on its one unshared clip and the shared line outside it by the touch, names no zero and is split to the depth floor
-status: dispatched
-branch: embedchart/reflex-unshared-clip
+status: closed
+closed: 2026-12-07
+pr: 8667
 opened: 2026-12-06
 priority: P0
 cost: M
@@ -106,3 +107,6 @@ shared cell in reach
 (`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`,
 EMBEDWALK).
 
+## Closed (2026-12-07, PR 8667)
+
+The zero-naming rule landed: where an edge is shared, a cell beside a reflex chart corner with the vertex on its one unshared clip names the corner. Its soundness rests on the one-way touch, (c). Condition (a) is hygiene. The shared-edge gate is a liveness choice. Dual-checked by one Opus reviewer (APPROVE-WITH-FIXES, no MUSTs, all fixes applied). Mutants: the rule dropped turns 5 rows red; (a) dropped, 1; the touch read both ways, 3; the gate dropped, 1. As Step 1 measured, it turns none of the departure umbrella's tests alone: they wait on EMBEDSMOOTH's Seam separator and EMBEDWALK's distance walk. The curved twin `sharing` is filed as `a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run` (P2).
