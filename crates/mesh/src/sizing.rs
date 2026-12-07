@@ -317,8 +317,7 @@ const PIECES_PER_TURN: f64 = 8.0;
 /// a whole turn (`k ≤ N`; `N + 1` `N`ths of a turn is `N` pieces
 /// exactly). A NURBS parameter is not an angle, and its counts take no
 /// cap.
-pub(crate) const MAX_ANGULAR_STEP: f64 =
-    core::f64::consts::TAU * (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
+pub(crate) const MAX_ANGULAR_STEP: f64 = core::f64::consts::FRAC_PI_4;
 
 /// Sanity cap on any single count (δ small enough to exceed this would
 /// allocate gigabytes before failing anywhere else). **Structural.**
