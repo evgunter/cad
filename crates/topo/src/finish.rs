@@ -1267,6 +1267,18 @@ impl NotFinished {
         self.findings
     }
 
+    /// **The census reading in band this refusal is**, where it is one:
+    /// every finding reads a recorded pair in the band
+    /// ([`CensusEscalation::of`]), and the first is the one a door's
+    /// escalated refusal carries. `None` where any finding is not, so
+    /// a finding that is a fault refuses as one.
+    #[must_use]
+    pub fn census_escalation(&self) -> Option<CensusEscalation> {
+        let mut readings = self.findings.iter().map(CensusEscalation::of);
+        let first = readings.next()??;
+        readings.all(|r| r.is_some()).then_some(first)
+    }
+
     /// Each family the findings fall in, in the order its first finding
     /// was made, with its findings in theirs.
     #[must_use]
@@ -1280,6 +1292,77 @@ impl NotFinished {
             }
         }
         groups
+    }
+}
+
+/// **What a census reading in band was deciding**, as a door's
+/// escalated refusal names it ([`CensusEscalation`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CensusDecision {
+    /// Whether two of the body's cells touch as their record states
+    /// ([`ValidationError::CensusEscalated`]).
+    Touch,
+    /// Whether two faces touch, as the contact certifier reads a
+    /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
+    FacesTouch,
+    /// Whether two faces' regions overlap on their carrier
+    /// ([`crate::ChartRegionError::Escalated`]).
+    RegionsOverlap,
+    /// Whether a point lies inside a face, on its boundary, or outside
+    /// it ([`crate::ContainError::Escalated`]).
+    Containment,
+}
+
+impl CensusDecision {
+    /// What the decision decides, as a clause with no colon or dash of
+    /// its own.
+    #[must_use]
+    pub const fn subject(self) -> &'static str {
+        match self {
+            Self::Touch => "whether two parts of the body touch",
+            Self::FacesTouch => "whether two faces touch",
+            Self::RegionsOverlap => "whether two faces' regions overlap",
+            Self::Containment => {
+                "whether a point lies inside a face, on its boundary, or outside it"
+            }
+        }
+    }
+}
+
+/// **A census reading of a recorded pair in the band**: the decision it
+/// was taking and the predicate's diagnostic, its margin inside it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CensusEscalation {
+    /// What the census was deciding.
+    pub decision: CensusDecision,
+    /// The escalating predicate and its margin.
+    pub cause: geom_core::Indeterminate,
+}
+
+impl CensusEscalation {
+    /// `finding` where it is a census reading in band with a margin.
+    /// A finding with no margin to carry (two coincident edges' wedges
+    /// read in band, a ray walk every ray of which grazed) is not one.
+    #[must_use]
+    pub fn of(finding: &ValidationError) -> Option<Self> {
+        use crate::validate::CensusUnsupportedCause as Cause;
+        let (decision, cause) = match finding {
+            ValidationError::CensusEscalated { cause } => (CensusDecision::Touch, *cause),
+            ValidationError::CensusUnsupported { cause, .. } => match cause {
+                Cause::ContactLane(crate::contact::ContactRefusal::Escalated { diag }) => {
+                    (CensusDecision::FacesTouch, *diag)
+                }
+                Cause::ChartRegion(crate::ChartRegionError::Escalated(diag)) => {
+                    (CensusDecision::RegionsOverlap, *diag)
+                }
+                Cause::Containment(crate::ContainError::Escalated { diag, .. }) => {
+                    (CensusDecision::Containment, *diag)
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Self { decision, cause })
     }
 }
 
@@ -1679,6 +1762,67 @@ impl ValidationError {
 #[cfg(test)]
 mod tests {
     use super::FindingFamily;
+
+    /// **A refusal is the census's escalation only where every finding
+    /// is a reading in band with a margin, and it carries the first.**
+    /// Red where a mapping takes any one escalation over a fault beside
+    /// it, or drops the decision or the predicate.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
+        use super::{CensusDecision, CensusEscalation, NotFinished};
+        use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
+        let cause = |predicate| geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some(predicate),
+            terminal_sliver: false,
+        };
+        let touch = ValidationError::CensusEscalated {
+            cause: cause("plane_eq_offset"),
+        };
+        let faces = ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause: CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::Escalated {
+                diag: cause("contact_gap"),
+            }),
+        };
+        let fault = ValidationError::NegativeVolume {
+            solid: Default::default(),
+        };
+        let read =
+            |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
+        assert_eq!(
+            read(vec![faces.clone(), touch.clone()]),
+            Some(CensusEscalation {
+                decision: CensusDecision::FacesTouch,
+                cause: cause("contact_gap"),
+            }),
+            "every finding in band: the first, its decision and cause kept"
+        );
+        assert_eq!(
+            read(vec![touch.clone()]).map(|e| e.decision),
+            Some(CensusDecision::Touch),
+            "a census escalation is the touch decision"
+        );
+        assert_eq!(
+            read(vec![touch.clone(), fault.clone()]),
+            None,
+            "a fault behind it"
+        );
+        assert_eq!(read(vec![fault, touch]), None, "a fault ahead of it");
+        let boolean = crate::BooleanError::result_refused(NotFinished::for_tests(vec![faces]));
+        assert!(
+            matches!(
+                boolean,
+                crate::BooleanError::Escalated {
+                    decision: crate::BooleanDecision::Census(CensusDecision::FacesTouch),
+                    diag,
+                } if diag == cause("contact_gap")
+            ),
+            "the Boolean's finish maps through the same reading: {boolean:?}"
+        );
+    }
 
     /// **`ALL` names every family once, in declaration order**: the
     /// move asks each family of `ALL` ([`super::asked_after_isometry`]), so

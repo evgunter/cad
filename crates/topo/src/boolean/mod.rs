@@ -5238,6 +5238,19 @@ impl BooleanError {
         }
     }
 
+    /// **A result its finish refused**: the census reading in band it is
+    /// where every finding is one ([`crate::NotFinished::census_escalation`]),
+    /// and otherwise every finding ([`Self::ResultInvalid`]).
+    pub(crate) fn result_refused(findings: crate::NotFinished) -> Self {
+        match findings.census_escalation() {
+            Some(crate::CensusEscalation { decision, cause }) => Self::Escalated {
+                decision: BooleanDecision::Census(decision),
+                diag: cause,
+            },
+            None => Self::ResultInvalid { findings },
+        }
+    }
+
     /// An escalation of a reading metered over a lever arm at `gate`,
     /// routed by the rung that raised it
     /// ([`BooleanDecision::of_lever`]): the arm is the gate's own

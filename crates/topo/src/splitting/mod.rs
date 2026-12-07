@@ -1501,7 +1501,7 @@ where
             // at the Boolean's gate: the side answers with the finish's
             // finding set, sorted where the sort reads it whole.
             let not_at_rest =
-                |findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings });
+                |findings| SplitError::from(SplitFinishError::at_rest(side, findings));
             // No record is handed: the operand's records are carried to
             // the sides below, once both are sorted, so a side refused
             // here answers without what its carry would have found
@@ -1556,7 +1556,7 @@ where
             tol,
         )
         .map(finish::SplitPart::Body)
-        .map_err(|findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings })),
+        .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings))),
         None => Ok(finish::SplitPart::Empty),
     };
     Ok(SplitResult {
@@ -1617,6 +1617,100 @@ mod gate_reads_carried_records {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
             other => panic!("the split refuses at its gate: {:?}", other.map(|_| ())),
+        }
+    }
+
+    /// Two unit blocks `3ε` apart across `x = 1`, finished bare, holding
+    /// a record of their facing faces touching: past the zero band and
+    /// inside the escalation edge, so the census reads it in band.
+    fn blocks_holding_an_in_band_record(tol: Tol) -> crate::AtRestBody<f64> {
+        use crate::test_support_fixtures::brick;
+        use crate::{Cell, Cited, Cites, Contact};
+        let gap = 1.0 + 3.0 * tol.eps();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = brick::<f64>((gap, gap + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+        let face_at = |b: &crate::Body<f64>, x: f64| {
+            b.faces()
+                .find(|(_, f)| {
+                    matches!(
+                        b.get_surface(f.surface),
+                        Ok(geom::Surface::Plane { frame })
+                            if frame.axis().x.abs() == 1.0 && frame.origin().x == x
+                    )
+                })
+                .map(|(k, _)| k)
+                .unwrap()
+        };
+        let near = face_at(&body, 1.0);
+        let far = keys.face(face_at(&block, gap)).unwrap();
+        let finished = crate::finish(crate::Built::of(body), tol).unwrap();
+        let mut extra = crate::ContactRecords::default();
+        extra.extend([Cited::new(
+            Contact::new(&finished, Cell::Face(near), Cell::Face(far)).unwrap(),
+            Cites::decided(0),
+        )]);
+        crate::validate::unconfirmed::holding(&finished, extra)
+    }
+
+    /// **A side whose census reads a carried record in band refuses as
+    /// the escalation it is.** The record lands on the side that keeps
+    /// both blocks, and its gate reads the faces `3ε` apart. Red where the
+    /// split folds the reading into [`SplitFinishError::ResultNotAtRest`],
+    /// or drops its decision, predicate or margin.
+    #[test]
+    fn a_side_whose_census_reads_in_band_refuses_as_the_escalation() {
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let operand = blocks_holding_an_in_band_record(tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, -5.0), Vec3::new(0.0, 0.0, 1.0), tol);
+        match split(&operand, &plane, tol) {
+            Err(SplitError::Finish(
+                ref err @ SplitFinishError::ResultEscalated {
+                    side,
+                    escalation,
+                    ref findings,
+                },
+            )) => {
+                assert_eq!(
+                    side,
+                    crate::splitting::PlaneSide::Above,
+                    "the side: {err:?}"
+                );
+                let margin = escalation
+                    .cause
+                    .margin
+                    .diagnostic_f64_for_error_text()
+                    .value()
+                    .unwrap_or(f64::NAN);
+                assert!(
+                    band.zero() < margin.abs() && margin.abs() < band.escalate(),
+                    "the margin {margin:e} is in band: {err:?}"
+                );
+                assert!(
+                    findings
+                        .iter()
+                        .all(|f| crate::CensusEscalation::of(f).is_some())
+                        && crate::CensusEscalation::of(&findings[0]) == Some(escalation),
+                    "every finding an in-band reading, the first carried: {findings:?}"
+                );
+                assert_eq!(
+                    (escalation.decision, escalation.cause.predicate),
+                    (crate::CensusDecision::Touch, Some("plane_eq_offset")),
+                    "the decision and predicate: {err:?}"
+                );
+                let text =
+                    SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
+                assert!(
+                    text.contains("whether two parts of the body touch")
+                        && text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
+                    "the decision's subject, ending in the split's lever: {text}"
+                );
+            }
+            other => panic!(
+                "the split refuses as the escalation: {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }

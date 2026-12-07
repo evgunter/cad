@@ -129,6 +129,11 @@ pub enum BooleanDecision {
     },
     /// Where a crossing lands along its edge.
     Crossing(CrossingDecision),
+    /// A reading the result's gate took of a pair the operation recorded
+    /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
+    /// the census's own decision. Asked of the result, after every
+    /// declaration was spent, so none is read.
+    Census(crate::CensusDecision),
     /// Whether two vertices coincide: a vertex of one solid with one of
     /// the other, asked of an edge end on a curved face, or two pierces
     /// of one face, asked of a kept face's pinch. A coincidence both
@@ -896,6 +901,8 @@ pub(crate) const CORNER_EDGES: &str = corner_edges!();
 /// The lever of a ring a fate cut cannot wind
 /// ([`BooleanDecision::CutRingWinding`]): the ring bounds the region the
 /// kept face holds of the dropped one, so moving the parts widens it.
+const CENSUS_LEVER: &str = "move the parts so the cells the operation recorded touching clearly touch or lie clearly apart";
+
 const CUT_RING_WINDING: &str = "move the parts so the region one coincident face holds of the other spans clearly more than \
      the tolerance";
 
@@ -1390,6 +1397,7 @@ impl BooleanDecision {
             }
             Self::Sphere(question) => question.subject(),
             Self::SelfCheck(check) => check.subject(),
+            Self::Census(decision) => decision.subject(),
         }
     }
 
@@ -1588,6 +1596,9 @@ impl BooleanDecision {
             Self::LineWedges => Ending::Lever(LINE_WEDGES_LEVER),
             Self::EdgeOnFaces => Ending::Lever(crate::merge_faces::EDGE_ON_FACES_LEVER),
             Self::Sphere(question) => question.ending(),
+            // Every definite verdict passes: the record confirmed, or
+            // read false, which is the record's refusal of its own.
+            Self::Census(_) => Ending::Lever(CENSUS_LEVER),
             // A broken invariant, as the check's definite refusal says.
             Self::SelfCheck(_) => Ending::Unsized(Unsized::Defect),
         }
@@ -1875,6 +1886,14 @@ pub(in crate::boolean) mod tests {
                     vec![BooleanDecision::SplitPointOnCircle]
                 }
                 BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
+                BooleanDecisionKind::Census => [
+                    crate::CensusDecision::Touch,
+                    crate::CensusDecision::FacesTouch,
+                    crate::CensusDecision::RegionsOverlap,
+                    crate::CensusDecision::Containment,
+                ]
+                .map(BooleanDecision::Census)
+                .to_vec(),
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
                 }
@@ -2441,6 +2460,20 @@ pub(in crate::boolean) mod tests {
             BooleanDecision::SplitPointOnCircle => (
                 "whether a split point lies on the circle it was placed on",
                 Ending::Defect,
+            ),
+            BooleanDecision::Census(decision) => (
+                match decision {
+                    crate::CensusDecision::Touch => "whether two parts of the body touch",
+                    crate::CensusDecision::FacesTouch => "whether two faces touch",
+                    crate::CensusDecision::RegionsOverlap => "whether two faces' regions overlap",
+                    crate::CensusDecision::Containment => {
+                        "whether a point lies inside a face, on its boundary, or outside it"
+                    }
+                },
+                Ending::Lever(
+                    "Recourse: move the parts so the cells the operation recorded touching \
+                     clearly touch or lie clearly apart",
+                ),
             ),
             BooleanDecision::CutRingWinding => (
                 "which way a ring that the cut of a coincident face closes winds",
