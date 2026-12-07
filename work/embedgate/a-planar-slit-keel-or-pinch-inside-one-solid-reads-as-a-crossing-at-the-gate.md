@@ -8,7 +8,7 @@ priority: P0
 cost: M
 design: true
 pr: 8574
-blocked_on: [the-gate-reads-a-confirmed-contact-record-as-a-tie, the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record]
+blocked_on: [the-gate-reads-a-confirmed-contact-record-as-a-tie]
 ---
 
 ## Finding
