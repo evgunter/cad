@@ -957,7 +957,7 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses an edge to its vertex {vertex:?} near a touching pair, and the \
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
                      monotone certificate reads no collapsed chart"
                 )
             }

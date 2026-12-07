@@ -942,11 +942,12 @@ impl Boundary {
         out
     }
 
-    /// **The vertices a side of the chart collapses to**, each a point of
-    /// M the chart reaches along a whole side: a null edge's, and one
-    /// tier 3 placed on the chart's singular set ([`Facts::singular`]), a
-    /// spline net's collapsed side among them, which its loop may hold
-    /// with no null edge there.
+    /// **The vertices a side of the chart collapses to**: a null edge's,
+    /// and one tier 3 placed on the chart's singular set
+    /// ([`Facts::singular`]), a spline net's collapsed side among them,
+    /// which its loop may hold with no null edge there. Every point of the
+    /// face on that side is the vertex; a trimmed face may hold one such
+    /// point only.
     fn collapsed(&self) -> BTreeSet<VertexKey> {
         self.edges
             .iter()
@@ -1242,6 +1243,10 @@ pub(crate) fn certify_self(
     band: Band,
     face: &FacePoses,
 ) -> Outcome {
+    // Before the departure, which reads no collapsed side: past it such
+    // a pair would split at every depth. Refused, never certified, so a
+    // crossing near the vertex is not hidden by reading the vertex as
+    // shared; only a meeting at the vertex itself is not a crossing.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
         return Outcome::Refuse(EngineRefusal::CollapsedChart {

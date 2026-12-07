@@ -153,17 +153,20 @@ fn vertices_at<T: Scalar>(body: &Body<T>, at: &[Point3<f64>]) -> Vec<topo::Verte
 }
 
 /// Every pose of `body` refuses `CollapsedChart` at a spline face,
-/// naming a vertex at one of `collapse`'s points, carried by the pose.
+/// naming a vertex at one of `collapse`'s points as built: every pose
+/// keeps the body's vertex keys. `certify_self`'s refusal and the
+/// departure's presentation refusal carry the same fields, so these rows
+/// do not tell the two sites apart; the topo unit row
+/// `a_collapsed_sides_vertex_is_one_the_face_shares_with_itself` pins
+/// `certify_self`'s.
 fn refuses_at_its_side<T: Scalar>(shape: &str, body: &Body<T>, collapse: &[Point3<f64>]) {
+    let built = vertices_at(body, collapse);
+    assert!(
+        !built.is_empty(),
+        "{shape}: the loft holds its collapse vertex"
+    );
     for (pose, posed) in poses(body) {
         let what = format!("{shape}, {pose}");
-        // Where each collapse point went: the pose's vertex nearest it,
-        // matched against the as-built vertex's key, which every pose keeps.
-        let built = vertices_at(body, collapse);
-        assert!(
-            !built.is_empty(),
-            "{what}: the loft holds its collapse vertex"
-        );
         match verdict(&what, &posed) {
             Embedding::Refused(EngineRefusal::CollapsedChart { face, vertex, .. }) => {
                 assert!(
@@ -212,11 +215,19 @@ fn a_lunes_wall_refuses_at_a_collapsed_side_at_f64() {
 
 #[test]
 fn a_lune_is_refused_at_the_loft_door_at_interval() {
+    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
     match lune::<Interval>() {
-        Err(e) => assert!(
-            format!("{e:?}").contains("CarrierWeightNotAPoint"),
-            "the lune's arc refuses its weight wider than a point: {e:?}"
+        Err(LoftError::Skin(SkinError::Section {
+            source: ProfileRefusal::Segment(SegmentError::Structure(built)),
+            ..
+        })) => assert!(
+            matches!(
+                built.refusal(),
+                geom_core::SplineError::CarrierWeightNotAPoint { .. }
+            ),
+            "the lune's arc refuses its weight wider than a point: {built:?}"
         ),
+        Err(e) => panic!("the lune refuses at its arc's weight, not: {e:?}"),
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
     }
 }

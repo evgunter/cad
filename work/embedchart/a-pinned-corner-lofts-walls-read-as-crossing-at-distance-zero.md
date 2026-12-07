@@ -1,8 +1,8 @@
 ---
 id: a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero
 kind: issue
-title: A pinned-corner loft's walls beside a collapsed side read as crossing at distance 0 at the at-rest gate
-status: dispatched
+title: A spline wall against itself at a collapsed side tier 3 placed with no null edge read as crossing at distance 0, its two chart points of the one vertex left to the distance test
+status: review
 branch: embedchart/pinned-corner-loft-walls
 opened: 2026-12-06
 priority: P1
