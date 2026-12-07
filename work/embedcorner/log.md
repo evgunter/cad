@@ -1879,3 +1879,29 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Two P3 rows are filed.
   - **Reviewers:** A is session_013QoYWUtXrVaVZh5Jik3gdZ, B is session_013QoYWUYVMEEAJxQSpskBCG. Brief: `briefs/review-acute-corner-quadrant.md` (be6758ac45).
 - 2026-12-06 23:13Z — Ev merged 7481 at 22:45Z. The question of who drives it is closed.
+
+- 2026-12-06 23:45Z — **D (PR 8651) is frozen at `21991d421d`, and its dual FULL review is dispatched.**
+  - **The change:**
+    - `Presentation::Sectors`, whose every consumer goes through `pieces()`.
+    - `present_plane`'s final arm reads one vertex with exactly 4 line edges as the loop's two visits, each through the existing `pieces`.
+    - Otherwise it refuses: more than 4 edges, no walk, or not two visits is `Structural`.
+  - **Tests:** the witness's `slab (0.3, 0.7)` certifies with the gate on. The test then stops at EMBEDGATE's interim (`SelfContactUnread`). M1–M5 are each red by a row, and the 4 new rows are green at all three ε.
+  - **Census door:** byte-identical, receipts included.
+  - **Tier: dual FULL.** It adds a presentation variant that every pair-level reader consumes, and a new `Structural` can starve a downstream door.
+  - **Reviewers:** A is session_013QoYWWju1N6b544Vw31YMu, B is session_013QoYWYf9onpvhUpvjaKHRU. Brief: `briefs/review-pinched-plane-vertex.md` (73cb3f10ad).
+  - **Filed P3:** `a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced`, the chart twin the lane named and did not trace.
+  - The bucket's other 8 tests are unidentified: no committed list exists.
+  - 8644 and 8651 both edit `injective.rs` off main. Whichever lands second merges main.
+
+- 2026-12-07 00:20Z — **A (PR 8644): both reviews are in, APPROVE-WITH-FIXES, no MAJOR.**
+  - **What held up:** the superset and the sine survive heavy probing, every mutant is red, and both reviewers' census re-runs match the lane's.
+  - **One fix pass was sent to the lane** (session_013QoYWXpUcm7mdyRJnjS2fv):
+    - a row bounding the quadrant's extents from above (A F4, B M-2: ×2 and ×4 inflation survive every PR row);
+    - a crossing control that a quadrant-region mutant can red;
+    - the stale `present_plane`/`pieces` docs and the dot-product lean in `SELF_INTERSECTION_CORNER`'s doc;
+    - one P3 row for two completeness gaps: corners 12–20ε wide refuse `Structural` when the vertex is shared alone (A F1), and a partner folded 1e-3 off the rim refuses at θ ≤ 1e-6 (B N-1);
+    - in the body, F6 scoped to plane partners, the row status set to `review`, and the census files pushed to a measure branch;
+    - a P3 for the projection's three copies, with no non-test refactor in this pass.
+  - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
+  - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
+  - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.

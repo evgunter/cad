@@ -23,8 +23,10 @@ Two readings decide whether a cone and a torus are coaxial:
 - `intersect.rs` `coaxial_cone_torus` (`cone_torus_section`) uses
   `kot_coaxial` (the torus centre's distance from the cone's axis) and
   `kot_axes_parallel` (the cross product levered at the caller's
-  `lever`). The offset door reads this through
-  `offset_derive::coaxial_with_cone`.
+  `lever`). The offset door reads this through the value's door
+  (`geom_brep::ClosedDoor::ConeTorusCoaxial`, read by
+  `offset_derive::closed_candidates` across `DoorReach::Edge`), and so
+  does `route_pose`, across `DoorReach::Region`.
 
 A pose at the band's edge can read coaxial in one and not in the
 other. Then the value says `Elsewhere` while the closed form refuses
@@ -46,3 +48,23 @@ closed form's rows. Then one count, which the certificate reads off the
 closed form's circles rather than re-deriving `r − |R cos α ∓ z sin α|`.
 The `kot_*` and `section_torus_coaxial_cone_*` rows are k-lint names,
 so the move re-baselines them.
+
+**Added by SHELL's one-dispatch unit (PR 8611, its review).** Since PR 8611
+the gate is a third reader of the coaxial pose. `route_pose` reads a pose
+the value calls `Elsewhere(ConeTorusCoaxial)` through `cone_torus_section`,
+which reads `kot_axes_parallel` again at the reach from the farther anchor
+(`DoorReach::Region`). Before PR 8611 the gate served every such pose
+without reading the closed form. Measured by the review, a cone with a
+coaxial torus whose axis is tilted by `m·zero/6`:
+- at reach 100, `m = 0.1` and `0.4` escalate, `0.8` and `0.95` are refused
+  (the degree-eight general rung), and `m ≥ 1.05` is served;
+- at reach `1e4`, every in-band tilt is refused;
+- a near-tangent coaxial tube escalates at every lever.
+
+So the gate's answer is not monotone in the tilt. The direction is safe:
+the gate never serves what the closed form refuses. A row for whoever
+settles this: `near_coaxial(0.8·zero/6, 0)` at `Reach::fixture(.., 100)`
+is refused, while `1.05·zero/6` is served. One coaxial reading fixes it.
+That fix should also re-pin `the_gate_levers_a_coaxial_door_at_the_farther_anchor`
+(geom-brep, PR 8611), because it pins the farther-anchor lever that one coaxial
+reading changes.
