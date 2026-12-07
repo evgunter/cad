@@ -2,11 +2,12 @@
 id: the-split-checks-no-postcondition-that-each-sides-cells-lie-in-its-half-space
 kind: issue
 title: The split checks no postcondition that each side's cells lie in its closed half-space; the sides rest on cached vertex verdicts
-status: review
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
 pr: 8661
+closed: 2026-12-07
 ---
 
 Filed with the parted-record build (Ev, PR 7489;
@@ -68,3 +69,7 @@ naming the side, the cell and its `HalfSpaceReading`. What it measures:
 
 Pinned in `finish.rs` `half_space_rows`, the mutant among them (one
 shell carved onto the wrong side refuses at its vertex).
+
+## 2026-12-07 — closed by PR 8661
+
+Merged after a single FULL review (APPROVE-WITH-FIXES, no MAJOR) and the orchestrator's read of the fix pass. `finish.rs` `held_in_half_spaces` refuses `CellOffItsSide` before either side is gated; the real-pipeline mutants (28/28 moved shells, 14/14 swapped sides) all refuse there. (HELDRECORDS orchestrator)
