@@ -2362,3 +2362,9 @@ re-pinned the two lines. **Please check these dispositions:**
   - **The measurements disagree** on intersection's share of the time.
   - **Both flag** the per-step tier-3 gate over the whole accumulation, growing as n × body, as the next cost.
   - **Round 2 sent to both.** It asks for the split re-measured, B's order point against A, C's feasibility traced, whether convergence makes option 1 a cache, and the `NaryJudgement::body` doc-vs-code question.
+- 2026-12-07 06:22Z — **Fork 3, designer B's report.**
+  - **Recommendation:** one sense-free overlap reading. `first_order_overlap` reads the departure against the wall via `within_curve`. `sector_overlap`'s opposite-sense guard and the join's `stands_on` gate both go; `crescent` stays only for a bound with no wall.
+  - **Premise correction:** PR 8579's two attempts failed because of `stands_on`, not the reader. B measured that both gates guard nothing on main: the 8 cells of `tang/a-flush-closed-rim…` build to their closed forms with `stands_on` lifted.
+  - **Brief error (mine):** `tang/a-crescent-between-aligned-faces-is-read-as-a-touch` is open, not closed.
+  - **Also red on main, cited by B:** `germ_coplanar_conic::every_op…`. GREEN's open row `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` holds it.
+  - Waiting on designer A.
