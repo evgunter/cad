@@ -141,6 +141,7 @@ use test_utils::source;
 test_utils::gated_to![
     "crates/bvh/src/",
     "crates/editor-core/src/",
+    "crates/gate-features/src/",
     "crates/geom/src/",
     "crates/geom-brep/src/",
     "crates/geom-core/src/",

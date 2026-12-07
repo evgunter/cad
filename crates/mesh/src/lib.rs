@@ -158,8 +158,9 @@
 //! column from the closing vertex itself (S22).
 //!
 //! Periodic charts are
-//! unwrapped by continuity along the walk (chord steps are capped at
-//! π/4, so branch choice is unambiguous); a patch closed across a wrap
+//! unwrapped by continuity along the walk (no chord is wider than
+//! `sizing::MAX_ANGULAR_STEP`, under half a turn, so branch choice is
+//! unambiguous); a patch closed across a wrap
 //! edge traverses it twice, a period apart in the direction it wraps
 //! (`u` for a meridian, `v` for a torus parallel), with both traversals
 //! consuming the same 3-D chord points, which welds the wrap. Sphere
@@ -340,6 +341,7 @@ mod nurbs_cert_fuzz;
 mod planar;
 mod region;
 mod ruled_walk;
+mod schedule;
 // The sizing vocabulary is this crate's own: nothing in the module is
 // `pub`, and its shared names are `pub(crate)`. The module itself is
 // `mod` rather than `pub mod` so that `dead_code` reports one the crate

@@ -947,12 +947,22 @@ pub(crate) fn cone_face_rho_max(
 /// non-finite or at/above the cap.
 pub(crate) fn ceil_count(span: f64, step: f64) -> Result<usize, TessellateError> {
     let step = a_length(span, step)?;
-    let raw = (span / step).ceil();
-    if !(raw.is_finite() && raw < MAX_COUNT) {
-        return Err(TessellateError::ResolutionOverflow { count: raw });
+    Ok(capped_count((span / step).ceil())?.max(1))
+}
+
+/// A whole count of chords or cells as a `usize`, under the `MAX_COUNT`
+/// (2^24) sanity cap: an edge's chord schedule's total is read here.
+///
+/// # Errors
+///
+/// [`TessellateError::ResolutionOverflow`] when the count is not finite
+/// (NaN included) or at/above the cap.
+pub(crate) fn capped_count(count: f64) -> Result<usize, TessellateError> {
+    if !(count.is_finite() && count < MAX_COUNT) {
+        return Err(TessellateError::ResolutionOverflow { count });
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Ok(if raw < 1.0 { 1 } else { raw as usize })
+    Ok(count as usize)
 }
 
 /// **The count of an angular window**: [`ceil_count`] over the lesser of
@@ -965,8 +975,18 @@ pub(crate) fn ceil_count(span: f64, step: f64) -> Result<usize, TessellateError>
 /// `f64::min` answers its other operand for a NaN, so a poisoned step
 /// would otherwise be counted at the cap.
 pub(crate) fn turn_count(span: f64, step: f64) -> Result<usize, TessellateError> {
-    let step = a_length(span, step)?;
-    ceil_count(span, step.min(MAX_ANGULAR_STEP))
+    ceil_count(span, turn_step(span, step)?)
+}
+
+/// The widest piece an angular window of `span` is cut into at `step`:
+/// the lesser of `step` and [`MAX_ANGULAR_STEP`], what [`turn_count`]
+/// counts with.
+///
+/// # Errors
+///
+/// [`turn_count`]'s refusal of a step that is not a length.
+pub(crate) fn turn_step(span: f64, step: f64) -> Result<f64, TessellateError> {
+    Ok(a_length(span, step)?.min(MAX_ANGULAR_STEP))
 }
 
 /// `step`, unless its sign bit is set or it is NaN: [`ceil_count`]'s

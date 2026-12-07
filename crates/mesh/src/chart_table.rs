@@ -21,9 +21,8 @@
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
-//!   ([`AnalyticRow::singular_points`], below), its **fold read**
-//!   ([`AnalyticRow::folded`]) and the per-edge chord budget its arm
-//!   holds ([`AnalyticRow::chord_budget`]).
+//!   ([`AnalyticRow::singular_points`], below), and its **fold read**
+//!   ([`AnalyticRow::folded`]).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
 //! cone's largest radius and a sphere's latitude nearest the equator
@@ -667,19 +666,6 @@ impl<'a> AnalyticRow<'a> {
             | Analytic::Sphere { .. }
             | Analytic::Torus { .. }
             | Analytic::Spindle { .. } => true,
-        }
-    }
-
-    /// **The per-edge chord budget of the arm on this chart**, where it
-    /// holds one: the sphere's ([`crate::trimmed::MAX_SPHERE_EDGE_CHORDS`],
-    /// a projected circle passing near a pole), none elsewhere.
-    pub(crate) fn chord_budget(&self) -> Option<usize> {
-        match self.kind() {
-            Analytic::Sphere { .. } => Some(crate::trimmed::MAX_SPHERE_EDGE_CHORDS),
-            Analytic::Cylinder { .. }
-            | Analytic::Cone { .. }
-            | Analytic::Torus { .. }
-            | Analytic::Spindle { .. } => None,
         }
     }
 
