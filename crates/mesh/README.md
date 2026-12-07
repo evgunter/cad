@@ -88,6 +88,16 @@ more than the work of running it.
   the schedule is discrete (a repeated halving, say), it lands at that
   schedule's coarsest step. ε and rounding sit outside this choice,
   exactly as the promise says ("honestly δ + ε").
+- **A count is the ceiling of a window over a step, with nothing
+  added.** No slack is added for rounding, and no ε is read. A window
+  that is a whole number of steps is counted by the last bit of how it
+  was read, so two builds of one geometry may differ there by one
+  piece, and both keep the promise. A step solved from δ meets such a
+  window only by coincidence. A constant that a window is compared
+  with would meet one by construction if it were a round fraction of a
+  turn, because a quarter, a half and a whole turn are the windows
+  bodies have. So such a constant sits off the round fractions
+  (`MAX_ANGULAR_STEP`, below).
 - **Derived numbers are written as derived.** A constant that follows
   from a lane's theorem is computed from it, never typed in by hand.
   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
@@ -119,7 +129,15 @@ more than the work of running it.
 
 These are not sizing, and each says which kind it is where it is
 defined:
-- **structural:** `MAX_ANGULAR_STEP` keeps angle unwrapping unambiguous;
+- **structural:** `MAX_ANGULAR_STEP` is the widest piece of an angular
+  window: 9/64 of a turn, derived from `PIECES_PER_TURN` (N = 8) as
+  turn·(N + 1)/N². So a closed rim, however its edges divide it, is a
+  polygon of at least eight chords, and a vertex seen at both ends of
+  a period has lattice lines between its copies. Among the widths that
+  keep a whole turn at eight pieces, it is the one that puts every
+  whole eighth of a turn furthest from a count's edge, 1/9 of a piece.
+  It is applied once, where an angular window is counted; a step
+  function returns its theorem's step and nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
