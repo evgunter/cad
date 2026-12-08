@@ -28783,9 +28783,11 @@ mod presentation_rows {
     }
 
     /// **A corner of two shared arcs is typed unread where no run reads
-    /// it** ([`reading_in`]): on a cylinder's chart, periodic, two
-    /// harmonic arcs meeting at `(1, ½)` at a straight angle, an
-    /// inflection, are `Structural` at the vertex, not `Local`; and on a
+    /// it** ([`reading_in`]): on a cylinder's chart, two harmonic arcs
+    /// meeting at `(1, ½)` at a straight angle, an inflection, on no conic
+    /// carrier ([`harmonic_rim`]'s stand-in line), are `Structural` at the
+    /// vertex, not `Local`: the cylinder's run asks both carriers conic
+    /// ([`cylinder_run`]), and the chart, periodic, reads no other; and on a
     /// plane, an arc of the shared circle lying back over the shared
     /// upper half is `Structural` too. Each guard types what the run would
     /// refuse at every depth; red if either is left to split.
@@ -43338,31 +43340,71 @@ mod presentation_rows {
         }
     }
 
-    /// **Two faces on one side of a cylinder's two shared arcs are not
-    /// certified** ([`certify_pair`]): the face of [`seam_section`]
-    /// against a copy of itself, the two on the same side of the run
-    /// through the seam, overlap in every cell about the vertex, so no
-    /// separator takes opposite signs on them. Red if the run's face side
-    /// is read for either face from the other's.
+    /// **A partner sharing a cylinder's two shared arcs is parted by their
+    /// run only from the other side** ([`cylinder_run`], [`certify_pair`]):
+    /// [`seam_section`]'s face about the seam vertex, against a partner on
+    /// the same two arcs in a cell shifted off it, each presented as the
+    /// run through the vertex, wholly on the shared cell. The partner on
+    /// the run's other side, the cylinder continued across the section, is
+    /// certified at the corner. The partner on the same side overlaps the
+    /// face and is not certified. Red if the run is not read (the
+    /// presentation is the premise), or if either face's side of it is
+    /// read wrong: then the two verdicts swap.
     #[test]
-    fn two_faces_on_one_side_of_a_cylinders_two_shared_arcs_are_not_certified() {
+    fn a_partner_on_a_cylinders_two_shared_arcs_is_parted_only_from_the_other_side() {
+        fn shifted<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a Boundary,
+            local: &'a Local,
+            n: u64,
+        ) -> Piece<'a> {
+            Piece {
+                u: (-0.01, 0.03),
+                v: (0.72, 0.76),
+                ..about_the_seam(s, b, local, n)
+            }
+        }
         let s = cylinder();
         let local = both_arcs();
         let near = Near {
             edges: vec![(0, 0), (1, 1)],
             vertices: vec![vertex(1)],
         };
-        for plus in [true, false] {
-            let b = seam_section(plus, None);
-            let got = certify_pair(
-                &about_the_seam(&s, &b, &local, 1),
-                &about_the_seam(&s, &b, &local, 2),
-                &near,
-                band(),
+        for plus in [true] {
+            let (face, same, other) = (
+                seam_section(plus, None),
+                seam_section(plus, None),
+                seam_section(!plus, None),
             );
+            let a = about_the_seam(&s, &face, &local, 1);
+            let (same, other) = (
+                shifted(&s, &same, &local, 2),
+                shifted(&s, &other, &local, 2),
+            );
+            for (piece, what) in [
+                (&a, "the face"),
+                (&same, "same side"),
+                (&other, "other side"),
+            ] {
+                let got = present_chart(piece, &[0, 1], &[vertex(1)], band());
+                assert!(
+                    matches!(&got, Ok(Presentation::Of(p)) if matches!(
+                        &p.zero,
+                        Zero::Curve(_, c) if c.run.is_some() && c.past.is_none()
+                    )),
+                    "plus {plus}, {what}: presented as the run: {:?}",
+                    read(got)
+                );
+            }
+            let got = certify_pair(&a, &other, &near, band());
+            assert!(
+                matches!(got, Outcome::Certified { corner: true }),
+                "plus {plus}: the other side is parted at the corner: {got:?}"
+            );
+            let got = certify_pair(&a, &same, &near, band());
             assert!(
                 !matches!(got, Outcome::Certified { .. }),
-                "plus {plus}: one side of the run twice: {got:?}"
+                "plus {plus}: the same side overlaps: {got:?}"
             );
         }
     }
