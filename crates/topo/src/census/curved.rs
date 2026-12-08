@@ -22,7 +22,9 @@
 //! are no meeting of their own.
 
 use geom::Curve3;
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetUnread, Meeting, Span, SpanEnd, meet};
+use geom_brep::curve_pair::{
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd, meet,
+};
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
 use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
@@ -589,6 +591,22 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
+/// **Two spans' meetings as the census reads them**: [`meet`], held
+/// off the node's verdict log (ledger row F49 in
+/// `docs/predicate-dimension-audit.md`). The meeting's walk and pose
+/// take another route at a scalar whose sums are enclosures than at the
+/// `f64` witness, so its route decisions logged would part the two
+/// lanes' vectors at every finish the census reads curved edges in;
+/// what the census decides of the meeting reaches the node as the
+/// finish's findings.
+pub(super) fn meet_unlogged<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    geom_core::k_stats::unlogged("F49", || meet(a, b, band))
+}
+
 /// **The first meeting [`geom_brep::curve_pair::meet`] places on both
 /// of `a`'s and `b`'s interiors** — pass 5′'s reading
 /// (`census::sweep_curved_edge_edge`). `Some(None)` where none is placed;
@@ -627,7 +645,7 @@ fn interior_meeting<T: Decide>(
         })
     };
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
-    let refusal = match meet(&a, &b, band) {
+    let refusal = match meet_unlogged(&a, &b, band) {
         Ok(met) => return Some(interior(&met.points, met.shared)),
         Err(refusal) => match interior(&refusal.found, refusal.shared) {
             Some(found) => return Some(Some(found)),
@@ -1616,5 +1634,102 @@ mod tests {
             (0.0, 1.0),
         );
         assert_eq!(pass(&across), (Some(Some(false)), vec![]), "a crossing");
+    }
+
+    /// Two quarters of the unit circle in `xy` leaving `(1, 0, 0)` one
+    /// each way, a lamina at `T`: one circle, one shared end.
+    fn two_quarters<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        tol: Tol,
+    ) -> (crate::body::Body<T>, EdgeKey, EdgeKey) {
+        use crate::construction::MevSite;
+        let circle = Curve3::<T>::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(T::one()),
+            Vec3::unit_x(),
+        );
+        let back = Curve3::<T>::circle(
+            Point3::origin(),
+            -Vec3::unit_z(),
+            geom_core::Size::fixture(T::one()),
+            Vec3::unit_x(),
+        );
+        let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
+        let mut body = crate::body::Body::<T>::new();
+        let born = body.mvfs(circle.eval(T::zero()), true).unwrap();
+        let a = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: born.r#loop,
+                },
+                circle.eval(quarter),
+                EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), quarter).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let at_v = body.get_edge(a).unwrap().he_plus;
+        let b = body
+            .mev(
+                MevSite::Fan {
+                    he1: at_v,
+                    he2: at_v,
+                },
+                back.eval(quarter),
+                EdgeCurveSpec::arc_of_circle(back.clone(), T::zero(), quarter).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        (body, a, b)
+    }
+
+    /// **The census reads two curved edges' meeting off the log, alike
+    /// at `f64` and at `Interval`** (ledger row F49): on two quarters of
+    /// one circle sharing an end, each lane's reading records no
+    /// `curve_pair` decision, where [`meet`] on the same spans records
+    /// some, and both lanes decide the pair alike.
+    ///
+    /// Red where [`super::meet_unlogged`] runs `meet` on the log.
+    #[test]
+    fn the_census_reads_a_curved_meeting_off_the_log() {
+        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+            let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
+            verdicts.filter(|p| p.starts_with("curve_pair")).collect()
+        }
+        fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
+            let (body, a, b) = two_quarters::<T>(tol);
+            let mut errors = Vec::new();
+            let (met, log) = geom_core::k_stats::detached(|| {
+                super::interiors_meeting(&body, a, b, band(), &mut errors)
+            });
+            assert!(errors.is_empty(), "no reading escalates: {errors:?}");
+            assert_eq!(
+                curve_pair(&log),
+                Vec::<&str>::new(),
+                "the census's reading logged"
+            );
+            let (ra, rb) = (
+                super::read(&body, a, band(), &mut errors).unwrap(),
+                super::read(&body, b, band(), &mut errors).unwrap(),
+            );
+            let (_, raw) = geom_core::k_stats::detached(|| {
+                geom_brep::curve_pair::meet(
+                    &super::span(&body, &ra),
+                    &super::span(&body, &rb),
+                    band(),
+                )
+            });
+            assert!(!curve_pair(&raw).is_empty(), "the meeting decides nothing");
+            met.map(|m| m.is_some())
+        }
+        let tol = Tol::witness();
+        let met = read::<f64>(tol);
+        assert_eq!(met, Some(false), "the quarters meet only at their end");
+        assert_eq!(
+            read::<geom_core::Interval>(tol),
+            met,
+            "the two lanes read the pair apart"
+        );
     }
 }

@@ -2126,6 +2126,51 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
+- **F49** (added by HELDRECORDS' census-log unit) every decision
+  `geom_brep::curve_pair::meet` takes where the census reads two
+  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, called
+  by the census's curved edge–edge reading (`interior_meeting`, which
+  serves pass 5′'s sweep, the confirm of a curved edge–edge record and
+  `curved_overlap`), its edge-against-boundary reading (`meetings`)
+  and its arc interiors (`arc_interiors_meet`).
+
+  **What keeps it off the log**: the meeting's route is the scalar's.
+  A closed-form arm's pose polishes its roots and asks which piece a
+  root is held on (`pose::Polish::closest`), and a walk asks where a
+  step ends and in what order its spans run; at an enclosure scalar
+  the polish and the steps land elsewhere than at the `f64` witness,
+  so the two lanes ask other questions about one meeting. Logged, the
+  `f64` extrude leaf of `cut_cylinder` and of `plate_param` records
+  hundreds of route decisions its `Interval` replay does not
+  (`curve_pair_pose_held_one_piece` 24 against 0,
+  `curve_pair_walk_span_order` 46 against 16, measured with the census
+  run at every finish), and the two vectors part at a finish whose
+  census decides nothing differently.
+
+  **What its decisions still steer**, each reaching the node by
+  another door:
+  1. *A meeting placed on both interiors is a finding* (or confirms a
+     record): the finish refuses on it, or the record stands, and a
+     refused finish is the node's failure.
+  2. *A refusal is pushed typed* (`CensusEscalated`, or the meeting's
+     `MeetUnread` on both edges): the finish refuses, and the drive
+     reads the leaf's failure as its cue to bisect.
+  3. *No meeting* clears the pair. At an enclosure scalar that answer
+     holds over the whole box, so a leaf that finishes certifies what
+     it read.
+
+  **Why no reader loses by it.** The verdict-diff engine compares the
+  witness's verdicts with a leaf's; what the census concludes from the
+  meeting reaches both as the finish's outcome, which the engine
+  compares first. The subdivision driver's cue from a meeting the
+  census cannot read is the leaf's failure (2), not an escalation on
+  the log.
+
+  The margins and their dimensions are `curve_pair`'s own rows.
+  **Carried as `k_stats::unlogged("F49", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `editor-core` `witness_premises_rows`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
