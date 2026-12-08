@@ -186,3 +186,25 @@ What moved: **they crossed.**
 - Agreed by both: "read in space" inside the parenthesis; the surfaces left out named by what was counted.
 
 Round 14 (`...-round14-questions.md`, sent 04:41Z): the two texts by letter (G geometric, M measured), the withdrawal's computation put to both, M's idiom put to both, and a declared default of M (it claims less; each clause read or measured).
+
+## Round 14 (sent 2026-12-08T04:41Z; replies `...-round14-A.md`, `...-round14-B.md`)
+
+Dispatched: both designers, resumed. Shown: the same file (`tesslane-fork11-round14/for-A.md`, `for-B.md`: the two texts by letter, the other's round 13 reply whole). Tokens as the harness reports them after the round: A 210,005 (A's final), B 321,900.
+
+What moved: **both on M (the measured reason).**
+- B MOVED back to M and signed it as A wrote it in round 13, unchanged.
+- A STANDS on M and corrected its own text in two places: the clause "and on each one there whose chords make its mesh refuse or come out wrong" comes out (a claim about every refusal, which the count did not read: it read five bodies the test fires on); the torus clause becomes "counted at five" (ci torus faces were not counted at eight) with "and no other surface was read" added. A also gave a counter-example to G as wording (chord (−1,0)→(1,0), point (0,1), apex (0.9,1.5): a triangle of the chord that is not the fold exists where G says the fold is the only one).
+
+So after round 14 the two signed texts differed by A's two corrections. Round 15 (`...-round15-question-B.md`, B only): the amended M put to B.
+
+## Round 15 (B only; reply `...-round15-B.md`)
+
+Dispatched: B, resumed. Shown: `tesslane-fork11-round15/for-B.md` (A's round 14 reply whole and the amended text). Tokens as the harness reports them after the round: B 325,682 (B's final).
+
+What moved: **B MOVED: signs the amended first addition word for word**, and takes A's round 14 For Ev parts (the "Why only these three surfaces" bullet, the torus line under "Not chosen", the line added to "Confidence").
+
+**AGREED after fifteen rounds.** The second addition is unchanged since round 11. The first addition's rule is unchanged since round 11 except "read in space" inside its parenthesis; its reason is the measured one. `[ev]` PR 8761 updated: README and the fork-log row's reconciliation and to-Ev cells in commit `658fa75112a` (pushed 04:43Z), the body at 04:44Z (the agreed reason, the count's tables, each designer's round 11 For Ev whole followed by the parts each changed in rounds 12 to 15, and the first reports; labels only).
+
+Tokens, final, as the harness reports them: A 210,005 (rounds 1 to 14, no round 6 or 15), B 325,682 (rounds 1 to 15).
+
+Orchestrator's note for the readout: the reason sentence signed at round 11 rested on an argument (the unrolling) that neither designer nor I had checked against a cone face where the chord is short of crossing; a lane's count found it. The text was reopened by measurement three times in all (rounds 7, 10, 12).
