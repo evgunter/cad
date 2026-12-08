@@ -196,3 +196,9 @@
   - Typed refusals: EdgeFaceAcrossRim, EdgeFaceOffPlanes and EdgeFaceOnTiedEdge.
   - New sides reading: `edge_in_own_face` is wired into the confirm at each tied cell, because tier 3′ reads the sides of every record it confirms.
   - Rulings: the EF record never stands in for a VF end record. The sides reading is pinned on partly-over and rim-ended slits. Pieces pair by name. The rim-to-rim slit gets a crossing row on each side.
+- 2026-12-08 (orchestrator): PR 8750 fix pass is in (head 50a8bdb14).
+  - Pieces pair by name, and a mismatch refuses. The count and self-turn checks are removed, since the name check subsumes them. The point-key path and the "on the other edge" end rule are pinned.
+  - New refusal EdgeMeetingUnread: an edge–edge record that is no Overlap.
+  - Kinds pinned. Boolean one-sided and inside spans finish at the gate.
+  - Deviation accepted: piece classes stay in `clearance::Pieces`, because tier 3′ has no cut order (it holds records and keys, not parameters). The class still infers no tie and refuses typed. Disclosed in the body.
+  - CI is running.
