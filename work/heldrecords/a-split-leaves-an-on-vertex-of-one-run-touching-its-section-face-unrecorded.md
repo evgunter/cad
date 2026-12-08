@@ -2,11 +2,12 @@
 id: a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded
 kind: issue
 title: A split leaves an operand vertex ON the plane with one run on a side touching that side's section face, and records no vertex-on-face contact
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: M
 refs: [the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime]
+closed: 2026-12-08
 ---
 
 Found by `heldrecords/split-3prime-gate`'s measurement (the split's
@@ -49,3 +50,7 @@ verdict is a coincidence at all is `work/borders/a-split-records-an-on-vertex-on
 question (`design: true`); this row is the case where it plainly is one,
 since the vertex is a touch on the result.
 
+
+## 2026-12-08 — closed by `heldrecords/split-records` (PR 8743)
+
+The plain case: a margin-decided ON vertex that does not take the two-run arm is kept (`ReducedRows::one_run`), and each side that holds it reads it against its section faces it does not bound (`finish::Sides::on_vertex_contacts`); placed `In`, the split emits its `SplitOn` row and records a vertex–face contact citing it. A one-run vertex that only places the cut still emits no row, so `borders/a-split-records-an-on-vertex-only-where-it-leaves-two-runs` is not answered. Pinned: `a_pits_apex_in_the_cut` (γ 0.05/0.4/0.9/2.2, every ε) and the union pinch's z ≤ 1 side.

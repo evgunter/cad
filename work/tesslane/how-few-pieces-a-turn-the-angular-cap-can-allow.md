@@ -56,13 +56,13 @@ Hosted probes (`probe.yml`, slow set, default ε), each tree one commit changing
 
 The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh not closed) are green at N = 4 on the landed tree.
 
-**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 4 and 3 (runs 47922534014, 47922543984, 47933682648); N = 5 is running (47951951380).
+**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 5, 4 and 3 (runs 47922534014, 47951951380, 47922543984, 47933682648); at N = 5 the run's 30 reds are main's 27 and these three, compared by name.
 
-| row | N = 6 | N = 4 | N = 3 |
-|---|---|---|---|
-| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same |
-| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
-| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (3, 8) | (2, 6) |
+| row | N = 6 | N = 5 | N = 4 | N = 3 |
+|---|---|---|---|---|
+| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same | the same |
+| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a three-face cap of height 0.05 toward latitude 70, azimuth 20, at δ 1 encloses 0.257 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
+| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (4, 10) | (3, 8) | (2, 6) |
 
 **The tour** (the lane's local release build of `demo-tour`, each exported STL's triangle count against N = 8; frames not rendered): at N = 6, 82 of 83 STLs have the same count and `sheave.stl` goes 588 → 584. N = 4 and N = 3 (reported 2026-12-08T02:49Z): the tour runs to its end at both, and the same 82 keep their counts, with `sheave.stl` at 584 as at 6. Why the sheave moves is not read.
 
@@ -82,7 +82,6 @@ Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and
 **The five traces the designers asked for are run** ("Traces", below). What is still owed before the number moves:
 
 - The rim-chord fold cured in both lanes: `a-shallow-frustum-walks-into-a-fold` (the walk, no cure) and `a-thin-torus-less-a-box-folds-past-its-rim-chord` (the chart arm, whose cure walks onto the rim). The torus face's refusal at N = 5 is the second of these arriving sooner (trace 6: a thin torus reaches it at 8 once the box's plane moves), so it states no width, and by the designers' condition the expected value is 5. A smaller N meets both more often, so they are mended first.
-- `sweep` at N = 5 hosted (run 47951951380), read against main's 27 and the three rows above.
 - Why a coarser lattice beside a sphere's pole turns a two-round cure into one that does not converge (the pole-circle cell at δ 0.2, at 6 and 5).
 
 **Owed whatever the value:**
@@ -247,6 +246,93 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 **On the map under B′,** the faces that fold at 1e-3 fold first with one lattice corner (5 of 5 at δ 0.2, 3 of 3 at 7e-2). Their nodes are dropped, the face meshes, and it passes the cell's geometry check. The 1e-7 faces also fold on boundary points alone (2 or 3 a face) and keep the centre cure, with the same outcomes as main.
 
 *Shows:* the wider rule costs nothing on these runs once it is confined to the lattice's own nodes: no changed outcome on the map or the ci set. Spelled over every point the lane holds, it turns 21 map cells and one ci row red. *Does not show:* the slow set, `sweep`'s other modules, or a release build.
+
+**7h, boundary-only folds** (read from 7h's logs, no new run). A fold is boundary-only when all three corners are polygon points, with no lattice node and no added point. As the designers worded it, the answer refuses such a fold at once. Under both main and B′ the centre cure takes these folds instead.
+- **The pole-circle map, at 1e-7 only:** every cell's sphere face (5v1 or 3v3) has 2 or 3 boundary-only folds on main (B′: 2 to 9). Each has one corner on the pole vertex (chart (2π, π/2)) and two points of the circle 1e-7 from the pole, e.g. (6.27849, 1.5707350), (6.27750, 1.5707043).
+  - **15 cells mesh only because the centre cure mends them:** δ 0.2, 0.1 and 7e-2 (2 rounds), 1e-3 (3) and 2e-4 (6; 7 under B′), in each of the three ops.
+  - The other 9 at 1e-7 refuse on main and under B′ alike.
+  - No cell at 1e-3 has one.
+- **The ci set, two tests** that mesh only because the centre cure mends boundary-only folds:
+  - `route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes`: sphere face 4v1, 17 a meshing (four meshings), 2 rounds. Its points are on a small circle near the pole (v about −1.53).
+  - `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`: cone face 6v3, one beside the apex (slant about 1e-3 at u 0, 1.048, π/2), cleared within the face's 5 rounds (two meshings).
+  - Under the answer as written, both would refuse.
+
+*Shows:* refusing a boundary-only fold at once would turn 15 map cells and 2 ci rows from meshes to refuses. All are folds beside a sphere's pole or a cone's apex, where today the centre cure mends them in 2 to 6 rounds.
+
+**7i. Counting T0, T1, T2 before any cut is built** (measured, main `1fb72c0d4`, N = 8, debug). A throwaway hook (not pushed) runs right after `compute_chords`. For every face of kind plane, cylinder or cone, it reads every pair (a chord of an edge of that face, a boundary point of that face that is not the chord's end). The chord is wound in loop order, so the face is on its left. The tests:
+- **T0:** `validate::folded` on (chord start, chord end, point), with a tie read as folded.
+- **T1:** T0, and the foot of the point on the whole curve (a conic over its full turn; any other curve over three times the chord's span) lies strictly inside the chord's span and strictly nearer than both chord ends.
+- **T2:** T0, and the foot on the chord's own arc is strictly inside the arc (strictly nearer than both ends), and the point is on the face's side of the arc there (`outward × tangent`).
+- **Straight edges:** T0 and T1, with the foot on the line.
+
+A first pass counted feet at a chord's end as inside (a sampled foot lands a hair inside the span) and chords under 1e-9 long. Those are corrected, and the numbers below are the second pass's.
+
+| body (δ) | meshes today | faces | curved pairs | T0 | T1 | T2 | straight pairs, T0, T1 |
+|---|---|---|---|---|---|---|---|
+| P1 frustum (0.0728, 0.075) | `FoldedTriangle` 6v1 | 5 | 1246 | 679 | 3 | 3 | 90, 48, 0 |
+| 7a shoulder ring (0.0728, 0.075) | `Triangulation` 6v1 | 6 | 1470 | 839 | 3 | 3 | 88, 48, 0 |
+| 7g disc, hole at 0.97 (1e9, 1, 0.1) | Ok, `check_mesh` `MismatchedWinding` | 6 | 704 | 320 | 16 | 16 | 64, 16, 0 |
+| the same (0.01) | Ok, clean | 6 | 3200 | 1056 | 0 | 0 | 128, 16, 0 |
+| 7g disc, hole at 0.90 (1e9) | Ok, clean | 6 | 704 | 304 | 0 | 0 | 64, 16, 0 |
+| plain cylinder (1e9, 0.1: 8 chords; 0.03: 13; 0.01: 23, computed) | Ok, clean | 3 | 320 to 2990 | 160 to 1472 | 0 | 0 | 28 to 88, 16 to 44, 0 |
+| plate with a round hole (1e9, 0.1, 0.01) | Ok, clean | 8 | 288 to 1088 | 200 to 832 | 0 | 0 | 144 to 240, 8, 0 |
+| dovetail plate (1e9, 0.1) | Ok, clean | 10 | 0 | 0 | 0 | 0 | 160, 32, **8** |
+
+- **The firing pairs.** The frustum and the ring fire on the three small-rim points 7c and 7a named (on the frustum, e.g. chord (−0.5, 0.01, 0.866) → (−0.940, 0.01, 0.342), point (−0.672, 0, 0.672), arc foot (−0.707, 0.01, 0.707)). The filled hole fires on all 8 hole points against the chord (1, 0) → (0.707, 0.707), on both flat faces.
+- **The dovetail plate** (the plate x 0–3, y 0–1, a slot from y 0.5 at x 1–2 to its mouth at y 1, x 1.3–1.7, extruded 1) meshes clean, and T1 fires on its straight sides, 4 a flat face. The slot's bottom (2, 0.5) → (1, 0.5) fires against the mouth corners (1.7, 1) and (1.3, 1), with feet (1.7, 0.5) and (1.3, 0.5). Each flank fires against the far bottom corner, e.g. (1.7, 1) → (2, 0.5) against (1, 0.5), foot (1.735, 0.941). The claim holds: T1 fires on a right face.
+- **(b) The 48 pole-map cells:** 48 tessellate calls and 0 faces read. The bodies are spheres, which this count does not read.
+- **(c) The `mesh` ci set:** 2018 tessellate calls in 223 tests, 7418 faces, 20.85 M curved pairs.
+  - T0 9,709,926; **T1 157; T2 4**. Straight edges: 239,094 pairs, T0 82,590, T1 6,214 in 63 tests.
+  - **T2's four are all in `split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do`**, a body its test holds to a refusal. There a split point of the D's straight side stands between the arc's chord and the arc (point (0.898, −0.459, 5.792) against chord (0.423, −0.449, 5.947) → (1.374, −0.469, 5.637), arc foot (0.895, −0.521, 5.786)).
+  - Curved T1 fires in seven tests, among them bodies that mesh right: `reach_probes::a_pipe_notched_on_its_seam_meshes_at_every_delta` 78, `mesh10r1_digest::r1_d9_digest_over_a_reviewer_corpus` 10, `patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips` 4. The others are refusal rows (`errors::two_faces_refusing_differently_report_the_first_in_arena_order` 45, `m5_pr11_trimmed::a_wall_wound_against_its_sense_refuses_typed` 11, `iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement` 5) and the D prism (4).
+  - Every T1-only firing sampled is 7d's shape: a chord of one rim of a cylinder against a point of the other rim within the chord's span (e.g. pipe: chord (0.999, 0.039, 0.5) → (0.997, 0.079, 0.5), point (0.999, 0.040, −2), foot (0.999, 0.040, 0.5)). T2 does not take it: its arc foot is the point's own azimuth, and the point is not between the chord and the arc.
+  - One ci row fails under the hook, `the_eps_inventory_is_pinned`: the hook's own tolerance literals, not a kernel change.
+
+*Shows:* the designers' expectation holds on every body read. T2 is zero on every face that meshes right today and nonzero on the frustum, the ring and the filled hole (and on the thin D prism, which refuses today). T1 and T0 alone do not separate them: T1 fires on right cylinders (7d's cross-tube triangle) and on right plates' straight sides (the dovetail), and T0 fires on about half of all pairs. *Does not show:* the slow set, `sweep`, faces of other kinds, or a non-conic curved edge in quantity (192 non-conic pairs in the ci set, none firing).
+
+**7i, further** (measured, main `653174760`, debug; the same hook with the fold dots logged, a torus pass, and scratch tests, none committed).
+
+*The read.* `validate::folded` itself, ties included, on (chord start, chord end, point), with the chord in its own loop direction on the face (the face on its left). A corner with no finite outward normal (a cone's apex) is passed as having no normal. **"Nearest" and "the face's side" are taken in 3-space, not in the unrolling.** The foot is the 3-D curve's nearest point, and the side is the sign of (P − F)·(outward(F) × tangent(F)).
+
+- **The frustum by height** (radii 0.95 and 1, δ 0.0728: 40° chords on the large rim, 45° on the small, N = 8):
+  - h 0.0225: T2 1 (the point at 180°), main refuses `FoldedTriangle` on the cone.
+  - h 0.0231: T2 1, main refuses `FoldedTriangle`.
+  - h 0.0240: T2 0, main meshes clean.
+  - At 0.0231 the fold read is strict, not a tie: dots −1.73e-4, −1.73e-4 at the chord's corners and +2.27e-4 at the point, bound 1.2e-15.
+  - Computed, not run: the unrolled chords cross only while 0.95 > cos(20°·sin α), that is h < 0.0228. **So at h 0.0231 an unrolled lens would not fire while main refuses. The 3-space T2 fires there, consistent with the designers' 0.0234 for the read in space.**
+- **T2's firings on walked faces are strict folds, never ties.** The frustum cone (P1, h 0.01) reads chord-corner dots −0.0032 to −0.0057, h 0.0225 reads −4.9e-4, h 0.0231 reads −1.7e-4; bounds about 1.2e-15. All other T2 firings in this batch are on planes.
+- **The crowned dovetail** (the slot's bottom an arc of bulge ±0.1; +0.1 adds material, the arc rising into the slot, signed volume 2.680 against the plain slot's 2.650 at δ 0.01): T1 4, **T2 0**, at δ 1e9 and 0.01, both bulge signs, N = 8 and N = 5. Main meshes clean at all of them. The plain dovetail: T1 8 (straight sides), T2 0, meshes clean.
+- **A hole tangent to the outer loop (a pinch).**
+  - The extrude door refuses both pinches (`profile` `NonSimple`, `Touch`).
+  - Through a boolean: the disc of radius 1 less a rod of radius 0.2 centred at (0.8, 0), tangent inside the rim at (1, 0).
+    - At N = 8, δ 1e9 and 0.1: **T2 4, all exact ties.** Two hole points lie on the outer chords' lines, e.g. (0.941, 0.141) on (1, 0) → (0.707, 0.707). Dots about 1e-17 against a bound of 1.4e-15. Main refuses `UnresolvedWinding` on the top face.
+    - At δ 0.01: T2 0, and main returns a mesh that fails `check_mesh` with `NonManifoldEdge { count: 4 }`. The body itself has an edge four faces meet at the tangent line, so whether that mesh is wrong is not settled here.
+    - At N = 5: δ 1e9 refuses `Triangulation` (T2 4, ties at (0.9, ±0.173) on the 72° chords); δ 0.1 and 0.01 return the same non-manifold mesh, with T2 0.
+  - The square plate less a rod tangent to its side refuses at the boolean (`EdgeInFace`, `Tangent`).
+- **Hand splits** (`Body::split_edge`, as 7f did for the frustum, N = 8):
+  - **The 7g disc (hole at 0.97)**, its two outer circles split at 22.5°: at δ 1e9, 1 and 0.1 it meshes clean, signed volume 0.2920, no triangle covering the hole's centre, T2 0. **The hole is present.**
+  - **The 7a ring**, its outer rim split at 135°, 180° and 225°: at δ 0.0728 and 0.075 it meshes clean, signed volume 1.0066, T2 0.
+- **N = 5** (the constant changed locally):
+
+| body | N = 8: T2, main | N = 5: T2, main |
+|---|---|---|
+| P1 frustum, δ 0.0728 and 0.075 | 3, `FoldedTriangle` | 3, `FoldedTriangle` |
+| 7a ring, δ 0.0728 and 0.075 | 3, `Triangulation` | 3, `Triangulation` |
+| 7g disc, hole 0.97, δ 1e9 and 1 | 16, wrong (`MismatchedWinding`) | 12, wrong |
+| the same, δ 0.1 | 16, wrong | 12, wrong |
+| the same, δ 0.01 | 0, clean | 0, clean |
+| 7g disc, **hole 0.90**, δ 1e9 | 0, clean | **12, wrong** (`MismatchedWinding`: the pentagon's chord passes 0.809 from the axis) |
+| plain cylinder, δ 1e9, 0.1, 0.03, 0.01 | 0, clean (8, 8, 13, 23 chords) | 0, clean (5, 7, 13, 23) |
+| plate with a round hole, three δ | 0, clean | 0, clean |
+| dovetail, crowned dovetail | 0, clean | 0, clean |
+
+- **The `mesh` ci set at N = 5:** 1916 calls, 223 tests, 7288 plane, cylinder and cone faces. T0 9,591,166; T1 156; **T2 4**, the same thin D prism as at N = 8, a refusal row. Straight T1 6,016. Its red rows are the count pins, the volume row and the fold rows the N = 5 runs above already named, plus `the_eps_inventory_is_pinned` (the hook's own tolerances).
+- **The torus as a control** (the rule is not asked there; read separately):
+  - The 7e cells at N = 8: tube 0.1, box 0.85 (refuses `FoldedTriangle`): T0 540, T1 16, T2 0. Tube 0.25, box 0.5 (meshes clean): T0 432, T1 12, T2 0. **T2 does not see the thin torus's fold**, which is a lattice node past a rim chord, not a boundary point.
+  - Over the ci set at N = 5, torus faces read T2 1,369 in 26 tests, nearly all bodies that mesh right (the donuts, `genus::donut_tessellates_the_torus` 40, `r2_mesh7_probes::every_donut_split_meshes_and_measures_as_the_donut` 270). Many are ties at a corner on the tube's top or bottom circle (dot 0.0), e.g. a chord of one of the tube's own (minor) circles, (1.524, −0.155, 0) → (1.524, 0.155, 0), against a point on the tube's bottom circle across the hole, (−0.165, −0.5, −1.993), dots 0.586, 0.586, 0.0.
+  - **The 3-space lens does not transfer to the torus.**
+
+*Shows:* on planes, cylinders and cones the 3-space T2 is zero on every face that meshes right in this batch, at N = 8 and N = 5. It is nonzero on every one that meshes wrong or refuses by a crossed chord: the frustum to h 0.0231, the ring, both filled-hole discs, and the pinch at coarse δ (as ties). An unrolled reading would miss the frustum between h 0.0228 and 0.0234. The pinch's fine-δ non-manifold mesh is not seen by T2, and may be the body's own topology. *Does not show:* the slow set, `sweep`, the ci set's torus faces at N = 8.
 
 ### What the traces say about "5 is expected"
 
