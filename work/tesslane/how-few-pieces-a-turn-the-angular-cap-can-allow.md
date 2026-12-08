@@ -213,6 +213,19 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 
 *Shows:* on both traced cells, leaving the folded nodes out meshes the face where the centre cure does not converge, provided the drop also takes a node folded against two boundary points that are not one chord. *Does not show:* the certificate's margin after the drops (the mesh passed the face's δ verdict at δ 1e9 and 1 only), any other body, or the cost on the suites.
 
+**7d, as the face winds** (the sharpened read; measured on main `a4eed2641`, a scratch lib test). On `less_box`'s tube-0.25 inner face (5v1, sense `true`), a small chart-counter-clockwise triangle at (180°, 180°) faces outward, so the face winds chart-counter-clockwise. The triangle is A (156°, 90°) and B (204°, 90°) on the top rim, and C on the bottom rim's circle (v 270°), evaluated on the surface with no body changed, taken in chart-counter-clockwise order (A, B, C).
+- **C at the chord's middle azimuth (180°):** dots −0.0703 (A), −0.0703 (B), +0.0703 (C), bound 1.5e-15: **folded.** The designers' −2·s·R·(cos φ − cos(w/2)), with s = sin(w/2), R 1, φ 0 and w 48°, gives −0.0703.
+- **C at the chord's end azimuth (204°):** 0, 1.65e-16, 1.65e-16, bound 1.7e-15: **a tie, read as folded.**
+- The outer face (8v1) reads the same triangle the same way.
+
+**7g. A small hole wholly inside an outer chord's lens** (measured, main `a4eed2641`, N = 8). Built by extruding by 0.1 (`sweep::extrude`) a profile of the unit circle (`bulge_loop` through (±1, 0)) and a hole of radius 0.01 centred 0.97 from the axis at azimuth 22.5°. That is the middle of the outer rim's chord 0°–45°, whose octagon passes 0.924 from the axis, so the hole's polygon lies wholly outside the octagon and no chords cross.
+- **δ 1e9, 1 and 0.1: `mesh::tessellate` returns `Ok`, and the mesh is wrong.** `validate::check_mesh` answers `MismatchedWinding { edge: (2, 14) }`.
+- Both planar faces (1v1 at z 0.1, 2v1 at z 0) are 12 triangles of area 2.82871: the outer octagon's 2.82843 **plus** the hole's octagon, 0.00028. Two triangles of each cover the hole's centre. **The hole is filled**, while its wall faces (5v1, 6v1, 8 triangles each) are meshed. The outer rim's points are every 45°.
+- **δ 0.01:** the rim takes 24 points (every 15°), the mesh is closed, no triangle covers the hole's centre, and the area is 3.10555.
+- **Contrast, δ 1e9:** a hole centred 0.90 from the axis (inside the octagon) meshes closed, 16 triangles a face, area 2.82814 (the octagon less the hole), hole open. Centred 0.924 (straddling the chord), it refuses `Triangulation` on face 1v1.
+
+*Shows:* the planar lane's fill takes a hole that lies outside its outer polygon as material: the octagon is filled, and so is the hole. It returns a mesh that is not closed, with no refusal. A hole straddling the chord refuses, and one inside meshes right. Not filed here (the orchestrator files it). `a-thin-arc-bounded-face-refuses-as-corrupt-geometry-at-a-coarse-delta` is the crossing case (7a, and the 0.924 hole), not this one.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
