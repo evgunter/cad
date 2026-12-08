@@ -598,11 +598,12 @@ const ROSTER: &[Site] = &[
     },
     Site {
         path: "crates/topo/src/clearance.rs",
-        subject: "stated_conic",
+        subject: "stated_carrier",
         why: Payload(
-            "a conic carrier as the body stores it, each scalar its bracket's lower end, for \
-             `injective`'s stated-conic equality: an `f64` payload compared bit for bit, and \
-             `None` where a size's bracket straddles zero (`geom_core::lift::LowerEnd`)",
+            "a line or conic carrier as the body stores it, each scalar its bracket's lower \
+             end, for `injective`'s stated-conic equality and stated parallel lines: an \
+             `f64` payload compared bit for bit, and `None` where a size's bracket straddles \
+             zero (`geom_core::lift::LowerEnd`)",
         ),
     },
     Site {

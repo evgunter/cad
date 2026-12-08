@@ -11462,3 +11462,71 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// [`tube_torus`] at `T`, at rest.
+fn tube_torus_at<T: Scalar>(minor: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let at = T::from_f64;
+    let torus = sweep::tube_along_arc::<T>(
+        sweep::test_support::tube_frame(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_core::Vec3::new(T::zero(), T::one(), T::zero()),
+            geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+            tol(),
+        ),
+        at(2.0),
+        sweep::TubeWindow::Full,
+        at(minor),
+        tol(),
+    )
+    .expect("the torus builds")
+    .body
+    .into_body();
+    finished("the torus", torus, tol())
+}
+
+/// [`thin_rod`] at `T`, at rest.
+fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::finished;
+    let disc = profile::circle(Point2::new(T::zero(), T::zero()), T::from_f64(r), tol()).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: T::one(),
+        side: sweep::ExtrudeSide::Along,
+    };
+    let rod = extrude(&profile, depth, tol()).unwrap().body.into_body();
+    finished("the rod", rod, tol())
+}
+
+/// **A thin tube turned off its stored pose is embedded**, at both
+/// scalars: the torus and the rod of [`a_thin_tube_whose_halves_share_both_seams_is_embedded`],
+/// turned about `(1, 2, 3)` by `0.7`.
+#[test]
+fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
+        let thin = 1e3 * tol().eps();
+        let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+        let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
+        let bodies = [
+            ("the torus", tube_torus_at::<T>(thin)),
+            ("the rod", thin_rod_at::<T>(thin)),
+        ];
+        for (what, body) in bodies {
+            let turned = moved(&body, &turn).into_body();
+            let report = embedding(&turned);
+            println!(
+                "[thintube-turned] {what} of radius {thin:e}, turned, at {scalar}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what} at {scalar}: {:?} {:?}", report.verdict, report.receipt));
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    row::<f64>("f64", &mut wrong);
+    row::<Interval>("Interval", &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

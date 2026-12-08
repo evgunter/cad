@@ -178,6 +178,16 @@
 //! within that tolerance, over `ψ`'s lean across the partner, of the
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
+//! A plane through a shared line or conic concedes the band on another
+//! it holds only to the band ([`Banded`]): a line edge whose direction's
+//! enclosure may be, and is not shown to be, the one the plane is built
+//! along, or a conic whose frame may lie in the plane. No membership is
+//! read there. `ψ` over the side or corner on it is read by its value, a
+//! distance, and decided zero at the band, as the carrier arm reads
+//! every zero side ([`sign_on`]): so beside that side the sign proved is
+//! the departure's, and a point of the face within that zero, over the
+//! sine it leaves at, of the side goes unread.
+//!
 //! The second-order arm concedes the first-order terms of its Taylor
 //! reading ([`curving`], [`tied_parted`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
@@ -473,8 +483,10 @@ pub(crate) struct Rim {
     /// circles' frames one up to the signs of their axes, two ellipses
     /// one the other's exact restatement) name one exact conic, which
     /// their lifts, enclosures of it a rounding wide, cannot show as one
-    /// value ([`one_conic`]). `None` on a body held as enclosures, for
-    /// a carrier that is no conic, and for null scaffolding.
+    /// value ([`one_conic`]); two line edges whose stored directions are
+    /// one or opposed as values ([`stated_parallel`]) are parallel. `None`
+    /// on a body held as enclosures, for a carrier that is no line or
+    /// conic, and for null scaffolding.
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
@@ -1935,6 +1947,15 @@ fn tied_side(
 fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band) -> bool {
     let (x, y) = p.side_box(s, p.span(s));
     on_side(psi, p, x, y).is_some_and(|v| is_zero(v, band))
+}
+
+/// **Whether side `s` of `p`'s rectangle lies on `ψ` at the band, as a
+/// distance**: `ψ` over the side ([`on_side`]) over its gradient's norm,
+/// decided `Zero` ([`is_zero`]). The reading of a side on a cell a plane
+/// holds only to the band ([`Banded`]), whose `n` is not unit.
+fn near_zero(psi: &Psi, p: &Presented<'_>, s: Side, band: Band) -> bool {
+    let (x, y) = p.side_box(s, p.span(s));
+    on_side(psi, p, x, y).is_some_and(|v| is_zero(v / psi.gradient_norm(), band))
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -13942,6 +13963,20 @@ struct On {
     /// Where the graph separator's graph runs on along another edge past
     /// its own edge's end ([`graphs_of`]).
     run: Option<RunEnd>,
+    /// The cells it vanishes on only to the band ([`Banded`]).
+    banded: Banded,
+}
+
+/// **Shared cells a plane holds to the band and not by construction**
+/// ([`planes_through`]): a line edge parallel to the line the plane is
+/// built through, or a conic in the plane of the conic it is built
+/// through, as enclosures whose members need not be. Membership proves
+/// nothing on them, so [`sign_on`] reads `ψ` over a side or corner on
+/// them by its value ([`near_zero`]), as the carrier arm does.
+#[derive(Clone, Debug, Default)]
+struct Banded {
+    edges: Vec<EdgeKey>,
+    vertices: Vec<VertexKey>,
 }
 
 /// **Where a graph separator's graph leaves its own edge for the next**
@@ -13964,6 +13999,19 @@ impl On {
             && a.edges.iter().all(|e| self.edges.contains(e))
             && a.vertex.is_none_or(|v| self.vertices.contains(&v))
             && (!whole || (self.whole && a.whole))
+    }
+
+    /// Whether every cell `a` lies on is listed, at least one of them
+    /// only to the band ([`Banded`]): `ψ` along it is then read by its
+    /// value, over the side's own extent, so no `whole` is asked.
+    fn banded(&self, a: &Along) -> bool {
+        let b = &self.banded;
+        let edge = |e: &EdgeKey| self.edges.contains(e) || b.edges.contains(e);
+        let vertex = |v: &VertexKey| self.vertices.contains(v) || b.vertices.contains(v);
+        (a.edges.iter().any(|e| b.edges.contains(e))
+            || a.vertex.is_some_and(|v| b.vertices.contains(&v)))
+            && a.edges.iter().all(edge)
+            && a.vertex.is_none_or(|v| vertex(&v))
     }
 }
 
@@ -14036,6 +14084,9 @@ impl On {
 ///   past the shared cell; two sides at a corner; a curve) is zero under
 ///   a plane only where the plane holds its edges' whole line or circle
 ///   and that is the side's own chart line;
+/// - **a side or corner point on a cell a plane holds only to the band**
+///   ([`Banded`]) is zero where `ψ`'s value over it, a distance, is
+///   decided zero at the band ([`near_zero`]), as in the carrier arm;
 /// - **under the graph separator** every side and curve is read by one
 ///   rule, [`Along::under_graph`]: a whole one where its parameters lie
 ///   in the graph's piece, one whose chart line is not its edge's own
@@ -14087,6 +14138,7 @@ fn sign_on(
                         Some(p) => a.under_graph(p, on.run.as_ref()),
                         None => a.on_edges || (on.whole && a.whole),
                     }
+                    || on.banded(a) && near_zero(psi, p, s, band)
             },
         )
     };
@@ -14163,7 +14215,13 @@ fn sign_on(
         }
         Zero::Point(s, t, v) => {
             let zero = match on {
-                Some(on) => on.holds(&Along::at(*v), false),
+                Some(on) => {
+                    on.holds(&Along::at(*v), false)
+                        || on.banded(&Along::at(*v))
+                            && psi
+                                .value(p.corner(*s, *t))
+                                .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                }
                 None => psi
                     .value(p.corner(*s, *t))
                     .is_some_and(|x| is_zero(x, band)),
@@ -15481,6 +15539,7 @@ fn plane_side(
         vertices: e.ends.to_vec(),
         whole: true,
         run: None,
+        banded: Banded::default(),
     };
     if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
         return None;
@@ -15935,8 +15994,10 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - where every shared edge is a planar conic, each one's own plane in
 ///   turn: `n` its stored axis, `q` its stored centre. It lists that
 ///   conic, every other whose stored plane is the same value
-///   ([`one_plane`]), and their ends; a plane already listed is not
-///   built twice;
+///   ([`one_plane`]), or whose stated circle a point-scalar body places
+///   in it ([`stated_one_plane`]), and their ends; a plane already listed
+///   is not built twice. Every other conic whose frame may lie in it
+///   ([`plane_alike`]) it holds to the band ([`Banded`]);
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -15944,10 +16005,14 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   their stored directions' cross product, `q` a point of the first.
 ///   It lists both and their ends;
 /// - through two parallel line edges, their stored directions one line
-///   as one value ([`one_line`]), as a half tube's two seams are: `n`
-///   that direction's cross product with the run from a point of the
-///   first to a point of the second, `q` the first's point. It lists
-///   both and their ends;
+///   as one value ([`one_line`]), as a half tube's two seams are in its
+///   stored pose, or as a point-scalar body states them
+///   ([`stated_parallel`]): `n` the first's direction's cross product
+///   with the run from a point of the first to a point of the second,
+///   `q` the first's point. It lists both and their ends. Where the two
+///   directions' enclosures only may hold one line ([`line_alike`]), as
+///   a half tube's seams turned at `Interval` do, the same plane lists the
+///   first and its ends and holds the second to the band ([`Banded`]);
 /// - at a shared vertex alone, through the vertex, listing the vertex:
 ///   where both parts are presented as corners there, `n` the plane
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
@@ -15975,7 +16040,8 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// Every value is computed at the lane scalar from the stored carrier,
 /// so each member of a family has its own `n` and `q` in these
 /// enclosures, normal to its own edge and on it: the plane vanishes on
-/// the listed cells for every member. The headings, the bisector and the
+/// the listed cells for every member. On a banded cell it vanishes in no
+/// member that is shown, and [`sign_on`] reads its value there. The headings, the bisector and the
 /// wedges only choose a direction; any direction is exact. A shared
 /// vertex off the lines a plane was built through is not listed. Where
 /// these are tried among the other separators is [`departure`]'s list.
@@ -16004,6 +16070,7 @@ fn planes_through(
         vertices: rims.iter().flat_map(|r| r.ends).collect(),
         whole: true,
         run: None,
+        banded: Banded::default(),
     };
     let conic = |r: &Rim| match r.arc.as_ref()? {
         (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
@@ -16036,19 +16103,21 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
+        let one = |i: usize, j: usize| {
+            one_plane(frames[i], frames[j]) || stated_one_plane(rims[i], rims[j])
+        };
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
-            .filter(|&(i, &f)| !frames[..i].iter().any(|&g| one_plane(g, f)))
+            .filter(|&(i, _)| !(0..i).any(|j| one(j, i)))
             .map(|(i, &(q, n))| {
-                let held: Vec<&Rim> = rims
-                    .iter()
-                    .zip(&frames)
-                    .enumerate()
-                    .filter(|&(j, (_, &g))| j == i || one_plane((q, n), g))
-                    .map(|(_, (r, _))| *r)
-                    .collect();
-                (Psi::Linear { n, q }, through(&held))
+                let on = |j: usize| j == i || one(i, j);
+                let pick = |f: &dyn Fn(usize) -> bool| -> Vec<&Rim> {
+                    (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
+                };
+                let held = pick(&on);
+                let banded = pick(&|j| !on(j) && plane_alike(frames[i], frames[j]));
+                (Psi::Linear { n, q }, banded_on(through(&held), &banded))
             })
             .collect();
         // A circle a side through the shared vertex names, or the one
@@ -16136,6 +16205,7 @@ fn planes_through(
                     vertices: vec![v],
                     whole: true,
                     run: None,
+                    banded: Banded::default(),
                 };
                 Some((Psi::Linear { n: lift(n), q }, on))
             }
@@ -16151,17 +16221,90 @@ fn planes_through(
                     through(&[*r, *s]),
                 ))
             }
-            ([(q, d), (p, e)], [r, s]) if one_line(*d, *e) => Some((
+            ([(q, d), (p, e)], [r, s]) if one_line(*d, *e) || stated_parallel(r, s) => Some((
                 Psi::Linear {
                     n: d.cross(*p - *q),
                     q: *q,
                 },
                 through(&[*r, *s]),
             )),
+            ([(q, d), (p, e)], [r, s]) if line_alike(*d, *e) => Some((
+                Psi::Linear {
+                    n: d.cross(*p - *q),
+                    q: *q,
+                },
+                banded_on(through(&[*r]), &[*s]),
+            )),
             _ => None,
         }
     };
     plane().into_iter().collect()
+}
+
+/// `on` holding `banded` to the band too ([`Banded`]): their edges, and
+/// their ends that `on` does not list.
+fn banded_on(mut on: On, banded: &[&Rim]) -> On {
+    on.banded.edges = banded.iter().map(|r| r.key).collect();
+    on.banded.vertices = banded
+        .iter()
+        .flat_map(|r| r.ends)
+        .filter(|v| !on.vertices.contains(v))
+        .collect();
+    on
+}
+
+/// **Whether two line edges' stored directions are one line, as the
+/// body stores them**: a point-scalar body's two stated directions one
+/// or the other's negation, as numbers. Each is lifted as the enclosure
+/// of the unit vector nearest it ([`geom_core::UnitVec3::map_scalar`]),
+/// so the two lifts enclose one line's direction, or its negation, the
+/// one value each holds.
+fn stated_parallel(r: &Rim, s: &Rim) -> bool {
+    match (r.stated.as_ref(), s.stated.as_ref()) {
+        (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
+            a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir)
+        }
+        _ => false,
+    }
+}
+
+/// **Whether two circles' stored frames place one plane**
+/// ([`one_stated_plane`]), on a point-scalar body. An ellipse's frame is
+/// derived from its anchor, rounded ([`one_stated_conic`]), and is no
+/// stored fact to compare.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's frame is its stored frame; no ellipse's is read"
+)]
+fn stated_one_plane(r: &Rim, s: &Rim) -> bool {
+    match (r.stated.as_ref(), s.stated.as_ref()) {
+        (Some(Curve3::Circle(a)), Some(Curve3::Circle(b))) => {
+            one_stated_plane(&a.frame(), &b.frame())
+        }
+        _ => false,
+    }
+}
+
+/// **Whether two directions' enclosures may hold one line**: each
+/// component of one meets the other's, or every one meets its negation.
+/// It chooses which plane to offer and decides nothing: a plane offered
+/// on it holds the second edge only to the band ([`Banded`]), read by
+/// value.
+fn line_alike(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
+    let meet = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+    let all = |b: Vec3<Interval>| meet(a.x, b.x) && meet(a.y, b.y) && meet(a.z, b.z);
+    all(b) || all(-b)
+}
+
+/// **Whether a second conic's frame may lie in the first's plane**: the
+/// axes [`line_alike`], and the second centre's height off the first
+/// plane's enclosure holding zero. A choice, as [`line_alike`] is.
+fn plane_alike(
+    (q, n): (Point3<Interval>, Vec3<Interval>),
+    (p, m): (Point3<Interval>, Vec3<Interval>),
+) -> bool {
+    let h = n.dot(p - q);
+    line_alike(n, m) && h.lo() <= 0.0 && 0.0 <= h.hi()
 }
 
 /// **Where on a circle's axis to centre a sphere through the circle
@@ -16543,6 +16686,7 @@ fn graph_pieces<'a>(
         vertices,
         whole: false,
         run: end,
+        banded: Banded::default(),
     };
     Some(
         over_each(square, unit(vmid(carrier.deriv(middle))), over)
@@ -24573,6 +24717,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole,
             run: None,
+            banded: Banded::default(),
         };
         let sign = |on: Option<&On>, against: Option<&Presented<'_>>| {
             signed(&psi, on, &p, against, arm(1.0), band())
@@ -28175,6 +28320,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&graph, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -34024,6 +34170,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let n = wedges_apart(&quadrant, &wedge).expect("the wedges part");
         let psi = Psi::Linear { n: lift(n), q: p0 };
@@ -35457,6 +35604,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole,
             run: None,
+            banded: Banded::default(),
         };
         assert!(
             signed(
@@ -35566,6 +35714,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole,
             run: None,
+            banded: Banded::default(),
         };
         let on = through(vec![edge(1)], true);
         let graph = Psi::Graph {
@@ -38690,6 +38839,7 @@ mod presentation_rows {
             edges: vec![line.key],
             vertices: line.ends.to_vec(),
             whole: true,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, None, arm(1.0), band()),
@@ -39184,6 +39334,7 @@ mod presentation_rows {
                 vertices: Vec::new(),
                 whole: false,
                 run: None,
+                banded: Banded::default(),
             },
         )
     }
@@ -39269,6 +39420,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         assert!(
             signed(
@@ -39644,6 +39796,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         assert_eq!(
             signed(&graph((0.25, 0.45)), Some(&on), &q, None, arm(1.0), band()),
@@ -41618,6 +41771,7 @@ mod presentation_rows {
                 vertices: vec![vertex(3), vertex(1)],
                 whole: true,
                 run: None,
+                banded: Banded::default(),
             };
             (Psi::Linear { n, q: line }, on)
         });
@@ -41735,6 +41889,7 @@ mod presentation_rows {
             vertices: Vec::new(),
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let fl = floor();
         let exact = Presented {
@@ -42201,6 +42356,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
             whole: true,
             run: None,
+            banded: Banded::default(),
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -42749,6 +42905,7 @@ mod presentation_rows {
             vertices: vec![vertex(4)],
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         let plane = Psi::Linear {
             n: Vec3::new(iv0(1.0), iv0(0.0), iv0(-1.0)),
@@ -42963,6 +43120,7 @@ mod presentation_rows {
             vertices: vec![vertex(4)],
             whole: false,
             run: None,
+            banded: Banded::default(),
         };
         let v = Point3::new(iv0(0.5), iv0(0.0), iv0(0.5));
         let plane = Psi::Linear {
@@ -45942,6 +46100,7 @@ mod margin_rows {
             edges: edges.iter().map(|&e| key(e)).collect(),
             vertices: vertices.iter().map(|&v| key(v)).collect(),
             whole: true,
+            banded: Banded::default(),
         }
     }
 
