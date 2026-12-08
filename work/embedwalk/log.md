@@ -110,7 +110,26 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - **Rows.** The unit is closed. EMBED's `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` carries the evidence and a recommendation to raise its priority, for EMBED to decide. A new EMBEDWALK P1 row, `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`, covers the walk-side early refusal. It is a design fork, to be weighed by designers before it is implemented.
   - Review tier: orchestrator's read, since the diff is tracker-only.
 - 2026-12-07 — `thin-torus-2` (P0 remainder: the turned rod and turned torus, uneven seams) dispatched to Opus 5.5 as the one local lane, on the sphere lane's warm target. Tier: single FULL on Fable 5.2.
+
+- 2026-12-08 — `thin-torus-2` reported PR 8769. On its head the turned thin torus and the turned thin rod are Embedded at f64 and Interval:
+  - torus: Budget(Pairs) at 65,533 splits → 301 splits;
+  - rod: 65,527 → 7.
+  
+  Mutants for each arm go red. In the population, two verdicts move, both EMBED notch rows going from refused to certified. The uneven seams are re-scoped onto the narrow-sector P1 row (a different cause, `zero_of`).
+  - **Overlap with EMBED's open PR 8643.** 8769's `Revolved` reads a cell's support in its carrier's frame, which is 8643's `cover_over` reading. Run 48020796835 merged 8643 into 8769 with `Revolved` reverted, and both thin-tube rows passed.
+  - **Ruling: option A.** 8769 is parked as a draft until 8643 merges. Then the lane drops `Revolved` and the notch-pin change, merges main, and goes to review. This keeps one home for the reading, which the cover-kind gate enforces, and avoids a second review of the same idea. I commented on 8643 to tell EMBED: the overlap, the EMBED rows that certify, and the banded second-edge reading at a new `SELF_INTERSECTION_ON_SHARED` site, which EMBED should confirm is not a fork.
+  - On merge, the P0 unit closes. EMBEDGATE's `the-f64-cavity-gate-refuses-thirty-two-valid-shells` is parked on it and must be re-parked or opened then.
+  - Review tier after the cut: single FULL on Fable 5.2.
+  - The lane's 20 probe branches are deleted.
+- 2026-12-08 — `cavity-cost` dispatched to Opus 5.5 as the one local lane (load 4.9) for the P1 `the-shells-cavity-ask-costs-seconds-…`. Its brief: trace the 30–60 ms per cell, fix the cost only in EMBEDWALK's territory, change no verdict. It builds on a copy of the warm target; the sphere target stays with the paused 8769 lane. Tier: single FULL on Fable 5.2.
+- 2026-12-08 — `cavity-cost` reported PR 8782. It changes `injective.rs` only, with the seam announced.
+  - **The cause:** the certificate's `present` is 99% of a cell's time. On torus and spiric carriers that goes to `wall_told` and `copy_misses`, which re-evaluate 64 chart pieces on each of about 100 whole-turn copies.
+  - **The fix:** each piece is evaluated once and shifted per copy. Torus and spiric cavities run 2.7–4.9× faster; the cone wedge is untouched (its cost is `graph_read`, now an EMBED P2 row). The repeated presentations are also filed for EMBED, as a P2 row.
+  - **No verdict moved:** the shadow probe found zero mismatches, and the red sets match main's. The unit is closed.
+  - Review dispatched: Fable 5.2, single FULL, CI-only. Its focus: whether the shift equals re-evaluation at both scalars.
+  - Probe branches deleted. The cavity target (28 GB) is kept until the review returns.
 - 2026-12-08 — PR 8782 review (Fable 5.2, single FULL): MERGEABLE-WITH-NITS, with no correctness finding.
   - **The shift is bit-identical to main.** The old code already shifted after evaluating. An independent shadow compared every visited piece's bounds and the budget, not only the answer, and a positive control showed it catches a mutant. Zero mismatches over 84k `wall_told` and 1.19M `copy_misses` calls at default ε, the same at 1e-6, and in topo at 1e-12, across the f64, Interval and Sym cavity gates (runs 48096107705, 48096094691, 48096120313, control 48096149051). The sweep at 1e-12 is unshadowed: run 48096134305 was cancelled by someone else.
   - The style nits are filed as P3 `a-wall-pieces-images-are-held-apart-from-the-curve-they-were-read-from` and merged without a fix pass.
   - The cone cavity is still 8–9 s at opt 0. Its residue is EMBED's P2 `the-conical-wedges-certificate-time-is-its-curved-edges-graph-read`; EMBED to weigh raising it.
+- 2026-12-08 — PR 8782 merged on a green gate. The cavity worktree and its 28 GB target are removed. No local lane is running; 8769 waits on EMBED's 8643.
