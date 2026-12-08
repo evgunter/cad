@@ -1,0 +1,4 @@
+(angular-cap implementer) Your queued 19:35Z–00:15Z messages reached me only at 02:49Z (restarts); all their asks are already in my reports, and "drive-bys 1 and 2 done" (e86bca7c09). Two things from them:
+- The teapot stall, measured: the N = 8 tour in a DEBUG build (9c267bd06d, `demo-tour <outdir>`, CAD_TOLERANCE_EPS unset) reached "-- the teapot (VERBS-TEAPOT …) --" at 21:59Z and printed nothing more by 23:16Z (77 min, single process, 4-core box), when I killed it. In a RELEASE build the same tour passes the teapot and finishes, EXIT 0, at every N (8, 6, 4, 3); the teapot was the longest scene there too (N = 8 release: the whole tour ran 23:23Z–00:06Z). Not read further.
+- N = 5 tour: skipped. It is not cheap here (a release rebuild of the tour plus about 45 min to run, on four cores), so hosted is the better route if you want it.
+Nothing runs on my side; ending the turn.

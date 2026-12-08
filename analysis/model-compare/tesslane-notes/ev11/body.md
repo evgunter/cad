@@ -1,3 +1,7 @@
+**Hold your answer on the first addition (2026-12-08, 02:53Z).** A measurement that came in after this opened disagrees with it as worded. On the traced thin torus, taking out only a point joined to a boundary *chord* leaves four folds (a node joined to a rim point and a point of the box's section curve, which share no chord), and the face does not mesh; taking out the mesher's point of any folded triangle with two boundary corners does mesh it. Both designers have the measurement and are being asked what the rule should say. The second addition (the chord pass) measured as computed: the frustum with its large rim split by hand at the three points meshes closed. I will rewrite this note when they answer.
+
+---
+
 **One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over six rounds and recommend the same text. Nothing here merges until you answer.**
 
 This is the cure PR 8752 said would come separately: the fold that has to be mended before N can come down.
