@@ -2,10 +2,13 @@
 id: presentation-rows-assert-a-zero-without-the-side-the-face-is-on
 kind: issue
 title: Seven presentation rows of the injectivity certificate assert a curve or a line as the zero without the side the face is on, so a presentation that puts the face on the zero's other side passes them
-status: open
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: C
+closed: 2026-12-08
+pr: 8779
+branch: embedchart/presentation-rows-side
 ---
 
 
@@ -47,3 +50,7 @@ Per row, the side its fixture's face is on, asserted where the zero is
 matched, and the flip of `above` in `graph_read` and `present_wall` and
 of `sigma` in `present_line_corner` and `present_plane_corner` run
 over the whole `injective::` set and the suite file with no survivor.
+
+## Closed (2026-12-08, PR 8779)
+
+Each of the seven rows, and every other row in `injective.rs` whose match on a curve or side zero ignored the side (46 sweep hits; two more through `Presented::row()`), now asserts the side its fixture's face is on. The side comes from the fixture's geometry in the arm's frame. On main, no flip of `above` (`graph_read`, `present_wall`, `present_walls`), `sigma` (`present_line_corner`) or the plane corner's side survived the `injective::` set, but the named rows stayed green under them. Now each named row is red under the flip of the arm it reads. Three more side-carrying arms were flipped (`zero_of`'s chart side, and `present_plane`'s strip and pair sides), and each is now red on 8 to 22 rows. The plane corner's zero side is still read by one row only (`a_row_run_on_along_its_next_edge_is_not_typed_unsigned`).
