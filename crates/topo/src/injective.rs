@@ -43347,9 +43347,10 @@ mod presentation_rows {
     /// run through the vertex, wholly on the shared cell. The partner on
     /// the run's other side, the cylinder continued across the section, is
     /// certified at the corner. The partner on the same side overlaps the
-    /// face and is not certified. Red if the run is not read (the
-    /// presentation is the premise), or if either face's side of it is
-    /// read wrong: then the two verdicts swap.
+    /// face and is not certified. Red if the cylinder's corner is not read
+    /// as the run (each presentation is asserted first): the one negative
+    /// here that reaches [`cylinder_run`] and is not a face against its own
+    /// copy.
     #[test]
     fn a_partner_on_a_cylinders_two_shared_arcs_is_parted_only_from_the_other_side() {
         fn shifted<'a>(
