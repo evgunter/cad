@@ -8321,7 +8321,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 15 | `travels-refusal-withholds-a-tolerance-that-exists-when-its-swing-scales-with-the-band` | oneround | open | travel's refusal withholds a tolerance that exists when its swing scales with the band |
 | 15 | `turn-over-twelve-is-not-thirty-degrees` | told | open | turn/12 evaluates as the float tau over twelve, one float below thirty degrees |
 | 15 | `turns-has-two-answers-to-an-integer-past-the-mantissa` | told | open | angle.rs answers an integer too large for f64 twice — Turns::sin_cos refuses past 2^51, Angle::from_turns encloses past 2^53 |
-| 15 | `two-coincident-edges-between-one-vertex-pair-mesh-non-manifold` | tesslie | open | Two coincident edges between one vertex pair mesh as one segment of four triangles, which check_mesh refuses |
 | 15 | `two-decimal-parsers` | told | open | The text door reads one number token through three parsers: Ratio::from_decimal, std's f64 parse and quantity::Decimal |
 | 15 | `two-fits-sharing-a-smooth-seam-disagree-by-their-certificates` | shell | open | two walls offset independently agree along a shared smooth seam only to the sum of their fit certificates, so a vase-class seam has no edge after a move; fitting them together is undesigned |
 | 15 | `two-rods-a-hair-apart-crossing-at-a-shallow-angle-refuse-triangulation` | tesslane | open | Two rods of radius 1 and 0.999 crossing at 0.5 to 0.9, A minus B, refuse Triangulation on a plane face |
