@@ -1984,3 +1984,113 @@ fn a_recorded_slit_is_shared_and_only_there() {
         "an end untied: {refusal:?}"
     );
 }
+
+/// Reviewer B probes (not for merge).
+#[test]
+fn probe_review_b_slit() {
+    use crate::rest_facts::SlitTie;
+    let along = |o: [f64; 2], dir: [f64; 2], len: f64| -> Part {
+        let a = [dir[0] * len, dir[1] * len, 0.0];
+        let b = [0.2 * dir[1], -0.2 * dir[0], -0.1];
+        ([o[0], o[1], 0.0], a, b, [0.0, 0.0, -0.3])
+    };
+    let block =
+        |o: [f64; 3], s: f64| -> Part { (o, [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, 0.2]) };
+    let rest = |o: [f64; 3]| -> Part {
+        (o, [0.1, 0.1, -0.2], [-0.1, 0.1, -0.2], [0.0, 0.1, -0.2])
+    };
+    let inside = along([0.3, 0.5], [1.0, 0.0], 0.4);
+    let partly = along([0.5, 0.5], [1.0, 1.0], 0.8);
+    let rim_to_rim = along([0.0, 0.0], [1.0, 1.0], 1.0);
+    let at = |body: &Body<f64>, p: [f64; 3], not: &[VertexKey]| {
+        body.vertex_points()
+            .find(|(v, q)| (*q - Point3::from_array(p)).norm() < 1e-12 && !not.contains(v))
+            .map(|(v, _)| v)
+            .expect("a vertex there")
+    };
+    // (what, parts, far, mode, expect: "E" embedded / "C" crosses / "R" refused / "!E" not embedded)
+    let rows: Vec<(&str, Vec<Part>, [f64; 3], &str, &str)> = vec![
+        ("inside baseline", vec![inside], [0.7, 0.5, 0.0], "in-in", "E"),
+        ("inside reversed ends", vec![inside], [0.7, 0.5, 0.0], "in-in-rev", "E"),
+        ("near +y", vec![inside, block([0.45, 0.52, -0.1], 0.05)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("near -y", vec![inside, block([0.45, 0.43, -0.1], 0.05)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("across slit middle", vec![inside, block([0.45, 0.45, -0.1], 0.1)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("near end c, past it", vec![inside, block([0.25, 0.47, -0.1], 0.03)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("near end far, past it", vec![inside, block([0.72, 0.47, -0.1], 0.03)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("through part's own face only", vec![inside, block([0.45, 0.32, -0.25], 0.1)], [0.7, 0.5, 0.0], "in-in", "C"),
+        ("rim-to-rim across slit", vec![rim_to_rim, block([0.45, 0.45, -0.1], 0.1)], [1.0, 1.0, 0.0], "end-end", "C"),
+        ("rim-to-rim near slit +", vec![rim_to_rim, block([0.45, 0.52, -0.1], 0.03)], [1.0, 1.0, 0.0], "end-end", "C"),
+        ("rim-to-rim near corner", vec![rim_to_rim, block([0.9, 0.85, -0.1], 0.04)], [1.0, 1.0, 0.0], "end-end", "C"),
+        ("false VF: far outside face", vec![partly], [1.3, 1.3, 0.0], "in-in", "!E"),
+        ("slit + cut tied", vec![inside, rest([0.5, 0.5, 0.0])], [0.7, 0.5, 0.0], "in-in+cut", "E"),
+        ("slit + cut untied (VF only)", vec![inside, rest([0.5, 0.5, 0.0])], [0.7, 0.5, 0.0], "in-in+vf2", "!E"),
+        ("slit + cut untied (nothing)", vec![inside, rest([0.5, 0.5, 0.0])], [0.7, 0.5, 0.0], "in-in", "!E"),
+        ("slit + puncture tied", vec![inside, rest([0.5, 0.7, 0.0])], [0.7, 0.5, 0.0], "in-in+vf2", "E"),
+        ("slit + puncture untied", vec![inside, rest([0.5, 0.7, 0.0])], [0.7, 0.5, 0.0], "in-in", "!E"),
+        ("slit + puncture tied, block near puncture", vec![inside, rest([0.5, 0.7, 0.0]), block([0.53, 0.66, -0.1], 0.02)], [0.7, 0.5, 0.0], "in-in+vf2", "C"),
+        ("slit ends named but untied slit, rim-to-rim", vec![rim_to_rim], [1.0, 1.0, 0.0], "end-end-noslit", "!E"),
+    ];
+    let mut bad = Vec::new();
+    for (what, parts, farp, mode, expect) in rows {
+        let (body, corners, _) = cube_and_parts(&parts);
+        let c = corners[0];
+        let point_of = |v| body.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p);
+        let (edge, far) = body
+            .edges()
+            .map(|(e, _)| e)
+            .find_map(|e| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                let other = if s == c { t } else if t == c { s } else { return None };
+                let p = point_of(other)?;
+                ((p - Point3::from_array(farp)).norm() < 1e-12).then_some((e, other))
+            })
+            .expect("the part's edge");
+        let floor = cube_floor(&body, &corners);
+        let cube_at = |p: [f64; 3]| at(&body, p, &[c, far]);
+        let mut ties = RecordTies::default();
+        let mut slit = true;
+        let ends = match mode {
+            "in-in" => {
+                ties.on_faces = vec![(c, floor), (far, floor)];
+                [c, far]
+            }
+            "in-in-rev" => {
+                ties.on_faces = vec![(far, floor), (c, floor)];
+                [far, c]
+            }
+            "in-in+cut" => {
+                ties.on_faces = vec![(c, floor), (far, floor), (corners[1], floor)];
+                ties.on_edges = vec![(corners[1], edge)];
+                [c, far]
+            }
+            "in-in+vf2" => {
+                ties.on_faces = vec![(c, floor), (far, floor), (corners[1], floor)];
+                [c, far]
+            }
+            "end-end" | "end-end-noslit" => {
+                slit = mode == "end-end";
+                ties.vertices = vec![
+                    [cube_at([0.0, 0.0, 0.0]), c],
+                    [cube_at([1.0, 1.0, 0.0]), far],
+                ];
+                [c, far]
+            }
+            _ => unreachable!(),
+        };
+        if slit {
+            ties.slits = vec![SlitTie { edge, face: floor, ends }];
+        }
+        let got = verdict_tied(&body, ties);
+        let ok = match expect {
+            "E" => matches!(got, Embedding::Embedded),
+            "C" => matches!(got, Embedding::Crosses(_)),
+            "!E" => !matches!(got, Embedding::Embedded),
+            _ => false,
+        };
+        eprintln!("PROBE {what}: expect {expect}: {}", format!("{got:?}").chars().take(200).collect::<String>());
+        if !ok {
+            bad.push(what);
+        }
+    }
+    assert!(bad.is_empty(), "probes off: {bad:?}");
+}
