@@ -360,7 +360,7 @@ use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_sing
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
@@ -1094,8 +1094,8 @@ impl TrimmedFace<'_> {
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
         let mut at = self.insert_points(candidates)?;
-        let crossings = self.constrain_boundary(&mut at)?;
-        crate::region::require_a_region(fk, &crossings)?;
+        let sides = self.constrain_boundary(&mut at)?;
+        crate::region::require_a_region(fk, &sides)?;
         let Some(orientation) = self.orientation else {
             return Err(TessellateError::TrimLoopOrientation { face: fk });
         };
@@ -1106,14 +1106,7 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
-        } = self.emit(
-            &at,
-            &crossings,
-            orientation,
-            candidates,
-            measure,
-            falsification,
-        )?;
+        } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
         // it — a lattice point inside the UV polygon but past the 3-D
@@ -1297,7 +1290,7 @@ impl TrimmedFace<'_> {
 
     /// The trim polygon's sides as constraints, with crossing counts
     /// (the planar #116 pattern).
-    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Crossings, TessellateError> {
+    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Sides, TessellateError> {
         let fk = self.fk;
         let Cdt {
             cdt,
@@ -1306,7 +1299,7 @@ impl TrimmedFace<'_> {
             pinches,
             ..
         } = at;
-        let mut crossings: Crossings = HashMap::new();
+        let mut sides = Sides::default();
         for i in 0..handles.len() {
             let j = self.polygon.next(i);
             let (a, b) = (handles[i], handles[j]);
@@ -1348,13 +1341,13 @@ impl TrimmedFace<'_> {
                     }
                 }
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, i), (b, j))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(fk, cdt, (a, b), &realised)?;
         }
-        Ok(crossings)
+        Ok(sides)
     }
 
     /// THE CREASE LINES (`Creases`): each crease is a chain of
@@ -1379,7 +1372,7 @@ impl TrimmedFace<'_> {
     fn emit(
         &self,
         at: &Cdt,
-        crossings: &Crossings,
+        sides: &Sides,
         orientation: PolygonOrientation,
         candidates: &[(f64, f64)],
         measure: &mut AttemptMeasure,
@@ -1391,7 +1384,7 @@ impl TrimmedFace<'_> {
         let (surface, shared, tol) = (self.surface, self.shared, self.tol);
         let plane = self.plane();
         // Even-odd interior flags, then emission with certificates.
-        let inside = classify_faces(cdt, crossings);
+        let inside = classify_faces(self.fk, cdt, sides)?;
         // The CDT's triangles are counter-clockwise in the chart; the
         // patch's take the polygon's orientation.
         let flip = orientation == PolygonOrientation::Clockwise;

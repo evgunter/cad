@@ -300,6 +300,18 @@ pub enum TessellateError {
         /// The face whose loops bound nothing.
         face: FaceKey,
     },
+    /// A planar or trimmed face's loops, chorded at this δ, do not
+    /// bound the face: the even-odd fill of their polygons puts the
+    /// face on one hand of some sides and on the other hand of the
+    /// rest (`region::classify_faces`). The body is valid; its chords
+    /// are not. A ring smaller than the sag of a chord beside it can
+    /// land outside its outer loop's polygon, or inside another ring's,
+    /// where the fill meshes its inside as face. A finer δ chords the
+    /// loops closer to the curves and is the lever.
+    ChordedLoopsDoNotBoundFace {
+        /// The face whose chorded loops do not bound it.
+        face: FaceKey,
+    },
     /// The run's tolerance cannot form props' linear decision band —
     /// K·ε overflows. A configuration failure of the run rather than a
     /// statement about the body (the twin of
@@ -625,6 +637,12 @@ impl TessellateError {
                 "tessellate: a face's loops bound no region of its chart — no side of \
                  its boundary, as triangulated, is traversed an odd number of times, \
                  so the even-odd reading marks nothing inside to mesh",
+            ),
+            Self::ChordedLoopsDoNotBoundFace { .. } => f.write_str(
+                "tessellate: a face's loops, chorded at this chordal tolerance, do not \
+                 bound it — a loop's polygon lies outside another's that the face's \
+                 curves nest it in, so the even-odd fill would mesh a hole's inside as \
+                 face; a finer chordal tolerance chords the loops closer to their curves",
             ),
             Self::PinchWedge { .. } => f.write_str(
                 "tessellate: a face's boundary passes several vertices at one \

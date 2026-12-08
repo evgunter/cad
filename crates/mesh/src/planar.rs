@@ -209,7 +209,7 @@ use spade::{
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
 use crate::boundary::loop_edges;
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
 
@@ -463,7 +463,7 @@ fn triangulate_chart(
     // edges (an intervening vertex splits it), and the slit's two
     // traversals return the same edges twice — both handled by keying on
     // the sub-edges spade reports rather than on the segment endpoints.
-    let mut crossings: Crossings = HashMap::new();
+    let mut sides = Sides::default();
     let mut pinches = Pinches::of(&walk, fk);
     let mut base = 0;
     for hs in &handles {
@@ -476,21 +476,22 @@ fn triangulate_chart(
             // `try_add_constraint` reports the constraint edges joining
             // `a` and `b`, including pre-existing ones, and leaves the
             // triangulation untouched (returning empty) when the segment
-            // would cross an existing constraint — corrupt input
-            // geometry, kept a typed failure rather than a panic.
+            // would cross an existing constraint: two chorded loops
+            // crossing, which a valid body's loops reach where δ is
+            // coarse beside a curve, and which refuses typed.
             let realised = cdt.try_add_constraint(a, b);
             if realised.is_empty() {
                 return Err(TessellateError::Triangulation { face: fk });
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, entry(i)), (b, entry(i + 1)))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(fk, &cdt, (a, b), &realised)?;
         }
         base += hs.len();
     }
-    crate::region::require_a_region(fk, &crossings)?;
+    crate::region::require_a_region(fk, &sides)?;
 
     // Outer-loop orientation in the chart frame decides the flip.
     //
@@ -527,7 +528,7 @@ fn triangulate_chart(
     // carry any frame.
     let flip = shoelace2(&polygons[0]) < 0.0;
 
-    let inside = classify_faces(&cdt, &crossings);
+    let inside = classify_faces(fk, &cdt, &sides)?;
 
     // WHAT MAKES #678's FAN INERT HERE: this lane's CDT holds the
     // boundary polygons' vertices and nothing else, so there is no
