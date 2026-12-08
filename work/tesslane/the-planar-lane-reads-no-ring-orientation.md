@@ -2,11 +2,12 @@
 id: the-planar-lane-reads-no-ring-orientation
 kind: issue
 title: The planar lane reads no ring orientation: a renaming copy of the chart lane's rule, and invalid loops that mesh or refuse under the wrong words
-status: open
+status: dispatched
 opened: 2026-12-08
 priority: P1
 cost: M
 refs: [8771]
+branch: tesslane/one-home-for-the-ring-rule
 ---
 
 
@@ -33,3 +34,9 @@ Whether a body from the kernel's own doors can carry any of these was not establ
 ## The shape of a fix
 
 One home for the ring rule, read up front by both lanes, which makes the planar renaming and its drift go away and turns the first three witnesses into `TrimLoopOrientation`. The rows to hold it: the area-17 ring (today a stated limit in `require_fill_bounds_face`'s doc with no row), and the island in a ring.
+
+## Dispatched (2026-12-08, 05:16Z)
+
+Implementer: the session that built PR 8771 (Opus 5.5, its own cloud session), branch `tesslane/one-home-for-the-ring-rule` from main. **Review tier: single, FULL** (Fable 5.2): the unit puts a refusal up front on the planar lane, and whether it can refuse a valid face (a ring's orientation misread, as `shoelace2-sums-about-the-chart-origin-so-a-thin-face-far-up-a-chart-can-read-the-wrong-orientation` describes) is not something a read of the diff can exclude.
+
+The spec: the ring rule (no ring of a face winds with its outer loop) gets one home that both lanes read before they fill; the planar lane's renaming of a failed fill check goes; what each lane does with a loop of no area stays as it is today and is said at the home. The clockwise island in a clockwise ring keeps the chord words (no ring there has the outer loop's sign) and stays recorded here. Reading the fill check once on the chart lane's first attempt is not in this unit.
