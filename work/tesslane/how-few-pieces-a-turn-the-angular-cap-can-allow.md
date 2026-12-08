@@ -151,6 +151,17 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 
 **The diff:** 6 and 5 agree cell for cell, and differ from 8 only at δ 0.2 at 1e-7 from the pole, in all three ops. The 1e-3 row is green at every N. Raising site, from the instrumented log: those three cells end in **`TrimmedFace::attempt` at the end of its fold budget** (32 rounds; the folds left are at chart (3.1466, 1.5697), beside the pole at v = π/2). The nine cells refused at 8 end in that budget (δ 2e-2) or in `mid_cure` (δ 5e-2, 5e-3), the same at all three N. *Shows:* the pole-circle class's one new red below 8 is the sphere arm's fold cure at δ 0.2, the coarse cell joining the three that refuse at 8 already. It arrives at 6, and 5 adds nothing to this row. **Rounds at N = 8** (measured, the per-face counter with each cell's label written beside it): the δ 0.2 cell at 1e-7 takes 2 rounds and 4 points in all three ops, so it is far from the budget at 8 and exhausts it at 6. The nine cells red at 8 take 28 (δ 5e-2, 750 points), 32 (δ 2e-2, 1937) and 31 (δ 5e-3, 866). At 1e-3 the most is 12 rounds (δ 5e-2). *Does not show:* why a coarser lattice beside the pole turns a 2-round cure into one that does not converge.
 
+**6a. The box's face swept finely** (the orchestrator's second reading, which predicted a fold near c = 0.574). The torus of ring 1 was built with `crates/sweep/tests/a_thin_tube_cut_by_a_brick_meshes.rs`'s `torus`, less the brick x ≥ c, with c from 0.30 to 0.70 in steps of 0.02, at N = 8, δ 1e9, on main `c8db2d2be` (scratch test, not committed). Measured:
+- r = 0.1 refuses `FoldedTriangle` (inner face 5v1) at c = 0.54, 0.56 and 0.58, each by `mid_cure` after 18 rounds and 108 points, not at the end of the budget.
+- r = 0.05 refuses at c = 0.58 only (18 rounds, 248 points).
+- Every other cell meshes with no fold round.
+- At r = 0.1, c = 0.56, the first attempt's rim chords are 49.6° wide, one centred at u = −180°, and a lattice node sits under its middle at v 135° and 225°: ρ·cos φ = 0.929 against R·cos(w/2) = 0.908. The rim triangles 6.8° off their chord's middle also cross (0.923); those 13.6° off do not (0.903). The projected test agreed with the fold read on 10 of 10 rim triangles in every refusing cell.
+- By round 18 the cure's points stand on the rims (v within 1e-8 of π/2 and 3π/2).
+
+*Shows:* the claimant's arithmetic holds where it predicted (five chords of about 50° with a node under the middle one), and the refusal is the rim-chord class at N = 8. *Does not show:* whether `repeat_columns` or the clearance ever moves that node (in these cells it did not).
+
+**6b. `a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta`.** Its body was built with that row's own construction: the `sweep` test's `torus(10, 0.5)`, less `brick((0.2, 50), (−0.115, 50), (0.065, 50))`, both `finished`. On main `c8db2d2be` at N = 8 it meshes at δ 30, 3 and 1, with no fold round on either torus face (measured, instrumented). That row's refusal does not reproduce on main, so its class cannot be read from it here. Noted on that row.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
