@@ -11,3 +11,5 @@ Rows: `work/tesslane/a-shallow-frustum-walks-into-a-fold.md` (P1), `work/tesslan
 - Second byte 69, odd → Fable is A.
 
 **Mapping: A = Fable 5.2, B = Opus 5.5.** Both dispatched concurrently as background subagents of the orchestrator's session with the identical statement (`...-problem.md`), reading checkout `tesslane-fork8` detached at main `d8a49d378ae`. Fresh agents, not fork 10's designers, who have seen each other's remarks on the cure.
+
+Dispatched 2026-12-08T02:18Z: A = agent a022490e8f0915c44 (Fable 5.2), B = agent aa483df15466452af (Opus 5.5).
