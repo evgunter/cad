@@ -11205,13 +11205,16 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
-        // citation, and the bar says so.
-        let read = crate::census::confirm_only(
-            &body,
-            &records,
-            linear_band(tol)?,
-            Some(CertifiedLanes::<T>::held().region),
-        );
+        // citation, and the bar says so. A check like tier 3's.
+        let band = linear_band(tol)?;
+        let read = geom_core::k_stats::checking(|| {
+            crate::census::confirm_only(
+                &body,
+                &records,
+                band,
+                Some(CertifiedLanes::<T>::held().region),
+            )
+        });
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
@@ -11257,8 +11260,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
-        // not confirm here is the graft's defect, and refuses.
-        let read = crate::census::confirm_only(&body, &carried, band, Some(region));
+        // not confirm here is the graft's defect, and refuses. A check,
+        // as there.
+        let read = geom_core::k_stats::checking(|| {
+            crate::census::confirm_only(&body, &carried, band, Some(region))
+        });
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
