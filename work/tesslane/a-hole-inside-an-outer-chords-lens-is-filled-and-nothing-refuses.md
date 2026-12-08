@@ -2,12 +2,12 @@
 id: a-hole-inside-an-outer-chords-lens-is-filled-and-nothing-refuses
 kind: issue
 title: A small hole wholly inside an outer chord's lens is meshed filled on its planar faces: tessellate returns Ok with a mesh that is not the body's
-status: open
+status: dispatched
 opened: 2026-12-08
 priority: P1
-cost: M
-design: true
+cost: E
 refs: [8761]
+branch: tesslane/a-ring-outside-its-face-refuses
 ---
 
 
@@ -34,9 +34,15 @@ The same body at δ 1e9 with the hole moved: centred 0.90 (inside the octagon) i
 
 Why the planar lane fills it (its even-odd fill against loops that do not nest as the chart's do: by reading, not traced). Whether any caller runs `check_mesh` on what `tessellate` returns before using it. A hole only partly in the lens that does not straddle a chord's line. A hole in a cylinder or cone face beside a rim.
 
-## The cure (fork 11, `[ev]` PR 8761)
+## The unit: it refuses (dispatched 2026-12-08); the cure is the chord pass's cut
 
-The hole's boundary points stand past the outer chord with their feet inside it, so the chord pass's cut as weighed for `a-shallow-frustum-walks-into-a-fold` reads this body; both designers are asked whether the rule as worded cures it and whether a refusal is owed in the planar lane meanwhile. `design: true` until PR 8761 is answered.
+Both designers of fork 11, asked, agree on three things (rounds 8 and 9). The chord pass's cut weighed for `a-shallow-frustum-walks-into-a-fold` mends this body (computed: the outer chord is cut at the hole's azimuths and the hole is then inside the outer polygon), and it waits on Ev with `[ev]` PR 8761. A refusal is owed before that and does not wait: no ratified sentence allows `Ok` with a mesh `check_mesh` rejects, and a refusal decides nothing Ev is asked. And it belongs where the fill is decided, `crates/mesh/src/region.rs`, which the planar and the chart lane both classify through and which already holds the sibling refusal `require_a_region`; it must not be able to refuse a face that meshes right today.
+
+So this row's unit is the refusal, and the row closes when the body above refuses typed. The mending is the frustum row's.
+
+Two forms the designers offered, as notes for the unit and not a ruling: (1) each ring's points lie inside its outer loop's chorded polygon, and the loops do not cross; (2) after the fill, every boundary side crossed an odd number of times has a kept triangle on its face's side and none on the other, which also catches a hole that lands inside another hole's chords and needs the loop's direction where the fill runs. Not measured, named by a designer: a cone face on the chart arm with a small hole in a rim chord's lens, whose triangulation runs in the unrolling with the same fill.
+
+Tier: single review, FULL, Fable 5.2. The claim to falsify is that it refuses no face that meshes right today, which reading the diff cannot settle.
 
 ## Band (the orchestrator, 2026-12-08)
 
