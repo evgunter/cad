@@ -7303,9 +7303,9 @@ fn beside_wall<'a>(
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
-    if let &[i, j, k] = walls {
-        // A corner of two of the three, the third beside it.
-        return [[i, j], [i, k], [j, k]]
+    if matches!(walls.len(), 3 | 4) {
+        // A corner of two of the walls, the rest beside it.
+        return pairs(walls)
             .into_iter()
             .filter_map(|pair| {
                 corner_of(b, &pair, near_edges, near_vertices, &piece.local.vertices)
@@ -7335,6 +7335,15 @@ fn beside_wall<'a>(
         .ok_or(Unpresented::Local)
 }
 
+/// Every pair of `walls`, in order.
+fn pairs(walls: &[usize]) -> Vec<[usize; 2]> {
+    walls
+        .iter()
+        .enumerate()
+        .flat_map(|(k, &i)| walls[k + 1..].iter().map(move |&j| [i, j]))
+        .collect()
+}
+
 /// **Whether a corner reading reads the corner at `v`** that the edges
 /// `at_v` make, on the chart `s` of a face bounded there by `b` (`whole`
 /// where the cell is the whole face): [`reading_in`] on what
@@ -7360,6 +7369,35 @@ fn corner_read(
         .is_some_and(|c| reading_in(s, b, whole, c, band).is_some())
         || vertex_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
         || curves_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
+}
+
+/// **Whether three or four walls at `v` are read as a corner of two with
+/// the rest beside it** ([`beside_wall`]): two of them make a corner a
+/// corner reading reads ([`corner_read`]), and each of the rest is
+/// straight in the chart, a wall [`graph_read`] reads by how it leaves
+/// `v` ([`beside_leave`]). That reading may still refuse in a cell, but
+/// a smaller one may read it; a corner none of this holds for is read
+/// at no depth.
+#[allow(clippy::too_many_arguments)]
+fn beside_read(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    whole: bool,
+    at_v: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    v: VertexKey,
+    band: Band,
+) -> bool {
+    matches!(at_v.len(), 3 | 4)
+        && pairs(at_v).into_iter().any(|pair| {
+            corner_read(s, b, whole, &pair, near_edges, near_vertices, v, band)
+                && at_v.iter().filter(|w| !pair.contains(w)).all(|&w| {
+                    b.edges
+                        .get(w)
+                        .is_some_and(|r| straight(s, r, v).is_some())
+                })
+        })
 }
 
 /// **The shared cells at `v`, as the pair near `v` alone holds them**:
@@ -7471,6 +7509,7 @@ fn unread_corners(
             let reads = |s: &Surface<Interval>, cb: &Boundary, whole: bool| {
                 lines(cb, &at_v)
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -10165,9 +10204,29 @@ fn leaving(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<Leaving> {
+    let at_v = (th.corner.other, th.corner.vertex);
+    leaving_edge(piece, at_v, column, (tau_a, tau_b), ts, rising, above, vertex, r, band)
+}
+
+/// [`leaving`] of the edge `oi`, straight in the chart, from its end
+/// `v`: the corner's other edge, or a wall beside the curve that ends at
+/// the corner's vertex ([`beside_leave`]).
+#[allow(clippy::too_many_arguments)]
+fn leaving_edge(
+    piece: &Piece<'_>,
+    (oi, v): (usize, VertexKey),
+    column: Axis,
+    (tau_a, tau_b): (Interval, Interval),
+    ts: Interval,
+    rising: bool,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Leaving> {
     let surface = piece.surface;
-    let o = piece.boundary.edges.get(th.corner.other)?;
-    let (d, ends) = straight(surface, o, th.corner.vertex)?;
+    let o = piece.boundary.edges.get(oi)?;
+    let (d, ends) = straight(surface, o, v)?;
     let [near, far] = ends;
     let k = turns_to(periodic_axes(surface), [near.x, near.y], vertex);
     no_other_copy(surface, ends, k, r)?;
@@ -10198,6 +10257,37 @@ fn leaving(
         speed,
         leaves,
     })
+}
+
+/// **A wall beside the curve that ends at the corner's vertex**
+/// ([`graph_read`]'s step 2, for a wall [`graph_beside`] cannot tell, as
+/// it meets the run there): straight in the chart, it leaves the vertex
+/// strictly onto the face's side of the graph whose slope over the
+/// columns is `slope`, turned to rise with them ([`leaving_edge`]), and,
+/// where the run is two edges, it advances along the column axis
+/// `onward` or not, into the columns that graph holds. Its height over
+/// the graph is zero at the vertex and its derivative along it is of
+/// one strict sign wherever it is in those columns, so it stands
+/// strictly on the face's side everywhere in `R` but the vertex, as the
+/// corner's other edge does ([`leaving`]).
+#[allow(clippy::too_many_arguments)]
+fn beside_leave(
+    piece: &Piece<'_>,
+    w: usize,
+    th: &Through,
+    column: Axis,
+    (tau, ts): ((Interval, Interval), Interval),
+    onward: Option<bool>,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> bool {
+    leaving_edge(piece, (w, th.corner.vertex), column, tau, ts, true, above, vertex, r, band)
+        .is_some_and(|l| {
+            l.leaves == Leaves::Face
+                && onward.is_none_or(|up| line_advances(&l, column, toward(up), band))
+        })
 }
 
 /// **The corner's other edge leaves the curve read through it toward
@@ -10371,6 +10461,11 @@ struct Onward {
     reach: Interval,
     share: Option<f64>,
     others: Vec<Interval>,
+    /// The edge's chart tangent over its run in the columns, turned to
+    /// rise with them, and the parameters it is read over: the graph's
+    /// slope past the vertex, which a wall beside that ends at the vertex
+    /// and runs on that way is read against ([`beside_leave`]).
+    slope: ((Interval, Interval), Interval),
 }
 
 /// **A straight edge run on from the vertex across the columns `a`**
@@ -10416,10 +10511,15 @@ fn line_onward(
     if !Real::is_bounded(reach) {
         return Err(Unpresented::Local);
     }
+    let turn = at(if onward { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
         share: Some(share),
         others: Vec::new(),
+        slope: (
+            (column.of((l.d[0], l.d[1])) * turn, other.of((l.d[0], l.d[1])) * turn),
+            iv((0.0, 1.0)),
+        ),
     })
 }
 
@@ -10568,10 +10668,16 @@ fn curve_onward(
         .map(|run| run_reach(&p, run, other))
         .collect::<Option<Vec<_>>>()
         .ok_or(Unpresented::Local)?;
+    let ts = Interval::from_bounds(tv.min(out), tv.max(out));
+    let turn = at(if wanted == Sign::Positive { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
         share: None,
         others,
+        slope: (
+            (p.chart.rate(column, ts) * turn, p.chart.rate(other, ts) * turn),
+            ts,
+        ),
     })
 }
 
@@ -12448,7 +12554,21 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    if !beside.iter().all(|&w| graph_beside(piece, &read, w, band)) {
+    let at_vertex = |w: &usize| {
+        through.is_some_and(|th| {
+            piece
+                .boundary
+                .edges
+                .get(*w)
+                .is_some_and(|r| straight(surface, r, th.corner.vertex).is_some())
+        })
+    };
+    let (ending, beside_rest): (Vec<usize>, Vec<usize>) =
+        beside.iter().copied().partition(|w| at_vertex(w));
+    if !beside_rest
+        .iter()
+        .all(|&w| graph_beside(piece, &read, w, band))
+    {
         return None;
     }
     if let Some(th) = through {
@@ -12473,6 +12593,19 @@ fn graph_read(
             Axis::V => [held, ends.along(th.t)],
         };
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        let rise = at(if rising { 1.0 } else { -1.0 });
+        // The curve's slope over its run in `R`, turned to rise with the
+        // columns: a wall beside that ends at the vertex is read against
+        // it wherever it is in `R` ([`beside_leave`]).
+        let read_slope = ((tau.0 * rise, tau.1 * rise), ts);
+        let ending_leave = |r, slope, side: Option<bool>| {
+            ending.iter().all(|&w| {
+                beside_leave(piece, w, th, column, slope, side, above, vertex, r, band)
+            })
+        };
+        if th.conic && !ending_leave((x, y), read_slope, None) {
+            return None;
+        }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
         if !th.conic {
@@ -12612,6 +12745,9 @@ fn graph_read(
                     }
                 }
             };
+            if run.is_none() && !ending_leave((x, y), read_slope, None) {
+                return None;
+            }
             if let Some((on, segment)) = run {
                 let (x, y, beside, _) =
                     clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())), None)?;
@@ -12619,8 +12755,28 @@ fn graph_read(
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
-                if !beside.is_empty() || !apart(other.of((x, y)), &others, periodic(surface, other))
-                {
+                if !apart(other.of((x, y)), &others, periodic(surface, other)) {
+                    return None;
+                }
+                // A wall beside the run ends at the vertex, straight, and
+                // runs on one side of its column: read against the curve
+                // up to the vertex there, or against the next edge past it.
+                let (ending, rest): (Vec<usize>, Vec<usize>) =
+                    beside.iter().copied().partition(|w| at_vertex(w));
+                let t = th.end.pick(((th.t, tb), (ta, th.t)));
+                let up_to = Interval::from_bounds(t.0, t.1);
+                let curve_slope = (
+                    (
+                        p.chart.rate(column, up_to) * rise,
+                        p.chart.rate(other, up_to) * rise,
+                    ),
+                    up_to,
+                );
+                let read_on = |w: usize| {
+                    beside_leave(piece, w, th, column, curve_slope, Some(!onward), above, vertex, (x, y), band)
+                        || beside_leave(piece, w, th, column, on.slope, Some(onward), above, vertex, (x, y), band)
+                };
+                if !rest.is_empty() || !ending.iter().all(|&w| read_on(w)) {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
