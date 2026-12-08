@@ -5459,6 +5459,17 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
     (u != v).then_some(v)
 }
 
+/// [`turned_axis`] of `cell` of `root`: the turns of its `u` line at
+/// its middle `v` and of its `v` line at its middle `u`, each read at the
+/// line's two ends and middle ([`turn_of`]).
+fn turned_axis_of<T: Real>(cell: Cell, root: &Window<'_, T>) -> Option<bool> {
+    let stations = |(lo, hi): (f64, f64)| [lo, geom::mid_param(lo, hi), hi];
+    let [u, v] = [cell.u, cell.v].map(|span| stations(span)[1]);
+    let tu = turn_of(stations(cell.u).map(|u| direction(root.surface.point_jet(u, v).du)));
+    let tv = turn_of(stations(cell.v).map(|v| direction(root.surface.point_jet(u, v).dv)));
+    turned_axis(tu, tv)
+}
+
 /// The axis `cell` of `root` is halved on: `true` for `v`.
 fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
     let (ru, rv) = match axes {
@@ -5474,11 +5485,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
                 (u_least, u_most) = (u_least.min(su), u_most.max(su));
                 (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
             }
-            // The `u` line at the middle `v` station, and the `v` line at
-            // the middle `u` one.
-            let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
-            let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
-            if let Some(axis_v) = turned_axis(tu, tv) {
+            if let Some(axis_v) = turned_axis_of(cell, root) {
                 return axis_v;
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
@@ -5543,7 +5550,18 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
 /// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
 /// the one side a smaller cell would help
 /// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
-/// cell bisects; else the cell with the larger enclosure.
+/// cell bisects; else, under the touching rule, the one cell that turns
+/// a [`TURN_FLOOR`] along one axis only ([`turned_axis_of`]); else the
+/// cell with the larger enclosure.
+///
+/// Why the turned cell first: its reading fails across that turn
+/// whatever the other cell is, and the boxes do not see it. A thin
+/// tube's two cells, one a quarter turn round and its partner an eighth,
+/// have boxes alike to a rounding, set by their length; the box rule may
+/// then halve the partner along its length, and the quarter-turn cell
+/// with it, slice after slice, until the pair budget runs out (the thin
+/// torus turned off its stored pose). A cell is preferred so only while
+/// it turns that far, a few halvings of that axis.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
@@ -5589,9 +5607,16 @@ fn split_by<T: Real>(
         };
         Some((of(first), of(second)))
     };
+    let turned =
+        |c: Cell, w: &Window<'_, T>| axes == Axes::Metric && turned_axis_of(c, w).is_some();
+    let split_b = match (turned(pair.a, x), turned(pair.b, y)) {
+        (true, false) => false,
+        (false, true) => true,
+        _ => larger_b,
+    };
     match leaned {
-        Some(side) => halve(side == Which::Second).or_else(|| halve(larger_b)),
-        None => halve(larger_b),
+        Some(side) => halve(side == Which::Second).or_else(|| halve(split_b)),
+        None => halve(split_b),
     }
 }
 

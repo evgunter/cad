@@ -11521,7 +11521,10 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
                 report.verdict, report.receipt
             );
             if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
-                wrong.push(format!("{what} at {scalar}: {:?} {:?}", report.verdict, report.receipt));
+                wrong.push(format!(
+                    "{what} at {scalar}: {:?} {:?}",
+                    report.verdict, report.receipt
+                ));
             }
         }
     }
