@@ -345,12 +345,14 @@ pub enum TessellateError {
     /// orientation); or, on a trimmed face's chart, a loop whose signed
     /// area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
-    /// face by: decided on the polygon's shoelace sum being exactly zero
-    /// or NaN, after the boundary's parities have found a side of odd
-    /// count (`trimmed`'s `attempt`). Meshing it
-    /// would ship the complement, or the face wound inward, as a closed
-    /// manifold mesh, so it refuses. A valid body does not reach it; a
-    /// face whose `sense` disagrees with its loops does.
+    /// face by: decided on the polygon's exact area being zero, or a
+    /// coordinate not finite (`PolygonOrientation::of_polygon`), after the
+    /// boundary's parities have found a side of odd count (`trimmed`'s
+    /// `attempt`). Meshing it would ship the complement, or the face
+    /// wound inward, as a closed manifold mesh, so it refuses. A valid
+    /// body does not reach it; a trimmed face on an analytic chart whose
+    /// `sense` disagrees with its loops does (a planar face winds by its
+    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,

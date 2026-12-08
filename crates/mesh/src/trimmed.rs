@@ -2972,10 +2972,10 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm, by
 /// the ring rule both lanes read before they fill
 /// (`region::require_ring_against_outer`), each loop's orientation read
-/// by `region::orientation_of`.
+/// exactly by [`PolygonOrientation::of_polygon`].
 ///
-/// `None` where a loop's signed area reads neither way (exactly zero,
-/// or poisoned): it has no orientation. Whether such loops bound a
+/// `None` where a loop's exact area is zero, or a coordinate is not
+/// finite: it has no orientation. Whether such loops bound a
 /// region at all is not this area's to say; the constraint pass decides
 /// it on the boundary's parities (`region::require_a_region`), and a face
 /// whose loops do bound one refuses for the orientation it lacks
@@ -2994,7 +2994,7 @@ fn trim_orientation(
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
     let of = |points: &[(f64, f64, u32)]| {
         let poly2: Vec<[f64; 2]> = points.iter().map(|&(u, v, _)| [u, v]).collect();
-        crate::region::orientation_of(&poly2)
+        PolygonOrientation::of_polygon(&poly2)
     };
     let Some(orientation) = of(trim.outer()) else {
         return Ok(None);

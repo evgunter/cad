@@ -215,6 +215,7 @@ use crate::boundary::loop_edges;
 use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
+use geom_brep::PolygonOrientation;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -393,8 +394,9 @@ fn chart_frame(outer: &[u32], positions: &[Point3<f64>]) -> ChartFrame {
     // Anchor: the walk's first point, verbatim.
     let origin = at(outer[0]);
     // Newell normal: anchor-translated cross-sum over consecutive
-    // pairs, left-to-right, wrapping. Slit walks cancel their doubled
-    // segments here exactly as they do in the shoelace.
+    // pairs, left-to-right, wrapping. A slit walk's doubled segments
+    // give terms that negate each other, as they do in the polygon's
+    // area, where they cancel exactly (`PolygonOrientation::of_polygon`).
     let mut normal_sum = Vec3::zero();
     for (i, &id) in outer.iter().enumerate() {
         let next = at(outer[(i + 1) % outer.len()]);
@@ -437,9 +439,10 @@ fn triangulate_chart(
 ) -> Result<Vec<[PatchVertex; 3]>, TessellateError> {
     // The ring rule, before the fill, on the loops that have an
     // orientation (`region::require_ring_against_outer`).
-    if let Some(outer) = crate::region::orientation_of(&polygons[0]) {
+    let outer = PolygonOrientation::of_polygon(&polygons[0]);
+    if let Some(outer) = outer {
         for ring in &polygons[1..] {
-            if let Some(ring) = crate::region::orientation_of(ring) {
+            if let Some(ring) = PolygonOrientation::of_polygon(ring) {
                 crate::region::require_ring_against_outer(fk, outer, ring)?;
             }
         }
@@ -508,37 +511,29 @@ fn triangulate_chart(
     // Outer-loop orientation in the chart frame decides the flip.
     //
     // S10 CATEGORY B — do NOT fold the face's `sense` in. The
-    // sign here is derived from the loop's STORED TRAVERSAL (the
-    // projected shoelace), and by interior-left the outer loop winds
-    // CCW about the face's OUTWARD normal — so the shoelace comes out
+    // sign here is derived from the loop's STORED TRAVERSAL (its
+    // projected area), and by interior-left the outer loop winds
+    // CCW about the face's OUTWARD normal — so the area comes out
     // negative in the chart frame precisely when the face is reversed,
     // and the flip it then triggers is already the right one. `revert`
     // reverses the loops AND flips `sense` together; multiplying here
     // would apply that reversal twice and emit inward-wound triangles
     // on exactly the reversed faces the multiply was meant to serve.
     //
-    // On the float sign itself: unreified, but not in-band — getting
-    // it wrong needs a face whose PROJECTED area is ~0, and it flips
-    // the whole patch at once, so `check_mesh` catches it as
-    // `MismatchedWinding` against the neighbouring faces (unlike the
-    // #111 per-triangle decision, which could fail on one sliver and
-    // leak past every downstream check but `check_mesh`'s edge
-    // census). Read that caveat honestly: "~0 projected area" bounds
-    // when the SIGN READ is unreliable, and was never a claim that the
-    // sign is knowable in advance. A negative outer shoelace is an
-    // ordinary, well-conditioned input — it is what a reversed face
-    // looks like — so the code reads the sign rather than assuming it,
-    // and would have to keep doing so even if the degeneracy argument
-    // were dropped entirely.
+    // The sign is the exact area's ([`PolygonOrientation::of_polygon`]).
+    // A clockwise outer loop is an ordinary input — it is what a
+    // reversed face looks like — so the code reads the sign rather than
+    // assuming it. An outer loop of no area has no orientation and is
+    // not flipped.
     //
     // Under the boundary-derived frame (#284) the Newell normal is
-    // oriented BY the outer walk, so the outer shoelace is positive by
+    // oriented BY the outer walk, so the outer loop's area is positive by
     // construction and the flip is expected false — for charts built
     // by [`tessellate_planar`]. The sign read stays: it is what makes
     // that claim checkable rather than assumed, and replayed charts
     // (this fn's other caller is the #111 stored-chart regression) may
     // carry any frame.
-    let flip = shoelace2(&polygons[0]) < 0.0;
+    let flip = outer == Some(PolygonOrientation::Clockwise);
 
     let inside = classify_faces(&cdt, &sides);
 
@@ -832,31 +827,6 @@ fn loop_ids(
     Ok(out)
 }
 
-/// Twice the signed area of a 2-D polygon, summed about its first
-/// point.
-///
-/// The anchor is the polygon's own: summed about the chart's origin, each
-/// term is of the size of the polygon's distance from it squared while
-/// the sum is its area, so a small or thin loop far up a chart loses its
-/// sign to rounding. About its first point each term is of the polygon's
-/// own extent; the first point needs no pass to find, and where the loop
-/// is far from the origin against its size each difference from it is
-/// exact (Sterbenz). So the sign is the area's wherever the area is
-/// larger than the rounding of products of the loop's own extent. A loop
-/// whose extent is within its coordinates' ulps has no sign anyone can
-/// read from these points.
-pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
-    let Some(&[au, av]) = poly.first() else {
-        return 0.0;
-    };
-    let mut s = 0.0;
-    for (i, p) in poly.iter().enumerate() {
-        let q = poly[(i + 1) % poly.len()];
-        s += (p[0] - au) * (q[1] - av) - (q[0] - au) * (p[1] - av);
-    }
-    s
-}
-
 #[cfg(test)]
 #[path = "planar_pinch_rows.rs"]
 mod pinch_rows;
@@ -869,7 +839,7 @@ mod fill_rows;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{PatchVertex, shoelace2, triangulate_chart};
+    use super::{PatchVertex, triangulate_chart};
     use topo::FaceKey;
 
     /// The square `[−3, 3]²` less two triangular notches meeting at the
@@ -1079,27 +1049,6 @@ mod tests {
         }
     }
 
-    /// **A tiny loop far up the chart reads the sign it reads at the
-    /// origin.** A clockwise triangle of side 1e-6 at the origin, and the
-    /// same at (977.1, 883.9): summed about the chart's origin the second
-    /// reads +1.2e-10 (counter-clockwise), its terms near 8.6e5 and its
-    /// area 1e-12. Red where the sum loses its anchor.
-    #[test]
-    fn shoelace2_reads_a_tiny_loop_far_up_the_chart_as_at_the_origin() {
-        let near = [[0.0, 0.0], [0.0, 1e-6], [1e-6, 0.0]];
-        let far = [[977.1, 883.9], [977.1, 883.900001], [977.100001, 883.9]];
-        assert!(
-            shoelace2(&near) < 0.0,
-            "at the origin: {}",
-            shoelace2(&near)
-        );
-        assert!(
-            shoelace2(&far) < 0.0,
-            "far up the chart: {}",
-            shoelace2(&far)
-        );
-    }
-
     #[test]
     fn issue111_needle_on_the_az_leg_carrier_is_not_emitted() {
         let poly = chart(&FACE_19V3);
@@ -1120,7 +1069,12 @@ mod tests {
         // The kept triangles must tile the region exactly: signed areas
         // sum to the loop's own signed area.
         let total: f64 = tris.iter().map(|&t| tri2(&poly, &FACE_19V3_IDS, t)).sum();
-        let want = shoelace2(&poly);
+        let want: f64 = (0..poly.len())
+            .map(|i| {
+                let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+                p[0] * q[1] - q[0] * p[1]
+            })
+            .sum();
         assert!(
             (total.abs() - want.abs()).abs() < 1e-12,
             "emitted area {total} does not tile the loop area {want}"

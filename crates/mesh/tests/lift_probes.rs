@@ -707,6 +707,12 @@ impl Chain {
     }
 }
 
+/// The orientation a closed polygon draws, read exactly.
+fn orientation(poly: &[(f64, f64)]) -> Option<geom_brep::PolygonOrientation> {
+    let points: Vec<[f64; 2]> = poly.iter().map(|&(u, v)| [u, v]).collect();
+    geom_brep::PolygonOrientation::of_polygon(&points)
+}
+
 /// Twice the signed area of a closed polygon.
 fn shoelace(poly: &[(f64, f64)]) -> f64 {
     let n = poly.len();
@@ -1137,7 +1143,9 @@ fn not_closing(facts: &[LoopFact]) -> Vec<String> {
         if crossings(&poly) != (0, 0) {
             fail("the polygon is not simple");
         }
-        if (shoelace(&poly) > 0.0) != (f.sense == f.ring.is_none()) {
+        if (orientation(&poly) == Some(geom_brep::PolygonOrientation::CounterClockwise))
+            != (f.sense == f.ring.is_none())
+        {
             fail("the polygon is wound against the face");
         }
         let boxed = c
@@ -1750,7 +1758,7 @@ fn the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon() {
                     && c.inner_joints(f.chart) == [Joint::Meets; 3]
                     && poly.len() == 4 * samples
                     && crossings(&poly) == (0, 0)
-                    && shoelace(&poly) < 0.0
+                    && orientation(&poly) == Some(geom_brep::PolygonOrientation::Clockwise)
                     && !c.window,
                 "{} at {samples} an edge: crossings {:?}, 2A {}\n{}",
                 f.body,

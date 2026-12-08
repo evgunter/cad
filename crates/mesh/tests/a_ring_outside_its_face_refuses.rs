@@ -17,6 +17,7 @@
 //! run.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common;
 use geom::Surface;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use mesh::TessellateError;
@@ -237,10 +238,26 @@ fn at_radius(m: Point3<f64>, r: f64) -> Point3<f64> {
 /// sum about that origin has terms near 1e6 and rounding of 1e-10, and
 /// the hole's area is 1e-11 to 1e-15. Each of these read the hole wound
 /// with the outer loop and refused `TrimLoopOrientation` with the ring
-/// rule read up front and the sum unanchored; anchored, each meshes
-/// closed. Red where `planar::shoelace2` loses its anchor.
+/// rule read up front and the sum about the origin; read exactly, each
+/// meshes closed. Red where the orientation read rounds
+/// (`geom_brep::PolygonOrientation::of_polygon`).
+///
+/// At ε 1e-6 and coarser no witness exists: the smallest hole the
+/// profile validates there (radius 2e-5) is above the largest that a sum
+/// about the chart origin misreads inside the session box (about 4e-9
+/// times the hole's distance from the chart origin, so 1.1e-5 at most),
+/// and 600 such plates read right summed about the origin. The row says
+/// so and asserts nothing there.
 #[test]
 fn small_holes_far_from_the_planar_charts_origin_mesh() {
+    if common::eps() >= 1e-6 {
+        test_utils::vacuity::stood_down(
+            &format!("ε = {}", common::eps()),
+            "no hole small enough for a sum about the chart origin to misread validates at this ε, \
+             so this row asserts NOTHING about the exact read here",
+        );
+        return;
+    }
     let square = || {
         ProfileLoop::polygon([
             Point2::new(-700.0, -700.0),

@@ -253,8 +253,8 @@ fn a_spline_rim_only_cap_refuses_at_the_domain_door() {
 
 /// **The lamina on a flat NURBS patch refuses `BoundaryBoundsNoRegion`**
 /// as the planar one does: on an arc pair, by the constraint pass's
-/// parities, though its polygon's shoelace sum is exactly zero and so
-/// gives it no orientation; on a line pair, whose loop is two points,
+/// parities, though its polygon's exact area is zero and so gives it no
+/// orientation; on a line pair, whose loop is two points,
 /// before any triangulation.
 #[test]
 fn a_spline_lamina_bounds_no_region_and_refuses() {
@@ -292,7 +292,7 @@ fn a_spline_lamina_bounds_no_region_and_refuses() {
             topo::validate_geometric(&body, tol).is_err(),
             "{name}: tier 3"
         );
-        for delta in [1e-1, 1e-2] {
+        for delta in [1e-1, 1e-2, 3e-3, 1e-3, 1e-4, 3e-5, 1e-5] {
             assert_eq!(
                 mesh::tessellate(&body, delta, tol).map(|_| ()),
                 Err(TessellateError::BoundaryBoundsNoRegion { face: seed }),
@@ -432,8 +432,9 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
 /// two edges along one arc, the far side of a lamina face. The outer
 /// loop gives the boundary sides of odd count, so the loops bound a
 /// region. The ring's two traversals meet the same chart points, so its
-/// shoelace sum is exactly zero, and the ring has no orientation to read
-/// against the outer loop's. The lamina face itself bounds nothing.
+/// polygon's exact area is zero, and the ring has no orientation to read
+/// against the outer loop's, at every δ: a sum that rounded read one at
+/// some. The lamina face itself bounds nothing.
 #[test]
 fn a_face_holding_a_retraced_ring_refuses_for_its_orientation() {
     let tol = Tol::witness();
@@ -512,7 +513,7 @@ fn a_face_holding_a_retraced_ring_refuses_for_its_orientation() {
         "the seed face holds the ring"
     );
     assert!(topo::validate_geometric(&body, tol).is_err(), "tier 3");
-    for delta in [1e-1, 1e-2] {
+    for delta in [1e-1, 1e-2, 3e-3, 1e-3, 1e-4, 3e-5, 1e-5] {
         // The seed face is first in arena order, so `tessellate` answers
         // for it; the lamina face behind it bounds nothing.
         assert_eq!(

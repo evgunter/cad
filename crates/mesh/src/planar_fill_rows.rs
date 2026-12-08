@@ -92,8 +92,9 @@ fn a_ring_wound_with_its_outer_loop_outside_it_refuses_as_orientation() {
 /// words.** No ring winds with the outer loop, so the ring rule passes;
 /// the fill marks the island's inside as face, on the other hand from
 /// the outer loop's. No δ cures it: the words are wrong for this input,
-/// which no valid face is (a ring inside a ring). Red where the lane
-/// meshes it, or names it otherwise.
+/// which no valid face is (a ring inside a ring); its record is
+/// `a-ring-nested-in-a-ring-refuses-under-the-chord-words`. Red where the
+/// lane meshes it, or names it otherwise.
 #[test]
 fn a_clockwise_island_inside_a_clockwise_ring_refuses_as_chords() {
     let big = [[0.0, 0.0], [8.0, 0.0], [8.0, 8.0], [0.0, 8.0]];
@@ -104,4 +105,28 @@ fn a_clockwise_island_inside_a_clockwise_ring_refuses_as_chords() {
         matches!(got, Err(TessellateError::ChordedLoopsDoNotBoundFace { .. })),
         "{got:?}"
     );
+}
+
+/// **A retraced ring meshes as its square.** A ring out along a
+/// 12-chord arc and back through the same points has no area, so no
+/// orientation to read against the outer loop's, and its sides, each
+/// traversed twice, bound nothing: the face meshes as the square, area
+/// 16. Placed where a sum about any one of its points rounds to a sign.
+/// Red where the orientation read is not exact (the ring then reads a
+/// sign, and about half the time the outer loop's).
+#[test]
+fn a_retraced_ring_meshes_as_its_square() {
+    for place in 0..8_i32 {
+        let (cu, cv) = (1.3 + 0.17 * f64::from(place), 1.1 + 0.23 * f64::from(place));
+        let out: Vec<[f64; 2]> = (0..=12_i32)
+            .map(|k| {
+                let t = 1.3 * f64::from(k) / 12.0 + 0.4 * f64::from(place);
+                [cu + 0.4 * libm::cos(t), cv + 0.4 * libm::sin(t)]
+            })
+            .collect();
+        let back = out[1..out.len() - 1].iter().rev().copied();
+        let ring: Vec<[f64; 2]> = out.iter().copied().chain(back).collect();
+        let a = area(&[&OUTER, &ring]).unwrap_or_else(|e| panic!("place {place}: refused {e:?}"));
+        assert!((a - 16.0).abs() < 1e-12, "place {place}: area {a}");
+    }
 }
