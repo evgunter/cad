@@ -1354,3 +1354,113 @@ fn the_sides_of_a_partial_span_are_read_at_the_gate() {
         assert_eq!(ties.ties.spans.len(), 1, "one span tie: {ties:?}");
     }
 }
+
+/// Reviewer A probes (not for merge).
+#[test]
+fn review_a_span_probes() {
+    use crate::rest_facts::SpanTie;
+    let point = |body: &Body<f64>, p: [f64; 3]| {
+        body.vertex_points()
+            .filter(|(_, q)| (*q - Point3::from_array(p)).norm() < 1e-12)
+            .map(|(v, _)| v)
+            .collect::<Vec<_>>()
+    };
+    let edge = |body: &Body<f64>, v: VertexKey, w: VertexKey| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                (s, t) == (v, w) || (s, t) == (w, v)
+            })
+            .expect("an edge between the two")
+    };
+    let along = |x0: f64, len: f64, low: bool| -> Part {
+        if low {
+            ([x0, 0.0, 0.0], [len, 0.0, 0.0], [0.0, -0.3, -0.1], [0.0, -0.1, -0.3])
+        } else {
+            ([x0, 0.0, 0.0], [len, 0.0, 0.0], [0.0, 0.1, -0.3], [0.0, 0.3, -0.1])
+        }
+    };
+    let block = |o: [f64; 3], s: [f64; 3]| -> Part {
+        (o, [s[0], 0.0, 0.0], [0.0, s[1], 0.0], [0.0, 0.0, s[2]])
+    };
+    // body, cube edge, partial part (corner, far, edge), x1, corners
+    let scene = |parts: &[Part]| {
+        let (body, corners, cube) = cube_and_parts(parts);
+        let (o, a, ..) = parts[0];
+        let far = [o[0] + a[0], o[1] + a[1], o[2] + a[2]];
+        let f = point(&body, far)
+            .into_iter()
+            .find(|&v| v != corners[0])
+            .expect("far");
+        let e = edge(&body, corners[0], f);
+        let (s, t) = crate::query::edge_ends(&body, cube);
+        let xs = |v| body.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p.x);
+        let x1 = if xs(s) == Some(1.0) { s } else { t };
+        (body, cube, (corners[0], f, e), x1, corners)
+    };
+    let mut report = Vec::new();
+    // A. cuts inside the span.
+    let (body, cube, (c, _f, e), x1, corners) =
+        scene(&[along(0.5, 0.8, false), resting([0.7, 0.0, 0.0]), resting([0.8, 0.0, 0.0])]);
+    let (r7, r8) = (corners[1], corners[2]);
+    let span = vec![SpanTie { edges: [cube, e], ends: [c, x1] }];
+    for (what, on_edges) in [
+        ("A full cuts", vec![(c, cube), (x1, e), (r7, cube), (r7, e), (r8, cube), (r8, e)]),
+        ("A mispaired r7@cube r8@part", vec![(c, cube), (x1, e), (r7, cube), (r8, e)]),
+        ("A r7 both, r8 part only", vec![(c, cube), (x1, e), (r7, cube), (r7, e), (r8, e)]),
+        ("A no cut records", vec![(c, cube), (x1, e)]),
+    ] {
+        let got = verdict_tied(
+            &body,
+            RecordTies { on_edges, spans: span.clone(), ..RecordTies::default() },
+        );
+        report.push(format!("{what}: {got:?}"));
+    }
+    // C. blocks near the span end.
+    for (what, b) in [
+        ("C cube face y=0 near span end", block([0.45, -0.05, 0.01], [0.1, 0.1, 0.05])),
+        ("C cube face y=0 just inside span", block([0.52, -0.05, 0.01], [0.03, 0.1, 0.05])),
+        ("C part face inside span", block([0.6, 0.05, -0.06], [0.05, 0.05, 0.05])),
+        ("C part face near x1", block([0.97, 0.05, -0.06], [0.05, 0.05, 0.05])),
+        ("C cube face z=0 near x1 inside span", block([0.95, 0.01, -0.05], [0.03, 0.05, 0.1])),
+    ] {
+        let (body, cube, (c, _f, e), x1, _) = scene(&[along(0.5, 0.8, false), b]);
+        let got = verdict_tied(
+            &body,
+            RecordTies {
+                on_edges: vec![(c, cube), (x1, e)],
+                spans: vec![SpanTie { edges: [cube, e], ends: [c, x1] }],
+                ..RecordTies::default()
+            },
+        );
+        report.push(format!("{what}: {got:?}"));
+    }
+    // D. wrong ends: span ends named as the cube's two corners.
+    let (body, cube, (c, f, e), x1, _) = scene(&[along(0.5, 0.8, false)]);
+    for (what, ends) in [("D ends [c, f]", [c, f]), ("D ends [x1, x1]", [x1, x1])] {
+        let got = verdict_tied(
+            &body,
+            RecordTies {
+                on_edges: vec![(c, cube), (x1, e)],
+                spans: vec![SpanTie { edges: [cube, e], ends }],
+                ..RecordTies::default()
+            },
+        );
+        report.push(format!("{what}: {got:?}"));
+    }
+    // E. part reaching into cube material (wedge overlap), all ties set:
+    // question alone (sides are the confirm's).
+    let into: Part = ([0.5, 0.0, 0.0], [0.8, 0.0, 0.0], [0.0, 0.3, 0.1], [0.0, 0.1, 0.3]);
+    let (body, cube, (c, _f, e), x1, _) = scene(&[into]);
+    let got = verdict_tied(
+        &body,
+        RecordTies {
+            on_edges: vec![(c, cube), (x1, e)],
+            spans: vec![SpanTie { edges: [cube, e], ends: [c, x1] }],
+            ..RecordTies::default()
+        },
+    );
+    report.push(format!("E wedge inside cube's: {got:?}"));
+    panic!("REPORT\n{}", report.join("\n"));
+}
