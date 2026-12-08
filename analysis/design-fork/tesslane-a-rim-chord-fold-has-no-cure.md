@@ -119,3 +119,18 @@ What moved:
 - A named a gap in the lane's run: its hack leaves a fold of boundary points alone to the centre cure, which the answer refuses.
 
 Round 9 (`...-round9-questions.md`): the two texts by letter, on the merits; the reason sentence; where the refusal goes and whether it waits on Ev; the pole parked until the lane's run is in.
+
+## Round 9 (sent 2026-12-08T03:00Z; replies `...-round9-A.md`, `...-round9-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 8 reply whole and the same five questions, asked for judgement on the merits and not a move to meet. Tokens as the harness reports them after the round: A 107,937 (the count fell from 376,146; the harness gives no reason, and a summarized context is my guess, not a reading), B 270,823.
+
+What moved:
+- **The second bullet's text: both name P** (its reasons are each read or measured; Q's lens of a longer side rests on one cell, and A computed Q's middle sentence false of a side straight across a face).
+- **The refusal owed now: agreed.** A moved to B's place (where the fill is decided) after finding a defect in its own (below), names `region.rs` as the one home, and offers a form with no point-in-polygon. Both: it cannot refuse a right mesh and does not wait on Ev.
+- **How many cuts: both object** that the sentence as signed fixes one cut per offender, and each rewrote it to leave the count to the code.
+- **The reason sentence**: B signs (ii); A signs neither and merges them (one loop can cross itself, as on the frustum; "outside another" is true of any two holes).
+- **New, from A, against a sentence both signed: the foot.** Read as the perpendicular foot on the straight chord, the test fires across a face (a plain cylinder at an odd chord count; a plate with a hole). A's repair: the foot is the nearest point of the chord's own curve.
+
+Measurement in during the round (lane report 03:06Z, landed as PR 8765): 7h. Taking out only lattice nodes changes no outcome over the pole map and `mesh`'s ci set; taking out any lane point regresses 21 cells; folds of boundary points alone are 70 of the 102 folds on the faces that take rounds today, and the centre cure mends them.
+
+Round 10 (`...-round10-questions.md`): 7h against the two signed rules (whose point is taken out; what a boundary-only fold does), the foot, and a whole rewritten For Ev.
