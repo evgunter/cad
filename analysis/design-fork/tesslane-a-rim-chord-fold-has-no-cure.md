@@ -134,3 +134,18 @@ What moved:
 Measurement in during the round (lane report 03:06Z, landed as PR 8765): 7h. Taking out only lattice nodes changes no outcome over the pole map and `mesh`'s ci set; taking out any lane point regresses 21 cells; folds of boundary points alone are 70 of the 102 folds on the faces that take rounds today, and the centre cure mends them.
 
 Round 10 (`...-round10-questions.md`): 7h against the two signed rules (whose point is taken out; what a boundary-only fold does), the foot, and a whole rewritten For Ev.
+
+## Round 10 (sent 2026-12-08T03:07Z; replies `...-round10-A.md`, `...-round10-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 9 reply whole, the lane's 7h, and the same questions. Tokens as the harness reports them after the round: A 131,266, B 283,147.
+
+What moved:
+- **Whose point is taken out: agreed, both MOVED on 7h.** A lattice node only; a point the cure or the correction added comes back when taken out, and the two cycle.
+- **A fold of boundary points alone: agreed, both withdrew the at-once refusal.** 70 measured folds are of that kind and the centre cure mends them; they keep it, and its refusal when the rounds run out. The new variant keeps one use, the `region.rs` refusal.
+- **The pole: agreed nothing is left for this fork** (the lattice-node spelling does not touch the pole cure).
+- **The foot: not agreed.** B signs the first addition with the nearest point of the chord's curve. A, who proposed that repair in round 9, computes a body against it (a plate with a dovetail slot, all sides straight: the mouth's corner stands past the slot's bottom side with its nearest point strictly inside) and amends to a lens test: the foot is the nearest point of the chord's own arc, strictly inside it, with the point on the face's side of the arc.
+- **The second bullet's text:** the same rule in two wordings.
+- **The refusal's two forms:** both say neither is wrong; B names an exemption the side form needs (a side a loop traverses twice), A a point the ring form must pass (a ring touching its outer loop at a shared point) and a case it misses (a hole inside another hole's chords).
+- Both ask for a count over the suites of what the first addition's test fires on, before it is built.
+
+Round 11 (`...-round11-questions.md`, sent 03:12Z): the dovetail against the first text and any counter-example to the lens test; one text for each bullet; the count (asked of the lane at 03:13Z as 7i, both tests, no cut built).
