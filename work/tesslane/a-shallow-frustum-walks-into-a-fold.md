@@ -4,7 +4,7 @@ kind: issue
 title: a shallow frustum whose rims take different chord counts refuses FoldedTriangle on the walk at N = 8
 status: open
 opened: 2026-12-08
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -34,3 +34,7 @@ The trace also built a split-edge witness (`Body::split_edge` on both rims: smal
 ## Not measured
 
 Whether the chart lane would mesh the face (forcing it off the walk is a source edit), and which hosted suite rows hold a frustum shallow enough to reach this.
+
+## Band (the orchestrator, 2026-12-08)
+
+P1, where the traces' lane filed it at P2. The shape is an everyday one: a small chamfer or step on a turned part has rims whose radii are within a few percent, which is the condition above. The refusal is typed and loud, and it needs the two rims to take different chord counts over pieces wider than the bound, so it is met in narrow windows of a coarse δ (one δ in a sweep of 40 here); that is what keeps it from P0. It stands in the way of a smaller N (`how-few-pieces-a-turn-the-angular-cap-can-allow`): wider pieces pass the bound on more frustums.
