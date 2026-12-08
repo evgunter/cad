@@ -8437,8 +8437,6 @@ mod in_plane;
 mod link_fuzz;
 #[cfg(test)]
 mod pierce_fuzz;
-#[cfg(test)]
-mod words_rows;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]

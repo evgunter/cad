@@ -4188,7 +4188,7 @@ fn the_gate_confirms_a_bodys_records_as_checks() {
         body.solids().map(|(s, _)| s).zip(0..).collect();
     let recorded = crate::record_at_rest(
         &body,
-        &crate::ContactRecords::default(),
+        &Default::default(),
         |records| {
             crate::validate_pseudomanifold(&body, records, tol)
                 .err()
@@ -4210,7 +4210,7 @@ fn the_gate_confirms_a_bodys_records_as_checks() {
         );
         bracket.finish()
     };
-    let bare = finished(crate::ContactRecords::default()).verdicts.len();
+    let bare = finished(Default::default()).verdicts.len();
     let log = finished(recorded.records);
     assert!(
         log.verdicts.len() > bare,
