@@ -175,3 +175,14 @@ What moved:
 - Both ask that the disc less a tangent rod at a fine δ (meshed with a non-manifold edge where four faces meet) get its own look.
 
 Round 13 (`...-round13-questions.md`, sent 04:38Z): each shown the other's round 12 reply whole; one text for the reason.
+
+## Round 13 (sent 2026-12-08T04:38Z; replies `...-round13-A.md`, `...-round13-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 12 reply whole and the same four questions. Tokens as the harness reports them after the round: A 199,932, B 315,307.
+
+What moved: **they crossed.**
+- B MOVED to A's geometric reason (a count is evidence and belongs in the PR body; a README states why the test is right), with the torus named in place of "a surface that does not unroll" (the sphere is not shown either way).
+- A MOVED to B's measured reason and withdrew its own geometric sentence with a computation (on a frustum of radii 0.9 and 1 with 72° chords the fold read fires up to height 0.106 and the unrolled chords cross only below 0.097; at the top of the band the point is inside the unrolled chord by 9% of the lens's depth, so "only just inside" fails as wording; "the only triangle that chord can take" is shown on one face). A rewrote B's count sentence in the README's own idiom for measured reasons (marked a measurement, bounded to what was read, "held by no row", the tables' place named).
+- Agreed by both: "read in space" inside the parenthesis; the surfaces left out named by what was counted.
+
+Round 14 (`...-round14-questions.md`, sent 04:41Z): the two texts by letter (G geometric, M measured), the withdrawal's computation put to both, M's idiom put to both, and a declared default of M (it claims less; each clause read or measured).
