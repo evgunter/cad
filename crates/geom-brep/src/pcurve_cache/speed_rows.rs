@@ -1290,3 +1290,65 @@ fn a_non_finite_coefficient_refuses_on_every_form() {
         );
     }
 }
+
+/// REVIEW PROBE: main's `speed::iso_arc_rate`, verbatim (libm::sin,
+/// `f64::max` fold), against `iso_arc_g_rate`'s `most`, randomised;
+/// and the speed door against the rate box's upper end at m > 1.
+#[test]
+#[allow(clippy::disallowed_methods, clippy::cast_precision_loss)]
+fn review_probe_iso_arc_rate_bit_identity_randomised() {
+    fn old(angle: f64, spans: usize, ends: &[f64]) -> f64 {
+        let m = spans as f64;
+        let skew = ends
+            .windows(2)
+            .map(|e| {
+                let lambda = iso_arc_skew(e[0], e[1]);
+                lambda.max(1.0 / lambda)
+            })
+            .fold(1.0_f64, f64::max);
+        skew / (2.0 * m * libm::sin(angle / (2.0 * m)))
+    }
+    let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut rnd = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut n = 0;
+    for _ in 0..200_000 {
+        let angle = (rnd() * std::f64::consts::TAU).max(1e-300);
+        let spans = 1 + (rnd() * 16.0) as usize;
+        let k = if rnd() < 0.2 { 0 } else { spans + 1 };
+        let ends: Vec<f64> = (0..k).map(|_| 10f64.powf(rnd() * 16.0 - 8.0)).collect();
+        let (_, most) = iso_arc_g_rate(angle, spans, &ends);
+        assert_eq!(most.to_bits(), old(angle, spans, &ends).to_bits(), "{angle} {spans} {ends:?}");
+        n += 1;
+    }
+    // m > 1: speed door == rate box upper end, and both dominate sampled.
+    for spans in [2usize, 3, 5] {
+        let angle = 1.9 * std::f64::consts::PI;
+        let knots: Vec<f64> = std::iter::once(0.0)
+            .chain((0..=spans).map(|i| i as f64 / spans as f64))
+            .chain(std::iter::once(1.0))
+            .collect();
+        let breaks = KnotVector::clamped(knots, 1).unwrap();
+        let ends: Vec<f64> = (0..=spans).map(|i| 1.0 + i as f64 * 3.0).collect();
+        let image = Pcurve::IsoArc {
+            line: crate::ChartLine::row(0.0),
+            g0: 0.0,
+            gd: 1.0,
+            t0: 0.0,
+            angle,
+            breaks,
+            ends: ends.clone().into(),
+        };
+        let sp = image.speed_bound(0.0, angle).unwrap();
+        let rb = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(sp.0.to_bits(), rb.u_max.to_bits(), "spans {spans}");
+        assert_eq!(sp.0.to_bits(), old(angle, spans, &ends).to_bits(), "spans {spans}");
+        let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
+        assert!(fastest <= sp.0 * (1.0 + 1e-9), "spans {spans}: {fastest} > {}", sp.0);
+    }
+    eprintln!("probe: {n} randomised arcs bit-identical");
+}
