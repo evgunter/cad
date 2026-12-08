@@ -126,12 +126,13 @@ pub(crate) fn face_witnesses<T: Decide>(body: &Body<T>, face: FaceKey) -> Option
     )
 }
 
-/// **A face pair's consumed extent**, as the carrier doors read it:
-/// one ball enclosing both faces ([`face_ball`]), since the verdict is
-/// consumed on each ([`geom_brep::ConsumedExtent`]).
+/// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
+/// the carrier doors read it: one ball enclosing both faces
+/// ([`pair_extent`]) for a verdict consumed on each, or, for a touch, the
+/// ball about the two faces' meet ([`super::common_reach`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PairExtent<T: geom_core::Real> {
-    /// The ball enclosing both faces.
+    /// The ball the verdict is read over.
     pub(crate) reach: ExtentBall<T>,
 }
 

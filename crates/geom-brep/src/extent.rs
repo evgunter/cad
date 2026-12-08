@@ -239,6 +239,13 @@ impl<T: Real> ExtentBall<T> {
         Lever::of_consumed_extent(self.radius)
     }
 
+    /// The ball's diameter as a lever: the farthest two of its points
+    /// stand apart.
+    #[must_use]
+    pub fn diameter(self) -> Lever<T> {
+        Lever::of_consumed_extent(self.radius * T::from_f64(2.0))
+    }
+
     /// The farthest the ball reaches from `pivot`: the lever arm at
     /// which an angular datum pinned at `pivot` is metered.
     #[must_use]
@@ -362,6 +369,22 @@ impl<T: Real> ExtentBall<T> {
             || Self::of_covered(None),
             |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
         )
+    }
+
+    /// **The ball about a region's world box's centre holding the
+    /// region**: out to the nearer of `cover`'s far distance from that
+    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// is the cover's own ([`Cover::box_in`]), so it holds the region,
+    /// and the corner bounds the region where its far distance reads
+    /// loosely: the far distance of a meet is its nearer part's, which
+    /// two long faces crossing in a small square read at their length.
+    #[must_use]
+    pub fn of_cover_boxed(cover: &Cover<T>) -> Self {
+        let (lo, hi) = cover.box_in(&BoxAxes::World);
+        let half = (hi - lo) * T::from_f64(0.5);
+        let at = lo + half;
+        let far = cover.distance_range(&Site::Point(at)).1;
+        Self::new(at, far.min(half.norm()))
     }
 
     /// **The ball a cover names** ([`Cover::ball`]): it holds the

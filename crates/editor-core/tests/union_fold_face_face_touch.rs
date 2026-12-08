@@ -22,7 +22,11 @@
 //!   one rebuilt from the carrier;
 //! - two flush plates whose faces merge, the rod touching only the
 //!   second: the merged face is named after the first, so the record
-//!   cites the pass's row through lineage alone.
+//!   cites the pass's row through lineage alone;
+//! - one plate 300 long, no merge, the rod leaning up to ε/3.4: the
+//!   door reads the pair over the faces' meet and glues it;
+//! - a rod 300 long leaning ε/150 on a plate 4 wide or 300 long: the
+//!   door reads the touch where both faces are.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on, failure, run};
@@ -690,5 +694,134 @@ fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
             .finished(Tol::witness())
             .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
         assert_eq!(finished.bar(), bar, "{what}");
+    }
+}
+
+/// **The glue door reads a touch over the two faces' meet**
+/// (`crates/topo/README.md`, tier 3′): one plate 300 long along x, with
+/// no merge, and the rod leaning toward its y = 2 face. Across the ball
+/// holding both faces whole the lean is levered over the plate's length
+/// and reads a tilt from about ε/300; across what both faces share it
+/// is levered over the rod's own reach, so the door glues it, and the
+/// union mints the touch and confirms it at rest, through ε/3.4. Past
+/// that the rod's cap edges against the plate's, which no tangency
+/// verdict covers, are in band, and the union refuses typed. Red where
+/// the door reads the pair across the union: there ε/150 refuses.
+#[test]
+fn a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet() {
+    let eps = Tol::witness().eps();
+    let long_plate = |lean: f64| {
+        let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
+        let (doc, plate) = block(doc, (-2.0, 298.0), (-2.0, 2.0), 1.0);
+        let (doc, rod) = leaning_rod(doc, plate, lean);
+        (doc, plate, rod)
+    };
+    for (what, lean) in [("ε/150", eps / 150.0), ("ε/3.4", eps / 3.4)] {
+        let (doc, plate, rod) = long_plate(lean);
+        touches(
+            &doc,
+            what,
+            &[plate, rod],
+            (plate, rod),
+            2,
+            1200.0 + PI / 4.0,
+            1,
+        );
+        confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
+    }
+    let (doc, plate, rod) = long_plate(eps / 2.4);
+    let (doc, u) = union_over(doc, &[plate, rod]);
+    let ev = run(&doc);
+    let refused = failure(&ev, u);
+    assert!(
+        matches!(
+            refused,
+            Some(editor_core::NodeErrorKind::Boolean { error, .. })
+                if matches!(
+                    **error,
+                    topo::BooleanError::Escalated {
+                        decision: topo::BooleanDecision::Coincidence(
+                            topo::Coincide::VertexOnFace | topo::Coincide::EdgeOnPlane,
+                            _,
+                        ),
+                        ..
+                    }
+                )
+        ),
+        "ε/2.4: the cap edges in band refuse typed: {refused:?}"
+    );
+}
+
+/// The union of `members` is finished at `Bar::Tier3Prime`: the census
+/// read every record it holds and confirmed each.
+fn confirmed_at_tier_3_prime(doc: ProfileDoc, what: &str, members: &[RecipeNodeId]) {
+    let (doc, u) = union_over(doc, members);
+    let ev = run(&doc);
+    let value = ev.value(u).expect("the union evaluated");
+    let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+        panic!("{what}: not a boolean body");
+    };
+    let finished = body
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+    assert_eq!(finished.bar(), topo::Bar::Tier3Prime, "{what}");
+}
+
+/// A rod 300 long, radius 0.5, about (0, 2.5) from z = 0, turned by
+/// `lean` about x toward the plate's y = 2 face: [`leaning_rod`] three
+/// hundred times its length.
+fn tall_rod(doc: ProfileDoc, plate: RecipeNodeId, lean: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, body) = upright_rod(doc, 0.0, 300.0);
+    against(
+        doc,
+        plate,
+        body,
+        &axes_at(
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, lean.cos(), lean.sin()],
+        ),
+    )
+}
+
+/// **The touch is read over the meet however long either face runs**
+/// (`crates/topo/README.md`, tier 3′): a rod 300 long leaning ε/150 on a
+/// plate 4 wide, and on one 300 long, touching along the plate's height.
+/// The glue door's table reads the touch where both faces' extents along
+/// the line meet, not across the rod's whole length, where only the rod
+/// is: red there, refusing `Escalated(Coincidence(Contact))` on the gap
+/// 150 up the rod. The carriers are levered across the box both faces
+/// share, not out to the nearer face's far point, which two faces 300
+/// long reach at their length: red there, refusing on the tangent locus.
+#[test]
+fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
+    let eps = Tol::witness().eps();
+    if eps < 1e-10 {
+        // The rod turned 300 long does not measure at this ε whether or not
+        // it touches the plate (`props_cylinder_circle_off_axis`, the frame
+        // cost `work/partframes/a-body-records-its-parts-in-their-frames.md`
+        // owns), so its union does not finish here.
+        println!("SKIPPED at ε {eps}: a rod turned 300 long does not measure at this ε");
+        return;
+    }
+    let lean = eps / 150.0;
+    for (what, xs, plate_volume) in [
+        ("a plate 4 wide", (-2.0, 2.0), 16.0),
+        ("a plate 300 long", (-2.0, 298.0), 1200.0),
+    ] {
+        let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
+        let (doc, plate) = block(doc, xs, (-2.0, 2.0), 1.0);
+        let (doc, rod) = tall_rod(doc, plate, lean);
+        touches(
+            &doc,
+            what,
+            &[plate, rod],
+            (plate, rod),
+            2,
+            plate_volume + 75.0 * PI,
+            1,
+        );
+        confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
     }
 }

@@ -1952,7 +1952,10 @@ pub(crate) struct GluedPairs<T: crate::props::AtRestPolicy> {
     /// certificate one way, so the key is directed.
     one_sided: std::collections::BTreeMap<(OperandFace, OperandFace), CoverSide>,
     /// Each declared pair's consumed extent, measured on the operands
-    /// at rest ([`carrier_pair::pair_extent`]), `(A face, B face)`. Every
+    /// at rest, `(A face, B face)`: a tangency's is the two faces' meet
+    /// ([`common_reach`]), the extent its verdict is used over; every
+    /// other class's the ball enclosing both
+    /// ([`carrier_pair::pair_extent`]). Every
     /// declared pair has one: the production constructor
     /// ([`Self::build`]) refuses a pair whose extent does not read.
     extent: std::collections::BTreeMap<(FaceKey, FaceKey), carrier_pair::PairExtent<T>>,
@@ -2296,7 +2299,14 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             .pairs
             .iter()
             .map(|d| {
-                carrier_pair::pair_extent(a, d.a, b, d.b, band)
+                let extent = match d.class() {
+                    GlueClass::Tangent => common_reach((a, d.a), (b, d.b), band)
+                        .map(|reach| carrier_pair::PairExtent { reach }),
+                    GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => {
+                        carrier_pair::pair_extent(a, d.a, b, d.b, band)
+                    }
+                };
+                extent
                     .map(|extent| ((d.a, d.b), extent))
                     .map_err(unreadable_extent)
             })
@@ -8688,7 +8698,8 @@ pub(crate) struct TangentCert {
 pub(crate) struct TangentLine<T: Real> {
     /// The line, `origin + t·dir` with `dir` unit.
     pub(crate) carrier: geom::Curve3<T>,
-    /// The union of the two faces' extents along it.
+    /// The union of the two faces' extents along it, widened by the
+    /// band's pad ([`witness_pad`]).
     pub(crate) span: (T, T),
     /// Where both faces' extents along it meet: empty where `.0 > .1`.
     pub(crate) overlap: (T, T),
@@ -8698,27 +8709,19 @@ pub(crate) struct TangentLine<T: Real> {
 
 /// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given,
 /// the carriers read across `reach` ([`geom_brep::tangent_locus_of_faces`]),
-/// or across the ball enclosing both faces where it is `None`.
+/// the two faces' meet ([`common_reach`]).
 ///
 /// # Errors
 ///
-/// The outer [`BooleanError`] where a face's extent or boundary cannot be
+/// The outer [`UnreadFace`] where a face's extent or boundary cannot be
 /// read; the inner [`geom_brep::TangentLocusError`] where the carriers
 /// derive no line.
 fn tangent_line<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
-    reach: Option<geom_brep::ExtentBall<T>>,
+    reach: geom_brep::ExtentBall<T>,
     band: Band,
-) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, BooleanError> {
-    let reach = match reach {
-        Some(reach) => reach,
-        None => {
-            carrier_pair::pair_extent(a, fa, b, fb, band)
-                .map_err(unreadable_extent)?
-                .reach
-        }
-    };
+) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
     // Each face's padded reach along a direction, read in the frame it
     // aims, so a face that does not reach the locus settles an in-band
     // reading of the carriers.
@@ -8805,27 +8808,22 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
     let ((sa, _), (sb, _)) = (record_face(body, fa), record_face(body, fb));
-    let read = |reach| {
-        tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
-            // The line's reading was handed a face it could not read: a
-            // reading that failed, not a pair outside every lane.
-            ContactRefusal::NotCertifiable {
-                what: match e {
-                    BooleanError::InvalidInput { what, .. } => what,
-                    _ => "a face of the face-face record has no extent to read",
-                },
-                reach: crate::contact::ContactReach::Unread,
-            }
-        })
-    };
     // Read over the two faces' meet, the extent a touch is used over
     // (`[topology.tiers]`, tier 3′'s consumed extent): a face whose cover
     // does not read leaves no meet, and the pair is unread.
-    let reach = common_reach(body, [fa, fb], band).ok_or(ContactRefusal::NotCertifiable {
-        what: "a face of the face-face record has no cover to read the two faces' meet",
-        reach: crate::contact::ContactReach::Unread,
+    let reach =
+        common_reach((body, fa), (body, fb), band).map_err(|_| ContactRefusal::NotCertifiable {
+            what: "a face of the face-face record has no cover to read the two faces' meet",
+            reach: crate::contact::ContactReach::Unread,
+        })?;
+    // A face the line's reading could not read: a reading that failed,
+    // not a pair outside every lane.
+    let line = tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
+        ContactRefusal::NotCertifiable {
+            what: e.what,
+            reach: crate::contact::ContactReach::Unread,
+        }
     })?;
-    let line = read(Some(reach))?;
     let line = match line {
         Ok(line) => line,
         Err(geom_brep::TangentLocusError::Escalated(diag)) => {
@@ -8837,7 +8835,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return match coaxial_pair_at_rest(body, (fa, sa), (fb, sb), reach, band)? {
+            return match coaxial_pair_at_rest((sa, sb), reach, band)? {
                 RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest((sa, sb), reach, band)),
                 read => Ok(read),
             };
@@ -8861,24 +8859,29 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 /// (`crates/topo/README.md`, tier 3′), and a touch is used only where both
 /// faces are, so its carriers are levered across this ball, not the ball
 /// enclosing both faces whole a coincidence reads ([`carrier_pair::pair_extent`]).
-/// `None` where a face has no cover.
-fn common_reach<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    [fa, fb]: [FaceKey; 2],
+/// Read alike at the glue door, `fa` on `a` and `fb` on `b`, and at rest,
+/// both on one body.
+///
+/// # Errors
+///
+/// The side whose face has no cover. Where both covers read and the ball
+/// does not (a reach past overflow), no one face is at fault and the
+/// second is named, as [`carrier_pair::pair_extent`] names it: the
+/// refusal ([`unreadable_extent`]) names a face, not a pair.
+pub(in crate::boolean) fn common_reach<T: geom_brep::ScalarLanes>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
     band: Band,
-) -> Option<geom_brep::ExtentBall<T>> {
-    let a = crate::cover::face_cover(body, fa, band).ok()?;
-    let b = crate::cover::face_cover(body, fb, band).ok()?;
-    let meet = a.meet(b);
-    // A ball about the meet's box centre, out to the nearer of the two
-    // faces' far points from it. The meet's own ball (the narrower of its
-    // parts' balls, narrowed by its box) is not read: at a scalar that
-    // cannot order two equal radii it holds both centres, which a carrier
-    // reading levered from the centre reads as a swing the pair does not
-    // have.
-    let (lo, hi) = meet.box_in(&geom::cover::BoxAxes::World);
-    let at = lo.mid(hi);
-    geom_brep::ExtentBall::of_cover_from(Some(&meet), at).readable()
+) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
+    let a = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
+    let b = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
+    // About the meet's box centre, so a scalar that cannot order two
+    // equal radii reads one centre, not the swing of two; out to the
+    // nearer of the meet's far point and the box's corner, so two long
+    // faces crossing in a small square lever over the square.
+    geom_brep::ExtentBall::of_cover_boxed(&a.meet(b))
+        .readable()
+        .ok_or(geom_brep::PairSide::Second)
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside both the line and the
@@ -8903,20 +8906,14 @@ fn crossed_at_rest<T: geom_brep::ScalarLanes>(
 /// the circle a coaxial pair's pose reading certifies
 /// ([`coaxial_circle`]), over its whole turn, or no locus.
 fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    (fa, sa): (FaceKey, &geom::Surface<T>),
-    (fb, sb): (FaceKey, &geom::Surface<T>),
+    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
-    let unread = ContactRefusal::NotCertifiable {
-        what: "a face of the face-face record has no extent to read",
-        reach: crate::contact::ContactReach::Unread,
-    };
-    match coaxial_circle((body, fa, sa), (body, fb, sb), Some(reach), band).map_err(|_| unread)? {
-        Ok(Some((circle, ..))) => Ok(RestTangent::Locus {
-            carrier: geom::Curve3::Circle(circle),
+    match coaxial_circle((sa, sb), reach, band) {
+        Ok(Some((carrier, ..))) => Ok(RestTangent::Locus {
+            carrier,
             overlap: crate::rim_wedge::Locus::<T>::period(),
         }),
         Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
@@ -9088,78 +9085,95 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let kinds = (sa.kind(), sb.kind());
     // 1. The witness locus.
     let mut parting = None;
-    let (carrier, t0, t1, rimmed, located, overlap) =
-        match tangent_line((a, fa, &sa), (b, fb, &sb), None, band).map_err(Refused)? {
-            Ok(line) => {
-                if line.carrier.as_line().is_none() {
-                    return Err(Refused(BooleanError::ClassificationInvariant {
-                        what: "the glue door: a tangent line's carrier is not a line",
-                    }));
+    let mut table_reach = None;
+    // A touch is used only where both faces are: its carriers are read
+    // over the two faces' meet (`[topology.tiers]`, tier 3′).
+    let meet =
+        common_reach((a, fa), (b, fb), band).map_err(|side| Refused(unreadable_extent(side)))?;
+    let (carrier, t0, t1, rimmed, located, overlap) = match tangent_line(
+        (a, fa, &sa),
+        (b, fb, &sb),
+        meet,
+        band,
+    )
+    .map_err(|e| Refused(e.into()))?
+    {
+        Ok(line) => {
+            if line.carrier.as_line().is_none() {
+                return Err(Refused(BooleanError::ClassificationInvariant {
+                    what: "the glue door: a tangent line's carrier is not a line",
+                }));
+            }
+            // The table reads the touch where both faces are (tier 3′),
+            // where their extents along the line meet along a length, its
+            // lever arms capped at the meet. Where they do not, no touch
+            // along the line is recorded ([`locus_through_both_faces`]):
+            // the class is used only by readers of each face's own reach
+            // from where they meet, so the table reads across both faces'
+            // reach.
+            let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
+                table_reach = Some(meet);
+                line.overlap
+            } else {
+                line.span
+            };
+            (line.carrier, t0, t1, None, line.gap, Some(line.overlap))
+        }
+        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
+            return Err(Refused(BooleanError::coincidence(
+                Coincide::TangentLocus,
+                read,
+                diag,
+            )));
+        }
+        Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
+        Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
+            // An UNDECIDABLE rim identity escalates typed rather than
+            // reading as "no rim here": only the second means the
+            // geometry was examined and cleared.
+            let rim = crate::rim_wedge::shared_rim(a, fa, b, fb, band)
+                .map_err(|diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag)))?;
+            match rim {
+                None => {
+                    // No rim both faces end on: the pair's section reading
+                    // certifies a coaxial tangency's circle, read over its
+                    // whole turn. Whether the door glues it is its guard's
+                    // (`glue::decided_glue`).
+                    let tangent = coaxial_circle_typed((&sa, &sb), meet, read, band)
+                        .map_err(Refused)?
+                        .ok_or(Unsupported)?;
+                    let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
+                    parting = tangent.2;
+                    (tangent.0, t0, t1, None, tangent.1, Some((t0, t1)))
                 }
-                (
-                    line.carrier,
-                    line.span.0,
-                    line.span.1,
-                    None,
-                    line.gap,
-                    Some(line.overlap),
-                )
-            }
-            Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-                return Err(Refused(BooleanError::coincidence(
-                    Coincide::TangentLocus,
-                    read,
-                    diag,
-                )));
-            }
-            Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
-            Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-                // An UNDECIDABLE rim identity escalates typed rather than
-                // reading as "no rim here": only the second means the
-                // geometry was examined and cleared.
-                let rim = crate::rim_wedge::shared_rim(a, fa, b, fb, band).map_err(|diag| {
-                    Refused(BooleanError::coincidence(Coincide::Rim, read, diag))
-                })?;
-                match rim {
-                    None => {
-                        // No rim both faces end on: the pair's section reading
-                        // certifies a coaxial tangency's circle, read over its
-                        // whole turn. Whether the door glues it is its guard's
-                        // (`glue::decided_glue`).
-                        let tangent = coaxial_circle_typed((a, fa, &sa), (b, fb, &sb), read, band)
-                            .map_err(Refused)?
-                            .ok_or(Unsupported)?;
-                        let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
-                        parting = tangent.2;
-                        (
-                            geom::Curve3::Circle(tangent.0),
-                            t0,
-                            t1,
-                            None,
-                            tangent.1,
-                            Some((t0, t1)),
-                        )
+                Some((rim, identity)) => {
+                    // 2. The junction, which only adds a glue.
+                    let routing =
+                        rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
+                    let faces = [(fa, &sa), (fb, &sb)];
+                    if let Some(junction) = junction_of(a, b, faces, rim, &routing, identity, band)
+                    {
+                        return Ok(DistinctGlue::Junction(junction));
                     }
-                    Some((rim, identity)) => {
-                        // 2. The junction, which only adds a glue.
-                        let routing =
-                            rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
-                        let faces = [(fa, &sa), (fb, &sb)];
-                        if let Some(junction) =
-                            junction_of(a, b, faces, rim, &routing, identity, band)
-                        {
-                            return Ok(DistinctGlue::Junction(junction));
-                        }
-                        let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
-                        (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
-                    }
+                    let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
+                    (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
                 }
             }
-        };
+        }
+    };
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
     let (verdict, table_log) = geom_core::k_stats::detached(|| {
-        contact_verify::tangency_reading(&sa, sense_a, &sb, sense_b, &carrier, t0, t1, band)
+        contact_verify::tangency_reading(
+            &sa,
+            sense_a,
+            &sb,
+            sense_b,
+            &carrier,
+            (t0, t1),
+            table_reach,
+            band,
+        )
     });
     // A nested rim whose bend the stations decide both ways is the
     // overlap the Boolean does not build: a definite reading that renames
@@ -9168,8 +9182,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let unbuilt = match (&verdict, &rimmed) {
         (TangentVerdict::InBand(diag), Some((rim, routing))) => {
             let (unbuilt, asked) = geom_core::k_stats::detached(|| {
-                contact_verify::bend_changes_sign(diag, &sa, &sb, &carrier, t0, t1, band)
-                    && nested_rim(a, fa, b, fb, *rim, routing, band)
+                contact_verify::bend_changes_sign(
+                    diag,
+                    &sa,
+                    &sb,
+                    &carrier,
+                    (t0, t1, table_reach),
+                    band,
+                ) && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
                 geom_core::k_stats::splice(asked);
@@ -9258,48 +9278,24 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
 /// radius its carriers part at across it
 /// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
 /// one ([`coaxial_circle`]).
-type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
+type CoaxialCircle<T> = Option<(geom::Curve3<T>, MarginDiag, Option<T>)>;
 
 /// **The coaxial circle two faces' carriers are tangent along**
-/// ([`geom_brep::coaxial_tangent`], read across `reach`, or the ball
-/// enclosing both faces where it is `None`),
+/// ([`geom_brep::coaxial_tangent`], read across `reach`, the two faces'
+/// meet ([`common_reach`])),
 /// with the margins that decided it; `None` for a pair the pose reading
 /// gives no tangent circle.
 ///
 /// # Errors
 ///
-/// The outer [`BooleanError`] where a face's extent cannot be read; the
-/// inner [`geom_brep::SectionError`], the pose reading's refusal.
+/// The pose reading's refusal.
 pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
-    (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
-    (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
-    reach: Option<geom_brep::ExtentBall<T>>,
+    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
+    reach: geom_brep::ExtentBall<T>,
     band: Band,
-) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
-    let reach = match reach {
-        Some(reach) => reach,
-        None => {
-            carrier_pair::pair_extent(a, fa, b, fb, band)
-                .map_err(unreadable_extent)?
-                .reach
-        }
-    };
-    Ok(
-        match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
-            Ok(Some(geom_brep::CoaxialTangent {
-                circle: geom::Curve3::Circle(circle),
-                margin,
-                parting,
-            })) => Ok(Some((circle, margin, parting))),
-            Ok(Some(_)) => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "a coaxial tangency's locus is not a circle",
-                });
-            }
-            Ok(None) => Ok(None),
-            Err(e) => Err(e),
-        },
-    )
+) -> Result<CoaxialCircle<T>, geom_brep::SectionError> {
+    Ok(geom_brep::coaxial_tangent(sa, sb, reach.lever(), band)?
+        .map(|t| (t.circle, t.margin, t.parting)))
 }
 
 /// [`coaxial_circle`] as the glue door reads it: a row in band is a
@@ -9310,12 +9306,12 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
 ///
 /// That refusal, typed.
 fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
-    a: (&Body<T>, FaceKey, &geom::Surface<T>),
-    b: (&Body<T>, FaceKey, &geom::Surface<T>),
+    carriers: (&geom::Surface<T>, &geom::Surface<T>),
+    reach: geom_brep::ExtentBall<T>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<CoaxialCircle<T>, BooleanError> {
-    match coaxial_circle(a, b, None, band)? {
+    match coaxial_circle(carriers, reach, band) {
         Ok(circle) => Ok(circle),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
             Coincide::TangentLocus,
@@ -9594,17 +9590,32 @@ fn witness_pad<T: Real>(band: Band) -> T {
     crate::boxes::sweep_pad_width(band).at::<T>()
 }
 
+/// A face of a pair whose extent along a line does not read: its operand
+/// and why ([`witness_span`]).
+#[derive(Clone, Copy, Debug)]
+pub(in crate::boolean) struct UnreadFace {
+    operand: Operand,
+    what: &'static str,
+}
+
+impl From<UnreadFace> for BooleanError {
+    fn from(UnreadFace { operand, what }: UnreadFace) -> Self {
+        Self::InvalidInput { operand, what }
+    }
+}
+
 /// The parameter spans of the line `origin + t·dir` (`dir` unit) the
-/// two faces reach along it: their union, the extent a witness along
-/// it is metered over, and their overlap, where both faces' extents
-/// meet ([`locus_through_both_faces`]). Each face's span is its cover's
-/// range along the line ([`crate::cover::face_cover`],
-/// [`geom::cover::Cover::range_along`]), which holds every point of the
-/// face. The union is widened by the band's pad ([`witness_pad`], a
-/// tolerance: a witness point stands within the band of each face, not
-/// on it), which can only meter the witness over more. The overlap is
-/// not: widened, it would read extents meeting at one point as meeting
-/// along a length, where no interiors meet.
+/// two faces reach along it: their union, and their overlap, where both
+/// faces' extents meet ([`locus_through_both_faces`]), the extent the
+/// glue door's table meters the witness over where it is a length. Each
+/// face's span is its cover's range along the line
+/// ([`crate::cover::face_cover`], [`geom::cover::Cover::range_along`]),
+/// which holds every point of the face. The union is widened by the
+/// band's pad ([`witness_pad`], a tolerance: a witness point stands
+/// within the band of each face, not on it), which can only meter the
+/// witness over more. The overlap is not: widened, it would read extents
+/// meeting at one point as meeting along a length, where no interiors
+/// meet.
 #[allow(clippy::type_complexity)]
 fn witness_span<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
@@ -9613,10 +9624,10 @@ fn witness_span<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     line: &geom::Line<T>,
     band: Band,
-) -> Result<((T, T), (T, T)), BooleanError> {
+) -> Result<((T, T), (T, T)), UnreadFace> {
     let at = line.param(Point3::origin());
-    let span = |body: &Body<T>, f, operand| -> Result<(T, T), BooleanError> {
-        let invalid = |what| BooleanError::InvalidInput { operand, what };
+    let span = |body: &Body<T>, f, operand| -> Result<(T, T), UnreadFace> {
+        let invalid = |what| UnreadFace { operand, what };
         body.face(f)
             .ok_or(invalid("declared face's boundary is unwalkable"))?;
         let cover = crate::cover::face_cover(body, f, band)
