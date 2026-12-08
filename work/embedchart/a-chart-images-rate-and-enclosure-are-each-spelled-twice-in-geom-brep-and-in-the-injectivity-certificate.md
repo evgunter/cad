@@ -2,7 +2,8 @@
 id: a-chart-images-rate-and-enclosure-are-each-spelled-twice-in-geom-brep-and-in-the-injectivity-certificate
 kind: issue
 title: A chart image's speed is spelled beside its rate in geom_brep (speed.rs beside rate.rs), and speed_bound refuses a rational general row that rate_box reads
-status: open
+status: dispatched
+branch: embedchart/speed-rate-one-spelling
 opened: 2026-11-24
 priority: P1
 cost: M

@@ -366,10 +366,9 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 ///   structure, so they cross the plane at one point: the later crossing
 ///   lands on the earlier's point and shares its key, as an op's copies
 ///   of one vertex do. Each half-pair then ends on one key at both
-///   bounds, which owes no record only while the census's
-///   `ee_collinear_lane` takes shared bounds as one segment; without that
-///   exemption, the operand's `EdgeEdge` record of the pair is owed on
-///   both half-pairs, carried through the split's lineage.
+///   bounds, and the census infers no record from shared bounds, so the
+///   operand's `EdgeEdge` record of the pair is owed on both half-pairs,
+///   carried through the split's lineage.
 ///
 /// Every split is certified by `split_edge` itself (the span's place of
 /// the parameter and the children's re-certification). New vertices are

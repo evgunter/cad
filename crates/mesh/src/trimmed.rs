@@ -644,10 +644,17 @@ pub(crate) fn tessellate_trimmed(
         ChartRow::Analytic(ref a) => {
             // The row's steps at the face's target, the steps the chord
             // pass bounded this face's boundary UV steps by (`arm_steps`),
-            // and the lattice the row lays from them.
-            let (hu, hv) = a.lattice_steps(arm_steps(a, tol.delta));
-            let nu = repeat_columns(&polygon, (u0, u1), ceil_count(u1 - u0, hu)?)?;
-            let rows = a.lattice_rows((v0, v1), (hu, hv), on_one_meridian(&polygon, (u0, u1)))?;
+            // and the lattice the row lays from them: its columns counted at
+            // the angular width, its rows from that width.
+            let (hu, hv) = arm_steps(a, tol.delta);
+            let nu = repeat_columns(
+                &polygon,
+                (u0, u1),
+                a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
+            )?;
+            let width = a.width(geom_brep::ChartAxis::U, hu);
+            let rows =
+                a.lattice_rows((v0, v1), (width, hv), on_one_meridian(&polygon, (u0, u1)))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
@@ -2715,12 +2722,12 @@ fn singular_row_shape(
 /// [`singular_row_shape`]) span any `u` interval, and the search is
 /// what keeps one column off a short one. A vertex on the chart's cut met
 /// from both sides (a seam or a wrap edge walked out and back) has copies
-/// a whole period apart, `2π`, against an `h_u` every arm caps at `π/4`
-/// (`sizing::cap_angular`), so `nu ≥ 8` and seven columns stand between
-/// them: for those the rule is the generic one, and the step cap is what
-/// holds it. Only `u` spans are read. Copies a `v` period apart (a
-/// torus's) meet rows, not columns, and are held by the same cap on
-/// `h_v` alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
+/// a whole period apart, `2π`, and every arm counts its columns as an
+/// angular window (`sizing::turn_count`), so `nu ≥ 8` and seven columns
+/// stand between them: for those the rule is the generic one, and the
+/// angular cap is what holds it. Only `u` spans are read. Copies a `v`
+/// period apart (a torus's) meet rows, not columns, and are held by the
+/// same cap on its rows alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
 fn repeat_columns(
     trim: &TrimPolygon,
     (u0, u1): (f64, f64),
@@ -4922,24 +4929,21 @@ pub(super) mod tests {
                             .unwrap()
                             .carrier();
                         let target = delta;
-                        let own = match *carrier {
+                        let step = match *carrier {
                             geom::Curve3::Spiric { ring, offset, .. } => {
-                                let major_radius = ring.major_radius();
-                                let minor_radius = ring.minor_radius();
-                                (span
-                                    / crate::sizing::spiric_step(
-                                        target,
-                                        major_radius,
-                                        minor_radius,
-                                        offset,
-                                    ))
-                                .ceil()
+                                crate::sizing::spiric_step(
+                                    target,
+                                    ring.major_radius(),
+                                    ring.minor_radius(),
+                                    offset,
+                                )
                             }
-                            geom::Curve3::Ellipse(ref e) => {
-                                (span / crate::sizing::ellipse_step(target, e)).ceil()
-                            }
+                            geom::Curve3::Ellipse(ref e) => crate::sizing::ellipse_step(target, e),
                             _ => f64::NAN,
                         };
+                        #[allow(clippy::cast_precision_loss)]
+                        let own =
+                            crate::sizing::turn_count(span, step).map_or(f64::NAN, |n| n as f64);
                         let mut curvature = 0.0f64;
                         #[allow(clippy::cast_precision_loss)]
                         let c = |k: usize| carrier.eval(t0 + span * (k as f64 / samples as f64));
@@ -5479,8 +5483,8 @@ pub(super) mod tests {
     ///
     /// A seam vertex's copies a period apart, at `u = 0` and `2π` on the
     /// box `[0, 2π]`, are read by the same rule: handed `nu = 2` (one
-    /// column, at π) it answers 3; at the `nu = 8` every arm's step cap
-    /// gives that box (`h_u ≤ π/4`) it is left as it is.
+    /// column, at π) it answers 3; at the `nu = 8` every arm's angular
+    /// count gives that box it is left as it is.
     #[test]
     fn repeat_columns_answers_the_least_count_that_clears() {
         let half_pi = core::f64::consts::FRAC_PI_2;
@@ -5549,8 +5553,8 @@ pub(super) mod tests {
             3,
             "seam copies with one column between take one more"
         );
-        let cap = (tau / crate::sizing::MAX_ANGULAR_STEP).ceil();
-        assert_eq!(cap, 8.0, "the step cap's count over a whole turn");
+        let cap = crate::sizing::turn_count(tau, f64::INFINITY).unwrap();
+        assert_eq!(cap, 8, "the angular cap's count over a whole turn");
         assert_eq!(
             super::repeat_columns(&band, (0.0, tau), 8).unwrap(),
             8,

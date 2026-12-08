@@ -2717,9 +2717,11 @@ pub(crate) fn edge_segment_key<T: Real>(body: &Body<T>, e: EdgeKey) -> [PointKey
 }
 
 /// **Every pair of line edges `body` holds on one segment by structure**:
-/// two distinct line edges whose ends lie on the same two point keys
-/// ([`Bound::Shared`] at both bounds of [`ee_collinear_lane`]), which
-/// two lines through two points make one segment, no decision taken.
+/// two distinct line edges whose ends lie on the same two point keys,
+/// which two lines through two points make one segment, no decision
+/// taken. The census still owes such a pair its edge–edge record
+/// ([`ee_collinear_lane`]): the decision that put the two edges there
+/// is the op's.
 /// The collinear overlaps a decision reads beyond these (a bound on a
 /// record, or one edge's end on the other's interior) are
 /// [`collinear_overlaps`]'.
@@ -6663,14 +6665,11 @@ fn projected_overlap<T: Decide>(
 /// **A collinear overlap of two line edges**: a pair whose interiors
 /// meet, so it is owed its edge-edge record (D1), and the record is
 /// confirmed by reconstruction from its bounds: between
-/// two backed bounds, two lines sharing two points are one line. Two
-/// straight edges ending at one point key at both bounds
-/// ([`Bound::Shared`] at each) are one segment by structure, which owes
-/// no record (D1). That reaches `split`'s tip copies, and a boolean
-/// pinch that collapses each end of its touch to one vertex (a
-/// subtraction's or an intersection's). One shared bound is not
-/// enough: the other bound's record backs only that bound, never the
-/// segment. An overlap with no record, or with a bound
+/// two backed bounds, two lines sharing two points are one line. A
+/// bound on one point key backs that bound, never the overlap: two
+/// edges ending on one point key at both bounds are owed their record
+/// like any other pair, since the census infers no record from shared
+/// bounds. An overlap with no record, or with a bound
 /// [`ee_bound_backed`] does not back, is an `UnrecordedContact`; a
 /// bound is never inferred. `true` where the overlap is certified, for
 /// its caller to read its sides ([`ee_overlap_sides`]).
@@ -6683,14 +6682,9 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> bool {
-    let low = ee_bound_backed(body, ea, eb, lo, geo, declared, band, errors);
-    let high = match low {
-        Bound::Unbacked => Bound::Unbacked,
-        _ => ee_bound_backed(body, ea, eb, hi, geo, declared, band, errors),
-    };
-    let backed = low != Bound::Unbacked && high != Bound::Unbacked;
-    let recorded =
-        (low, high) == (Bound::Shared, Bound::Shared) || declared.ee_recorded(ea.key, eb.key);
+    let backed = ee_bound_backed(body, ea, eb, lo, geo, declared, band, errors)
+        && ee_bound_backed(body, ea, eb, hi, geo, declared, band, errors);
+    let recorded = declared.ee_recorded(ea.key, eb.key);
     if !(backed && recorded) {
         errors.push(ValidationError::UnrecordedContact {
             contact: CensusContact::EdgeEdgeOverlap {
@@ -6867,7 +6861,7 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
     declared: &Declared,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Bound {
+) -> bool {
     let va = edge_vertex_at(ea, s, band, errors);
     let q = ea.p0 + ea.dir.get() * s;
     let sb = eb.span().line().param(q);
@@ -6875,8 +6869,8 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
     let mut holds = |cells, x: &[FaceKey], y: &[FaceKey]| {
         declared.holds(body, geo, cells, (x, y), q, band, errors) == Some(true)
     };
-    let backed = match (va, vb) {
-        (Some(va), Some(vb)) if geo.same_point(va, vb) => return Bound::Shared,
+    match (va, vb) {
+        (Some(va), Some(vb)) if geo.same_point(va, vb) => true,
         (Some(va), Some(vb)) => {
             declared.vv.contains(&(va, vb))
                 || holds(
@@ -6904,23 +6898,7 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
         // Neither edge resolves a vertex at the bound: an escalated
         // span (already pushed), never a backing.
         (None, None) => false,
-    };
-    if backed {
-        Bound::Backed
-    } else {
-        Bound::Unbacked
     }
-}
-
-/// How [`ee_bound_backed`] backs one bound of a collinear overlap.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Bound {
-    /// Both edges end there, at one point key: structural sharing.
-    Shared,
-    /// A record or a declared face pair backs it.
-    Backed,
-    /// Nothing backs it.
-    Unbacked,
 }
 
 /// One planar face pair the face-pair arm confirmed: its two faces, in
@@ -19681,10 +19659,11 @@ mod tests {
     }
 
     /// **Two points at one position are not one point**: the notched
-    /// block's pinch half clears with no records while its tip copies
-    /// share the cut vertex's point; rebinding one copy to a fresh,
-    /// bit-equal point leaves a coincidence of values, which the
-    /// census refuses as an unrecorded vertex–vertex contact.
+    /// block's pinch half clears over its own records (its tip's
+    /// edge–edge pair) while its tip copies share the cut vertex's
+    /// point; rebinding one copy to a fresh, bit-equal point leaves a
+    /// coincidence of values, which the census refuses as an
+    /// unrecorded vertex–vertex contact.
     #[test]
     fn a_tip_copy_on_its_own_bit_equal_point_is_an_unrecorded_contact() {
         let notched = [
@@ -19707,7 +19686,9 @@ mod tests {
             tol,
         );
         let result = crate::split(&operand, &plane, tol).expect("the notched block splits");
-        let mut above = Body::clone(result.above.body().expect("above has material"));
+        let finished = result.above.body().expect("above has material");
+        let records = finished.records().clone();
+        let mut above = Body::clone(finished);
         let tip = Point3::new(4.0, 1.0, 0.0);
         let copies: Vec<VertexKey> = above
             .vertices()
@@ -19718,9 +19699,8 @@ mod tests {
             .map(|(k, _)| k)
             .collect();
         assert_eq!(copies.len(), 2, "two tip copies at z = 0");
-        let none = ContactRecords::default();
         assert_eq!(
-            crate::validate_pseudomanifold(&above, &none, tol),
+            crate::validate_pseudomanifold(&above, &records, tol),
             Ok(()),
             "copies on one point are structural sharing"
         );
@@ -19732,7 +19712,7 @@ mod tests {
             above.vertices[copies[0]].point, above.vertices[copies[1]].point,
             "the move minted a fresh point"
         );
-        let errors = crate::validate_pseudomanifold(&above, &none, tol)
+        let errors = crate::validate_pseudomanifold(&above, &records, tol)
             .expect_err("bit-equal values never glue");
         assert!(
             errors.iter().any(|e| matches!(
@@ -20227,8 +20207,8 @@ mod records_by_carrier {
     /// shared origin and by the brick's corner (0.5, 0, 0) on the
     /// cube's edge, whose `(vertex, edge)` record backs it. With the
     /// edge–edge record the body certifies; without it the overlap
-    /// refuses, and nothing else does. Red if the structural carve-out
-    /// of [`ee_collinear_lane`] reads either bound shared, not both.
+    /// refuses, and nothing else does. Red if a shared bound stands in
+    /// for the overlap's record in [`ee_collinear_lane`].
     #[test]
     fn an_overlap_with_one_shared_bound_is_owed_its_edge_edge_record() {
         let tol = Tol::witness();

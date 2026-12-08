@@ -825,3 +825,12 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
 - 2026-12-07: PR 8736 merged (tracker only). The four-walls row is re-titled to the one-side pinch and parked at P2 behind the periodic-charts sibling. Its sound beside_leave reading turns nothing alone and costs 71→124 s on the witnesses, so it waits on branch embedchart/plane-four-walls @ fee65f4046 with its owed checks listed on the row. The rims evidence is on the two-rims row. PR 8731 is in review fixes (MINOR-1: adopt the M4 probe; MINOR-2: document the guard as defensive).
 
 - 2026-12-07: PR 8731 merged at 2e35ba9 and the collapsed-patch-rectangle row is closed (P3). The guard is defensive; whole ∧ placed collapse is unreachable. There was no false certificate. The style residue is logged on EMBED. The reviewer's NOTE-4 lists 5 dev-profile topo lib failures seen locally, with CI green: square_search, euler mev_null, face_normal no_source_file_folds, live production_reads, lift_agreement_rows. Not yet checked on main.
+
+- 2026-12-07: Dispatched two P1 trace-then-fix lanes:
+  - periodic-both-shared, the both-shared corner on a periodic chart. The parked four-walls reading is re-measured with it.
+  - speed-rate-one-spelling, geom_brep speed_bound as rate_box's magnitude. The lane stops if the mesh budget moves beyond noise.
+
+- 2026-12-07 22:25Z: periodic-both-shared Step 1.
+  - The cylinder both-shared corner fails only `runs_through`. The TMP_PBS_LIFT probe turns all 14 pencil refusals to Embedded, and wall+cap 10/10 at Interval once merged with the parked four-walls reading.
+  - The torus reads, but no separator is offered (EMBEDSMOOTH's ground). The cone has reads_curve false (EMBEDCONE's row).
+  - Ruled local: go for Step 2, cylinder only. It lands first, then four-walls.
