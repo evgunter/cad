@@ -37,3 +37,16 @@ What moved:
 - **Still crossed**: (i) what the chord pass's test reads: the face's own boundary points on every face (B) or a triangle the lane will write, so walked faces and the planar ring if measured (A, who computes that a half-tube's opposite rims read past each other's chords at any thickness, a tie at a chord's end); (ii) whether a point taken out is ever offered again (B: never; A: open).
 
 Positions moved and did not meet: round 2.
+
+## Round 2 (sent 2026-12-08T02:40Z; B replied 02:41Z, A 02:46Z)
+
+Dispatched: both designers, resumed. Shown: each the other's round 1 reply whole, and the same five questions (`...-round2-questions.md`). Replies: `...-round2-A.md`, `...-round2-B.md`. Tokens in total after the round: A 294,463, B 217,971.
+
+What moved: each moved towards the other and they passed in the middle.
+- **The chord pass's test and its faces.** B checked A's half-tube computation against `validate::folded`, withdrew the every-face rule, and took A's round 1 form: the test reads the walk's own triangles, on faces triangulated from their boundary alone (walked; planar if the flat ring refuses). A took B's round 1 form (a boundary point past a chord of its own face, foot strictly inside, no triangulation read), withdrew "never refines away" (with a strict foot the every-face rule ends by aligning rims), and now names the faces by surface: plane, cylinder and cone on any lane, because they unroll flat.
+- **A point taken out.** A moved to "never placed again", in the README; B moved to leaving it to the code and out of the README.
+- Met: nothing rests on the corner-brick row; the list of agreed points in the round's questions stands (two causes, two homes; removal after a fold; a cut at the offending azimuth, cuts of a round applied together; a named refusal for a fold of boundary points alone; the centre cure only for a fold with no boundary side; PR 8752's clause unchanged).
+
+Measurements delivered to the orchestrator during the round (lane report 02:42Z, landed on main as PR 8759): 7a a flat shoulder ring refuses `Triangulation` on the planar lane at δ 0.0728 and 0.075 (9-gon and 8-gon cross); 7b the N = 5 torus face has 4 columns of 64.83°, outer nodes 15.17° off (trace 6's 25.2° was a slip); 7c three small-rim points lie past large-rim chords on the P1 frustum.
+
+Positions moved and did not meet: round 3, with the measurements shown to both identically (`...-round3-questions.md`).
