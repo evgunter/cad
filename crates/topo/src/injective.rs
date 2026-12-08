@@ -5824,12 +5824,20 @@ fn wall_told(
         return false;
     };
     let misses = |(lo, hi): (f64, f64), (c0, c1): (f64, f64)| hi < c0 || c1 < lo;
+    // A copy moves every piece's image by whole turns and changes nothing
+    // else, so the pieces are read once for all the copies.
+    let read: Vec<[Unmoved; 2]> = pieces
+        .iter()
+        .map(|&pq| [Axis::U, Axis::V].map(|axis| h.unmoved(axis, pq)))
+        .collect();
     let mut budget = WITHIN;
     for k in copies {
-        let mut todo = pieces.clone();
-        while let Some((p, q)) = todo.pop() {
-            let boxed =
-                [Axis::U, Axis::V].map(|axis| h.narrow(axis, (p, q), turns(k[axis.index()])));
+        let mut todo: Vec<_> = pieces.iter().copied().zip(read.iter().map(Some)).collect();
+        while let Some(((p, q), known)) = todo.pop() {
+            let boxed = [Axis::U, Axis::V].map(|axis| {
+                let unmoved = known.map_or_else(|| h.unmoved(axis, (p, q)), |r| r[axis.index()]);
+                moved(unmoved, turns(k[axis.index()]))
+            });
             if misses(boxed[0], r.0) || misses(boxed[1], r.1) || told((p, q), k, boxed) {
                 continue;
             }
@@ -5838,7 +5846,7 @@ fn wall_told(
                 return false;
             }
             budget -= 1;
-            todo.extend([(p, m), (m, q)]);
+            todo.extend([((p, m), None), ((m, q), None)]);
         }
     }
     true
@@ -8414,14 +8422,28 @@ impl ChartCurve {
     /// `shift`**, as bounds: the narrower, end by end, of its own
     /// enclosure and the mean value form about the middle, which keeps a
     /// curve that barely moves on `axis` narrow however its terms do.
-    fn narrow(&self, axis: Axis, (p, q): (f64, f64), shift: Interval) -> (f64, f64) {
+    fn narrow(&self, axis: Axis, pq: (f64, f64), shift: Interval) -> (f64, f64) {
+        moved(self.unmoved(axis, pq), shift)
+    }
+
+    /// [`Self::narrow`]'s two enclosures before the shift: the image and
+    /// the mean value form. A scan of many copies reads them once.
+    fn unmoved(&self, axis: Axis, (p, q): (f64, f64)) -> Unmoved {
         let t = Interval::from_bounds(p, q);
         let m = at(geom::mid_param(p, q));
         let on = |t: Interval| self.at(t)[axis.index()];
-        let image = on(t) + shift;
-        let mean = on(m) + self.rate(axis, t) * (t - m) + shift;
-        (image.lo().max(mean.lo()), image.hi().min(mean.hi()))
+        (on(t), on(m) + self.rate(axis, t) * (t - m))
     }
+}
+
+/// A piece's image on one axis and its mean value form, unshifted
+/// ([`ChartCurve::unmoved`]).
+type Unmoved = (Interval, Interval);
+
+/// [`ChartCurve::narrow`]'s bounds from its unshifted enclosures.
+fn moved((image, mean): Unmoved, shift: Interval) -> (f64, f64) {
+    let (image, mean) = (image + shift, mean + shift);
+    (image.lo().max(mean.lo()), image.hi().min(mean.hi()))
 }
 
 /// **An edge's chart path over its parameters**: one use's path, as
@@ -11691,8 +11713,16 @@ fn quadrant<'a>(
     for leg in legs {
         let kc = turns_to(periodic, leg.chart.at(leg.t_v), vc);
         let curve_reach = reach_of(pieces_of(leg.span, PIECES).iter().map(|&t| leg.chart.at(t)));
+        let mut images = None;
         for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
-            if c != kc && !copy_misses(&leg.chart, leg.span, c, footprint) {
+            if c != kc
+                && !copy_misses(
+                    &leg.chart,
+                    images.get_or_insert_with(|| piece_images(&leg.chart, leg.span)),
+                    c,
+                    footprint,
+                )
+            {
                 return Err(Unpresented::Local);
             }
         }
@@ -11759,33 +11789,51 @@ fn past_line(lo: f64, hi: f64) -> (f64, f64) {
     if hi > 0.0 { (lo, hi) } else { (lo, -lo) }
 }
 
-/// **Whether no piece of the chart curve `h` over `(t0, t1)`, moved `c`
-/// whole turns, meets the rectangle `r`**: each of [`PIECES`] pieces
-/// that is not told is halved, [`LEAVES`] times at most, and one still
-/// meeting `r` then is `false`. The scan of a curve's copies by whole
+/// **Whether no piece of the chart curve `h`, moved `c` whole turns,
+/// meets the rectangle `r`**: `pieces` are its span's [`PIECES`] pieces
+/// and their images ([`piece_images`]); each that is not told is
+/// halved, [`LEAVES`] times at most, and one still meeting `r` then is
+/// `false`. The scan of a curve's copies by whole
 /// turns, for [`leaves_line`] and [`present_vertex_corner`];
 /// [`leaving`]'s straight edge is one segment, read by its hull.
 fn copy_misses(
     h: &ChartCurve,
-    (t0, t1): (f64, f64),
+    pieces: &[PieceImage],
     c: [f64; 2],
     r: ((f64, f64), (f64, f64)),
 ) -> bool {
-    let mut todo: Vec<((f64, f64), u32)> = pieces_of((t0, t1), PIECES)
+    let mut todo: Vec<_> = pieces
         .iter()
-        .map(|t| ((t.lo(), t.hi()), 0))
+        .map(|&(pq, image)| (pq, 0_u32, Some(image)))
         .collect();
-    while let Some(((p, q), depth)) = todo.pop() {
-        if !meets_rect(shifted(h.at(Interval::from_bounds(p, q)), c), r) {
+    while let Some(((p, q), depth, image)) = todo.pop() {
+        let image = image.unwrap_or_else(|| h.at(Interval::from_bounds(p, q)));
+        if !meets_rect(shifted(image, c), r) {
             continue;
         }
         let m = geom::mid_param(p, q);
         if depth >= LEAVES || !(p < m && m < q) {
             return false;
         }
-        todo.extend([((p, m), depth + 1), ((m, q), depth + 1)]);
+        todo.extend([((p, m), depth + 1, None), ((m, q), depth + 1, None)]);
     }
     true
+}
+
+/// One of [`PIECES`] pieces of a chart curve's span and its chart image:
+/// what [`copy_misses`] reads of the piece on every copy.
+type PieceImage = ((f64, f64), [Interval; 2]);
+
+/// The [`PIECES`] pieces of `h` over `span` and their images, read once
+/// for every copy [`copy_misses`] scans.
+fn piece_images(h: &ChartCurve, span: (f64, f64)) -> Vec<PieceImage> {
+    pieces_of(span, PIECES)
+        .iter()
+        .map(|t| {
+            let pq = (t.lo(), t.hi());
+            (pq, h.at(Interval::from_bounds(pq.0, pq.1)))
+        })
+        .collect()
 }
 
 /// **The end of a corner's other edge `o` that is not its vertex `v`**
@@ -12090,9 +12138,11 @@ fn walk_from_vertex(
     let Some(lifts) = copies(periodic, curve_reach, r) else {
         return Walked::Unread;
     };
+    let mut images = None;
     for c in lifts {
         if c != k {
-            if copy_misses(h, (t0, t1), c, r) {
+            let images = images.get_or_insert_with(|| piece_images(h, (t0, t1)));
+            if copy_misses(h, images, c, r) {
                 continue;
             }
             return Walked::Unread;
