@@ -11218,6 +11218,23 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        // SCRATCH (not for merge): the gate flipped, its census a check.
+        let findings = geom_core::k_stats::checking(|| {
+            crate::census::census_and_certify(
+                &body,
+                &records,
+                band,
+                tol,
+                Some(CertifiedLanes::<T>::held().region),
+            )
+        });
+        let refused: Vec<ValidationError> = findings
+            .into_iter()
+            .filter(|f| !scratch_between_solids(&body, f))
+            .collect();
+        if !refused.is_empty() {
+            return Err(refused);
+        }
         let bar = Bar::of_gate(records.is_empty(), &read);
         Ok(Self {
             body,
@@ -20813,4 +20830,30 @@ mod lone_vertex_ring_ladder {
             }
         }
     }
+}
+
+/// SCRATCH (not for merge): the finding names two different solids.
+fn scratch_between_solids<T: Real>(body: &Body<T>, f: &ValidationError) -> bool {
+    let pair = crate::census_finding_solids(body, f)
+        .or_else(|| crate::census_uncleared_solids(body, f))
+        .or_else(|| match f {
+            ValidationError::UnrecordedContact {
+                contact:
+                    CensusContact::FaceFaceTangent { finding }
+                    | CensusContact::ConformalPatch { finding },
+                ..
+            } => Some((
+                body.solid_of_face(finding.pair.a)?,
+                body.solid_of_face(finding.pair.b)?,
+            )),
+            ValidationError::UnrecordedContact {
+                contact: CensusContact::EdgeEdgeCross { a, b, .. },
+                ..
+            } => Some((
+                crate::census_cell_solid(body, crate::Cell::Edge(*a))?,
+                crate::census_cell_solid(body, crate::Cell::Edge(*b))?,
+            )),
+            _ => None,
+        });
+    matches!(pair, Some((x, y)) if x != y)
 }
