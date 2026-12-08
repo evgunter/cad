@@ -35,7 +35,8 @@
 //!   the sinusoid vanishes: every rim and meridian).
 //! - **Iso line** `P = p0 + pl·t`: `|pl|` per axis, exact.
 //! - **Arc rim**: `|pd|` per axis times the chart parameter's rate
-//!   ([`iso_arc_rate`]), attained at a sub-arc end.
+//!   (`rate::iso_arc_g_rate`, the rate box's own), attained at a sub-arc
+//!   end.
 //! - **General** spline image: the hull of its differenced control net
 //!   ([`general_speeds`]), a convexity fact.
 //! - **Fitted**: no bound is wired; it refuses ([`NoSpeedBound::Fitted`]).
@@ -54,7 +55,7 @@ use geom_core::{Bounds, Vec2, Vec3};
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
-use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_skew, iso_arc_spans};
+use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
@@ -104,7 +105,10 @@ pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
     )
 }
 
-/// An arc rim's per-axis bounds: `|pd|` per axis times [`iso_arc_rate`].
+/// An arc rim's per-axis bounds: `|pd|` per axis times the chart
+/// parameter's greatest rate (`rate::iso_arc_g_rate`'s `most`, attained
+/// at a sub-arc end), or [`NoSpeedBound::NonFinite`] where the end
+/// weights give no finite rate (a pair whose ratio is not positive).
 pub(super) fn iso_arc_speeds(
     pd: Vec2<f64>,
     angle: f64,
@@ -115,32 +119,11 @@ pub(super) fn iso_arc_speeds(
     if spans == 0 {
         return Err(NoSpeedBound::NoSubArc);
     }
-    let rate = iso_arc_rate(angle, spans, ends);
+    let (_, rate) = super::rate::iso_arc_g_rate(angle, spans, ends);
+    if rate.is_nan() {
+        return Err(NoSpeedBound::NonFinite);
+    }
     Ok((pd.x.abs() * rate, pd.y.abs() * rate))
-}
-
-/// **An arc rim's `sup |dg/dt|`**, a closed form over the whole span
-/// with no sampling. With `s = ½ + tan(φ/2)/(2·tan(h/4))` and
-/// `g = (k + s)/m`, `dg/dt = sec²(φ/2) / (4·m·tan(h/4))`, maximal at the
-/// sub-arc ends (`|φ| = h/2`), where it is `1/(2·m·sin(h/2))`. A row at
-/// unequal end weights (`ends`) moves the chart parameter through
-/// `σ = λs/(λs + 1 − s)` on each sub-arc, whose `dσ/ds` lies between
-/// `λ` and `1/λ`, so the sup is scaled by the largest of those.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
-)]
-pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    let m = spans as f64;
-    let skew = ends
-        .windows(2)
-        .map(|e| {
-            let lambda = iso_arc_skew(e[0], e[1]);
-            lambda.max(1.0 / lambda)
-        })
-        .fold(1.0_f64, f64::max);
-    skew / (2.0 * m * libm::sin(angle / (2.0 * m)))
 }
 
 /// The per-axis speed sups `(s_u, s_v)` of a **general curve-in-UV**
