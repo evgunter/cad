@@ -96,3 +96,10 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - A 20-row survey of the floor (run 47948343134) measured the margin at +6%/−19%: charts short of a whole turn land at 0.955 of a quarter turn.
   - The unit rows do not guard the turn rule's wiring. With the rule unwired, only the slow thin-tube row reds (run 47948221309). Accepted, and logged here.
   - Nits sent to the lane: the slab-rod floor goes to `> 0`, the `TURN_FLOOR` doc gets the survey's numbers, a stale `QUARTER_TURN` mention goes in the narrow-sector row, and the PR body gets the run commits.
+
+- 2026-12-07 — PR 8722 merged. The review nits landed at 07073c4935 (gate run 47950236643):
+  - the slab-rod row now asserts `cornered > 0`;
+  - the `TURN_FLOOR` doc carries the survey's nearest readings;
+  - the narrow-sector row names `TURN_FLOOR`.
+  
+  The P0 thin-torus unit stays open, re-scoped to the turned pose and uneven seams. The narrow-sector row is P1.
