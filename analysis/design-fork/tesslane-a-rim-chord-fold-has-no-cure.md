@@ -61,3 +61,16 @@ What moved:
 - The final states are the same. The texts signed are not (B signed A's round 2 sentences; A has since rewritten them), and on the read across `less_box`'s half-tube coming back not folded B would strike the surface list where A would keep it.
 
 Round 4: confirmation, one text (`...-round4-questions.md`).
+
+## Round 4, confirmation (sent 2026-12-08T02:47Z; both replied by 02:48Z; replies `...-round4-A.md`, `...-round4-B.md`)
+
+Correction to the times above: the send and reply times written for rounds 2 and 3 were not all read from the clock. By the clock: round 2's replies were both in by 02:43Z, round 3 was sent at about 02:43Z, B's reply to it was saved at 02:44Z and A's before 02:47Z.
+
+Dispatched: both designers, resumed. Shown: each the other's round 3 reply whole and the same four questions (`...-round4-questions.md`). Tokens in total after the round: A 328,128, B 238,391.
+
+What moved:
+- Both confirm the final state as the round's questions state it.
+- **The text**: B signs A's round 3 sentences as written; A merged them (rule first, reason after), so the text B signed is not the latest.
+- **The conditional** (if the read across the half-tube is not folded): they crossed again. B moved to keeping the surface list (its reason is the unrolling); A moved to striking it (the list is a special case only that read earns).
+
+Round 5: the merged text put to both, and the conditional asked on its merits (`...-round5-questions.md`).
