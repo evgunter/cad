@@ -5225,8 +5225,79 @@ enum Hull {
         dv: Vec3<Interval>,
         u: Interval,
         v: Interval,
+        /// The same cell on a carrier of revolution, read in its frame.
+        revolved: Option<Revolved>,
     },
     Box(Point3<Interval>),
+}
+
+/// **A cell of a carrier of revolution in the carrier's own frame**:
+/// every point of it is `o + ρ·(cos u·e₁ + sin u·e₂) + h·a`, with `u` the
+/// cell's azimuths and `ρ` and `h` the profile's radius and height over
+/// the cell's other axis, enclosed apart. Its support along `n` reads `n`
+/// against the frame's legs first, so a cell that runs far round its
+/// axis reaches along the axis only as far as its profile does, in any
+/// pose; a box, and a partial enclosed over the cell, are read in the
+/// world's axes, and off the carrier's they mix the run round into every
+/// component.
+struct Revolved {
+    o: Point3<Interval>,
+    legs: [Vec3<Interval>; 3],
+    cos_u: Interval,
+    sin_u: Interval,
+    rho: Interval,
+    h: Interval,
+}
+
+impl Revolved {
+    /// The cell `(u, v)` of `surface`, where it is a carrier of
+    /// revolution: a cylinder, a cone, a sphere, a torus or a spindle,
+    /// each read as [`Surface::eval`] reads it.
+    fn of(surface: &Surface<Interval>, u: Interval, v: Interval) -> Option<Self> {
+        let (rho, h) = match surface {
+            Surface::Cylinder { radius, .. } => (radius.get(), v),
+            Surface::Cone { half_angle, .. } => {
+                let (s, c) = half_angle.sin_cos();
+                (v * s, v * c)
+            }
+            Surface::Sphere { radius, .. } => {
+                let (s, c) = v.sin_cos();
+                (c * radius.get(), s * radius.get())
+            }
+            Surface::Torus { ring, .. } => {
+                let (s, c) = v.sin_cos();
+                (
+                    ring.major_radius() + ring.minor_radius() * c,
+                    ring.minor_radius() * s,
+                )
+            }
+            Surface::Spindle { sheet, .. } => {
+                let (s, c) = v.sin_cos();
+                (
+                    sheet.major_radius() + sheet.minor_radius() * c,
+                    sheet.minor_radius() * s,
+                )
+            }
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        };
+        let frame = surface.frame()?;
+        let (sin_u, cos_u) = u.sin_cos();
+        Some(Self {
+            o: frame.origin(),
+            legs: [frame.u_ref(), frame.v_ref(), frame.axis()],
+            cos_u,
+            sin_u,
+            rho,
+            h,
+        })
+    }
+
+    /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
+    fn support(&self, n: Vec3<Interval>) -> Interval {
+        let [e1, e2, a] = self.legs.map(|l| l.dot(n));
+        let o = Vec3::new(self.o.x, self.o.y, self.o.z).dot(n);
+        o + self.rho * (self.cos_u * e1 + self.sin_u * e2) + self.h * a
+    }
 }
 
 impl Hull {
@@ -5254,6 +5325,7 @@ impl Hull {
                 dv: j.dv,
                 u: span(c.u) - point(mu),
                 v: span(c.v) - point(mv),
+                revolved: Revolved::of(surface, span(c.u), span(c.v)),
             };
         };
         net.rect_net(c.u, c.v)
@@ -5278,7 +5350,9 @@ impl Hull {
     /// `S_v` at every point of the cell, `ξ` among them, and the offsets
     /// lie in the cell less its centre, so the interval form holds
     /// `f(u, v)`. Along the cell's own normal both partial terms vanish
-    /// at `m`, which leaves them second order in the cell. A box holds
+    /// at `m`, which leaves them second order in the cell. On a carrier
+    /// of revolution the cell read in its frame ([`Revolved`]) holds
+    /// `f(u, v)` too, so the two enclosures' common part does. A box holds
     /// the cell, so its own support does.
     fn support(&self, n: Vec3<Interval>) -> Interval {
         let dot = |p: Vec3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
@@ -5300,7 +5374,16 @@ impl Hull {
                 dv,
                 u,
                 v,
-            } => at(p) + u * dot(du) + v * dot(dv),
+                ref revolved,
+            } => {
+                let jet = at(p) + u * dot(du) + v * dot(dv);
+                match revolved.as_ref().map(|r| r.support(n)) {
+                    Some(r) if r.is_certified() && jet.is_certified() => {
+                        Interval::from_bounds(jet.lo().max(r.lo()), jet.hi().min(r.hi()))
+                    }
+                    _ => jet,
+                }
+            }
             Self::Box(enc) => at(enc),
         }
     }
