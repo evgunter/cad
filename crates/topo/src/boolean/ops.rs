@@ -1417,7 +1417,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         remerge,
         (merged, output, edge_joins),
         &mut coincidences,
-        |zeros| join_rows(zeros, &read_back),
+        &read_back,
     )?;
     body.sweep_and_close();
     let body = gate(
@@ -1652,22 +1652,22 @@ type OutputRows = (
 impl Remerge {
     /// `first`, the output stage's rows, with the merge after the
     /// parting's after them where it ran ([`Self::after`]); the rows of
-    /// the class Zeros its joins acted on, as `zero_rows` reads them,
-    /// added to `coincidences`.
+    /// the class Zeros its joins acted on ([`join_rows`]), read by the
+    /// op's read-back as the parting left it, added to `coincidences`.
     ///
     /// # Errors
     ///
     /// As [`Self::after`].
-    fn fold(
+    fn fold<F: Fn(Cell) -> Result<End, Unspelled>>(
         remerge: Option<Self>,
         (merged, mut output, mut joins): OutputRows,
         coincidences: &mut Vec<crate::Coincidence>,
-        zero_rows: impl FnOnce(&[super::edge_join::ClassZero]) -> Vec<crate::Coincidence>,
+        read_back: &ReadBack<F>,
     ) -> Result<OutputRows, BooleanError> {
         let Some(remerge) = remerge else {
             return Ok((merged, output, joins));
         };
-        coincidences.extend(zero_rows(&remerge.class_zeros));
+        coincidences.extend(join_rows(&remerge.class_zeros, read_back));
         let merged = remerge.after(merged, &mut output, &mut joins)?;
         Ok((merged, output, joins))
     }
@@ -9116,7 +9116,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 remerge,
                 (merged, output, edge_joins),
                 &mut coincidences,
-                |zeros| join_rows(zeros, &read_back),
+                &read_back,
             )?;
             let body = gate(
                 body,
@@ -12421,6 +12421,72 @@ mod join_row_rows {
         assert!(
             join_rows(&[zero(e1, minted)], &read(ledger(a, Mints::default()))).is_empty(),
             "an edge the op minted names no input cell: no row"
+        );
+    }
+
+    /// **The joins after the parting read its mints through the op's one
+    /// read-back** ([`super::Remerge::fold`]): a class Zero the merge after
+    /// the parting joined, `gone` an edge the parting minted along input
+    /// edge `e2` (its twin, here a key the clone never held) and `kept`
+    /// input edge `e1`, is no row while the read-back holds no parting
+    /// lineage, and is the row `[e2, e1]` once the parting has written
+    /// the twin's ([`super::ReadBack::minted_edge`]). No suite fixture
+    /// reaches a class Zero in the merge after a parting, so the fold is
+    /// pinned here. *Breaks if* the fold reads its class Zeros by any
+    /// reader but the one the parting wrote into.
+    #[test]
+    fn the_joins_after_the_parting_read_its_twin_as_the_edge_it_parted() {
+        let tol = Tol::witness();
+        let a = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let edges: Vec<_> = a.edges().map(|(e, _)| e).collect();
+        let (e1, e2) = (edges[0], edges[1]);
+        let mut later = a.clone();
+        let (t0, t1) = later
+            .get_curve_geom(later.get_edge(e2).unwrap().curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .params();
+        let twin = crate::construction::Construct::split_edge(&mut later, e2, 0.5 * (t0 + t1), tol)
+            .unwrap()
+            .new_edge;
+        let views = [&KeyView::Direct, &KeyView::Absent];
+        let desc = super::Descendants::default();
+        let l = ledger(&a, Mints::default());
+        let mut read_back =
+            super::ReadBack::new(|c| super::output_input_end(c, &l, views, &desc, [&a, &a]));
+        let margin = MarginDiag::value(2e-10);
+        let fold = |read_back: &super::ReadBack<_>| {
+            let remerge = super::Remerge {
+                merged: Default::default(),
+                class_zeros: vec![ClassZero {
+                    gone: twin,
+                    kept: e1,
+                    margin,
+                }],
+            };
+            let first = (
+                Default::default(),
+                super::output_substitutions(&[], &Default::default(), &[], &[]).unwrap(),
+                Vec::new(),
+            );
+            let mut rows = Vec::new();
+            super::Remerge::fold(Some(remerge), first, &mut rows, read_back).unwrap();
+            rows
+        };
+        assert!(
+            fold(&read_back).is_empty(),
+            "before the parting writes its twin, the twin reads back to no input edge: no row"
+        );
+        read_back.minted_edge((twin, e2)).unwrap();
+        let rows = fold(&read_back);
+        let [row] = rows.as_slice() else {
+            panic!("one row once the twin reads back as the edge it parted, got {rows:?}");
+        };
+        assert_eq!(
+            row.cells,
+            [e2, e1].map(|e| crate::RowCell::edge(Operand::A, e)),
+            "the twin reads as the input edge it was parted from, gone first"
         );
     }
 
