@@ -43370,7 +43370,8 @@ mod presentation_rows {
             edges: vec![(0, 0), (1, 1)],
             vertices: vec![vertex(1)],
         };
-        for plus in [true] {
+        {
+            let plus = true;
             let (face, same, other) = (
                 seam_section(plus, None),
                 seam_section(plus, None),
