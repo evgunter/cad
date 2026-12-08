@@ -149,3 +149,16 @@ What moved:
 - Both ask for a count over the suites of what the first addition's test fires on, before it is built.
 
 Round 11 (`...-round11-questions.md`, sent 03:12Z): the dovetail against the first text and any counter-example to the lens test; one text for each bullet; the count (asked of the lane at 03:13Z as 7i, both tests, no cut built).
+
+## Round 11 (sent 2026-12-08T03:12Z; replies `...-round11-A.md`, `...-round11-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 10 reply whole and the same four questions. Tokens as the harness reports them after the round: A 156,904, B 295,559.
+
+What moved:
+- **The first addition's test: B MOVED to A's lens text, word for word.** B checked the dovetail against the nearest-point text as it would be built (a straight side is one chord, read in `chords.rs`) and found it a counter-example. A stands, and adds that an exemption for straight sides would not save the nearest-point text (a crowned slot bottom). Neither found a counter-example to the lens test. A names one inexactness on cones: the fold read is in space and the crossing in the unrolling, and on one frustum the read fires in a band of heights (0.0228 to 0.0234) where the unrolled chords do not cross (computed).
+- **The second bullet's text: B MOVED to A's**, for its reason sentence and its last sentence ("every other fold").
+- **The count:** both add bodies and reads to it (the dovetail, plain and crowned; a pinch ring; ties on walked cones; the thin torus as a control; five pieces a turn as well as eight; what main does with each firing face; hand-splits of the flat ring and the filled hole). Sent to the lane as additions to 7i.
+
+**AGREED after eleven rounds.** The two README additions are A's round 10 texts, which both sign. The `[ev]` PR 8761 was updated at 03:17Z: the README (commit `3dc6a4b6471`), the fork-log row's reconciliation and to-Ev cells (`c3447973c17`), and the body, which now carries each designer's final For Ev whole and each first report, labels only. The count (7i) is out; the body says it is being counted and that a count against the expectation brings the text back to the designers.
+
+Orchestrator's errors this fork, for the readout: the `[ev]` PR was opened after round 6 while three measurements were still out, and one of them (7e) overturned its first addition within hours; a hold note went on the body at once. The commit `3dc6a4b6471` names a fork-log change it does not carry (a script failed between the two edits); the next commit says so.
