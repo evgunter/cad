@@ -182,3 +182,12 @@
     - The inside-span sides are guarded only by the confirm, with a partial-only pin.
   - NOTEs: `span_ends` leans on the catch-all in `end_to_end`; there is copied code.
   - Awaiting B.
+- 2026-12-08 (orchestrator): PR 8750 reviewer B: merge, nothing blocking.
+  - Its probes match A's. The same pairing-by-index MINOR: a cut vertex is presented that no record states.
+  - Three more surviving mutants: the count check, the "on the other edge" half of the end ruling, and self-turning classes.
+  - Sides: one code path for every overlap kind.
+- 2026-12-08 (orchestrator): fix pass sent for 8750.
+  - Required before merge: pair pieces by their end names, so the question presents no cut vertex that no record states.
+  - Also: pin or remove each surviving check; bring the piece class check into tier 3′ (EdgeUnrecordedPair) or disclose the deviation; pin the new kinds and the one-sided and inside spans at the gate.
+  - Small items: match Overlap explicitly; give `one` and `cuts_face` one home each; give the flush-line row its frontmatter (P1 for now).
+  - Reviewer sessions archived.
