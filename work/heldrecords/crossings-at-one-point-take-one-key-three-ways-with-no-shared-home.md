@@ -56,8 +56,9 @@ second key. A scratch build (`heldrecords/crossings-one-key-measure-probe`)
 counted, as each `part_riders` returned, the vertex point keys holding
 bitwise-equal points, and panicked wherever a division or
 `rest_on_boundary` ran. Hosted probe run 47886903974, over topo, sweep and
-editor-core with the slow set, reached ten rows, all in topo:
-`three_solids_on_one_line` ×2, `review_4831_probes::p12_…`,
+editor-core with the slow set, reached ten rows. Two are in `topo::all`,
+`three_solids_on_one_line` ×2. Eight are in `sweep::all`:
+`review_4831_probes::p12_…`,
 `edges_lying_in_a_face_part_wherever_they_lie` ×3,
 `an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle…`,
 `a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce…`,
