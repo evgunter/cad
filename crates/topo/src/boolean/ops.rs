@@ -1392,13 +1392,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [&fin.clone_a, &fin.clone_b],
         band,
     )?;
-    let read_back = |c| output_input_end(c, &ledger, views, &desc, [a, b]);
+    let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
     coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts, lineage) = super::slit::part_riders(
+    let (parted, contacts) = super::slit::part_riders(
         &mut body,
         &contacts,
-        (&mut coincidences, &read_back),
+        (&mut coincidences, &mut read_back),
         band,
         tol,
     )?;
@@ -1417,7 +1417,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         remerge,
         (merged, output, edge_joins),
         &mut coincidences,
-        |zeros| join_rows(zeros, &|c| read_back(lineage.root(c))),
+        |zeros| join_rows(zeros, &read_back),
     )?;
     body.sweep_and_close();
     let body = gate(
@@ -5786,10 +5786,13 @@ fn cite_rows(
 /// twice, and an edge the op minted on no input edge (a section edge, a
 /// chord across a face) lies on no input edge, so neither is a row: the
 /// first is structure, the second is
-/// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`.
-fn join_rows(
+/// `work/pcert/a-join-onto-an-op-minted-edge-records-no-row.md`. Each
+/// edge is read by the op's one read-back `read`, which after a parting
+/// reads a cell the parting minted as the cell it was minted from
+/// ([`ReadBack`]).
+fn join_rows<F: Fn(Cell) -> Result<End, Unspelled>>(
     zeros: &[super::edge_join::ClassZero],
-    read: &super::slit::InputEnd<'_>,
+    read: &ReadBack<F>,
 ) -> Vec<crate::Coincidence> {
     zeros
         .iter()
@@ -5808,14 +5811,122 @@ fn join_rows(
         .collect()
 }
 
-/// The input edge the edge `e` lies on, by the op's one read-back `read`
-/// ([`output_input_end`], after the parting through its lineage,
-/// [`super::slit::PartingLineage`]); `None` for an edge the op minted, or
-/// one whose lineage that reading does not follow.
-fn join_input_edge(e: EdgeKey, read: &super::slit::InputEnd<'_>) -> Option<crate::RowCell> {
-    read(Cell::Edge(e))
+/// The input edge the edge `e` lies on, by the op's one read-back
+/// ([`ReadBack::input_end`]); `None` for an edge the op minted, or one
+/// whose lineage that reading does not follow.
+fn join_input_edge<F: Fn(Cell) -> Result<End, Unspelled>>(
+    e: EdgeKey,
+    read: &ReadBack<F>,
+) -> Option<crate::RowCell> {
+    read.input_end(Cell::Edge(e))
         .ok()
         .map(|(input, cell)| crate::RowCell::Input { input, cell })
+}
+
+/// **The op's one read-back from the result's cells to its input's**:
+/// `read` takes a cell of the body as it came to the parting to the cell
+/// of the op's input it lies in ([`output_input_end`]), and the parting
+/// writes into it each cell it mints ([`super::slit::part_riders`]), so
+/// every reading after the parting takes a cell the parting minted to the
+/// cell it was minted from first. The rows read cells only through
+/// [`Self::input_end`], so no reading after a parting can leave the
+/// parting's lineage out.
+pub(super) struct ReadBack<F> {
+    read: F,
+    /// Each edge the parting minted, to the edge of the body as it came
+    /// in that it was minted from, on its carrier: each division's pieces
+    /// of the edge and of every loop edge it crossed, each piece of a
+    /// boundary edge an end rests on, each parting's twin.
+    edges: crate::lineage::Minted<EdgeKey>,
+    /// Each face the parting divided off another, to that face.
+    faces: crate::lineage::Minted<FaceKey>,
+}
+
+impl<F: Fn(Cell) -> Result<End, Unspelled>> ReadBack<F> {
+    /// The read-back `read`, before any parting.
+    pub(super) fn new(read: F) -> Self {
+        Self {
+            read,
+            edges: crate::lineage::Minted::new(crate::lineage::LineageRows::EdgeDivisions(None)),
+            faces: crate::lineage::Minted::new(crate::lineage::LineageRows::FaceDivisions),
+        }
+    }
+
+    /// The cell of the op's input `cell` lies in: a cell the parting
+    /// minted read as the cell it was minted from, then by `read`. A
+    /// vertex is read as given: the parting's lineage holds no vertex,
+    /// and no row reads one back here (a parting's row is an edge and a
+    /// face, a join's two edges).
+    ///
+    /// # Errors
+    ///
+    /// `read`'s ([`Unspelled`]).
+    pub(super) fn input_end(&self, cell: Cell) -> Result<End, Unspelled> {
+        (self.read)(match cell {
+            Cell::Edge(e) => Cell::Edge(self.edges.root(e)),
+            Cell::Face(f) => Cell::Face(self.faces.root(f)),
+            Cell::Vertex(_) => cell,
+        })
+    }
+
+    /// Records that the parting minted edge `new` from `from`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::lineage::Minted::push`]'s.
+    pub(super) fn minted_edge(
+        &mut self,
+        row: (EdgeKey, EdgeKey),
+    ) -> Result<(), crate::lineage::RowRefusal> {
+        self.edges.push(row)
+    }
+
+    /// Records that the parting divided face `new` off `from`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::lineage::Minted::push`]'s.
+    pub(super) fn minted_face(
+        &mut self,
+        row: (FaceKey, FaceKey),
+    ) -> Result<(), crate::lineage::RowRefusal> {
+        self.faces.push(row)
+    }
+
+    /// **Every edge of `body` reads back to an input edge or as one the op
+    /// minted, and every face to an input face**, where debug assertions
+    /// are on: each stage before the reading hands its mints to it, or
+    /// keeps a surviving cell's key where it kills one. The parting reads
+    /// it on the body as it comes in and as it leaves.
+    ///
+    /// # Panics
+    ///
+    /// Where debug assertions are on and an edge reads back
+    /// [`Unspelled::Lineage`] or a face reads back to none: a stage
+    /// minted the cell and handed the read-back no lineage.
+    pub(super) fn debug_every_cell_reads_back<T: Real>(&self, body: &Body<T>) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
+        for (e, _) in body.edges() {
+            let read = self.input_end(Cell::Edge(e));
+            debug_assert!(
+                read != Err(Unspelled::Lineage),
+                "edge {e:?} reads back to no input cell: a stage minted it without handing its \
+                 lineage to the read-back (provenance {:?})",
+                body.edge_provenance_of(self.edges.root(e))
+            );
+        }
+        for (f, _) in body.faces() {
+            let read = self.input_end(Cell::Face(f));
+            debug_assert!(
+                read.is_ok(),
+                "face {f:?} reads back to no input face ({read:?}): a stage minted it without \
+                 handing its lineage to the read-back (provenance {:?})",
+                body.face_provenance_of(self.faces.root(f))
+            );
+        }
+    }
 }
 
 /// **Why [`output_input_end`] reads a cell back to no input cell.**
@@ -8978,14 +9089,15 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [&red.a, &red.b],
                 band,
             )?;
-            let read_back =
-                |c| output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine]);
+            let mut read_back = ReadBack::new(|c| {
+                output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
+            });
             coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts, lineage) = super::slit::part_riders(
+            let (parted, contacts) = super::slit::part_riders(
                 &mut body,
                 &contacts,
-                (&mut coincidences, &read_back),
+                (&mut coincidences, &mut read_back),
                 band,
                 tol,
             )?;
@@ -9004,7 +9116,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 remerge,
                 (merged, output, edge_joins),
                 &mut coincidences,
-                |zeros| join_rows(zeros, &|c| read_back(lineage.root(c))),
+                |zeros| join_rows(zeros, &read_back),
             )?;
             let body = gate(
                 body,
@@ -9359,9 +9471,10 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&red.a, &red.b],
         band,
     )?;
-    coincidences.extend(join_rows(&class_zeros, &|c| {
-        output_input_end(c, &ledger, [&a_view, &b_view], &desc, inputs)
-    }));
+    coincidences.extend(join_rows(
+        &class_zeros,
+        &ReadBack::new(|c| output_input_end(c, &ledger, [&a_view, &b_view], &desc, inputs)),
+    ));
     share_recorded_points(
         &mut body,
         (&contacts, &coincidences),
@@ -12248,8 +12361,9 @@ mod join_row_rows {
         let views = [&KeyView::Direct, &KeyView::Absent];
         let desc = super::Descendants::default();
         let (a, desc) = (&a, &desc);
-        let read =
-            |ledger: Ledger| move |c| super::output_input_end(c, &ledger, views, desc, [a, a]);
+        let read = |ledger: Ledger| {
+            super::ReadBack::new(move |c| super::output_input_end(c, &ledger, views, desc, [a, a]))
+        };
         let margin = MarginDiag::value(2e-10);
         let zero = |gone, kept| ClassZero { gone, kept, margin };
 
@@ -12439,9 +12553,12 @@ mod join_row_rows {
                 ledger.incidence[0].edge.contains_key(&e),
                 "the ledger's incidence holds every clone edge, chords too"
             );
-            match super::join_input_edge(e, &|c| {
-                super::output_input_end(c, &ledger, views, &desc, [&a, &b])
-            }) {
+            match super::join_input_edge(
+                e,
+                &super::ReadBack::new(|c| {
+                    super::output_input_end(c, &ledger, views, &desc, [&a, &b])
+                }),
+            ) {
                 Some(crate::RowCell::Input {
                     input: Operand::A,
                     cell: Cell::Edge(root),
