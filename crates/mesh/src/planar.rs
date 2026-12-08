@@ -215,7 +215,6 @@ use crate::boundary::loop_edges;
 use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
-use geom_brep::PolygonOrientation;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -436,6 +435,15 @@ fn triangulate_chart(
     loops: &[Vec<u32>],
     polygons: &[Vec<[f64; 2]>],
 ) -> Result<Vec<[PatchVertex; 3]>, TessellateError> {
+    // The ring rule, before the fill, on the loops that have an
+    // orientation (`region::require_ring_against_outer`).
+    if let Some(outer) = crate::region::orientation_of(&polygons[0]) {
+        for ring in &polygons[1..] {
+            if let Some(ring) = crate::region::orientation_of(ring) {
+                crate::region::require_ring_against_outer(fk, outer, ring)?;
+            }
+        }
+    }
     // CDT: every loop's points first, then the boundary constraints.
     // The two passes must not interleave: inserting a vertex that lands
     // exactly on an existing constraint edge splits it, which would
@@ -602,18 +610,7 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
-    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside).map_err(|e| {
-        // A ring wound with its outer loop breaks the hand check's premise
-        // rather than its chords: the chart lane's name for it
-        // (`trimmed::trim_orientation`), read by the same rule.
-        let of = |poly: &[[f64; 2]]| PolygonOrientation::of_signed_area(shoelace2(poly));
-        let outer = of(&polygons[0]);
-        if outer.is_some() && polygons[1..].iter().any(|ring| of(ring) == outer) {
-            TessellateError::TrimLoopOrientation { face: fk }
-        } else {
-            e
-        }
-    })?;
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside)?;
     Ok(triangles)
 }
 

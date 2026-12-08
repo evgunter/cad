@@ -359,7 +359,7 @@ use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
-use crate::planar::{Pinches, Walk, shoelace2};
+use crate::planar::{Pinches, Walk};
 use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
@@ -2998,7 +2998,7 @@ fn trim_orientation(
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
     let of = |points: &[(f64, f64, u32)]| {
         let poly2: Vec<[f64; 2]> = points.iter().map(|&(u, v, _)| [u, v]).collect();
-        PolygonOrientation::of_signed_area(shoelace2(&poly2))
+        crate::region::orientation_of(&poly2)
     };
     let Some(orientation) = of(trim.outer()) else {
         return Ok(None);
@@ -3009,10 +3009,7 @@ fn trim_orientation(
     for ring in trim.rings() {
         match of(ring) {
             None => return Ok(None),
-            Some(r) if r == orientation => {
-                return Err(TessellateError::TrimLoopOrientation { face: fk });
-            }
-            Some(_) => {}
+            Some(r) => crate::region::require_ring_against_outer(fk, orientation, r)?,
         }
     }
     Ok(Some(orientation))

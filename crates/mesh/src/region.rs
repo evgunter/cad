@@ -1,7 +1,8 @@
 //! **Which CDT faces a face's loops bound**: the even-odd reading the
-//! planar and chart lanes classify their triangles by, and the two
-//! refusals it implies: for loops that bound nothing, and for loops
-//! whose fill puts the face on the wrong side of one of them.
+//! planar and chart lanes classify their triangles by, the two
+//! refusals it implies (for loops that bound nothing, and for loops
+//! whose fill puts the face on the wrong side of one of them), and the
+//! ring rule both lanes read before they fill.
 //!
 //! The reading is combinatorial: a boundary side's crossing count is how
 //! often the loops' constraints realise that CDT edge, and the flood
@@ -20,7 +21,40 @@ use spade::{
 };
 use topo::FaceKey;
 
+use geom_brep::PolygonOrientation;
+
 use crate::types::TessellateError;
+
+/// A loop's orientation in its chart, read off its shoelace sum
+/// ([`crate::planar::shoelace2`], [`PolygonOrientation::of_signed_area`]):
+/// `None` for a loop of no area, or of a poisoned one.
+pub(crate) fn orientation_of(poly: &[[f64; 2]]) -> Option<PolygonOrientation> {
+    PolygonOrientation::of_signed_area(crate::planar::shoelace2(poly))
+}
+
+/// **The ring rule**: a ring bounds its face from inside and winds the
+/// other way from its outer loop (the interior-left rule,
+/// `crates/topo/README.md` "Topology conventions"), on either lane and
+/// wherever the ring lies. Both lanes read it before they fill, on
+/// loops that have an orientation ([`orientation_of`]); a loop with
+/// none is each lane's own: the chart lane carries it on as a polygon
+/// with no orientation (`trimmed::trim_orientation`), the planar lane
+/// meshes it (a slit's two traversals have no area).
+///
+/// # Errors
+///
+/// [`TessellateError::TrimLoopOrientation`] where `ring` winds as
+/// `outer` does.
+pub(crate) fn require_ring_against_outer(
+    face: FaceKey,
+    outer: PolygonOrientation,
+    ring: PolygonOrientation,
+) -> Result<(), TessellateError> {
+    if ring == outer {
+        return Err(TessellateError::TrimLoopOrientation { face });
+    }
+    Ok(())
+}
 
 /// A CDT edge's identity as an unordered pair of vertex indices.
 pub(crate) fn edge_key(
