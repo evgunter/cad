@@ -500,7 +500,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::census::LINE_WEDGE_AFTER_LEAVING
         | crate::census::LINE_WEDGE_BEFORE_ARRIVING
         | crate::census::LINE_WEDGE_TURN
-        | crate::census::LINE_WEDGE_STRAIGHT => BooleanDecision::LineWedges.subject(),
+        | crate::census::LINE_WEDGE_STRAIGHT
+        | "pm_census_wedge_straddle"
+        | "pm_census_wedge_bend"
+        | "pm_census_wedge_bend_straddle" => BooleanDecision::LineWedges.subject(),
         "plane_eq_parallel" => PlaneRung::Parallel.subject(),
         "plane_eq_orient" => PlaneRung::Orientation.subject(),
         geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL => refusal_routes::CYLINDER_AXES_PARALLEL,

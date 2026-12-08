@@ -13,7 +13,9 @@
 //!
 //! Two edges' interiors meet when [`geom_brep::curve_pair::meet`], the
 //! one reading of two carrier spans' meetings, places a meeting on both
-//! interiors (C5, `crates/geom-brep/README.md`). A closed edge whose
+//! interiors (C5, `crates/geom-brep/README.md`); the census reads it
+//! through [`meet_unlogged`], its verdicts off the log and its
+//! escalations on it (ledger row F49). A closed edge whose
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
 //! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
@@ -23,7 +25,7 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd, meet,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -591,25 +593,25 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census reads them**: [`meet`], held
-/// off the node's verdict log (ledger row F49 in
-/// `docs/predicate-dimension-audit.md`). The meeting's walk and pose
-/// take another route at a scalar whose sums are enclosures than at the
-/// `f64` witness, so its route decisions logged would part the two
-/// lanes' vectors at every finish the census reads curved edges in;
-/// what the census decides of the meeting reaches the node as the
-/// finish's findings.
+/// **Two spans' meetings as the census reads them**, the census's one
+/// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
+/// node's verdict log and its escalations forwarded to it (ledger row
+/// F49 in `docs/predicate-dimension-audit.md`). The meeting's walk and
+/// pose take another route at a scalar whose sums are enclosures than at
+/// the `f64` witness, so its route's verdicts logged would part the two
+/// lanes' vectors; an escalation it raises is the node's undecided
+/// reading, which the subdivision driver refines.
 pub(super) fn meet_unlogged<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    geom_core::k_stats::unlogged("F49", || meet(a, b, band))
+    geom_core::k_stats::unlogged_but_escalations("F49", || geom_brep::curve_pair::meet(a, b, band))
 }
 
-/// **The first meeting [`geom_brep::curve_pair::meet`] places on both
-/// of `a`'s and `b`'s interiors** — pass 5′'s reading
-/// (`census::sweep_curved_edge_edge`). `Some(None)` where none is placed;
+/// **The first meeting [`meet_unlogged`] places on both of `a`'s and
+/// `b`'s interiors**: pass 5′'s reading (`census::sweep_curved_edge_edge`),
+/// a curved edge–edge record's confirm, and [`super::curved_overlap`]. `Some(None)` where none is placed;
 /// `None` where a decision escalated or an edge is not read (pushed).
 pub(super) fn interiors_meeting<T: Decide>(
     body: &Body<T>,
@@ -623,7 +625,7 @@ pub(super) fn interiors_meeting<T: Decide>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
-/// The first meeting [`meet`] places on both
+/// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
 fn interior_meeting<T: Decide>(
@@ -1687,10 +1689,13 @@ mod tests {
     /// **The census reads two curved edges' meeting off the log, alike
     /// at `f64` and at `Interval`** (ledger row F49): on two quarters of
     /// one circle sharing an end, each lane's reading records no
-    /// `curve_pair` decision, where [`meet`] on the same spans records
-    /// some, and both lanes decide the pair alike.
+    /// `curve_pair` verdict, where `curve_pair::meet` on the same spans
+    /// records some.
     ///
-    /// Red where [`super::meet_unlogged`] runs `meet` on the log.
+    /// Red where [`super::meet_unlogged`] logs the route's verdicts. The
+    /// last assertion, that both lanes decide the pair alike, is the
+    /// fixture's premise and not the parity: on this pair both lanes
+    /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
         fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
@@ -1730,6 +1735,117 @@ mod tests {
             read::<geom_core::Interval>(tol),
             met,
             "the two lanes read the pair apart"
+        );
+    }
+
+    /// **An undecided meeting reaches the node's log as an escalation**
+    /// (ledger row F49): the in-band triple contact of an ellipse and its
+    /// osculating circle
+    /// (`a_meeting_of_two_curves_that_are_not_one_is_no_overlap`), read
+    /// as `census::curved_overlap` reads it for ∖'s unjoined coincidence,
+    /// its errors thrown away. The meeting's escalation is the
+    /// subdivision driver's cue (`drive::classify_replay`), so it must
+    /// stand on the enclosing log though the route's verdicts do not.
+    ///
+    /// Red where [`super::meet_unlogged`] drops its escalations with its
+    /// verdicts (`k_stats::unlogged`).
+    #[test]
+    fn an_undecided_meeting_reaches_the_log_as_an_escalation() {
+        use core::f64::consts::{FRAC_PI_4, PI};
+        let e = ellipse(2.0, 1.0, Vec3::unit_x());
+        let theta = FRAC_PI_4;
+        let p = e.eval(theta);
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let speed = d1.norm();
+        let unit = d1 / speed;
+        let bend = (d2 - unit * d2.dot(unit)) / (speed * speed);
+        let radius = 1.0 / bend.norm();
+        let centre = p + bend * (radius * radius);
+        let osculating = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            (p - centre) / radius,
+        );
+        let key = |k: u64| -> crate::geometry::PointKey {
+            slotmap::KeyData::from_ffi(k | 1 << 32).into()
+        };
+        let held = |curve: Curve3<f64>, span: (f64, f64), end: u64| {
+            let ends = Some([(key(1), p), (key(end), curve.eval(span.1))]);
+            Read {
+                ends,
+                ..read(curve, span)
+            }
+        };
+        let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
+        let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
+        let (met, log) = geom_core::k_stats::detached(|| {
+            interior_meeting(
+                &Body::new(),
+                &ellipse_arc,
+                &circle_arc,
+                band(),
+                &mut Vec::new(),
+            )
+        });
+        assert!(met.is_none(), "the triple contact is read undecided");
+        assert!(
+            !log.recorded().escalations.is_empty(),
+            "the undecided meeting left no escalation on the enclosing log"
+        );
+        let route = log
+            .recorded()
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate.starts_with("curve_pair"));
+        assert_eq!(route.count(), 0, "the meeting's route reached the log");
+    }
+
+    /// **The census reaches `curve_pair::meet` only through
+    /// [`super::meet_unlogged`]** (ledger row F49): outside its test
+    /// items, no census source spells `curve_pair::meet` but the
+    /// wrapper's own body, nor imports `meet` or `*` from `curve_pair`.
+    /// Red where any of the wrapper's callers (`interior_meeting`,
+    /// `census::meetings`, `census::arc_interiors_meet`) reads `meet`
+    /// bare.
+    #[test]
+    fn the_census_reaches_meet_only_through_its_wrapper() {
+        use test_utils::source::{cfg_test_extents, code_only, repo_root};
+        let root = repo_root(env!("CARGO_MANIFEST_DIR"));
+        let dir = root.join("crates/topo/src/census");
+        let mut files = vec![root.join("crates/topo/src/census.rs")];
+        files.extend(
+            std::fs::read_dir(&dir)
+                .expect("census/ is readable")
+                .map(|e| e.expect("an entry").path())
+                .filter(|p| p.extension().is_some_and(|x| x == "rs")),
+        );
+        let mut spelled = Vec::new();
+        for path in &files {
+            let mut code = code_only(&std::fs::read_to_string(path).expect("a readable source"));
+            for extent in cfg_test_extents(&code.clone()) {
+                code.replace_range(extent.clone(), &" ".repeat(extent.len()));
+            }
+            let name = path.strip_prefix(&root).unwrap().display().to_string();
+            spelled.extend(code.matches("curve_pair::meet").map(|_| name.clone()));
+            for (at, _) in code.match_indices("curve_pair::{") {
+                let list = &code[at..at + code[at..].find('}').expect("a closed use list")];
+                let imports = list.split(|c: char| !c.is_alphanumeric() && c != '_');
+                assert!(
+                    !imports.clone().any(|w| w == "meet") && !list.contains('*'),
+                    "{name} imports meet from curve_pair: {list}"
+                );
+            }
+            assert!(!code.contains("curve_pair::*"), "{name} globs curve_pair");
+        }
+        assert!(
+            files.len() > 5,
+            "the census's sources were not found: {files:?}"
+        );
+        assert_eq!(
+            spelled,
+            ["crates/topo/src/census/curved.rs"],
+            "curve_pair::meet spelled"
         );
     }
 }

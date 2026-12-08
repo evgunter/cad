@@ -2,6 +2,8 @@
 //! (`topo::decision_words`): a finish that runs the census logs its
 //! decisions, and an editor's diagnosis names the one that flipped.
 
+#![allow(clippy::expect_used)]
+
 use std::collections::BTreeSet;
 
 use geom_core::Tol;
@@ -55,4 +57,66 @@ fn every_census_predicate_on_the_log_has_words() {
         wordless.is_empty(),
         "logged with no words: {wordless:?} (of {logged:?})"
     );
+}
+
+/// **Every `pm_census_*` name topo's production sources spell has
+/// words**: each string literal naming a census predicate outside a
+/// test item, in any file but the words table itself, read by
+/// `topo::decision_words`. The row above is what a run logs; this one
+/// is every name a run could log, whether or not a fixture reaches it.
+///
+/// Red where a census predicate is spelled with no words for it, or
+/// (the anti-vacuity half) where the scan finds fewer names than the
+/// census's passes spell.
+#[test]
+fn every_census_name_spelled_has_words() {
+    use test_utils::source::{balanced_end, code_only, repo_root, rust_sources};
+    let root = repo_root(env!("CARGO_MANIFEST_DIR"));
+    let table = root.join("crates/topo/src/boolean/mod.rs");
+    let mut names = BTreeSet::new();
+    for path in rust_sources(&root.join("crates/topo/src")) {
+        if path == table {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("a readable source");
+        if !text.contains("\"pm_census_") {
+            continue;
+        }
+        let bare = code_only(&text);
+        // Each `#[cfg(test)]` item: to its `;`, or its body's `}`.
+        let tests: Vec<std::ops::RangeInclusive<usize>> = bare
+            .match_indices("#[cfg(test)]")
+            .map(|(at, _)| {
+                let open = at + bare[at..].find(['{', ';']).expect("an item");
+                let end = match bare.as_bytes()[open] {
+                    b'{' => balanced_end(&bare, open).expect("a closed item"),
+                    _ => open,
+                };
+                at..=end
+            })
+            .collect();
+        // A literal: blank in the code view, past no `//` on its line,
+        // and in no test item.
+        for (at, _) in text.match_indices("\"pm_census_") {
+            let line = &text[text[..at].rfind('\n').map_or(0, |i| i + 1)..at];
+            if bare.as_bytes()[at] != b' '
+                || line.contains("//")
+                || tests.iter().any(|t| t.contains(&at))
+            {
+                continue;
+            }
+            let name: String = text[at + 1..].chars().take_while(|c| *c != '"').collect();
+            names.insert(name);
+        }
+    }
+    assert!(
+        names.len() > 40,
+        "the scan found {} census names: {names:?}",
+        names.len()
+    );
+    let wordless: Vec<&String> = names
+        .iter()
+        .filter(|p| topo::decision_words(p).is_none())
+        .collect();
+    assert!(wordless.is_empty(), "spelled with no words: {wordless:?}");
 }

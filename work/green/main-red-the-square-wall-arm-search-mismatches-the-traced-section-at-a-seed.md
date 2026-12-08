@@ -43,7 +43,10 @@ And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set pr
 
 ## 2026-12-08 — another seed (`heldrecords/census-log`, PR 8751's gate)
 
-One mismatch at `CAD_FUZZ_SEED=0xd941cd11ef9eae20 CAD_FUZZ_EFFORT=1`,
-on the gate's slow-set run (the PR edits `crates/topo/src/boolean/mod.rs`;
-nothing in `section_cert`). Red as well on that PR's merge base
-`68635fc5a` in a hosted `probe.yml` run, topo, default ε, slow set on.
+On this PR's gate (the PR edits `crates/topo/src/boolean/mod.rs`;
+nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
+`0xd941cd11ef9eae20` (one mismatch), `0xc4952a5d04486d58`,
+`0x44c53677ecc6ce62` and `0x62e1f6aa9ba5c8de`. Red as well on that
+PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
+ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
+that base.

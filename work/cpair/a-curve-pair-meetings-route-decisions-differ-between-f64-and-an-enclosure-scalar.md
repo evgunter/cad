@@ -39,9 +39,16 @@ meeting steers what is built.
 
 ## Owed
 
-Whether any other logged caller of `meet` (the Boolean's curved
-section, the split's) parts the two lanes' vectors on this route, and
-if so whether the route's decisions belong on the log at all. Not
+Whether any other logged caller of `meet` parts the two lanes' vectors
+on this route, and if so whether the route's decisions belong on the
+log at all. The production callers outside the census (2026-12-08):
+`topo` `boolean/reduce.rs` (two sites), `boolean/slit.rs`,
+`ring_path.rs` and `splitting/section_loops.rs`; `sweep`
+`loft/stacking.rs`; `geom-brep` `curve_face.rs` (its edge members);
+and
+`step-import` `knot_split.rs` and `normalize/singularity.rs`. The
+census's own sites go through `topo/src/census/curved.rs`
+`meet_unlogged`, whose escalations stay on the log (F49). Not
 measured: every logged `meet` caller over the corpus, `f64` against
 `Interval`, with the vectors compared per predicate. The parked
 `work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md`

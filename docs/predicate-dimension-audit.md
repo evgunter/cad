@@ -2126,49 +2126,59 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
-- **F49** (added by HELDRECORDS' census-log unit) every decision
+- **F49** (added by HELDRECORDS' census-log unit) every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
-  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, called
-  by the census's curved edge–edge reading (`interior_meeting`, which
-  serves pass 5′'s sweep, the confirm of a curved edge–edge record and
-  `curved_overlap`), its edge-against-boundary reading (`meetings`)
-  and its arc interiors (`arc_interiors_meet`).
+  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, the
+  census's one door to `meet`. Its callers: the curved edge–edge
+  reading (`interior_meeting`), which serves pass 5′'s sweep, the
+  confirm of a curved edge–edge record, and `curved_overlap`, which ∖
+  reads for an unjoined coincidence (`boolean/ops.rs`
+  `no_unjoined_coincidence`); the edge-against-boundary reading
+  (`meetings`); and the arc interiors (`arc_interiors_meet`).
 
-  **What keeps it off the log**: the meeting's route is the scalar's.
-  A closed-form arm's pose polishes its roots and asks which piece a
-  root is held on (`pose::Polish::closest`), and a walk asks where a
-  step ends and in what order its spans run; at an enclosure scalar
-  the polish and the steps land elsewhere than at the `f64` witness,
-  so the two lanes ask other questions about one meeting. Logged, the
-  `f64` extrude leaf of `cut_cylinder` and of `plate_param` records
-  hundreds of route decisions its `Interval` replay does not
+  **What keeps the verdicts off the log**: the meeting's route is the
+  scalar's. A closed-form arm's pose polishes its roots and asks which
+  piece a root is held on (`pose::Polish::closest`), and a walk asks
+  where a step ends and in what order its spans run; at an enclosure
+  scalar the polish and the steps land elsewhere than at the `f64`
+  witness, so the two lanes ask other questions about one meeting.
+  Logged, the `f64` extrude leaf of `cut_cylinder` and of
+  `plate_param` records route decisions its `Interval` replay does not
   (`curve_pair_pose_held_one_piece` 24 against 0,
   `curve_pair_walk_span_order` 46 against 16, measured with the census
   run at every finish), and the two vectors part at a finish whose
   census decides nothing differently.
 
-  **What its decisions still steer**, each reaching the node by
-  another door:
+  **The escalations stay on the log.** The scope is
+  `k_stats::unlogged_but_escalations`: it drops the route's verdicts
+  and marks and forwards every escalation the meeting raises to the
+  enclosing frame. `meet` runs at the `Interval` leaf as well as at the
+  witness, so an escalation there is the node's undecided reading,
+  which `drive::classify_replay` reads as its cue to bisect, or wholly
+  in band as a sliver it names. Dropped with the verdicts (F48's
+  `unlogged`), a leaf whose ∖ read a coincidence undecided would read
+  as one that decided.
+
+  **What the verdicts steered still reaches the node**:
   1. *A meeting placed on both interiors is a finding* (or confirms a
-     record): the finish refuses on it, or the record stands, and a
-     refused finish is the node's failure.
-  2. *A refusal is pushed typed* (`CensusEscalated`, or the meeting's
-     `MeetUnread` on both edges): the finish refuses, and the drive
-     reads the leaf's failure as its cue to bisect.
+     record, or is ∖'s coincidence): the finish refuses on it, or the
+     record stands, or ∖ refuses, each the node's outcome.
+  2. *A refusal* is the meeting's escalation, forwarded, and the
+     typed refusal the caller pushes.
   3. *No meeting* clears the pair. At an enclosure scalar that answer
-     holds over the whole box, so a leaf that finishes certifies what
-     it read.
+     holds over the whole box.
 
   **Why no reader loses by it.** The verdict-diff engine compares the
-  witness's verdicts with a leaf's; what the census concludes from the
-  meeting reaches both as the finish's outcome, which the engine
-  compares first. The subdivision driver's cue from a meeting the
-  census cannot read is the leaf's failure (2), not an escalation on
-  the log.
+  witness's verdicts with a leaf's; what the census concludes from a
+  meeting reaches both as the node's outcome. The subdivision driver
+  reads the escalation log, which this scope leaves whole.
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged("F49", ..)`**. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  **Carried as `k_stats::unlogged_but_escalations("F49", ..)`**. Not
+  a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
+  and `an_undecided_meeting_reaches_the_log_as_an_escalation`;
+  `geom-core` `k_stats::tests::a_route_scope_forwards_its_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by

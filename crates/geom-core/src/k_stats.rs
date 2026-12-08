@@ -924,6 +924,31 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     out
 }
 
+/// **Runs `work` with its verdicts and marks held off the log, and its
+/// escalations forwarded** to this thread's open frame — [`unlogged`]
+/// for a reading whose ROUTE is the scalar's but whose undecided
+/// outcomes are the node's. The verdicts would part the two lanes'
+/// vectors (rows one lane has and the other cannot); an escalation is
+/// the subdivision driver's cue to refine, or wholly in the band a
+/// sliver it names, and dropping it would read, to the driver, as a
+/// node that decided. K samples reach the installed sink as under
+/// [`unlogged`].
+///
+/// `ledger_row` is the audit row in `docs/predicate-dimension-audit.md`
+/// that argues why the verdicts are taken outside the log.
+pub fn unlogged_but_escalations<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
+    let scope = Bracket::open();
+    let out = work();
+    let recorded = scope.finish();
+    relog(&Recorded {
+        verdicts: Vec::new(),
+        escalations: recorded.escalations,
+        marks: Vec::new(),
+    });
+    out
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s
@@ -2739,6 +2764,40 @@ mod tests {
         let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
         assert_eq!(names, ["scope_before", "scope_after"]);
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        assert_eq!(open_frames(), 0);
+    }
+
+    /// **The route scope forwards its escalations and nothing else**: a
+    /// verdict and a mark taken inside [`unlogged_but_escalations`] are
+    /// gone, its escalation reaches the caller's frame in place, and the
+    /// scope's own frame is closed on the way out. Red where the scope
+    /// drops its escalations ([`unlogged`]'s rule) or keeps its verdicts.
+    #[test]
+    fn a_route_scope_forwards_its_escalations_and_drops_its_verdicts() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let bracket = Bracket::open();
+        assert_eq!(
+            decide("route_before", Margin::of(1.0f64), b),
+            Ok(Sign::Positive)
+        );
+        let inside = unlogged_but_escalations("F49", || {
+            assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
+            (
+                decide("route_verdict", Margin::of(-1.0f64), b),
+                decide("route_escalation", Margin::of(mid), b).is_err(),
+            )
+        });
+        assert_eq!(
+            inside,
+            (Ok(Sign::Negative), true),
+            "the scope hands its readings back"
+        );
+        let log = bracket.finish();
+        let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(names, ["route_before"]);
+        let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        assert_eq!(escalated, [Some("route_escalation")]);
         assert_eq!(open_frames(), 0);
     }
 
