@@ -189,6 +189,30 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 
 `walk_face` returns at its first fold, the one at 225° (chord 200° → 240°), so the other two are computed, not raised. The other faces: the outer cylinder wall (5v1) and the inner bore (3v1) entered the walk, and both planar annuli entered the planar lane (4v1 with loops of 9 and 8, 7v1 with 8 and 8). None raised an instrumented refusal before the cone's fold ended the call. Whether each would have completed is not read: the faces are meshed in an order the log does not fix, and the call returns at the first refusal.
 
+**7d. The fold read across a tube** (measured: a scratch lib test calling `validate::folded` and `validate::normal_bound` directly on `join::tests::less_box`'s torus faces; tubes 0.25, 0.1 and 0.01, ring 1, N irrelevant).
+- Triangle: A and B are the ends of a top-rim chord (v = π/2, u 156° and 204°), and C is a bottom-rim point (v = −π/2). The two windings read are A, B, C and B, A, C. Both torus faces, of sense `true`, read the same: the rims are shared, so the outward normals at the corners are ±y.
+- **C inside the chord's span (u 180°):** the corner dots (unnormalized normal · outward unit normal) are −0.0703, −0.0703, +0.0703 in one winding and the negatives in the other, against a bound of 1.5e-15. **Folded in both windings.**
+- **C at the chord's end (u 204°):** the dots are 0, 1.65e-16, 1.65e-16 against a bound of 1.7e-15: a tie, and `folded` reads a tie as folded. **Folded in both windings.**
+- The dots are the same at every tube thickness. The normal's y component is the cross product of the triangle's horizontal sides, which r does not enter.
+
+*Shows:* the prediction holds. A triangle across the tube from a top-rim chord to a bottom-rim point is read folded whichever way it is wound, at any thickness, and at the chord's end it is a tie read as a fold.
+
+**7f. The frustum with its large rim split at the folding azimuths** (trace 3's body, the large rim split by `Body::split_edge` at 135°, 180° and 225°, `mesh::tessellate`; measured).
+- At δ 0.0728 and 0.075 it **meshes**: `check_mesh` (closed, wound) passes, and so do `reach_probes::geometry_but_the_volume` and `geometry_enclosing` against the unsplit body.
+- The large rim is chorded per arc into **12 chords**: 0°–135° in four of 33.75°, 135°–225° in four of 22.5°, 225°–360° in four of 33.75°.
+- The outer cylinder wall (5v1) holds the same 13 points on that rim (and 9 on its top rim, every 40°) and meshes. The cone's small rim keeps its 8 points every 45°, so each small-rim point at 135°, 180° and 225° stands at a large-rim chord's end.
+- The other small-rim points (45°, 90°, …) are 5.6° off the middles of 33.75° chords. Computed: 0.95·cos(0.981·5.6°) = 0.9455 < cos(0.981·16.9°) = 0.958, so they are not past them.
+
+*Shows:* the prediction holds: once the small rim's points are the large rim's chord ends, the walk writes no fold and the body meshes closed.
+
+**7e. Dropping the folded lattice nodes** (a local hack in `TrimmedFace::emit`/`attempt`, not committed). A folded triangle with one lattice node and two boundary corners has its node removed from the candidates instead of a centre point added, and the face is triangulated again. Any other fold still takes the centre cure. On the `sweep` test's `torus(1, r)` less the brick x ≥ c, δ 1e9 and δ 1 alike:
+- **Variant A: drop only where the two boundary corners are one constrained chord.** At N = 8, tube 0.1, c 0.85, the first round drops all 12 nodes of the rows next to the rims (v 135°, 225°). Four folds then remain, each joining a middle-row node (v 180°) to a rim point and a section-curve point with no constraint between them. They take the centre cure, its points then fold on rim chords and are dropped, and the two alternate until the face's rounds run out (the hack loops; 20 drop rounds, 88 drops). **No mesh.**
+- **Variant B: drop the node of any folded triangle with exactly two boundary corners.** At N = 8, tube 0.1, c 0.85: **meshes, closed and outward-wound** (`check_mesh`, `differential::assert_outward`). 14 nodes dropped in 2 rounds (12 beside rim chords, then 2 middle-row nodes), with no centre cure.
+- **N = 5, tube 0.25, c 0.5, both variants:** meshes closed and outward-wound. One round drops 2 nodes (u 180° at v 150° and 210°, four chord folds).
+- No fold of boundary points alone appeared in any of these cells.
+
+*Shows:* on both traced cells, leaving the folded nodes out meshes the face where the centre cure does not converge, provided the drop also takes a node folded against two boundary points that are not one chord. *Does not show:* the certificate's margin after the drops (the mesh passed the face's δ verdict at δ 1e9 and 1 only), any other body, or the cost on the suites.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
