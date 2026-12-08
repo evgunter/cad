@@ -1982,3 +1982,10 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - `corner_read` / `unread_corners`, read by `beside_curve`, therefore no longer type such a vertex `Structural` at once: it is presented, or `Local` where a cell does not read it, and splits deeper.
   - `unsigned_against` is unchanged (it reads only `Reading::Conic`).
   - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
+
+- 2026-12-08 23:30Z — **8188 re-run against EMBEDCHART's PR 8747 (`periodic-both-shared`), which landed on main at 05:27Z after 8188's green head `0171960325`.**
+  - The merge itself was clean, so the hourly merge-tree check passed, but that check could not see that a heads-up branch reaching 8188's own `corner_read`/`unread_corners` path had landed. **CLASS:** a shepherding check tests whether every announced heads-up branch has landed, not only whether the PR still merges. Hourly check-ins from 06:00Z to 21:45Z missed it; the 22:45Z check caught it.
+  - The lane merged main (`2ad337dfe1`); the counts file was unchanged. One fix on top: 8747's `seam_corner` row now builds its `Corner` with `lens: false`.
+  - The lane re-ran all 518 `injective::` rows, the four witnesses and the plate row: no verdict moved. The plate's `Budget{Depth 40}` half kept its verdict, but its split receipts moved to 430/448/430/522 (from 406/464/406/526). That is likely 8747's cylinder reading changing which cells split; it was not traced.
+  - Head `5998e94327`, CI green on every job, commented for Ev (issuecomment-7534664986).
+  - 8195 and 8191 re-run against 8681 and 8747 when they restack.
