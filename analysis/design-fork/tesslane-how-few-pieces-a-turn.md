@@ -39,3 +39,11 @@ Round 2 replies (B about 01:14Z, A about 01:15Z; files `...-round2-A.md`, `...-r
 ## Round 3 (2026-12-08 01:15Z), a confirmation
 
 Dispatched: both designers (the same agents resumed), identical text (`...-round3-question.md`). Shown: each the other's round 2 reply whole. Asked: met or the one sentence that differs; any sentence of the other's wording it would not sign; anything wrong by reading.
+
+Round 3 replies (both about 01:15Z; files `...-round3-A.md`, `...-round3-B.md`): both MET, no one moved.
+- Each signs the other's README wording; B prefers A's round 2 wording because it names a walked *cylinder* face (a walked cone can fold at other angles, so the cone is a class of faces, not a width). B's precision: the fold comes at a corner a quarter turn from the midpoint of the opposite side.
+- Both give Ev the same two questions: (a) is how round a thing looks, at a δ that asks nothing of it, any concern of the certified mesher (no); (b) does a width hold N up only where a wider piece gives a wrong mesh or a refusal the lane cannot cure (yes).
+- Precisions for the orchestrator: `AnalyticRow::lattice_rows` lays one row on a cylinder strip whose boundary lies on one meridian, so "the cylinder's chart arm lays no node" is slightly too strong (it does not revive 6: that triangle is in the chart arm, which cures folds); "walked lane" and "chart lane" are one route (`tessellate::Route::Chart` → `trimmed::tessellate_trimmed`), so the quarter turn's named constant belongs beside `walk_face` in `trimmed.rs`.
+- Tokens after round 3: A 232,961 total; B 157,931 total.
+
+**Reconciliation ends: an AGREED recommendation, after three rounds** (round 1 crossed, round 2 met in substance, round 3 confirmed with no one moving). The rule: a width holds N up only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. The binding width: a walked cylinder face's quarter turn (`trimmed::walk_face`). The expected value: N = 5, likely, pending the traces. Mapping (unchanged from the dispatch record above): A = Fable 5.2, B = Opus 5.5.
