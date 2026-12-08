@@ -10304,11 +10304,18 @@ fn beside_leave(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> bool {
-    leaving_edge(piece, (w, th.corner.vertex), column, tau, ts, true, above, vertex, r, band)
+    let got = leaving_edge(piece, (w, th.corner.vertex), column, tau, ts, true, above, vertex, r, band)
         .is_some_and(|l| {
-            l.leaves == Leaves::Face
-                && onward.is_none_or(|up| line_advances(&l, column, toward(up), band))
-        })
+            (l.leaves == Leaves::Face || std::env::var_os("TMP_MUT_LEAVE").is_some())
+                && onward.is_none_or(|up| {
+                    std::env::var_os("TMP_MUT_SIDE").is_some()
+                        || line_advances(&l, column, toward(up), band)
+                })
+        });
+    if std::env::var_os("TMP_PFWL").is_some() {
+        eprintln!("[pfwl] beside_leave w={w} onward={onward:?} -> {got}");
+    }
+    got
 }
 
 /// **The corner's other edge leaves the curve read through it toward
@@ -28948,6 +28955,78 @@ mod presentation_rows {
             asked += 1;
         }
         assert!(asked > 0, "some cell reads both faces as runs");
+    }
+
+    /// **A run through a pinched vertex reads each straight wall ending
+    /// there by how it leaves the vertex** ([`beside_leave`]): about
+    /// `(1, 0)` the disc on the circle's two halves, both shared, is
+    /// pinched there by two lines into it, to `(0.6, ±0.4)`, so four
+    /// walls meet at the vertex. It is read as the circle through the
+    /// vertex, the lines beside it; and so where the lower half is an
+    /// ellipse of semi-axis `0.5`, the run on along it. A line leaving
+    /// the vertex out of the disc, to `(1.4, 0.4)`, is not read: red if
+    /// the leave test is dropped. Below the ellipse's straight angle, a
+    /// line `x = 1 + 0.015·y` runs into the disc of the upper half's
+    /// circle but crosses the ellipse at `y = −0.0075`, in the cell: not
+    /// read, red if a line advancing past the vertex is read against the
+    /// curve up to it.
+    #[test]
+    fn a_run_reads_the_straight_walls_ending_at_its_vertex_by_how_they_leave_it() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2, 3],
+            vertices: vec![vertex(1)],
+        };
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+        .expect("the half-ellipse");
+        let pinched = |lower: Option<(Curve3<Interval>, f64)>, ends: [(f64, f64); 2]| {
+            let mut b = halves(true, 11, lower);
+            for (k, end) in ends.into_iter().enumerate() {
+                let n = 3 + k as u64;
+                b.edges.push(segment(20 + n, [1, n], (1.0, 0.0), end));
+                b.vertices
+                    .insert(vertex(n), Point3::new(iv0(end.0), iv0(end.1), iv0(0.0)));
+            }
+            b.with_runs()
+        };
+        let read_of = |b: &Boundary| {
+            read(present_plane(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                band(),
+            ))
+        };
+        let into = [(0.6, 0.4), (0.6, -0.4)];
+        let pi = core::f64::consts::PI;
+        for (what, lower) in [
+            ("the circle", None),
+            ("the circle and the ellipse", Some((flat.clone(), pi))),
+        ] {
+            let got = read_of(&pinched(lower, into));
+            assert!(
+                matches!(got, Read::Of(..)),
+                "{what}, two lines into the disc: {got:?}"
+            );
+        }
+        let out = pinched(None, [(1.4, 0.4), (0.6, -0.4)]);
+        let got = read_of(&out);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a line leaving out of the disc: {got:?}"
+        );
+        let crossing = pinched(Some((flat, pi)), [(0.6, 0.4), (1.0 - 0.015 * 0.4, -0.4)]);
+        let got = read_of(&crossing);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a line past the vertex across the ellipse: {got:?}"
+        );
     }
 
     /// **A corner of two shared arcs is typed unread where no run reads
