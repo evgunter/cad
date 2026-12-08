@@ -11143,9 +11143,12 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
 /// cap, hangs a triangle on two struts: one into the body, `0.3` in from
 /// the wall and `0.3` down, the other out through the wall, `0.2` out,
 /// `0.3` down and `0.1` along it, so the flap crosses the wall along a
-/// segment from `V`. The negative beside that row's holds: red if the
-/// wall's run through `V` is certified against a face that leaves `V`
-/// through the wall.
+/// segment from `V`. The flap shares `V` alone with the wall, so the
+/// wall's corner there is read at a vertex the pair shares alone
+/// (`alone_run`), not as the two shared arcs' run: this row pins that
+/// path at a seam vertex, beside that row's holds. Red if a wall is
+/// certified at its seam vertex against a face that leaves it through the
+/// wall.
 #[test]
 fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
