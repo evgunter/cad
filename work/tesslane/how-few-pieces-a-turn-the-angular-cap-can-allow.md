@@ -7,7 +7,7 @@ opened: 2026-12-07
 priority: P2
 cost: M
 design: true
-refs: [8683]
+refs: [8683, 8752]
 ---
 
 
@@ -70,14 +70,14 @@ The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh n
 
 ## Weighed (2026-12-08): N is computed, and 5 is expected
 
-Two designers weighed it (three rounds; the record is PR EVPR's body and `docs/DESIGN-FORK-LOG.md`) and agree:
+Two designers weighed it (three rounds; the record is PR 8752's body and `docs/DESIGN-FORK-LOG.md`) and agree:
 
 - **N is computed, not chosen, and is not a look.** `[tolerance.chordal]` gives the certified mesher no angular criterion, so the only reading of N the text allows is the fewest pieces the lanes are correct at.
 - **The rule for what holds N up.** A lane states a width, as a named constant beside it, only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. A fold a lane cures by adding a point is a corrected first guess, as `[mesh.sizing]` treats a step. N is the least count, three or more, whose piece is under every stated width.
 - **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so **5 is expected** (likely, by reading), and it does not move with `trimmed::BOUNDARY_CLEARANCE`.
 - Nobody rewrites a lane only to bring N down.
 
-Ev's two questions are on PR EVPR: whether a coarse mesh owes anyone a look, and the rule above.
+Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and the rule above.
 
 **Owed before the number moves** (each a trace; none run yet):
 
