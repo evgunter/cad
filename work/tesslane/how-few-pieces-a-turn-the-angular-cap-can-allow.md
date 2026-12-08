@@ -139,3 +139,15 @@ This is not the brief's shape: the brief had a short chord on the small rim. Her
 | 5 | 14 | 892 | 13 | the same, and **31 (1)** | **31 / 62** |
 
 The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`'s cone, 5 rounds). The one face new at N = 5 is trace 1's torus less a box (`join::tests::every_lane_reads_the_pieces_of_its_split`, face 5v1): 31 rounds and 62 points, then the cure's own debris, refused. The rows red at 6 and 5 are the count pins the row already lists, the volume row, and at 5 the join row. *Shows:* below 8 the cure's work does not grow (no face nearer the budget of 32 at 6 than at 8), until one face at N = 5 exhausts it. That face takes no round at 8 or 6. *Does not show:* the slow set or `sweep` (the hosted N = 5 `sweep` run is the orchestrator's), nor torus bodies the fast set does not build.
+
+### 5. The pole-circle map
+
+`spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` was edited locally to record every cell and not stop at the first red (not committed). Each cell is one off × op × δ: the mesh, `check_mesh` and `assert_meshed_geometry` under `catch_unwind`, or the refusal. Run with `cargo nextest run -p sweep --test all -E 'test(…)' --no-capture` at N = 8, 6 and 5 on main. Measured: of the 72 cells, the 24 at 1e-5 from the pole refuse the boolean at every N (as the row asserts through `refuses_its_departure`). Of the other 48:
+
+| N | as the row expects | otherwise |
+|---|---|---|
+| 8 | 48 (39 mesh with their geometry held, the 9 at 1e-7 × δ 5e-2, 2e-2, 5e-3 refuse `FoldedTriangle`) | none |
+| 6 | 45 | 1e-7 × {a ∪ b, b ∪ a, a ∖ b} × δ 0.2: `FoldedTriangle` (faces 5v1, 3v3, 5v1) |
+| 5 | 45 | the same three cells, the same answers |
+
+**The diff:** 6 and 5 agree cell for cell, and differ from 8 only at δ 0.2 at 1e-7 from the pole, in all three ops. The 1e-3 row is green at every N. Raising site, from the instrumented log: those three cells end in **`TrimmedFace::attempt` at the end of its fold budget** (32 rounds; the folds left are at chart (3.1466, 1.5697), beside the pole at v = π/2). The nine cells refused at 8 end in that budget (δ 2e-2) or in `mid_cure` (δ 5e-2, 5e-3), the same at all three N. *Shows:* the pole-circle class's one new red below 8 is the sphere arm's fold cure at δ 0.2, the coarse cell joining the three that refuse at 8 already. It arrives at 6, and 5 adds nothing to this row. *Does not show:* whether the δ 0.2 cell at 8 converges near its budget (its rounds were not recorded on this row).
