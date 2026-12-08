@@ -807,12 +807,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        71,
-        20,
-        "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
-         joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
+        77,
+        24,
+        "the 24 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+         joins and winding (8), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 51, `overlap`'s 4 \
+         crossed, the test whether the meet moved it) and `Hull::support`'s meet of a \
+         revolved cell's two enclosures (4, behind both's `is_certified()`). Of the other 53, `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
          `coincidence` and \
@@ -831,11 +832,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
          refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
-         site, and report the confirmed separation's upper end (1)",
+         site, and report the confirmed separation's upper end (1); `stated_carrier`'s line \
+         arm (2) takes a stored line's origin and direction at their lower ends, only at a \
+         point scalar (`Witness::Inexact`), where the two ends are the one stored value",
     ),
     (
         "crates/topo/src/injective.rs",
-        335,
+        341,
         117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -881,7 +884,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          nothing: it is safe by mint, the product of the other edge's direction, read off a \
          `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
-         nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
+         nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
+         and `line_alike`'s and `plane_alike`'s meets, which offer a plane whose banded side \
+         `near_zero` then decides), \
          choose between two refusals (`pencil`), or read a constant latitude \
          (`chart_regular`). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \

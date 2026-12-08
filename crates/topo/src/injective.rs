@@ -15994,8 +15994,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - where every shared edge is a planar conic, each one's own plane in
 ///   turn: `n` its stored axis, `q` its stored centre. It lists that
 ///   conic, every other whose stored plane is the same value
-///   ([`one_plane`]), or whose stated circle a point-scalar body places
-///   in it ([`stated_one_plane`]), and their ends; a plane already listed
+///   ([`one_plane`]), and their ends; a plane already listed
 ///   is not built twice. Every other conic whose frame may lie in it
 ///   ([`plane_alike`]) it holds to the band ([`Banded`]);
 /// - through one line edge: `n` a chosen direction bisecting the faces'
@@ -16103,9 +16102,7 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        let one = |i: usize, j: usize| {
-            one_plane(frames[i], frames[j]) || stated_one_plane(rims[i], rims[j])
-        };
+        let one = |i: usize, j: usize| one_plane(frames[i], frames[j]);
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
@@ -16263,23 +16260,6 @@ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
     match (r.stated.as_ref(), s.stated.as_ref()) {
         (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
             a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir)
-        }
-        _ => false,
-    }
-}
-
-/// **Whether two circles' stored frames place one plane**
-/// ([`one_stated_plane`]), on a point-scalar body. An ellipse's frame is
-/// derived from its anchor, rounded ([`one_stated_conic`]), and is no
-/// stored fact to compare.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's frame is its stored frame; no ellipse's is read"
-)]
-fn stated_one_plane(r: &Rim, s: &Rim) -> bool {
-    match (r.stated.as_ref(), s.stated.as_ref()) {
-        (Some(Curve3::Circle(a)), Some(Curve3::Circle(b))) => {
-            one_stated_plane(&a.frame(), &b.frame())
         }
         _ => false,
     }

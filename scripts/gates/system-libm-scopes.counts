@@ -52,7 +52,7 @@ crates/topo/src/boolean/ops.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1
 crates/topo/src/contain.rs 1
-crates/topo/src/injective.rs 6
+crates/topo/src/injective.rs 5
 crates/topo/src/lib.rs 2
 crates/topo/src/offset_axial.rs 3
 crates/topo/src/readback.rs 1
