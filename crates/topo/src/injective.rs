@@ -35930,6 +35930,52 @@ mod presentation_rows {
         assert!(!one_plane((o, wide), (o, wide)), "one bracket twice");
     }
 
+    /// **Two line edges are parallel where a point-scalar body states
+    /// their directions one or opposed, and may hold one line where their
+    /// lifts meet** ([`stated_parallel`], [`line_alike`]): two seams of a
+    /// rod turned about `(1, 2, 3)`, stated with one direction, and with
+    /// it turned over, are parallel; a direction an ulp off is not. Their
+    /// lifts meet, as do a direction's and its negation's, and two
+    /// directions a quarter turn apart do not. Red if the stated
+    /// directions are compared within a tolerance, or the lifts' meeting
+    /// is read off one bracket alone.
+    #[test]
+    fn two_line_edges_are_parallel_as_stated_and_alike_as_lifted() {
+        let d = UnitVec3::stated(Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()))
+            .expect("unit within its rounding");
+        let off = UnitVec3::stated(Vec3::new(d.get().x.next_up(), d.get().y, d.get().z))
+            .expect("unit within its rounding");
+        let rim = |dir: UnitVec3<f64>, k: u64| {
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(k as f64 * 1e-6, 0.0, 0.0),
+                dir,
+            });
+            Rim {
+                key: edge(k),
+                arc: Some((
+                    line.clone().map_scalar(geom_core::lift::Embed),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                stated: Some(line),
+                ends: [vertex(2 * k), vertex(2 * k + 1)],
+                uses: Vec::new(),
+            }
+        };
+        let (a, b, c, e) = (rim(d, 1), rim(d, 2), rim(-d, 3), rim(off, 4));
+        assert!(stated_parallel(&a, &b), "one stated direction");
+        assert!(stated_parallel(&a, &c), "and its negation");
+        assert!(!stated_parallel(&a, &e), "a direction an ulp off");
+        let lifted = |r: &Rim| match r.arc.as_ref() {
+            Some((Curve3::Line(l), _)) => l.dir.get(),
+            _ => unreachable!("a line"),
+        };
+        assert!(line_alike(lifted(&a), lifted(&b)), "one direction's lifts");
+        assert!(line_alike(lifted(&a), lifted(&c)), "and its negation's");
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        assert!(!line_alike(x, y), "a quarter turn apart");
+    }
+
     /// **A point-scalar body's two circles are one where it stores their
     /// frames one up to the signs of their axes, and not where one axis
     /// alone is a rounding off** ([`one_conic`], [`one_stated_conic`],

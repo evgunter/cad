@@ -11501,8 +11501,18 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 }
 
 /// **A thin tube turned off its stored pose is embedded**, at both
-/// scalars: the torus and the rod of [`a_thin_tube_whose_halves_share_both_seams_is_embedded`],
-/// turned about `(1, 2, 3)` by `0.7`.
+/// scalars: the torus and the rod of
+/// [`a_thin_tube_whose_halves_share_both_seams_is_embedded`], a thousand
+/// ε round, turned about `(1, 2, 3)` by `0.7`. Turned, the rod's two seam
+/// lines and the torus's two equators lift to enclosures a rounding wide
+/// that are not one value. At `f64` the body states them parallel and
+/// coplanar, and at `Interval` the plane through one holds the other to
+/// the band (`injective`'s `Banded`), read by its value. Red for the rod
+/// where two shared lines get a plane through them only as one value
+/// (65,527 splits at `1e-6`). Red for the torus where a touching split
+/// halves the larger box before the cell a quarter turn round: two
+/// cells' boxes are alike to a rounding, set by their length, and the
+/// walk slices the tube along its length (65,533 splits).
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
