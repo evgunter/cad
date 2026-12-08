@@ -62,3 +62,11 @@ Round 4 replies (B about 02:04Z, A about 02:07Z; neither saw the other's; files 
 ## Round 5 (2026-12-08T02:06Z), a confirmation
 
 Dispatched: both designers (the same agents resumed), identical text (`...-round5-question.md`), each shown the other's round 4 reply whole. Asked: met or the sentence that differs; one clause wording; Ev's question (b) in one sentence; whether the cure's design is Ev's and which row holds it.
+
+Round 5 replies (B about 02:07Z, A about 02:08Z; files `...-round5-A.md`, `...-round5-B.md`): both MET; no one moved.
+- The clause: B signs A's round 4 wording as it stands ("Stated today: the walk's quarter turn", not "One binds": which width binds is the code's assertion to state). A's round 5 wording takes B's defect sentence without its pointer to a work row. The wording carried to the README is A's round 5.
+- Ev's question (b): A signs B's round 4 sentence ("…and not where some body reaches that refusal at every N").
+- The cure of the rim-chord fold: A says its design is Ev's (a fork with at least three shapes over two lanes, one of which changes what the README's clearance bullet decides); B says it is Ev's only if the cure changes that bullet. Both: weighed by designers first; neither has designed it. Row: A a new row naming the class, with the frustum row and the thin-torus row as witnesses; B the thin-torus row retitled once its instrumented run shows the site, the frustum row kept separate. A's caution: one cell (tube 0.1, x ≥ 0.5) probably meshes without the class being absent; the sweep of the box's face is the instrument.
+- Tokens after round 5: A 268,804 total; B 178,324 total.
+
+**Reconciliation ends again: AGREED, after five rounds** (rounds 4 and 5 after the `[ev]` PR opened, on the traces). The rule with its added clause; the walk's quarter turn the one width stated today; the torus refusal at 5 read as a defect of the rim-chord class; the value 5 if a thin torus refuses at N = 8 and 6 if not; both defects cured before N moves. Mapping unchanged: A = Fable 5.2, B = Opus 5.5.
