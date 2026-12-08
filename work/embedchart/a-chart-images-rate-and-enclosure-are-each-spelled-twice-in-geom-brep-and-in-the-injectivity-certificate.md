@@ -23,7 +23,14 @@ they differ in tightness, not only in words:
    (`pcurve_cache/rate.rs`, `ProjectedImage::rate_box` in
    `projected.rs`) reads one signed box per image piece and refuses a
    pole end (`ThroughSingularSet`). The arc rim's `g′` bounds are now
-   one spelling (`rate::iso_arc_g_rate`, read by both).
+   one spelling (`rate::iso_arc_g_rate`, read by both). Their refusals
+   still differ on one input: end weights of opposite sign give a NaN
+   skew, which the speed door refuses (`NonFinite`) while the rate box
+   answers `Ok` with a NaN window at `f64`. Positive ends are held only
+   by the mint (`joint_weights` reads a NURBS column's weights); a
+   hand-stated `IsoArc` can carry any, and main's speed door, whose
+   `f64::max` fold skipped the NaN, bounded such an image below its true
+   rate until 2026-12-07.
 2. **`speed_bound` refuses `RationalGeneral` where `rate_box` reads it.**
    `speed::general_speeds` refuses a general image with varying weights;
    `rate::net2_rate_box` reads it by the quotient rule. The only reader

@@ -1458,10 +1458,9 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     }
                     _ => whole,
                 };
-                let (d0, d1) = net.domain();
-                if !(part.start() >= d0 && part.end() <= d1) {
-                    return Err(NoSpeedBound::OutsideDomain);
-                }
+                // `part` lies in the piece, and a net image's pieces cut
+                // its knot domain, so no domain test is owed here: the
+                // asked span's is `rate_box`'s, before any piece clips it.
                 let homogeneous = |i: usize| {
                     let (c, w) = (net.control()[i], net.weights()[i]);
                     [c.x * w, c.y * w, c.z * w, w]

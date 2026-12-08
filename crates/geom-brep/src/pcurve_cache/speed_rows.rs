@@ -143,22 +143,6 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
             (bound, 0.0),
             "ends {ends:?}: the image's bound is its displacement times the rate"
         );
-        // The rate as the speed door spelled it before it read the rate
-        // box's (`λ` folded by `f64::max`, `1/(2m·sin(h/2))` at `m = 1`),
-        // and the rate box's own upper end: one number, bit for bit.
-        let skew = ends
-            .windows(2)
-            .map(|e: &[f64]| {
-                let lambda = (e[0] / e[1]).sqrt();
-                lambda.max(1.0 / lambda)
-            })
-            .fold(1.0_f64, f64::max);
-        let spelled = skew / (2.0 * 1.0 * Real::sin(angle / (2.0 * 1.0)));
-        assert_eq!(
-            bound.to_bits(),
-            spelled.to_bits(),
-            "ends {ends:?}: the shared rate is the speed door's closed form, bit for bit"
-        );
         let rate = image.rate_box(0.0, angle).unwrap();
         assert_eq!(
             rate.u_max.to_bits(),
@@ -173,6 +157,38 @@ fn an_arc_rims_rate_bounds_its_image_at_every_end_weight() {
         assert!(
             fastest >= 0.99 * bound,
             "ends {ends:?}: the bound {bound} is the sup the image reaches, not {fastest}"
+        );
+    }
+    // Several sub-arcs: the speed door reads the rate at the image's own
+    // sub-arc count, the rate box's upper end bit for bit, and it holds
+    // the image.
+    for spans in [2_u32, 3, 5] {
+        let angle = 1.9 * PI;
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=spans).map(|i| f64::from(i) / f64::from(spans)))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let ends: Vec<f64> = (0..=spans).map(|i| 1.0 + 3.0 * f64::from(i)).collect();
+        let image = Pcurve::IsoArc {
+            line: crate::ChartLine::row(0.0),
+            g0: 0.0,
+            gd: 1.0,
+            t0: 0.0,
+            angle,
+            breaks: KnotVector::clamped(knots, 1).unwrap(),
+            ends: ends.clone().into(),
+        };
+        let (speed, _) = image.speed_bound(0.0, angle).unwrap();
+        let rate = image.rate_box(0.0, angle).unwrap();
+        assert_eq!(
+            speed.to_bits(),
+            rate.u_max.to_bits(),
+            "{spans} sub-arcs: the speed is the rate box's upper end, bit for bit"
+        );
+        let (fastest, _) = sampled(&image, (0.0, angle), 20_000, (false, false));
+        assert!(
+            fastest <= speed * (1.0 + 1e-9),
+            "{spans} sub-arcs: the image moves at {fastest}, past its rate bound {speed}"
         );
     }
 }
