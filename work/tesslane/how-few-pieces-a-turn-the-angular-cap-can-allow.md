@@ -60,3 +60,40 @@ None of the failures at N = 4 is read past its message, and no site above predic
 - `walk::unwrap_tie` and `walk::band_columns` read a QUARTER turn: a column within a quarter turn of its reference is taken as its copy, and one farther is a tie zone or a refusal (`LiftedColumnOff`). A piece passes a quarter turn at N = 4 (112.5°) and not at N = 5 (86.4°): a candidate for the N = 4 failures above. Read, not run.
 - `trimmed::reach_graded` exempts a cone face whose `u` span is at most a quarter turn from grading (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`): its premise is a triangle reaching no further than a quarter turn, which a column wider than a quarter turn breaks at N ≤ 4. Read, not run.
 - `curved::pole_columns` and `trimmed::repeat_columns`: a quarter turn is 2 pieces at every cap in (¼, ½) of a turn, so at N = 8 (and any N from 5 to 8) the commonest window, a quarter turn whose step is vacuous, always arrives at the `nu == 2` shape and is lifted to 3. Read, and measured once: the needle funnel's half below its cut (2 counted, 3 laid).
+
+## Measured at N = 6, 5, 4 and 3 (2026-12-07 and 12-08, on the landed cap)
+
+Hosted probes (`probe.yml`, slow set, default ε), each tree one commit changing only `sizing::PIECES_PER_TURN`: N = 6, 4, 3 on `9c267bd06d` (the cap unit's lane), N = 5 on main `68635fc5a7` (the orchestrator). Baselines: `mesh` has no red at N = 8 (601 of 601 on main `2dbfe226e5`, run 47938821813); `sweep` has 27 reds on main (run 47926387714), the same 27 by name on the cap's tree and with the cap put back at π/4 (runs 47904696080, 47916421456), so below a `sweep` red counts only if it is not one of those. Every line is read from a panic message; no cause is traced. This supersedes the first pass above where they differ (that pass ran before unit 6 landed, on the fast set only).
+
+**When N is read at all** (arithmetic, for a circle of radius r): the cap is turn·(N + 1)/N², and it is the step only where δ's own step is wider, δ > r·(1 − cos(cap/2)).
+
+| N | cap | a whole turn | binds when δ/r exceeds |
+|---|---|---|---|
+| 8 | 50.6° | 8 pieces | 0.096 |
+| 6 | 70° | 6 | 0.181 |
+| 5 | 86.4° | 5 | 0.271 |
+| 4 | 112.5° | 4 | 0.444 |
+| 3 | 160° | 3 | 0.826 |
+
+**`mesh` (601 rows).** Rows that only count (a triangle or column count, a D9 digest, a pin that spells 8 or 9/64) are 15 at N = 6, 15 at N = 5, 14 at N = 4, 14 at N = 3. What is not a count:
+
+| N | run | not a count |
+|---|---|---|
+| 6 | 47922529184 | `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit`: the bored ball (sign 1, unsplit, placed) at δ 3 encloses 1.105 of the body's volume (the row's bound of 1 is, by its doc, a relation measured on these cells, not a promise) |
+| 5 | 47951948028 | the same row at 1.359; `join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9 refuses `FoldedTriangle` (face 5v1) |
+| 4 | 47922539202 | `FoldedTriangle` (face 3v1) on the bored ball in three rows (`join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9, `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit` and `split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge` at δ 3); `the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row`: "the band lays a lattice: rows [], 0 columns" |
+| 3 | 47928327726 | the same four, and `join::tests::a_natural_body_holds_every_piece_its_split_makes` at δ 1e9: "the split made 0 pieces on the sphere and held 0" |
+
+The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh not closed) are green at N = 4 on the landed tree.
+
+**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 4 and 3 (runs 47922534014, 47922543984, 47933682648); N = 5 is running (47951951380).
+
+| row | N = 6 | N = 4 | N = 3 |
+|---|---|---|---|
+| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same |
+| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
+| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (3, 8) | (2, 6) |
+
+**The tour** (the lane's local release build of `demo-tour`, each exported STL's triangle count against N = 8; frames not rendered): at N = 6, 82 of 83 STLs have the same count and `sheave.stl` goes 588 → 584. N = 4 and N = 3 are running.
+
+**What the measurement says and does not.** No N below 8 passes clean: 6 has one refusal (a sphere face with a circle 1e-7 from its pole, at δ 0.2) and two thin bodies whose coarse mesh encloses a volume far from the body's; 5 adds a refusal on the bored ball at δ 1e9; at 4 and 3 a face lays no lattice and a split makes no pieces. Whether each is the lanes holding a premise at 8 that could be lifted, or a floor, is not known: none is read past its message. The tour says N is barely read at the δ a picture is made at.
