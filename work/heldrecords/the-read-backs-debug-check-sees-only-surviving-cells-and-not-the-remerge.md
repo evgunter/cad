@@ -5,7 +5,7 @@ title: The parting's read-back check sees only cells that survive part_riders, a
 status: open
 opened: 2026-12-08
 priority: P3
-cost: S
+cost: M
 refs: [the-partings-read-back-leaves-a-lineage-it-does-not-follow]
 ---
 
