@@ -173,3 +173,12 @@
   - EdgeSpanEndUnrecorded is 0 everywhere, so no door rows are needed.
   - No test goes built → refused.
   - Dual Opus review: A session_01BJC3B1qZWn43zCLg1ztCVm, B session_01BJC3B3vQGf1PaRLHxpwK3p.
+- 2026-12-08 (orchestrator): PR 8750 reviewer A: merge, nothing blocking.
+  - Probes found no false Embedded.
+  - MINORs:
+    - Pieces are paired by index, not by end name. A mispaired cut set reads the wrong rim, and it fails closed only because a second rest stays visible.
+    - The piece class check is a second union-find, and it refuses untyped instead of EdgeUnrecordedPair. This is an undisclosed deviation from spec point 5.
+    - One-sided and inside spans are pinned only by graft. The three new refusal kinds are unpinned, and A's three mutants survive.
+    - The inside-span sides are guarded only by the confirm, with a partial-only pin.
+  - NOTEs: `span_ends` leans on the catch-all in `end_to_end`; there is copied code.
+  - Awaiting B.
