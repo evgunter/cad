@@ -121,3 +121,4 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - On merge, the P0 unit closes. EMBEDGATE's `the-f64-cavity-gate-refuses-thirty-two-valid-shells` is parked on it and must be re-parked or opened then.
   - Review tier after the cut: single FULL on Fable 5.2.
   - The lane's 20 probe branches are deleted.
+- 2026-12-08 — `cavity-cost` dispatched to Opus 5.5 as the one local lane (load 4.9) for the P1 `the-shells-cavity-ask-costs-seconds-…`. Its brief: trace the 30–60 ms per cell, fix the cost only in EMBEDWALK's territory, change no verdict. It builds on a copy of the warm target; the sphere target stays with the paused 8769 lane. Tier: single FULL on Fable 5.2.
