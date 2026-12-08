@@ -1,4 +1,4 @@
-**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over four rounds and recommend the same text. Nothing here merges until you answer.**
+**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over six rounds and recommend the same text. Nothing here merges until you answer.**
 
 This is the cure PR 8752 said would come separately: the fold that has to be mended before N can come down.
 
@@ -15,7 +15,8 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 **Measured** (the traces are in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`):
 - The frustum folds at three chords, as computed. A flat shoulder ring of the same radii refuses on the planar lane at the same δ, under a crossing-boundary error that calls a valid body corrupt. So the defect is not the cone's alone, and it is narrow: 3 δ of 42 on that ring.
 - On the torus face that refuses at N = 5, two nodes stand past a chord.
-MEASURED_MORE
+
+**Still being measured**, none of it able to change the text: the frustum with its large rim split by hand at the three points (expected to mesh closed); the torus faces with the nodes that stand past a chord left out (expected to mesh; PR 8752's "5 is expected" waits on the N = 5 one); and one read of the fold test across a thick tube. I will add what they find here.
 
 **Not chosen**, each by both designers:
 - *Keep such points from being laid in the first place*, the way the clearance works. One designer began here. The test it needs also flags points across a thick tube, and it moves meshes that are fine today.
