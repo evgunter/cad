@@ -821,3 +821,12 @@ mod kind_rows {
         );
     }
 }
+
+#[cfg(test)]
+pub(crate) fn ties_probe_slit_ends<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    ef: (EdgeKey, crate::FaceKey),
+    on_faces: &[(VertexKey, crate::FaceKey)],
+) -> Result<[VertexKey; 2], UnreadTie> {
+    slit_ends(body, ef, &[], &[], on_faces, &[])
+}

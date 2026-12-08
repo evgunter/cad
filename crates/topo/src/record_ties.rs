@@ -1984,3 +1984,159 @@ fn a_recorded_slit_is_shared_and_only_there() {
         "an end untied: {refusal:?}"
     );
 }
+
+// ---- reviewer A probes (PR 8781) ----
+#[cfg(test)]
+mod review_a_probes {
+    use super::*;
+    use crate::rest_facts::SlitTie;
+
+    fn along(o: [f64; 2], dir: [f64; 2], len: f64) -> Part {
+        let a = [dir[0] * len, dir[1] * len, 0.0];
+        let b = [0.2 * dir[1], -0.2 * dir[0], -0.1];
+        ([o[0], o[1], 0.0], a, b, [0.0, 0.0, -0.3])
+    }
+    fn block(o: [f64; 3], s: f64) -> Part {
+        (o, [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, 0.2])
+    }
+    fn far_of(body: &Body<f64>, c: VertexKey, far: [f64; 3]) -> (crate::EdgeKey, VertexKey) {
+        let point_of = |v| body.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p);
+        body.edges()
+            .map(|(e, _)| e)
+            .find_map(|e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                let other = if s == c { t } else if t == c { s } else { return None };
+                let p = point_of(other)?;
+                ((p - Point3::from_array(far)).norm() < 1e-12).then_some((e, other))
+            })
+            .expect("edge")
+    }
+
+    /// Inside slit plus extra parts; returns verdict.
+    fn inside_with(extra: Vec<Part>, tie: impl Fn(&Body<f64>, &[VertexKey], &mut RecordTies)) -> Embedding {
+        let mut parts = vec![along([0.3, 0.5], [1.0, 0.0], 0.4)];
+        parts.extend(extra);
+        let (body, corners, _) = cube_and_parts(&parts);
+        let c = corners[0];
+        let (edge, far) = far_of(&body, c, [0.7, 0.5, 0.0]);
+        let floor = cube_floor(&body, &corners);
+        let mut ties = RecordTies::default();
+        ties.on_faces = vec![(c, floor), (far, floor)];
+        ties.slits = vec![SlitTie { edge, face: floor, ends: [c, far] }];
+        tie(&body, &corners, &mut ties);
+        verdict_tied(&body, ties)
+    }
+
+    #[test]
+    fn probe_blocks_near_slit() {
+        // block through the floor just beside each end, each side, and straddling the slit line
+        let cases: Vec<(&str, Part)> = vec![
+            ("beside start, -y", block([0.25, 0.42, -0.1], 0.05)),
+            ("beside start, +y", block([0.25, 0.52, -0.1], 0.05)),
+            ("past end on line", block([0.71, 0.48, -0.1], 0.04)),
+            ("beside middle +y", block([0.48, 0.51, -0.1], 0.04)),
+            ("beside middle -y, under part", block([0.48, 0.45, -0.1], 0.04)),
+        ];
+        for (what, b) in cases {
+            let got = inside_with(vec![b], |_, _, _| {});
+            eprintln!("PROBE near {what}: {got:?}");
+            assert!(matches!(got, Embedding::Crosses(_)), "{what}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn probe_slit_plus_puncture() {
+        // a second part cornered inside the floor, tied and untied
+        let p = ([0.5, 0.15, 0.0], [0.0, 0.1, -0.1], [0.1, 0.0, -0.1], [0.0, 0.0, -0.3]);
+        let tied = inside_with(vec![p], |_, corners, t| {
+            let floor = t.slits[0].face;
+            t.on_faces.push((corners[1], floor));
+        });
+        eprintln!("PROBE slit+puncture tied: {tied:?}");
+        let untied = inside_with(vec![p], |_, _, _| {});
+        eprintln!("PROBE slit+puncture untied: {untied:?}");
+        assert!(matches!(tied, Embedding::Embedded), "{tied:?}");
+        assert!(matches!(untied, Embedding::Crosses(_)), "{untied:?}");
+    }
+
+    #[test]
+    fn probe_slit_plus_cut() {
+        // a part resting inside the cube's edge y = z = 0 (a rim edge of the floor)
+        let p = resting([0.5, 0.0, 0.0]);
+        let tied = inside_with(vec![p], |body, corners, t| {
+            let (_, _, edge) = cube_and_parts(&[]);
+            let _ = edge;
+            // find the cube's edge y=z=0 in this body
+            let pt = |v| body.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p).unwrap();
+            let e = body
+                .edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (s, q) = crate::query::edge_ends(body, e);
+                    [s, q].iter().all(|&v| {
+                        let p = pt(v);
+                        p.y == 0.0 && p.z == 0.0 && !corners.contains(&v)
+                    }) && (pt(s).x - pt(q).x).abs() == 1.0
+                })
+                .unwrap();
+            t.on_edges.push((corners[1], e));
+        });
+        eprintln!("PROBE slit+cut tied: {tied:?}");
+        let untied = inside_with(vec![p], |_, _, _| {});
+        eprintln!("PROBE slit+cut untied: {untied:?}");
+        assert!(matches!(tied, Embedding::Embedded), "{tied:?}");
+        assert!(matches!(untied, Embedding::Crosses(_)), "{untied:?}");
+    }
+
+    #[test]
+    fn probe_two_slits_one_untied() {
+        let second = along([0.3, 0.8], [1.0, 0.0], 0.4);
+        let got = inside_with(vec![second], |_, _, _| {});
+        eprintln!("PROBE second slit untied: {got:?}");
+        assert!(matches!(got, Embedding::Crosses(_)), "{got:?}");
+    }
+
+    /// L-shaped prism floor; the part's edge lies in the floor from one arm across
+    /// the notch to the other, both ends punctures, no edge-edge records of the two
+    /// rim crossings. The slit claims the whole edge.
+    #[test]
+    fn probe_slit_across_a_notch() {
+        let l = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)];
+        let prism = crate::test_support::prism_z::<f64>(&l, 0.0, 1.0, tol());
+        let mut body = prism.body;
+        let keep = body.solids().map(|(s, _)| s).next().unwrap();
+        let o = [1.8, 0.5, 0.0];
+        let (o, a, b, c) = (o, [-1.3, 1.3, 0.0], [0.15, 0.15, -0.1], [0.0, 0.0, -0.3]);
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                Point3::new(k(0), k(1), k(2))
+            },
+            tol(),
+        );
+        let before: Vec<VertexKey> = body.vertices.keys().collect();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("grafts");
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let pt = |v| body.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p).unwrap();
+        let cv = body.vertices.keys().find(|&v| !before.contains(&v) && pt(v).equals_exactly(Point3::from_array(o))).unwrap();
+        let (edge, far) = far_of(&body, cv, [0.5, 1.8, 0.0]);
+        let floor = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| body.face(f).is_some_and(|face| face.boundary().all(|m| before.contains(&m.vertex()) && pt(m.vertex()).z == 0.0)))
+            .unwrap();
+        let mut ties = RecordTies::default();
+        ties.on_faces = vec![(cv, floor), (far, floor)];
+        ties.slits = vec![SlitTie { edge, face: floor, ends: [cv, far] }];
+        let got = verdict_tied(&body, ties);
+        eprintln!("PROBE notch: {got:?}");
+        assert!(!matches!(got, Embedding::Embedded), "{got:?}");
+        // and at the gate: slit_ends with the two VF records only
+        let named = crate::census::ties_probe_slit_ends(&body, (edge, floor), &[(cv, floor), (far, floor)]);
+        eprintln!("PROBE notch slit_ends: {named:?}");
+    }
+}
