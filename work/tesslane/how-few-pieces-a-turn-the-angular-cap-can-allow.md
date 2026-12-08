@@ -259,6 +259,37 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 
 *Shows:* refusing a boundary-only fold at once would turn 15 map cells and 2 ci rows from meshes to refuses. All are folds beside a sphere's pole or a cone's apex, where today the centre cure mends them in 2 to 6 rounds.
 
+**7i. Counting T0, T1, T2 before any cut is built** (measured, main `1fb72c0d4`, N = 8, debug). A throwaway hook (not pushed) runs right after `compute_chords`. For every face of kind plane, cylinder or cone, it reads every pair (a chord of an edge of that face, a boundary point of that face that is not the chord's end). The chord is wound in loop order, so the face is on its left. The tests:
+- **T0:** `validate::folded` on (chord start, chord end, point), with a tie read as folded.
+- **T1:** T0, and the foot of the point on the whole curve (a conic over its full turn; any other curve over three times the chord's span) lies strictly inside the chord's span and strictly nearer than both chord ends.
+- **T2:** T0, and the foot on the chord's own arc is strictly inside the arc (strictly nearer than both ends), and the point is on the face's side of the arc there (`outward × tangent`).
+- **Straight edges:** T0 and T1, with the foot on the line.
+
+A first pass counted feet at a chord's end as inside (a sampled foot lands a hair inside the span) and chords under 1e-9 long. Those are corrected, and the numbers below are the second pass's.
+
+| body (δ) | meshes today | faces | curved pairs | T0 | T1 | T2 | straight pairs, T0, T1 |
+|---|---|---|---|---|---|---|---|
+| P1 frustum (0.0728, 0.075) | `FoldedTriangle` 6v1 | 5 | 1246 | 679 | 3 | 3 | 90, 48, 0 |
+| 7a shoulder ring (0.0728, 0.075) | `Triangulation` 6v1 | 6 | 1470 | 839 | 3 | 3 | 88, 48, 0 |
+| 7g disc, hole at 0.97 (1e9, 1, 0.1) | Ok, `check_mesh` `MismatchedWinding` | 6 | 704 | 320 | 16 | 16 | 64, 16, 0 |
+| the same (0.01) | Ok, clean | 6 | 3200 | 1056 | 0 | 0 | 128, 16, 0 |
+| 7g disc, hole at 0.90 (1e9) | Ok, clean | 6 | 704 | 304 | 0 | 0 | 64, 16, 0 |
+| plain cylinder (1e9, 0.1: 8 chords; 0.03: 13; 0.01: 23, computed) | Ok, clean | 3 | 320 to 2990 | 160 to 1472 | 0 | 0 | 28 to 88, 16 to 44, 0 |
+| plate with a round hole (1e9, 0.1, 0.01) | Ok, clean | 8 | 288 to 1088 | 200 to 832 | 0 | 0 | 144 to 240, 8, 0 |
+| dovetail plate (1e9, 0.1) | Ok, clean | 10 | 0 | 0 | 0 | 0 | 160, 32, **8** |
+
+- **The firing pairs.** The frustum and the ring fire on the three small-rim points 7c and 7a named (on the frustum, e.g. chord (−0.5, 0.01, 0.866) → (−0.940, 0.01, 0.342), point (−0.672, 0, 0.672), arc foot (−0.707, 0.01, 0.707)). The filled hole fires on all 8 hole points against the chord (1, 0) → (0.707, 0.707), on both flat faces.
+- **The dovetail plate** (the plate x 0–3, y 0–1, a slot from y 0.5 at x 1–2 to its mouth at y 1, x 1.3–1.7, extruded 1) meshes clean, and T1 fires on its straight sides, 4 a flat face. The slot's bottom (2, 0.5) → (1, 0.5) fires against the mouth corners (1.7, 1) and (1.3, 1), with feet (1.7, 0.5) and (1.3, 0.5). Each flank fires against the far bottom corner, e.g. (1.7, 1) → (2, 0.5) against (1, 0.5), foot (1.735, 0.941). The claim holds: T1 fires on a right face.
+- **(b) The 48 pole-map cells:** 48 tessellate calls and 0 faces read. The bodies are spheres, which this count does not read.
+- **(c) The `mesh` ci set:** 2018 tessellate calls in 223 tests, 7418 faces, 20.85 M curved pairs.
+  - T0 9,709,926; **T1 157; T2 4**. Straight edges: 239,094 pairs, T0 82,590, T1 6,214 in 63 tests.
+  - **T2's four are all in `split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do`**, a body its test holds to a refusal. There a split point of the D's straight side stands between the arc's chord and the arc (point (0.898, −0.459, 5.792) against chord (0.423, −0.449, 5.947) → (1.374, −0.469, 5.637), arc foot (0.895, −0.521, 5.786)).
+  - Curved T1 fires in seven tests, among them bodies that mesh right: `reach_probes::a_pipe_notched_on_its_seam_meshes_at_every_delta` 78, `mesh10r1_digest::r1_d9_digest_over_a_reviewer_corpus` 10, `patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips` 4. The others are refusal rows (`errors::two_faces_refusing_differently_report_the_first_in_arena_order` 45, `m5_pr11_trimmed::a_wall_wound_against_its_sense_refuses_typed` 11, `iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement` 5) and the D prism (4).
+  - Every T1-only firing sampled is 7d's shape: a chord of one rim of a cylinder against a point of the other rim within the chord's span (e.g. pipe: chord (0.999, 0.039, 0.5) → (0.997, 0.079, 0.5), point (0.999, 0.040, −2), foot (0.999, 0.040, 0.5)). T2 does not take it: its arc foot is the point's own azimuth, and the point is not between the chord and the arc.
+  - One ci row fails under the hook, `the_eps_inventory_is_pinned`: the hook's own tolerance literals, not a kernel change.
+
+*Shows:* the designers' expectation holds on every body read. T2 is zero on every face that meshes right today and nonzero on the frustum, the ring and the filled hole (and on the thin D prism, which refuses today). T1 and T0 alone do not separate them: T1 fires on right cylinders (7d's cross-tube triangle) and on right plates' straight sides (the dovetail), and T0 fires on about half of all pairs. *Does not show:* the slow set, `sweep`, faces of other kinds, or a non-conic curved edge in quantity (192 non-conic pairs in the ci set, none firing).
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
