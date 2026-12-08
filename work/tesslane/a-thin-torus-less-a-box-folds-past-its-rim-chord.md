@@ -65,3 +65,13 @@ A local hack in the chart arm that takes out a lattice node instead of adding th
 - The N = 5 face (tube 0.25, box at 0.5) meshes under both, one round, 2 nodes.
 
 Both designers have this and are asked what the rule should say; PR 8761's body carries a hold on its first addition until they answer.
+
+## The wider rule over the faces that fold today (2026-12-08, trace 7h): it has to name lattice nodes
+
+The same hack over the 48 meshed cells of the pole-circle map and `mesh`'s ci set (N = 8, debug; `how-few-pieces-a-turn-the-angular-cap-can-allow`, "Traces", 7h), in two spellings:
+
+- **Taking out only the face's own lattice nodes**, never a point the centre cure or the δ correction added: no outcome changes. The map's 48 cells end as on main (39 mesh, 9 refuse `FoldedTriangle`), with nodes taken out in 21 of the cells that mesh in both; the ci set is 495 of 495. The two thin-torus cells of 7e took out lattice nodes only (read from the order of rounds, not re-run).
+- **Taking out any point of the lane's**, cure and correction points included: 21 of the 48 cells change (meshes become `CertificateExceeded` or `FoldedTriangle`), and `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice` goes red. The points taken out come back, and the two cycle.
+- **Folds of boundary points alone are common and the centre cure mends them today.** Over the 12 face meshings that take fold rounds on main, the folds count 70 of boundary points alone, 8 with one lattice-or-added corner (all on cure-added points), 20 with two and 4 with three; 6 of the 12 faces have boundary-only folds and mesh. A rule that refuses a boundary-only fold at once would refuse faces that mesh today.
+
+Both designers are sent this; the answer on `[ev]` PR 8761 changes with it.
