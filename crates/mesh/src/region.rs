@@ -116,39 +116,17 @@ pub(crate) fn require_a_region(face: FaceKey, sides: &Sides) -> Result<(), Tesse
 }
 
 /// Even-odd interior flag per CDT face, indexed by face index (0 is
-/// spade's outer face, which is outside every loop), and the refusal
-/// where that fill does not bound the face.
+/// spade's outer face, which is outside every loop).
 ///
 /// A breadth-first walk of the face-adjacency graph from the outer face,
 /// toggling the flag exactly when it steps across a boundary segment
 /// traversed an odd number of times. Purely combinatorial: the result
 /// depends on the triangulation's connectivity and on integer crossing
 /// counts, never on a coordinate comparison.
-///
-/// **The fill bounds the face only where it agrees with the loops'
-/// directions.** A face lies on one hand of each of its loops, the same
-/// hand of every loop, and the chart keeps or reverses that hand
-/// everywhere at once. So every side traversed exactly once has the
-/// fill's inside on one hand of its traversal, the same for all of
-/// them. Chorded loops need not nest as the loops do: a ring whose
-/// polygon lies outside its outer loop's (a small hole in the lens
-/// between a rim's arc and its chord), or inside another ring's, is
-/// filled, and its sides then have the inside on the other hand. A side
-/// traversed more than once (a slit's, a seam's, two loops' coincident
-/// sides) has no single direction and is not read; nor is the hand
-/// checked against the lane's own orientation read, which decides only
-/// how the kept triangles wind.
-///
-/// # Errors
-///
-/// [`TessellateError::ChordedLoopsDoNotBoundFace`] where two sides
-/// traversed once have the inside on different hands, or one has it on
-/// neither or both.
 pub(crate) fn classify_faces(
-    face: FaceKey,
     cdt: &ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
     sides: &Sides,
-) -> Result<Vec<bool>, TessellateError> {
+) -> Vec<bool> {
     let crossings = &sides.crossings;
     let toggles = |e| crossings.get(&edge_key(e)).is_some_and(|n| n % 2 == 1);
     let mut inside = vec![false; cdt.num_all_faces()];
@@ -192,7 +170,39 @@ pub(crate) fn classify_faces(
             }
         }
     }
+    inside
+}
 
+/// **Whether the fill [`classify_faces`] read bounds the face.** A face
+/// lies on one hand of each of its loops, the same hand of every loop,
+/// and the chart keeps or reverses that hand everywhere at once. So
+/// every side traversed exactly once has the fill's inside on one hand
+/// of its traversal, the same for all of them. Chorded loops need not
+/// nest as the loops do: a ring whose polygon lies outside its outer
+/// loop's (a small hole in the lens between a rim's arc and its chord),
+/// or inside another ring's, is filled, and its sides then have the
+/// inside on the other hand. A side traversed more than once (a slit's,
+/// a seam's, two loops' coincident sides) has no single direction and
+/// is not read; nor is the hand checked against the lane's own
+/// orientation read, which decides only how the kept triangles wind.
+///
+/// A lane reads this last, where it would otherwise accept the face, so
+/// that every refusal it makes of the same triangulation keeps its own
+/// words: a crossed pinch's lobes, for one, also have the inside on
+/// both hands.
+///
+/// # Errors
+///
+/// [`TessellateError::ChordedLoopsDoNotBoundFace`] where two sides
+/// traversed once have the inside on different hands, or one has it on
+/// neither or both.
+pub(crate) fn require_fill_bounds_face(
+    face: FaceKey,
+    cdt: &ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
+    sides: &Sides,
+    inside: &[bool],
+) -> Result<(), TessellateError> {
+    let crossings = &sides.crossings;
     let refuse = TessellateError::ChordedLoopsDoNotBoundFace { face };
     let kept = |f: spade::handles::FaceHandle<'_, _, _, _, _, _>| {
         f.as_inner().is_some_and(|f| inside[f.fix().index()])
@@ -210,5 +220,5 @@ pub(crate) fn classify_faces(
             return Err(refuse);
         }
     }
-    Ok(inside)
+    Ok(())
 }

@@ -940,6 +940,8 @@ struct Cdt {
 /// takes another round.
 struct Emitted {
     interior: Vec<Point3<f64>>,
+    /// The even-odd fill the triangles were kept by, per CDT face.
+    inside: Vec<bool>,
     triangles: Vec<[PatchVertex; 3]>,
     /// The points of the triangles read over δ ([`crate::correction`]).
     refine: crate::correction::Pass,
@@ -1106,6 +1108,7 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
+            inside,
         } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
@@ -1135,6 +1138,7 @@ impl TrimmedFace<'_> {
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
+        crate::region::require_fill_bounds_face(fk, &at.cdt, &sides, &inside)?;
         // D2 addendum row 5, the same re-derivation `tessellate`'s join
         // makes across patches, for the same class (issue 897): an edge
         // incident to a vertex this walk placed at two distinct UV
@@ -1384,7 +1388,7 @@ impl TrimmedFace<'_> {
         let (surface, shared, tol) = (self.surface, self.shared, self.tol);
         let plane = self.plane();
         // Even-odd interior flags, then emission with certificates.
-        let inside = classify_faces(self.fk, cdt, sides)?;
+        let inside = classify_faces(cdt, sides);
         // The CDT's triangles are counter-clockwise in the chart; the
         // patch's take the polygon's orientation.
         let flip = orientation == PolygonOrientation::Clockwise;
@@ -1678,6 +1682,7 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
+            inside,
         })
     }
 }

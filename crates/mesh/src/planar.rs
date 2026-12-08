@@ -531,7 +531,7 @@ fn triangulate_chart(
     // carry any frame.
     let flip = shoelace2(&polygons[0]) < 0.0;
 
-    let inside = classify_faces(fk, &cdt, &sides)?;
+    let inside = classify_faces(&cdt, &sides);
 
     // WHAT MAKES #678's FAN INERT HERE: this lane's CDT holds the
     // boundary polygons' vertices and nothing else, so there is no
@@ -601,6 +601,7 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside)?;
     Ok(triangles)
 }
 
