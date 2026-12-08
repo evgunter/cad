@@ -226,6 +226,28 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 
 *Shows:* the planar lane's fill takes a hole that lies outside its outer polygon as material: the octagon is filled, and so is the hole. It returns a mesh that is not closed, with no refusal. A hole straddling the chord refuses, and one inside meshes right. Not filed here (the orchestrator files it). `a-thin-arc-bounded-face-refuses-as-corrupt-geometry-at-a-coarse-delta` is the crossing case (7a, and the 0.924 hole), not this one.
 
+**7h. Variant B over the faces that fold today** (measured, main `1b411d1d3`, N = 8, debug; the 7e hack, not committed, logging each face's rounds and each fold's corners). Two spellings were run:
+- **B:** the node of any folded triangle with exactly two boundary corners is dropped, whatever put it there.
+- **B′:** only the face's own lattice nodes are dropped, so a point the centre cure or the δ correction added never is, and any other fold keeps the centre cure.
+
+**Changed outcomes first.**
+- **B′: none.** The 48 meshed cells of the pole-circle map have the same outcome as main (39 meshes, 9 `FoldedTriangle` at 1e-7, δ 5e-2, 2e-2, 5e-3). The node drop ran in 21 of the cells that mesh in both. The `mesh` ci fast set: 495 of 495 pass, as on main.
+- **B: 21 of the 48 map cells change.**
+  - At 1e-3, δ 0.2 and 0.1 (all three ops), meshes becomes `CertificateExceeded` (bound 0.288, 0.188) after 7 drop rounds and 14 nodes.
+  - At 1e-7, δ 0.2, 0.1 and 2e-4, meshes becomes `FoldedTriangle`: 64 drop rounds, then the fold budget.
+  - At 1e-7, δ 5e-2 and 2e-2, `FoldedTriangle` becomes `CertificateExceeded`.
+  - On the ci set, B turns `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice` red: "the quarter funnel, above: meshes, got FoldedTriangle { face: 6v3 }", 32 drops and 32 fold rounds.
+  - In each, B drops the cure's or the correction's own points, and they come back: a drop-and-cure cycle, not the rule. So the rule has to name lattice nodes.
+
+**The 12 face meshings that take fold rounds on main** (ci set: the sphere faces of `a_first_guess_four_times_coarse_meshes_under_the_rule`, `a_pole_triangle_through_the_axis_is_a_fold_the_cure_meets`, `an_over_delta_first_guess_is_corrected_and_refuses_typed`, `route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes`, and the funnel's cone).
+- Their folds, every attempt counted, by lattice-or-added corners: 70 of boundary points alone, 8 with one, 20 with two, 4 with three.
+- The 8 with one (exactly two boundary corners) are all on points the cure added. B′ dropped none, and every one of the 12 meshes as on main.
+- Six of them fold on boundary points alone; the centre cure clears them, on main and under B′ alike.
+
+**On the map under B′,** the faces that fold at 1e-3 fold first with one lattice corner (5 of 5 at δ 0.2, 3 of 3 at 7e-2). Their nodes are dropped, the face meshes, and it passes the cell's geometry check. The 1e-7 faces also fold on boundary points alone (2 or 3 a face) and keep the centre cure, with the same outcomes as main.
+
+*Shows:* the wider rule costs nothing on these runs once it is confined to the lattice's own nodes: no changed outcome on the map or the ci set. Spelled over every point the lane holds, it turns 21 map cells and one ci row red. *Does not show:* the slow set, `sweep`'s other modules, or a release build.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
