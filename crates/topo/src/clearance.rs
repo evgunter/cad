@@ -4601,6 +4601,7 @@ impl PointTies {
         self.resting
             .keys()
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(self.slits.iter().map(|s| &s.edge))
             .any(|&e| bounds_face(body, e, face))
     }
 
@@ -4893,6 +4894,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             .resting
             .keys()
             .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(ties.slits.iter().map(|s| &s.edge))
             .copied()
             .filter(|&ek| on_face(ek))
             .collect();
