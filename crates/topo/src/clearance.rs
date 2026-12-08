@@ -5198,6 +5198,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
                 named.edges.entry(key).or_default().insert(slit.edge);
                 named.slits.insert(key);
+                // A use each way: the face lies on both sides of the slit.
+                // No reading of a planar face takes a side from a rim's uses
+                // (its chart curve is the carrier's, its presentation the
+                // carrier's plane), so this states the face's shape and
+                // decides nothing a single use would not.
                 let side = |plus| Use {
                     plus,
                     image: None,
