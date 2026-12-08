@@ -2,8 +2,10 @@
 id: a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity
 kind: issue
 title: A census run at a door enters a node's verdict log, where its predicates have no recourse words and the witness's and the replay's vectors part
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-08
+pr: 8751
 priority: P1
 cost: M
 refs: [the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build, the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime]
