@@ -966,7 +966,9 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
 ///   tied), and the tied partial part with a block through the face
 ///   `y = 0` elsewhere, or through the part's edge past the span;
 /// - **refused, naming the span**: the three edges with one pair's span
-///   untied, which the other two would otherwise join.
+///   untied, which the other two would otherwise join; and two cuts
+///   inside the span each recorded on one edge alone, which the edges
+///   then name apart, though each holds as many pieces over it.
 #[test]
 fn two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only() {
     use crate::rest_facts::SpanTie;
@@ -1114,6 +1116,58 @@ fn two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only() {
         "partial, built from its far end: {got:?}"
     );
     let _ = f;
+    // Two cuts inside the span, by parts resting at x = 0.6 and 0.85:
+    // tied on both edges, the pieces pair by name and the span reads;
+    // each tied on one edge alone (0.6 on the cube's, 0.85 on the part's),
+    // the two edges name the span's points apart and it refuses, though
+    // each holds as many pieces over it.
+    let cut = scene(
+        &[
+            along(0.5, 0.8, false),
+            resting([0.6, 0.0, 0.0]),
+            resting([0.85, 0.0, 0.0]),
+        ],
+        1,
+    );
+    let (c, _, e) = cut.parts[0];
+    let rests = |name: [f64; 3]| {
+        point(&cut.body, name)
+            .into_iter()
+            .find(|&v| v != c)
+            .expect("a resting corner")
+    };
+    let (r6, r85) = (rests([0.6, 0.0, 0.0]), rests([0.85, 0.0, 0.0]));
+    for (what, extra, embeds) in [
+        (
+            "cut on both edges at both points",
+            vec![(r6, cut.cube), (r6, e), (r85, cut.cube), (r85, e)],
+            true,
+        ),
+        (
+            "cut at one point on each edge alone",
+            vec![(r6, cut.cube), (r85, e)],
+            false,
+        ),
+    ] {
+        let mut on_edges = vec![(c, cut.cube), (cut.x1, e)];
+        on_edges.extend(extra);
+        let got = embedded(
+            &cut,
+            RecordTies {
+                on_edges,
+                spans: vec![SpanTie {
+                    edges: [cut.cube, e],
+                    ends: [c, cut.x1],
+                }],
+                ..RecordTies::default()
+            },
+        );
+        if embeds {
+            assert!(matches!(got, Embedding::Embedded), "{what}: {got:?}");
+        } else {
+            assert!(matches!(got, Embedding::Refused(_)), "{what}: {got:?}");
+        }
+    }
     let mut untied = partial(&s, false);
     untied.spans.clear();
     let got = embedded(&s, untied);
@@ -1352,5 +1406,177 @@ fn the_sides_of_a_partial_span_are_read_at_the_gate() {
         );
         let ties = crate::census::self_ties(&body, &records, false, band());
         assert_eq!(ties.ties.spans.len(), 1, "one span tie: {ties:?}");
+    }
+}
+
+/// **A span's ends are named by records on the other edge or by a key,
+/// and nothing else** (`census::self_ties`, `span_ends`), read on grafted
+/// parts with records set by hand:
+///
+/// - a one-sided span whose common end is a point key the part's corner
+///   shares with the cube's: one span tie;
+/// - a partial span whose part-side end holds its vertex–edge record on
+///   another edge of the part, not on the cube's: `EdgeSpanEndUnrecorded`;
+/// - a partial span whose records name a third end (the part's far end
+///   on the cube's edge, which no confirm would pass): `EdgeSpan`;
+/// - a partial span on a cube edge that a record also ties end to end to
+///   a part's edge on the same two point keys: `EdgeSpanOnTiedEdge`.
+#[test]
+fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
+    let at = |body: &Body<f64>, p: [f64; 3], not: &[VertexKey]| {
+        body.vertex_points()
+            .find(|(v, q)| q.equals_exactly(Point3::from_array(p)) && !not.contains(v))
+            .map(|(v, _)| v)
+            .expect("a vertex there")
+    };
+    let edge = |body: &Body<f64>, v: VertexKey, w: VertexKey| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                (s, t) == (v, w) || (s, t) == (w, v)
+            })
+            .expect("an edge between the two")
+    };
+    let records = |pairs: &[(crate::Cell, crate::Cell)]| -> crate::ContactRecords {
+        pairs
+            .iter()
+            .map(|&(a, b)| {
+                crate::Cited::new(
+                    crate::Contact::of(a, b).expect("two cells apart"),
+                    crate::Cites::decided(0),
+                )
+            })
+            .collect()
+    };
+    let low = |o: [f64; 3], len: f64| -> Part {
+        (o, [len, 0.0, 0.0], [0.0, -0.3, -0.1], [0.0, -0.1, -0.3])
+    };
+    let read = |body: &Body<f64>, r: &crate::ContactRecords| {
+        crate::census::self_ties(body, r, false, band())
+    };
+    let kinds = |r: &crate::census::SelfTies| r.unread.iter().map(|u| u.2).collect::<Vec<_>>();
+    // One-sided, the corner on the cube's point key at the origin.
+    let (mut body, corners, cube) = cube_and_parts(&[low([0.0, 0.0, 0.0], 0.5)]);
+    let origin = at(&body, [0.0, 0.0, 0.0], &corners);
+    let (old, key) = (body.vertices[corners[0]].point, body.vertices[origin].point);
+    body.vertices[corners[0]].point = key;
+    body.points.remove(old);
+    let far = at(&body, [0.5, 0.0, 0.0], &[]);
+    let line = edge(&body, corners[0], far);
+    let got = read(
+        &body,
+        &records(&[
+            (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
+            (crate::Cell::Vertex(far), crate::Cell::Edge(cube)),
+        ]),
+    );
+    assert!(
+        got.unread.is_empty() && got.ties.spans.len() == 1,
+        "one-sided on a point key: {got:?}"
+    );
+    // Partial, (1/2, 0, 0) to (13/10, 0, 0).
+    let (body, corners, cube) = cube_and_parts(&[low([0.5, 0.0, 0.0], 0.8)]);
+    let c = corners[0];
+    let far = at(&body, [1.3, 0.0, 0.0], &[]);
+    let line = edge(&body, c, far);
+    let x1 = at(&body, [1.0, 0.0, 0.0], &[]);
+    let other = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            e != line && (s == c || t == c)
+        })
+        .expect("another edge of the part at its corner");
+    let span = (crate::Cell::Edge(cube), crate::Cell::Edge(line));
+    let got = read(
+        &body,
+        &records(&[
+            span,
+            (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
+            (crate::Cell::Vertex(x1), crate::Cell::Edge(other)),
+        ]),
+    );
+    assert!(
+        kinds(&got).contains(&crate::UnreadTie::EdgeSpanEndUnrecorded),
+        "an end recorded on a third edge: {got:?}"
+    );
+    let got = read(
+        &body,
+        &records(&[
+            span,
+            (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
+            (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
+            (crate::Cell::Vertex(far), crate::Cell::Edge(cube)),
+        ]),
+    );
+    assert!(
+        kinds(&got).contains(&crate::UnreadTie::EdgeSpan),
+        "three ends named: {got:?}"
+    );
+    // The same partial span, the cube's edge also tied end to end to a
+    // part's edge on its two point keys.
+    let (mut body, corners, cube) = cube_and_parts(&[
+        low([0.5, 0.0, 0.0], 0.8),
+        (
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.1, -0.3],
+            [0.0, 0.3, -0.1],
+        ),
+    ]);
+    let (c, twin) = (corners[0], corners[1]);
+    let (s0, s1) = crate::query::edge_ends(&body, cube);
+    let x_is_1 = |v| body.vertex_points().any(|(w, p)| w == v && p.x == 1.0);
+    let (origin, x1) = if x_is_1(s1) { (s0, s1) } else { (s1, s0) };
+    let twin_end = at(&body, [1.0, 0.0, 0.0], &[x1]);
+    let twin_line = edge(&body, twin, twin_end);
+    for (v, onto) in [(twin, origin), (twin_end, x1)] {
+        let (old, key) = (body.vertices[v].point, body.vertices[onto].point);
+        body.vertices[v].point = key;
+        body.points.remove(old);
+    }
+    let far = at(&body, [1.3, 0.0, 0.0], &[]);
+    let line = edge(&body, c, far);
+    let got = read(
+        &body,
+        &records(&[
+            (crate::Cell::Edge(cube), crate::Cell::Edge(twin_line)),
+            (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
+            (crate::Cell::Vertex(c), crate::Cell::Edge(cube)),
+            (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
+        ]),
+    );
+    assert!(
+        kinds(&got).contains(&crate::UnreadTie::EdgeSpanOnTiedEdge) && got.ties.edges.len() == 1,
+        "a span on an edge tied end to end: {got:?}"
+    );
+}
+
+/// **A one-sided span and a span inside an edge, built by the Boolean,
+/// finish at the gate.** Two wedges on the `z` axis joined by a bar, as
+/// [`wedges_along_part_of_a_line`]: over `z ∈ (0, 1)` and `(1/2, 1)`,
+/// sharing their top end; and over `(0, 3/2)` and `(1/2, 1)`, the second
+/// edge inside the first. Each finishes with one span tie and nothing
+/// refused.
+#[test]
+fn one_sided_and_inside_spans_finish_at_the_gate() {
+    for (what, outer, inner) in [
+        ("one-sided", (0.0, 1.0), (0.5, 1.0)),
+        ("inside", (0.0, 1.5), (0.5, 1.0)),
+    ] {
+        let joined = all_united(&[
+            wedge((0.0, 0.0), (0.0, 60.0), outer),
+            wedge((0.0, 0.0), (90.0, 150.0), inner),
+            block((-0.3, 0.45), (0.55, 0.7), (0.6, 0.9)),
+        ]);
+        let body: &Body<f64> = &joined;
+        assert_eq!(body.solids().count(), 1, "{what}: the bar makes one solid");
+        let read = crate::census::self_ties(body, joined.records(), false, band());
+        assert!(
+            read.unread.is_empty() && read.sides.is_empty() && read.ties.spans.len() == 1,
+            "{what}: one span tie, nothing refuses: {read:?}"
+        );
     }
 }

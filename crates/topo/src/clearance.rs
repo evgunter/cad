@@ -4595,13 +4595,7 @@ impl PointTies {
         self.resting
             .keys()
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
-            .any(|&e| {
-                body.get_edge(e).is_some_and(|edge| {
-                    [edge.he_plus, edge.he_minus]
-                        .iter()
-                        .any(|&he| body.face_of_half_edge(he) == Some(face))
-                })
-            })
+            .any(|&e| bounds_face(body, e, face))
     }
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
@@ -4642,6 +4636,15 @@ impl PointTies {
             .all(|w| w[0].t.hi() < w[1].t.lo())
             .then_some(cuts)
     }
+}
+
+/// Whether edge `e` bounds `face`.
+fn bounds_face<T: Real>(body: &Body<T>, e: EdgeKey, face: FaceKey) -> bool {
+    body.get_edge(e).is_some_and(|edge| {
+        [edge.he_plus, edge.he_minus]
+            .iter()
+            .any(|&he| body.face_of_half_edge(he) == Some(face))
+    })
 }
 
 /// **A point inside an edge where the question cuts its rim**
@@ -4707,10 +4710,11 @@ impl Pieces {
     /// them, read by `line_of`.
     ///
     /// `None` where an edge does not read, a span's ends are not both
-    /// names of each edge, the two edges hold different numbers of pieces
-    /// over it, a class turns against itself, or a class holds pieces of
-    /// two edges no span of their own ties: a tie is never inferred from
-    /// two others.
+    /// names of each edge, the two edges do not name the points between
+    /// them alike, or a class holds pieces of two edges no span of their
+    /// own ties: a tie is never inferred from two others. Two pieces
+    /// paired run between the same two names, so a class's pieces are one
+    /// segment, each piece's turn read off its own edge's order along it.
     fn of(
         ties: &PointTies,
         start: &BTreeSet<EdgeKey>,
@@ -4745,31 +4749,36 @@ impl Pieces {
             let (Some(la), Some(lb)) = (lined.get(&a), lined.get(&b)) else {
                 continue;
             };
-            let over = |l: &Lined| -> Option<(Vec<usize>, bool)> {
+            // Each edge's pieces from the span's first end to its second,
+            // with the names along them in that order, and whether that is
+            // against the edge's own order.
+            let over = |l: &Lined| -> Option<(Vec<usize>, Vec<VertexKey>, bool)> {
                 let at = |v: VertexKey| l.names.iter().position(|&n| n == ties.class(v));
                 let (x, y) = (at(span.ends[0])?, at(span.ends[1])?);
                 Some(if x < y {
-                    ((x..y).collect(), false)
+                    ((x..y).collect(), l.names[x..=y].to_vec(), false)
                 } else {
-                    ((y..x).rev().collect(), true)
+                    (
+                        (y..x).rev().collect(),
+                        l.names[y..=x].iter().rev().copied().collect(),
+                        true,
+                    )
                 })
             };
-            let ((pa, ta), (pb, tb)) = (over(la)?, over(lb)?);
-            if pa.len() != pb.len() || pa.is_empty() {
+            let ((pa, na, ta), (pb, nb, tb)) = (over(la)?, over(lb)?);
+            // Pieces are paired only where both edges name every point
+            // between the span's ends alike: a cut one edge holds and the
+            // other does not is a point no record names on the other.
+            if na != nb || pa.is_empty() {
                 return None;
             }
             for (&ka, &kb) in pa.iter().zip(&pb) {
                 let (ra, ua) = root(&parent, (a, ka));
                 let (rb, ub) = root(&parent, (b, kb));
-                let turn = ua ^ ub ^ ta ^ tb;
-                if ra == rb {
-                    if turn {
-                        return None;
-                    }
-                    continue;
+                if ra != rb {
+                    let (low, high) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                    parent.insert(high, (low, ua ^ ub ^ ta ^ tb));
                 }
-                let (low, high) = if ra < rb { (ra, rb) } else { (rb, ra) };
-                parent.insert(high, (low, turn));
             }
         }
         let mut class = BTreeMap::new();
@@ -4873,13 +4882,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // along a span ([`PointTies::spans`]), read as pieces, each piece
         // named by its class ([`Pieces`]). Each piece is read off its
         // carrier and span alone, as a plane reads a rim.
-        let on_face = |ek: EdgeKey| {
-            body.get_edge(ek).is_some_and(|e| {
-                [e.he_plus, e.he_minus]
-                    .iter()
-                    .any(|&he| body.face_of_half_edge(he) == Some(face))
-            })
-        };
+        let on_face = |ek: EdgeKey| bounds_face(body, ek, face);
         let pieced: BTreeSet<EdgeKey> = ties
             .resting
             .keys()

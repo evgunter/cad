@@ -263,12 +263,7 @@ fn span_ends<T: crate::props::AtRestPolicy>(
         return Err(UnreadTie::EdgeSpanOffPlanes);
     }
     let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
-    let one = |v: VertexKey, w: VertexKey| {
-        v == w
-            || body.vertices.get(v).map(|x| x.point) == body.vertices.get(w).map(|x| x.point)
-            || pairs.contains(&[v, w])
-            || pairs.contains(&[w, v])
-    };
+    let one = |v, w| one_point(body, pairs, v, w);
     let (ea, eb) = (ends(a), ends(b));
     let mut named: Vec<VertexKey> = Vec::new();
     for v in ea {
@@ -286,6 +281,20 @@ fn span_ends<T: crate::props::AtRestPolicy>(
         [_, _, _, ..] => Err(UnreadTie::EdgeSpan),
         _ => Err(UnreadTie::EdgeSpanEndUnrecorded),
     }
+}
+
+/// **Whether two vertices are one point to the question**: one vertex,
+/// one point key, or two vertices a vertex–vertex record ties (`pairs`).
+fn one_point<T: geom_core::Real>(
+    body: &Body<T>,
+    pairs: &[[VertexKey; 2]],
+    v: VertexKey,
+    w: VertexKey,
+) -> bool {
+    v == w
+        || body.vertices.get(v).map(|x| x.point) == body.vertices.get(w).map(|x| x.point)
+        || pairs.contains(&[v, w])
+        || pairs.contains(&[w, v])
 }
 
 /// Two line edges a record ties end to end, whether the second runs the
@@ -316,12 +325,7 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
     let (Some(ga), Some(gb)) = (line(a), line(b)) else {
         return Err(UnreadTie::EdgeCurve);
     };
-    let one = |v: VertexKey, w: VertexKey| {
-        v == w
-            || body.vertices.get(v).map(|x| x.point) == body.vertices.get(w).map(|x| x.point)
-            || pairs.contains(&[v, w])
-            || pairs.contains(&[w, v])
-    };
+    let one = |v, w| one_point(body, pairs, v, w);
     if one(ga.v0, gb.v0) && one(ga.v1, gb.v1) {
         Ok(false)
     } else if one(ga.v0, gb.v1) && one(ga.v1, gb.v0) {
@@ -330,7 +334,8 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
         let mut errors = Vec::new();
         Err(match super::ee_meeting(&ga, &gb, band, &mut errors) {
             Some(Some(super::Meeting::Cross(_))) => UnreadTie::EdgeCrossing,
-            _ => UnreadTie::EdgeSpan,
+            Some(Some(super::Meeting::Overlap(..))) => UnreadTie::EdgeSpan,
+            Some(None) | None => UnreadTie::EdgeMeetingUnread,
         })
     }
 }
@@ -411,11 +416,11 @@ mod kind_rows {
     /// named**: on the unit cube, a record of two of its corners is a
     /// vertex tie, one of a corner and a line edge a tie inside the edge,
     /// and one of a corner and a face a tie inside the face; one of two
-    /// edges with no end of a shared span named by a record refuses
-    /// `EdgeSpanEndUnrecorded`, and two
+    /// edges that do not meet refuses `EdgeMeetingUnread`, and two
     /// crossing at a point `EdgeCrossing`; an edge on a face and two faces
     /// each refuse naming its kind; on a drum, a vertex on its other rim, a
-    /// circle, refuses `VertexEdgeOffPlanes`; and where the
+    /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
+    /// cylinder sheet refuse `EdgeSpanOffPlanes`; and where the
     /// census held a record on its citation, every record refuses
     /// `Held`. The records are not confirmed here: this reads only what
     /// the gate does with a confirmed one.
@@ -470,7 +475,7 @@ mod kind_rows {
             (
                 Cell::Edge(ox),
                 Cell::Edge(top),
-                Some(UnreadTie::EdgeSpanEndUnrecorded),
+                Some(UnreadTie::EdgeMeetingUnread),
                 (0, 0, 0),
             ),
             (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1, 0)),
@@ -509,6 +514,28 @@ mod kind_rows {
             })
             .expect("a vertex of one rim off the other");
         let curved = records_on(&drum, &[(Cell::Vertex(on_rim), Cell::Edge(high))]);
+        // Two lines bounding a curved face: a cylinder sheet's two rulings.
+        let mut sheet = Body::<f64>::new();
+        crate::test_support_fixtures::cyl_wall_sheet(
+            &mut sheet,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (0.2, 1.4),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let rulings: Vec<_> = sheet
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| super::edge_is_line(&sheet, e))
+            .collect();
+        let [r0, r1] = rulings[..] else {
+            panic!("a cylinder sheet has two rulings: {rulings:?}");
+        };
+        assert_eq!(
+            super::span_ends(&sheet, (r0, r1), &[], &[]),
+            Err(UnreadTie::EdgeSpanOffPlanes),
+            "two lines on a curved face"
+        );
         let read = self_ties(&drum, &curved, false, band);
         assert_eq!(
             read.unread.first().map(|&(_, _, kind)| kind),

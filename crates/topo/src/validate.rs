@@ -2985,8 +2985,14 @@ pub enum UnreadTie {
     /// Two edges whose interiors cross at a point.
     EdgeCrossing,
     /// Two line edges along part of one line whose records name more than
-    /// two ends of the span they share: no reading of one span.
+    /// two ends of the span they share: no reading of one span. Two
+    /// segments' overlap has two ends, so only records that contradict
+    /// each other name a third; it refuses rather than pick two.
     EdgeSpan,
+    /// Two line edges whose record the census, read again at the tie,
+    /// finds neither crossing nor overlapping, or cannot decide: no
+    /// reading of the meeting the record states.
+    EdgeMeetingUnread,
     /// Two line edges along part of one line where an end of the span
     /// they share is named by no record or key: an end of one edge inside
     /// the other that no vertex–edge record states, or an end of each at
@@ -3025,6 +3031,7 @@ impl UnreadTie {
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
             }
+            Self::EdgeMeetingUnread => "two edges whose meeting is not read at the tie",
             Self::EdgeSpanEndUnrecorded => {
                 "two edges along part of one line where no record names an end of it"
             }
