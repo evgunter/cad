@@ -64,8 +64,9 @@ pub(crate) fn split_param_ending(
     SPLIT_PARAM_INTERIOR.recourse(arm, at)
 }
 
-/// Every key minted (and the one possibly killed) by one
-/// [`Body::split_edge`](crate::construction::Construct::split_edge) call.
+/// Every key minted (the point, unless the split landed on a held
+/// vertex's key, [`Body::split_edge_onto`]) and the one possibly killed
+/// by one [`Body::split_edge`](crate::construction::Construct::split_edge) call.
 ///
 /// Direction conventions: the parent edge survives as the **first
 /// child** (`start(he_plus)` → the new vertex, carrier interval
@@ -123,7 +124,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, Landing::Carrier, tol)
+        self.split_edge_landing(edge, t, Landing::Carrier, tol)
     }
 
     /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex holding `at`'s own
@@ -142,7 +143,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, Landing::Bits(at), tol)
+        self.split_edge_landing(edge, t, Landing::Bits(at), tol)
     }
 
     /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex on `onto`'s point
@@ -151,7 +152,9 @@ impl<T: Decide> Body<T> {
     /// tier 3′, vertices an op knows to be one point share one point
     /// key), and no key is minted. Both children certify against
     /// `onto`'s point, so a point off the carrier past the band refuses
-    /// as any endpoint would.
+    /// as any endpoint would. `onto` resolves right after `edge`, before
+    /// any reading of the parameter, so a stale `onto` refuses
+    /// [`BadArgument::Stale`](crate::BadArgument::Stale) first.
     pub(crate) fn split_edge_onto(
         &mut self,
         edge: EdgeKey,
@@ -162,7 +165,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, Landing::Held(onto), tol)
+        self.split_edge_landing(edge, t, Landing::Held(onto), tol)
     }
 
     /// What a child of a split edge describes. The restriction
@@ -290,7 +293,7 @@ impl<T: Decide> Body<T> {
         })
     }
 
-    fn split_edge_minting(
+    fn split_edge_landing(
         &mut self,
         edge: EdgeKey,
         t: T,
@@ -305,6 +308,16 @@ impl<T: Decide> Body<T> {
 
         // ---- Preconditions: no mutation until every check passes. ----
         let edge_data = lookup(&self.edges, edge, EntityId::Edge, Arg("edge"))?.clone();
+        // The bits the new vertex holds where they are not the carrier's,
+        // and the key it lands on where it is held.
+        let (bits, held) = match landing {
+            Landing::Carrier => (None, None),
+            Landing::Bits(at) => (Some(at), None),
+            Landing::Held(onto) => (
+                Some(self.resolve_vertex_point(onto, Arg("onto"))?),
+                Some(self.vertices[onto].point),
+            ),
+        };
         let (hp, hm) = (edge_data.he_plus, edge_data.he_minus);
         let (hp, hp_data) = self.resolve_half_edge_live(hp, link(EntityId::Edge(edge), "he_plus"));
         let (hm, hm_data) = self.resolve_half_edge_live(hm, link(EntityId::Edge(edge), "he_minus"));
@@ -343,14 +356,7 @@ impl<T: Decide> Body<T> {
         let (u, v) = (hp_data.start, hm_data.start);
         let p_u = self.linked_vertex_point(u, EntityId::HalfEdge(hp.key()), "start");
         let p_v = self.linked_vertex_point(v, EntityId::HalfEdge(hm.key()), "start");
-        let (p_new, held) = match landing {
-            Landing::Carrier => (curve.carrier().eval(t), None),
-            Landing::Bits(at) => (at, None),
-            Landing::Held(onto) => {
-                let at = self.resolve_vertex_point(onto, Arg("onto"))?;
-                (at, Some(self.vertices[onto].point))
-            }
-        };
+        let p_new = bits.unwrap_or_else(|| curve.carrier().eval(t));
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
@@ -400,8 +406,8 @@ impl<T: Decide> Body<T> {
             )?;
 
         // ---- Mutation (infallible from here on). ----
-        // Minting order (documented above): point, curve1, curve2,
-        // vertex, edge, he_plus, he_minus.
+        // Minting order (documented above): point (none on a held key),
+        // curve1, curve2, vertex, edge, he_plus, he_minus.
         let provenance = Provenance::SplitEdge { edge };
         let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);
@@ -870,9 +876,19 @@ mod tests {
             before,
             "body changed on a dead vertex"
         );
+        let off = body.split_edge_onto(edge, 0.5, far, tol);
         assert!(
-            body.split_edge_onto(edge, 0.5, far, tol).is_err(),
-            "a corner a metre off the carrier refuses"
+            matches!(
+                off,
+                Err(EulerOpError::DescriptionUncertified {
+                    edge: EdgeSubject::Keyed(e),
+                    error: geom_brep::CertifyError::ResidualExceeded {
+                        check: geom_brep::CertCheck::EndpointEnd,
+                        ..
+                    },
+                }) if e == edge
+            ),
+            "a corner a metre off the carrier refuses at the first child's end: {off:?}"
         );
         assert_eq!(deep_snapshot(&body), before, "body changed on a refusal");
         let points = body.points().count();

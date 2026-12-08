@@ -759,7 +759,7 @@ impl<T: Real> Body<T> {
     /// vertices: this one changes which key a vertex sits on, never
     /// where. No coordinate is read or written, so the premise that the
     /// vertices already sit at `onto`'s point is the caller's. Its one
-    /// caller, the boolean's `zip::share_points`, holds it by records
+    /// production caller, the boolean's `zip::share_points`, holds it by records
     /// over keys no mint of its own made one (each operand's, made in
     /// its own arena, or two of one operand's apart within the band):
     /// the keys the seam correspondence ties, whose pairs the zips'
