@@ -97,3 +97,13 @@ The recommendation both sign:
 - Text: the two additions to `crates/mesh/README.md` `[mesh.sizing]` as on the `[ev]` branch.
 
 Left to the code by both: the variant's name; the budget of removal rounds and of the cut pass; whether a correction tries its other free side; how "foot strictly inside" is decided to f64. Named by A as a possible later extension, with no witness body: the sphere beside the three surfaces.
+
+## Reopened by measurement: round 7 (sent 2026-12-08T02:53Z, after `[ev]` PR 8761 had opened; replies `...-round7-A.md`, `...-round7-B.md`)
+
+The lane's trace 7e disagreed with the first addition as signed: on the traced thin torus, taking out only a node joined to a constrained chord leaves four folds (a middle-row node, a rim point and a section-curve point sharing no constraint) and the face does not mesh; taking out the node of any folded triangle with exactly two boundary corners meshes it. PR 8761's body was given a hold note on that addition at once.
+
+Dispatched: both designers, resumed. Shown: the same file (`...-round7-questions.md`: four questions and the lane's 7d, 7e, 7f verbatim); neither was shown the other's reading. Tokens in total after the round: A 363,099, B 254,231.
+
+What moved: both, independently, to the wider rule: the lane's point of a folded triangle whose other two corners are boundary points is taken out for good, a chord being the case where the two are neighbours. A identified the four folds by computation as the lens of a straight side between two boundary points that is not a chord (the rim's second point, the section curve's point at the next row, and the first column's middle node) and withdrew its round 1 arithmetic as incomplete. B could not pin the mechanism and rests the wider rule on the two measured cells. Both: the chord pass and the refusal stand; the pole map and the 12 fold-round faces under the wider rule are owed before building. They differ on what follows if a pole face regresses (B: keep the centre cure at the pole as a named exception; A: the rule comes back to the designers) and each wrote its own sentence.
+
+Round 8 (`...-round8-questions.md`): one text; the pole; and the lane's 7g (a disc with a small hole wholly inside an outer chord's lens meshes with the hole filled and no refusal).
