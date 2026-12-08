@@ -4876,10 +4876,7 @@ mod spline_rider {
     fn keys_at(body: &Body<f64>, p: Point3<f64>) -> (BTreeSet<crate::geometry::PointKey>, usize) {
         let at: Vec<_> = body
             .vertices()
-            .filter(|(_, v)| {
-                let q = body.points[v.point];
-                [q.x, q.y, q.z] == [p.x, p.y, p.z]
-            })
+            .filter(|(_, v)| body.points[v.point].same_bits(p))
             .map(|(_, v)| v.point)
             .collect();
         (at.iter().copied().collect(), at.len())
