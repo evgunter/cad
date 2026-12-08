@@ -2149,22 +2149,34 @@ Flagged, NOT fixed here (dispositions):
   run at every finish), and the two vectors part at a finish whose
   census decides nothing differently.
 
-  **The escalations stay on the log.** The scope is
-  `k_stats::unlogged_but_escalations`: it drops the route's verdicts
-  and marks and forwards every escalation the meeting raises to the
-  enclosing frame. `meet` runs at the `Interval` leaf as well as at the
-  witness, so an escalation there is the node's undecided reading,
+  **A refusal's escalations stay on the log.** The scope is
+  `k_stats::unlogged_but_escalations`, given `Result::is_err`: it
+  drops the route's verdicts and marks, and where the meeting refuses
+  it forwards every escalation the meeting raised to the enclosing
+  frame. `meet` runs at the `Interval` leaf as well as at the witness,
+  so a refusal's escalation there is the node's undecided reading,
   which `drive::classify_replay` reads as its cue to bisect, or wholly
   in band as a sliver it names. Dropped with the verdicts (F48's
-  `unlogged`), a leaf whose ∖ read a coincidence undecided would read
-  as one that decided.
+  `unlogged`), a leaf whose ∖ read a coincidence undecided
+  (`curved_overlap`, its typed errors not kept) would read as one that
+  decided. Where the meeting decides (`Ok`), the escalations its route
+  raised on the way (a piece's clearance read in band, a walk's end)
+  were superseded by that decision, as `k_stats::splice_superseded`
+  argues, and go with the verdicts: forwarded, they cue the driver to
+  refine a node whose every reading decided (measured under the flip:
+  `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
+  certifies no leaf short of its crossing, on 104 such escalations,
+  `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`, all
+  from meetings that returned `Ok`).
 
   **What the verdicts steered still reaches the node**:
   1. *A meeting placed on both interiors is a finding* (or confirms a
      record, or is ∖'s coincidence): the finish refuses on it, or the
      record stands, or ∖ refuses, each the node's outcome.
-  2. *A refusal* is the meeting's escalation, forwarded, and the
-     typed refusal the caller pushes.
+  2. *A refusal* is the meeting's escalations, forwarded, and the
+     typed refusal the caller pushes. A decided meeting found before the
+     refusal (`interior_meeting` takes it) still forwards them: more
+     refinement, never less.
   3. *No meeting* clears the pair. At an enclosure scalar that answer
      holds over the whole box.
 
@@ -2174,11 +2186,11 @@ Flagged, NOT fixed here (dispositions):
   reads the escalation log, which this scope leaves whole.
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F49", ..)`**. Not
+  **Carried as `k_stats::unlogged_but_escalations("F49", .., Result::is_err)`**. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
   and `an_undecided_meeting_reaches_the_log_as_an_escalation`;
-  `geom-core` `k_stats::tests::a_route_scope_forwards_its_escalations_and_drops_its_verdicts`;
+  `geom-core` `k_stats::tests::a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by

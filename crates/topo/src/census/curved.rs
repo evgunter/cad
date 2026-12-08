@@ -14,7 +14,7 @@
 //! Two edges' interiors meet when [`geom_brep::curve_pair::meet`], the
 //! one reading of two carrier spans' meetings, places a meeting on both
 //! interiors (C5, `crates/geom-brep/README.md`); the census reads it
-//! through [`meet_unlogged`], its verdicts off the log and its
+//! through [`meet_unlogged`], its verdicts off the log and a refusal's
 //! escalations on it (ledger row F49). A closed edge whose
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
@@ -599,14 +599,19 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// F49 in `docs/predicate-dimension-audit.md`). The meeting's walk and
 /// pose take another route at a scalar whose sums are enclosures than at
 /// the `f64` witness, so its route's verdicts logged would part the two
-/// lanes' vectors; an escalation it raises is the node's undecided
-/// reading, which the subdivision driver refines.
+/// lanes' vectors. Where the meeting refuses, its escalations are the
+/// node's undecided reading, which the subdivision driver refines; where
+/// it decides, they were superseded by its decision.
 pub(super) fn meet_unlogged<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    geom_core::k_stats::unlogged_but_escalations("F49", || geom_brep::curve_pair::meet(a, b, band))
+    geom_core::k_stats::unlogged_but_escalations(
+        "F49",
+        || geom_brep::curve_pair::meet(a, b, band),
+        Result::is_err,
+    )
 }
 
 /// **The first meeting [`meet_unlogged`] places on both of `a`'s and

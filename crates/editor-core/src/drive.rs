@@ -2049,8 +2049,8 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // it (a reading taken through `k_stats::unlogged` or
     // `check_unlogged` is not: its ledger row in
     // `docs/predicate-dimension-audit.md` argues why no reader here
-    // wants it; one taken through `unlogged_but_escalations` is, its
-    // verdicts alone held off) — on the value if the op built anyway, on the error if it did
+    // wants it; one taken through `unlogged_but_escalations` is where
+    // its reading refused, its verdicts alone held off) — on the value if the op built anyway, on the error if it did
     // not — so an escalation an op wrapped in its own error enum (a
     // sweep's `ExtrusionEscalated`, ~40 such variants across five
     // crates) is seen without matching on any of them — which is what
