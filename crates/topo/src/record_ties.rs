@@ -1913,3 +1913,74 @@ fn the_sides_along_a_slit_are_read_at_the_gate() {
         }
     }
 }
+
+/// **A ridge resting on its own solid's floor**: the block `[0, 4]³` less
+/// a slot open at `x = 0`, `x ∈ (−1, 3)`, `y ∈ (1, 5/2)`, through `z`,
+/// whose floor is the face `y = 1`; and a triangular ridge over `z ∈ (1,
+/// 3)` whose edge at `(3/2, 1)` lies in the floor and whose top is flush
+/// with the slot's ceiling. United by the Boolean, each record carried in:
+/// an edge–face record of the ridge's edge in the floor, and the records
+/// of its two ends inside the floor.
+fn a_ridge_on_its_floor() -> AtRestBody<f64> {
+    let solid = block((0.0, 4.0), (0.0, 4.0), (0.0, 4.0));
+    let slot = block((-1.0, 3.0), (1.0, 2.5), (-1.0, 5.0));
+    let ridge =
+        crate::test_support::prism_z::<f64>(&[(1.5, 1.0), (2.1, 2.5), (0.9, 2.5)], 1.0, 3.0, tol());
+    let ridge = crate::finish(crate::Built::of(ridge.body), tol()).expect("the ridge finishes");
+    let cut = match crate::subtract(&solid, &slot, tol()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("the slot subtracts: {other:?}"),
+    };
+    united(&cut, &ridge)
+}
+
+/// **A line edge a record ties along a face's interior is a slit of it,
+/// and only there.** The ridge on its floor: with every record the gate
+/// finishes it, `self_ties` reading one slit; with the edge–face record
+/// dropped, the gate finds the ridge's edge on the floor, a meeting no
+/// tie states (`BoundaryMeetsItself`); with an end's vertex–face record
+/// dropped, it refuses `EdgeFaceEndUnrecorded`.
+#[test]
+fn a_recorded_slit_is_shared_and_only_there() {
+    let joined = a_ridge_on_its_floor();
+    let body: &Body<f64> = &joined;
+    assert_eq!(body.solids().count(), 1, "one solid");
+    let read = crate::census::self_ties(body, joined.records(), false, band());
+    assert!(
+        read.unread.is_empty() && read.sides.is_empty() && read.ties.slits.len() == 1,
+        "one slit tie, nothing refuses: {read:?}"
+    );
+    let dropping = |drop: &dyn Fn(crate::ContactKind) -> bool| -> crate::ContactRecords {
+        let mut first = true;
+        joined
+            .records()
+            .rows()
+            .iter()
+            .filter(|r| {
+                let gone = first && drop(r.record.kind());
+                first &= !gone;
+                !gone
+            })
+            .cloned()
+            .collect()
+    };
+    let refusal = refinished(
+        body,
+        dropping(&|k| matches!(k, crate::ContactKind::EdgeFace(..))),
+    );
+    assert!(
+        refusal.as_ref().err().is_some_and(|r| r
+            .as_slice()
+            .iter()
+            .any(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))),
+        "the slit untied meets itself: {refusal:?}"
+    );
+    let refusal = refinished(
+        body,
+        dropping(&|k| matches!(k, crate::ContactKind::VertexFace(..))),
+    );
+    assert!(
+        format!("{refusal:?}").contains("EdgeFaceEndUnrecorded"),
+        "an end untied: {refusal:?}"
+    );
+}

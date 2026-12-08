@@ -566,10 +566,14 @@ mod kind_rows {
     /// vertex tie, one of a corner and a line edge a tie inside the edge,
     /// and one of a corner and a face a tie inside the face; one of two
     /// edges that do not meet refuses `EdgeMeetingUnread`, and two
-    /// crossing at a point `EdgeCrossing`; an edge on a face and two faces
-    /// each refuse naming its kind; on a drum, a vertex on its other rim, a
+    /// crossing at a point `EdgeCrossing`; two faces refuse
+    /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
-    /// cylinder sheet refuse `EdgeSpanOffPlanes`; and where the
+    /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
+    /// slit `EdgeFaceOffPlanes`; an edge on a face with no end named
+    /// refuses `EdgeFaceEndUnrecorded`, one crossing its rim
+    /// `EdgeFaceAcrossRim`, and one with three ends named `EdgeFace`; and
+    /// where the
     /// census held a record on its citation, every record refuses
     /// `Held`. The records are not confirmed here: this reads only what
     /// the gate does with a confirmed one.
@@ -632,7 +636,7 @@ mod kind_rows {
             (
                 Cell::Edge(ox),
                 Cell::Face(far),
-                Some(UnreadTie::EdgeFace),
+                Some(UnreadTie::EdgeFaceEndUnrecorded),
                 (0, 0, 0),
             ),
         ];
@@ -684,6 +688,57 @@ mod kind_rows {
             super::span_ends(&sheet, (r0, r1), &[], &[]),
             Err(UnreadTie::EdgeSpanOffPlanes),
             "two lines on a curved face"
+        );
+        let wall = sheet
+            .faces()
+            .map(|(f, _)| f)
+            .next()
+            .expect("the sheet's face");
+        assert_eq!(
+            super::slit_ends(&sheet, (r0, wall), &[], &[], &[], &[]),
+            Err(UnreadTie::EdgeFaceOffPlanes),
+            "a line on a curved face"
+        );
+        // The cube's edge `ox` against the face `far` off `o`: its end `x`
+        // is a corner of `far` or not, so one end is named at most; a
+        // record of `ox` crossing an edge of `far` ends the overlap there,
+        // and records naming a third end contradict each other.
+        let rim: Vec<_> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                body.edges.get(e).is_some_and(|edge| {
+                    [edge.he_plus, edge.he_minus]
+                        .iter()
+                        .any(|&he| body.face_of_half_edge(he) == Some(far))
+                })
+            })
+            .collect();
+        assert_eq!(
+            super::slit_ends(&body, (ox, far), &[], &[], &[], &[[ox, rim[0]]]),
+            Err(UnreadTie::EdgeFaceAcrossRim),
+            "an edge across the face's rim"
+        );
+        let corners: Vec<_> = body
+            .face(far)
+            .map(|f| f.boundary().map(|m| m.vertex()).collect())
+            .unwrap_or_default();
+        let other = corners
+            .iter()
+            .copied()
+            .find(|&w| w != x)
+            .expect("a corner of far other than x");
+        assert_eq!(
+            super::slit_ends(
+                &body,
+                (ox, far),
+                &[],
+                &[(other, ox)],
+                &[(o, far), (x, far)],
+                &[]
+            ),
+            Err(UnreadTie::EdgeFace),
+            "three ends named"
         );
         let read = self_ties(&drum, &curved, false, band);
         assert_eq!(
