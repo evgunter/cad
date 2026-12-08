@@ -1349,7 +1349,7 @@ impl TrimmedFace<'_> {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, i), (b, j))?;
             }
-            sides.traverse(fk, cdt, (a, b), &realised)?;
+            sides.traverse(cdt, (a, b), &realised);
         }
         Ok(sides)
     }
@@ -1361,7 +1361,7 @@ impl TrimmedFace<'_> {
     /// a link never crosses a boundary constraint, and the lattice lays
     /// no node within its clearance of a crease but the crease's own
     /// (`lay`), so a link runs through no vertex: one that does refuses.
-    /// The links stay out of `crossings`: a crease is not a side of the
+    /// The links stay out of the face's `Sides`: a crease is not a side of the
     /// face.
     fn chain_crease_lines(&self, at: &mut Cdt) -> Result<(), TessellateError> {
         match chain_creases(&mut at.cdt, &mut at.on_crease) {

@@ -304,11 +304,12 @@ pub enum TessellateError {
     /// A planar or trimmed face's loops, chorded at this δ, do not
     /// bound the face: the even-odd fill of their polygons puts the
     /// face on one hand of some sides and on the other hand of the
-    /// rest (`region::classify_faces`). The body is valid; its chords
-    /// are not. A ring smaller than the sag of a chord beside it can
-    /// land outside its outer loop's polygon, or inside another ring's,
-    /// where the fill meshes its inside as face. A finer δ chords the
-    /// loops closer to the curves and is the lever.
+    /// rest (`region::require_fill_bounds_face`). A ring smaller than
+    /// the sag of a chord beside it can land outside its outer loop's
+    /// polygon, or inside another ring's, where the fill meshes its
+    /// inside as face. A finer δ chords the loops closer to the curves
+    /// and is the lever. A planar face whose ring is wound with its
+    /// outer loop refuses [`Self::TrimLoopOrientation`] instead.
     ChordedLoopsDoNotBoundFace {
         /// The face whose chorded loops do not bound it.
         face: FaceKey,
@@ -338,7 +339,9 @@ pub enum TessellateError {
     /// (`geom_brep::PolygonOrientation::of_face`), so it bounds the face's
     /// complement; or, on any chart, a ring is wound with its outer
     /// loop, against the rule that a ring bounds its face from inside and
-    /// winds the other way, so the face's loops contradict each other;
+    /// winds the other way, so the face's loops contradict each other (on
+    /// a planar face too, read where its fill does not bound it,
+    /// `planar::triangulate_chart`);
     /// or, on any chart, a loop whose signed area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
     /// face by: decided on the polygon's shoelace sum being exactly zero
@@ -641,9 +644,10 @@ impl TessellateError {
             ),
             Self::ChordedLoopsDoNotBoundFace { .. } => f.write_str(
                 "tessellate: a face's loops, chorded at this chordal tolerance, do not \
-                 bound it — a loop's polygon lies outside another's that the face's \
-                 curves nest it in, so the even-odd fill would mesh a hole's inside as \
-                 face; a finer chordal tolerance chords the loops closer to their curves",
+                 bound it — a ring's polygon lies outside its outer loop's polygon, or \
+                 inside another ring's, though its curve is nested as the face says, so \
+                 the even-odd fill would mesh a hole's inside as face; a finer chordal \
+                 tolerance chords the loops closer to their curves",
             ),
             Self::PinchWedge { .. } => f.write_str(
                 "tessellate: a face's boundary passes several vertices at one \
@@ -658,7 +662,7 @@ impl TessellateError {
                  the run, not a statement about the body",
             ),
             Self::TrimLoopOrientation { .. } => f.write_str(
-                "tessellate: a trimmed face's loops in its chart contradict the \
+                "tessellate: a face's loops in its chart contradict the \
                  face — its outer loop winds against the face's orientation, so it \
                  would bound the face's complement, or a ring winds the same way as \
                  its outer loop, where a ring bounds the face from inside and winds \

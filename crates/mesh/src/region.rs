@@ -35,37 +35,29 @@ fn side_key(p: FixedVertexHandle, q: FixedVertexHandle) -> (usize, usize) {
     (p.min(q), p.max(q))
 }
 
-/// Each realised boundary edge's crossing count, keyed by
-/// [`edge_key`]: the even-odd input to [`classify_faces`] (#116).
-pub(crate) type Crossings = HashMap<(usize, usize), u32>;
-
 /// **The boundary as the triangulation realised it**: each side's
-/// crossing count, and every traversal of a side with the direction
-/// its loop runs it, from vertex to vertex.
+/// crossing count, keyed by [`edge_key`] (the even-odd input to
+/// [`classify_faces`], #116), and every traversal of a side with the
+/// direction its loop runs it, from vertex to vertex.
 #[derive(Default)]
 pub(crate) struct Sides {
-    pub(crate) crossings: Crossings,
+    crossings: HashMap<(usize, usize), u32>,
     traversed: Vec<(FixedVertexHandle, FixedVertexHandle)>,
 }
 
 impl Sides {
     /// Records the loop segment from `a` to `b` as the constraint
-    /// edges `realised` that join them. Those form a path from `a` to
-    /// `b`, in no stated order and each in no stated direction, so the
-    /// walk orders them from `a`: the direction is read off the path,
-    /// never off a coordinate.
-    ///
-    /// # Errors
-    ///
-    /// [`TessellateError::Triangulation`] where the edges are not such
-    /// a path.
+    /// edges `realised` that join them: `try_add_constraint`'s answer,
+    /// the constraint edges along the segment, which form a path from
+    /// `a` to `b` in no stated order and each in no stated direction.
+    /// The walk orders them from `a`, so the direction is read off the
+    /// path, never off a coordinate.
     pub(crate) fn traverse(
         &mut self,
-        face: FaceKey,
         cdt: &ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
         (a, b): (FixedVertexHandle, FixedVertexHandle),
         realised: &[FixedDirectedEdgeHandle],
-    ) -> Result<(), TessellateError> {
+    ) {
         let mut left: Vec<(FixedVertexHandle, FixedVertexHandle)> = realised
             .iter()
             .map(|&e| {
@@ -75,20 +67,22 @@ impl Sides {
             .collect();
         let mut at = a;
         while !left.is_empty() {
-            let k = left
-                .iter()
-                .position(|&(p, q)| p == at || q == at)
-                .ok_or(TessellateError::Triangulation { face })?;
+            let Some(k) = left.iter().position(|&(p, q)| p == at || q == at) else {
+                unreachable!(
+                    "the constraint edges spade realised for a segment do not form a path \
+                     from its start: {realised:?} from {a:?}"
+                );
+            };
             let (p, q) = left.swap_remove(k);
             let next = if p == at { q } else { p };
             *self.crossings.entry(side_key(at, next)).or_insert(0) += 1;
             self.traversed.push((at, next));
             at = next;
         }
-        if at != b {
-            return Err(TessellateError::Triangulation { face });
-        }
-        Ok(())
+        assert_eq!(
+            at, b,
+            "the constraint edges spade realised for a segment end off its end"
+        );
     }
 }
 
@@ -96,7 +90,7 @@ impl Sides {
 /// parities [`classify_faces`] takes: that reading toggles only across a
 /// side traversed an odd number of times, so with none it marks no face
 /// inside, and the loops bound no region. The one home of that fact,
-/// for every lane that classifies by [`Crossings`].
+/// for every lane that classifies by [`Sides`].
 ///
 /// Which sides two traversals share is the triangulator's: it merges
 /// chart points that are bitwise equal, so two traversals through the
@@ -173,29 +167,29 @@ pub(crate) fn classify_faces(
     inside
 }
 
-/// **Whether the fill [`classify_faces`] read bounds the face.** A face
-/// lies on one hand of each of its loops, the same hand of every loop,
-/// and the chart keeps or reverses that hand everywhere at once. So
-/// every side traversed exactly once has the fill's inside on one hand
-/// of its traversal, the same for all of them. Chorded loops need not
-/// nest as the loops do: a ring whose polygon lies outside its outer
-/// loop's (a small hole in the lens between a rim's arc and its chord),
-/// or inside another ring's, is filled, and its sides then have the
-/// inside on the other hand. A side traversed more than once (a slit's,
-/// a seam's, two loops' coincident sides) has no single direction and
-/// is not read; nor is the hand checked against the lane's own
-/// orientation read, which decides only how the kept triangles wind.
+/// **Whether the fill [`classify_faces`] read bounds the face.** Its
+/// premise is the body's: a face's interior lies on one hand of every
+/// half-edge of its loops (the interior-left rule, `crates/topo/README.md`
+/// "Topology conventions"), and a chart keeps or reverses that hand
+/// everywhere at once. So in a fill that bounds the face, every side
+/// traversed exactly once has the inside on the same hand of its
+/// traversal. A ring whose chorded polygon lies outside the polygon it
+/// is nested in (a small hole in the lens between an arc and its chord,
+/// whether the outer loop's or another ring's) is filled, and its sides
+/// have the inside on the other hand. A side traversed more than once
+/// (a slit's, a seam's) has no single direction and is not read.
 ///
-/// A lane reads this last, where it would otherwise accept the face, so
-/// that every refusal it makes of the same triangulation keeps its own
-/// words: a crossed pinch's lobes, for one, also have the inside on
-/// both hands.
+/// What it does not catch is input that breaks the premise and still
+/// fills consistently: a ring wound with its outer loop and lying
+/// outside it reads the same hand as the outer loop.
+///
+/// A lane reads this where it would otherwise accept the face, after
+/// every refusal of its own, which keep their words.
 ///
 /// # Errors
 ///
 /// [`TessellateError::ChordedLoopsDoNotBoundFace`] where two sides
-/// traversed once have the inside on different hands, or one has it on
-/// neither or both.
+/// traversed once have the inside on different hands.
 pub(crate) fn require_fill_bounds_face(
     face: FaceKey,
     cdt: &ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
@@ -203,7 +197,6 @@ pub(crate) fn require_fill_bounds_face(
     inside: &[bool],
 ) -> Result<(), TessellateError> {
     let crossings = &sides.crossings;
-    let refuse = TessellateError::ChordedLoopsDoNotBoundFace { face };
     let kept = |f: spade::handles::FaceHandle<'_, _, _, _, _, _>| {
         f.as_inner().is_some_and(|f| inside[f.fix().index()])
     };
@@ -212,12 +205,21 @@ pub(crate) fn require_fill_bounds_face(
         if crossings.get(&side_key(p, q)) != Some(&1) {
             continue;
         }
-        let e = cdt
-            .get_edge_from_neighbors(p, q)
-            .ok_or(TessellateError::Triangulation { face })?;
-        let (on_left, on_right) = (kept(e.face()), kept(e.rev().face()));
-        if on_left == on_right || *hand.get_or_insert(on_left) != on_left {
-            return Err(refuse);
+        // Every traversal is a constraint edge, and nothing removes one.
+        let Some(e) = cdt.get_edge_from_neighbors(p, q) else {
+            unreachable!("face {face:?}: boundary side {p:?}-{q:?} is no edge of its CDT");
+        };
+        let on_left = kept(e.face());
+        // The loops are closed, so the fill is the parity of a path's
+        // crossings whatever the path, and it differs across a side of
+        // odd count.
+        debug_assert_ne!(
+            on_left,
+            kept(e.rev().face()),
+            "face {face:?}: a side of count 1"
+        );
+        if *hand.get_or_insert(on_left) != on_left {
+            return Err(TessellateError::ChordedLoopsDoNotBoundFace { face });
         }
     }
     Ok(())

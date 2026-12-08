@@ -215,6 +215,7 @@ use crate::boundary::loop_edges;
 use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
+use geom_brep::PolygonOrientation;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -490,7 +491,7 @@ fn triangulate_chart(
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, entry(i)), (b, entry(i + 1)))?;
             }
-            sides.traverse(fk, &cdt, (a, b), &realised)?;
+            sides.traverse(&cdt, (a, b), &realised);
         }
         base += hs.len();
     }
@@ -601,7 +602,18 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
-    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside)?;
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside).map_err(|e| {
+        // A ring wound with its outer loop breaks the hand check's premise
+        // rather than its chords: the chart lane's name for it
+        // (`trimmed::trim_orientation`), read by the same rule.
+        let of = |poly: &[[f64; 2]]| PolygonOrientation::of_signed_area(shoelace2(poly));
+        let outer = of(&polygons[0]);
+        if outer.is_some() && polygons[1..].iter().any(|ring| of(ring) == outer) {
+            TessellateError::TrimLoopOrientation { face: fk }
+        } else {
+            e
+        }
+    })?;
     Ok(triangles)
 }
 
@@ -836,6 +848,10 @@ pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
 #[cfg(test)]
 #[path = "planar_pinch_rows.rs"]
 mod pinch_rows;
+
+#[cfg(test)]
+#[path = "planar_fill_rows.rs"]
+mod fill_rows;
 
 #[cfg(test)]
 mod tests {
