@@ -5310,10 +5310,16 @@ impl Hull {
 /// direction**: with `n ≠ 0`, every point `p` of one cell and `q` of the
 /// other satisfy `|p − q| ≥ ⟨p − q, n⟩ / |n|`, so the gap between the
 /// two cells' supports along `n` over `|n|` bounds their separation
-/// from below, whichever way `n` points. `n` is the best of three
-/// directions by that bound — each cell's normal at its centre, and the
-/// line between the two boxes' centres — and only chooses: the bound is
-/// true along any `n`, so `n` itself is not certified. The raw compares
+/// from below, whichever way `n` points. `n` is the best of up to five
+/// directions by that bound — each cell's normal at its centre, the line
+/// between the two boxes' centres, and each carrier's axis where it is a
+/// surface of revolution ([`Surface::axis_line`]) — and only chooses: the
+/// bound is true along any `n`, so `n` itself is not certified. Along a
+/// carrier's axis a cell reaches as far as its profile does, however far
+/// round it runs, so two cells of a thin tube's two halves part there by
+/// the tube's width while they still run far round, where a box off the
+/// axis does not part them, nor a normal, along which the cells sag by
+/// how far round they run. The raw compares
 /// here are that choice and each direction's choice of orientation;
 /// neither decides anything. `None` where no direction is finite. Each
 /// support is read off the cell's hull as the caller hands it.
@@ -5332,8 +5338,16 @@ fn support_separation(
         mid(b.enc.y) - mid(a.enc.y),
         mid(b.enc.z) - mid(a.enc.z),
     );
+    let axis = |s: &Surface<Interval>| {
+        s.axis_line().map(|l| {
+            let d = l.dir.get();
+            Vec3::new(mid(d.x), mid(d.y), mid(d.z))
+        })
+    };
     [normal(&x.surface, a), normal(&y.surface, b), centres]
         .into_iter()
+        .chain(axis(&x.surface))
+        .chain(axis(&y.surface))
         .filter(|n| n.checked_nonzero_length().is_ok())
         .filter_map(|n| {
             let n = n.map(Interval::from_f64);
