@@ -107,3 +107,15 @@ Dispatched: both designers, resumed. Shown: the same file (`...-round7-questions
 What moved: both, independently, to the wider rule: the lane's point of a folded triangle whose other two corners are boundary points is taken out for good, a chord being the case where the two are neighbours. A identified the four folds by computation as the lens of a straight side between two boundary points that is not a chord (the rim's second point, the section curve's point at the next row, and the first column's middle node) and withdrew its round 1 arithmetic as incomplete. B could not pin the mechanism and rests the wider rule on the two measured cells. Both: the chord pass and the refusal stand; the pole map and the 12 fold-round faces under the wider rule are owed before building. They differ on what follows if a pole face regresses (B: keep the centre cure at the pole as a named exception; A: the rule comes back to the designers) and each wrote its own sentence.
 
 Round 8 (`...-round8-questions.md`): one text; the pole; and the lane's 7g (a disc with a small hole wholly inside an outer chord's lens meshes with the hole filled and no refusal).
+
+## Round 8 (sent 2026-12-08T02:58Z; replies `...-round8-A.md`, `...-round8-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 7 reply whole, the lane's 7g (a disc with a small hole wholly inside an outer chord's lens meshes with the hole filled, `Ok`, no refusal) and 7d as the face winds, and the same four questions. Tokens in total after the round: A 376,146, B 263,714.
+
+What moved:
+- **The second bullet's text: crossed.** Each signed the other's round 7 sentence (B takes A's "that side's lens", as the sharper account of the four folds; A takes B's, because its own claimed a geometry computed on one cell only).
+- **The pole: crossed.** B moved to "the rule comes back to the designers"; A moved to a named exception (the sphere arm keeps the centre cure as a debt beside `MAX_FOLD_ROUNDS`; a cone face regressing comes back).
+- **7g: agreed** that the first addition as signed cures it (the hole's points are boundary points past the outer chord, feet inside; one round of cuts puts the hole inside the outer polygon), that its reason sentence changes (nothing crosses there: one loop lies outside another), and that a refusal is owed on main now. They place the refusal differently (B: the planar lane and wherever a ring is classified; A: the chord pass's own test on the three surfaces, detection first, the cut after).
+- A named a gap in the lane's run: its hack leaves a fold of boundary points alone to the centre cure, which the answer refuses.
+
+Round 9 (`...-round9-questions.md`): the two texts by letter, on the merits; the reason sentence; where the refusal goes and whether it waits on Ev; the pole parked until the lane's run is in.
