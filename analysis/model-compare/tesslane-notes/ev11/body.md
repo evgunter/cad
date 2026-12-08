@@ -1,38 +1,189 @@
-**Hold your answer on the first addition (2026-12-08, 02:53Z).** A measurement that came in after this opened disagrees with it as worded. On the traced thin torus, taking out only a point joined to a boundary *chord* leaves four folds (a node joined to a rim point and a point of the box's section curve, which share no chord), and the face does not mesh; taking out the mesher's point of any folded triangle with two boundary corners does mesh it. Both designers have the measurement and are being asked what the rule should say. The second addition (the chord pass) measured as computed: the frustum with its large rim split by hand at the three points meshes closed. I will rewrite this note when they answer.
+**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over eleven rounds and sign the same text, word for word. Nothing here merges until you answer.**
 
----
-
-**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over six rounds and recommend the same text. Nothing here merges until you answer.**
+**This replaces the text this PR opened with.** Measurements that arrived after it opened showed three of its sentences wrong ("What the measurements changed", below). If you read the earlier version, this is the one to answer.
 
 This is the cure PR 8752 said would come separately: the fold that has to be mended before N can come down.
 
-**The defect.** The mesh draws a boundary circle (a rim) as straight chords. The sliver of a face between a chord and its arc is that chord's *lens*: the face's chart counts it inside the face, and the mesh's boundary leaves it outside. A point in a lens, joined to its chord, makes a triangle wound into the face, which `[mesh.winding]` refuses. Nothing in the mesher knows the lens today. It shows when a chord's sag reaches across the face: a small chamfer or step on a turned part, or a thin tube, at a coarse δ.
+**The defect.** The mesh draws a boundary circle (a rim) as straight chords. The sliver of a face between a chord and its arc is that chord's *lens*: the face's chart counts it inside the face, and the mesh's outline leaves it outside. A point in a lens, joined to its chord, makes a triangle wound into the face, which `[mesh.winding]` refuses. Nothing in the mesher knows the lens today. It shows when a chord's sag reaches across the face: a small chamfer or step on a turned part, or a thin tube, at a coarse δ. At its worst it is silent: a disc with a small hole inside an outer chord's lens comes back with the hole filled and nothing refuses (measured; `work/tesslane/a-hole-inside-an-outer-chords-lens-is-filled-and-nothing-refuses.md`, P1).
 
 **Is this the right cure?** Recommended: yes, both additions.
 
-1. **A point the mesher placed stands in a lens** (a thin torus less a box). It is taken out for good and the face is triangulated again; no point is added. Today's cure adds the folded triangle's centre, which lies in the same lens nearer the rim, so it cannot succeed at any budget (measured: 18 and 31 rounds walking onto the rim). A face that meshes today is untouched, because the rule acts only on a fold.
-2. **Another boundary point of the same face stands in a lens** (a shallow frustum: its rims are chorded separately, in 9 and 8 pieces, and cross). No lane can mesh a boundary that crosses itself. The step that picks every edge's points, before any face is meshed, cuts that chord at the offending point. This is stated for plane, cylinder and cone faces, whichever lane meshes them: those unroll flat, so there "a boundary point past a chord" means exactly that the boundary crosses itself.
-3. **A triangle of boundary points alone that is still wound into its face** (a tube thinner than its rim's sag) refuses at once under its own name, saying the chords are the cause and δ is the lever. The centre cure stays only for folds beside a sphere's pole.
+1. **A lattice node (a point of the mesher's own grid) that a fold joins to two boundary points is taken out for good,** and the face is triangulated again; no point is added. Today's cure adds the folded triangle's centre, which lies in the same lens nearer the rim, so it cannot succeed at any budget (measured: 18 and 31 rounds walking onto the rim). A face that meshes today is untouched, because the rule acts only on a fold.
+2. **On a plane, cylinder or cone face, a boundary point in the lens of one of that face's chords gives that chord one more point,** at the point of its arc nearest the offender. The step that picks every edge's points, before any face is meshed, makes the cut, so both faces on the edge share it. It is stated for those three surfaces because they unroll flat: there a boundary point in a lens means the chorded outline crosses itself or a hole has landed outside its loop, and no mesh of that outline is the face.
+3. **Every other fold keeps today's cure and today's refusal.**
 
-**What you would see.** Rims change only where a point stands past a chord. On the measured frustum at δ 0.0728 the large rim goes from 9 chords to 12, uneven (15° to 40°), and the small rim keeps its 8; a rim with no point past a chord is left as it is. PR 8752's clause is unchanged (the walked cylinder's quarter turn still binds), and so are the clearance box and its planned move to 1/2, which would not reach a lens.
+**What the measurements changed** since this PR opened:
+- *Rule 1 was "a point joined to a chord it stands past".* On the thin torus that leaves four folds whose node shares no chord with them, and no mesh (measured). The rule that meshes it is the one above: any fold with two boundary corners.
+- *Rule 1 said "a point the mesher placed".* Taking out points the fold cure or the δ correction added brings them straight back, and the two cycle: 21 of 48 sphere-pole cells that mesh today then refuse (measured). Confined to lattice nodes, no outcome changes on those cells or on the `mesh` ci set, 495 of 495 (measured).
+- *"A fold of boundary points alone refuses at once" is withdrawn.* On the faces that take cure rounds today, 70 of 102 folds are of that kind and today's cure mends them (measured). They keep it.
+- *Rule 2's test was "past a chord, with its foot inside the chord".* Read on the straight chord it fires across a plain cylinder at an odd chord count; read on the chord's whole curve it fires on a dovetail slot's corner, a face with nothing wrong (both computed by a designer, not run). The lens test above is computed to fire on the frustum, the flat ring and the filled hole, and not on plain cylinders, plates with holes or dovetail slots.
 
-**Measured** (the traces are in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`):
-- The frustum folds at three chords, as computed. A flat shoulder ring of the same radii refuses on the planar lane at the same δ, under a crossing-boundary error that calls a valid body corrupt. So the defect is not the cone's alone, and it is narrow: 3 δ of 42 on that ring.
-- On the torus face that refuses at N = 5, two nodes stand past a chord.
+**Being counted now**, and added here when it is in: over the test suites, with no cut built, the boundary points rule 2's test fires on. Expected: none on a face that meshes right today, some on the three bodies. If the count says otherwise the text comes back to the designers before you are asked again.
 
-**Still being measured**, none of it able to change the text: the frustum with its large rim split by hand at the three points (expected to mesh closed); the torus faces with the nodes that stand past a chord left out (expected to mesh; PR 8752's "5 is expected" waits on the N = 5 one); and one read of the fold test across a thick tube. I will add what they find here.
+**What you would see.** Rims change only where a point stands in a lens. On the measured frustum at δ 0.0728 the large rim goes from 9 chords to 12, uneven (15° to 40°), and the small rim keeps its 8. PR 8752's clause is unchanged (the walked cylinder's quarter turn still binds), and so are the clearance box and its planned move to 1/2, which would not reach a lens.
+
+**Measured** (the traces are in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`, 7a to 7h):
+- The frustum folds at three chords, as computed. With its large rim split by hand at the three points rule 2 names, it meshes closed at both δ that refuse today.
+- A flat shoulder ring of the same radii refuses on the planar lane at the same δ, under a crossing-boundary error whose comment calls a valid body corrupt. So the defect is not the cone's alone, and it is narrow: 3 δ of 42 on that ring.
+- With rule 1 (hacked in, not committed), the thin torus meshes closed and outward at 8 pieces a turn (14 nodes out, 2 rounds), and the torus face that refuses at 5 pieces a turn meshes (2 nodes, 1 round).
+- On a torus, a far rim's point reads past a chord at any tube thickness (0.25, 0.1, 0.01 alike), so the torus and the sphere are left out of rule 2.
+
+**Not built, not run:** rule 2's test and cut; the slow set and a release build under rule 1.
+
+**Sooner, and not waiting on you.** The filled hole is being stopped by a typed refusal where the mesher decides what is filled (`crates/mesh/src/region.rs`). Both designers: it can only refuse a mesh that would be wrong, so it is not this decision. Rule 2 then mends those faces and the refusal stays as a backstop.
 
 **Not chosen**, each by both designers:
-- *Keep such points from being laid in the first place*, the way the clearance works. One designer began here. The test it needs also flags points across a thick tube, and it moves meshes that are fine today.
-- *Cut on every surface.* One designer began here. On a torus a far rim's point reads past a chord at any tube thickness, which is no crossing.
+- *Keep such points from being laid in the first place*, the way the clearance works. The test it needs also flags points across a thick tube, and it moves meshes that are fine today.
+- *Take out every point the mesher placed.* Measured to cycle.
+- *Cut on every surface.* On a torus a far rim's point reads past a chord with nothing wrong.
 - *One chord count for both rims of a face.* It chords a taper's small end as its large end, and removes the width PR 8752 rests on.
 - *A finer even count.* 71 chords for a face a thousandth of its radius wide, where a cut adds one to three points.
 - *Refuse only.* True, but an everyday chamfer still refuses at some δ.
 
-**After your answer.** The unit that builds it stacks on this branch and the two merge together, so the README does not say what the code does not yet do. What is left to the code: the new refusal's name, the budget of the removal rounds, and how a point a hair from a chord's end is decided. The rows are `work/tesslane/a-shallow-frustum-walks-into-a-fold.md` (P1) and `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md` (P2).
+**Not covered.** Sphere faces beside a pole at the tightest tolerance still refuse; that has its own row. A fold on a point the cure or the correction added still refuses when the rounds run out; none has been seen.
 
+**After your answer.** The unit that builds it stacks on this branch and the two merge together, so the README does not say what the code does not yet do. Left to the code: where "nearest" and "the face's side of the arc" are measured on a cone or cylinder (the designers read it as in the unrolling), the cut's round budget and its typed refusal, and rule 1's rounds. The rows are `work/tesslane/a-shallow-frustum-walks-into-a-fold.md` (P1) and `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md` (P2).
 
-<details><summary>Designer A, for Ev, as written (first report, then each round's reply)</summary>
+**One citation I could not confirm.** Designer A's section gives "no lane reads its neighbour" as your ruling in PR 7485. PR 7485 is your decision that a side two faces both make is split at one shared point; I did not find that sentence in it or in the README. Rule 2 does not rest on it: the cut is in the chord pass because both faces on the edge must share the new point.
+
+**The designers' own words** follow: each one's final section whole, then its first report from before either had seen the other's. The replies of the rounds between are superseded by the final sections; I can post any of them here if you want one.
+
+<details><summary>Designer A, for Ev: final (round 11)</summary>
+
+` below.
+
+**2. The second bullet's text: mine, unchanged. STANDS.**
+- The other text says "so the node is the one corner this lane can change" before it has said why a cure's point is not one. In mine the "so" follows from what precedes it.
+- Its last sentence names two kinds of fold that keep the centre cure. A fold with one boundary corner and two lattice nodes is neither, and keeps it too (read: the pole test in `trimmed.rs`). "Every other fold" covers all of them.
+
+**3. The count: as you ask, with five additions. AMEND.**
+- **Add the bodies that tell the two tests apart:** the dovetail, the crowned dovetail, a plain cylinder at an odd chord count, a plate with a hole well inside. The suites may hold none of them (assumed), and then both tests read zero and the count decides nothing.
+- **Count at five pieces a turn as well as eight.** The opposite-point case appears at odd counts, and the rule has to hold after PR 8752.
+- **For each face a test fires on, report what main does with that body today.** A fire on a face that meshes right is the finding.
+- **Have the lane say which read it used:** `validate::folded` itself, ties included, on the chord in its own direction on that face; and whether "nearest" was taken in space or in the unrolling.
+- **Hand-split the other two bodies,** as 7f did for the frustum: the filled hole's outer chord at the hole's azimuths, and the flat ring at 135°, 180° and 225°. That turns "computed" into "measured" for all three before Ev reads it.
+
+**4. `## For Ev` moves in its evidence and confidence only; whole below.**
+
+## For Ev
+
+**Decision asked: approve two additions to `[mesh.sizing]` in `crates/mesh/README.md`.** One goes under each of two bullets you approved: "Rim chords use the face's grid step" (your review, S29) and "The lattice keeps clear of the boundary" (your PR 6966). The frustum and the thin torus then mesh, and PR 8752 (five pieces a turn) is unblocked. Confidence: `likely`.
+
+**Terms.**
+- **Chord:** the straight side the mesh draws for a piece of a boundary curve. Its ends are **boundary points**, shared with the neighbouring face.
+- **Lens:** the sliver of face between a chord and its arc. It is part of the face, but outside the mesh's outline.
+- **Fold:** a triangle facing inward, which `[mesh.winding]` refuses.
+- **Lattice node:** a point the mesher's own grid lays inside a face.
+
+**The defect.** A triangle from a chord to a point in that chord's lens is a fold. It happens two ways.
+- **The point is a lattice node** (thin torus less a box). Today's cure adds the fold's centre, which lies in the same lens (computed).
+- **The point is another boundary point of the same face** (shallow frustum: a small-rim point in the lens of a large-rim chord). No triangulation mends this; the chords are wrong.
+- **At its worst it is silent.** A disc with a small hole in an outer chord's lens comes back with the hole filled, and nothing refuses (measured).
+
+**What changes.**
+1. **A lattice node that a fold joins to two boundary points is taken out for good,** and the face is triangulated again. No point is added. It lives in the chart lane's fold cure.
+2. **On a plane, cylinder or cone face, a boundary point in the lens of one of that face's chords gives that chord an extra point,** at the nearest point of its arc, before any face is meshed. It lives in the chord pass, because both faces must share the new point and no lane reads its neighbour (your ruling, PR 7485).
+3. **Every other fold keeps today's centre cure and today's refusal.**
+
+**Why these.**
+- **Rule 1:** the boundary points are fixed for both faces, and a point the cure or the correction added comes back if removed (measured: the two cycle). The lattice node is the one corner the mesher can give up.
+- **Rule 2:** these surfaces unroll flat. There a boundary point in a lens means the chords cross, or a hole lands on the wrong side of another loop. No mesh of that boundary is the face.
+- **Why the lens, and not just "past the chord":** the corner of a dovetail slot stands past the slot's bottom side on a face with nothing wrong (computed). Only a point between a chord and its arc marks the defect.
+
+**Sooner, and not waiting on you.** A check where the mesher decides which side of the boundary is filled now refuses the filled hole. It can only stop a mesh that would be wrong. Rule 2 then mends those faces, and the check stays as a backstop.
+
+**Evidence.**
+- **Measured:** rule 1 meshes the thin torus at 8 pieces a turn (2 rounds) and at 5 (1 round).
+- **Measured:** rule 1 changes no other outcome: 48 pole cells as on main, the `mesh` ci set 495 of 495.
+- **Measured:** the frustum meshes with its large rim split by hand at the three points rule 2 names.
+- **Measured:** 70 of 102 folds on faces that mesh today are of boundary points alone, and the centre cure mends them. That is why rule 3 keeps it.
+- **Computed, not run:** rule 2's test fires on the frustum, the flat ring and the filled hole. It leaves plain cylinders, plates with holes and dovetail slots alone.
+- **Being counted now:** how many boundary points the test fires on across the suites. Zero is expected on every face that meshes today.
+- **Not built:** rule 2's cut itself. Not run: the slow set and a release build.
+
+**Not chosen.**
+- Taking out every point the mesher placed: measured to cycle with the cures, and to change 21 cells that mesh today.
+- Refusing at once every fold of boundary points alone: it would refuse faces the cure mends.
+- Rule 2 on a torus or sphere: a far rim's point reads past a chord there with nothing crossing (measured).
+- One shared chord count for both rims: it densifies faces that do not need it and would change PR 8752.
+
+**Not covered.**
+- Sphere faces beside a pole at the tightest tolerance still refuse; that has its own row.
+- A fold on a point the cure or the correction added still refuses when its rounds run out. None seen.
+- PR 8752's own clause is unchanged: a walked cylinder still needs under a quarter turn a piece.
+
+**The text, rim chords bullet, added:**
+
+"On a plane, cylinder or cone face no boundary point stands in the lens of a chord of the same face, between the chord and its arc. Where one does (the triangle of the chord and the point is wound against the face, by the one fold read; and the point of the chord's arc nearest it, its foot, is strictly inside the arc, with the point on the face's side of the arc there), the chord takes a point at such a foot, until none stands in a lens. Such a face unrolls flat, so a point in a chord's lens lies outside what the face's chords bound, though the face holds it: the chorded boundary crosses itself, or its loops no longer nest as the face's do, and no triangulation of that boundary is the face's. Every face is read against the same chords and the cuts of a round are applied together, so no order of edges is read."
+
+**The text, lattice bullet, added:**
+
+"A lattice node that a triangle wound against its face joins to two boundary points is taken out for good, and the face is triangulated again; no point is added for such a fold. The two boundary points are fixed by the chords both faces share, and a point the fold's cure or the δ correction added comes back when it is taken out, so the lattice node is the one corner the lane can give up. The surface between a chord and its arc, the chord's lens, is inside the chart's polygon and outside the mesh's, so a triangle from the chord to a node there is the plainest such fold. Every other fold, one of boundary points alone included, keeps the cure at its centre."
+
+**Confidence.** Rule 1: `sure` it mends the measured faces and costs nothing measured. Rule 2: `likely`; its test is computed on six shapes by hand and built on none, and one body is hand-split. The lens wording: `likely`; I looked for a counter-example this round and found none, but it was amended twice before by ones found by hand.
+
+</details>
+
+<details><summary>Designer B, for Ev: final (round 11)</summary>
+
+**Recommendation: approve two additions to `crates/mesh/README.md` `[mesh.sizing]`.** One goes under "Rim chords use the face's grid step" (your review, S29) and one under "The lattice keeps clear of the boundary" (your PR 6966). The shallow frustum and the thin torus then mesh, and the refusal that held PR 8752's five pieces a turn goes away. Both designers recommend this text. Confidence: likely.
+
+**Terms.**
+- **Chord:** the straight side the mesh draws for a piece of a curved boundary. Its ends are **boundary points**, shared with the neighbouring face.
+- **Lens:** the sliver of face between a chord and its arc. It is part of the face but outside the mesh's outline.
+- **Fold:** a triangle facing into the surface, which the mesher refuses to return.
+- **Lattice node:** a point the mesher's own grid places inside a face.
+
+**The defect.** A triangle from a chord to a point in that chord's lens is a fold. It happens in two ways.
+- **The point is a lattice node** (a thin torus less a box). Today's cure adds a point at the fold's centre, which is in the same lens. It can never succeed (computed; measured as 18 and 31 rounds walking onto the rim).
+- **The point is another boundary point of the same face** (the shallow frustum: a small-rim point lies in a large-rim chord's lens). No triangulation can mend this, because the chords themselves are wrong.
+- **At its worst it is silent.** A plate with a small hole in an outer chord's lens comes back with the hole filled, and nothing refuses (measured).
+
+**What changes.**
+1. **A lattice node that a fold joins to two boundary points is removed for good,** and the face is triangulated again. No point is added.
+2. **On a plane, cylinder or cone face, a boundary point in the lens of one of that face's chords gives that chord an extra point,** at the point of its arc nearest it. This happens in the chord pass, before any face is meshed, so both faces sharing the edge get the new point.
+3. **Every other fold keeps today's cure and today's refusal.**
+
+**Why these.**
+- **Rule 1:** the boundary points are fixed for both faces. A point the cure or the correction added comes back if it is removed (measured: removing those cycles and refuses 21 cells that mesh today). So the lattice node is the one corner the mesher can give up.
+- **Rule 2:** these surfaces unroll flat. There, a boundary point in a lens means the chords cross, or a hole lands outside its loop, and no mesh of that boundary is the face.
+- **The test is the lens, not merely "past a chord".** A dovetail slot's corner stands past the straight slot bottom, but a straight side has no lens, and nothing is wrong with that face (computed).
+
+**Withdrawn.** We had proposed refusing at once any fold made of boundary points alone. On the faces that fold today, 70 of 102 folds are of that kind, and today's cure mends them (measured). They keep it.
+
+**Sooner, and not waiting on you.** The filled hole is being stopped by a check where the mesher decides what is filled. It can only refuse a mesh that would be wrong. Rule 2 then mends those faces, and the check stays as a backstop.
+
+**Evidence.**
+- Measured:
+  - rule 1 meshes the thin torus at 8 pieces a turn (14 nodes out, 2 rounds) and at 5 (2 nodes, 1 round);
+  - it changes no other outcome: the 48 sphere-pole cells end as on main, and the `mesh` ci set passes 495 of 495;
+  - the frustum meshes with its large rim cut by hand at the three points rule 2 names;
+  - a flat ring of the same radii fails the same way on another lane;
+  - on a torus a far rim's point reads past a chord at any tube thickness, so the torus and the sphere are left out of rule 2.
+- Computed, not run: rule 2 fires on the frustum, the flat ring and the filled hole, and leaves alone plain cylinders, plates with holes and dovetail slots.
+- Being counted before this is final: the boundary points rule 2's test fires on, over the test suites (expected zero on every face that meshes right today).
+
+**Not chosen.**
+- Removing lens points before triangulating. It needs a rule for which chords a point stands beside, and it changes meshes that are fine today.
+- Removing every point the mesher placed: measured to cycle.
+- Applying rule 2 on every surface: on a torus it fires with nothing wrong (measured).
+- One shared chord count for both rims, or finer even counts. These densify faces that do not need it, and the shared count would change PR 8752's input.
+
+**Not covered.**
+- Sphere faces beside a pole at the tightest tolerance still refuse; that has its own row.
+- PR 8752's own clause is unchanged: a walked cylinder still needs every piece under a quarter turn.
+
+**The text, first bullet, added:** "On a plane, cylinder or cone face no boundary point stands in the lens of a chord of the same face, between the chord and its arc. Where one does (the triangle of the chord and the point is wound against the face, by the one fold read; and the point of the chord's arc nearest it, its foot, is strictly inside the arc, with the point on the face's side of the arc there), the chord takes a point at such a foot, until none stands in a lens. Such a face unrolls flat, so a point in a chord's lens lies outside what the face's chords bound, though the face holds it: the chorded boundary crosses itself, or its loops no longer nest as the face's do, and no triangulation of that boundary is the face's. Every face is read against the same chords and the cuts of a round are applied together, so no order of edges is read."
+
+**The text, second bullet, added:** "A lattice node that a triangle wound against its face joins to two boundary points is taken out for good, and the face is triangulated again; no point is added for such a fold. The two boundary points are fixed by the chords both faces share, and a point the fold's cure or the δ correction added comes back when it is taken out, so the lattice node is the one corner the lane can give up. The surface between a chord and its arc, the chord's lens, is inside the chart's polygon and outside the mesh's, so a triangle from the chord to a node there is the plainest such fold. Every other fold, one of boundary points alone included, keeps the cure at its centre."
+
+**Confidence.**
+- Rule 1: sure that it mends the measured faces and costs nothing measured.
+- Rule 2: likely. Its geometry is computed and its one body was cut by hand, but its test is not built. Its wording was amended twice, each time by a counter-example found by hand; the count is the check.
+
+</details>
+
+<details><summary>Designer A, for Ev: first report, before seeing B's (superseded where the final differs)</summary>
 
 **Recommendation.** "A triangle past a rim's chord" is two defects that share one picture. Fix each where its cause is. `likely`
 
@@ -88,175 +239,9 @@ The one real choice is the shape of 2: a cut where needed, one count for both ri
 - (a) over (b): `unsure`.
 - A flat shoulder ring of the same radii refuses today for the same reason: `likely`, unmeasured.
 
-**After round 1 (shown B's first report):**
-
-**Decision asked.** Two sentences added to `[mesh.sizing]`, and one choice between designers on each.
-
-**The defect, in one idea.** The mesh draws a boundary circle (a *rim*) as straight *chords*. The sliver of the face between a chord and its arc is the chord's *lens*. The face's chart counts the lens as inside the face; the mesh's boundary puts it outside. A point in a chord's lens, joined to that chord, makes a triangle wound against the face. It happens when a chord's sag reaches across the face: a small chamfer or step, a thin tube, at a coarse δ. Nothing in the mesher represents the lens today. Both designers agree on this.
-
-**What is agreed.**
-- **The frustum is not a lane's defect.** Its two rims are chorded separately (9 and 8 chords), and a small-rim point lands in a large-rim chord's lens. That boundary has no outward triangulation by any lane (computed). The chord pass has to change.
-- **The torus's cure cannot work.** A lattice node sits in a rim chord's lens. The cure adds the folded triangle's centre, which is in the same lens, nearer the rim (computed; the traces show 18 and 31 rounds). The node has to go, not gain a neighbour.
-- **A fold of boundary points alone refuses at once**, under its own name, saying the chords are the cause and δ is the lever.
-- **The centre cure stays** only for folds with no boundary chord (beside a sphere's pole).
-
-**Recommendation.** `likely` on both.
-1. **The lane's own point: after a fold.** A lane point that the triangulation joins to a chord it stands past is taken out, and the face is triangulated again.
-2. **The chord pass: a cut where needed, on walked faces.** (The *walk* meshes a cylinder or cone face between two rims from boundary points only.) Where the walk's triangle on a rim chord would be wound against the face, that chord takes a point at the offending point's azimuth; repeat until none.
-
-**Choice 1: the node is dropped before the first triangulation, or after a fold?**
-- *Before* (the other designer): a node is not laid in a lens. One pass and no rebuild, the way the clearance works. It needs a definition of "in a lens" for a node the triangulation has not yet joined to anything. The test proposed, the fold read on (chord, node under the chord's span), reads a point across a thick tube as past the far rim's chord (computed). It also drops nodes from faces that mesh today.
-- *After* (mine): the triangulation says which chord and which point. A face that meshes today is untouched. It costs rebuild rounds, at most one per lattice row the lens covers.
-- I would take *before* if the lens is defined as the piece of surface joined to its chord and that picks the same nodes as today's folds.
-
-**Choice 2: how the chord pass refines.**
-- *A cut* (mine): bounded and certain to end. Chords come out uneven. On the P1 frustum the large rim goes from 9 chords to 12, of 15° to 40°; the small rim keeps 8.
-- *A finer count* (the other designer): even chords, 10 and 8 on that body. A very thin face with misaligned rim vertices needs many (71 for a face 0.1% of its radius wide; computed), and whether it always ends is open.
-- *One count for both rims of a walked face*: every walked quad is flat and the walk's quarter-turn limit goes, which changes PR 8752's input. A taper's small rim is chorded as its large one.
-- The other designer reads every face; I read walked faces, and a flat ring if it is measured to refuse the same way. On a face with a lattice, "a boundary point past a chord" is true of every tube's opposite rims and means nothing there (computed).
-
-**What changes on the page.** "Rim chords use the face's grid step" (your review, S29) and "The lattice keeps clear of the boundary" (your PR 6966) each gain a sentence or two. The clearance box and its move to 1/2 are untouched; 1/2 does not reach a lens, which is as deep as the rim's sag.
-
-**Confidence.** The shared diagnosis: `sure` for the torus cure, `likely` for the frustum. After over before: `likely`. A cut over a count: `unsure`. That either makes N = 5 reachable: `likely`, one measurement outstanding.
-
-**After round 2 (shown B's round 1 reply):**
-
-**Decision asked.** Two sentences added to `[mesh.sizing]`, one under each of two bullets you approved, and one choice on the first.
-
-**The defect.** The mesh draws a boundary circle (a *rim*) as straight *chords*. A point is *past a chord* when the triangle made of the chord and the point faces into the surface, by the mesher's one fold test. On a flat ring that means the point lies between the chord and its arc. That sliver is inside the face as the face's chart draws it and outside the face as the mesh bounds it, and nothing in the mesher knows it. A triangle folds over a rim's chord from one of two causes.
-
-**Agreed by both designers.** `likely`
-1. **The point past the chord is one the mesher placed** (the thin torus). It is taken out, never placed again, and the face is triangulated again. No point is added. Today's cure adds the folded triangle's centre, which is past the same chord and nearer the rim, so it cannot succeed at any budget (computed, `sure`; the traces show 18 and 31 rounds).
-2. **The point past the chord is another boundary point of the same face** (the shallow frustum). No lane can mesh that boundary: its rims, chorded separately in 9 and 8 pieces, cross (computed). The chord pass, which picks every edge's points before any face is meshed, cuts the chord at that point's azimuth. The point then sits at a chord's end and cannot fold.
-3. **A fold of boundary points alone, if one is still met, refuses at once under its own name**: this face's chords cross at this δ, and δ is the lever. It is no longer called `FoldedTriangle`.
-4. The centre cure stays only for a fold with no boundary chord (beside a sphere's pole).
-5. PR 8752's question is unchanged. The walked cylinder's quarter turn still binds. Its "5 is expected" waits on item 1 being measured on the N = 5 torus.
-
-**What it does to meshes.**
-- A face that meshes today with no fold is untouched by item 1 (`sure`, by construction).
-- Item 2 changes a rim only where a boundary point is past one of its chords. On the P1 frustum at δ 0.0728 the large rim gains points at 135°, 180° and 225° (12 uneven chords); the small rim keeps 8.
-- A point the error correction wanted, taken out under item 1, leaves its face refused as over δ. That is a true, existing refusal.
-- Between two rims of one axis the cuts end in one or two rounds. Where two curved edges meet tangentially they may not; that case gets a budget and item 3's refusal.
-
-**The one choice: which faces the chord pass reads.**
-- **Plane, cylinder and cone faces (my lean, `likely`).** These unroll flat, so "a boundary point past a chord" means the boundary crosses itself, and no lane can mesh it. It covers the frustum, a flat shoulder ring and a cone face on any lane. On a torus or sphere a thin face whose rims end joined directly refuses under item 3.
-- **Every face (the other designer).** One rule with no list of surfaces, and it reaches thin torus and sphere faces before they refuse. But on a torus's inner half a bottom-rim point reads past a top-rim chord at any tube thickness (computed; being measured). So this cuts the rims of thick tubes that mesh today, where no triangle joins those points.
-- If the measurement shows that read is not a fold, I take "every face".
-
-**Text this changes (yours to approve).**
-- Rim chords: "A plane, cylinder or cone face's boundary does not cross itself in the face. Where a boundary point of such a face stands past one of that face's chords, by the one fold read with its foot strictly inside the chord, the chord takes a point at that foot, until none does. Every face is read against the same chords and the cuts are applied together, so no order of edges is read."
-- The lattice keeps clear: "A point the lane places stands inside the face its chords bound. Where the triangulation joins such a point to a boundary chord it stands past, the point is taken out, not placed again, and the face is triangulated again. No point is added for such a fold. A triangle of boundary points alone that is wound against its face refuses typed, under its own variant."
-- The clearance box and its planned move to 1/2 are untouched. 1/2 does not reach this: the sliver is as deep as the rim's sag.
-
-**Confidence.**
-- Two causes, two homes: `likely`.
-- The frustum has no outward triangulation: `sure` for a flat ring, `likely` on the cone.
-- Item 1 meshes the traced torus bodies: `likely`; one cell is being measured.
-- The scope: `likely`, resting on the one read above.
-
-**After round 3 (shown B's round 2 reply and the measurements):**
-
-**Decision asked.** Two additions to `[mesh.sizing]`, one under each of two bullets you approved, and one choice on the first.
-
-**The defect.** The mesh draws a boundary circle (a *rim*) as straight *chords*. The sliver of the face between a chord and its arc is that chord's *lens*. The face's chart counts the lens as inside the face; the mesh's boundary leaves it outside. A point is *past a chord* when the triangle of the chord and the point faces into the surface, by the mesher's one fold test. A point in a lens, joined to its chord, is past it. It happens when a chord's sag reaches across the face: a small chamfer or step on a turned part, a thin tube, at a coarse δ. Nothing in the mesher represents the lens today.
-
-**Agreed by both designers.** `likely`
-1. **The point past the chord is one the mesher placed** (the thin torus). It is taken out and the face triangulated again. No point is added. Today's cure adds the folded triangle's centre, which is in the same lens nearer the rim, so it cannot succeed at any budget (computed, `sure`; measured as 18 and 31 rounds). A face that meshes today is untouched (`sure`).
-2. **The point past the chord is another boundary point of the same face** (the shallow frustum). Its rims are chorded separately, in 9 and 8 pieces, and they cross. No lane can mesh that boundary. The chord pass, which picks every edge's points before any face is meshed, cuts the chord at the offending point's azimuth. The point then sits at a chord's end and cannot fold.
-3. **A fold of boundary points alone, if one is still met, refuses at once under its own name**: the chords are the cause and δ is the lever. That covers a tube thinner than its rim's sag.
-4. The centre cure stays only for folds with no boundary chord (beside a sphere's pole).
-5. PR 8752's clause is unchanged; the walked cylinder's quarter turn still binds.
-
-**Measured since the first report.**
-- A flat shoulder ring between radii 0.95 and 1 refuses on the planar lane at the same δ, as `Triangulation`. So the defect is not the cone's alone.
-- It is narrow: 3 δ of 42 on that ring, and only when the large rim has 9 chords or fewer.
-- On the frustum at δ 0.0728 three chords fold. The cut gives the large rim 12 uneven chords (15° to 40°); the small rim keeps 8.
-
-**The one choice: how the chord pass's rule is stated.**
-- **On the face's boundary points, for plane, cylinder and cone faces (my lean, `likely`).** Those faces unroll flat, so "a boundary point past a chord" means the boundary crosses itself, whichever lane meshes the face. It covers the frustum, the flat ring, a chamfer with a slot or hole through it (which today would refuse as the ring does), a small rim chorded finer than its large one, and a small hole sitting inside a large edge's lens.
-- **On the triangles the walk will write, for walked faces, plus "a planar face's chorded loops do not cross" (the other designer, as of the last round).** It reads exactly what one lane will produce and never cuts where that lane would not fold. It leaves a cone face with a hole refused. As worded it misses the case where the small rim is the finer one (the fold is then in the next triangle over). On a plane it states what must hold without saying where to cut.
-- Neither reads torus or sphere faces. There a bottom-rim point reads past a top-rim chord at any tube thickness (computed by both; being measured), which is no crossing.
-
-**Text this changes (yours to approve).**
-- Rim chords: "On a plane, cylinder or cone face no boundary point stands past a chord of the same face: the triangle of the chord and the point is not wound against the face, by the one fold read. Such a face unrolls flat, so a point past a chord, its foot strictly inside the chord, is a boundary that crosses itself in its face, and no triangulation of it is wound outward. There the chord takes a point at that foot, until none does. Every face is read against the same chords and the cuts are applied together, so no order of edges is read."
-- The lattice keeps clear: "The surface between a boundary chord and its arc, the chord's lens, is inside the chart's polygon and outside the mesh's. A point the lane placed that the triangulation joins to a chord it stands past is taken out for good, and the face is triangulated again. No point is added for such a fold. A triangle of boundary points alone that is wound against its face refuses typed, under its own variant: its chords are the cause, and δ is the lever."
-- The clearance box and its move to 1/2 are untouched. 1/2 does not reach a lens, which is as deep as the rim's sag.
-
-**Confidence.**
-- Two causes, two homes: `likely`.
-- No lane can mesh the frustum's boundary: `sure` for the flat ring (now measured), `likely` on the cone.
-- Item 1 mends the traced torus cells and the N = 5 face: `likely`; the lane is running one cell.
-- The statement by surface over the statement by lane: `likely`.
-
-**After round 4 (shown B's round 3 reply):**
-
-**Decision asked.** Approve an addition under each of two `[mesh.sizing]` bullets you approved earlier. Both designers recommend the same answer. `likely`
-
-**The defect.**
-- The mesh draws a boundary circle (a *rim*) as straight *chords*. The sliver of the face between a chord and its arc is that chord's *lens*.
-- The face's chart counts the lens as inside the face. The mesh's boundary leaves it outside. Nothing in the mesher knows this.
-- A point is *past a chord* when the triangle of the chord and the point faces into the surface, by the mesher's one fold test. A point in a lens, joined to its chord, is past it, and `[mesh.winding]` refuses the triangle.
-- It shows up when a chord's sag reaches across a face: a small chamfer or step on a turned part, a thin tube, at a coarse δ.
-
-**What to do.**
-1. **A point the mesher placed that its triangulation joins to a chord it stands past** (the thin torus) is taken out for good, and the face is triangulated again. No point is added.
-2. **A boundary point past a chord of the same face, on a plane, cylinder or cone face** (the shallow frustum): the chord pass, which picks every edge's points before any face is meshed, cuts that chord at the point's azimuth. The point then sits at a chord's end and cannot fold.
-3. **A triangle of boundary points alone that still faces inward** refuses at once under its own name, with the chords as the cause and δ as the lever. It is no longer called `FoldedTriangle`. A tube thinner than its rim's sag is the case.
-4. **The centre cure stays** only for a fold with no boundary chord (beside a sphere's pole).
-
-**Why these, and not a cure inside a lane.**
-- On the frustum the two rims are chorded separately, in 9 and 8 pieces, and they cross. A plane, cylinder or cone unrolls flat without stretching, and a boundary that crosses itself there has no triangulation wound one way. No lane can mesh it.
-- On the torus today's cure adds the folded triangle's centre. That centre is in the same lens, nearer the rim, so it cannot succeed at any budget (computed, `sure`).
-
-**What it does to meshes.**
-- A face that meshes today with no fold is untouched by item 1 (`sure`, by construction).
-- Item 2 changes a rim only where a boundary point is past one of its chords. On the measured frustum at δ 0.0728 the large rim gains points at 135°, 180° and 225°: 9 chords become 12, of 15° to 40°. The small rim keeps 8.
-- A point the error correction wanted, taken out under item 1, leaves its face refused as over δ. That refusal exists today and is true.
-- PR 8752's clause is unchanged: the walked cylinder's quarter turn still binds.
-- The clearance box and its move to 1/2 are untouched. 1/2 would not reach a lens, which is as deep as the rim's sag.
-- Both are added sentences and can be reversed.
-
-**Measured.**
-- The frustum refuses on the walk. Three of its chords fold, at the three azimuths above.
-- A flat shoulder ring between the same radii refuses on the planar lane at the same δ, as `Triangulation`. So the defect is the boundary's, on two lanes.
-- It is narrow: 3 δ of 42 on that ring, and only while the large rim has 9 chords or fewer.
-- On the thin torus the folds walk onto the rim for 18 and 31 rounds. At N = 5 exactly two nodes stand past a chord.
-
-**Still being measured.**
-- The frustum with its large rim split by hand at the three azimuths (expected: meshes, closed).
-- The thin-torus cell with its folded nodes left out (expected: meshes).
-- One read on a thick torus: a bottom-rim point against a top-rim chord. Both designers computed that it reads "past" at any tube thickness, which is why item 2 lists three surfaces. If it reads otherwise, the list is struck and item 2 covers every face. You need not decide that unless the read surprises.
-
-**Not chosen.**
-- Dropping lens points before triangulating. It needs a rule for which chords a point stands beside, which the triangulation answers for free. It would also move meshes that are fine today.
-- An even finer count on the rim. Up to 71 chords for a face 0.1% of its radius wide, where a cut adds one to three points.
-- One shared count for both rims. It chords a taper's small end as its large one and would change PR 8752's input.
-- The chord rule stated on the walk's own triangles. The same boundary fails on the planar lane and would fail on a cone face with a hole.
-- Refusal only. True, but an everyday chamfer would still refuse at some δ.
-- Loosening the fold test. `[mesh.winding]` promises against exactly this triangle.
-
-**The text.**
-- "Rim chords use the face's grid step" (your review, S29) gains: "A plane, cylinder or cone face's boundary does not cross itself in the face. Where a boundary point of such a face stands past one of that face's chords (the triangle of the chord and the point is wound against the face, by the one fold read) with its foot strictly inside the chord, the chord takes a point at that foot, until none does. Such a face unrolls flat, so a point past a chord there is a boundary that crosses itself, and no triangulation of it is wound outward. Every face is read against the same chords and the cuts are applied together, so no order of edges is read."
-- "The lattice keeps clear of the boundary" (your PR 6966) gains: "A point the lane placed that the triangulation joins to a boundary chord it stands past is taken out for good, and the face is triangulated again; no point is added for such a fold. The surface between a chord and its arc, the chord's lens, is inside the chart's polygon and outside the mesh's, so a point there is not one of the face's. A triangle of boundary points alone that is wound against its face refuses typed, under its own variant: its chords are the cause, and δ is the lever."
-
-**Confidence.**
-- Two causes, two homes: `likely`.
-- No lane can mesh the crossing boundary: `sure` on a plane (measured), `likely` on a cone.
-- Today's torus cure cannot converge: `sure`.
-- Item 1 mends the traced torus faces, N = 5 included: `likely`, being measured.
-- The cuts always end: `sure` between two rims of one axis, unproved where two arcs both bow into a face. A budget and item 3's refusal cover that.
-
-**After round 5 (shown B's round 4 reply):**
-
-**Changed lines in my `## For Ev`.**
-
-- Under "Still being measured", the third bullet becomes: "One read on a thick torus: a bottom-rim point against a top-rim chord. Both designers computed that it reads 'past' at any tube thickness. Either answer leaves item 2 as written: its three surfaces are named because they unroll flat, which does not depend on that read."
-- Under "The text", the second addition becomes: "A point the lane placed that the triangulation joins to a boundary chord it stands past is taken out for good, and the face is triangulated again; no point is added for such a fold. The surface between a chord and its arc, the chord's lens, is inside the chart's polygon and outside the mesh's, so a triangle from the chord to a point there is wound against the face. A triangle of boundary points alone that is wound against its face refuses typed, under its own variant: its chords are the cause, and δ is the lever."
-- Nothing else in it changes.
-
 </details>
 
-<details><summary>Designer B, for Ev, as written (first report, then each round's reply)</summary>
+<details><summary>Designer B, for Ev: first report, before seeing A's (superseded where the final differs)</summary>
 
 **Recommendation: one missing idea fixes both lanes. Call it the *lens* of a boundary chord: the thin sliver of a face that lies between the arc and the straight chord the mesh draws in its place.** The face's chart counts that sliver as inside the face, but the mesh's boundary puts it outside. Any mesh point in it, joined to that chord, makes a folded triangle. Nothing in the mesher represents this sliver today. The fix is to say once, beside the fold read, what "past a boundary chord" means, and to apply that test up front in two places:
 
@@ -297,180 +282,6 @@ The walk is unchanged. The fold cure stays for the folds it can cure (beside a s
 - `[mesh.sizing]` "Rim chords use the face's grid step" (your review, S29): it gains the lens clause.
 - "The lattice keeps clear of the boundary" (your PR 6966): it gains the lens beside the clearance box. The box and its planned move to 1/2 are untouched, because they serve a different purpose (no triangle of zero area).
 - The `FoldedTriangle` doc and the trimmed lane's fold comment are re-worded so that they no longer offer the cure as the remedy for a fold over a chord.
-
-**After round 1 (shown A's first report):**
-
-**Recommendation.** A triangle folded over a rim's chord comes from one of two causes, and each is mended where it starts. Confidence: likely.
-
-1. **The point past the chord is one the mesher placed** (the thin torus). That point is taken out and the face is triangulated again. No point is ever added for such a fold. This adds a second half to the rule you approved on PR 6966, "the lattice keeps clear of the boundary".
-2. **The point past the chord is another boundary point of the same face** (the shallow frustum). The chord pass, which picks every edge's points before any face is meshed, cuts that chord at the point's azimuth. The point then sits at a chord's end, where it cannot fold. This adds a clause to the rim-chord rule.
-3. **What neither reaches refuses under its own name**, "this face's chords cross at this δ", with δ as the lever, not as `FoldedTriangle`.
-
-**Terms.**
-- *Chord*: the straight segment the mesh draws between neighbouring boundary points.
-- *Past a chord*: the triangle made of the chord and the point faces into the surface, by the mesher's one fold test. On a flat ring this means the point lies between the chord and its arc.
-- *The walk*: the lane that meshes a cylinder or cone face from its two rims only.
-- *The chart arm*: the lane that lays its own grid of points and triangulates them with the boundary.
-
-**Premise check.**
-- **No lane could mesh the frustum's boundary.** Its rims (9 and 8 chords) cross: the small rim's point at 225° lies past the large rim's chord from 200° to 240° (computed). A boundary that crosses itself has no triangulation wound one way. The chart arm would refuse it too, as a crossing boundary (read, not run). The cause is the chord counts: each rim is chorded from its own circle, and nothing relates two rims of one face.
-- **The torus's current cure can never succeed.** It adds a point at the folded triangle's centre, and that centre is past the same chord, a third as deep (computed, sure). The traces show these points walking onto the rim for 18 and 31 rounds.
-
-**What changes.**
-- Taking a point out happens only after a fold, so a face that meshes today is untouched (sure). The rounds are bounded by the number of points the mesher placed.
-- A point taken out is never offered again. A point the error correction wanted there then leaves its face refused as over δ, which is a true, existing refusal.
-- The cut happens only where a boundary point is past a chord, so meshes elsewhere are unchanged. Example: at δ 0.0728 the frustum's large rim gains three points (12 in all, uneven), and its small rim is unchanged.
-- The cut applies to every face whose boundary crosses itself this way, including a flat shoulder ring. It is applied in rounds, so the result does not depend on the order edges are visited in. On two rims of one axis it ends after one or two rounds (computed). Where two edges meet tangentially it may not end, and the face refuses under item 3.
-- I rejected giving a walked face's two rims one count. It densifies a taper's small end, does nothing for split edges or a flat ring, and would remove the quarter-turn width PR 8752 rests on.
-- PR 8752's question is unchanged: the walked cylinder's quarter turn still binds. Its "5 is expected" still waits on item 1 being measured to mend the N = 5 torus.
-- Reversible: yes. Each change is one clause added, and neither retires anything.
-
-**Text this changes (yours to approve).** Two sentences, one under each of the two `[mesh.sizing]` bullets:
-- Rim chords: "A face's boundary points stand inside every chord of its boundary: where one stands past a chord of its face, the chord pass cuts that chord at the point's foot, until none does."
-- The lattice keeps clear: "A point the lane places that the triangulation joins to a boundary chord it stands past is taken out, never offered again, and the face is triangulated again; no point is added for such a fold."
-
-**Confidence.**
-- Two causes, two homes: likely.
-- The frustum has no triangulation: sure for a flat ring, likely on the cone.
-- The torus's current cure cannot converge: sure.
-- Item 1 meshes the traced torus bodies: likely, unmeasured.
-- The cut over one shared count: likely.
-
-**After round 2 (shown A's round 1 reply):**
-
-**Decision asked.** Approve a sentence added to each of two `[mesh.sizing]` bullets. Both designers agree on the answer. Confidence: likely.
-
-**The defect.**
-- The mesh draws a boundary circle (a *rim*) as straight *chords*. The sliver of the face between a chord and its arc is that chord's *lens*. The face's chart counts the lens as inside the face; the mesh's boundary leaves it outside.
-- A point in a lens, joined to its chord, makes a triangle that faces into the surface, which `[mesh.winding]` refuses.
-- This happens when a chord's sag reaches across most of the face: a small chamfer or step on a turned part, or a thin tube, at a coarse δ. Nothing in the mesher represents the lens today.
-
-**The two refusals have different causes.**
-- **The shallow frustum: the boundary is wrong.** Its two rims are chorded separately (9 and 8 chords), and a small-rim point lands in a large-rim chord's lens. No lane can triangulate that boundary outward (computed). The fix belongs in the chord pass, the step that picks every edge's points before any face is meshed.
-- **The thin torus: the mesher's own point is wrong.** A grid point the mesher laid sits in a rim chord's lens. Today's cure adds the folded triangle's centre, which lies in the same lens nearer the rim. It cannot converge (computed; the traces show 18 and 31 rounds). The point has to go, not gain a neighbour.
-
-**The rules.**
-1. **The mesher's own point.** A point the mesher placed that its triangulation joins to a chord the point stands past is taken out, and the face is triangulated again. No point is added for such a fold. A face that meshes today is untouched (sure).
-2. **The boundary of a walked face.** The *walk* meshes a cylinder or cone face from its two rims alone. Where the walk's triangle on a rim chord would face inward, that chord gains a point at the other rim's offending azimuth, and this repeats until none does.
-   - It always ends, because it only copies azimuths the face already has.
-   - It changes nothing where no fold would happen.
-   - Example: on the measured frustum at δ 0.0728, the large rim goes from 9 chords to 12 (15° to 40° wide); the small rim keeps its 8.
-   - If a flat shoulder ring (planar) is measured to fail the same way, the rule covers planar faces too.
-3. **What neither rule reaches refuses under its own name.** That is a triangle of boundary points alone facing inward: a tube thinner than its rim's sag at this δ, or a walked cylinder piece past a quarter turn. The refusal says the chords are the cause and δ is the lever. The centre cure is kept only for folds beside a sphere's pole.
-
-**Rejected:**
-- Dropping lens points before triangulating. The only workable test also flags points across a thick tube, and it would move meshes that are fine today.
-- Applying the boundary rule to every face. On a torus, a bottom-rim point under a top-rim chord reads "past" at any tube thickness (computed).
-- A finer even count. 71 chords for a face 0.1% of its radius wide, where a cut adds one to three points.
-- One shared count for both rims. It densifies a taper's small end and would change PR 8752's input.
-
-**Consequences.**
-- PR 8752's clause is unchanged: the walked cylinder's quarter turn still binds. The N = 5 torus refusal is expected to go (one measurement outstanding).
-- The clearance box and its planned move to 1/2 are untouched. 1/2 would not reach a lens, which is as deep as the rim's sag.
-- Both changes are additions to clauses, so they can be reversed.
-
-**The text.** "Rim chords use the face's grid step" (your review, S29) and "The lattice keeps clear of the boundary" (your PR 6966) each gain the sentences above, in the README's own style.
-
-**After round 3 (shown A's round 2 reply and the measurements):**
-
-**Decision asked.** Approve one sentence or two under each of two `[mesh.sizing]` bullets you approved earlier. Both designers recommend the same answer. Confidence: likely.
-
-**The defect.**
-- The mesh draws a boundary circle (a *rim*) as straight *chords*.
-- A point is *past a chord* when the triangle made of the chord and the point faces into the surface, by the mesher's one fold test. On a flat ring that means the point lies between the chord and its arc.
-- That sliver is inside the face as the chart draws it and outside the face as the mesh bounds it, and nothing in the mesher knows it.
-- It shows up when a chord's sag reaches across most of a face: a small chamfer or step on a turned part, or a thin tube, at a coarse δ.
-
-**What to do.**
-1. **A point the mesher placed that stands past a chord** (the thin torus) is taken out, not placed again, and the face is triangulated again. No point is added for such a fold.
-   - Today's cure adds the folded triangle's centre. That centre is past the same chord and nearer the rim, so it cannot succeed at any budget (computed, sure; the traces show 18 and 31 rounds).
-   - A face that meshes today with no fold is untouched (sure).
-2. **A boundary point that stands past a chord of the same face, on a plane, cylinder or cone face:** the chord pass cuts that chord at the point's azimuth before any face is meshed.
-   - These surfaces unroll flat. There, such a point means the face's boundary crosses itself, and no lane can mesh it.
-   - It was measured on two lanes: the frustum refuses on the walk, and a flat ring with the same radii refuses on the planar lane.
-   - Example: on the measured frustum at δ 0.0728 the large rim gains points at 135°, 180° and 225° (9 chords become 12, uneven), and the small rim keeps its 8.
-   - Rims change only where a point is past a chord.
-3. **A triangle of boundary points alone that still faces inward** (for example a tube thinner than its rim's sag) refuses at once under its own name: the chords are the cause, and δ is the lever. It is no longer called `FoldedTriangle`.
-4. **The centre cure stays only for folds with no boundary chord** (beside a sphere's pole).
-
-**What else it means.**
-- PR 8752's question is unchanged: the walked cylinder's quarter turn still binds.
-- The N = 5 torus refusal is expected to go. At N = 5 only one node per rim row stands past its chord (measured), and rule 1 takes it out.
-- The clearance box and its planned move to 1/2 are untouched; 1/2 would not reach the sliver.
-- Both changes are added sentences, so they are reversible.
-
-**Not chosen:**
-- Dropping such points before triangulating. The only workable test also flags points across a thick tube, and it would move meshes that are fine today.
-- One shared chord count for both rims. It densifies small ends and would change PR 8752.
-- Even finer counts. Up to 71 chords where a cut adds one to three points.
-- The chord rule on every surface. On a torus a far rim's point reads "past" at any tube thickness (computed; one measurement pending). If that read surprises, the rule simply drops its surface list.
-
-**The text.**
-- "Rim chords use the face's grid step" (your review, S29) gains: "A plane, cylinder or cone face's boundary does not cross itself in the face. Where a boundary point of such a face stands past one of that face's chords, by the one fold read with its foot strictly inside the chord, the chord takes a point at that foot, until none does. Every face is read against the same chords, and the cuts are applied together, so no order of edges is read."
-- "The lattice keeps clear of the boundary" (your PR 6966) gains: "A point the lane places stands inside the face its chords bound. Where the triangulation joins such a point to a boundary chord it stands past, the point is taken out, not placed again, and the face is triangulated again. No point is added for such a fold. A triangle of boundary points alone that is wound against its face refuses typed, under its own variant."
-
-**After round 4 (shown A's round 3 reply):**
-
-**Decision asked.** Approve two additions to `[mesh.sizing]`, one under each of two bullets you approved earlier: "Rim chords use the face's grid step" (your review, S29) and "The lattice keeps clear of the boundary" (your PR 6966). Both designers recommend the same text. Confidence: likely.
-
-**The defect.**
-- The mesh draws a boundary circle (a *rim*) as straight *chords*. The sliver of a face between a chord and its arc is that chord's *lens*. The face's chart counts it as inside the face; the mesh's boundary leaves it outside.
-- A point in a lens, joined to its chord, makes a triangle that faces into the surface. That is the fold `[mesh.winding]` refuses.
-- It happens when a chord's sag reaches across the face: a small chamfer or step on a turned part, or a thin tube, at a coarse δ. Nothing in the mesher knows the lens today.
-
-**The rules.**
-1. **A point the mesher placed that stands past a chord** (the thin torus) is taken out for good, and the face is triangulated again. No point is added.
-   - Today's cure adds the folded triangle's centre, which is past the same chord and nearer the rim, so it can never succeed (computed, sure; measured as 18 and 31 rounds walking onto the rim).
-   - A face that meshes today is untouched (sure).
-2. **A boundary point that stands past a chord of the same face, on a plane, cylinder or cone face:** the chord pass cuts that chord at the point's foot before any face is meshed.
-   - These surfaces unroll flat, so such a point means the face's boundary crosses itself, and no lane could mesh it outward.
-   - The rule holds whichever lane meshes the face, including a chamfer with a slot or hole through it, which today would refuse.
-3. **A triangle of boundary points alone that still faces inward** (for example a tube thinner than its rim's sag) refuses at once under its own name: the chords are the cause, and δ is the lever.
-4. **The centre cure stays only for folds with no boundary chord** (beside a sphere's pole).
-
-**What it does to meshes.**
-- Rims change only where a point is past a chord. On the measured frustum at δ 0.0728 the large rim goes from 9 chords to 12 (15° to 40° wide), and the small rim keeps its 8. Elsewhere nothing moves.
-- PR 8752's question is unchanged: the walked cylinder's quarter turn still binds.
-- The clearance box and its planned move to 1/2 are untouched. 1/2 would not reach a lens, which is as deep as the rim's sag.
-- Both additions can be reversed.
-
-**Measured.**
-- The shallow frustum folds at three chords (135°, 180°, 225°), exactly as computed.
-- A flat shoulder ring with the same radii refuses on the planar lane at the same δ, under a crossing-boundary error. So this is not the cone's defect alone.
-- The defect is narrow: 3 δ of 42 on that ring, and only when the large rim has 9 chords or fewer.
-- On the N = 5 torus only the nodes under chord middles are past their chords. Rule 1 takes out two.
-
-**Still being measured** (all expected to agree):
-- the frustum with its large rim split by hand at the three points (expected: meshes, closed);
-- the traced thin-torus cell, and the N = 5 face, with their folded nodes left out (expected: both mesh);
-- one fold read across a torus half-tube. Either answer leaves the rules as written.
-
-**Not chosen, and why:**
-- **Drop such points before triangulating.** The only workable test also flags points across a thick tube, and it moves meshes that are fine today.
-- **Cut every surface.** On a torus a far rim's point reads "past" at any tube thickness, which is not a crossing. That would cut thick tubes that mesh today.
-- **One shared chord count for both rims.** It densifies a taper's small end and would change PR 8752.
-- **Finer even counts.** Up to 71 chords where a cut adds one to three points.
-- **Keep the centre cure, or refuse naming δ only.** The cure cannot succeed, and a refusal alone turns away everyday chamfers that a cut meshes.
-
-**Confidence.**
-- Two causes, two homes: likely.
-- No lane can mesh the frustum's boundary: sure for the flat ring (measured), likely on the cone.
-- Rule 1 mends the traced torus cells and the N = 5 face: likely, measurement running.
-
-**After round 5 (shown A's round 4 reply):**
-
-**Changed lines in my `## For Ev`.** Only the half-tube line under "Still being measured" changes. It replaces the claim, in my round 4 version, that either answer leaves the rules as written; if the read surprises, the designers now differ:
-
-- One read on a thick torus is still out: a bottom-rim point against a top-rim chord. Both designers computed that it reads "past" at any tube thickness, so neither cuts torus or sphere faces. If it reads otherwise, the designers differ, and you need not decide unless it does:
-  - **Keep the three surfaces.** The rule's reason, a boundary that crosses itself in a face that unrolls flat, is proven only there.
-  - **Strike the list.** One rule with no special case, with the cuts counted over the test suites as the guard.
-  - I lean to keeping the list.
-
-**After round 6 (shown A's round 5 reply, asked whether it signs the one changed clause):**
-
-I sign the change. As written, "not one of the face's" excludes every point in a lens, which is the before-triangulating rule we rejected. The new clause only states why a triangle from the chord to such a point folds, which is exactly what rule 1 acts on. With it, the two designers agree on every point, and Ev has no conditional to decide.
-
-For my `## For Ev`, only the half-tube line under "Still being measured" changes again. It now reads: "Either answer leaves item 2 as written: its three surfaces are named because they unroll flat."
 
 </details>
 
