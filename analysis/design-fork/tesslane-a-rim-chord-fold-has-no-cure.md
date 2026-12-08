@@ -50,3 +50,14 @@ What moved: each moved towards the other and they passed in the middle.
 Measurements delivered to the orchestrator during the round (lane report 02:42Z, landed on main as PR 8759): 7a a flat shoulder ring refuses `Triangulation` on the planar lane at δ 0.0728 and 0.075 (9-gon and 8-gon cross); 7b the N = 5 torus face has 4 columns of 64.83°, outer nodes 15.17° off (trace 6's 25.2° was a slip); 7c three small-rim points lie past large-rim chords on the P1 frustum.
 
 Positions moved and did not meet: round 3, with the measurements shown to both identically (`...-round3-questions.md`).
+
+## Round 3 (sent 2026-12-08T02:48Z; B replied 02:44Z by the stamp on its save, A after it; replies `...-round3-A.md`, `...-round3-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 2 reply whole, the lane's 7a–7c measurements verbatim, and the same five questions (`...-round3-questions.md`). Tokens in total after the round: A 315,988, B 229,850.
+
+What moved:
+- **B moved to A's round 2 statement and signed its text**: the chord pass's rule on the face's own boundary points, on plane, cylinder and cone faces on any lane; "not placed again" in the README. Its reasons: 7a (the same boundary fails on a second lane, so the rule cannot be about the walk), a cone face the chart arm takes, a planar face that is not two coaxial circles, and a chord with two points under it.
+- **A held** that statement, added two cases the walk-triangle wording misses (a small rim chorded finer than its large one: the fold is in the walk's next triangle and the wording names no cut; a hole wholly inside an outer chord's lens, where no two chords cross), and rewrote both sentences longer, with the reason and "for good".
+- The final states are the same. The texts signed are not (B signed A's round 2 sentences; A has since rewritten them), and on the read across `less_box`'s half-tube coming back not folded B would strike the surface list where A would keep it.
+
+Round 4: confirmation, one text (`...-round4-questions.md`).
