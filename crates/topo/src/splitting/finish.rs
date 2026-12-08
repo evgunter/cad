@@ -342,7 +342,9 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                         continue;
                     }
                     let held = crate::held::Held::decided(at, margin);
-                    let placed = crate::contain::placement_on_carrier(body, face, held, band)
+                    let rvp = crate::contain::placement_on_carrier(body, face, held, band);
+                    eprintln!("RVPROBE onvertex v={v:?} face={face:?} placed={:?}", rvp.as_ref().map(|x| &x.0));
+                    let placed = rvp
                         .map_err(|error| SplitFinishError::OnVertexUnplaced {
                             vertex: v,
                             face,
@@ -1799,7 +1801,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         })
         .collect::<Result<Vec<_>, SplitFinishError>>()?
         .into_iter()
-        .chain(keel_pairs(&red.body, completed, &mut rows)?)
+        .chain(if std::env::var("RV_NO_KEEL").is_ok() { Vec::new() } else { keel_pairs(&red.body, completed, &mut rows)? })
         .collect();
     let mut reassembled = red.body;
     let mut body = reassembled.begin_surgery();
@@ -2183,11 +2185,13 @@ fn keel_pairs<T: Real>(
         let (above, below) = (above?, below?);
         for (keels, other, other_above) in [(&above, &below, false), (&below, &above, true)] {
             for &(keel, key, at) in keels.iter().filter(|(e, _, _)| rows.lies.contains_key(e)) {
-                let [(over, _, _)] = other
+                let rvm = other
                     .iter()
                     .filter(|&&(e, k, _)| k == key && e != keel)
                     .copied()
-                    .collect::<Vec<_>>()[..]
+                    .collect::<Vec<_>>();
+                eprintln!("RVPROBE keel {keel:?} key={key:?} matches={}", rvm.len());
+                let [(over, _, _)] = rvm[..]
                 else {
                     continue;
                 };
@@ -2201,6 +2205,7 @@ fn keel_pairs<T: Real>(
         }
     }
     let mut pairs = Vec::new();
+    eprintln!("RVPROBE keel facing {facing:?}");
     for ((keel, _), (at, edges)) in facing {
         for (i, &a) in edges.iter().enumerate() {
             for &b in &edges[i + 1..] {

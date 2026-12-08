@@ -154,6 +154,8 @@ mod a_one_band_face_covers_its_face;
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
 mod a_pin_through_a_countersink_reads_both_nappes;
+#[path = "rv_probes.rs"]
+mod rv_probes;
 #[path = "a_pits_apex_in_the_cut.rs"]
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]

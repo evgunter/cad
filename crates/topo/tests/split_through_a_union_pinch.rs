@@ -423,3 +423,36 @@ fn the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it() {
         }
     }
 }
+
+/// RV probe: planes through the pinch at many tilts; print outcomes.
+#[test]
+fn rv_probe_union_pinch_tilts() {
+    let two = united(&ell(), &cube());
+    let mut dirs = Vec::new();
+    for i in 0..12 {
+        for j in 0..7 {
+            let th = (i as f64) * core::f64::consts::PI / 6.0 + 0.13;
+            let ph = (j as f64) * core::f64::consts::PI / 6.0;
+            dirs.push([ph.sin() * th.cos(), ph.sin() * th.sin(), ph.cos()]);
+        }
+    }
+    // special: normals in the cube's frame and the L's faces
+    let [m, u, w] = cube_frame();
+    dirs.extend([m, u, w, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]);
+    for d in dirs {
+        let plane = split_plane(Point3::new(1.0, 1.0, 1.0), Vec3::new(d[0], d[1], d[2]), t());
+        match split(&two.body, &plane, t()) {
+            Ok(r) => {
+                let mut s = format!("RVROW pinch n={d:?} rows={}", r.coincidences.len());
+                for (name, side) in [("above", &r.above), ("below", &r.below)] {
+                    if let SplitPart::Body(b) = side {
+                        let v = validate_pseudomanifold(b, b.records(), t());
+                        s += &format!(" {name}: recs={} t3p={}", b.records().len(), match v { Ok(()) => "ok".to_string(), Err(e) => format!("{e:?}") });
+                    } else { s += &format!(" {name}: empty"); }
+                }
+                eprintln!("{s}");
+            }
+            Err(e) => eprintln!("RVROW pinch n={d:?} REFUSED {e:?}"),
+        }
+    }
+}

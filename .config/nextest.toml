@@ -1431,3 +1431,7 @@ filter = '''(binary_id(sweep::all) & (
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
 ))'''
 priority = 100
+
+[profile.rv]
+slow-timeout = { period = "120s", terminate-after = 5 }
+fail-fast = false

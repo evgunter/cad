@@ -1573,7 +1573,7 @@ where
         .map_err(|d| SplitError::from(SplitFinishError::Desync(d)))?;
     // Each one-run ON vertex a side holds inside one of its section
     // faces, recorded on that side.
-    sides.on_vertex_contacts(&mints.one_run, &mut coincidences, band, &mut minted)?;
+    if std::env::var("RV_NO_ONV").is_err() { sides.on_vertex_contacts(&mints.one_run, &mut coincidences, band, &mut minted)?; }
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
             crate::Built::of(body).recording(records).recording(minted),
