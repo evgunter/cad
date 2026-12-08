@@ -2,9 +2,11 @@
 id: a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget
 kind: issue
 title: A thin tube whose halves share both seams still refuses Budget(Pairs) turned off its stored pose, or with its seams not a half turn apart: the torus at minor radius 1e-6 turned about (1,2,3) by 0.7, and the rod at 1e-6 turned so
-status: open
+status: review
 opened: 2026-12-06
 priority: P0
+branch: embedwalk/thin-torus-2
+pr: 8769
 ---
 
 ## What remains
@@ -55,3 +57,27 @@ Measured 2026-12-06 for EMBEDGATE (lane f64-cavity, on main
 refused `Budget(Pairs { max_cell_pairs: 65536 })` on the cavity's
 `3v1 × 4v1`: receipt 27,300 discharged / 65,533 splits / 38,235
 abandoned, 0 certified.
+
+## In review
+
+PR 8769. The turned torus and the turned rod are
+`Embedded` at `f64` and at `Interval`
+(`self_intersection_proves_injectivity::a_thin_tube_turned_off_its_stored_pose_is_embedded`,
+slow set): the torus at 248 discharged / 245 splits, the rod at 16 / 7.
+
+- **The torus** was a distance-lane cost, not a reading's. Two cells,
+  one on each half, part only along the torus's axis and only by the
+  profile, and the support was read off world-axis boxes and partials
+  that mix the run round the major circle into every component. A
+  carrier of revolution's cell is now supported in its own frame
+  (`clearance.rs` `Revolved`), and the support gap is also read along
+  each carrier's axis.
+- **The rod's** two seam lines get a plane where their stated
+  directions are equal bit for bit (`injective.rs` `stated_parallel`),
+  or, lifted, where the plane through one holds the other only to the
+  band (`Banded`): that side is then read by value, as the carrier
+  arm reads a shared side.
+
+The seams not a half turn apart are a different cause (`zero_of`'s
+opposite sides, the turn floor not reached) and live on
+`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`.

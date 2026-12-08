@@ -56,3 +56,14 @@ carry that axis beside `refine`, as `Unpresented::Local` could, and
 protocol in `injective.rs` (EMBED's ground, by announced seam). Pin it
 with the 20° rod at `1e-3`, and at a radius that would otherwise run
 out the budget.
+
+## Taken over from the thin-torus row
+
+2026-12-07: the 170°/190° and 100°/260° seam receipts were also listed
+on
+`a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
+closed by PR 8769 for the turned pose. That PR's fixes (a revolved
+cell's support read in its carrier's frame; a plane through two seams
+alike to the band) do not reach this cause, a cell holding two shared
+sides opposite each other that `zero_of` does not present, so the
+uneven seams are this row's alone.
