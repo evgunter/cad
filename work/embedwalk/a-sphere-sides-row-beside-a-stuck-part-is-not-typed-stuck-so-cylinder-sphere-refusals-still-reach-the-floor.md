@@ -7,6 +7,7 @@ opened: 2026-12-07
 closed: 2026-12-07
 priority: P0
 cost: M
+pr: 8749
 ---
 
 
@@ -82,7 +83,7 @@ part does not occur in either.
   was not stuck before, fired on no ask over `sweep` and `topo`, fast
   and slow (9,546 tests, run 47929801481).
 
-## Closed (2026-12-07)
+## Closed (2026-12-07, PR 8749)
 
 The sphere case is typed where its ground holds: a sphere's row along
 an edge no pose reads is unsigned beside a part stuck at its vertex
