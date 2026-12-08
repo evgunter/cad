@@ -5226,7 +5226,7 @@ enum Hull {
         u: Interval,
         v: Interval,
         /// The same cell on a carrier of revolution, read in its frame.
-        revolved: Option<Revolved>,
+        revolved: Option<Box<Revolved>>,
     },
     Box(Point3<Interval>),
 }
@@ -5325,7 +5325,7 @@ impl Hull {
                 dv: j.dv,
                 u: span(c.u) - point(mu),
                 v: span(c.v) - point(mv),
-                revolved: Revolved::of(surface, span(c.u), span(c.v)),
+                revolved: Revolved::of(surface, span(c.u), span(c.v)).map(Box::new),
             };
         };
         net.rect_net(c.u, c.v)
