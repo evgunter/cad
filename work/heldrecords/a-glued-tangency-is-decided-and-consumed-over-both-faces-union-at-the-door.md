@@ -77,14 +77,19 @@ between ε/150 and ε/2.6 and the union mints and confirms the touch.
 ## 2026-12-07 — built (PR 8724, `heldrecords/glued-meet`)
 
 The door's `tangent_line` and `coaxial_circle` read over `common_reach`
-(now two-operand); `GluedPairs::build` stores the meet for a Tangent-class
-pair and `pair_extent` for the rest; the fold step's given-circle guard
-re-reads its parting over the same meet. The four readers re-read the
-locus over the meet that gates their descent, at sites on the locus:
-honest, and loud where a re-read disagrees. Pin:
-`editor-core union_fold_face_face_touch::a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet`
-(one plate 300 long, no merge): ε/150 and ε/3.4 build at tier 3′ with
-the record minted, ε/2.4 refuses typed; main builds only below ~ε/300.
-Hosted per-test diff over topo, editor-core and sweep (slow set) at three
-ε: one Boolean verdict moved, refused → built, GREEN's
-`main-red-a-plane-nearly-through-a-torus-axis-escalates-at-half-five`.
+(two-operand; its ball out to the nearer of the meet's far point and its
+box's corner, `ExtentBall::of_cover_boxed`); `GluedPairs::build` stores
+the meet for a Tangent-class pair and `pair_extent` for the rest; the
+fold step's given-circle guard re-reads its parting over the same meet.
+The door's tangency table reads where both faces' extents along the line
+meet along a length, its lever arms capped at the larger of that span's
+extent and the meet's diameter; where they meet at a point or not at
+all it reads across both faces' reach, as no touch along the line is
+recorded there. The four `reach_of` readers re-read the locus over the
+meet that gates their descent, at sites on it. Pins: a rod on one plate
+300 long glues through ε/3.4 and refuses typed at ε/2.4; a rod 300 long
+on a plate 4 wide and on one 300 long glues at ε/150; a plane turned
+`5e-10` off a torus axis refuses its pose typed. Measured over topo,
+editor-core and sweep at the default ε and 1e-12 (slow set): one Boolean
+verdict moved on the suite, refused → built, GREEN's torus-axis main
+red, which closes.

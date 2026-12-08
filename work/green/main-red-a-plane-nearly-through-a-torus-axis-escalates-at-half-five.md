@@ -2,7 +2,8 @@
 id: main-red-a-plane-nearly-through-a-torus-axis-escalates-at-half-five
 kind: issue
 title: Main red (slow set): a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size escalates pt_axis_in_plane at half 5, tilt 1.5e-10
-status: open
+status: closed
+closed: 2026-12-08
 opened: 2026-12-02
 ---
 
@@ -39,5 +40,7 @@ instead of reading in band. Hosted `probe.yml`, sweep `test(/^a_/)`, slow
 set, default ε: red on the merge base `e81028c4e` (run 47858122124),
 green on head `80cee1446` (run 47858136821). Locally on head, all three
 poses build at `Bar::Tier3` (the cut holds no contact record) at the
-closed-form volume the row asserts. Whoever merges PR 8724 can close
-this row.
+closed-form volume the row asserts. PR 8724 closes this row. Its twin past the
+band (half 30, tilt `5e-10`, built on main) now refuses its pose typed,
+pinned as
+`a_plane_turned_in_band_off_a_torus_axis_refuses_its_pose`.
