@@ -9423,7 +9423,15 @@ fn present_corner<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Result<Presentation<'a>, Unpresented>> {
-    Some(match reading(piece, c, band)? {
+    let __r = reading(piece, c, band)?;
+    if std::env::var_os("TMP_PBSREV").is_some()
+        && c.on == OnShared::Both
+        && matches!(__r, Reading::Curve)
+        && matches!(piece.surface, Surface::Cylinder { .. })
+    {
+        eprintln!("PBSREV both-shared cylinder run: face {:?} vertex {:?} near_edges {:?}", piece.face, c.vertex, near_edges);
+    }
+    Some(match __r {
         Reading::Curve | Reading::Conic => {
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band)
         }

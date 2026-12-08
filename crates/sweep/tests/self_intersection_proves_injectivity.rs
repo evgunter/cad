@@ -11224,6 +11224,12 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
     }
     let (body, wall, flap) = flapped::<f64>();
     let (twin, tw, tf) = flapped::<Interval>();
+    eprintln!("PBSREV keys f64 wall {wall:?} flap {flap:?}; Interval wall {tw:?} flap {tf:?}");
+    eprintln!("PBSREV --- pair f64");
+    let _ = injective_on(&sheet(&body, "ScaffoldAtRest"), Some(vec![wall, flap]), BUDGET);
+    eprintln!("PBSREV --- pair Interval");
+    let _ = injective_on(&sheet(&twin, "ScaffoldAtRest"), Some(vec![tw, tf]), BUDGET);
+    eprintln!("PBSREV --- rest");
     let (of, twin_of) = (
         sheet(&body, "ScaffoldAtRest"),
         sheet(&twin, "ScaffoldAtRest"),
