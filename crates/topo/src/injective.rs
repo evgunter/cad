@@ -651,6 +651,11 @@ pub(crate) struct Facts {
     /// **The face's own edges behind each name** its boundary holds for
     /// edges a record ties end to end.
     owns: Owns<EdgeKey>,
+    /// **The face's slits by name**: rims of no loop, a part of another
+    /// face's edge lying in this face's interior (`clearance::PointTies`).
+    /// The two faces of that edge and this face are not sides of one
+    /// wedge, so no class of the edge holds across a slit ([`class_of`]).
+    slits: BTreeSet<EdgeKey>,
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
@@ -705,7 +710,7 @@ impl Facts {
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns): (&Owns<VertexKey>, &Owns<EdgeKey>),
+        (named, owns, slits): (&Owns<VertexKey>, &Owns<EdgeKey>, &BTreeSet<EdgeKey>),
     ) -> Self {
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| -> Vec<EdgeKey> {
@@ -731,6 +736,7 @@ impl Facts {
                 .filter_map(|o| Some((o, kept.class(o)?)))
                 .collect(),
             owns: owns.clone(),
+            slits: slits.clone(),
             // A name for two tied edges runs from the nearer: the lesser
             // of the face's runs from each.
             edge_runs: edges
@@ -863,6 +869,7 @@ impl Boundary {
         self.facts = Some(Facts {
             classes: BTreeMap::new(),
             owns: BTreeMap::new(),
+            slits: BTreeSet::new(),
             edge_runs: self
                 .edges
                 .iter()
@@ -15078,6 +15085,10 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
 /// none, or where `x`'s face holds no facts.
 fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
     let fx = x.boundary.facts.as_ref()?;
+    let slit = |f: Option<&Facts>| f.is_some_and(|f| f.slits.contains(&edge));
+    if slit(Some(fx)) || slit(y.boundary.facts.as_ref()) {
+        return None;
+    }
     let owns = |f: Option<&Facts>| -> Vec<EdgeKey> {
         f.and_then(|f| f.owns.get(&edge))
             .map_or_else(|| vec![edge], |o| o.iter().copied().collect())
