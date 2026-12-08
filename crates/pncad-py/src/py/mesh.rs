@@ -155,6 +155,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         | T::SelfTouchingTrimLoop { .. }
         | T::PinchWedge { .. }
         | T::BoundaryBoundsNoRegion { .. }
+        | T::ChordedLoopsDoNotBoundFace { .. }
         | T::TrimLoopOrientation { .. }
         | T::FoldedTriangle { .. } => Ok(()),
     };
