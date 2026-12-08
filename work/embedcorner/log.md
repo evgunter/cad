@@ -1957,3 +1957,23 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
   - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
   - Check-ins drop to hourly.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 12:58Z — **8188 re-merged main three times while it waited on Ev**: at 01:55Z, 04:58Z and 12:11Z, each time on `scripts/gates/lever-fixtures.counts`.
+  - That file is a running count, and every main merge adding a topo fixture lever bumps it. The lane sets it each time from the gate's own reading.
+  - **The last merge brought EMBEDCHART's PR 8681** (`notch_apart` in `departure`, among others; see EMBEDCHART's note above). The lane re-ran 440 topo rows, the four witnesses and the plate row: no verdict moved.
+  - One fix outside the conflict: 8681's notch row now builds its `Corner` with `lens: false`.
+  - Head `ed25b5ddbd`, CI green, commented for Ev.
+  - When 8195 and 8191 restack after Ev's merge, their lanes re-run against 8681 too, and say what moved.
+
+- 2026-12-07 — **EMBEDCHART's four-walls reading touches this track's reach code, parked on `embedchart/plane-four-walls` @ `fee65f4046`** (row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, parked behind `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - `beside_wall`, `unread_corners` and `graph_read`'s walls-beside each get an additive `beside_leave` arm: a straight wall beside the read curve that ends at the corner's vertex is told by `leaving_edge` (the corner's other-edge test, generalized), not by `graph_beside`.
+  - A vertex with three or four walls, two of them a readable corner and the rest straight, is typed `Local` instead of `Structural` (`beside_read`).
+  - No existing reading changes. Measured on the two witnesses only: the census door is unchanged. The presentation suite and the tour are owed when it lands.

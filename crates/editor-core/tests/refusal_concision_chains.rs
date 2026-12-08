@@ -1005,7 +1005,7 @@ mod kernel {
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
             CellOffItsSide, ResultInvalid,
-            ResultNotAtRest, Carry, EdgeJoin, Merge,
+            ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
 
@@ -1027,7 +1027,7 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -3183,6 +3183,19 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 side: topo::PlaneSide::Above,
                 findings: topo::NotFinished::for_tests(vec![
                     topo::ValidationError::JoinableVertexAtRest { vertex },
+                ]),
+            },
+        ),
+        (
+            "ResultEscalated",
+            F::ResultEscalated {
+                side: topo::PlaneSide::Above,
+                escalation: topo::CensusEscalation {
+                    decision: topo::CensusDecision::Touch,
+                    cause: diag(),
+                },
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::CensusEscalated { cause: diag() },
                 ]),
             },
         ),
@@ -6468,6 +6481,13 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     kind: Plane,
                     other_kind: Cone,
                     why: "the plane no longer passes through the cone's apex",
+                },
+            ),
+            (
+                "MovedEdgeOffRegion",
+                R::MovedEdgeOffRegion {
+                    edge,
+                    cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
             (

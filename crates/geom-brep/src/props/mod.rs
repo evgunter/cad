@@ -102,10 +102,12 @@
 //! rim-group span-sum rule that stood in for it admitted a
 //! cross-shaped domain and certified a 19%-low volume with
 //! `pad = 0.0` (#649). Its one consumer is **[`require_iso_rectangle`]**,
-//! the predicate's own public door for a lane that rests on the premise
-//! without wanting a volume (`mesh`'s swept-rectangle walk), on every
-//! curved kind, with its sense-free companion: every rim encodes the
-//! SAME side (`curved::unanimous_rim_side`).
+//! the predicate's own public door for a reader that rests on the premise
+//! without wanting a volume, on every curved kind, with its sense-free
+//! companion: every rim encodes the SAME side
+//! (`curved::unanimous_rim_side`). No lane of `mesh` reads it: its readers
+//! are rows that pin a body's statement
+//! (`work/tesslane/the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller.md`).
 //!
 //! No side reading and no flux lane rests on it. The cylinder and the
 //! torus integrate the region their loops bound by their chart Green

@@ -396,12 +396,6 @@ impl ChainShape {
     pub fn continues(&self) -> Vec<bool> {
         self.schedule.continues()
     }
-
-    /// Per step, the range of [`Self::pieces`] it fills.
-    #[must_use]
-    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
-        self.schedule.spans()
-    }
 }
 
 /// The kind of segment an emission is, which is all the order refusals

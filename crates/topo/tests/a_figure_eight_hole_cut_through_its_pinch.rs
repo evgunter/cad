@@ -11,8 +11,8 @@
 //! its vertices, the division divided there or refusing in the band, is
 //! `a_ring_crossed_at_its_vertices_is_divided_or_refused`. Each Boolean's
 //! result passes the census on its own records, the two edges it leaves
-//! on the pinch line recorded edge–edge (Ev, PR 5967 decision 2), none
-//! resting on the census's shared-bounds exemption. That record is not
+//! on the pinch line recorded edge–edge (Ev, PR 5967 decision 2), as
+//! the census infers no record from shared bounds. That record is not
 //! the parting's (`boolean::slit::part_riders`): the pin holds with the
 //! parting's record withheld, so it pins the Boolean's other record of
 //! the pair.

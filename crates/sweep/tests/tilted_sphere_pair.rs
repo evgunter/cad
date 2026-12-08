@@ -624,8 +624,8 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// δ = 1e-2, enclosing the body and wound outward. The circle's chord
 /// schedule is fine only where it passes the pole (`mesh`'s
 /// `chords::tighten`), so it asks a few hundred chords where a schedule
-/// uniform along the circle asked 10⁴ to 10⁶
-/// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
+/// uniform along the circle asked 10⁴ to 10⁶ (PR 8331, tesslane's
+/// near-pole circle).
 #[test]
 fn a_section_passing_near_a_pole_or_through_it_builds() {
     // Pinned red at ε 1e-12: at δ 1e-4 the radical circle encloses the
@@ -747,7 +747,7 @@ fn a_section_near_a_pole_meshes_at_every_delta() {
 /// and wound outward. At 4e-2 a triangle beside the pole stands on three
 /// boundary points, one of its sides joining two points of the circle
 /// that are not neighbours on it, and it folds over the chord beside it;
-/// the trimmed lane's winding census inserts a point inside it and meshes
+/// the chart lane's winding census inserts a point inside it and meshes
 /// the face again (`mesh::trimmed`, its fold rounds), which takes it off
 /// that chord.
 #[test]

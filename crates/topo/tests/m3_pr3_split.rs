@@ -417,19 +417,27 @@ fn notched_block_end_to_end() {
 }
 
 /// The pseudomanifold door at rest (tiers 1–3, then the tier-3′
-/// census) over `body`, with NO declared contacts.
-fn pseudomanifold_door(body: &Body<f64>) -> Result<(), Vec<topo::ValidationError>> {
-    topo::validate_pseudomanifold(body, &topo::ContactRecords::default(), Tol::witness())
+/// census) over `body`, against `records`.
+fn pseudomanifold_door(
+    body: &Body<f64>,
+    records: &topo::ContactRecords,
+) -> Result<(), Vec<topo::ValidationError>> {
+    topo::validate_pseudomanifold(body, records, Tol::witness())
 }
 
-/// **A pinch half passes the pseudomanifold door with no records**
+/// `part`'s own records.
+fn records_of(part: &SplitPart<f64>) -> topo::ContactRecords {
+    part.body().expect("side has material").records().clone()
+}
+
+/// **A pinch half passes the pseudomanifold door over its own records**
 /// (D1 tier 3′: an op's copies of one vertex share its point). Above's
 /// two tip copies at each end of the tip line are distinct vertices on
-/// ONE point, so the census clears their touch as structural sharing —
-/// the vertex pair and the collinear tip edges both bounded by such
-/// pairs.
+/// ONE point, so the census clears the vertex pairs as structural
+/// sharing; the collinear tip edges between them read the half's
+/// edge–edge record, the census inferring none from shared bounds.
 #[test]
-fn notched_block_halves_pass_the_pseudomanifold_door_with_no_records() {
+fn notched_block_halves_pass_the_pseudomanifold_door_over_their_records() {
     let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
     let result = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
@@ -443,8 +451,51 @@ fn notched_block_halves_pass_the_pseudomanifold_door_with_no_records() {
             "the copies share the cut vertex's point, z = {z}"
         );
     }
-    assert_eq!(pseudomanifold_door(above), Ok(()), "above (the pinch half)");
-    assert_eq!(pseudomanifold_door(below), Ok(()), "below");
+    assert_eq!(
+        pseudomanifold_door(above, &records_of(&result.above)),
+        Ok(()),
+        "above (the pinch half)"
+    );
+    assert_eq!(
+        pseudomanifold_door(below, &records_of(&result.below)),
+        Ok(()),
+        "below"
+    );
+}
+
+/// **The pinch half's tip line is owed its record, its ends shared.**
+/// The notched block's half above, its tip copies on one point key at
+/// each end, with its one edge–edge record withheld (its vertex rows
+/// kept): the overlap between the two shared keys refuses unrecorded,
+/// naming the record's two edges, and nothing else does, as the census
+/// infers no record from shared bounds.
+#[test]
+fn a_pinch_halfs_tip_line_without_its_record_refuses_unrecorded() {
+    let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
+    let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
+    let result = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
+    let above = body_of(&result.above);
+    let records = records_of(&result.above);
+    let [(a, b)] = records.edge_edge().collect::<Vec<_>>()[..] else {
+        panic!("the half holds one edge–edge record: {records:?}");
+    };
+    let withheld: topo::ContactRecords = records
+        .rows()
+        .iter()
+        .filter(|c| !matches!(c.record.kind(), topo::ContactKind::EdgeEdge(..)))
+        .cloned()
+        .collect();
+    let errors = pseudomanifold_door(above, &withheld).expect_err("the tip line is owed its row");
+    assert!(
+        matches!(
+            errors[..],
+            [topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                ..
+            }] if [x, y] == [a, b] || [x, y] == [b, a]
+        ),
+        "the tip line refuses unrecorded, naming the record's edges: {errors:?}"
+    );
 }
 
 /// **The split records its pinch, and nothing where it only cuts**
@@ -723,7 +774,10 @@ fn moving_one_tip_copy_parts_it_from_its_twin() {
         above.vertices().count(),
         "no two vertices share a point once the copies part"
     );
-    assert_eq!(pseudomanifold_door(&above), Ok(()));
+    assert_eq!(
+        pseudomanifold_door(&above, &topo::ContactRecords::default()),
+        Ok(())
+    );
 }
 
 /// One-sided pure tangency: a wedge touching the plane along its apex
@@ -1319,15 +1373,21 @@ fn offset_one_plane(
 /// **An offset that moves neither tip copy keeps them on one point.**
 /// Offsetting the x = 0 end face, far from the pinch, leaves both tip
 /// copies where they were: a vertex the offset does not move keeps its
-/// point, so the half still passes the pseudomanifold door with no
-/// records.
+/// point, so the half still passes the pseudomanifold door over the
+/// records the split gave it, carried onto the offset clone, whose
+/// keys the offset keeps.
 #[test]
 fn an_offset_that_moves_neither_tip_copy_keeps_them_on_one_point() {
     let fx = prism::<f64>(NOTCHED, 1.0, Tol::witness());
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
     let result = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
     let mut above = body_of(&result.above).clone();
-    assert_eq!(pseudomanifold_door(&above), Ok(()), "before the offset");
+    let records = records_of(&result.above);
+    assert_eq!(
+        pseudomanifold_door(&above, &records),
+        Ok(()),
+        "before the offset"
+    );
     offset_one_plane(&mut above, |o, n| n.x < -0.5 && o.x == 0.0, 0.1);
     for z in [0.0, 1.0] {
         let tips = vertices_at(&above, 4.0, 1.0, z);
@@ -1338,7 +1398,11 @@ fn an_offset_that_moves_neither_tip_copy_keeps_them_on_one_point() {
             "the unmoved copies still share a point, z = {z}"
         );
     }
-    assert_eq!(pseudomanifold_door(&above), Ok(()), "after the offset");
+    assert_eq!(
+        pseudomanifold_door(&above, &records),
+        Ok(()),
+        "after the offset"
+    );
 }
 
 /// **An offset that moves both tip copies together keeps them
@@ -1352,6 +1416,7 @@ fn an_offset_that_moves_both_tip_copies_together_keeps_them_touching() {
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
     let result = split(&operand, &plane_y(1.0), Tol::witness()).unwrap();
     let mut above = body_of(&result.above).clone();
+    let records = records_of(&result.above);
     offset_one_plane(&mut above, |o, n| n.z < -0.5 && o.z == 0.0, 0.1);
     let tips: Vec<topo::VertexKey> = above
         .vertex_points()
@@ -1367,5 +1432,9 @@ fn an_offset_that_moves_both_tip_copies_together_keeps_them_touching() {
         above.get_vertex(tips[1]).unwrap().point,
         "the copies moved together share one new point"
     );
-    assert_eq!(pseudomanifold_door(&above), Ok(()), "after the cap offset");
+    assert_eq!(
+        pseudomanifold_door(&above, &records),
+        Ok(()),
+        "after the cap offset"
+    );
 }

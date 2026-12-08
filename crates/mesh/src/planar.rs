@@ -208,10 +208,10 @@ use spade::{
 };
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
+use crate::boundary::loop_edges;
 use crate::region::{Crossings, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_edges;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -562,8 +562,8 @@ fn triangulate_chart(
         meta.len() <= boundary_entries,
         "face {fk:?}: {} tracked CDT vertices for {boundary_entries} boundary \
          entries — this lane grew an interior point, and the duplicate-id skip \
-         below is `curved`'s pole-fan idiom without `curved`'s separation \
-         argument (#678)",
+         below is `trimmed`'s pole-fan idiom without its separation \
+         argument (`trimmed::repeat_columns`, #678)",
         meta.len()
     );
 
@@ -585,7 +585,7 @@ fn triangulate_chart(
             }
         }
         // A triangle with two corners on one mesh vertex is
-        // degenerate. Dropping it is `curved`'s idiom, and there it
+        // degenerate. Dropping it is `trimmed`'s idiom, and there it
         // collapses a pole fan (#678); here the drop is all it is —
         // the duplicate ids this lane sees are a slit's two
         // traversals, at the SAME UV and deduped by spade to one CDT
@@ -1026,7 +1026,7 @@ mod tests {
         for t in tris {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                *uses.entry(crate::walk::edge_key(a, b)).or_insert(0) += 1;
+                *uses.entry(crate::boundary::edge_key(a, b)).or_insert(0) += 1;
             }
         }
         for ids in loops {
@@ -1035,7 +1035,7 @@ mod tests {
                 if a == b {
                     continue;
                 }
-                let key = crate::walk::edge_key(a, b);
+                let key = crate::boundary::edge_key(a, b);
                 assert_eq!(
                     uses.get(&key).copied().unwrap_or(0),
                     1,

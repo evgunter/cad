@@ -52,9 +52,9 @@ use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn};
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
-    PathNoCornerReason, PieceRole, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure,
-    SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
-    replay_recording,
+    PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
+    ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
+    Verb, arc_specs_at, chain_shape, replay, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -1710,7 +1710,7 @@ fn preview_replayed(
         let refused = refusal(index, &error);
         let unfinished = refused.is_unfinished();
         let close = match unfinished.then(|| replay_provisionally_closed(steps, tol)) {
-            Some(Ok((replayed, _))) => {
+            Some(Ok(Closed { replayed, .. })) => {
                 loops.push(replayed);
                 ends.push(LoopEnd::Unfinished(None));
                 continue;
@@ -1819,10 +1819,7 @@ fn preview_replayed(
 /// the close runs straight on, and another spelling that happens to
 /// replay is not an answer to that. Any other refusal is said in
 /// `line_to Start`'s words.
-fn replay_provisionally_closed(
-    steps: &[Step<f64>],
-    tol: Tol,
-) -> Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>> {
+fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
     let closed_by = |straight_on: bool, seam_declared: bool| {
         let start = if seam_declared {
             Target::StartArriving
@@ -1836,7 +1833,11 @@ fn replay_provisionally_closed(
         } else {
             Step::LineTo(start)
         });
-        replay_recording(&closed, tol)
+        replay_recording(&closed, tol).map(|(replayed, structure)| Closed {
+            replayed,
+            structure,
+            steps: closed,
+        })
     };
     let first = match closed_by(false, false) {
         Ok(replayed) => return Ok(replayed),
@@ -1859,6 +1860,14 @@ fn replay_provisionally_closed(
             Err(next) => kind = kind_of(&next),
         }
     }
+}
+
+/// **A chain [`replay_provisionally_closed`] closed**: its replay, the
+/// replay's record, and the steps it replayed, the close among them.
+struct Closed {
+    replayed: ConstructedLoop<f64>,
+    structure: ReplayStructure,
+    steps: Vec<Step<f64>>,
 }
 
 /// **A prefix [`prefix_loop`] draws**: its replay, whether the
@@ -1981,28 +1990,41 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 }
 
 /// `prefix` replayed under the provisional close, when the close
-/// emitted exactly one segment and that segment is its own leg — read
-/// off the replay's record of which segments the close emitted and
-/// which piece each is, so what counts as "completing something
-/// pending" is the driver's answer and not this module's. A close that
-/// resolves a pending fillet emits that fillet's pieces beside its leg.
+/// fills nothing but its own leg and drew it — read off the walk's
+/// schedule of the closed chain and the replay's record of the pieces
+/// the close owns, so what counts as "completing something pending" is
+/// the namer's answer and not this module's. A close that resolves a
+/// pending fillet fills that fillet's pieces beside its leg, and one
+/// that closes on a seam fillet retrims the first piece.
 fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
-    let (replayed, structure) = replay_provisionally_closed(prefix, tol).ok()?;
+    let Closed {
+        replayed,
+        structure,
+        steps,
+    } = replay_provisionally_closed(prefix, tol).ok()?;
     let close = prefix.len();
-    let emitted = structure.steps.get(close)?;
-    let only_its_leg = match structure.pieces.get(emitted.start()..emitted.end())? {
-        [piece] => {
-            piece.step == close
-                && match piece.role {
-                    PieceRole::Leg => true,
-                    PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut | PieceRole::Piece(_) => {
-                        false
-                    }
-                }
-        }
-        _ => false,
+    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
+    // The replay walked these steps and lowered them, so the walk
+    // admits them.
+    let schedule = chain_shape(&forms)
+        .unwrap_or_else(|fault| {
+            unreachable!(
+                "the walk refuses a provisionally closed chain its replay drew ({fault:?}): \
+                 the replay fills the walk's schedule"
+            )
+        })
+        .schedule;
+    let its_leg = Piece {
+        step: close,
+        role: PieceRole::Leg,
     };
-    only_its_leg.then_some(replayed)
+    let fills_only_its_leg = schedule.step(close).iter().all(|item| match item.settles {
+        Settles::Fill(piece) => piece == its_leg,
+        Settles::Joint { .. } => true,
+        Settles::Retrim(_) => false,
+    });
+    let drew_it = structure.owned(close).count() == 1;
+    (fills_only_its_leg && drew_it).then_some(replayed)
 }
 
 /// **One committed outline, flattened for drawing**: a profile, or a
