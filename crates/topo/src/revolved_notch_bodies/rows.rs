@@ -477,15 +477,13 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
 /// `f64`, the one pose and scalar that reaches it).
 ///
-/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
-/// walk's budget between faces that share no edge or leave theirs at a
-/// sine of `5e-5`:
-/// - `P` against `T`, which stands five bands over it at `S`'s narrow
-///   rim, at the depth floor, turned and mirrored
-///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
-///   on the pair count, mirrored
-///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
+/// Pinned refusing, read alone, at an ε under `1e-6`, on the walk's
+/// pair count: `S` against `P`, which leave their shared arc at a sine
+/// of `5e-5`, mirrored
+/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
+/// `P` against `T`, which stands five bands over it at `S`'s narrow rim,
+/// is embedded turned and mirrored: a cell of `T`, a carrier of
+/// revolution, is supported in its own frame (`clearance`'s `Revolved`).
 ///
 /// Each pair reads the same with the walk's cut at the midpoint; the
 /// whole body does not. At `1e-12` a midpoint cut refuses every pose but
@@ -501,11 +499,7 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            let pins = match pose.name {
-                "turned about a generic axis" => pinned(vec![(true, ["P", "T"])]),
-                _ => Vec::new(),
-            };
-            (what, body, built.faces, pins)
+            (what, body, built.faces, Vec::new())
         })
         .collect();
     let (_, as_built, faces, _) = &bodies[0];
@@ -523,7 +517,7 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
+        pinned(vec![(false, ["S", "P"])]),
     ));
     let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
         matches!(
