@@ -1417,7 +1417,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         remerge,
         (merged, output, edge_joins),
         &mut coincidences,
-        |zeros| join_rows(zeros, &|c| read_back(lineage.root(c))),
+        |zeros| { probe_remerge(zeros, &lineage, &read_back); join_rows(zeros, &|c| read_back(lineage.root(c))) },
     )?;
     body.sweep_and_close();
     let body = gate(
@@ -9004,7 +9004,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 remerge,
                 (merged, output, edge_joins),
                 &mut coincidences,
-                |zeros| join_rows(zeros, &|c| read_back(lineage.root(c))),
+                |zeros| { probe_remerge(zeros, &lineage, &read_back); join_rows(zeros, &|c| read_back(lineage.root(c))) },
             )?;
             let body = gate(
                 body,
@@ -12640,5 +12640,32 @@ mod meridian_arc_rows {
             meridian_arc(center, w, near, band()).is_err(),
             "on a small sphere the raw offset, not its direction, is decided"
         );
+    }
+}
+
+/// Review probe: logs each remerge class Zero and how base and head read it.
+fn probe_remerge(
+    zeros: &[super::edge_join::ClassZero],
+    lineage: &super::slit::PartingLineage,
+    read: &super::slit::InputEnd<'_>,
+) {
+    use std::io::Write as _;
+    let Ok(path) = std::env::var("PROBE_LOG") else { return };
+    let name = std::thread::current().name().unwrap_or("?").to_string();
+    let mut out = format!("PROBE-REMERGE {name} zeros={}\n", zeros.len());
+    for z in zeros {
+        for e in [z.gone, z.kept] {
+            let c = Cell::Edge(e);
+            let r = lineage.root(c);
+            out += &format!(
+                "PROBE-ZERO {name} {e:?} rooted={} base={:?} head={:?}\n",
+                r != c,
+                read(c).is_ok(),
+                read(r).is_ok()
+            );
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(out.as_bytes());
     }
 }
