@@ -68,6 +68,10 @@ fn every_census_predicate_on_the_log_has_words() {
 /// Red where a census predicate is spelled with no words for it, or
 /// (the anti-vacuity half) where the scan finds fewer names than the
 /// census's passes spell.
+///
+/// Blind to a name assembled at runtime, which no literal spells, and
+/// to a literal with `//` before it on its own line (read as a comment,
+/// though a string such as `"a//b"` can put it there).
 #[test]
 fn every_census_name_spelled_has_words() {
     use test_utils::source::{balanced_end, code_only, repo_root, rust_sources};

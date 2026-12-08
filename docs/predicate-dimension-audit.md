@@ -2174,16 +2174,25 @@ Flagged, NOT fixed here (dispositions):
      record, or is ∖'s coincidence): the finish refuses on it, or the
      record stands, or ∖ refuses, each the node's outcome.
   2. *A refusal* is the meeting's escalations, forwarded, and the
-     typed refusal the caller pushes. A decided meeting found before the
-     refusal (`interior_meeting` takes it) still forwards them: more
-     refinement, never less.
+     typed refusal the caller pushes. Where the refusal carries a
+     meeting decided before it (`refusal.found`), `interior_meeting`
+     keeps that meeting as decided and pushes no refusal, but the
+     escalations are forwarded all the same: a node that built can then
+     read as undecided to the driver, which bisects it, or refuses it
+     as a sliver or at the depth limit. Filed:
+     `work/heldrecords/a-census-meeting-decided-before-a-refusal-still-forwards-the-refusals-escalations.md`.
   3. *No meeting* clears the pair. At an enclosure scalar that answer
      holds over the whole box.
 
   **Why no reader loses by it.** The verdict-diff engine compares the
   witness's verdicts with a leaf's; what the census concludes from a
   meeting reaches both as the node's outcome. The subdivision driver
-  reads the escalation log, which this scope leaves whole.
+  reads the escalation log, which holds every escalation of a meeting
+  that refused; a meeting that decided drops its route's escalations
+  as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
+  meeting it reports is decided (for the two predicates measured above,
+  `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
+  general rule is CPAIR's row).
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F49", .., Result::is_err)`**. Not

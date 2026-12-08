@@ -937,6 +937,12 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// [`splice_superseded`] argues, and go with the verdicts. K samples
 /// reach the installed sink as under [`unlogged`].
 ///
+/// **The caller owes that argument at its own site**, as
+/// [`splice_superseded`]'s caller does: this door cannot tell a
+/// superseded escalation from a live one, so a reading that defaults on
+/// an escalation and still reports a decided outcome has it dropped
+/// here, and the node reads, to the driver, as one that decided.
+///
 /// `ledger_row` is the audit row in `docs/predicate-dimension-audit.md`
 /// that argues why the verdicts are taken outside the log.
 pub fn unlogged_but_escalations<R>(

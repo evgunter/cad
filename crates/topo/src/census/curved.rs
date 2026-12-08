@@ -1809,10 +1809,14 @@ mod tests {
     /// **The census reaches `curve_pair::meet` only through
     /// [`super::meet_unlogged`]** (ledger row F49): outside its test
     /// items, no census source spells `curve_pair::meet` but the
-    /// wrapper's own body, nor imports `meet` or `*` from `curve_pair`.
-    /// Red where any of the wrapper's callers (`interior_meeting`,
-    /// `census::meetings`, `census::arc_interiors_meet`) reads `meet`
-    /// bare.
+    /// wrapper's own body, imports `meet` or `*` from `curve_pair`, or
+    /// renames `curve_pair` (`curve_pair as cp`, under which `cp::meet`
+    /// would not read as the path). Red where any of the wrapper's
+    /// callers (`interior_meeting`, `census::meetings`,
+    /// `census::arc_interiors_meet`) reads `meet` bare.
+    ///
+    /// Blind to a path to `meet` that a module outside the census's
+    /// files re-exports under another name: no census file spells it.
     #[test]
     fn the_census_reaches_meet_only_through_its_wrapper() {
         use test_utils::source::{cfg_test_extents, code_only, repo_root};
@@ -1842,6 +1846,7 @@ mod tests {
                 );
             }
             assert!(!code.contains("curve_pair::*"), "{name} globs curve_pair");
+            assert!(!code.contains("curve_pair as"), "{name} renames curve_pair");
         }
         assert!(
             files.len() > 5,
