@@ -1354,3 +1354,95 @@ fn the_sides_of_a_partial_span_are_read_at_the_gate() {
         assert_eq!(ties.ties.spans.len(), 1, "one span tie: {ties:?}");
     }
 }
+
+/// Review probes (B): a span whose two edges hold cuts at different
+/// points, equal in number; and crossings on and near the span.
+#[test]
+fn review_b_span_probes() {
+    use crate::rest_facts::SpanTie;
+    let at = |body: &Body<f64>, p: [f64; 3]| -> Vec<VertexKey> {
+        body.vertex_points()
+            .filter(|(_, q)| (*q - Point3::from_array(p)).norm() < 1e-12)
+            .map(|(v, _)| v)
+            .collect()
+    };
+    let edge = |body: &Body<f64>, v: VertexKey, w: VertexKey| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                (s, t) == (v, w) || (s, t) == (w, v)
+            })
+            .expect("edge")
+    };
+    let inside: Part = ([0.2, 0.0, 0.0], [0.6, 0.0, 0.0], [0.0, -0.3, -0.1], [0.0, -0.1, -0.3]);
+    // A corner at (0.4,0,0) in y<0,z>0; a corner at (0.6,0,0) in y>0,z<0.
+    let p2: Part = ([0.4, 0.0, 0.0], [0.1, -0.2, 0.2], [-0.1, -0.2, 0.2], [0.0, -0.4, 0.1]);
+    let p3: Part = ([0.6, 0.0, 0.0], [0.1, 0.2, -0.2], [-0.1, 0.2, -0.2], [0.0, 0.1, -0.4]);
+    let blk = |o: [f64; 3], s: [f64; 3]| -> Part {
+        (o, [s[0], 0.0, 0.0], [0.0, s[1], 0.0], [0.0, 0.0, s[2]])
+    };
+    let setup = |parts: &[Part]| {
+        let (body, corners, cube) = cube_and_parts(parts);
+        let c = corners[0];
+        let f = at(&body, [0.8, 0.0, 0.0]).into_iter().find(|&v| v != c).unwrap();
+        let e = edge(&body, c, f);
+        (body, corners, cube, c, f, e)
+    };
+    // 1. mis-paired cuts.
+    let (body, corners, cube, c, f, e) = setup(&[inside, p2, p3]);
+    let (c2, c3) = (corners[1], corners[2]);
+    let span = vec![SpanTie { edges: [cube, e], ends: [c, f] }];
+    let full = RecordTies {
+        on_edges: vec![(c, cube), (f, cube), (c2, cube), (c2, e), (c3, cube), (c3, e)],
+        spans: span.clone(),
+        ..RecordTies::default()
+    };
+    eprintln!("PROBE full records: {:?}", verdict_tied(&body, full));
+    let mis = RecordTies {
+        on_edges: vec![(c, cube), (f, cube), (c2, cube), (c3, e)],
+        spans: span.clone(),
+        ..RecordTies::default()
+    };
+    eprintln!("PROBE mispaired (c2 on cube only, c3 on e only): {:?}", verdict_tied(&body, mis));
+    let one = RecordTies {
+        on_edges: vec![(c, cube), (f, cube), (c2, cube)],
+        spans: span.clone(),
+        ..RecordTies::default()
+    };
+    eprintln!("PROBE c2 on cube only (counts differ): {:?}", verdict_tied(&body, one));
+    // 2. crossings.
+    for (what, b) in [
+        ("block through y=0 face near span end", blk([0.21, -0.05, 0.3], [0.04, 0.1, 0.1])),
+        ("block through y=0 face mid span", blk([0.5, -0.05, 0.3], [0.04, 0.1, 0.1])),
+        ("block through part's face mid span", blk([0.5, -0.2, -0.09], [0.05, 0.1, 0.08])),
+        ("block through part's face near span end", blk([0.21, -0.2, -0.09], [0.03, 0.1, 0.08])),
+        ("block through cube z=0 face just past span", blk([0.82, 0.3, -0.05], [0.04, 0.1, 0.1])),
+    ] {
+        let (body, _, cube, c, f, e) = setup(&[inside, b]);
+        let ties = RecordTies {
+            on_edges: vec![(c, cube), (f, cube)],
+            spans: vec![SpanTie { edges: [cube, e], ends: [c, f] }],
+            ..RecordTies::default()
+        };
+        eprintln!("PROBE {what}: {:?}", verdict_tied(&body, ties));
+    }
+    // 3. a part reaching into the cube's material (wrong sides), tied.
+    let wrong: Part = ([0.2, 0.0, 0.0], [0.6, 0.0, 0.0], [0.0, 0.3, 0.1], [0.0, 0.1, 0.3]);
+    let (body, _, cube, c, f, e) = setup(&[wrong]);
+    let ties = RecordTies {
+        on_edges: vec![(c, cube), (f, cube)],
+        spans: vec![SpanTie { edges: [cube, e], ends: [c, f] }],
+        ..RecordTies::default()
+    };
+    eprintln!("PROBE wrong-sided part at the question: {:?}", verdict_tied(&body, ties));
+    // 4. span ends swapped onto the wrong vertices: ends named [c, x1]
+    let (body, _, cube, c, f, e) = setup(&[inside]);
+    let x1 = at(&body, [1.0, 0.0, 0.0])[0];
+    let ties = RecordTies {
+        on_edges: vec![(c, cube), (f, cube)],
+        spans: vec![SpanTie { edges: [cube, e], ends: [c, x1] }],
+        ..RecordTies::default()
+    };
+    eprintln!("PROBE span ends naming x1 (not an end of e): {:?}", verdict_tied(&body, ties));
+}
