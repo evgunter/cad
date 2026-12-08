@@ -70,15 +70,14 @@ fn cone_tessellates_with_apex_fan() {
 /// used four times. A cone wedge through its apex is now walked
 /// (`ruled_walk`): its triangles join the rim to the apex in order of
 /// angle and lay no column. The rows keep the issue's shapes — the
-/// slender wedges whose `uspan/hu` is exactly 2, the ordinary-aspect
+/// slender wedges whose step is the angular cap's, the ordinary-aspect
 /// wedges at `pi/4` and `pi/6`, and one far from both boundaries — and
 /// hold each watertight.
 #[test]
 fn apex_wedges_never_size_to_a_single_azimuth_column() {
     let pi = core::f64::consts::PI;
-    // The issue's shape: a slender wedge, dirty at every δ tested
-    // because the sagitta cap already rules on a sub-δ cone radius.
-    // Knife-edge rows (`uspan/hu == 2.0` exactly) — see the doc above.
+    // The issue's shape: a slender wedge whose sub-δ cone radius puts
+    // its step at the angular cap.
     for s in [0.01, 0.001] {
         check_mesh_acceptance(&cone_wedge(s, pi / 2.0), 0.01, None);
     }
@@ -88,8 +87,7 @@ fn apex_wedges_never_size_to_a_single_azimuth_column() {
     for (theta, delta) in [(pi / 4.0, 0.05), (pi / 6.0, 0.05)] {
         check_mesh_acceptance(&cone_wedge(1.0, theta), delta, None);
     }
-    // Far from BOTH boundaries: ratio 4/3 at every δ, `nv` in the
-    // hundreds.
+    // Far from both boundaries: a third of a turn at the angular cap.
     check_mesh_acceptance(&cone_wedge(0.01, pi / 3.0), 0.01, None);
 }
 
