@@ -974,72 +974,102 @@ tiers".
   one by reading the operand. Where material a door added to one
   piece overlaps another, that is a new interference finding at that
   door, never a refusal. A `⊔`'s own census records or reports,
-  and nothing it finds refuses ([assertions]). The
-  question is asked inside the gate once tier 3 has passed, and reads
-  tier 3's facts from its verdict, never re-deciding one over a cell. At every
-  scalar the question decides with the band every verdict decides
-  with, K·ε ([tolerance.recourse]). Pieces of a solid's boundary that
-  do not meet (no shared edge, vertex or recorded contact) are
-  more than K·ε apart. Where faces do meet, or a face is read against
-  itself, the question reads from the verdict what tier 3 decided
-  there (an edge's class and turn, an end, a tied vertex, a pole or apex vertex) and
-  decides none of it. Beside what two faces share they are within the
-  band of each other whatever their angle ([topology.census]), and so
-  are the edges that meet there, so there the question cannot ask for
-  distance between what meets. It asks what it asks of pieces that do
-  not meet: each part of either face's boundary that does not meet what
-  they share (an edge with no vertex on it, a vertex off it) is more
-  than the band from the other face, and so is the rest of each unshared
-  edge that does meet it, past where the edge, followed from each of its
-  ends on what they share, first leaves the band of that face (an edge
-  that never leaves it refuses); and neither face lies wholly within the
-  band of the other. It reads both as distances to the other face
-  itself, never to the surface or the curve a cell lies on continued
-  past it ([topology.census]). Each such part, and each such rest of an
-  edge, is asked its least distance to the other face as trimmed, read
-  on its own pieces: bounded from below over that face's surface less
-  what is decided outside its trim, and from above by points decided on
-  the face, so nothing asks where on the face the least is attained.
-  More than the band clears it, and a reading inside the band refuses,
-  naming the part, the face and the gap. This is a distance between
-  pieces that do not meet, and it may refuse; between cells of the two
-  faces themselves a distance only clears. A face is shown not to lie
-  wholly within the band of the other by one point of it decided more
-  than the band from the other face, and a part or a rest that cleared
-  is such a point; a face refuses as within the band only where every
-  point of it is decided so. Both
-  are facts of the two faces, enclosed over the faces themselves
-  whatever cells the reading refines, never read off a cell the walk
-  holds, and refined until each resolves against the band
-  ([tolerance.measure]). A certified pair of
-  cells is proved to meet only on what the cells share: no length gates
-  that proof, and it answers for no part of a boundary. Each reading it
-  stands on is a sign, read off its enclosure and held against no band,
-  or a distance, decided within ε where the proof concedes it beside
-  what the cells share and past the band where it stands a piece clear
-  of a separator; no rate in it is multiplied by a length. Where the two
-  leave what they
-  share along one tangent ray (an edge's end, a cusp or a knife slit; at a
-  vertex, two faces' corners sharing a ray, or one face's two edges
-  leaving it along one), the angle between them is zero and the parting
-  is read one order up, by two readings over each cell: their relative
-  curvature across the contact is decided one sign, as the first order
-  decides each face's side; and how deep the two could cross beside the
-  contact, for the angle the first order leaves there, is bounded as a
-  distance and decided within ε, a crossing the proof concedes. That
-  the two curvatures are apart is tier 3's fact where it holds one (an
-  end, a tied vertex), and how far the faces part is asked by the
-  distances above; neither is decided again over a cell. A cell where
-  either reading does not resolve is split, and where no smaller cell
-  can resolve it the question refuses naming the contact, its recourse
-  the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
-  holds no fact, these readings are the only ones. A cell holds none of a
-  face only where it lies off the face. A
+  and nothing it finds refuses ([assertions]).
+
+  **The embedding question** is that injectivity question. It is
+  asked inside the gate once tier 3 has passed. It reads tier 3's
+  facts from its verdict and never decides one again over a cell. At every scalar it decides with the band
+  every verdict decides with, K·ε ([tolerance.recourse]).
+
+  **Pieces that do not meet.** Pieces of a solid's boundary that do
+  not meet (no shared edge, vertex or recorded contact) are more than
+  K·ε apart.
+
+  **Faces that meet, and a face read against itself.** Where faces do
+  meet, or a face is read against itself, the question reads from the verdict what tier 3 decided
+  there (an edge's class and turn, an end, a tied vertex, a pole or
+  apex vertex) and decides none of it. Beside what two faces share
+  they are within the band of each other whatever their angle
+  ([topology.census]), and so are the edges that meet there. So there
+  the question cannot ask for distance between what meets. It asks
+  what it asks of pieces that do not meet, as three distances:
+  - **A part off what they share.** Each part of either face's
+    boundary that does not meet what they share (an edge with no
+    vertex on it, a vertex off it) is more than the band from the
+    other face.
+  - **The rest of an edge that meets what they share.** An unshared
+    edge that does meet what they share is followed from each of its
+    ends on what they share to where it first leaves the band of the
+    other face. The rest of the edge, past where it first leaves, is
+    more than the band from that face. An edge that never leaves the
+    band refuses.
+  - **Neither face wholly inside the other's band.** Neither face
+    lies wholly within the band of the other. A face is shown not to
+    lie wholly within it by one point of the face decided more than
+    the band from the other face, and a part or a rest that cleared
+    is such a point. A face refuses as within the band only where
+    every point of it is decided so.
+
+  **How those distances are read.**
+  - Each is a distance to the other face itself, never to the surface
+    or the curve a cell lies on continued past it ([topology.census]).
+  - A part, or a rest of an edge, is asked its least distance to the
+    other face as trimmed, read on its own pieces. That distance is
+    bounded from below over the face's surface less what is decided
+    outside its trim, and from above by points decided on the face. So
+    nothing asks where on the face the least is attained. More than
+    the band clears the part or the rest. A reading inside the band
+    refuses, naming the part, the face and the gap.
+  - A part's or a rest's distance is one between pieces that do not
+    meet, and it may refuse. Between cells of the two faces themselves
+    a distance only clears.
+  - These are facts of the two faces. They are enclosed over the faces
+    themselves whatever cells the reading refines, and never read off
+    a cell the walk holds. Each is refined until it resolves against
+    the band ([tolerance.measure]).
+
+  **A certified pair of cells** is proved to meet only on what the
+  cells share. No length gates that proof, and it answers for no part
+  of a boundary. No rate in it is multiplied by a length. Each reading
+  it stands on is one of two kinds:
+  - a **sign**, read off its enclosure and held against no band;
+  - a **distance**, decided within ε where the proof concedes it
+    beside what the cells share, and past the band where it stands a
+    piece clear of a separator.
+
+  Where the two leave what they share along one tangent ray, the
+  angle between them is zero and the parting is read one order up.
+  The two leave along one ray in these places:
+  - an edge's end, a cusp or a knife slit;
+  - at a vertex, two faces' corners sharing a ray;
+  - at a vertex, one face's two edges leaving it along one ray.
+
+  There the parting is read by two readings over each cell:
+  - Their relative curvature across the contact is decided one sign,
+    as the first order decides each face's side.
+  - How deep the two could cross beside the contact, for the angle the
+    first order leaves there, is bounded as a distance and decided
+    within ε. That crossing the proof concedes.
+
+  A cell where either reading does not resolve is split. Where no
+  smaller cell can resolve it the question refuses, naming the
+  contact; its recourse is the relative curvature's reciprocal
+  ([tolerance.epsilon]).
+
+  Two things are not decided again over a cell. That the two
+  curvatures are apart is tier 3's fact where it holds one (an end, a
+  tied vertex). How far the faces part is asked by the distances
+  between faces that meet, listed above. Where tier 3 holds no fact,
+  the two readings are the only ones.
+
+  A cell holds none of a face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
-  Violated. An exact
-  value `x` enters the question as `[x, x]`; a stored bracket enters as
-  itself, and the verdict then holds for the whole family.
-  It passes both once, at the door that
+  Violated. An exact value `x` enters the question as `[x, x]`. A
+  stored bracket enters as itself, and the verdict then holds for the
+  whole family.
+
+  A finished body passes both, tier 3′ against its records and the
+  embedding question, once, at the door that
   built it; construction state becomes a finished body only through
   that gate. An isometry, exact apart from rounding, keeps a finished
   body's verdict: whether it passes, and every finding but the session

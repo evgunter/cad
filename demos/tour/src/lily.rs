@@ -2297,7 +2297,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    three seams are the same ball turned a third of a turn about the
     //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
     //    round misses the zone's seam meridian, so its section is a
-    //    ring of the zone's one face, and the trimmed lane meshes that
+    //    ring of the zone's one face, and the chart lane meshes that
     //    face's outer loop less the ring. The scene's lanterns do not
     //    carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
@@ -2324,7 +2324,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     let drawn = pncad::mesh::tessellate(&seamed, 2e-3, tol).unwrap_or_else(|e| {
         panic!(
             "the lantern carved with its three tepal seams refuses {e:?} — wall 7 was \
-             retired when the trimmed lane read a ringed sphere face; re-derive it \
+             retired when the chart lane read a ringed sphere face; re-derive it \
              before trusting it"
         )
     });

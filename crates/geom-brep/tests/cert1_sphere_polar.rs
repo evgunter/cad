@@ -233,7 +233,7 @@ fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// and any K — while their AXIAL separation is
 /// `R·Δsin v ≈ R·dv·(δ0 + dv/2) < 0.007·(10·escalate) < zero`: the
 /// collapsed `(sin v, 0)` lever decided the pair `Zero` and the
-/// staircase passed as a rectangle. The shape door (`mesh`'s) refuses
+/// staircase passed as a rectangle. The shape door refuses
 /// it by the one named predicate; the flux lane reads no level and
 /// measures the staircase's own area.
 #[test]

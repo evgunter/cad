@@ -1676,3 +1676,4 @@ Ev said go.
 - For the next orchestrator:
   - EMBEDCHART's second witness on P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole` (a shallow dome refuses `offset_axial_pole` as built).
   - The 8677 NOTE: a per-kind-pair row asserting `reads_region` against `NoRegion` would make that census mechanical.
+- 2026-12-07 — (TESSLANE orchestrator, PR 8686) Filed `a-cap-moved-off-a-frustum-wedge-apex-escalates-at-the-moved-edges-region-read` (P2) on this slate: the sweep slow row `a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` refuses its offset at the default ε on a tree carrying PR 8677 (`offset_moved_edge_in_region`, margin 1.8e-9 in the band), and was not red on the nightly before it. Read, not run on main.
