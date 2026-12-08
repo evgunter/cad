@@ -9503,8 +9503,8 @@ enum Reading {
     /// where it is decided onto the face's side ([`leaves_curve`]), else,
     /// on a chart with no periodic axis, as one run ([`curve_onward`]);
     /// both shared on a cylinder, as one run of two conics
-    /// ([`cylinder_run`]). A torus's wedge of two wall images is read the same way
-    /// ([`Reading::Wedge`]).
+    /// ([`cylinder_run`]). A torus's wedge of two wall images is read the
+    /// same way ([`Reading::Wedge`]).
     /// At a vertex the pair shares alone, two conic arcs at an angle no
     /// quadrant reads, as one run on any chart ([`alone_run`]).
     Curve,
@@ -9593,9 +9593,10 @@ fn reading_in(
     // two curves are read as one run ([`runs_through`]; on a cylinder,
     // two conics, [`cylinder_run`]). Two guards type what no cell reads
     // as `Structural` rather than `Local`: a chart that reads no such run,
-    // and a next edge lying back over the curve. The wall-image guard is scope only: a torus's two shared
-    // walls are left to [`present_wall`]'s readings, none of which takes
-    // them (the fat corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
+    // and a next edge lying back over the curve. The wall-image guard is
+    // scope only: a torus's two shared walls are left to
+    // [`present_wall`]'s readings, none of which takes them (the fat
+    // corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
     if c.on == OnShared::Both {
         let run = curved(e)
             && reads_curve(s, e, band)
@@ -10461,10 +10462,10 @@ fn line_onward(
 /// cylinder's corner of two shared conic arcs, [`cylinder_run`], each an
 /// other edge under a turn whose runs reach under a turn on either axis)
 /// the edge's row is first moved by the whole turns that bring its end to
-/// the vertex's chart point, the one lift of it through the vertex. Its lifts across the column axis are
-/// [`runs`]' own, each held apart as above; across the other, `R` spans
-/// less than a turn and holds the run's reach, so a copy a turn away
-/// lies past it ([`apart`]).
+/// the vertex's chart point, the one lift of it through the vertex. Its
+/// lifts across the column axis are [`runs`]' own, each held apart as
+/// above; across the other, `R` spans less than a turn and holds the
+/// run's reach, so a copy a turn away lies past it ([`apart`]).
 ///
 /// **What each step holds.** Three are load-bearing: the piece at the
 /// vertex advancing `onward` (an edge leaving against the run and coming
@@ -43162,8 +43163,10 @@ mod presentation_rows {
     /// second arc of [`seam_section`] stated over a turn and a half of its
     /// parameter, ending where it did, is read by nothing: red if
     /// [`under_a_turn`] is dropped. The same arc on a carrier that is no
-    /// conic, its image the same harmonic, is read by nothing: red if the
-    /// conic carriers are not asked. Each is typed unread at any depth.
+    /// conic, its image the same harmonic, is read by nothing, and so is
+    /// the first arc on one: red if either arc's conic carrier is not
+    /// asked. Each is typed unread at any depth. The rows pin the typing,
+    /// `Structural` against `Local`; no certificate turns on them here.
     #[test]
     fn a_cylinders_run_of_two_shared_arcs_is_read_off_two_conics_under_a_turn_only() {
         use core::f64::consts::{FRAC_PI_2, PI};
@@ -43176,10 +43179,13 @@ mod presentation_rows {
             Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
             geom_core::UnitVec3::exact_x(),
         );
-        let straight = seam_section(true, Some((line, (FRAC_PI_2, PI + FRAC_PI_2))));
+        let straight = seam_section(true, Some((line.clone(), (FRAC_PI_2, PI + FRAC_PI_2))));
+        let mut first = seam_section(true, None);
+        first.edges[0].arc = Some((line, (iv0(0.0), iv0(PI))));
         for (b, what) in [
             (&wound, "the other arc over a turn and a half"),
             (&straight, "the other arc on no conic"),
+            (&first, "the read arc on no conic"),
         ] {
             assert!(seam_corner(&s, b).is_none(), "{what}: no reading");
             let got = present_chart(
@@ -43190,6 +43196,21 @@ mod presentation_rows {
             );
             assert_eq!(read(got), Read::Structural, "{what}: unread at any depth");
         }
+    }
+
+    /// **Two shared conic arcs are read as one run on a cylinder's
+    /// periodic chart only** ([`cylinder_run`]): [`seam_section`]'s two
+    /// arcs, both shared, on a sphere's chart, whose azimuth is periodic
+    /// and whose chart collapses at its poles, are given no reading, so the
+    /// corner is typed unread at any depth. Red if the cylinder's scope is
+    /// not asked.
+    #[test]
+    fn two_shared_conic_arcs_on_a_spheres_chart_are_given_no_run() {
+        let b = seam_section(true, None);
+        assert!(
+            seam_corner(&unit_sphere(), &b).is_none(),
+            "a sphere's both-shared corner: no reading"
+        );
     }
 
     /// **A cylinder's corner of two shared arcs whose other leaves back
