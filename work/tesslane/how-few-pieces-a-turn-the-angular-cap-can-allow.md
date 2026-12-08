@@ -248,6 +248,18 @@ Why 50.34° and not the reader's 48.2°: the window is read from the trim polygo
 
 *Shows:* the wider rule costs nothing on these runs once it is confined to the lattice's own nodes: no changed outcome on the map or the ci set. Spelled over every point the lane holds, it turns 21 map cells and one ci row red. *Does not show:* the slow set, `sweep`'s other modules, or a release build.
 
+**7h, boundary-only folds** (read from 7h's logs, no new run). A fold is boundary-only when all three corners are polygon points, with no lattice node and no added point. As the designers worded it, the answer refuses such a fold at once. Under both main and B′ the centre cure takes these folds instead.
+- **The pole-circle map, at 1e-7 only:** every cell's sphere face (5v1 or 3v3) has 2 or 3 boundary-only folds on main (B′: 2 to 9). Each has one corner on the pole vertex (chart (2π, π/2)) and two points of the circle 1e-7 from the pole, e.g. (6.27849, 1.5707350), (6.27750, 1.5707043).
+  - **15 cells mesh only because the centre cure mends them:** δ 0.2, 0.1 and 7e-2 (2 rounds), 1e-3 (3) and 2e-4 (6; 7 under B′), in each of the three ops.
+  - The other 9 at 1e-7 refuse on main and under B′ alike.
+  - No cell at 1e-3 has one.
+- **The ci set, two tests** that mesh only because the centre cure mends boundary-only folds:
+  - `route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes`: sphere face 4v1, 17 a meshing (four meshings), 2 rounds. Its points are on a small circle near the pole (v about −1.53).
+  - `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`: cone face 6v3, one beside the apex (slant about 1e-3 at u 0, 1.048, π/2), cleared within the face's 5 rounds (two meshings).
+  - Under the answer as written, both would refuse.
+
+*Shows:* refusing a boundary-only fold at once would turn 15 map cells and 2 ci rows from meshes to refuses. All are folds beside a sphere's pole or a cone's apex, where today the centre cure mends them in 2 to 6 rounds.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
