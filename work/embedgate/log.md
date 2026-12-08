@@ -191,3 +191,8 @@
   - Also: pin or remove each surviving check; bring the piece class check into tier 3′ (EdgeUnrecordedPair) or disclose the deviation; pin the new kinds and the one-sided and inside spans at the gate.
   - Small items: match Overlap explicitly; give `one` and `cuts_face` one home each; give the flush-line row its frontmatter (P1 for now).
   - Reviewer sessions archived.
+- 2026-12-08 (orchestrator): EdgeFace spec approved (`embedgate/edge-face-ties` 27b10cce3, stacked on edge-span-ties).
+  - The reading: 8737's puncture extended to a slit. A line edge's overlap piece becomes a rimless two-use rim of the planar face, with ends named by records only, else EdgeFaceEndUnrecorded.
+  - Typed refusals: EdgeFaceAcrossRim, EdgeFaceOffPlanes and EdgeFaceOnTiedEdge.
+  - New sides reading: `edge_in_own_face` is wired into the confirm at each tied cell, because tier 3′ reads the sides of every record it confirms.
+  - Rulings: the EF record never stands in for a VF end record. The sides reading is pinned on partly-over and rim-ended slits. Pieces pair by name. The rim-to-rim slit gets a crossing row on each side.
