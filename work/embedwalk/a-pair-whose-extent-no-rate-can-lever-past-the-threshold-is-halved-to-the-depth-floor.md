@@ -53,3 +53,26 @@ of them an early refusal would cut off, is the question. An early
 refusal that cut off an arm which certifies at some depth would
 refuse a body that exhaustion certifies. That is an over-refusal, never
 a wrong `Embedded`, but it moves what the walk promises.
+
+## Measured (2026-12-08): its share of the gate's refusing cost
+
+From the census in `a-failed-local-certificate-answers-split-with-no-ground`
+(`## Measured (2026-12-08)`, run 48138231065), on the gate lane's
+population with the gate's ask ported:
+
+- **The asks.** Two asks of
+  `quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops`,
+  a sphere face against a torus face along their section, with the
+  pair's extent 1.1e-17 and 2.8e-17. Each refuses at the depth floor
+  after 26,686 splits and 3,381 to 3,515 s.
+- **Its share.** 53,208 of the population's 82,421 refusing splits
+  (65%) and 6,895 of its 10,880 refusing seconds (63%) are this class.
+- **From the root.** It is present from the pair's first touching split
+  (depth 0), and 51,658 of its 52,354 both-presented splits repeat their
+  parent's reason exactly.
+- **The margin.** Its last undecided margin is decided zero: the levered
+  parting, about 1e-16, is under the band's zero threshold.
+
+The arms that do not lever at the extent are those this row's fork
+names: a `Departs::Clear` reading in `read_apart`, a `Vacuous` cell,
+`tied_apart` and the lens's `pencil`. The census lists them.
