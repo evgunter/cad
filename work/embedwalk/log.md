@@ -110,3 +110,14 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - **Rows.** The unit is closed. EMBED's `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` carries the evidence and a recommendation to raise its priority, for EMBED to decide. A new EMBEDWALK P1 row, `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`, covers the walk-side early refusal. It is a design fork, to be weighed by designers before it is implemented.
   - Review tier: orchestrator's read, since the diff is tracker-only.
 - 2026-12-07 — `thin-torus-2` (P0 remainder: the turned rod and turned torus, uneven seams) dispatched to Opus 5.5 as the one local lane, on the sphere lane's warm target. Tier: single FULL on Fable 5.2.
+
+- 2026-12-08 — `thin-torus-2` reported PR 8769. On its head the turned thin torus and the turned thin rod are Embedded at f64 and Interval:
+  - torus: Budget(Pairs) at 65,533 splits → 301 splits;
+  - rod: 65,527 → 7.
+  
+  Mutants for each arm go red. In the population, two verdicts move, both EMBED notch rows going from refused to certified. The uneven seams are re-scoped onto the narrow-sector P1 row (a different cause, `zero_of`).
+  - **Overlap with EMBED's open PR 8643.** 8769's `Revolved` reads a cell's support in its carrier's frame, which is 8643's `cover_over` reading. Run 48020796835 merged 8643 into 8769 with `Revolved` reverted, and both thin-tube rows passed.
+  - **Ruling: option A.** 8769 is parked as a draft until 8643 merges. Then the lane drops `Revolved` and the notch-pin change, merges main, and goes to review. This keeps one home for the reading, which the cover-kind gate enforces, and avoids a second review of the same idea. I commented on 8643 to tell EMBED: the overlap, the EMBED rows that certify, and the banded second-edge reading at a new `SELF_INTERSECTION_ON_SHARED` site, which EMBED should confirm is not a fork.
+  - On merge, the P0 unit closes. EMBEDGATE's `the-f64-cavity-gate-refuses-thirty-two-valid-shells` is parked on it and must be re-parked or opened then.
+  - Review tier after the cut: single FULL on Fable 5.2.
+  - The lane's 20 probe branches are deleted.
