@@ -127,3 +127,15 @@ Read: `walkable` admits any cylinder or cone face with no ring whose outer lift 
 - **With no split** (h 0.01, r₁ 0.95; a 40-point δ sweep from 1e-3 to 2): `FoldedTriangle` raised by `walk_face` at δ 0.0728, and at 0.075 when re-run. The large rim takes 9 chords of 40° and the small rim 8 of 45°. The folded triangle has its side on the large rim (200° → 240°) and its third corner on the small rim at 225°. Four other (h, r₁) shapes mesh at every δ.
 
 This is not the brief's shape: the brief had a short chord on the small rim. Here the small rim's point lies past the large rim's chord in the development, which happens once r₁/r₂ > cos(w·sin α / 2) (computed: 37.1° for this cone). Filed as `a-shallow-frustum-walks-into-a-fold`; `a-ruling-split-a-hair-from-its-end-folds-a-triangle` (closed, the chart lane) and `a-needle-funnel-cut-at-its-apex-refuses-folded` (the chart lane at the apex) are not it. *Shows:* a walked face can fold with no cure at N = 8, at a width that goes to 0 as the frustum flattens: a defect, not a width that holds N up. *Does not show:* how often a smaller N reaches it (a wider piece meets the bound sooner, so it can only get more frequent).
+
+### 4. What the fold cure costs
+
+`cargo nextest run -p mesh --profile ci -E 'not test(/trace_/)'` (the fast set, 495 rows, debug) at N = 8, 6 and 5 on main. Each chart-arm face meshing appended its fold rounds, fold points, correction rounds and outcome to a file. A face meshed twice counts twice. Measured:
+
+| N | rows red | chart-face meshings | with any fold round | rounds taken (count of meshings) | most rounds / points |
+|---|---|---|---|---|---|
+| 8 | 0 | 1008 | 12 | 1 (4), 2 (6), 5 (2) | 5 / 18 |
+| 6 | 13 | 896 | 12 | the same | 5 / 18 |
+| 5 | 14 | 892 | 13 | the same, and **31 (1)** | **31 / 62** |
+
+The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`'s cone, 5 rounds). The one face new at N = 5 is trace 1's torus less a box (`join::tests::every_lane_reads_the_pieces_of_its_split`, face 5v1): 31 rounds and 62 points, then the cure's own debris, refused. The rows red at 6 and 5 are the count pins the row already lists, the volume row, and at 5 the join row. *Shows:* below 8 the cure's work does not grow (no face nearer the budget of 32 at 6 than at 8), until one face at N = 5 exhausts it. That face takes no round at 8 or 6. *Does not show:* the slow set or `sweep` (the hosted N = 5 `sweep` run is the orchestrator's), nor torus bodies the fast set does not build.
