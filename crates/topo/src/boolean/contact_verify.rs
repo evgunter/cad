@@ -237,8 +237,7 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
         s2,
         sense2,
         carrier,
-        t0,
-        t1,
+        (t0, t1, None),
         Claim::Contact,
         band,
     )
@@ -266,8 +265,8 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     s2: &geom::Surface<T>,
     sense2: bool,
     carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
+    (t0, t1): (T, T),
+    reach: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> TangentVerdict {
     tangent_table(
@@ -276,10 +275,22 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
         s2,
         sense2,
         carrier,
-        t0,
-        t1,
+        (t0, t1, reach),
         Claim::Tangency,
         band,
+    )
+}
+
+/// The cap on the table's lever arms ([`tangent_table`]): `reach`'s
+/// diameter, or the locus's extent over `[t0, t1]` where there is none.
+fn table_extent<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    reach: Option<geom_brep::ExtentBall<T>>,
+) -> geom_core::Lever<T> {
+    reach.map_or_else(
+        || geom_brep::edge_extent_sup(carrier, t0, t1),
+        geom_brep::ExtentBall::diameter,
     )
 }
 
@@ -306,14 +317,13 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
+    (t0, t1, reach): (T, T, Option<geom_brep::ExtentBall<T>>),
     band: Band,
 ) -> bool {
     if diag.predicate != Some(SECOND_ORDER) {
         return false;
     }
-    let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    let extent = table_extent(carrier, (t0, t1), reach);
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
         let arm = geom_brep::folded_lever(s1, s2, p, extent);
@@ -346,7 +356,10 @@ enum Claim {
     Tangency,
 }
 
-/// The C4 `Tangent` table along `carrier` under `claim`.
+/// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
+/// its lever arms capped at `reach`'s diameter where the caller names the
+/// ball the verdict is used over, and at the locus's own extent where it
+/// does not.
 ///
 /// A pass whose only unsettled reading is the curvature drift between
 /// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
@@ -367,8 +380,7 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s2: &geom::Surface<T>,
     sense2: bool,
     carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
+    (t0, t1, reach): (T, T, Option<geom_brep::ExtentBall<T>>),
     claim: Claim,
     band: Band,
 ) -> TangentVerdict {
@@ -379,14 +391,13 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     if !tangent_certificate_lane(carrier, s1, s2) {
         return TangentVerdict::NotCertifiable(Uncertified::OutsideLane);
     }
-    // The locus's extent from above, capping every lever arm the
-    // schedule uses. Without it a planar carrier's curvature lever arm
-    // is `f64::MAX` and every angular margin reads definite at a lever
-    // no configuration is consumed over; from above, because the
-    // parallel reading's Zero is what verifies the contact. (The edge
-    // certifier levers the same pair at its faces' extent; this table
-    // has no faces.)
-    let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    // The extent from above capping every lever arm the schedule uses:
+    // the ball the verdict is used over where the caller names one, and
+    // the locus's own otherwise. Without it a planar carrier's curvature
+    // lever arm is `f64::MAX` and every angular margin reads definite at a
+    // lever no configuration is consumed over; from above, because the
+    // parallel reading's Zero is what verifies the contact.
+    let extent = table_extent(carrier, (t0, t1), reach);
     // Off the axis of a torus or cone the drift has no argument, so no
     // pass reads it, and no finer schedule is read for it.
     let mut argued = None;
@@ -1067,8 +1078,9 @@ mod tests {
             let got = lane.tangent_witness(&meridian, (-0.5 * arc, 0.5 * arc), s, b);
             assert_eq!(got, Ok(()), "limb 2 clears the shared meridian");
         }
-        let read =
-            |t0: f64, t1: f64| tangency_reading(&near, true, &far, true, &meridian, t0, t1, b);
+        let read = |t0: f64, t1: f64| {
+            tangency_reading(&near, true, &far, true, &meridian, (t0, t1), None, b)
+        };
         let span = read(-0.5 * arc, 0.5 * arc);
         assert_eq!(
             span,
@@ -1083,7 +1095,7 @@ mod tests {
         );
         assert!(
             matches!(
-                tangency_reading(&near, true, &far, true, &outside, 0.0, 0.1, b),
+                tangency_reading(&near, true, &far, true, &outside, (0.0, 0.1), None, b),
                 TangentVerdict::NotCertifiable(Uncertified::OutsideLane)
             ),
             "a line on two tori is outside the lane"
@@ -1160,8 +1172,8 @@ mod tests {
                 &bend,
                 sense,
                 &rim,
-                0.0,
-                core::f64::consts::TAU,
+                (0.0, core::f64::consts::TAU),
+                None,
                 b,
             ) {
                 TangentVerdict::InBand(diag) => {
@@ -1373,7 +1385,7 @@ mod tests {
         let at_two = line([2.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let read = |s1, sense1, s2, sense2, along| {
             matches!(
-                tangency_reading(s1, sense1, s2, sense2, along, 0.0, 1.0, b),
+                tangency_reading(s1, sense1, s2, sense2, along, (0.0, 1.0), None, b),
                 TangentVerdict::Touch(_)
             )
         };
@@ -1420,8 +1432,8 @@ mod tests {
                     &cyl(2.5, 1.0),
                     true,
                     &at_one,
-                    0.0,
-                    1.0,
+                    (0.0, 1.0),
+                    None,
                     b
                 ),
                 TangentVerdict::Ruled(_)
@@ -1436,8 +1448,8 @@ mod tests {
                     &cyl(1.5, 1.0),
                     true,
                     &at_one,
-                    0.0,
-                    1.0,
+                    (0.0, 1.0),
+                    None,
                     b
                 ),
                 TangentVerdict::Ruled(_)
@@ -1517,7 +1529,16 @@ mod tests {
         };
         for k in 0..64 {
             let t0 = tau * f64::from(k) / 64.0;
-            let read = tangency_reading(&first, true, &second, true, &circle, t0, t0 + tau, b);
+            let read = tangency_reading(
+                &first,
+                true,
+                &second,
+                true,
+                &circle,
+                (t0, t0 + tau),
+                None,
+                b,
+            );
             let neutral = matches!(read, TangentVerdict::InBand(diag)
                 if diag.predicate == Some(SECOND_ORDER));
             assert!(parallel(&read) || neutral, "started at {t0}: {read:?}");
@@ -1536,8 +1557,8 @@ mod tests {
             &second,
             true,
             &circle,
-            opposed,
-            opposed + tau,
+            (opposed, opposed + tau),
+            None,
             b,
         );
         assert!(
@@ -1556,7 +1577,7 @@ mod tests {
         let (first, second, circle, opposed) = villarceau();
         let step = 1.5 * core::f64::consts::PI - opposed;
         let t1 = opposed + step * f64::from(CERT_SAMPLES - 1);
-        let read = tangency_reading(&first, true, &second, true, &circle, opposed, t1, b);
+        let read = tangency_reading(&first, true, &second, true, &circle, (opposed, t1), None, b);
         let TangentVerdict::Ruled(TangentRuling::SidesMixed { at }) = read else {
             panic!("two tangent samples, opposed then aligned: {read:?}");
         };
@@ -1603,9 +1624,16 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let turn = std::f64::consts::TAU;
-        let TangentVerdict::InBand(diag) =
-            tangency_reading(&cylinder, false, &torus, false, &rim, 0.0, turn, band())
-        else {
+        let TangentVerdict::InBand(diag) = tangency_reading(
+            &cylinder,
+            false,
+            &torus,
+            false,
+            &rim,
+            (0.0, turn),
+            None,
+            band(),
+        ) else {
             panic!("the bend's zeros keep the table from certifying the rim");
         };
         assert_eq!(
@@ -1614,11 +1642,11 @@ mod tests {
             "on the second-order row"
         );
         assert!(
-            bend_changes_sign(&diag, &cylinder, &torus, &rim, 0.0, turn, band()),
+            bend_changes_sign(&diag, &cylinder, &torus, &rim, (0.0, turn, None), band()),
             "the torus bends both ways across the rim"
         );
         assert!(
-            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, 0.0, turn, band()),
+            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, (0.0, turn, None), band()),
             "the sphere bends one way all round"
         );
         let elsewhere = Indeterminate {
@@ -1626,7 +1654,14 @@ mod tests {
             ..diag
         };
         assert!(
-            !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, 0.0, turn, band()),
+            !bend_changes_sign(
+                &elsewhere,
+                &cylinder,
+                &torus,
+                &rim,
+                (0.0, turn, None),
+                band()
+            ),
             "a reading on another row is not the bend's"
         );
     }

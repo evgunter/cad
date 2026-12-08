@@ -239,6 +239,13 @@ impl<T: Real> ExtentBall<T> {
         Lever::of_consumed_extent(self.radius)
     }
 
+    /// The ball's diameter as a lever: the farthest two of its points
+    /// stand apart.
+    #[must_use]
+    pub fn diameter(self) -> Lever<T> {
+        Lever::of_consumed_extent(self.radius * T::from_f64(2.0))
+    }
+
     /// The farthest the ball reaches from `pivot`: the lever arm at
     /// which an angular datum pinned at `pivot` is metered.
     #[must_use]

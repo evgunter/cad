@@ -9085,6 +9085,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let kinds = (sa.kind(), sb.kind());
     // 1. The witness locus.
     let mut parting = None;
+    let mut table_reach = None;
     // A touch is used only where both faces are: its carriers are read
     // over the two faces' meet (`[topology.tiers]`, tier 3′).
     let meet =
@@ -9104,12 +9105,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 }));
             }
             // The table reads the touch where both faces are (tier 3′),
-            // where their extents along the line meet along a length.
-            // Where they do not, no touch along the line is recorded
-            // ([`locus_through_both_faces`]): the class is used only by
-            // readers of each face's own reach from where they meet, so
-            // the table reads across both faces' reach.
+            // where their extents along the line meet along a length, its
+            // lever arms capped at the meet. Where they do not, no touch
+            // along the line is recorded ([`locus_through_both_faces`]):
+            // the class is used only by readers of each face's own reach
+            // from where they meet, so the table reads across both faces'
+            // reach.
             let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
+                table_reach = Some(meet);
                 line.overlap
             } else {
                 line.span
@@ -9161,7 +9164,16 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
     let (verdict, table_log) = geom_core::k_stats::detached(|| {
-        contact_verify::tangency_reading(&sa, sense_a, &sb, sense_b, &carrier, t0, t1, band)
+        contact_verify::tangency_reading(
+            &sa,
+            sense_a,
+            &sb,
+            sense_b,
+            &carrier,
+            (t0, t1),
+            table_reach,
+            band,
+        )
     });
     // A nested rim whose bend the stations decide both ways is the
     // overlap the Boolean does not build: a definite reading that renames
@@ -9170,8 +9182,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let unbuilt = match (&verdict, &rimmed) {
         (TangentVerdict::InBand(diag), Some((rim, routing))) => {
             let (unbuilt, asked) = geom_core::k_stats::detached(|| {
-                contact_verify::bend_changes_sign(diag, &sa, &sb, &carrier, t0, t1, band)
-                    && nested_rim(a, fa, b, fb, *rim, routing, band)
+                contact_verify::bend_changes_sign(
+                    diag,
+                    &sa,
+                    &sb,
+                    &carrier,
+                    (t0, t1, table_reach),
+                    band,
+                ) && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
                 geom_core::k_stats::splice(asked);
