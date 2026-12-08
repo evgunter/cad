@@ -11467,9 +11467,7 @@ fn notch_wedge<'a>(
     )?;
     match read {
         Presentation::Of(p) => Ok(*p),
-        Presentation::Vacuous | Presentation::Pair(..) | Presentation::Sectors(_) => {
-            Err(sgl!())
-        }
+        Presentation::Vacuous | Presentation::Pair(..) | Presentation::Sectors(_) => Err(sgl!()),
     }
 }
 
@@ -14585,7 +14583,11 @@ fn first_order(
             None => "ext=none".to_owned(),
             Some(l) => {
                 let hi = l.length().hi();
-                let class = if 4.0 * hi < band.escalate() { "rounding" } else { "ok" };
+                let class = if 4.0 * hi < band.escalate() {
+                    "rounding"
+                } else {
+                    "ok"
+                };
                 format!("ext={class}:{hi:.0e}")
             }
         }
@@ -14946,7 +14948,11 @@ fn sg_state(p: &Result<Presentation<'_>, Unpresented>, piece: &Piece<'_>, l: u32
         Ok(r @ (Presentation::Pair(..) | Presentation::Sectors(_))) => format!(
             "P{}-{}",
             r.pieces().len(),
-            r.pieces().into_iter().map(zero).collect::<Vec<_>>().join("+")
+            r.pieces()
+                .into_iter()
+                .map(zero)
+                .collect::<Vec<_>>()
+                .join("+")
         ),
         Err(Unpresented::Structural(_)) => "Structural".to_owned(),
         Err(Unpresented::Collapsed(_)) => "Collapsed".to_owned(),

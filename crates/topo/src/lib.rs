@@ -159,8 +159,6 @@ pub mod chart_region;
 pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
-#[doc(hidden)]
-pub mod split_ground;
 pub mod coincidence;
 pub mod construction;
 pub mod contact;
@@ -190,6 +188,8 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
+#[doc(hidden)]
+pub mod split_ground;
 pub(crate) mod tied_vertex;
 pub use tied_vertex::{TieGap, TieRefused};
 

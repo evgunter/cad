@@ -2047,12 +2047,12 @@ impl Walk {
             }
         } else if let Some(children) = cut() {
             let ids = crate::split_ground::split(task.node, N);
-            self.next.extend(
-                children
-                    .into_iter()
-                    .zip(ids)
-                    .map(|(pair, node)| Task { pair, node, ..task }),
-            );
+            self.next
+                .extend(children.into_iter().zip(ids).map(|(pair, node)| Task {
+                    pair,
+                    node,
+                    ..task
+                }));
             self.receipt.splits += N - 1;
             return Ok(());
         } else {
@@ -2810,7 +2810,11 @@ where
             };
             crate::split_ground::pending(format!(
                 "distance:{class}:{}",
-                if sh.is_empty() { "shares-nothing" } else { "shares-a-cell" }
+                if sh.is_empty() {
+                    "shares-nothing"
+                } else {
+                    "shares-a-cell"
+                }
             ));
             crate::split_ground::sep(lo, hi);
         }
@@ -3459,7 +3463,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 continue;
             };
             frontier.push(Task {
-            node: 0,
+                node: 0,
                 k: 0,
                 i: *i,
                 j: *j,

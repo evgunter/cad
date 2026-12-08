@@ -136,9 +136,7 @@ pub fn clear() {
     }
 }
 pub fn take_margin() -> &'static str {
-    MARGIN
-        .with(|m| m.take())
-        .unwrap_or("no-undecided-margin")
+    MARGIN.with(|m| m.take()).unwrap_or("no-undecided-margin")
 }
 pub fn reason(s: String) {
     if on() {
@@ -238,10 +236,7 @@ pub fn refused(what: String) {
 }
 
 fn test_name() -> String {
-    std::thread::current()
-        .name()
-        .unwrap_or("?")
-        .to_owned()
+    std::thread::current().name().unwrap_or("?").to_owned()
 }
 
 /// Ends the ask's record and writes it.
@@ -261,10 +256,7 @@ pub fn finish(verdict: &str, candidates: usize, splits: usize) {
     let test = test_name();
     let door = DOOR.with(Cell::get);
     let mut out = String::new();
-    let (rnode, rwhat, rt) = rec
-        .refusal
-        .clone()
-        .unwrap_or((0, String::new(), f64::NAN));
+    let (rnode, rwhat, rt) = rec.refusal.clone().unwrap_or((0, String::new(), f64::NAN));
     let rk = rec.nodes.get(rnode as usize).map(|n| n.k);
     let rdepth = rec.nodes.get(rnode as usize).map_or(0, |n| n.depth);
     let rfaces = rk
