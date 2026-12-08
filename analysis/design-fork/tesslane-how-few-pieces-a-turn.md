@@ -51,3 +51,14 @@ Round 3 replies (both about 01:15Z; files `...-round3-A.md`, `...-round3-B.md`):
 ## Round 4 (2026-12-08T02:00Z), reopened by measurement after the `[ev]` PR (8752) opened
 
 The traces lane (an implementer, Opus 5.5, session_01BJC3B4J3mf6vsB9KZ8qE1K) pushed traces 1 to 4 (`tesslane/pieces-a-turn-traces` @ 5a592e7c391). The walked cylinder's quarter turn is confirmed as a width (folds at 4, not reachable at 5), but a chart-arm torus face (a torus less a box) refuses naturally at N = 5 with its fold cure exhausted, and takes no round at 6 or 8. Dispatched: both designers (the same agents resumed by SendMessage, after a container restart), identical text (`...-round4-question.md`): the lane's section whole and the row it filed. Asked: what moves; whether the torus refusal is a width or a defect of the cure and what measurement decides; the value; the clause; Ev's questions. PR 8752's body was corrected first (by reading 5, traced 6).
+
+Round 4 replies (B about 02:04Z, A about 02:07Z; neither saw the other's; files `...-round4-A.md`, `...-round4-B.md`): both reached the same reading independently.
+- Both: the torus refusal at N = 5 is likely not a width but a defect of the frustum's class (a triangle on a rim chord whose third corner lies past the chord's midpoint radius; the chart arm's cure inserts a point nearer the rim, further out still, and walks onto the rim); it is reached at every N on a thin enough tube (r/R under about 0.13 at N = 8); the value stays 5 if a thin torus refuses at N = 8, and is 6 if not; the rule gains a clause (a refusal reachable at every N, a fold whose width shrinks with the body's proportions, is a defect and not a width); both defects are cured before N moves.
+- A adds: its own error (the "test switch" reading of the N = 5 refusal was not traced); the filed thin-torus row may be this class at N = 8 already; a sweep of the box's position, not one cell; the cure touches the README's clearance bullet, so its design is Ev's.
+- They differ in the clause's wording only (B keeps "One width binds: a quarter turn"; A drops "One binds" for "Stated today: the walk's quarter turn").
+- Tokens after round 4: A 263,047 total (3 tool uses, 213 s this round); B 173,125 total (1 tool use, 86 s).
+- The measurement both name was sent to the traces lane (02:05Z, additions 02:08Z).
+
+## Round 5 (2026-12-08T02:06Z), a confirmation
+
+Dispatched: both designers (the same agents resumed), identical text (`...-round5-question.md`), each shown the other's round 4 reply whole. Asked: met or the sentence that differs; one clause wording; Ev's question (b) in one sentence; whether the cure's design is Ev's and which row holds it.
