@@ -79,3 +79,27 @@ PR: a focal image is now the lifted `geom_brep::Pcurve::FocalSection`
 row in `injective::ChartCurve`, its checks in `ChartCurve::of`, its
 box and rate `Pcurve::chart_box` and `Pcurve::rate_box`. `Form::of`
 still gives it no form. The claim is unchanged.
+
+## 2026-12-07: the both-shared corner on a cone waits on this row (`embedchart/periodic-both-shared`)
+
+The `embedchart/periodic-both-shared` unit traced the cone witnesses of
+`a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`
+on main `84ff9bfa26`, using a census door and a stamp on `reading_in`'s
+both-shared arm (`embedchart/periodic-both-shared-measure`, dev profile at
+opt-level 1). The cone witnesses are:
+
+- `a_split_cone_refuses_on_a_pair_holding_its_wall`: 6 refusals at `f64`, 6 at `Interval`;
+- `reach_cone_split`: 46 refusals at `f64`;
+- `a_cone_apex_meets_a_vertex`: 5 refusals at `f64`.
+
+Every refusal is at depth 0, with the cone `Structural` and the plane `Local`.
+
+On all 50 stamps of the cone's corner of two shared section arcs (both
+`Ellipse`, focal rows), `reads_curve` is `false` for both arcs. In 27 of
+them `one_conic` is true and in 23 it is false; the lean is undecided in
+all 50. The gate that unit lifts (a periodic chart's run of two shared
+conic arcs, `cylinder_run`) is never reached on a cone: the arm refuses
+first, because the arcs are read as no curve. A probe that lifted the
+gate for every periodic chart moved no cone verdict. This row's
+`Form::Focal` is therefore the first step for the cone corner, and that
+corner is the verdict-bearing body this row's landing asks for.

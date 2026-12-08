@@ -6563,6 +6563,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chorded_loops_do_not_bound_face",
             "domain_unread",
             "empty_loop",
             "folded_triangle",

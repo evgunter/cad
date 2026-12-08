@@ -60,6 +60,8 @@ mod a_cut_sphere_wedge_meshes;
 mod a_fraction_of_a_turn_counts_alike;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
+#[path = "a_ring_outside_its_face_refuses.rs"]
+mod a_ring_outside_its_face_refuses;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
