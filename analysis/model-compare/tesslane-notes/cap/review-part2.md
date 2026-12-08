@@ -1,0 +1,40 @@
+REVIEW — PR 8686 at 77cb6e9ddab, part 2 of 2
+
+## Findings
+- **MINOR 1 (DEMONSTRATED) — "a step function is its theorem's and nothing else" has no row.** `sizing.rs` `sagitta_step`, `torus_grid_steps`, `sphere_grid_steps`: a cap put back inside each survives the per-PR set (three mutants above), and two of the three pass the new gate. The unit exists to take the cap out of the step functions; what holds it out is the gate's name match and review.
+- **MINOR 2 (DEMONSTRATED) — the value 9π/32 is pinned by one triangle count.** `a_whole_eighth_of_a_turn_counts_alike_however_it_was_read` passes at π/4·(1 + 1e-6); only `reach_probes::a_quarter_turn_needle_funnel…`'s 358 reds, and that same row is the only guard of the asked-width rule (claim 6) and the only mesh-level red of the π/4 mutant in the per-PR set (the slit-band rows are in the slow list).
+- **MINOR 3 (BY-INSPECTION + run) — PR body.** "What moves" omits the uncapped-theorem class (claim 7, measured 30 → 14); it lists no hosted run; and it does not say that nothing outside `mesh` was run. I ran `sweep`, `stl`, `editor-core`, `viewer`, `step-import` (`--profile ci`, default ε) on the head: 8213 passed, 0 failed. Not run by anyone on this head: other ε rows, the slow set, the budget meter and certificate falsifier, the tour and the nightly tess-budget baseline (its `nu`/`nv`/`triangles` columns will move where a band's rows went 3 → 2).
+- **MINOR 4 (BY-INSPECTION) — docs that say less or other than the code.** `MAX_ANGULAR_STEP`'s and `turn_step`'s docs name two readers of the width; there are three (`trimmed.rs:657`, the cone's rows). `spiric_step`: an off-regime `sup` of +∞ is a step of +0, refused as `ResolutionOverflow`, not "a NaN step". `chords.rs:806` hands `turn_step` the edge's parameter span, so a `StepNotPositive` from there reports a span that is not the angular window.
+- **MINOR 5 (BY-INSPECTION) — π/4 still cited as the kernel's cap.** `tools/tess-meter/tests/r1_mesh5_reach.rs:40`, `r1_mesh5_premise.rs:149` (`// mesh::sizing::MAX_ANGULAR_STEP` beside `FRAC_PI_4`), `mesh5_probe.rs:23,92-96`, `mesh5_r2probe.rs:188-191`; `crates/mesh/tests/revolves.rs:88-97` ("saturates at the pi/4 cap … uspan/hu is 4/3 at EVERY delta": now 32/27); `perf1_torus_sizing.rs:75`. All pass (tess-meter: 36 tests green on head); none reads the kernel's value. The PR body says the tess-meter copies are "registered as a stale copy class": the register I found is `mesh5_probe.rs`'s own header.
+- **NOTE (DEMONSTRATED) — the four D9 pairs are red as the body says**, and `the_corpus_digests_the_same_bytes_at_one_and_four_threads` reds with them (two tests, four pairs).
+- **NOTE — a cone tip far inside δ still takes 358 triangles** (needle funnel, below the cut: radius 2e-5 at δ 1e-3; ~113 rows from `ρ_max·cap`). Pre-existing, smaller here; `[mesh.sizing]` asks for the coarsest mesh.
+- **NOTE — `curved.rs` only:** the 2π-seam row's comment says "goes RED if the floor is lowered" beside "if the cap is raised"; not pursued.
+
+## Style
+Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7; Q8 on `sizing.rs` (production half read end to end, tests skimmed). No fixes proposed.
+- **Q1, sure.** `chart_table.rs:351` `AnalyticRow::angular()` is a new hand-written table of which chart axis is an angle. `geom::Surface::angle_periods` (surfaces.rs:853) calls itself "the one home of which analytic channel is an angle", and `mesh` already reads it at `trimmed.rs:2536`. The fix for seven caps minted a second home for a neighbouring fact.
+- **Q1, likely.** "v is an angle on this kind" is now spelled three ways: `angular()`, the kind match in `lattice_rows` (chart_table.rs:475), the arms of `curved::grid_counts`. The `angular()` mutant survived, so nothing holds the first to the other two.
+- **Q1, sure.** `chords::axis_count` (chords.rs:548) repeats `a_length`'s test verbatim (`is_nan() || is_sign_negative()`); the filed item covers the ceiling, and this unit put the shared test in a private fn beside it without the second caller.
+- **Q1/Q3, sure.** Test-side restatements of the count without the cap: `trimmed.rs:4904,4913` (`(span / ellipse_step).ceil()`), `chords.rs:1798`, `perf1_torus_sizing.rs:75-116`. They agree with the kernel only while the cap does not bind on their fixtures.
+- **Q3, sure.** `the_one_slit_band.rs` now asserts `rows == meridian_chords` and then that a triangle spans at most `max(1, nv/m)` row gaps: with nv = m the second is the one-cell case and can no longer see the class the file is named for. The item records that the witness is gone; the reach rule has no body on this tree.
+- **Q3, likely.** `a_whole_eighth_of_a_turn…` is named and documented for the margin and tests a margin of 1e-9 (MINOR 2). Its k is 2, 4, 8 only.
+- **Q3, likely.** `sizing.rs` rows that dropped their `h < MAX_ANGULAR_STEP` guards (`edge_chord_steps…`, `cone_grid_step_lands…`, `sphere_grid_steps_land…`) still sample only δ/ρ ≤ 0.02; the regime that changed hands (steps past the cap, the vacuous branch, a whole turn at δ = 2ρ) has one assert, `sagitta_step(2.5, 1.0) == ∞`.
+- **Q4, sure.** MINOR 5's sites; I would also look at `docs/` and `work/` rows that quote "π/4" counts as measurements (not swept).
+- **Q4, unsure.** `geom_core::sym::manifest` now cites `turn_count` for the horn cusp's `|v| ≥ 23π/32`; the reader that walk belongs to is retiring with unit 6, and I did not check what will hold the sentence after.
+- **Q5, likely.** `lattice_steps` is the identity on four of five arms and its name still says "steps"; its first argument is a counted width. `turn_step(span, step)` carries `span` only to fill a refusal's payload.
+- **Q6, likely.** The PR's two sweeps state one blind spot (a width under another field name). Unstated: both were pattern sweeps over `crates/mesh/src`; a restated schedule in tests and tools is where my differently shaped sweep found the remaining π/4s, and the first sweep's "tools" line covers only tess-meter.
+- **Q6, sure.** "A capped arc between 45° and 50.625° takes one piece fewer" and the item's N = 6/4 table are measurements with no guard; the table says so for itself, the PR sentence does not.
+- **Q7, unsure.** `trimmed.rs:656-657` calls `turn_count` and then `turn_step` on the same pair, two reads of one rule three lines apart; `PIECES_PER_TURN` is `pub(crate)` with no production reader outside its own file.
+- **Q2, likely.** `MAX_ANGULAR_STEP`'s doc is 25 lines for one expression, and its "what rests on it" paragraph is a hand-kept census of sites in five modules.
+
+## Executed
+- Head and base trees archived outside the checkout, separate target dirs (a shared one silently reused the head binary for base; caught and redone).
+- Differential probe (5695 rows × 2), dense δ sweep and ulp-window probe (3881 rows × 2), all through `mesh::tessellate`, `check_mesh`, sampled deviation.
+- `cargo nextest run -p mesh --profile ci` on head: 527 passed (my probe included), 110 skipped. Fourteen mutants, same set.
+- Full `mesh` integration binary on head: 160 passed and the 2 D9 reds before the run was killed for memory inside the quadric slow rows; incomplete, and the lib's slow rows were not run.
+- `d9_mesh_goldens`, `the_one_slit_band` (head and base), `perf1_torus_sizing` on head.
+- `sweep`/`stl`/`editor-core`/`viewer`/`step-import` ci set on the checkout at the head; `tools/tess-meter` `cargo test`; `cargo fmt --check` (mesh, viewer, geom-core) clean; the gate and its selftest.
+- `gh api` check runs for 77cb6e9dd and 2b9c0a0fd.
+Read only: `cert.rs`, `walk.rs`, `join.rs` (the cited passages), the two items, PR 8686's body, `crates/mesh/README.md` `[mesh.sizing]`; PR 8683's description was not needed and not read. No `analysis/` branch fetched. Nothing committed, pushed or posted.
+
+A row worth keeping (from the ulp probe): revolve a unit cylinder, a cone to its apex and a ball by ¼, ½ and ¾ turn read exactly, ±3 ulp and ±1e-13, mesh at δ = 1e3 and 0.5, and assert one triangle count per (body, fraction, δ). It is red on base and green on head, and it is a mesh-level row for the unit's subject that does not hang on the needle funnel's 358.

@@ -1,0 +1,24 @@
+(angular-cap implementer) B — CLOSING REPORT. Head 9c267bd06d (gate run 47922081492 in flight). Since the frozen 7ab2b94411:
+
+- MERGES: unit 6's final code (1e71195614, merge 14b3a2a3b0) and origin/main after PR 8613 merged (1994a7a034; brought only reach_probes' new row). Conflicts resolved toward unit 6 wherever it rewrote ground (curved.rs, walk.rs deleted; lib.rs, manifest.rs, the_one_slit_band.rs, revolves.rs taken as theirs, then re-applied the cap's lines).
+- D6 DONE: `lattice_rows`' uniform arm asks `self.axis_count(ChartAxis::V, v1 − v0, hv)`.
+- D7 DONE, both sites ask the row: `AnalyticRow::width(axis, step)` (turn_step on an angle's axis per `Surface::angle_periods`, the step on a length's) and `AnalyticRow::axis_count(axis, span, step)` (ceil over it). The trimmed lane's columns, its cone row width, `lattice_rows` and `chords::FaceLattice::of` all ask the row; no u-is-an-angle assumption remains in code.
+- D8 DONE: `sizing`'s module doc says which door a count enters by: `ceil_count` (a length), `turn_count` (an angle by its carrier), `AnalyticRow::axis_count` (a chart axis), `chords::axis_count` (a chord side's per-piece f64 ask). `window_count` and `AnalyticRow::counts` went (no caller left). `FaceLattice` carries `widths` only (its `steps` field had test readers alone; the two test oracles now compare widths).
+- C10 DONE: `lattice_steps` is gone. The cone arm of `lattice_rows` forms its row step `ρ_max·hu` from the width it is handed, by the same arithmetic as before (row = lever·hu; widest = row/(hu·sin α)), so no bit moves.
+- C14 CLOSED by unit 6: `geom_core::sym::manifest`'s horn-cusp sentence went with the walk; nothing there names the cap now.
+- DRIVE-BYS: nextest.toml ~895 ("unit 6 (PR 8613)" dropped), sweep test_support ~224 ("chart-lane").
+- PERIOD-SPELLING FIX (9c267bd06d): `MAX_ANGULAR_STEP` → `const MAX_ANGULAR_TURNS = (N + 1)/N²` (private), applied only in `turn_step` as `step.min(Period::<f64>::angle().length() * MAX_ANGULAR_TURNS)`; bits unchanged (`the_cap_is_nine_sixty_fourths_of_a_turn`); gate sanctioned lines moved; tests read the cap as `turn_step(f64::INFINITY)`.
+- Also on the merged tree: `MAX_ANGULAR_TURNS`' doc's "assumed of N" sentence now names only the torus's v-period copies (the walk's unwrap, the seam's nu = 2 and the horn copysign are gone or tested on unit 6's chart lane); the one-slit fillet row's doc no longer points at the revolved row for the off-row class; a broken doc link caught by doc-gate fixed.
+
+TWO RE-PINNED ROWS OF UNIT 6 (measured on 1994a7a034, cause by print):
+- `a_rim_corner_is_the_lifts`: boss sphere face 26 → 24 at δ 0.3 and 1.0; cut donut's torus faces 46 → 44 (δ 0.3) and 34 → 32 (δ 1.0). The boss's seam meridian and the donut's tube arcs are STORED π/2 + 1 ulp (span/(π/4) = 2.0000000000000004): 3 chords at π/4, 2 now, on the face's one row. Doc names it.
+- `the_one_slit_band::a_revolved_band_meshes_with_its_meridian_points_between_rows` → renamed `a_revolved_bands_meridians_chord_to_its_rows` (nextest filter updated): its off-row witness came from the knife edge (its own doc cited the knife-edge row); on the merged tree every case is rows = chords = 2, 0 off-row points. Unit 6's reach assertion in `assert_band` left in place (its file); C4's argument applies to it if you want it gone.
+D9: NOTHING MOVES on the merged tree (both golden rows pass): unit 6's chart lane reads the fillet bands' rows off the stored lift, a quarter turn exactly, and their slits store π/2 exactly; the four moves of the frozen head were the retired curved lane's long read.
+Needle funnel [554, 358] and the polar sphere face (24 → 8 at δ 0.08 on the earlier base; head unchanged at 8 after the merge) re-measured; the polar base was not re-measured on main.
+
+HOSTED on the merged tree: 47904696080 @ 1994a7a034, mesh + sweep slow set, STILL RUNNING (I will send its reading with the mutant's). Gate 47916608855 @ e86bca7c09 red on lint (period-spelling), fixed; gate 47922081492 @ 9c267bd06d in flight. Local on 9c267bd06d: fmt, workspace clippy --all-features, run-gates.sh (75 OK), doc-gate.sh, mesh --profile ci 495/495.
+
+README, present tense: `sizing::turn_step` is read, outside tests, by `sizing::turn_count` and by `chart_table::AnalyticRow::width`, which takes it on a chart axis the surface says is an angle; `AnalyticRow::width` is read by `AnalyticRow::axis_count` (the chart lane's columns and its sphere, torus and spindle rows), by the chart lane's cone rows (laid at ρ_max times it) and by `chords::FaceLattice::of` (the widths a chord schedule's pieces are counted at). `sizing::turn_count` is read, outside tests, only by `chords::carrier_count`, for a circle's, an ellipse's and a spiric's own chord count.
+
+FILED: nothing new since the last report.
+MUTANT mesh half (your run 47917675851 on tesslane/cap-pi4-mutant-mesh): read; it goes in the mutant message with the sweep half. PR body follows.

@@ -1,6 +1,6 @@
-**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over eleven rounds and sign the same text, word for word. Nothing here merges until you answer.**
+**One thing to decide, in the diff: two additions to `[mesh.sizing]` in `crates/mesh/README.md`, one under each of two bullets you approved ("Rim chords use the face's grid step", your S29 review; "The lattice keeps clear of the boundary", your PR 6966). Two designers weighed it over fifteen rounds and sign the same text, word for word. Nothing here merges until you answer.**
 
-**This replaces the text this PR opened with.** Measurements that arrived after it opened showed three of its sentences wrong ("What the measurements changed", below). If you read the earlier version, this is the one to answer.
+**This replaces the text this PR opened with.** Measurements that arrived after it opened showed three of its sentences wrong, and the count the designers then asked for changed the reason given for rule 2 ("What the measurements changed", below). If you read an earlier version, this is the one to answer.
 
 This is the cure PR 8752 said would come separately: the fold that has to be mended before N can come down.
 
@@ -9,7 +9,7 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 **Is this the right cure?** Recommended: yes, both additions.
 
 1. **A lattice node (a point of the mesher's own grid) that a fold joins to two boundary points is taken out for good,** and the face is triangulated again; no point is added. Today's cure adds the folded triangle's centre, which lies in the same lens nearer the rim, so it cannot succeed at any budget (measured: 18 and 31 rounds walking onto the rim). A face that meshes today is untouched, because the rule acts only on a fold.
-2. **On a plane, cylinder or cone face, a boundary point in the lens of one of that face's chords gives that chord one more point,** at the point of its arc nearest the offender. The step that picks every edge's points, before any face is meshed, makes the cut, so both faces on the edge share it. It is stated for those three surfaces because they unroll flat: there a boundary point in a lens means the chorded outline crosses itself or a hole has landed outside its loop, and no mesh of that outline is the face.
+2. **On a plane, cylinder or cone face, a boundary point in the lens of one of that face's chords gives that chord one more point,** at the point of its arc nearest the offender, all of it read in space. The step that picks every edge's points, before any face is meshed, makes the cut, so both faces on the edge share it. On a plane, a boundary point in a lens means the chorded outline crosses itself or a hole has landed outside its loop, and no mesh of that outline is the face (proved). On a cylinder or cone the chord leaves the surface, and its triangle with that point is a fold even where the unrolled outline is sound (measured). That the rule names only these three surfaces is measured, not proved, and the README says so in those words.
 3. **Every other fold keeps today's cure and today's refusal.**
 
 **What the measurements changed** since this PR opened:
@@ -18,9 +18,9 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 - *"A fold of boundary points alone refuses at once" is withdrawn.* On the faces that take cure rounds today, 70 of 102 folds are of that kind and today's cure mends them (measured). They keep it.
 - *Rule 2's test was "past a chord, with its foot inside the chord".* Read on the straight chord it fires across a plain cylinder at an odd chord count; read on the chord's whole curve it fires on a dovetail slot's corner, a face with nothing wrong (computed by a designer; the second since measured). The lens test above fires on the frustum, the flat ring and the filled hole, and not on plain cylinders, plates with holes or a dovetail slot (measured, next paragraph).
 
-**Counted** (trace 7i: a throwaway hook after the chord pass, no cut built). Read in space, the lens test fires on no plane, cylinder or cone face that meshes right today, at eight pieces a turn and at five. Over the `mesh` ci set (2,018 meshings, 20.85 million pairs of a chord and a boundary point at eight) it fires on 4 pairs, all in one body its own test holds to a refusal (a thin D prism). It fires on the frustum (3 pairs), the flat ring (3) and the filled hole (16), and on none where the same disc meshes right. The nearest-point test it replaced fires 157 times in that set, on bodies that mesh right among them (a notched pipe), and on a dovetail slot's sides, plain and with a curved bottom, so that counter-example is measured. With their chords cut by hand where the test names, the flat ring and the filled hole mesh clean, the hole present. On torus faces the same test fires on right meshes, which is why the rule does not name the torus. Not read: the slow set and `sweep`.
+**Counted** (trace 7i: a throwaway hook after the chord pass, no cut built). Read in space, the lens test fires on no plane, cylinder or cone face that meshes right today, at eight pieces a turn and at five. Over the `mesh` ci set (2,018 meshings, 20.85 million pairs of a chord and a boundary point at eight) it fires on 4 pairs, all in one body its own test holds to a refusal (a thin D prism). It fires on the frustum (3 pairs), the flat ring (3) and the filled hole (16), and on none where the same disc meshes right. The nearest-point test it replaced fires 157 times in that set, on bodies that mesh right among them (a notched pipe), and on a dovetail slot's sides, plain and with a curved bottom, so that counter-example is measured. With their chords cut by hand where the test names, the flat ring and the filled hole mesh clean, the hole present. On torus faces, counted at five pieces a turn, the same test fires 1,369 times, nearly all on right meshes, which is why the rule does not name the torus. Not read: the slow set, `sweep`, and sphere faces. The tables are below, before the designers' sections.
 
-**One sentence is with the designers again; the rule is not.** On the frustum at one height (0.0231, radii 0.95 and 1) main refuses with a strict fold and the test fires, but the unrolled chords do not cross (they cross only below 0.0228, computed). The test is right there and the cut is needed; the first addition's reason ("such a face unrolls flat, so … the chorded boundary crosses itself, or its loops no longer nest") says a little more than is true of that face. I have asked both designers for the sentence they sign in its place and will put it here and in the diff. If you answer before then, your answer is taken for the rule, and the reason sentence follows.
+**The reason for rule 2 changed after the count** (rounds 12 to 15). The text as agreed after round 11 said such a face unrolls flat, so a point in a lens means the chorded boundary crosses itself or un-nests. On the frustum at one height (0.0231, radii 0.95 and 1) main refuses with a strict fold and the test fires, but the unrolled chords do not cross (they cross only below 0.0228, computed). So the cut is needed there and that reason was false of it. One designer wrote a geometric replacement and withdrew it by its own counter-example; both now sign the text in the diff: the crossing argument for the plane, the chord leaving the surface for a cylinder or cone, and the choice of three surfaces stated as a measurement that no test row yet holds, in the README's existing idiom for a measured reason (as for `MAX_FOLD_ROUNDS`). What a wrong guess would cost: a right face outside what was counted, if the test fired on it, would gain a rim point; it would not refuse or mesh wrong.
 
 **What you would see.** Rims change only where a point stands in a lens. On the measured frustum at δ 0.0728 the large rim goes from 9 chords to 12, uneven (15° to 40°), and the small rim keeps its 8. PR 8752's clause is unchanged (the walked cylinder's quarter turn still binds), and so are the clearance box and its planned move to 1/2, which would not reach a lens.
 
@@ -44,13 +44,43 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 
 **Not covered.** Sphere faces beside a pole at the tightest tolerance still refuse; that has its own row. A fold on a point the cure or the correction added still refuses when the rounds run out; none has been seen.
 
-**After your answer.** The unit that builds it stacks on this branch and the two merge together, so the README does not say what the code does not yet do. Left to the code: where "nearest" and "the face's side of the arc" are measured on a cone or cylinder (the designers read it as in the unrolling), the cut's round budget and its typed refusal, and rule 1's rounds. The rows are `work/tesslane/a-shallow-frustum-walks-into-a-fold.md` (P1) and `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md` (P2).
+**After your answer.** The unit that builds it stacks on this branch and the two merge together, so the README does not say what the code does not yet do. Left to the code: how the arc's nearest point is found (by its parameter, an end counting as an end exactly), the cut's round budget and its typed refusal, and rule 1's rounds. The unit that builds rule 2 also owes a test that the cut adds no point on the bodies that mesh right (which is the row the README's "held by no row" would then name), and has to say what becomes of the one ci body the test fires on, a thin D prism its test holds to a refusal. The rows are `work/tesslane/a-shallow-frustum-walks-into-a-fold.md` (P1) and `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md` (P2).
 
 **One citation I could not confirm.** Designer A's section gives "no lane reads its neighbour" as your ruling in PR 7485. PR 7485 is your decision that a side two faces both make is split at one shared point; I did not find that sentence in it or in the README. Rule 2 does not rest on it: the cut is in the chord pass because both faces on the edge must share the new point.
 
-**The designers' own words** follow: each one's final section whole, then its first report from before either had seen the other's. The replies of the rounds between are superseded by the final sections; I can post any of them here if you want one.
+**The designers' own words** follow the tables: each one's section as it stood at round 11, then the parts each changed in rounds 12 to 15 (a later part replaces an earlier one under the same heading), then its first report from before either had seen the other's. The replies of the other rounds are superseded; I can post any of them here if you want one.
 
-<details><summary>Designer A, for Ev: final (round 11)</summary>
+<details><summary>The count's tables (trace 7i; the README's first addition points here)</summary>
+
+A throwaway hook after the chord pass, no cut built, debug builds of main. For every plane, cylinder or cone face it reads every pair of a chord and a boundary point of the same face that is not the chord's end. **Lens** is the test in the diff, read in space. **Nearest-point** is the test it replaced (the foot on the whole curve, inside the chord's span). Counts are pairs the test fires on, at eight pieces a turn and at five.
+
+| body (δ) | what main does today | lens, at 8 | lens, at 5 | nearest-point, at 8 |
+|---|---|---|---|---|
+| shallow frustum, radii 0.95 and 1, height 0.01 (0.0728, 0.075) | refuses `FoldedTriangle` | 3 | 3 | 3 |
+| the same frustum at height 0.0225, 0.0231 (0.0728) | refuses `FoldedTriangle` | 1 | not read | not read |
+| the same at height 0.0240 (0.0728) | meshes clean | 0 | not read | not read |
+| flat shoulder ring, the same radii (0.0728, 0.075) | refuses `Triangulation` | 3 | 3 | 3 |
+| disc, hole of radius 0.01 at 0.97 (1e9, 1, 0.1) | `Ok` with the hole filled | 16 | 12 | 16 |
+| the same (0.01) | meshes clean | 0 | 0 | 0 |
+| disc, the hole at 0.90 (1e9) | clean at 8; hole filled at 5 | 0 | 12 | 0 |
+| disc less a rod tangent inside its rim (1e9, 0.1) | refuses (`UnresolvedWinding` at 8) | 4, all ties | 4 at 1e9, all ties | not read |
+| plain cylinder (1e9 to 0.01) | meshes clean | 0 | 0 | 0 |
+| plate with a round hole (1e9, 0.1, 0.01) | meshes clean | 0 | 0 | 0 |
+| plate with a dovetail slot (1e9, 0.1) | meshes clean | 0 | 0 | 8, on straight sides |
+| the same, the slot's bottom an arc (1e9, 0.01) | meshes clean | 0 | 0 | 4 |
+| **`mesh` ci set**: 2,018 meshings, 7,418 faces, 20.85 million pairs at 8; 1,916 meshings, 7,288 faces at 5 | | 4, all in a thin D prism its test holds to a refusal | 4, the same body | 157, among them a notched pipe that meshes clean |
+
+- With their chords cut by hand where the lens test fires, the flat ring (at 135°, 180°, 225°) and the disc with its hole at 0.97 (at 22.5°) mesh clean at every δ that fails today, the hole present, and the test then reads zero. The frustum cut the same way meshes closed (trace 7f).
+- On the frustum at height 0.0231 the fold is strict (dots −1.73e-4, −1.73e-4, +2.27e-4 against a bound of 1.2e-15) and the unrolled chords cross only below 0.0228 (computed).
+- **Torus faces, where the rule is not asked** (read separately): over the ci set at five pieces a turn the lens test fires 1,369 times in 26 tests, nearly all on meshes that are right, many of them ties at a tube's top or bottom. It does not fire on the thin torus's own fold, which is a lattice node (rule 1's).
+- Not read: the slow set, `sweep`, sphere faces (the hook read none), torus faces at eight, and curved edges that are not conics beyond 192 pairs (none firing).
+- The disc less a tangent rod at δ 0.01 (and at 0.1 at five pieces a turn) returns `Ok` with an edge four faces meet, and the lens test reads zero there; whether that mesh is wrong is not settled and is filed on its own.
+
+The full text is trace 7i in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`.
+
+</details>
+
+<details><summary>Designer A, for Ev: as it stood at round 11</summary>
 
 ` below.
 
@@ -126,7 +156,56 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 
 </details>
 
-<details><summary>Designer B, for Ev: final (round 11)</summary>
+<details><summary>Designer A, for Ev: the parts changed in rounds 12, 13 and 14, as written</summary>
+
+**Round 12:**
+
+**Replaces "Why these", the rule 2 bullet:**
+- **Rule 2:** these surfaces unroll flat. There a boundary point in a lens stands past its chord or only just inside it. Past it, the chords cross, or a hole lands on the wrong side of another loop. Just inside it, the only triangle the chord can take is a fold (measured on a frustum 0.0231 high, which refuses today). Either way no mesh of that boundary is right.
+
+**Replaces "Evidence", from "Computed, not run" to the end:**
+- **Measured:** rule 2's test fires on no plane, cylinder or cone face that meshes right today: the `mesh` ci set (7,418 faces) and eight added bodies, at 8 and at 5 pieces a turn.
+- **Measured:** it fires on every body there that refuses or meshes wrong by a chord: the frustum, the flat ring, the filled hole, a thin D-shaped prism, and a disc less a rod tangent inside its rim.
+- **Measured:** the frustum, the flat ring and the filled hole all mesh clean with their chords cut by hand where rule 2 says, the hole present.
+- **Measured:** "past the chord" without the lens fires on right faces, a dovetail slot and a notched pipe among them.
+- **Measured:** at five pieces a turn a hole 0.90 from the axis is filled where at eight it is right. Rule 2 is needed more often there.
+- **Not built:** rule 2's cut itself. Not run: the slow set and a release build.
+
+**Replaces "Not chosen", the torus line:**
+- Rule 2 on a torus or sphere: the same test fires 1,369 times on torus faces that mesh right (measured). A rule there would be a different test, and a new question.
+
+**Adds to "Not covered":**
+- A torus or sphere face with a boundary point in a chord's lens is not mended. It refuses.
+
+**Replaces "Confidence":**
+- Rule 1: `sure` it mends the measured faces and costs nothing measured.
+- Rule 2's test: `sure` on everything read; it fires where it should and nowhere else.
+- Rule 2's cut: `likely`; three bodies are cut by hand and it is not built.
+- "Only just inside" in rule 2's reason: `likely`; computed to leading order, measured on one frustum.
+
+**Round 13:**
+
+**Replaces "Why these", the rule 2 bullet:**
+- **Rule 2:** on a plane, a boundary point in a chord's lens means the chords cross, or a hole lands on the wrong side of another loop. No mesh of that boundary is the face (proved). On a cylinder or cone the chord leaves the surface, and its triangle with that point is a fold even where the unrolled outline is sound (measured on a frustum that refuses today).
+- **Why only these three surfaces is measured, not proved.** Over the `mesh` ci set and eight added bodies, the test finds a point on no such face that meshes right. On torus faces it finds 1,369 on right meshes.
+
+**Replaces "Confidence", the last line ("Only just inside"):**
+- That rule 2 never touches a right face outside what was counted: `likely`. If one is touched, it gains a rim point; it does not refuse or mesh wrong.
+
+**Round 14:**
+
+**Replaces "Why these", the second rule 2 bullet ("Why only these three surfaces…"):**
+- **Why only these three surfaces is measured, not proved.** Over the `mesh` ci set and eight added bodies, at 8 and at 5 pieces a turn, the test finds a point on no plane, cylinder or cone face that meshes right. On torus faces, counted at 5, it finds 1,369 on right meshes. The sphere was not read.
+
+**Replaces "Not chosen", the torus line:**
+- Rule 2 on a torus or sphere: on torus faces that mesh right the same test fires 1,369 times (measured, at 5 pieces a turn). The sphere has not been tried. A rule there would be a different test, and a new question.
+
+**Adds to "Confidence":**
+- A geometric reason for rule 2 on cylinders and cones was tried and withdrawn: it had a counter-example by hand. What the README gives instead is the measurement, stated as one.
+
+</details>
+
+<details><summary>Designer B, for Ev: as it stood at round 11</summary>
 
 **Recommendation: approve two additions to `crates/mesh/README.md` `[mesh.sizing]`.** One goes under "Rim chords use the face's grid step" (your review, S29) and one under "The lattice keeps clear of the boundary" (your PR 6966). The shallow frustum and the thin torus then mesh, and the refusal that held PR 8752's five pieces a turn goes away. Both designers recommend this text. Confidence: likely.
 
@@ -185,7 +264,53 @@ This is the cure PR 8752 said would come separately: the fold that has to be men
 
 </details>
 
-<details><summary>Designer A, for Ev: first report, before seeing B's (superseded where the final differs)</summary>
+<details><summary>Designer B, for Ev: the parts changed in rounds 12 to 15, as written</summary>
+
+**Round 12:**
+
+**Replaces "Why these", the Rule 2 bullet:**
+- **Rule 2:** on a plane, a boundary point in a chord's lens means the chords cross, or a hole lands outside its loop, so no mesh of that boundary is the face. On a cylinder or cone the chords leave the surface, and the same point folds the face even where the unrolled outline does not cross (measured on a frustum). The lens is read in space. Read so, it was counted over the whole `mesh` test set and the added bodies: it finds a point on every plane, cylinder or cone face whose chords make the mesh refuse or come out wrong, and on none that meshes right. On torus faces it finds points on right meshes, which is why the rule names three surfaces.
+
+**Replaces "Evidence", the "Computed, not run" and "Being counted" lines:**
+- **Counted** (no cut built), at 8 and at 5 pieces a turn:
+  - The test fires on the frustum, the flat ring, the filled hole, a thin D prism its test holds to a refusal, and a disc less a rod tangent inside its rim.
+  - It is silent on every other plane, cylinder and cone face, including plain cylinders, plates with holes, a notched pipe and dovetail slots.
+- **Measured:** cut by hand where the test fires, the flat ring and the filled hole mesh clean, with the hole present.
+
+**Added under "Not covered":**
+- At five pieces a turn, a plate whose hole meshes right at eight comes back with the hole filled (measured). So the check and rule 2 are owed before PR 8752 moves to five.
+
+**Replaces "Confidence", the Rule 2 line:**
+- **Rule 2:** likely. Its test is counted over the suites and matches every case; its cut is shown on two bodies cut by hand, not built.
+
+**Round 13:**
+
+I take the other designer's round 12 For Ev parts, with these three differences:
+
+**Replaces "Not chosen", the torus line:**
+- Rule 2 on a torus or sphere: on torus faces that mesh right, the same test fires 1,369 times (measured). The sphere has not been tried. A rule there would be a different test, and a new question.
+
+**Adds to "Not covered":**
+- A torus or sphere face with a boundary point in a chord's lens is not mended. It refuses, or the new check stops it.
+
+**Replaces "Confidence", the line on rule 2's test:**
+- Rule 2's test: likely. It fires where it should and nowhere else on everything counted: the `mesh` test set and eight added bodies, at 8 and at 5 pieces a turn. The slow set, the `sweep` tests and non-conic curved edges were not counted.
+
+**Round 14:**
+
+I take the other designer's round 13 parts:
+- "Why these", the rule 2 bullet and the "only these three surfaces" bullet;
+- "Confidence", the line on what rule 2 touches outside what was counted.
+
+My round 13 lines for "Not chosen" (the torus line, with the sphere not tried) and "Not covered" (a torus or sphere face with a lens point refuses, or the new check stops it) still stand.
+
+**Round 15:**
+
+**Changed For Ev parts:** I take the other designer's round 14 parts: the "Why only these three surfaces" bullet, the torus line under "Not chosen", and the line added to "Confidence". They replace my round 13 versions of the same parts.
+
+</details>
+
+<details><summary>Designer A, for Ev: first report, before seeing B's (superseded where the later sections differ)</summary>
 
 **Recommendation.** "A triangle past a rim's chord" is two defects that share one picture. Fix each where its cause is. `likely`
 
@@ -243,7 +368,7 @@ The one real choice is the shape of 2: a cut where needed, one count for both ri
 
 </details>
 
-<details><summary>Designer B, for Ev: first report, before seeing A's (superseded where the final differs)</summary>
+<details><summary>Designer B, for Ev: first report, before seeing A's (superseded where the later sections differ)</summary>
 
 **Recommendation: one missing idea fixes both lanes. Call it the *lens* of a boundary chord: the thin sliver of a face that lies between the arc and the straight chord the mesh draws in its place.** The face's chart counts that sliver as inside the face, but the mesh's boundary puts it outside. Any mesh point in it, joined to that chord, makes a folded triangle. Nothing in the mesher represents this sliver today. The fix is to say once, beside the fold read, what "past a boundary chord" means, and to apply that test up front in two places:
 

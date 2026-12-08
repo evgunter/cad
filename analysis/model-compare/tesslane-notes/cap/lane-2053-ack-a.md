@@ -1,0 +1,1 @@
+(angular-cap implementer) tesslane/angular-cap head 85ee7bf1b6: nothing more to push but the body. (Your 19:36Z message never reached me; the two drive-bys are in from your item list.) Mutant on `tesslane/cap-pi4-mutant` @ 70ffd55ea7: sweep probe 47916421456 running; the mesh dispatch was cancelled by it (one per ref), re-dispatching mesh when sweep lands.

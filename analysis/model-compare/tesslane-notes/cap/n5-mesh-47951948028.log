@@ -1,0 +1,2267 @@
+﻿2026-12-08T00:15:22.3063649Z Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261111.635
+Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Build Date: 2026-11-11T01:49:01Z
+Worker ID: {e23213a9-c07c-42fe-857a-af6a4c297aab}
+Region: westus2
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261129.15.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'dtolnay/rust-toolchain@stable' (SHA:39008827e6b4319a349e9a42dfc90579dd25f1ca)
+Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+Complete job name: probe (mesh, eps default)
+##[group]Run actions/checkout@v4
+with:
+  repository: evgunter/cad
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+##[endgroup]
+Syncing repository: evgunter/cad
+##[group]Getting Git version info
+Working directory is '/home/runner/work/cad/cad'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/5b31cead-45fe-4e2b-a67a-60517cd58ea5' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/cad/cad
+Deleting the contents of '/home/runner/work/cad/cad'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/cad/cad
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/cad/cad/.git/
+[command]/usr/bin/git remote add origin https://github.com/evgunter/cad
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +64ec0bfde54d175713e52ff1be5175feba444afb:refs/remotes/origin/tesslane/cap-n5-mesh
+From https://github.com/evgunter/cad
+ * [new ref]         64ec0bfde54d175713e52ff1be5175feba444afb -> origin/tesslane/cap-n5-mesh
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B tesslane/cap-n5-mesh refs/remotes/origin/tesslane/cap-n5-mesh
+Updating files:  63% (8581/13531)
+Updating files:  64% (8660/13531)
+Updating files:  65% (8796/13531)
+Updating files:  66% (8931/13531)
+Updating files:  67% (9066/13531)
+Updating files:  68% (9202/13531)
+Updating files:  69% (9337/13531)
+Updating files:  70% (9472/13531)
+Updating files:  71% (9608/13531)
+Updating files:  72% (9743/13531)
+Updating files:  73% (9878/13531)
+Updating files:  74% (10013/13531)
+Updating files:  75% (10149/13531)
+Updating files:  76% (10284/13531)
+Updating files:  77% (10419/13531)
+Updating files:  78% (10555/13531)
+Updating files:  79% (10690/13531)
+Updating files:  80% (10825/13531)
+Updating files:  81% (10961/13531)
+Updating files:  82% (11096/13531)
+Updating files:  83% (11231/13531)
+Updating files:  84% (11367/13531)
+Updating files:  85% (11502/13531)
+Updating files:  86% (11637/13531)
+Updating files:  87% (11772/13531)
+Updating files:  88% (11908/13531)
+Updating files:  89% (12043/13531)
+Updating files:  90% (12178/13531)
+Updating files:  91% (12314/13531)
+Updating files:  92% (12449/13531)
+Updating files:  93% (12584/13531)
+Updating files:  94% (12720/13531)
+Updating files:  95% (12855/13531)
+Updating files:  96% (12990/13531)
+Updating files:  97% (13126/13531)
+Updating files:  98% (13261/13531)
+Updating files:  99% (13396/13531)
+Updating files: 100% (13531/13531)
+Updating files: 100% (13531/13531), done.
+Switched to a new branch 'tesslane/cap-n5-mesh'
+branch 'tesslane/cap-n5-mesh' set up to track 'origin/tesslane/cap-n5-mesh'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+64ec0bfde54d175713e52ff1be5175feba444afb
+##[group]Run rm -rf local-scripts .claude
+rm -rf local-scripts .claude
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+##[endgroup]
+##[group]Run dtolnay/rust-toolchain@stable
+with:
+  toolchain: stable
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+##[endgroup]
+##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+##[group]Run if [[ -z $toolchain ]]; then
+if [[ -z $toolchain ]]; then
+  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070
+  echo "'toolchain' is a required input" >&2
+  exit 1
+elif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then
+  if [[ Linux == macOS ]]; then
+    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  else
+    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  fi
+elif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then
+  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT
+elif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then
+  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT
+else
+  delimiter=EOF
+  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done
+  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=17]
+##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=13]
+##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+##[group]Run if ! command -v rustup &>/dev/null; then
+if ! command -v rustup &>/dev/null; then
+  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+  echo "$CARGO_HOME/bin" >> $GITHUB_PATH
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=11]
+##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[start-action display=rustup toolchain install stable;id=__dtolnay_rust-toolchain.__run_4]
+##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+set -f  # split targets and components on commas and whitespace, without glob expansion
+flags=()
+for t in ${targets//,/ }; do flags+=(--target "$t"); done
+for c in ${components//,/ }; do flags+=(--component "$c"); done
+if [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for attempt in 1 2 3 4 5; do
+  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then
+    break
+  else
+    status=$?
+  fi
+  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \
+      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then
+    exit "$status"
+  fi
+  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2
+  sleep 30
+done
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: stable
+  targets: 
+  components: 
+  RUSTUP_PERMIT_COPY_RENAME: 1
+##[endgroup]
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+
+  stable-x86_64-unknown-linux-gnu unchanged - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=2215]
+##[start-action display=rustup default stable;id=__dtolnay_rust-toolchain.__run_5]
+##[group]Run rustup default "$toolchain" --force-non-host
+rustup default "$toolchain" --force-non-host
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: stable
+##[endgroup]
+info: using existing install for stable-x86_64-unknown-linux-gnu
+info: default toolchain set to stable-x86_64-unknown-linux-gnu
+
+  stable-x86_64-unknown-linux-gnu unchanged - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+info: note that the toolchain '1.97.0-x86_64-unknown-linux-gnu' is currently in use (overridden by '/home/runner/work/cad/cad/rust-toolchain.toml')
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=30]
+##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+HASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')
+echo "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=65]
+##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=12]
+##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=11]
+##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+# implemented in 1.66, stabilized in 1.68, made default in 1.70
+if [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then
+  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV
+  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV
+  fi
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=39]
+##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then
+  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=25]
+##[start-action display=rustc +stable --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+##[group]Run rustc +"$toolchain" --version --verbose
+rustc +"$toolchain" --version --verbose
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=25]
+##[group]Run Swatinem/rust-cache@v2
+with:
+  shared-key: build-default
+  save-if: false
+  prefix-key: v0-rust
+  add-job-id-key: true
+  add-rust-environment-hash-key: true
+  cache-targets: true
+  cache-all-crates: false
+  cache-workspace-crates: false
+  cache-provider: github
+  cache-bin: true
+  lookup-only: false
+  cmd-format: {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+##[group]Cache Configuration
+Cache Provider:
+    github
+Workspaces:
+    /home/runner/work/cad/cad
+Cache Paths:
+    /home/runner/.cargo/bin
+    /home/runner/.cargo/.crates.toml
+    /home/runner/.cargo/.crates2.json
+    /home/runner/.cargo/registry
+    /home/runner/.cargo/git
+    /home/runner/work/cad/cad/target
+Restore Key:
+    v0-rust-build-default-Linux-x64-9c21b8fd
+Cache Key:
+    v0-rust-build-default-Linux-x64-9c21b8fd-756e6d0f
+.. Prefix:
+  - v0-rust-build-default-Linux-x64
+.. Environment considered:
+  - Rust Versions:
+    - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+    - 1.97.0 x86_64-unknown-linux-gnu 2d8144b7880597b6e6d3dfd63a9a9efae3f533d3
+  - CARGO_HOME
+  - CARGO_INCREMENTAL
+  - CARGO_PROFILE_DEV_DEBUG
+  - CARGO_PROFILE_DEV_LTO
+  - CARGO_PROFILE_DEV_OPT_LEVEL
+  - CARGO_PROFILE_TEST_DEBUG
+  - CARGO_PROFILE_TEST_LTO
+  - CARGO_PROFILE_TEST_OPT_LEVEL
+  - CARGO_PROFILE_TEST_STRIP
+  - CARGO_TERM_COLOR
+.. Lockfiles considered:
+  - /home/runner/work/cad/cad/.cargo/config.toml
+  - /home/runner/work/cad/cad/Cargo.lock
+  - /home/runner/work/cad/cad/crates/bvh/Cargo.toml
+  - /home/runner/work/cad/cad/crates/editor-core/Cargo.toml
+  - /home/runner/work/cad/cad/crates/gate-features/Cargo.toml
+  - /home/runner/work/cad/cad/crates/geom-brep/Cargo.toml
+  - /home/runner/work/cad/cad/crates/geom-core/Cargo.toml
+  - /home/runner/work/cad/cad/crates/geom/Cargo.toml
+  - /home/runner/work/cad/cad/crates/mesh/Cargo.toml
+  - /home/runner/work/cad/cad/crates/pncad-py/Cargo.toml
+  - /home/runner/work/cad/cad/crates/pncad/Cargo.toml
+  - /home/runner/work/cad/cad/crates/profile/Cargo.toml
+  - /home/runner/work/cad/cad/crates/quantity/Cargo.toml
+  - /home/runner/work/cad/cad/crates/source-scope/Cargo.toml
+  - /home/runner/work/cad/cad/crates/speed-reference/Cargo.toml
+  - /home/runner/work/cad/cad/crates/step-export/Cargo.toml
+  - /home/runner/work/cad/cad/crates/step-import/Cargo.toml
+  - /home/runner/work/cad/cad/crates/stl/Cargo.toml
+  - /home/runner/work/cad/cad/crates/sweep/Cargo.toml
+  - /home/runner/work/cad/cad/crates/test-utils/Cargo.toml
+  - /home/runner/work/cad/cad/crates/topo/Cargo.toml
+  - /home/runner/work/cad/cad/crates/verbs/Cargo.toml
+  - /home/runner/work/cad/cad/crates/viewer/Cargo.toml
+  - /home/runner/work/cad/cad/rust-toolchain.toml
+##[endgroup]
+
+... Restoring cache ...
+Cache hit for: v0-rust-build-default-Linux-x64-9c21b8fd-756e6d0f
+Received 4194304 of 288559126 (1.5%), 4.0 MBs/sec
+Received 67108864 of 288559126 (23.3%), 32.0 MBs/sec
+Received 201326592 of 288559126 (69.8%), 63.9 MBs/sec
+Received 288559126 of 288559126 (100.0%), 77.5 MBs/sec
+Cache Size: ~275 MB (288559126 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/416aa6cb-5440-44e9-81f3-b69e3419d268/cache.tzst -P -C /home/runner/work/cad/cad --use-compress-program unzstd
+Cache restored successfully
+Restored from cache key "v0-rust-build-default-Linux-x64-9c21b8fd-756e6d0f" full match: true.
+##[group]Run {
+{
+  echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+  echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+} >> "$GITHUB_ENV"
+touch "$RUNNER_TEMP/opt0-marker"
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+##[group]Run ./.github/actions/install-nextest
+with:
+  version: 0.9.140
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+##[start-action display=cache cargo-nextest;id=__self.cache]
+##[group]Run actions/cache@v4
+with:
+  path: ~/.nextest-bin
+  key: nextest-0.9.140-Linux-X64
+  enableCrossOsArchive: false
+  fail-on-cache-miss: false
+  lookup-only: false
+  save-always: false
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+(node:3061) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache hit for: nextest-0.9.140-Linux-X64
+(node:3061) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 11285455 of 11285455 (100.0%), 11.1 MBs/sec
+Cache Size: ~11 MB (11285455 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/14f4094d-3258-4b5e-ab36-eaf9d4e99289/cache.tzst -P -C /home/runner/work/cad/cad --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: nextest-0.9.140-Linux-X64
+##[end-action id=__self.cache;outcome=success;conclusion=success;duration_ms=1689]
+##[start-action display=download cargo-nextest (pinned, official prebuilt);id=__self.__run]
+##[end-action id=__self.__run;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[start-action display=put cargo-nextest on PATH;id=__self.__run_2]
+##[group]Run set -euo pipefail
+set -euo pipefail
+test -x "$HOME/.nextest-bin/cargo-nextest"
+echo "$HOME/.nextest-bin" >> "$GITHUB_PATH"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+##[end-action id=__self.__run_2;outcome=success;conclusion=success;duration_ms=13]
+##[group]Run args=(--profile ci)
+args=(--profile ci)
+for p in $PACKAGE; do args+=(-p "$p"); done
+[ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
+[ -z "$FEATURES" ] || args+=(--features "$FEATURES")
+printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
+run=(--no-fail-fast)
+[ "$SLOW" != true ] || run+=(--ignore-default-filter)
+# `--no-run` refuses these, so the build step leaves them out.
+printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
+echo "cargo nextest run ${args[*]} ${run[*]}"
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+  PACKAGE: mesh
+  FEATURES: 
+  SLOW: true
+##[endgroup]
+cargo nextest run --profile ci -p mesh --no-fail-fast --ignore-default-filter
+##[group]Run mapfile -t args < "$RUNNER_TEMP/probe-args"
+mapfile -t args < "$RUNNER_TEMP/probe-args"
+cargo nextest run --no-run "${args[@]}"
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+    Updating crates.io index
+   Compiling num-traits v0.2.19
+   Compiling syn v2.0.119
+   Compiling either v1.16.0
+   Compiling quantity v0.0.0 (/home/runner/work/cad/cad/crates/quantity)
+   Compiling rayon v1.12.0
+   Compiling interval-transcendentals v0.1.0 (/home/runner/work/cad/cad/interval-transcendentals)
+   Compiling test-utils v0.0.0 (/home/runner/work/cad/cad/crates/test-utils)
+   Compiling num-integer v0.1.46
+   Compiling num-bigint v0.4.8
+   Compiling spade v2.15.1
+   Compiling strum_macros v0.28.0
+   Compiling strum v0.28.0
+   Compiling geom-core v0.0.0 (/home/runner/work/cad/cad/crates/geom-core)
+   Compiling bvh v0.0.0 (/home/runner/work/cad/cad/crates/bvh)
+   Compiling profile v0.0.0 (/home/runner/work/cad/cad/crates/profile)
+   Compiling geom v0.0.0 (/home/runner/work/cad/cad/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/runner/work/cad/cad/crates/geom-brep)
+   Compiling topo v0.0.0 (/home/runner/work/cad/cad/crates/topo)
+   Compiling sweep v0.0.0 (/home/runner/work/cad/cad/crates/sweep)
+   Compiling mesh v0.0.0 (/home/runner/work/cad/cad/crates/mesh)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6m 23s
+##[group]Run built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+  -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+touch "$CAD_OPT0_LOG"
+seen=$(wc -l < "$CAD_OPT0_LOG")
+cat "$CAD_OPT0_LOG"
+bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+if [ -n "$bad" ]; then
+  echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+  exit 1
+fi
+if [ "$seen" -ne "$built" ]; then
+  echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+  exit 1
+fi
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+kept crates/mesh/tests/all.rs 2
+##[group]Run mapfile -t args < "$RUNNER_TEMP/probe-args"
+mapfile -t args < "$RUNNER_TEMP/probe-args"
+mapfile -t run < "$RUNNER_TEMP/probe-run-args"
+if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
+rc=0
+cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+scripts/nextest-failures.py "eps $EPS" "$rc"
+exit $rc
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+  FILTER: 
+  EPS: default
+##[endgroup]
+CAD_TOLERANCE_EPS=default
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+────────────
+ Nextest run ID 867b88c9-9895-49be-9e44-03711a265b06 with nextest profile: ci
+    Starting 601 tests across 2 binaries (4 tests skipped)
+        PASS [   0.007s] (  1/601) mesh cdt::tests::the_floor_moves_the_band_and_nothing_else
+        PASS [   0.007s] (  2/601) mesh boundary::tests::three_uses_of_an_identified_edge_is_the_defect
+        PASS [   0.009s] (  3/601) mesh cert::tests::a_cone_chord_sags_within_its_larger_radius_sagitta
+        PASS [   0.009s] (  4/601) mesh cdt::tests::distinct_is_distinct_to_spade
+        PASS [   0.006s] (  5/601) mesh cert::tests::a_shadow_of_no_area_certifies_at_its_true_deviation_in_every_corner_order
+        PASS [   0.006s] (  6/601) mesh cert::tests::a_needles_plane_keeps_its_digits_in_every_corner_order
+        PASS [   0.009s] (  7/601) mesh cert::tests::cert_cone_is_attained_on_a_chord_and_over_the_axis
+        PASS [   0.006s] (  8/601) mesh cert::tests::cert_spindle_refuses_a_triangle_on_two_apexes
+        PASS [   0.079s] (  9/601) mesh cert::tests::cert_torus_bounds_the_deviation_on_lemon_and_apple_sheets
+        PASS [   0.011s] ( 10/601) mesh cert::tests::cert_torus_bounds_the_sampled_deviation_on_random_triangles
+        PASS [   0.007s] ( 11/601) mesh cert::tests::cert_torus_is_sound_on_a_spindle_torus_across_the_inner_lobe
+        PASS [   0.007s] ( 12/601) mesh cert::tests::certificate_is_attained_on_the_outer_equator
+        PASS [   0.006s] ( 13/601) mesh cert::tests::corners_far_apart_in_size_are_read_at_the_largest
+        PASS [   0.006s] ( 14/601) mesh cert::tests::the_certificates_poison_on_an_input_that_is_not_finite
+        PASS [   0.134s] ( 15/601) mesh cert::tests::cert_spindle_bounds_a_fan_triangle_on_every_sheet
+        PASS [   0.227s] ( 16/601) mesh cert::tests::cert_cone_reads_the_axis_term_to_its_own_rounding
+        PASS [   0.009s] ( 17/601) mesh cert::tests::the_verdict_admits_its_own_rounding_only_while_it_is_small
+        PASS [   0.007s] ( 18/601) mesh cert::tests::torus_window_sups_and_nan_stickiness
+        FAIL [   0.008s] ( 19/601) mesh chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths
+  stdout ───
+
+    running 1 test
+    test chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths ... FAILED
+
+    failures:
+
+    failures:
+        chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths' (3779) panicked at crates/mesh/src/chart_table.rs:810:13:
+    assertion `left == right` failed: cylinder: a whole turn on each axis
+      left: (5, 1)
+     right: (8, 1)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.009s] ( 20/601) mesh chart_table::tests::the_cone_and_torus_certificates_hold_the_true_deviation
+        PASS [   0.271s] ( 21/601) mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
+        PASS [   0.007s] ( 22/601) mesh chords::tests::a_constant_weight_carrier_counts_as_its_polynomial
+        PASS [   0.167s] ( 23/601) mesh cert::tests::the_cylinder_and_sphere_certificates_are_the_deviation_on_triangles_built_to_be_degenerate
+        PASS [   0.025s] ( 24/601) mesh chords::tests::a_faces_lane_is_the_routes_and_an_unrouted_key_refuses
+        PASS [   0.008s] ( 25/601) mesh chords::tests::a_rational_carrier_past_the_ceiling_refuses_typed
+        PASS [   0.007s] ( 26/601) mesh chords::tests::a_side_asks_infinity_of_a_piece_its_bound_does_not_read
+        PASS [   0.009s] ( 27/601) mesh chords::tests::a_side_whose_step_is_not_a_length_refuses
+        PASS [   0.060s] ( 28/601) mesh chart_table::tests::the_cone_arms_rows_stand_a_certified_chord_apart
+        PASS [   0.007s] ( 29/601) mesh chords::tests::a_sides_count_is_the_ceiling_of_its_speed_times_the_span_over_the_step
+        PASS [   0.006s] ( 30/601) mesh chords::tests::an_analytic_arm_admits_a_spline_carriers_projected_row
+        PASS [   0.036s] ( 31/601) mesh chords::tests::a_rational_carrier_with_an_empty_span_is_bounded
+        PASS [   0.015s] ( 32/601) mesh chords::tests::adversarial_spike_stays_inside_but_near_the_budget
+        PASS [   0.203s] ( 33/601) mesh cert::tests::the_two_distances_are_the_distance_on_triangles_built_to_be_degenerate
+        PASS [   0.007s] ( 34/601) mesh chords::tests::an_edges_total_is_what_max_count_caps
+        PASS [   0.009s] ( 35/601) mesh chords::tests::an_analytic_arm_refuses_a_lines_projected_row_and_an_iso_line
+        PASS [   0.006s] ( 36/601) mesh chords::tests::each_sub_arc_between_the_crease_joints_is_chorded_at_its_own_count
+        PASS [   0.009s] ( 37/601) mesh chords::tests::each_speed_refusal_names_its_class
+        PASS [   0.011s] ( 38/601) mesh chords::tests::illegal_rational_carrier_weight_refuses_at_the_door
+        PASS [   0.056s] ( 39/601) mesh chords::tests::every_chord_of_a_circle_off_its_edges_middle_keeps_the_premise_sampled_densely
+        PASS [   0.160s] ( 40/601) mesh chords::tests::near_a_pole_the_count_grows_as_the_log_of_the_distance
+        PASS [   0.011s] ( 41/601) mesh chords::tests::nurbs_chords_bound_the_secant_deviation
+        PASS [   0.223s] ( 42/601) mesh chords::tests::r1_extreme_weight_carrier
+        PASS [   0.037s] ( 43/601) mesh chords::tests::r1_near_zero_weight_carrier
+        PASS [   0.079s] ( 44/601) mesh chords::tests::r1_rational_mult_p_minus_one_carrier
+        PASS [   0.050s] ( 45/601) mesh chords::tests::rational_carrier_chords_bound_the_secant_deviation
+        PASS [   0.013s] ( 46/601) mesh chords::tests::the_carriers_share_is_its_own_count
+        PASS [   0.852s] ( 47/601) mesh chords::tests::at_a_fine_delta_the_search_finishes_inside_its_budget_or_leaves_what_a_finished_one_does
+        PASS [   0.055s] ( 48/601) mesh chords::tests::the_schedule_is_the_same_whichever_side_asks_first
+        PASS [   0.010s] ( 49/601) mesh correction::tests::a_pass_buys_a_round_only_below_the_budget_and_queues_a_location_once
+        PASS [   0.011s] ( 50/601) mesh correction::tests::a_sides_middle_is_off_the_other_two_sides_down_to_eight_epsilons
+        PASS [   0.008s] ( 51/601) mesh correction::tests::the_point_is_a_free_sides_middle_and_three_constraints_take_the_inside_point
+        PASS [   0.009s] ( 52/601) mesh correction::tests::the_round_fires_on_exceeded_alone
+        PASS [   0.947s] ( 53/601) mesh chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice
+        PASS [   0.020s] ( 54/601) mesh join::tests::a_side_from_a_cones_apex_splits_on_the_chart_lane
+        PASS [   0.026s] ( 55/601) mesh join::tests::a_natural_body_holds_every_piece_its_split_makes
+        PASS [   0.009s] ( 56/601) mesh join::tests::a_side_past_its_range_keeps_the_chart_midpoint
+        PASS [   0.009s] ( 57/601) mesh join::tests::a_side_splits_at_the_foot_of_its_straight_midpoint
+        PASS [   0.017s] ( 58/601) mesh join::tests::a_split_at_a_held_vertex_is_refused
+        PASS [   0.015s] ( 59/601) mesh join::tests::a_split_piece_that_folds_refuses_its_face
+        PASS [   0.015s] ( 60/601) mesh join::tests::a_split_reads_every_side_before_it_cuts_any
+        PASS [   0.041s] ( 61/601) mesh join::tests::held_reads_a_piece_on_its_certificate_and_its_fold
+        PASS [   0.011s] ( 62/601) mesh join::tests::landing_refuses_a_stray_vertex_and_two_apexes_and_reads_both_halves
+        PASS [   0.009s] ( 63/601) mesh join::tests::the_census_refuses_a_face_using_a_side_three_times
+        PASS [   0.010s] ( 64/601) mesh join::tests::the_census_splits_inside_and_a_boundary_keeps_its_chord
+        PASS [   0.009s] ( 65/601) mesh join::tests::the_pair_trigger_splits_where_both_faces_lay_only_shared_points
+        PASS [   0.007s] ( 66/601) mesh memo::tests::a_face_the_memo_holds_nothing_for_is_reported_without_an_identity
+        PASS [   0.007s] ( 67/601) mesh memo::tests::a_hit_compares_the_whole_key_not_only_the_digest
+        PASS [   0.050s] ( 68/601) mesh memo::tests::a_patch_split_where_the_patches_join_names_no_entry
+        PASS [   0.008s] ( 69/601) mesh memo::tests::a_stored_patch_is_placed_against_the_new_boundary_ids
+        PASS [   0.007s] ( 70/601) mesh memo::tests::each_input_moves_the_key_of_exactly_the_lanes_that_read_it
+        PASS [   0.006s] ( 71/601) mesh memo::tests::every_carrier_kind_writes_a_distinct_tag
+        FAIL [   0.185s] ( 72/601) mesh join::tests::every_lane_reads_the_pieces_of_its_split
+  stdout ───
+
+    running 1 test
+    test join::tests::every_lane_reads_the_pieces_of_its_split ... FAILED
+
+    failures:
+
+    failures:
+        join::tests::every_lane_reads_the_pieces_of_its_split
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.17s
+    
+  stderr ───
+
+    thread 'join::tests::every_lane_reads_the_pieces_of_its_split' (3909) panicked at crates/mesh/src/join.rs:1135:13:
+    δ 1000000000: meshes with every inside side split, got FoldedTriangle { face: FaceKey(5v1) }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.012s] ( 73/601) mesh memo::tests::the_curve_key_parts_a_centre_from_an_anchor
+        PASS [   0.011s] ( 74/601) mesh memo::tests::the_curve_key_reads_every_scalar_the_walk_yields
+        PASS [   0.008s] ( 75/601) mesh memo::tests::the_key_folds_the_lane_and_a_renumbered_boundary_is_the_same_face
+        PASS [   0.014s] ( 76/601) mesh memo::tests::the_key_reads_a_projected_images_pole_end
+        PASS [   0.016s] ( 77/601) mesh memo::tests::the_surface_key_reads_every_scalar_the_walk_yields
+        PASS [   0.012s] ( 78/601) mesh nurbs_cert::tests::a_domination_holds_exactly_when_every_component_is_le
+        PASS [   0.008s] ( 79/601) mesh nurbs_cert::tests::a_domination_over_no_components_is_refused
+        PASS [   0.012s] ( 80/601) mesh nurbs_cert::tests::a_failed_domination_names_the_component_the_side_and_the_excess
+        PASS [   0.015s] ( 81/601) mesh nurbs_cert::tests::a_failed_domination_reports_the_excess_relative_to_the_greater_side
+        PASS [   0.634s] ( 82/601) mesh chords::tests::the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it
+        PASS [   0.008s] ( 83/601) mesh nurbs_cert::tests::a_triangle_across_a_crease_has_no_certificate
+        PASS [   0.007s] ( 84/601) mesh nurbs_cert::tests::a_triangle_across_a_v_crease_has_no_certificate
+        PASS [   0.007s] ( 85/601) mesh nurbs_cert::tests::a_triangle_touching_a_crease_reads_its_own_side
+        PASS [   0.007s] ( 86/601) mesh nurbs_cert::tests::a_uniform_weight_bilinear_bounds_as_its_unit_twin
+        PASS [   0.007s] ( 87/601) mesh nurbs_cert::tests::c0_crease_refuses_typed
+        PASS [   0.152s] ( 88/601) mesh nurbs_cert::tests::a_strip_lattice_off_row_sliver_stays_inside_the_box_bound
+        PASS [   0.008s] ( 89/601) mesh nurbs_cert::tests::cert10_fold_is_strictly_tighter_than_the_whole_net_hull
+        PASS [   0.665s] ( 90/601) mesh nurbs_cert::tests::a_lofted_circle_straddler_reads_its_true_deviation
+        PASS [   0.077s] ( 91/601) mesh nurbs_cert::tests::cert10_signed_reading_is_strictly_tighter_on_a_rational_face
+        PASS [   0.007s] ( 92/601) mesh nurbs_cert::tests::cert10_the_whole_net_counterfactual_digits_are_pinned
+        PASS [   1.837s] ( 93/601) mesh nurbs_cert::tests::cert10_rational_cell_reading_is_the_signed_hull
+        PASS [   0.011s] ( 94/601) mesh nurbs_cert::tests::cert_is_pinned_to_the_componentwise_sup
+        PASS [   0.013s] ( 95/601) mesh nurbs_cert::tests::cert_is_the_documented_quarter_q
+        PASS [   0.013s] ( 96/601) mesh nurbs_cert::tests::degree_one_interior_knot_refuses_typed
+        PASS [   0.016s] ( 97/601) mesh nurbs_cert::tests::every_band_keeps_its_columns_and_a_narrow_column_band_takes_rows
+        PASS [   2.645s] ( 98/601) mesh nurbs_cert::tests::cell_grid_cert_is_the_covered_cells_componentwise_sup
+        PASS [   2.007s] ( 99/601) mesh nurbs_cert::tests::cert10_whole_face_bound_is_the_per_cell_fold
+        PASS [   0.029s] (100/601) mesh nurbs_cert::tests::hessian_hull_dominates_sampled_second_partials
+        PASS [   0.013s] (101/601) mesh nurbs_cert::tests::illegal_rational_weight_refuses_at_the_door
+        PASS [   1.736s] (102/601) mesh nurbs_cert::tests::every_cell_bound_dominates_its_own_sampled_hessian
+        PASS [   0.017s] (103/601) mesh nurbs_cert::tests::one_sided_degenerate_arm_on_a_degree_one_direction
+        PASS [   0.017s] (104/601) mesh nurbs_cert::tests::planar_bilinear_bounds_collapse
+        PASS [   0.015s] (105/601) mesh nurbs_cert::tests::probe_degree_zero_refuses_typed
+        PASS [   0.180s] (106/601) mesh nurbs_cert::tests::probe_multiplicity_p_minus_one_is_covered_and_dominated
+        PASS [   0.019s] (107/601) mesh nurbs_cert::tests::r1_ders_oracle_fd_crosscheck
+        PASS [   1.974s] (108/601) mesh nurbs_cert::tests::no_cell_exceeds_the_whole_patch_bound
+        PASS [   2.754s] (109/601) mesh nurbs_cert::tests::first_derivative_sups_dominate_samples_and_refine_upward
+        PASS [   0.483s] (110/601) mesh nurbs_cert::tests::r1_moebius_ruling_degree1_cross_terms_dominated
+        PASS [   1.387s] (111/601) mesh nurbs_cert::tests::r1_extreme_weights_dominated
+        PASS [   2.804s] (112/601) mesh nurbs_cert::tests::r1_extreme_weight_z1_lattice
+        PASS [   1.345s] (113/601) mesh nurbs_cert::tests::r1_near_zero_weight_dominated
+        PASS [   0.008s] (114/601) mesh nurbs_cert::tests::r2_probe_whole_net_digits
+        PASS [   1.177s] (115/601) mesh nurbs_cert::tests::r1_rational_multiplicity_p_minus_one_dominated
+        PASS [   0.217s] (116/601) mesh nurbs_cert::tests::rational_degree_one_direction_is_not_taken_as_degenerate
+        PASS [   1.230s] (117/601) mesh nurbs_cert::tests::rational_face_bound_dominates_sampled_hessian
+        PASS [   0.014s] (118/601) mesh nurbs_cert::tests::rho_off_the_finite_line_drops_the_window_not_the_answer
+        PASS [   0.015s] (119/601) mesh nurbs_cert::tests::ruled_wall_degenerate_arm_is_exact
+        PASS [   2.742s] (120/601) mesh nurbs_cert::tests::r1_tiny_and_offset_patches_dominated
+        PASS [   0.015s] (121/601) mesh nurbs_cert::tests::the_cap_binds_and_the_ruled_wall_gets_cheaper
+        PASS [   1.278s] (122/601) mesh nurbs_cert::tests::the_bilinear_rational_stratum_is_dominated_at_every_weight_decade
+        PASS [   0.007s] (123/601) mesh nurbs_cert::tests::the_lattice_metric_is_the_rounded_mean_of_the_extremes
+        PASS [   0.007s] (124/601) mesh nurbs_cert::tests::the_residual_line_lands_the_strip_sliver_at_delta_over_every_split
+        PASS [   0.007s] (125/601) mesh nurbs_cert::tests::twisted_bilinear_mixed_term_is_tight
+        PASS [   0.053s] (126/601) mesh nurbs_cert_fuzz::cert10_a_pinned_draw_makes_the_gap_strict_at_high_multiplicity
+        PASS [   0.370s] (127/601) mesh nurbs_cert::tests::the_described_bilinear_rationals_true_second_partials_are_under_the_certified_sups
+        PASS [   0.050s] (128/601) mesh nurbs_cert_fuzz::cert10_the_fold_never_exceeds_the_whole_net_hull
+        PASS [   0.007s] (129/601) mesh nurbs_cert_fuzz::split_steps_stay_on_the_ellipse_and_inside_the_cap
+        PASS [   0.007s] (130/601) mesh planar::pinch_rows::a_pinch_on_the_hull_meshes_watertight
+        PASS [   0.007s] (131/601) mesh planar::pinch_rows::a_ring_touching_its_outer_loop_at_a_pinch_refuses_typed
+        PASS [   0.007s] (132/601) mesh planar::pinch_rows::one_vertex_three_times_meshes_watertight
+        PASS [   0.007s] (133/601) mesh planar::pinch_rows::one_vertex_twice_and_another_once_mesh_watertight
+        PASS [   0.007s] (134/601) mesh planar::pinch_rows::reflex_and_thin_corners_mesh_watertight
+        PASS [   0.007s] (135/601) mesh planar::pinch_rows::three_cones_mesh_watertight_and_their_crossed_twin_refuses
+        PASS [   0.007s] (136/601) mesh planar::tests::a_pinch_gives_each_triangle_the_id_of_the_corner_holding_it
+        PASS [   0.006s] (137/601) mesh planar::tests::chart_frame_preserves_input_exactness_on_axis_aligned_loops
+        PASS [   0.007s] (138/601) mesh planar::tests::crossed_corners_at_a_pinch_refuse_typed
+        PASS [   0.007s] (139/601) mesh planar::tests::issue111_needle_on_the_az_leg_carrier_is_not_emitted
+        PASS [   0.006s] (140/601) mesh planar::tests::only_the_far_points_v_is_written
+        PASS [   0.006s] (141/601) mesh planar::tests::r1_mesh2_review_probes::r1_all_coincident_loop_still_refuses_typed
+        PASS [   0.007s] (142/601) mesh planar::tests::r1_mesh2_review_probes::r1_collinear_loop_still_refuses_typed
+        PASS [   0.006s] (143/601) mesh planar::tests::r1_mesh2_review_probes::r1_denormal_extent_loop_refuses_typed
+        PASS [   0.006s] (144/601) mesh planar::tests::r1_mesh2_review_probes::r1_far_tie_writes_only_the_first_maximum
+        PASS [   0.006s] (145/601) mesh planar::tests::r1_mesh2_review_probes::r1_negative_zero_twin_is_not_written
+        PASS [   0.006s] (146/601) mesh planar::tests::r1_mesh2_review_probes::r1_one_ulp_neighbours_are_not_conflated
+        PASS [   0.006s] (147/601) mesh planar::tests::r2_all_points_coincident_still_fails_loud
+        PASS [   0.007s] (148/601) mesh planar::tests::r2_blanket_mitigate_underflow_on_both_classes
+        PASS [   0.007s] (149/601) mesh planar::tests::r2_collinear_loop_normal_is_degenerate_and_still_refuses
+        PASS [   0.006s] (150/601) mesh planar::tests::r2_denormal_coordinate_loop
+        PASS [   0.010s] (151/601) mesh planar::tests::r2_far_v_residue_is_always_rounding_not_signal
+        PASS [   0.010s] (152/601) mesh planar::tests::r2_far_vector_and_projection_w_are_bit_identical
+        PASS [   0.016s] (153/601) mesh planar::tests::r2_no_boundary_point_is_left_subfloor_across_the_band
+        PASS [   0.012s] (154/601) mesh planar::tests::r2_ringed_chart_subfloor_census
+        PASS [   0.015s] (155/601) mesh planar::tests::r2_signed_zero_twin_of_the_far_point_is_missed_by_bit_keying
+        PASS [   0.012s] (156/601) mesh planar::tests::r2_the_disclaimed_diagonal_corner
+        PASS [   0.012s] (157/601) mesh planar::tests::r2_would_a_blanket_filter_fail_the_scoping_row
+        PASS [   0.012s] (158/601) mesh planar::tests::slit_traversed_twice_does_not_toggle_the_region
+        PASS [   0.012s] (159/601) mesh planar::tests::the_far_points_subfloor_v_residue_is_written_as_zero
+        PASS [   0.012s] (160/601) mesh ruled_walk::tests::a_face_through_the_apex_walks_to_it
+        PASS [   0.012s] (161/601) mesh ruled_walk::tests::a_one_chord_face_to_the_apex_zips_its_sides
+        PASS [   0.012s] (162/601) mesh ruled_walk::tests::the_walk_covers_the_face_once_within_one_chord
+        PASS [   0.012s] (163/601) mesh schedule::tests::a_cut_is_kept_one_chord_under_and_a_tie_stays_uncut
+        PASS [   0.012s] (164/601) mesh schedule::tests::a_flat_profile_is_one_piece_at_one_ask
+        PASS [   0.029s] (165/601) mesh schedule::tests::a_half_asks_no_more_than_half_its_piece
+        PASS [   0.012s] (166/601) mesh schedule::tests::a_half_whose_count_does_not_read_takes_half_its_pieces
+        PASS [   0.030s] (167/601) mesh schedule::tests::a_later_sub_arc_is_cut_though_an_earlier_one_could_spend_the_budget
+        PASS [   0.012s] (168/601) mesh schedule::tests::a_plateau_one_cut_deep_is_cut_through
+        PASS [   0.012s] (169/601) mesh schedule::tests::a_root_whose_count_does_not_read_is_a_leaf
+        PASS [   0.041s] (170/601) mesh schedule::tests::an_exhausted_search_leaves_no_piece_larger_than_the_last_cut
+        PASS [   0.059s] (171/601) mesh schedule::tests::the_approachs_phase_against_the_cuts_moves_the_count_by_under_a_quarter
+        PASS [   2.978s] (172/601) mesh nurbs_cert::tests::rational_z1_lattice_falsification
+        PASS [   0.006s] (173/601) mesh sizing::tests::a_step_that_is_not_a_length_refuses_before_any_count
+        FAIL [   0.014s] (174/601) mesh sizing::tests::a_poisoned_step_refuses_through_the_angular_count
+  stdout ───
+
+    running 1 test
+    test sizing::tests::a_poisoned_step_refuses_through_the_angular_count ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::a_poisoned_step_refuses_through_the_angular_count
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::a_poisoned_step_refuses_through_the_angular_count' (4170) panicked at crates/mesh/src/sizing.rs:1692:9:
+    assertion `left == right` failed
+      left: Ok(5)
+     right: Ok(8)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.011s] (175/601) mesh sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read
+  stdout ───
+
+    running 1 test
+    test sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read' (4173) panicked at crates/mesh/src/sizing.rs:1603:21:
+    assertion `left == right` failed: 2 eighths read as 2.5132741228718345e0 at the step 1
+      left: Ok(3)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.022s] (176/601) mesh sizing::tests::a_walked_triangle_lands_at_delta
+        PASS [   0.012s] (177/601) mesh sizing::tests::ceil_count_floors_at_one_and_refuses_at_the_cap
+        PASS [   0.014s] (178/601) mesh sizing::tests::cone_grid_step_lands_the_worst_triangle_at_delta
+        PASS [   0.013s] (179/601) mesh sizing::tests::cylinder_rim_triangle_lands_at_delta
+        PASS [   0.014s] (180/601) mesh sizing::tests::each_operation_is_bitwise_the_bare_spelling_it_replaced
+        PASS [   0.012s] (181/601) mesh sizing::tests::edge_chord_steps_meet_the_bound_with_equality
+        FAIL [   0.009s] (182/601) mesh sizing::tests::every_step_function_answers_its_theorem_past_the_cap
+  stdout ───
+
+    running 1 test
+    test sizing::tests::every_step_function_answers_its_theorem_past_the_cap ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::every_step_function_answers_its_theorem_past_the_cap
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::every_step_function_answers_its_theorem_past_the_cap' (4186) panicked at crates/mesh/src/sizing.rs:1484:9:
+    the ellipse's step 1.1384199576606164 is past the cap
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.008s] (183/601) mesh sizing::tests::pad_widens_upward_by_one_band
+        FAIL [   0.017s] (184/601) mesh sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges
+  stdout ───
+
+    running 1 test
+    test sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges' (4190) panicked at crates/mesh/src/sizing.rs:1636:13:
+    assertion `left == right` failed: 1 eighths, lengthened just over 0.1111111111111111
+      left: Ok(1)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.013s] (185/601) mesh sizing::tests::sphere_grid_steps_land_the_worst_triangle_at_delta
+        PASS [   0.013s] (186/601) mesh sizing::tests::tessfold_r1_torus_rows_rederive_from_scene_constants
+        PASS [   0.013s] (187/601) mesh sizing::tests::the_band_edge_is_where_dominates_turns
+        FAIL [   0.013s] (188/601) mesh sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn
+  stdout ───
+
+    running 1 test
+    test sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn' (4198) panicked at crates/mesh/src/sizing.rs:1665:9:
+    assertion `left == right` failed
+      left: 0.24
+     right: 0.140625
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.008s] (189/601) mesh sizing::tests::torus_grid_steps_and_cert_torus_are_an_inverse_pair
+        PASS [   0.018s] (190/601) mesh sizing::tests::the_ellipse_step_reads_its_semi_axes_in_any_stored_frame
+        PASS [   0.012s] (191/601) mesh sizing::tests::torus_grid_steps_meet_the_bound_with_equality
+        PASS [   0.013s] (192/601) mesh tessellate::patch_tests::a_patch_with_no_interior_is_placed_unchanged
+        PASS [   0.012s] (193/601) mesh tessellate::patch_tests::a_placed_patch_keeps_shared_ids_and_offsets_local_ones
+        PASS [   0.013s] (194/601) mesh tessellate::patch_tests::census_ids_fixes_the_shared_ids_and_separates_the_local_ones
+        PASS [   0.008s] (195/601) mesh tessellate::patch_tests::side_census::a_side_with_a_private_end_is_never_counted
+        PASS [   0.007s] (196/601) mesh tessellate::patch_tests::side_census::two_coincident_chords_on_one_id_pair_are_not_overused_at_four_uses
+        PASS [   0.023s] (197/601) mesh tessellate::patch_tests::side_census::a_mesh_whose_patches_overuse_a_side_does_not_join
+        PASS [   0.007s] (198/601) mesh tessellate::tests::a_boundary_the_second_face_renumbered_is_caught
+        PASS [   0.014s] (199/601) mesh tessellate::patch_tests::side_census::two_faces_using_one_chord_of_a_chain_as_an_interior_edge_overuse_it
+        PASS [   0.007s] (200/601) mesh tessellate::tests::a_seam_edge_traversed_twice_by_one_face_pairs_up
+        PASS [   0.006s] (201/601) mesh tessellate::tests::a_shared_chord_segment_used_once_per_side_pairs_up
+        PASS [   0.007s] (202/601) mesh tessellate::tests::ids_at_or_above_the_mark_are_never_probed
+        PASS [   0.016s] (203/601) mesh tessellate::tests::a_segment_no_face_emitted_at_all_is_caught
+        PASS [   0.007s] (204/601) mesh tessellate::tests::two_coincident_chords_on_one_id_pair_pair_up_at_four_uses
+        PASS [   0.049s] (205/601) mesh trimmed::collapsed_rows::a_collapsed_sides_vertex_is_decided_at_the_band
+        PASS [   0.143s] (206/601) mesh trimmed::collapsed_rows::a_lune_walks_both_its_collapsed_sides
+        PASS [   0.207s] (207/601) mesh trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded
+        PASS [   0.016s] (208/601) mesh trimmed::collapsed_rows::a_side_is_walked_along_its_axis_and_a_corner_is_not
+        PASS [   0.021s] (209/601) mesh trimmed::collapsed_rows::a_walked_side_holds_its_pieces_between_its_copies
+        PASS [   0.246s] (210/601) mesh trimmed::collapsed_rows::a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point
+        PASS [   0.955s] (211/601) mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps
+        PASS [   0.076s] (212/601) mesh trimmed::collapsed_rows::the_wall_pinned_through_three_sections_meshes_only_with_its_side_walked
+        PASS [   0.007s] (213/601) mesh trimmed::tests::a_cone_faces_gaps_are_graded_only_where_its_span_reaches_far_round
+        PASS [   0.222s] (214/601) mesh trimmed::tests::a_cone_faces_window_reads_its_widest_edge
+        PASS [   2.550s] (215/601) mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal
+        PASS [   0.072s] (216/601) mesh trimmed::tests::a_face_takes_both_cures_fold_first_on_two_counts
+        PASS [   0.054s] (217/601) mesh trimmed::tests::a_first_guess_four_times_coarse_meshes_under_the_rule
+        PASS [   0.031s] (218/601) mesh trimmed::tests::a_lattice_laid_without_clearance_cuts_a_triangle_the_lane_refuses
+        PASS [   0.009s] (219/601) mesh trimmed::tests::a_location_two_bands_lay_is_laid_only_where_both_clear
+        PASS [   0.008s] (220/601) mesh trimmed::tests::a_node_beside_a_crease_is_not_laid_and_a_boundary_point_snaps
+        PASS [   0.011s] (221/601) mesh trimmed::tests::a_node_is_laid_exactly_where_its_box_meets_no_side
+        PASS [   0.008s] (222/601) mesh trimmed::tests::a_node_is_laid_just_outside_a_creases_clearance_and_not_just_inside
+        PASS [   0.047s] (223/601) mesh trimmed::tests::a_point_placed_inside_a_kept_triangle_is_strictly_inside_it
+        PASS [   0.059s] (224/601) mesh trimmed::tests::a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes
+        PASS [   0.008s] (225/601) mesh trimmed::tests::a_repeat_at_one_uv_is_not_a_repeat_apart
+        PASS [   0.010s] (226/601) mesh trimmed::tests::a_side_from_the_apex_is_searched_at_every_azimuth
+        PASS [   0.054s] (227/601) mesh trimmed::tests::a_side_two_faces_make_is_split_with_no_retry
+        PASS [   0.008s] (228/601) mesh trimmed::tests::a_singular_point_is_decided_at_the_band_at_every_scale_and_pose
+        PASS [   0.007s] (229/601) mesh trimmed::tests::a_singular_vertex_is_kept_once_at_each_u
+        PASS [   0.008s] (230/601) mesh trimmed::tests::a_trim_polygon_is_oriented_as_read_and_one_of_no_area_has_none
+        FAIL [   0.017s] (231/601) mesh trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane
+  stdout ───
+
+    running 1 test
+    test trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane ... FAILED
+
+    failures:
+
+    failures:
+        trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane' (4351) panicked at crates/mesh/src/trimmed.rs:6608:17:
+    assertion `left == right` failed: δ 3, face FaceKey(3v1): the pinned count
+      left: 36
+     right: 64
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.010s] (232/601) mesh trimmed::tests::a_vertex_met_again_on_one_branch_is_one_uv_location
+        PASS [   0.009s] (233/601) mesh trimmed::tests::a_vertex_met_twice_on_its_second_branch_is_one_location_there
+        PASS [   0.076s] (234/601) mesh trimmed::tests::an_over_delta_first_guess_is_corrected_and_refuses_typed_without_the_correction
+        PASS [   0.007s] (235/601) mesh trimmed::tests::cdt_point_floors_then_scales_the_growing_axis
+        PASS [   0.009s] (236/601) mesh trimmed::tests::crease_lines_keep_every_triangle_on_one_side
+        PASS [   0.006s] (237/601) mesh trimmed::tests::creases_in_both_directions_refuse
+        PASS [   0.009s] (238/601) mesh trimmed::tests::development_tests::a_cone_face_on_both_nappes_refuses_typed
+        PASS [   0.007s] (239/601) mesh trimmed::tests::development_tests::a_run_is_read_from_the_polygons_order
+        PASS [   0.016s] (240/601) mesh trimmed::tests::development_tests::a_split_seams_close_points_are_a_run_on_each_ray
+        PASS [   0.007s] (241/601) mesh trimmed::tests::development_tests::a_triangle_at_a_runs_vertex_is_cut_by_its_anchor
+        PASS [   0.007s] (242/601) mesh trimmed::tests::development_tests::the_development_keeps_apex_copies_one_and_mesh_vertices_apart
+        PASS [   0.006s] (243/601) mesh trimmed::tests::development_tests::the_development_keeps_orientation_and_a_whole_turns_seam_apart
+        PASS [   0.216s] (244/601) mesh trimmed::tests::in_the_development_a_nodes_box_is_its_sector
+        PASS [   0.010s] (245/601) mesh trimmed::tests::mid_cure_renames_only_the_cures_own_debris
+        PASS [   0.007s] (246/601) mesh trimmed::tests::on_one_meridian_reads_both_ends_as_one_meridian
+        FAIL [   0.009s] (247/601) mesh trimmed::tests::repeat_columns_answers_the_least_count_that_clears
+  stdout ───
+
+    running 1 test
+    test trimmed::tests::repeat_columns_answers_the_least_count_that_clears ... FAILED
+
+    failures:
+
+    failures:
+        trimmed::tests::repeat_columns_answers_the_least_count_that_clears
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'trimmed::tests::repeat_columns_answers_the_least_count_that_clears' (4396) panicked at crates/mesh/src/trimmed.rs:5557:9:
+    assertion `left == right` failed: the angular cap's count over a whole turn
+      left: 5
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.007s] (248/601) mesh trimmed::tests::repeat_columns_holds_every_pole_side
+        PASS [   0.497s] (249/601) mesh trimmed::tests::the_cone_and_torus_arms_boundary_chords_step_within_their_lattice
+        PASS [   0.009s] (250/601) mesh trimmed::tests::the_crease_chain_holds_beside_off_row_trim_points
+        PASS [   0.289s] (251/601) mesh trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease
+        PASS [   0.026s] (252/601) mesh trimmed::tests::the_sphere_arms_boundary_chords_step_within_its_lattice
+        PASS [   0.010s] (253/601) mesh trimmed::tests::the_sphere_shapes_refuse_by_cause_at_their_edge
+        PASS [   0.023s] (254/601) mesh trimmed::tests::the_tilted_pairs_faces_keep_their_poles_as_sides
+        PASS [   0.015s] (255/601) mesh validate::tests::a_cone_apex_fan_wider_than_pi_reads_folded_at_its_rim
+        PASS [   0.008s] (256/601) mesh validate::tests::a_fold_reads_at_each_corner_on_every_chart_under_either_sense
+        PASS [   0.008s] (257/601) mesh validate::tests::a_pole_fan_triangle_reads_folded_once_it_turns_past_square
+        PASS [   0.008s] (258/601) mesh validate::tests::a_triangle_with_no_corner_read_is_folded
+        PASS [   0.007s] (259/601) mesh validate::tests::a_winding_is_resolved_above_eight_epsilons_of_its_coordinate_scale
+        PASS [   0.007s] (260/601) mesh validate::tests::check_winding_names_the_first_unresolved_triangle
+        FAIL [   0.047s] (261/601) mesh::all a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count
+  stdout ───
+
+    running 1 test
+    test a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count ... FAILED
+
+    failures:
+
+    failures:
+        a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.03s
+    
+  stderr ───
+
+    thread 'a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count' (4440) panicked at crates/mesh/tests/a_cut_sphere_wedge_meshes.rs:62:9:
+    assertion `left == right` failed: θ 0.6, δ 0.2: the sphere face's triangles (guard raised the count: false)
+      left: 6
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.368s] (262/601) mesh::all a_fraction_of_a_turn_counts_alike::a_revolve_by_a_whole_fraction_of_a_turn_meshes_alike_however_it_was_read
+        PASS [   0.009s] (263/601) mesh::all a_pending_face_is_refused_before_meshing::a_pending_face_is_refused_before_meshing
+        PASS [   0.042s] (264/601) mesh::all a_remnant_keeps_its_seam::a_ball_under_a_box_face_meshes_with_its_seam
+        PASS [   0.036s] (265/601) mesh::all a_remnant_keeps_its_seam::a_section_through_a_pole_meshes_with_its_seam
+        FAIL [   0.024s] (266/601) mesh::all a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts
+  stdout ───
+
+    running 1 test
+    test a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts ... FAILED
+
+    failures:
+
+    failures:
+        a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts' (4471) panicked at crates/mesh/tests/a_rim_corner_is_the_lifts.rs:85:9:
+    assertion `left == right` failed: δ 0.3: the boss's sphere face lays one row over its quarter turn
+      left: [15]
+     right: [24]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.115s] (267/601) mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles
+        FAIL [   0.010s] (268/601) mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none
+  stdout ───
+
+    running 1 test
+    test a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none ... FAILED
+
+    failures:
+
+    failures:
+        a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none' (4483) panicked at crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs:106:9:
+    assertion `left == right` failed: δ 10: one row, the octagonal bipyramid
+      left: 10
+     right: 16
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   3.837s] (269/601) mesh trimmed::tests::a_face_left_slivered_refuses_typed_through_tessellate
+        FAIL [   4.018s] (270/601) mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest
+  stdout ───
+
+    running 1 test
+    test d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest ... FAILED
+
+    failures:
+
+    failures:
+        d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 4.00s
+    
+  stderr ───
+
+    thread 'd9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest' (4489) panicked at crates/mesh/tests/d9_mesh_goldens.rs:469:5:
+    the mesh moved for 2 of 54 body/δ pairs at eps=0.000000001:
+      cone at delta=0.15: 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.017s] (271/601) mesh::all errors::absurdly_fine_delta_overflows_typed
+        PASS [   0.008s] (272/601) mesh::all errors::an_mvfs_seed_face_is_refused
+        PASS [   0.008s] (273/601) mesh::all errors::each_domain_unread_cause_has_its_own_sentence_and_word
+        PASS [   0.025s] (274/601) mesh::all errors::infinite_delta_is_refused
+        PASS [   0.018s] (275/601) mesh::all errors::negative_delta_is_refused
+        PASS [   0.023s] (276/601) mesh::all errors::poisoned_delta_is_refused
+        PASS [   0.008s] (277/601) mesh::all errors::tessellate_error_display_names_its_content_not_its_struct
+        PASS [   0.008s] (278/601) mesh::all errors::the_open_loop_refusal_prescribes_no_seam_or_pole
+        PASS [   0.022s] (279/601) mesh::all errors::two_faces_refusing_differently_report_the_first_in_arena_order
+        PASS [   0.021s] (280/601) mesh::all errors::zero_delta_is_refused
+        PASS [   0.026s] (281/601) mesh::all every_suite_file_is_aggregated
+        PASS [   0.156s] (282/601) mesh::all exact_vs_mesh::exact_volume_delta_consistent_with_mesh
+        FAIL [   4.076s] (283/601) mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads
+  stdout ───
+
+    running 1 test
+    test d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads ... FAILED
+
+    failures:
+
+    failures:
+        d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 4.07s
+    
+  stderr ───
+
+    thread 'd9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads' (4495) panicked at crates/mesh/tests/d9_mesh_goldens.rs:563:5:
+    the mesh is not a function of (body, delta) alone at eps=0.000000001:
+      cone at delta=0.15: 1 thread 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: 1 thread d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.046s] (284/601) mesh::all faces_that_bound_no_region::a_lens_of_two_short_arcs_meshes_at_a_coarse_delta
+        PASS [   0.013s] (285/601) mesh::all faces_that_bound_no_region::a_planar_lamina_bounds_no_region_and_refuses
+        PASS [   0.226s] (286/601) mesh::all faces_that_bound_no_region::a_face_holding_a_retraced_ring_refuses_for_its_orientation
+        PASS [   0.010s] (287/601) mesh::all faces_that_bound_no_region::a_spline_rim_only_cap_refuses_at_the_domain_door
+        PASS [   0.060s] (288/601) mesh::all fitted_refusals::a_fitted_cache_refuses_typed_at_the_chord_pass_and_in_the_trim_walk
+        PASS [   0.164s] (289/601) mesh::all faces_that_bound_no_region::a_spline_lamina_bounds_no_region_and_refuses
+        PASS [   0.016s] (290/601) mesh::all genus::donut_faces_share_one_torus_surface
+        PASS [   0.027s] (291/601) mesh::all genus::washer_tessellates_full_period_patches
+        PASS [   0.032s] (292/601) mesh::all genus::donut_tessellates_the_torus
+        PASS [   0.014s] (293/601) mesh::all iso_rectangle_door::a_rimless_lune_meshes_through_the_door_and_measures
+        PASS [   0.009s] (294/601) mesh::all iso_rectangle_door::a_zero_width_slit_passes_the_door_and_refuses_at_its_complement
+        PASS [   0.029s] (295/601) mesh::all iso_rectangle_door::a_split_seam_donut_meshes_and_measures_as_the_unsplit_donut
+        PASS [   0.010s] (296/601) mesh::all iso_rectangle_door::the_keyway_is_decided_no_rectangle_by_props_rim_level
+        PASS [   0.017s] (297/601) mesh::all iso_rectangle_door::the_oblique_lens_is_decided_no_rectangle_at_the_shape_door
+        PASS [   0.038s] (298/601) mesh::all iso_rectangle_door::split_children_partition_the_parent_edges_own_parametrisation
+        PASS [   0.409s] (299/601) mesh::all issue111_az_needle::survives_az_counter_through_rederived_frame_deterministic
+        PASS [   0.422s] (300/601) mesh::all issue111_az_needle::survives_az_counter_hole_tessellates_watertight
+        PASS [   0.206s] (301/601) mesh::all issue111_az_needle::survives_az_plain_tessellates_watertight
+        PASS [   0.013s] (302/601) mesh::all issue1362_band_placement::a_micron_ball_at_a_kilometre_meshes_the_same_body_it_does_at_the_origin
+        PASS [   0.022s] (303/601) mesh::all issue1362_band_placement::the_band_survives_every_placement_ratio_the_doors_admit
+        PASS [   0.007s] (304/601) mesh::all issue303_signed_volume_recentring::huge_offset_volume_through_public_oracle
+        PASS [   0.021s] (305/601) mesh::all issue303_signed_volume_recentring::translation_invariance_1e3_1e6
+        PASS [  22.645s] (306/601) mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks
+        PASS [   0.147s] (307/601) mesh::all issue555_subfloor_cap::ringed_and_concentric_charts_no_longer_refuse_sub_floor
+        PASS [   0.015s] (308/601) mesh::all issue555_subfloor_cap::the_slit_annulus_cap_survives_the_written_zero
+        PASS [   0.017s] (309/601) mesh::all issue555_subfloor_cap::the_written_zero_keeps_the_rebuild_bit_identical
+        PASS [   0.019s] (310/601) mesh::all issue685_nu1_sizing::an_apex_free_single_column_cone_patch_is_the_same_strip
+        PASS [   0.019s] (311/601) mesh::all issue685_nu1_sizing::the_pi6_cone_wedge_is_pinned_at_the_measured_deltas
+        PASS [   0.008s] (312/601) mesh::all issue896_pole_guard::a_rim_inside_the_pole_band_refuses_at_the_certified_axis_bars
+        PASS [   0.024s] (313/601) mesh::all issue896_pole_guard::the_nearest_admitted_rim_meshes_watertight_with_the_guard_quiet
+        PASS [   0.009s] (314/601) mesh::all issue897_s65_cost::issue897_guard_cost_report
+        PASS [   0.151s] (315/601) mesh::all issue555_subfloor_cap::subfloor_far_point_v_no_longer_refuses_at_any_noise_scale_or_delta
+        PASS [   0.014s] (316/601) mesh::all k_funnel_composition::the_k_funnel_records_the_same_sequence_at_every_thread_count
+        PASS [   0.024s] (317/601) mesh::all lift_probes::a_lift_runs_along_the_apex_row_through_the_faces_turn
+        PASS [   0.041s] (318/601) mesh::all lift_probes::a_lone_ring_answers_alike_through_both_doors
+        PASS [   0.036s] (319/601) mesh::all lift_probes::a_loop_of_whole_turn_rims_ends_a_period_from_its_start
+        PASS [   0.031s] (320/601) mesh::all lift_probes::a_ring_that_is_one_vertex_bounds_no_area
+        PASS [   0.014s] (321/601) mesh::all lift_probes::an_outer_loop_that_is_one_vertex_with_a_ring_answers_typed
+        PASS [   0.901s] (322/601) mesh::all issue111_az_needle::survives_az_stencil_tessellates_watertight
+        PASS [   0.208s] (323/601) mesh::all lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon
+        PASS [   1.387s] (324/601) mesh::all lift_probes::a_ring_sits_in_its_outer_loops_polygon_but_on_the_ball_less_the_tube
+        PASS [   0.023s] (325/601) mesh::all lift_probes::the_unminted_witnesses_store_no_lift_and_mint_one
+        PASS [   1.913s] (326/601) mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes
+        PASS [   0.949s] (327/601) mesh::all lofted_circle::a_loft_of_two_circles_tessellates
+        PASS [  16.915s] (328/601) mesh nurbs_cert_fuzz::r1_random_rational_soundness_sweep
+        PASS [  12.300s] (329/601) mesh::all lofted_circle::a_creased_round_loft_meshes_at_every_review_delta
+        PASS [  31.931s] (330/601) mesh::all lofted_circle::an_uneven_station_cylinder_meshes_at_every_review_delta
+        PASS [   0.293s] (331/601) mesh::all lofted_circle::no_wall_triangle_crosses_the_crease
+        PASS [   0.315s] (332/601) mesh::all lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim
+        PASS [   0.019s] (333/601) mesh::all loops_the_meridian_guard_admits::a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned
+        PASS [   0.015s] (334/601) mesh::all loops_with_no_rim::a_hemisphere_pair_refuses_at_the_lifts_door
+        PASS [   0.014s] (335/601) mesh::all loops_with_no_rim::a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door
+        PASS [   0.008s] (336/601) mesh::all loops_with_no_rim::a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door
+        PASS [   0.020s] (337/601) mesh::all loops_with_no_rim::a_rim_free_loop_whose_openings_are_two_edges_still_meshes
+        PASS [   0.018s] (338/601) mesh::all loops_with_no_rim::the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted
+        PASS [   0.010s] (339/601) mesh::all loops_with_no_rim::two_coincident_edges_have_no_lift_for_the_walk_to_read
+        PASS [   0.031s] (340/601) mesh::all m5_pr11_trimmed::a_wall_wound_against_its_sense_refuses_typed
+        PASS [   0.141s] (341/601) mesh::all m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta
+        PASS [   0.045s] (342/601) mesh::all m5_pr11_trimmed::missing_pcurve_caches_refuse_typed
+        PASS [   0.040s] (343/601) mesh::all m5_pr11_trimmed::shared_edges_consume_one_chord_set
+        PASS [   0.044s] (344/601) mesh::all m5_pr11_trimmed::tilted_halves_tessellate_watertight_across_the_delta_schedule
+        PASS [   0.032s] (345/601) mesh::all m5_pr11_trimmed::trimmed_lane_is_bit_deterministic
+        PASS [   0.083s] (346/601) mesh::all m5_s10_face_sense::tessellation_follows_the_band_sense
+        PASS [   0.029s] (347/601) mesh::all m5_s11_concave_sense::hole_plate_tessellates_watertight_and_converges
+        PASS [   0.023s] (348/601) mesh::all m5_s11_concave_sense::notched_body_tessellates_watertight_and_converges
+        PASS [   3.757s] (349/601) mesh::all m7_nurbs_trimmed::delta_pair_measured_deviation_is_dominated_by_the_promise
+        PASS [   0.092s] (350/601) mesh::all m7_nurbs_trimmed::loft_prism_tessellates_watertight_and_volume_sane
+        PASS [   0.343s] (351/601) mesh::all m7_nurbs_trimmed::nurbs_tessellation_is_deterministic
+        PASS [   0.364s] (352/601) mesh::all m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane
+        PASS [   0.009s] (353/601) mesh::all meridian_free_face::a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind
+        PASS [   0.016s] (354/601) mesh::all meridian_free_face::a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude
+        PASS [   0.010s] (355/601) mesh::all meridian_free_face::a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact
+        PASS [   0.010s] (356/601) mesh::all meridian_free_face::a_sphere_of_two_rim_only_caps_refuses_on_its_first_face
+        PASS [   0.033s] (357/601) mesh::all meridian_free_face::the_seamed_twins_of_the_refused_caps_mesh_watertight
+        PASS [   0.080s] (358/601) mesh::all mesh10r1_digest::r1_d9_digest_over_a_reviewer_corpus
+        PASS [   0.028s] (359/601) mesh::all mesh10r1_probes::r1_a_reparametrised_split_child_refuses_at_the_fold
+        PASS [   0.014s] (360/601) mesh::all mesh10r1_probes::r1_a_reparametrised_unsplit_edge_control
+        PASS [   0.090s] (361/601) mesh::all mesh10r1_probes::r1_every_donut_split_is_the_donut_bitwise
+        PASS [   0.061s] (362/601) mesh::all mesh10r1_probes::r1_split_seam_donut_mesh_measured
+        PASS [  36.793s] (363/601) mesh::all lofted_circle::an_uneven_station_loft_meshes_or_refuses_typed
+        PASS [   0.109s] (364/601) mesh::all mesh10r2_digest::m10r2_independent_byte_digest
+        PASS [   0.046s] (365/601) mesh::all mesh10r2_probes::m10r2_set_edge_curve_on_a_split_child
+        PASS [   0.025s] (366/601) mesh::all mesh10r2_probes::m10r2_split_donut_mesh_differs_only_on_the_seam_column
+        PASS [   0.039s] (367/601) mesh::all mesh10r2_probes::m10r2_split_lineage_after_graft
+        PASS [   0.010s] (368/601) mesh::all mesh11_arc_branch::mass_properties_reports_the_side_refusal_on_the_half_cap
+        PASS [   0.011s] (369/601) mesh::all mesh11_arc_branch::the_apex_crossing_bowtie_refuses_at_the_lifts_door
+        PASS [   0.009s] (370/601) mesh::all mesh11_arc_branch::the_branch_doors_arms_mirror_the_charts_own_singularities
+        PASS [   0.009s] (371/601) mesh::all mesh11_arc_branch::the_pole_crossing_half_cap_refuses_at_the_lifts_door
+        PASS [   0.010s] (372/601) mesh::all mesh11r1_probes::r1_both_witnesses_at_every_delta
+        PASS [   0.011s] (373/601) mesh::all mesh11r2_probes::r2_both_witnesses_through_tessellate_printed
+        PASS [   0.007s] (374/601) mesh::all mesh12_rim_row_reach::the_certifying_doors_build_a_two_level_rim_row_inside_the_endpoint_band
+        PASS [   0.011s] (375/601) mesh::all mesh12_rim_row_reach::the_mesh_lane_refuses_the_rim_only_cap_typed_at_zero_gap_and_in_the_band
+        PASS [   0.011s] (376/601) mesh::all mesh12_rim_row_reach::the_remint_admits_every_gap_the_certifying_doors_build
+        PASS [   0.009s] (377/601) mesh::all mesh12_rim_row_reach::the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap
+        PASS [   0.010s] (378/601) mesh::all mesh12_rim_row_reach::tier_3_refuses_each_rim_only_cap_for_the_pole_inside_it
+        PASS [   0.011s] (379/601) mesh::all mesh7r1_probes::a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door
+        PASS [   0.013s] (380/601) mesh::all mesh7r1_probes::a_pole_crossing_meridian_arc_passes_the_door_on_both_faces
+        PASS [   0.022s] (381/601) mesh::all mesh7r1_probes::a_split_rim_donut_meshes_and_measures
+        PASS [   0.010s] (382/601) mesh::all mesh7r1_probes::report_band_arm_under_the_runs_eps
+        PASS [   0.012s] (383/601) mesh::all mesh7r1_probes::report_keyway_and_lens_raw_outcomes
+        PASS [   0.012s] (384/601) mesh::all mesh7r1_probes::three_rectangles_sharing_a_pole_crossing_arc
+        PASS [   0.011s] (385/601) mesh::all mesh7r1_probes::three_rectangles_with_a_seam_sharing_a_pole_crossing_arc
+        PASS [   0.009s] (386/601) mesh::all mesh8r1_probes::the_pole_crossing_body_at_delta_half_is_not_announced_by_the_deleted_assertion
+        PASS [   0.121s] (387/601) mesh::all mesh8r2_probes::r2r_independent_byte_digest
+        PASS [   0.009s] (388/601) mesh::all mesh8r2_probes::r2r_the_1571_body_through_tessellate
+        PASS [   0.028s] (389/601) mesh::all newell_probes::position_noise_subfloor_class_is_closed
+        PASS [   0.030s] (390/601) mesh::all newell_probes::probe_a_anchor_antipodal_to_far
+        PASS [   0.025s] (391/601) mesh::all newell_probes::probe_b_far_tie_determinism
+        PASS [   0.027s] (392/601) mesh::all newell_probes::probe_c_needle_extent_ratio
+        PASS [   0.010s] (393/601) mesh::all newell_probes::probe_d_huge_offset_tiny_face
+        PASS [   0.031s] (394/601) mesh::all newell_probes::probe_e2_collinear_midpoint_on_diagonal
+        PASS [   0.045s] (395/601) mesh::all newell_probes::probe_e_noise_scale_sweep
+        PASS [   0.017s] (396/601) mesh::all newell_probes::probe_slit_washer_rebuild
+        PASS [   0.021s] (397/601) mesh::all patch_memo::a_kept_tessellation_survives_the_picture_and_an_unkept_one_does_not
+        PASS [   1.915s] (398/601) mesh::all mesh10r1_probes::r1_the_class_sweep_measured_over_the_curved_corpus
+        PASS [   0.028s] (399/601) mesh::all patch_memo::a_moved_vertex_misses_exactly_the_faces_whose_carriers_changed
+        PASS [   0.108s] (400/601) mesh::all patch_memo::a_rekey_keeps_a_spline_faces_rows_and_drops_an_analytic_faces
+        PASS [   0.149s] (401/601) mesh::all patch_memo::arena_keys_are_not_in_the_key_a_reminted_surface_key_hits_on_every_lane
+        PASS [   0.021s] (402/601) mesh::all patch_memo::the_planar_lane_reads_neither_the_stored_plane_nor_the_sense
+        PASS [   0.027s] (403/601) mesh::all patch_memo::the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes
+        PASS [   0.027s] (404/601) mesh::all patch_memo::the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does
+        PASS [   0.025s] (405/601) mesh::all patch_memo::the_trimmed_lane_misses_when_only_the_sense_flips
+        PASS [   0.176s] (406/601) mesh::all patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit
+        PASS [   0.024s] (407/601) mesh::all patch_memo::two_bodies_that_share_a_face_share_its_entry
+        PASS [   0.179s] (408/601) mesh::all patch_memo::the_trimmed_nurbs_lane_misses_when_its_surface_changes
+        PASS [   0.015s] (409/601) mesh::all placed_balls::a_ball_far_from_the_origin_meshes_its_own_volume
+        PASS [   0.023s] (410/601) mesh::all placed_balls::a_small_ball_far_out_meshes_the_volume_it_meshes_at_the_origin
+        PASS [   0.018s] (411/601) mesh::all placed_balls::the_ball_meshes_the_same_volume_at_every_placement_the_doors_admit
+        PASS [   0.020s] (412/601) mesh::all prisms::holed_prism_tessellates_with_rings
+        PASS [   0.017s] (413/601) mesh::all prisms::l_prism_tessellates_exactly
+        PASS [   0.059s] (414/601) mesh::all prisms::rounded_prism_tessellates_cylinder_patches
+        PASS [   0.583s] (415/601) mesh::all perf1_torus_sizing::torus_sizing_sweep_is_sound_tight_and_on_the_ideal
+        PASS [   0.057s] (416/601) mesh::all probe_review::z2_detached_pcurve_refuses_typed
+        PASS [   1.265s] (417/601) mesh::all probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out
+        PASS [   0.343s] (418/601) mesh::all probe_review::z5_positions_hash_stamp
+        PASS [   0.008s] (419/601) mesh::all profile_overrides::dev_profile_still_optimizes_spade_and_mesh
+        PASS [   0.007s] (420/601) mesh::all profile_overrides::scanner_fires_on_planted_violations
+        PASS [   1.574s] (421/601) mesh::all probe_review::z3_fine_nurbs_vs_coarse_planar_neighbor_watertight
+        PASS [  34.888s] (422/601) mesh::all lofted_circle::crease_free_round_lofts_mesh_at_every_review_delta
+        PASS [  57.758s] (423/601) mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in
+        PASS [  76.061s] (424/601) mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in
+        SLOW [>120.000s] (───────) mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin
+        SLOW [>120.000s] (───────) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        SLOW [>120.000s] (───────) mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
+        PASS [ 132.155s] (425/601) mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [>180.000s] (───────) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        SLOW [>180.000s] (───────) mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
+        SLOW [> 60.000s] (───────) mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
+        SLOW [>120.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [ 227.797s] (426/601) mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops
+        PASS [   0.077s] (427/601) mesh::all r1_probe_bool_route::r1_probe_boolean_near_tangent_pole_cut
+        PASS [   0.041s] (428/601) mesh::all r1_probe_hash::r1_probe_corpus_hashes
+        PASS [   0.020s] (429/601) mesh::all r1_probes_issue303::r1_bbox_extremes
+        PASS [   0.025s] (430/601) mesh::all r1_probes_issue303::r1_dyadic_box_hides_defect
+        PASS [   0.026s] (431/601) mesh::all r1_probes_issue303::r1_e2e_l_prism_near_far
+        PASS [   0.019s] (432/601) mesh::all r1_probes_issue303::r1_open_mesh_answer_changed
+        PASS [   0.061s] (433/601) mesh::all r2_bool_door::r2_bool_door_near_pole
+        PASS [   0.110s] (434/601) mesh::all r2_bytes::r2_byte_stability_report
+        PASS [   0.022s] (435/601) mesh::all r2_cert9_probes::p1_open_mesh_answer_changed_by_the_recentring
+        PASS [   0.030s] (436/601) mesh::all r2_cert9_probes::p2_dyadic_box_hides_the_prefix_defect
+        PASS [   0.015s] (437/601) mesh::all r2_cert9_probes::p3_anchor_arithmetic_at_extreme_placements
+        PASS [   0.041s] (438/601) mesh::all r2_cert9_probes::p4_e2e_l_shaped_body_near_and_far
+        PASS [   0.008s] (439/601) mesh::all r2_cert9_probes::p5_sweep_placeholder
+        PASS [   0.009s] (440/601) mesh::all r2_cert9_probes::p6_reproduce_the_huge_offset_red_digit
+        PASS [   0.014s] (441/601) mesh::all r2_cert9_probes::p7_early_return_swallows_a_corrupt_mesh
+        PASS [   0.043s] (442/601) mesh::all r2_mesh2_probes::r2_a_ring_vertex_on_the_anchor_far_diagonal_still_refuses
+        PASS [   0.052s] (443/601) mesh::all r2_mesh2_probes::r2_annular_cap_with_subfloor_noise
+        PASS [   0.039s] (444/601) mesh::all r2_mesh2_probes::r2_e2e_nonconvex_cap_at_subfloor_noise
+        PASS [   0.036s] (445/601) mesh::all r2_mesh2_probes::r2_slit_annulus_at_several_proportions
+        PASS [   0.008s] (446/601) mesh::all r2_mesh2_probes::r2_what_mitigate_underflow_actually_snaps
+        PASS [   0.091s] (447/601) mesh::all r2_mesh6_probes::r2_interior_grid_census_over_the_corpus
+        PASS [   0.009s] (448/601) mesh::all r2_mesh6_probes::r2_scaffold_strut_body_through_tessellate
+        PASS [   0.102s] (449/601) mesh::all r2_mesh6_probes::r2_seam_and_pairing_census_over_the_corpus
+        PASS [   0.101s] (450/601) mesh::all r2_mesh7_probes::every_donut_split_meshes_and_measures_as_the_donut
+        PASS [   0.021s] (451/601) mesh::all r2_mesh7_probes::the_band_arm_is_a_property_of_the_run_not_of_the_body
+        PASS [   0.010s] (452/601) mesh::all r2_mesh7_probes::the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses
+        PASS [   0.010s] (453/601) mesh::all r2_mesh7_probes::the_witness_bodies_are_topologically_valid_and_tier3_refuses_them
+        PASS [   0.016s] (454/601) mesh::all r2_sense_e2e::a_reversed_band_is_refused_as_a_lamina_by_both_doors
+        PASS [   0.017s] (455/601) mesh::all r2_split_door::r2_split_door_near_pole
+        PASS [   0.553s] (456/601) mesh::all reach_probes::a_ball_face_holding_a_tilted_ring_meshes_on_the_sphere_row
+        PASS [   0.024s] (457/601) mesh::all reach_probes::a_ball_less_a_half_space_under_its_pole_meshes_manifold
+        PASS [   0.715s] (458/601) mesh::all reach_probes::a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row
+        PASS [   2.025s] (459/601) mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta
+        PASS [   1.826s] (460/601) mesh::all reach_probes::a_cone_face_through_its_apex_meshes_at_every_scale_and_pose
+        PASS [   0.278s] (461/601) mesh::all reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row
+        PASS [   0.646s] (462/601) mesh::all reach_probes::a_cone_sliver_between_two_plane_faces_meshes_manifold
+        PASS [   0.572s] (463/601) mesh::all reach_probes::a_cone_wall_holding_a_ring_meshes_on_the_cone_row
+        SLOW [>240.000s] (───────) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        PASS [  10.577s] (464/601) mesh::all reach_probes::a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta
+        SLOW [>120.000s] (───────) mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
+        PASS [   8.212s] (465/601) mesh::all reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta
+        PASS [   1.995s] (466/601) mesh::all reach_probes::a_notched_or_holed_pipe_wall_meshes
+        PASS [   5.024s] (467/601) mesh::all reach_probes::a_notched_sphere_face_meshes_on_the_sphere_row
+        PASS [   0.251s] (468/601) mesh::all reach_probes::a_one_column_band_with_raised_rows_adds_no_lattice_point
+        PASS [ 134.593s] (469/601) mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
+        PASS [   0.092s] (470/601) mesh::all reach_probes::a_pipe_notched_on_its_seam_meshes_at_every_delta
+        FAIL [   0.080s] (471/601) mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+  stdout ───
+
+    running 1 test
+    test reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice ... FAILED
+
+    failures:
+
+    failures:
+        reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.07s
+    
+  stderr ───
+
+    thread 'reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice' (5698) panicked at crates/mesh/tests/reach_probes.rs:1482:9:
+    assertion `left == right` failed: the halves' triangles, above and below
+      left: [554, 174]
+     right: [554, 358]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   2.168s] (472/601) mesh::all reach_probes::a_one_column_wall_meshes_on_its_boundary_chords_alone
+        PASS [   0.202s] (473/601) mesh::all reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound
+        PASS [   0.165s] (474/601) mesh::all reach_probes::a_rod_sliver_between_two_plane_faces_meshes_manifold
+        PASS [   0.027s] (475/601) mesh::all reach_probes::a_slab_cut_by_an_ulp_tilted_ball_meshes_its_volume
+        SLOW [>180.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [   3.453s] (476/601) mesh::all reach_probes::a_ring_stored_a_period_away_meshes_where_the_door_moves_it
+        PASS [   0.876s] (477/601) mesh::all reach_probes::a_spiric_bounded_torus_wall_meshes_on_the_torus_row
+        PASS [   1.670s] (478/601) mesh::all reach_probes::a_torus_wall_holding_a_spiric_ring_meshes_on_the_torus_row
+        PASS [   0.927s] (479/601) mesh::all reach_probes::a_turned_ball_meshes_its_whole_volume_at_every_radius
+        PASS [   0.063s] (480/601) mesh::all reach_probes::a_z_poled_ball_of_radius_root_two
+        SLOW [>300.000s] (───────) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        SLOW [> 60.000s] (───────) mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
+        SLOW [>240.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [> 60.000s] (───────) mesh::all reach_probes::crossing_rods_mesh_manifold
+        PASS [ 359.695s] (481/601) mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders
+        PASS [   4.239s] (482/601) mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause
+        PASS [   4.430s] (483/601) mesh::all reach_probes::the_unit_funnel_cut_near_its_apex_meshes_at_every_delta
+        PASS [   0.018s] (484/601) mesh::all review_m2_pr6_cert_oracle::survives_backref_integrity_and_patch_separability
+        PASS [   0.015s] (485/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_many_band_dome
+        PASS [   0.027s] (486/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_megaphone_and_silo
+        PASS [   0.018s] (487/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_mirror_nappe_cones
+        PASS [   0.028s] (488/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_near_pole_cap_fine
+        PASS [   0.043s] (489/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_stock_bodies_coarse_and_fine
+        PASS [   0.025s] (490/601) mesh::all review_m2_pr6_cert_oracle::survives_chordal_hunt_tall_thin_cylinder
+        PASS [   0.027s] (491/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_accepts_valid_tetrahedron
+        PASS [   0.035s] (492/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_names_the_face_of_an_empty_patch
+        PASS [   0.030s] (493/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_refuses_the_empty_mesh
+        PASS [   0.019s] (494/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_degenerate_sliver
+        PASS [   0.013s] (495/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_double_collapsed_fan_fallout
+        PASS [   0.014s] (496/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_duplicated_triangle
+        PASS [   0.012s] (497/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_flipped_winding
+        PASS [   0.012s] (498/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_index_out_of_range
+        PASS [   0.015s] (499/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_open_fan
+        PASS [   0.012s] (500/601) mesh::all review_m2_pr6_checkmesh_audit::survives_checkmesh_rejects_t_junction
+        PASS [   0.025s] (501/601) mesh::all review_m2_pr6_checkmesh_audit::survives_concentric_slit_annuli
+        PASS [   0.022s] (502/601) mesh::all review_m2_pr6_checkmesh_audit::survives_seam_segments_shared_by_both_wall_sides
+        PASS [   0.034s] (503/601) mesh::all review_m2_pr6_checkmesh_audit::survives_seam_weld_no_bitwise_duplicate_positions
+        PASS [   0.008s] (504/601) mesh::all review_m2_pr6_checkmesh_audit::survives_the_empty_body_meshes_to_nothing_and_the_validator_says_so
+        PASS [   0.016s] (505/601) mesh::all review_m2_pr6_checkmesh_audit::survives_washer_at_very_coarse_delta
+        PASS [   0.170s] (506/601) mesh::all review_m2_pr6_determinism::survives_byte_identical_rebuild_across_bodies
+        PASS [   0.031s] (507/601) mesh::all review_m2_pr6_determinism::survives_canonically_equal_profile_constructions
+        PASS [   0.036s] (508/601) mesh::all review_m2_pr6_determinism::survives_delta_sweep_at_fixed_eps_monotone_sane
+        PASS [   0.389s] (509/601) mesh::all review_m2_pr6_determinism::survives_eps_row_bitwise_independence
+        PASS [   0.022s] (510/601) mesh::all review_m2_pr6_determinism::survives_near_axis_vertex_arc_endpoint
+        PASS [   0.052s] (511/601) mesh::all review_m2_pr6_errors::survives_certificate_exceeded_unreachable_over_body_sweep
+        PASS [   0.738s] (512/601) mesh::all review_m2_pr6_errors::survives_delta_fine_but_sane_still_tessellates
+        PASS [   0.020s] (513/601) mesh::all review_m2_pr6_errors::survives_denormal_delta_typed_overflow_on_curved_bodies
+        PASS [   0.013s] (514/601) mesh::all review_m2_pr6_errors::survives_negative_zero_delta_refused
+        PASS [   0.008s] (515/601) mesh::all review_m2_pr6_errors::survives_self_intersecting_profile_never_reaches_spade
+        PASS [   0.020s] (516/601) mesh::all review_m2_pr6_errors::survives_torus_wedge_outside_pole_window
+        PASS [   0.034s] (517/601) mesh::all review_m2_pr6_walk_shapes::survives_axis_touching_wedge_angles
+        PASS [   0.039s] (518/601) mesh::all review_m2_pr6_walk_shapes::survives_cone_wedges_apex_junctions_below_three_half_pi
+        PASS [   0.021s] (519/601) mesh::all review_m2_pr6_walk_shapes::survives_many_segment_dome_wedges
+        PASS [   0.040s] (520/601) mesh::all review_m2_pr6_walk_shapes::survives_mirror_nappe_wedges
+        PASS [   0.126s] (521/601) mesh::all review_m2_pr6_walk_shapes::survives_near_full_wedge_pole_junction_unwrap
+        PASS [   0.024s] (522/601) mesh::all review_m2_pr6_walk_shapes::survives_outward_shell_assumption_via_public_api
+        PASS [   0.037s] (523/601) mesh::all review_m2_pr6_walk_shapes::survives_sphere_wedges_pole_to_pole_bands
+        PASS [   0.057s] (524/601) mesh::all review_m2_pr6_walk_shapes::survives_wedge_angles_near_pi_and_extremes
+        PASS [   0.015s] (525/601) mesh::all review_m3_pr1_mesh::tessellate_refuses_null_scaffold_typed
+        PASS [   0.031s] (526/601) mesh::all revolves::a_frustum_small_rim_joined_to_a_far_row_certifies
+        PASS [   0.022s] (527/601) mesh::all revolves::a_polar_cap_sizes_its_azimuth_at_its_widest_latitude
+        PASS [   0.042s] (528/601) mesh::all revolves::apex_wedges_never_size_to_a_single_azimuth_column
+        PASS [   0.013s] (529/601) mesh::all revolves::ball_pole_fan_structure
+        PASS [   0.084s] (530/601) mesh::all revolves::ball_tessellates_with_pole_fans
+        PASS [   0.016s] (531/601) mesh::all revolves::cone_tessellates_with_apex_fan
+        PASS [   0.015s] (532/601) mesh::all revolves::sphere_pole_faces_are_floored_too_though_they_never_needed_it
+        PASS [   0.264s] (533/601) mesh::all route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes
+        PASS [   0.138s] (534/601) mesh::all route_rows::a_section_tilted_within_the_band_meshes_to_its_pinned_bytes
+        PASS [   0.024s] (535/601) mesh::all route_rows::a_split_side_body_records_the_walks_decisions
+        PASS [   0.025s] (536/601) mesh::all route_rows::a_swapped_surface_refuses_at_the_lifts_door
+        PASS [   0.035s] (537/601) mesh::all route_rows::an_ellipse_wall_in_band_with_no_image_refuses_as_the_lane_does
+        PASS [   0.025s] (538/601) mesh::all route_rows::an_obliquely_placed_washer_meshes_to_its_pinned_bytes
+        PASS [   4.466s] (539/601) mesh::all rowless_cylinders::a_cut_wall_is_its_boundary_points_alone
+        PASS [   0.991s] (540/601) mesh::all rowless_cylinders::a_notched_wall_with_split_rulings_is_its_boundary_points_alone
+        PASS [   1.692s] (541/601) mesh::all rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction
+        PASS [   0.400s] (542/601) mesh::all sizing_theorem_rows::a_large_rounding_allowance_is_flagged_not_absorbed
+        SLOW [>120.000s] (───────) mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
+        PASS [ 114.911s] (543/601) mesh::all reach_probes::crossing_rods_mesh_manifold
+        SLOW [>300.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [   1.194s] (544/601) mesh::all sizing_theorem_rows::cone_frusta_mesh_within_delta
+        PASS [  46.757s] (545/601) mesh::all sizing_theorem_rows::a_worst_triangle_at_delta_to_the_last_bit_certifies
+        PASS [   2.499s] (546/601) mesh::all sizing_theorem_rows::sphere_zones_and_wedges_mesh_within_delta
+        PASS [   1.128s] (547/601) mesh::all sizing_theorem_rows::uneven_cylinder_rims_mesh_within_delta
+        SLOW [>180.000s] (───────) mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
+        SLOW [>360.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [> 60.000s] (───────) mesh::all sizing_theorem_rows::round_inputs_never_refuse
+        PASS [  98.619s] (548/601) mesh::all sizing_theorem_rows::round_inputs_never_refuse
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+        SLOW [>240.000s] (───────) mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
+        SLOW [>420.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [ 268.231s] (549/601) mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+        PASS [  21.455s] (550/601) mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta
+        PASS [   0.077s] (551/601) mesh::all split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes
+        PASS [   0.130s] (552/601) mesh::all split_rulings::a_draft_cone_ruling_split_within_the_developments_resolution_meshes
+        PASS [   0.152s] (553/601) mesh::all split_rulings::a_draft_cones_seam_split_within_its_developments_resolution_meshes
+        PASS [   0.044s] (554/601) mesh::all split_rulings::a_frustum_seam_split_within_the_developments_resolution_meshes
+        PASS [   0.450s] (555/601) mesh::all split_rulings::a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall
+        PASS [   0.584s] (556/601) mesh::all split_rulings::a_one_chord_face_through_the_apex_with_both_sides_split_meshes
+        PASS [   0.049s] (557/601) mesh::all split_rulings::a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes
+        PASS [   0.062s] (558/601) mesh::all split_rulings::a_ruling_split_a_hair_from_its_end_meshes
+        PASS [   0.123s] (559/601) mesh::all split_rulings::a_ruling_split_within_two_to_the_minus_27_of_its_slant_meshes
+        PASS [   0.280s] (560/601) mesh::all split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved
+        PASS [   0.189s] (561/601) mesh::all split_rulings::a_run_of_three_on_a_cut_cone_face_meshes
+        PASS [   0.460s] (562/601) mesh::all split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes
+        PASS [   0.189s] (563/601) mesh::all split_rulings::a_run_on_a_cut_cone_faces_seam_meshes
+        FAIL [   0.019s] (564/601) mesh::all split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+  stdout ───
+
+    running 1 test
+    test split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit ... FAILED
+
+    failures:
+
+    failures:
+        split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit' (6305) panicked at crates/mesh/tests/split_rulings.rs:1459:17:
+    the bored ball, sign 1, unsplit, placed, δ 3: encloses 1.3592342903111942 of the body's volume
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.084s] (565/601) mesh::all split_rulings::a_split_beside_a_corner_of_a_draft_cone_meshes
+        PASS [   0.016s] (566/601) mesh::all split_rulings::a_split_beside_a_large_cones_rim_end_meshes
+        PASS [   0.013s] (567/601) mesh::all split_rulings::a_split_beside_the_apex_of_a_needle_cone_refuses_undecided
+        PASS [   2.677s] (568/601) mesh::all split_rulings::a_split_side_adds_one_triangle_per_point
+        PASS [   0.042s] (569/601) mesh::all split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do
+        FAIL [   0.047s] (570/601) mesh::all split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+  stdout ───
+
+    running 1 test
+    test split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge ... FAILED
+
+    failures:
+
+    failures:
+        split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.03s
+    
+  stderr ───
+
+    thread 'split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge' (6342) panicked at crates/mesh/tests/split_rulings.rs:244:5:
+    assertion `left == right` failed: the ball of 1.05 bored with sign 1, its seam split at [0.5], δ 3: the sides the join split in the walked faces
+      left: 9
+     right: 15
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   3.161s] (571/601) mesh::all split_rulings::every_close_split_of_a_draft_cones_rulings_meshes
+        PASS [   1.385s] (572/601) mesh::all split_rulings::no_walked_triangle_has_an_edge_a_neighbour_makes
+        PASS [   0.063s] (573/601) mesh::all split_rulings::the_join_splits_the_same_at_every_eps
+        PASS [   0.278s] (574/601) mesh::all split_rulings::two_runs_anchored_by_the_apex_on_a_cut_cone_face_mesh
+        PASS [   0.037s] (575/601) mesh::all swept_faces_split_and_placed::a_placed_band_wider_than_a_half_turn_meshes_its_own_volume
+        PASS [   0.260s] (576/601) mesh::all swept_faces_split_and_placed::a_split_band_wider_than_a_half_turn_meshes_its_own_volume
+        PASS [   0.020s] (577/601) mesh::all swept_faces_split_and_placed::a_split_then_placed_swept_face_is_not_refused
+        PASS [   0.318s] (578/601) mesh::all swept_faces_split_and_placed::every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume
+        PASS [   0.105s] (579/601) mesh::all swept_faces_split_and_placed::no_fixture_refuses_through_the_public_entry_point
+        PASS [   0.031s] (580/601) mesh::all the_eps_inventory_is_pinned
+        PASS [   0.019s] (581/601) mesh::all the_one_face_ball::a_slit_between_the_tips_is_not_the_strip
+        PASS [   0.086s] (582/601) mesh::all the_one_face_ball::a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on
+        PASS [   0.022s] (583/601) mesh::all the_one_face_ball::a_wrap_tip_cap_meshes_off_its_rim
+        PASS [   0.024s] (584/601) mesh::all the_one_face_ball::the_one_face_ball_meshes_as_the_ball_or_its_void_from_either_pole
+        PASS [   0.038s] (585/601) mesh::all the_one_face_ball::the_one_face_spindle_meshes_as_its_revolve
+        PASS [   0.175s] (586/601) mesh::all the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row
+        PASS [   0.053s] (587/601) mesh::all the_one_slit_band::a_revolved_bands_meridians_chord_to_its_rows
+        PASS [   0.023s] (588/601) mesh::all wedge::axis_wedge_tessellates_with_axis_edge
+        PASS [   0.021s] (589/601) mesh::all wedge::wedge_tessellates_theta_patches
+        SLOW [>480.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [   0.126s] (590/601) mesh::all winding_rows::a_band_narrower_than_its_clearance_meshes_within_its_certificate
+        PASS [   0.302s] (591/601) mesh::all winding_rows::a_node_within_rounding_of_a_loop_vertex_is_not_laid
+        PASS [   0.307s] (592/601) mesh::all winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved
+        PASS [   1.600s] (593/601) mesh::all winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it
+        PASS [ 155.382s] (594/601) mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+        PASS [ 133.233s] (595/601) mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes
+        SLOW [>540.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+        SLOW [>600.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+        SLOW [>660.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        PASS [ 170.861s] (596/601) mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes
+        PASS [ 176.891s] (597/601) mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes
+        SLOW [>720.000s] (───────) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+        PASS [ 757.388s] (598/601) mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+        PASS [ 150.336s] (599/601) mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes
+        PASS [ 119.570s] (600/601) mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes
+        SLOW [> 60.000s] (───────) mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+        SLOW [>120.000s] (───────) mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+        SLOW [>180.000s] (───────) mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+        SLOW [>240.000s] (───────) mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+        PASS [ 269.841s] (601/601) mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis
+────────────
+     Summary [1244.436s] 601 tests run: 584 passed (16 slow), 17 failed, 4 skipped
+        FAIL [   0.008s] ( 19/601) mesh chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths
+  stdout ───
+
+    running 1 test
+    test chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths ... FAILED
+
+    failures:
+
+    failures:
+        chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths' (3779) panicked at crates/mesh/src/chart_table.rs:810:13:
+    assertion `left == right` failed: cylinder: a whole turn on each axis
+      left: (5, 1)
+     right: (8, 1)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.185s] ( 72/601) mesh join::tests::every_lane_reads_the_pieces_of_its_split
+  stdout ───
+
+    running 1 test
+    test join::tests::every_lane_reads_the_pieces_of_its_split ... FAILED
+
+    failures:
+
+    failures:
+        join::tests::every_lane_reads_the_pieces_of_its_split
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.17s
+    
+  stderr ───
+
+    thread 'join::tests::every_lane_reads_the_pieces_of_its_split' (3909) panicked at crates/mesh/src/join.rs:1135:13:
+    δ 1000000000: meshes with every inside side split, got FoldedTriangle { face: FaceKey(5v1) }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.014s] (174/601) mesh sizing::tests::a_poisoned_step_refuses_through_the_angular_count
+  stdout ───
+
+    running 1 test
+    test sizing::tests::a_poisoned_step_refuses_through_the_angular_count ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::a_poisoned_step_refuses_through_the_angular_count
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::a_poisoned_step_refuses_through_the_angular_count' (4170) panicked at crates/mesh/src/sizing.rs:1692:9:
+    assertion `left == right` failed
+      left: Ok(5)
+     right: Ok(8)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.011s] (175/601) mesh sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read
+  stdout ───
+
+    running 1 test
+    test sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read' (4173) panicked at crates/mesh/src/sizing.rs:1603:21:
+    assertion `left == right` failed: 2 eighths read as 2.5132741228718345e0 at the step 1
+      left: Ok(3)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.009s] (182/601) mesh sizing::tests::every_step_function_answers_its_theorem_past_the_cap
+  stdout ───
+
+    running 1 test
+    test sizing::tests::every_step_function_answers_its_theorem_past_the_cap ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::every_step_function_answers_its_theorem_past_the_cap
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::every_step_function_answers_its_theorem_past_the_cap' (4186) panicked at crates/mesh/src/sizing.rs:1484:9:
+    the ellipse's step 1.1384199576606164 is past the cap
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.017s] (184/601) mesh sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges
+  stdout ───
+
+    running 1 test
+    test sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges' (4190) panicked at crates/mesh/src/sizing.rs:1636:13:
+    assertion `left == right` failed: 1 eighths, lengthened just over 0.1111111111111111
+      left: Ok(1)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.013s] (188/601) mesh sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn
+  stdout ───
+
+    running 1 test
+    test sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn ... FAILED
+
+    failures:
+
+    failures:
+        sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn' (4198) panicked at crates/mesh/src/sizing.rs:1665:9:
+    assertion `left == right` failed
+      left: 0.24
+     right: 0.140625
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.017s] (231/601) mesh trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane
+  stdout ───
+
+    running 1 test
+    test trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane ... FAILED
+
+    failures:
+
+    failures:
+        trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane' (4351) panicked at crates/mesh/src/trimmed.rs:6608:17:
+    assertion `left == right` failed: δ 3, face FaceKey(3v1): the pinned count
+      left: 36
+     right: 64
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.009s] (247/601) mesh trimmed::tests::repeat_columns_answers_the_least_count_that_clears
+  stdout ───
+
+    running 1 test
+    test trimmed::tests::repeat_columns_answers_the_least_count_that_clears ... FAILED
+
+    failures:
+
+    failures:
+        trimmed::tests::repeat_columns_answers_the_least_count_that_clears
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'trimmed::tests::repeat_columns_answers_the_least_count_that_clears' (4396) panicked at crates/mesh/src/trimmed.rs:5557:9:
+    assertion `left == right` failed: the angular cap's count over a whole turn
+      left: 5
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.047s] (261/601) mesh::all a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count
+  stdout ───
+
+    running 1 test
+    test a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count ... FAILED
+
+    failures:
+
+    failures:
+        a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.03s
+    
+  stderr ───
+
+    thread 'a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count' (4440) panicked at crates/mesh/tests/a_cut_sphere_wedge_meshes.rs:62:9:
+    assertion `left == right` failed: θ 0.6, δ 0.2: the sphere face's triangles (guard raised the count: false)
+      left: 6
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.024s] (266/601) mesh::all a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts
+  stdout ───
+
+    running 1 test
+    test a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts ... FAILED
+
+    failures:
+
+    failures:
+        a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts' (4471) panicked at crates/mesh/tests/a_rim_corner_is_the_lifts.rs:85:9:
+    assertion `left == right` failed: δ 0.3: the boss's sphere face lays one row over its quarter turn
+      left: [15]
+     right: [24]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.010s] (268/601) mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none
+  stdout ───
+
+    running 1 test
+    test a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none ... FAILED
+
+    failures:
+
+    failures:
+        a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.00s
+    
+  stderr ───
+
+    thread 'a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none' (4483) panicked at crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs:106:9:
+    assertion `left == right` failed: δ 10: one row, the octagonal bipyramid
+      left: 10
+     right: 16
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   4.018s] (270/601) mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest
+  stdout ───
+
+    running 1 test
+    test d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest ... FAILED
+
+    failures:
+
+    failures:
+        d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 4.00s
+    
+  stderr ───
+
+    thread 'd9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest' (4489) panicked at crates/mesh/tests/d9_mesh_goldens.rs:469:5:
+    the mesh moved for 2 of 54 body/δ pairs at eps=0.000000001:
+      cone at delta=0.15: 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   4.076s] (283/601) mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads
+  stdout ───
+
+    running 1 test
+    test d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads ... FAILED
+
+    failures:
+
+    failures:
+        d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 4.07s
+    
+  stderr ───
+
+    thread 'd9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads' (4495) panicked at crates/mesh/tests/d9_mesh_goldens.rs:563:5:
+    the mesh is not a function of (body, delta) alone at eps=0.000000001:
+      cone at delta=0.15: 1 thread 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: 1 thread d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.080s] (471/601) mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+  stdout ───
+
+    running 1 test
+    test reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice ... FAILED
+
+    failures:
+
+    failures:
+        reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.07s
+    
+  stderr ───
+
+    thread 'reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice' (5698) panicked at crates/mesh/tests/reach_probes.rs:1482:9:
+    assertion `left == right` failed: the halves' triangles, above and below
+      left: [554, 174]
+     right: [554, 358]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.019s] (564/601) mesh::all split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+  stdout ───
+
+    running 1 test
+    test split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit ... FAILED
+
+    failures:
+
+    failures:
+        split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.01s
+    
+  stderr ───
+
+    thread 'split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit' (6305) panicked at crates/mesh/tests/split_rulings.rs:1459:17:
+    the bored ball, sign 1, unsplit, placed, δ 3: encloses 1.3592342903111942 of the body's volume
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.047s] (570/601) mesh::all split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+  stdout ───
+
+    running 1 test
+    test split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge ... FAILED
+
+    failures:
+
+    failures:
+        split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.03s
+    
+  stderr ───
+
+    thread 'split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge' (6342) panicked at crates/mesh/tests/split_rulings.rs:244:5:
+    assertion `left == right` failed: the ball of 1.05 bored with sign 1, its seam split at [0.5], δ 3: the sides the join split in the walked faces
+      left: 9
+     right: 15
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed
+##[error]thread 'chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths' (3779) panicked at crates/mesh/src/chart_table.rs:810:13:
+assertion `left == right` failed: cylinder: a whole turn on each axis
+ left: (5, 1)
+right: (8, 1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+##[error]thread 'join::tests::every_lane_reads_the_pieces_of_its_split' (3909) panicked at crates/mesh/src/join.rs:1135:13:
+δ 1000000000: meshes with every inside side split, got FoldedTriangle { face: FaceKey(5v1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+##[error]15 more failing tests: see the step summary / the job's last lines
+##[error]Process completed with exit code 100.
+##[group]Run cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+shell: /usr/bin/bash -e {0}
+env:
+  NEXTEST_VERSION: 0.9.140
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_LTO: off
+  CARGO_PROFILE_TEST_LTO: off
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  RUSTC_WORKSPACE_WRAPPER: /home/runner/work/cad/cad/scripts/rustc-test-crates-opt0.sh
+  CAD_OPT0_LOG: /home/runner/work/_temp/opt0.log
+##[endgroup]
+FAIL [eps default] mesh chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths
+    thread 'chart_table::tests::a_whole_turn_counts_eight_on_an_angles_axis_and_one_on_a_lengths' (3779) panicked at crates/mesh/src/chart_table.rs:810:13:
+    assertion `left == right` failed: cylinder: a whole turn on each axis
+      left: (5, 1)
+     right: (8, 1)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh join::tests::every_lane_reads_the_pieces_of_its_split
+    thread 'join::tests::every_lane_reads_the_pieces_of_its_split' (3909) panicked at crates/mesh/src/join.rs:1135:13:
+    δ 1000000000: meshes with every inside side split, got FoldedTriangle { face: FaceKey(5v1) }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh sizing::tests::a_poisoned_step_refuses_through_the_angular_count
+    thread 'sizing::tests::a_poisoned_step_refuses_through_the_angular_count' (4170) panicked at crates/mesh/src/sizing.rs:1692:9:
+    assertion `left == right` failed
+      left: Ok(5)
+     right: Ok(8)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read
+    thread 'sizing::tests::a_whole_eighth_of_a_turn_counts_alike_however_it_was_read' (4173) panicked at crates/mesh/src/sizing.rs:1603:21:
+    assertion `left == right` failed: 2 eighths read as 2.5132741228718345e0 at the step 1
+      left: Ok(3)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh sizing::tests::every_step_function_answers_its_theorem_past_the_cap
+    thread 'sizing::tests::every_step_function_answers_its_theorem_past_the_cap' (4186) panicked at crates/mesh/src/sizing.rs:1484:9:
+    the ellipse's step 1.1384199576606164 is past the cap
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges
+    thread 'sizing::tests::every_whole_eighth_sits_a_ninth_of_a_piece_off_its_counts_edges' (4190) panicked at crates/mesh/src/sizing.rs:1636:13:
+    assertion `left == right` failed: 1 eighths, lengthened just over 0.1111111111111111
+      left: Ok(1)
+     right: Ok(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn
+    thread 'sizing::tests::the_cap_is_nine_sixty_fourths_of_a_turn' (4198) panicked at crates/mesh/src/sizing.rs:1665:9:
+    assertion `left == right` failed
+      left: 0.24
+     right: 0.140625
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane
+    thread 'trimmed::tests::a_tube_thinner_than_its_sag_meshes_on_the_chart_lane' (4351) panicked at crates/mesh/src/trimmed.rs:6608:17:
+    assertion `left == right` failed: δ 3, face FaceKey(3v1): the pinned count
+      left: 36
+     right: 64
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh trimmed::tests::repeat_columns_answers_the_least_count_that_clears
+    thread 'trimmed::tests::repeat_columns_answers_the_least_count_that_clears' (4396) panicked at crates/mesh/src/trimmed.rs:5557:9:
+    assertion `left == right` failed: the angular cap's count over a whole turn
+      left: 5
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count
+    thread 'a_cut_sphere_wedge_meshes::a_cut_sphere_wedge_meshes_at_the_least_column_count' (4440) panicked at crates/mesh/tests/a_cut_sphere_wedge_meshes.rs:62:9:
+    assertion `left == right` failed: θ 0.6, δ 0.2: the sphere face's triangles (guard raised the count: false)
+      left: 6
+     right: 8
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts
+    thread 'a_rim_corner_is_the_lifts::a_rim_corner_is_the_lifts' (4471) panicked at crates/mesh/tests/a_rim_corner_is_the_lifts.rs:85:9:
+    assertion `left == right` failed: δ 0.3: the boss's sphere face lays one row over its quarter turn
+      left: [15]
+     right: [24]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none
+    thread 'a_thin_lemons_poles_are_its_rows::a_thin_lemon_takes_one_row_where_its_steps_ask_none' (4483) panicked at crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs:106:9:
+    assertion `left == right` failed: δ 10: one row, the octagonal bipyramid
+      left: 10
+     right: 16
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest
+    thread 'd9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest' (4489) panicked at crates/mesh/tests/d9_mesh_goldens.rs:469:5:
+    the mesh moved for 2 of 54 body/δ pairs at eps=0.000000001:
+      cone at delta=0.15: 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads
+    thread 'd9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads' (4495) panicked at crates/mesh/tests/d9_mesh_goldens.rs:563:5:
+    the mesh is not a function of (body, delta) alone at eps=0.000000001:
+      cone at delta=0.15: 1 thread 1d60acc2a40c9896, committed 13096cd8f2fa66cc
+      washer at delta=0.15: 1 thread d6cd60f1fa31e269, committed 2965b1fc027c1db5
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+    thread 'reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice' (5698) panicked at crates/mesh/tests/reach_probes.rs:1482:9:
+    assertion `left == right` failed: the halves' triangles, above and below
+      left: [554, 174]
+     right: [554, 358]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+    thread 'split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit' (6305) panicked at crates/mesh/tests/split_rulings.rs:1459:17:
+    the bored ball, sign 1, unsplit, placed, δ 3: encloses 1.3592342903111942 of the body's volume
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAIL [eps default] mesh::all split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+    thread 'split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge' (6342) panicked at crates/mesh/tests/split_rulings.rs:244:5:
+    assertion `left == right` failed: the ball of 1.05 bored with sign 1, its seam split at [0.5], δ 3: the sides the join split in the walked faces
+      left: 9
+     right: 15
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+Post job cleanup.
+##[start-action display=cache cargo-nextest;id=__ddca0d75-f296-4933-b736-450de5add69d.cache]
+##[end-action id=__ddca0d75-f296-4933-b736-450de5add69d.cache;outcome=skipped;conclusion=skipped;duration_ms=0]
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/c07cc2e6-b437-4715-99b5-c819c8cd0d66' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/cad/cad
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
