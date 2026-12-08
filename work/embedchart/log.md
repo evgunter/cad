@@ -834,3 +834,10 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - The cylinder both-shared corner fails only `runs_through`. The TMP_PBS_LIFT probe turns all 14 pencil refusals to Embedded, and wall+cap 10/10 at Interval once merged with the parked four-walls reading.
   - The torus reads, but no separator is offered (EMBEDSMOOTH's ground). The cone has reads_curve false (EMBEDCONE's row).
   - Ruled local: go for Step 2, cylinder only. It lands first, then four-walls.
+
+- 2026-12-08: PR 8748 merged at 3ab2839.
+  - ProjectedImage::rate_box refuses past a net's domain. The certificate is unexposed, by `reduced`.
+  - The iso-arc g′ bounds are spelled once, bit-identical (200k-arc probe).
+  - The speed/rate row is rewritten to its residue: P2, open, with TESSLANE's chord budget as the deciding owner.
+  - Filed P3: projected-and-general-chart-box-past-a-nets-domain-boxes-only-the-domain.
+  - main's NaN-skip in the old iso_arc speed fold gave a bound below the true rate, reachable only from a hand-stated IsoArc (no mint).
