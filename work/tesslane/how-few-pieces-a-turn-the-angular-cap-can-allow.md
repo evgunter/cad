@@ -56,13 +56,13 @@ Hosted probes (`probe.yml`, slow set, default ε), each tree one commit changing
 
 The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh not closed) are green at N = 4 on the landed tree.
 
-**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 4 and 3 (runs 47922534014, 47922543984, 47933682648); N = 5 is running (47951951380).
+**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 5, 4 and 3 (runs 47922534014, 47951951380, 47922543984, 47933682648); at N = 5 the run's 30 reds are main's 27 and these three, compared by name.
 
-| row | N = 6 | N = 4 | N = 3 |
-|---|---|---|---|
-| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same |
-| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
-| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (3, 8) | (2, 6) |
+| row | N = 6 | N = 5 | N = 4 | N = 3 |
+|---|---|---|---|---|
+| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same | the same |
+| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a three-face cap of height 0.05 toward latitude 70, azimuth 20, at δ 1 encloses 0.257 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
+| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (4, 10) | (3, 8) | (2, 6) |
 
 **The tour** (the lane's local release build of `demo-tour`, each exported STL's triangle count against N = 8; frames not rendered): at N = 6, 82 of 83 STLs have the same count and `sheave.stl` goes 588 → 584. N = 4 and N = 3 (reported 2026-12-08T02:49Z): the tour runs to its end at both, and the same 82 keep their counts, with `sheave.stl` at 584 as at 6. Why the sheave moves is not read.
 
@@ -82,7 +82,6 @@ Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and
 **The five traces the designers asked for are run** ("Traces", below). What is still owed before the number moves:
 
 - The rim-chord fold cured in both lanes: `a-shallow-frustum-walks-into-a-fold` (the walk, no cure) and `a-thin-torus-less-a-box-folds-past-its-rim-chord` (the chart arm, whose cure walks onto the rim). The torus face's refusal at N = 5 is the second of these arriving sooner (trace 6: a thin torus reaches it at 8 once the box's plane moves), so it states no width, and by the designers' condition the expected value is 5. A smaller N meets both more often, so they are mended first.
-- `sweep` at N = 5 hosted (run 47951951380), read against main's 27 and the three rows above.
 - Why a coarser lattice beside a sphere's pole turns a two-round cure into one that does not converge (the pole-circle cell at δ 0.2, at 6 and 5).
 
 **Owed whatever the value:**
