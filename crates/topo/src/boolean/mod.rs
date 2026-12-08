@@ -8698,10 +8698,9 @@ pub(crate) struct TangentCert {
 pub(crate) struct TangentLine<T: Real> {
     /// The line, `origin + t·dir` with `dir` unit.
     pub(crate) carrier: geom::Curve3<T>,
-    /// Where both faces' extents along it meet, widened by the band's pad
-    /// ([`witness_pad`]): the extent the glue door's table meters the
-    /// witness over. Empty where `.0 > .1`.
-    pub(crate) witness: (T, T),
+    /// The union of the two faces' extents along it, widened by the
+    /// band's pad ([`witness_pad`]).
+    pub(crate) span: (T, T),
     /// Where both faces' extents along it meet: empty where `.0 > .1`.
     pub(crate) overlap: (T, T),
     /// The margin that decided the carriers tangent.
@@ -8736,10 +8735,10 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     };
     match geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents) {
         Ok(geom_brep::TangentLocus::Line { line, gap }) => {
-            let (witness, overlap) = witness_span(a, fa, b, fb, &line, band)?;
+            let (span, overlap) = witness_span(a, fa, b, fb, &line, band)?;
             Ok(Ok(TangentLine {
                 carrier: geom::Curve3::Line(line),
-                witness,
+                span,
                 overlap,
                 gap,
             }))
@@ -9104,27 +9103,18 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     what: "the glue door: a tangent line's carrier is not a line",
                 }));
             }
-            // The table reads the touch where both faces are (tier 3′):
-            // faces apart along the line touch along it nowhere.
-            match tangent_extents_meet(line.witness, band) {
-                Ok(true) => {}
-                Ok(false) => return Err(NotTangent),
-                Err(diag) => {
-                    return Err(Refused(BooleanError::coincidence(
-                        Coincide::TangentLocus,
-                        read,
-                        diag,
-                    )));
-                }
-            }
-            (
-                line.carrier,
-                line.witness.0,
-                line.witness.1,
-                None,
-                line.gap,
-                Some(line.overlap),
-            )
+            // The table reads the touch where both faces are (tier 3′),
+            // where their extents along the line meet along a length.
+            // Where they do not, no touch along the line is recorded
+            // ([`locus_through_both_faces`]): the class is used only by
+            // readers of each face's own reach from where they meet, so
+            // the table reads across both faces' reach.
+            let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
+                line.overlap
+            } else {
+                line.span
+            };
+            (line.carrier, t0, t1, None, line.gap, Some(line.overlap))
         }
         Err(geom_brep::TangentLocusError::Escalated(diag)) => {
             return Err(Refused(BooleanError::coincidence(
@@ -9596,16 +9586,18 @@ impl From<UnreadFace> for BooleanError {
     }
 }
 
-/// The parameter spans of the line `origin + t·dir` (`dir` unit) where
-/// the two faces' extents along it meet: once widened by the band's pad
-/// ([`witness_pad`], a tolerance: a witness point stands within the band
-/// of each face, not on it), the extent the glue door's table meters the
-/// witness over, and once not, the overlap ([`locus_through_both_faces`]),
-/// which widened would read extents meeting at one point as meeting
-/// along a length, where no interiors meet. Each face's span is its
-/// cover's range along the line ([`crate::cover::face_cover`],
-/// [`geom::cover::Cover::range_along`]), which holds every point of the
-/// face.
+/// The parameter spans of the line `origin + t·dir` (`dir` unit) the
+/// two faces reach along it: their union, and their overlap, where both
+/// faces' extents meet ([`locus_through_both_faces`]), the extent the
+/// glue door's table meters the witness over where it is a length. Each
+/// face's span is its cover's range along the line
+/// ([`crate::cover::face_cover`], [`geom::cover::Cover::range_along`]),
+/// which holds every point of the face. The union is widened by the
+/// band's pad ([`witness_pad`], a tolerance: a witness point stands
+/// within the band of each face, not on it), which can only meter the
+/// witness over more. The overlap is not: widened, it would read extents
+/// meeting at one point as meeting along a length, where no interiors
+/// meet.
 #[allow(clippy::type_complexity)]
 fn witness_span<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
@@ -9627,8 +9619,10 @@ fn witness_span<T: geom_brep::ScalarLanes>(
     };
     let (sa, sb) = (span(a, fa, Operand::A)?, span(b, fb, Operand::B)?);
     let pad = witness_pad::<T>(band);
-    let overlap = (sa.0.max(sb.0), sa.1.min(sb.1));
-    Ok(((overlap.0 - pad, overlap.1 + pad), overlap))
+    Ok((
+        (sa.0.min(sb.0) - pad, sa.1.max(sb.1) + pad),
+        (sa.0.max(sb.0), sa.1.min(sb.1)),
+    ))
 }
 
 /// Whether two faces' extents along their tangent line meet along a
