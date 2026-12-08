@@ -45,12 +45,19 @@ def coarse(code_s):
     rest = parts[2] if len(parts) > 2 else ''
     if rest.startswith('both-presented'):
         m = rest.split(':')[1]
-        return 'touch:both-presented:' + m
+        return 'touch:both-presented:' + m + (':ext-rounding' if 'ext=rounding' in rest else '')
     if rest.startswith('unpresented'):
-        st = rest.split(':', 1)[1].split('|')
+        # unpresented:r<refine>:<kind>:<state>|<kind>:<state>|ext=...
+        st = rest.split(':', 2)[2].split('|')[:2]
         tags = sorted(s.split(':', 1)[1].split('@')[0] for s in st)
         return 'touch:unpresented:' + '+'.join(tags)
     return 'touch:' + parts[1] + ':' + rest.split(':')[0].split('=')[0]
+
+
+def ext_rounding(code_s):
+    """a touching split whose pair's extent is a rounding: no rate levers
+    past the departure threshold at any depth (the extent is the faces')."""
+    return code_s is not None and code_s.startswith('touch:') and 'ext=rounding' in code_s
 
 
 def strict(code_s):
@@ -242,3 +249,45 @@ for a, v in ref.items():
         chain.append(coarse(rs(p))); p = N[p]['parent']
     lin[('fixed in lineage from depth %s' % min(ds)) if ds else 'no fixed reason in lineage'] += 1
 for k, n in sorted(lin.items(), key=lambda kv: -kv[1]): print(f'{n:5d}  {k}')
+
+print('\n== the extent-rounding class (a pair whose extent no rate can lever past the threshold)')
+ec = collections.Counter(); ec_anc = collections.Counter()
+agg2 = collections.Counter(); per2 = []
+for a, v in ref.items():
+    N, C = nodes[a], codes[a]
+    has_child = collections.Counter(N[n]['parent'] for n in N)
+    rs = lambda n: C.get(N[n]['reason']) if N[n]['reason'] else None
+    for n in N:
+        if not has_child[n]: continue
+        c = rs(n)
+        if ext_rounding(c): ec['touching splits, extent a rounding'] += 1
+        elif c and c.startswith('touch:'): ec['touching splits, extent not a rounding'] += 1
+        if c and c.startswith('distance:'):
+            p = N[n]['parent']
+            while p:
+                pc = rs(p)
+                if pc and pc.startswith('touch:'):
+                    ec_anc['distance splits whose nearest touching ancestor is ' + ('a rounding' if ext_rounding(pc) else 'not a rounding')] += 1
+                    break
+                p = N[p]['parent']
+            else:
+                ec_anc['distance splits with no touching ancestor'] += 1
+    # first depth of the class on the ask, and what follows; and the same with the fixed reasons
+    for name, pred in (('rounding', ext_rounding), ('fixed', fixed), ('fixed or rounding', lambda c: fixed(c) or ext_rounding(c))):
+        ds = [N[n]['depth'] for n in N if N[n]['reason'] and pred(rs(n))]
+        if not ds:
+            agg2[(name, 'asks with none')] += 1
+            continue
+        d = min(ds)
+        agg2[(name, 'asks with one')] += 1
+        agg2[(name, 'splits')] += sum(1 for n in N if has_child[n])
+        agg2[(name, 'secs')] += sum(N[n]['secs'] for n in N)
+        agg2[(name, 'splits after')] += sum(1 for n in N if has_child[n] and N[n]['depth'] > d)
+        agg2[(name, 'secs after')] += sum(N[n]['secs'] for n in N if N[n]['depth'] > d)
+        if name == 'rounding': per2.append(d)
+for k, n in ec.most_common(): print(f'{n:9d}  {k}')
+for k, n in ec_anc.most_common(): print(f'{n:9d}  {k}')
+for k, n in sorted(agg2.items()): print(f'  {k}: {n:.3f}' if isinstance(n, float) else f'  {k}: {n}')
+print('  first depth of a rounding split per ask:', collections.Counter(per2).most_common(12))
+print('  refusing asks by test, rounding-class present:',
+      collections.Counter((v['test'].split('::')[-1][:60], any(ext_rounding(codes[a].get(nodes[a][n]['reason'])) for n in nodes[a] if nodes[a][n]['reason'])) for a, v in ref.items()).most_common(30))

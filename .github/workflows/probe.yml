@@ -59,7 +59,7 @@ jobs:
   probe:
     name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only

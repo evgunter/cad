@@ -9,7 +9,7 @@ def rclass(r):
     w = r['rwhat']
     m = re.search(r'\[(.*)\]$', w); why = m.group(1) if m else ''
     if w.startswith('Uncertified') and why.startswith('stuck-both'):
-        return 'Uncertified/stuck-both (' + '+'.join(sorted(s.split(':')[1] for s in why.split(':',1)[1].split('|'))) + ')'
+        return 'Uncertified/stuck-both (' + '+'.join(sorted(s.split(':')[1] for s in why.split(':',1)[1].split('|')[:2])) + ')'
     if w.startswith('Uncertified') and r['rstop'] == 'depth':
         return 'Uncertified at the depth floor (' + r['rreason'] + ')'
     if w.startswith('Budget') and 'Depth' in w:
