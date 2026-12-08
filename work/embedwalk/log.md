@@ -128,3 +128,7 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - **No verdict moved:** the shadow probe found zero mismatches, and the red sets match main's. The unit is closed.
   - Review dispatched: Fable 5.2, single FULL, CI-only. Its focus: whether the shift equals re-evaluation at both scalars.
   - Probe branches deleted. The cavity target (28 GB) is kept until the review returns.
+- 2026-12-08 — PR 8782 review (Fable 5.2, single FULL): MERGEABLE-WITH-NITS, with no correctness finding.
+  - **The shift is bit-identical to main.** The old code already shifted after evaluating. An independent shadow compared every visited piece's bounds and the budget, not only the answer, and a positive control showed it catches a mutant. Zero mismatches over 84k `wall_told` and 1.19M `copy_misses` calls at default ε, the same at 1e-6, and in topo at 1e-12, across the f64, Interval and Sym cavity gates (runs 48096107705, 48096094691, 48096120313, control 48096149051). The sweep at 1e-12 is unshadowed: run 48096134305 was cancelled by someone else.
+  - The style nits are filed as P3 `a-wall-pieces-images-are-held-apart-from-the-curve-they-were-read-from` and merged without a fix pass.
+  - The cone cavity is still 8–9 s at opt 0. Its residue is EMBED's P2 `the-conical-wedges-certificate-time-is-its-curved-edges-graph-read`; EMBED to weigh raising it.

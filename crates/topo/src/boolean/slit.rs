@@ -203,7 +203,7 @@ use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
-use super::ops::{DoorInBand, PieceRead, piece_reading};
+use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
@@ -212,7 +212,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::lineage::{Fusions, LineageRows, Minted};
+use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
 
 /// Why an edge of the result lying in one of its faces is not parted
@@ -470,12 +470,6 @@ impl EdgeInFaceGap {
     }
 }
 
-/// **The cell of the op's input an edge or a face of the body as it
-/// came to [`part_riders`] lies in** (`super::ops::output_input_end`),
-/// as an operand and its cell, or why it reads back to none
-/// ([`super::ops::Unspelled`]).
-pub(super) type InputEnd<'a> = dyn Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled> + 'a;
-
 /// One edge the material parted ([`part_riders`]).
 #[derive(Clone, Debug)]
 pub(super) struct Parted {
@@ -506,7 +500,10 @@ pub(super) struct Parted {
 /// records that decided the line in the face ([`line_backing`]); a record of a joined end is its
 /// kept vertex's, a record of the edge, or of an end it divides, is held
 /// by the twin too, and any other record naming a face the parting rode
-/// in and did not divide is read again on it ([`reread_on_parted`]).
+/// in and did not divide is read again on it ([`reread_on_parted`]). Each
+/// cell it mints is written into the op's read-back `read_back`
+/// ([`ReadBack::minted_edge`], [`ReadBack::minted_face`]), which reads it
+/// as the cell it was minted from from then on.
 ///
 /// An edge lies in a face `f` it does not bound where its carrier lies
 /// on `f`'s surface and an edge-on-face record names the pair, or `f`
@@ -523,13 +520,18 @@ pub(super) struct Parted {
 /// [`BooleanError::EdgeInFace`] where the parting is not built
 /// ([`EdgeInFaceGap`]); the Euler operators',
 /// the splits' and the re-description's refusals.
-pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
     contacts: &ContactRecords,
-    (rows, input_end): (&mut Vec<crate::Coincidence>, &InputEnd<'_>),
+    (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
     band: Band,
     tol: Tol,
-) -> Result<(Vec<Parted>, ContactRecords), BooleanError> {
+) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
+where
+    T: Decide + crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+{
+    read_back.debug_every_cell_reads_back(body);
     let mut parted = Vec::new();
     // Every edge read so far, parted or not.
     let mut read: BTreeSet<EdgeKey> = BTreeSet::new();
@@ -552,10 +554,6 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     let mut coincident: Vec<(EdgeKey, EdgeKey, FaceKey, Cites)> = Vec::new();
     // Each parting in a curved face: its two edges and the face's surface.
     let mut curved: Vec<(EdgeKey, EdgeKey, crate::geometry::SurfaceKey)> = Vec::new();
-    // Each edge and face a parting or a division minted, to the cell of
-    // the body as it came in that it was minted from, on its carrier.
-    let mut edge_from = Minted::<EdgeKey>::new(LineageRows::EdgeDivisions(None));
-    let mut face_from = Minted::<FaceKey>::new(LineageRows::FaceDivisions);
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -597,7 +595,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
             let division = divide(body, &mut records, edge, &against, band, tol)?;
             for &row in &division.minted {
-                edge_from.push(row)?;
+                read_back.minted_edge(row)?;
             }
             pieces.extend(
                 division
@@ -618,7 +616,9 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     .iter()
                     .flat_map(|p: &Parted| [p.kept, p.minted])
                     .collect();
-                rest_on_boundary(body, &mut records, (v, face), &made, refused, band, tol)?;
+                let piece =
+                    rest_on_boundary(body, &mut records, (v, face), &made, refused, band, tol)?;
+                read_back.minted_edge(piece)?;
             }
         }
         if [start, end]
@@ -671,11 +671,12 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                     super::ops::Unspelled::Lineage => EdgeInFaceGap::LineageUnread,
                 })
             };
-            let on_edge = input_end(Cell::Edge(edge_from.root(edge))).map_err(unspelled)?;
+            let on_edge = read_back.input_end(Cell::Edge(edge)).map_err(unspelled)?;
             // Only an edge reads as minted (the ledger's incidence lists
             // the clone's edges), so a face read back to none is a
             // lineage gap.
-            let on_face = input_end(Cell::Face(face_from.root(face)))
+            let on_face = read_back
+                .input_end(Cell::Face(face))
                 .map_err(|_| refused(EdgeInFaceGap::LineageUnread))?;
             Backed::Own {
                 spelled: super::ops::spell(
@@ -693,9 +694,9 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         let p = part(body, edge, face, &joined, band, tol)?;
-        edge_from.push((p.parted.minted, edge))?;
+        read_back.minted_edge((p.parted.minted, edge))?;
         if let Some(divided) = p.parted.divided {
-            face_from.push((divided, face))?;
+            read_back.minted_face((divided, face))?;
         }
         // Read once every parting is made: a slit one makes in a curved
         // face, a later one ending on it may close into a division.
@@ -751,8 +752,12 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             });
         }
     }
-    // A crossing no parting joined leaves its two vertices on one point
-    // apart.
+    // A crossing no parting joined leaves two vertices where the material
+    // is one cone. A division's crossing is joined by the parting of a
+    // later piece, so it is checked here, once every parting is made. An
+    // end rested on a boundary edge is not listed: the parting of its own
+    // edge joins it in the same pass, since `joins` finds the vertex the
+    // rest made on the face's loop, and `part` fuses the two or refuses.
     if let Some(&(_, edge, face)) = crossings.iter().find(|&&(v, ..)| fused.get(v).is_none()) {
         return Err(BooleanError::EdgeInFace {
             edge,
@@ -761,6 +766,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         });
     }
     if parted.is_empty() {
+        read_back.debug_every_cell_reads_back(body);
         return Ok((parted, records));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
@@ -882,6 +888,7 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
         kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
     }
+    read_back.debug_every_cell_reads_back(body);
     Ok((parted, kept))
 }
 
@@ -3729,7 +3736,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     for (&g, on_g) in &crossed_edges {
         let mut minted = Vec::new();
         for &(at, k) in on_g {
-            let split = body.split_edge_onto(g, at, ordered[k].point, tol)?;
+            let split = body.split_edge_at(g, at, ordered[k].point, tol)?;
             minted.push(split.new_edge);
             division_minted.push((split.new_edge, g));
             on_loops.insert(k, split.vertex);
@@ -3746,7 +3753,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             Crossed::Edge(..) => *on_loops.get(&k).ok_or_else(desync)?,
             Crossed::Corner(corner) => corner,
         };
-        let split = body.split_edge_onto(edge, crossing.at, crossing.point, tol)?;
+        let split = body.split_edge_onto(edge, crossing.at, on_boundary, tol)?;
         pieces.push(split.new_edge);
         division_minted.push((split.new_edge, edge));
         ends.push(split.vertex);
@@ -3909,7 +3916,9 @@ fn slot_from_far_end<T: Decide>(
 struct Crossing<T: geom_core::Real> {
     /// The edge's parameter there.
     at: T,
-    /// The point both of the crossing's vertices hold.
+    /// Where the two meet: the bits a crossed edge's vertex is minted at.
+    /// The edge's own vertex there lands on the key of the vertex it
+    /// joins, the crossed edge's or the corner ([`Body::split_edge_onto`]).
     point: Point3<T>,
     /// What the edge crosses.
     crossed: Crossed<T>,
@@ -4079,9 +4088,12 @@ fn touches_boundary_between<T: Decide>(
 }
 
 /// **Rests vertex `v` on a vertex of `face`'s loops**, where one record
-/// puts it inside edge `g` of `face`'s boundary: `g` is divided at `v`'s
-/// point, and the record becomes a vertex-vertex record of `v` and the
-/// new vertex, citing what it cited, which the parting joins ([`part`]).
+/// puts it inside edge `g` of `face`'s boundary: `g` is divided on `v`'s
+/// point key ([`Body::split_edge_onto`]), and the record becomes a
+/// vertex-vertex record of `v` and the new vertex, citing what it cited,
+/// which the parting joins ([`part`]). Returns `(split.new_edge, g)`, the
+/// split's piece and the edge it was divided off, for the parting's
+/// lineage ([`ReadBack::minted_edge`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
 /// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one.
@@ -4104,7 +4116,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     refused: impl Fn(EdgeInFaceGap) -> BooleanError,
     band: Band,
     tol: Tol,
-) -> Result<(), BooleanError> {
+) -> Result<(EdgeKey, EdgeKey), BooleanError> {
     let boundary = body.proven_face(face).edge_set();
     let touched: Vec<EdgeKey> = records
         .vertex_edge()
@@ -4150,7 +4162,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             _ => return Err(refused(EdgeInFaceGap::Unplaced)),
         }
     }
-    let split = body.split_edge_onto(g, at, point, tol)?;
+    let split = body.split_edge_onto(g, at, v, tol)?;
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
     for row in records.rows() {
@@ -4170,7 +4182,7 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
         ));
     }
     *records = rewritten;
-    Ok(())
+    Ok((split.new_edge, g))
 }
 
 /// The vertices a vertex-vertex record puts on `v`'s point.
@@ -4522,12 +4534,16 @@ mod marched_rider {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rider {
-    use super::{EdgeInFaceGap, LiesIn, Placed, conic_or_line_on, part_riders, riders};
+    use super::{
+        EdgeInFaceGap, LiesIn, Placed, ReadBack, conic_or_line_on, divide, part_riders,
+        rest_on_boundary, riders,
+    };
     use crate::Body;
     use crate::boolean::{BooleanError, Cell, Contact, ContactRecords};
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
     use geom_core::{Band, Point3, Tol, Vec3};
+    use std::collections::BTreeSet;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -4658,7 +4674,10 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
+            (
+                &mut Vec::new(),
+                &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
+            ),
             band(),
             Tol::witness(),
         );
@@ -4672,7 +4691,7 @@ mod spline_rider {
                 }) if edge == keel && face == wall
             ),
             "the spline keel refuses unread in the wall, got {:?}",
-            got.map(|(parted, _)| parted.len())
+            got.map(|(parted, ..)| parted.len())
         );
     }
 
@@ -4717,7 +4736,10 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
+            (
+                &mut Vec::new(),
+                &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
+            ),
             band(),
             Tol::witness(),
         );
@@ -4731,7 +4753,7 @@ mod spline_rider {
                 }) if edge == keel && face == roof
             ),
             "the spline keel past the wall refuses at the box's top, got {:?}",
-            got.map(|(parted, _)| parted.len())
+            got.map(|(parted, ..)| parted.len())
         );
     }
 
@@ -4788,6 +4810,30 @@ mod spline_rider {
     /// `[2, 5/2]`, and crosses the notch between. Records: both keel
     /// ends on the face, the keel crossing the notch's two edges.
     fn keel_across_a_notch() -> (Body<f64>, FaceKey, EdgeKey, ContactRecords) {
+        let (body, face, keel, [lo, hi]) = keel_on_the_u((0.5, 2.5));
+        let notch = |y: f64| {
+            edge_between(
+                &body,
+                vertex_at(&body, Point3::new(1.0, y, 1.0)),
+                vertex_at(&body, Point3::new(1.0, y, 2.0)),
+            )
+        };
+        let contacts: ContactRecords = [
+            Contact::new(&body, Cell::Vertex(lo), Cell::Face(face)).unwrap(),
+            Contact::new(&body, Cell::Vertex(hi), Cell::Face(face)).unwrap(),
+            Contact::new(&body, Cell::Edge(keel), Cell::Edge(notch(1.0))).unwrap(),
+            Contact::new(&body, Cell::Edge(keel), Cell::Edge(notch(2.0))).unwrap(),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| Cited::new(c, Cites::decided(u32::try_from(i).unwrap())))
+        .collect();
+        (body, face, keel, contacts)
+    }
+
+    /// [`keel_across_a_notch`]'s U block and keel, the keel over `ys`:
+    /// the body, the U face, the keel and its two ends, the lower first.
+    fn keel_on_the_u(ys: (f64, f64)) -> (Body<f64>, FaceKey, EdgeKey, [crate::VertexKey; 2]) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let u_profile = [
@@ -4817,7 +4863,7 @@ mod spline_rider {
         crate::test_support_fixtures::prism_ops(
             &mut keel_body,
             &[(1.5, 1.0), (1.0, 0.0), (2.0, 0.0)],
-            (0.5, 2.5),
+            ys,
             |x, y, z| Point3::new(y, z, x),
             crate::test_support_fixtures::FaceGeometry::Certified,
             tol,
@@ -4830,27 +4876,89 @@ mod spline_rider {
                 if (frame.origin().x - 1.0).abs() < 1e-12 && frame.axis().x.abs() > 0.99),
             "the U face is the plane x = 1: {normal:?}"
         );
-        let lo = vertex_at(&body, Point3::new(1.0, 0.5, 1.5));
-        let hi = vertex_at(&body, Point3::new(1.0, 2.5, 1.5));
+        let lo = vertex_at(&body, Point3::new(1.0, ys.0, 1.5));
+        let hi = vertex_at(&body, Point3::new(1.0, ys.1, 1.5));
         let keel = edge_between(&body, lo, hi);
-        let notch = |y: f64| {
-            edge_between(
-                &body,
-                vertex_at(&body, Point3::new(1.0, y, 1.0)),
-                vertex_at(&body, Point3::new(1.0, y, 2.0)),
-            )
-        };
-        let contacts: ContactRecords = [
-            Contact::new(&body, Cell::Vertex(lo), Cell::Face(face)).unwrap(),
-            Contact::new(&body, Cell::Vertex(hi), Cell::Face(face)).unwrap(),
-            Contact::new(&body, Cell::Edge(keel), Cell::Edge(notch(1.0))).unwrap(),
-            Contact::new(&body, Cell::Edge(keel), Cell::Edge(notch(2.0))).unwrap(),
-        ]
+        (body, face, keel, [lo, hi])
+    }
+
+    /// The point keys of the vertices of `body` at `p`'s bits, and how
+    /// many vertices sit there.
+    fn keys_at(body: &Body<f64>, p: Point3<f64>) -> (BTreeSet<crate::geometry::PointKey>, usize) {
+        let at: Vec<_> = body
+            .vertices()
+            .filter(|(_, v)| body.points[v.point].same_bits(p))
+            .map(|(_, v)| v.point)
+            .collect();
+        (at.iter().copied().collect(), at.len())
+    }
+
+    /// **A division lands each crossing of the edge on the key of the
+    /// vertex it joins.** The keel across the U's notch, divided against
+    /// the U face: each of its two crossings is a vertex on the keel and
+    /// one on the notch edge it crosses, at one point, on one point key
+    /// (`crates/topo/README.md` tier 3′). Red where the keel's split
+    /// mints a key of its own at the crossing's bits.
+    #[test]
+    fn a_division_lands_each_crossing_on_the_key_it_joins() {
+        let (mut body, face, keel, mut records) = keel_across_a_notch();
+        let division = divide(
+            &mut body,
+            &mut records,
+            keel,
+            &[face],
+            band(),
+            Tol::witness(),
+        )
+        .expect("the keel divides at the notch");
+        assert_eq!(division.crossings.len(), 2, "one crossing per notch edge");
+        for c in division.crossings {
+            let p = body.points[body.vertices[c].point];
+            let (keys, vertices) = keys_at(&body, p);
+            assert_eq!(
+                vertices, 2,
+                "the keel's and the notch edge's vertex at {p:?}"
+            );
+            assert_eq!(keys.len(), 1, "the two vertices at {p:?} on one point key");
+        }
+    }
+
+    /// **An end resting inside a boundary edge divides it on the end's
+    /// key.** The keel run from `y = 0` to `y = ½`: its lower end lies
+    /// inside the U face's edge `y = 0`, by a vertex-on-edge record. The
+    /// edge is divided there, and the new vertex sits on the end's point
+    /// key. Red where the split mints a key of its own at the end's bits.
+    #[test]
+    fn an_end_resting_on_a_boundary_edge_divides_it_on_its_key() {
+        let (mut body, face, _, [lo, _]) = keel_on_the_u((0.0, 0.5));
+        let edge = edge_between(
+            &body,
+            vertex_at(&body, Point3::new(1.0, 0.0, 0.0)),
+            vertex_at(&body, Point3::new(1.0, 0.0, 2.0)),
+        );
+        let mut records: ContactRecords = [Cited::new(
+            Contact::new(&body, Cell::Vertex(lo), Cell::Edge(edge)).unwrap(),
+            Cites::decided(0),
+        )]
         .into_iter()
-        .enumerate()
-        .map(|(i, c)| Cited::new(c, Cites::decided(u32::try_from(i).unwrap())))
         .collect();
-        (body, face, keel, contacts)
+        rest_on_boundary(
+            &mut body,
+            &mut records,
+            (lo, face),
+            &BTreeSet::new(),
+            |gap| BooleanError::EdgeInFace { edge, face, gap },
+            band(),
+            Tol::witness(),
+        )
+        .expect("the end rests on the edge");
+        let (keys, vertices) = keys_at(&body, Point3::new(1.0, 0.0, 1.5));
+        assert_eq!(vertices, 2, "the keel's end and the edge's new vertex");
+        assert_eq!(
+            keys,
+            BTreeSet::from([body.vertices[lo].point]),
+            "both on the end's key"
+        );
     }
 
     /// **A spline keel across a notch refuses.** The U face's keel lies
@@ -4874,7 +4982,10 @@ mod spline_rider {
         let got = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &|c| Ok((crate::boolean::Operand::A, c))),
+            (
+                &mut Vec::new(),
+                &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
+            ),
             band(),
             Tol::witness(),
         );
@@ -4888,8 +4999,149 @@ mod spline_rider {
                 }) if edge == keel && f == face
             ),
             "the spline keel across the notch refuses unread in the U face, got {:?}",
-            got.map(|(parted, _)| parted.len())
+            got.map(|(parted, ..)| parted.len())
         );
+    }
+
+    /// The wall's edge along `z`, from `(0, 0, z)` to `(0, 1, z)`.
+    fn wall_edge_at(body: &Body<f64>, z: f64) -> EdgeKey {
+        edge_between(
+            body,
+            vertex_at(body, Point3::new(0.0, 0.0, z)),
+            vertex_at(body, Point3::new(0.0, 1.0, z)),
+        )
+    }
+
+    /// The keel of [`box_and_keel`] over `z`, the body made one solid as
+    /// the op's output stage is (the parting's kills run across the two
+    /// shells), parted with its ends placed by `ends` (given the keel's
+    /// ends, the wall and the wall's edges along `z = 0` and `z = 1`):
+    /// what the read-back reads each edge and face of the result as, the
+    /// input being the body as it came in (`Operand::A`, every cell read
+    /// as itself). Asserts the keel is the one edge parted, in the wall,
+    /// and that every edge and face of the result reads back to a cell
+    /// the body came in with; returns each edge's and face's reading, the
+    /// wall and its two edges.
+    #[allow(clippy::type_complexity)]
+    fn part_the_keel(
+        z: (f64, f64),
+        ends: impl Fn([crate::VertexKey; 2], FaceKey, [EdgeKey; 2]) -> [(Cell, Cell); 2],
+    ) -> (
+        Vec<(EdgeKey, Cell)>,
+        Vec<(FaceKey, Cell)>,
+        FaceKey,
+        [EdgeKey; 2],
+    ) {
+        let (mut body, wall, keel, ends_at) = box_and_keel(z);
+        body.merge_all_solids().unwrap();
+        let rims = [0.0, 1.0].map(|z| wall_edge_at(&body, z));
+        let contacts = records(&body, &ends(ends_at, wall, rims));
+        let edges: BTreeSet<EdgeKey> = body.edges().map(|(e, _)| e).collect();
+        let faces: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
+        let mut read_back = ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)));
+        let (parted, _) = part_riders(
+            &mut body,
+            &contacts,
+            (&mut Vec::new(), &mut read_back),
+            band(),
+            Tol::witness(),
+        )
+        .expect("the keel parts the wall");
+        assert!(
+            matches!(parted[..], [ref p] if p.kept == keel && p.face == wall),
+            "the keel is the one edge parted, in the wall"
+        );
+        let read = |c: Cell| read_back.input_end(c).map(|(_, cell)| cell).unwrap();
+        let edge_reads: Vec<(EdgeKey, Cell)> = body
+            .edges()
+            .map(|(e, _)| (e, read(Cell::Edge(e))))
+            .collect();
+        let face_reads: Vec<(FaceKey, Cell)> = body
+            .faces()
+            .map(|(f, _)| (f, read(Cell::Face(f))))
+            .collect();
+        for &(e, r) in &edge_reads {
+            assert!(
+                matches!(r, Cell::Edge(r) if edges.contains(&r)),
+                "{e:?} reads back to an edge the body came in with, not {r:?}"
+            );
+        }
+        for &(f, r) in &face_reads {
+            assert!(
+                matches!(r, Cell::Face(r) if faces.contains(&r)),
+                "{f:?} reads back to a face the body came in with, not {r:?}"
+            );
+        }
+        (edge_reads, face_reads, wall, rims)
+    }
+
+    /// **A boundary edge's piece reads back as the edge.** The keel runs
+    /// up the wall from `(0, ½, 0)`, inside the wall's bottom edge by a
+    /// vertex-on-edge record, to `(0, ½, ½)`, on the wall by a
+    /// vertex-on-face record: the parting divides the bottom edge where
+    /// the keel's end rests on it ([`rest_on_boundary`]) and parts the
+    /// keel in the wall, which it does not divide. Every edge and face of
+    /// the result reads back to a cell the body came in with, the twin
+    /// among them, and both of the bottom edge's pieces to the bottom
+    /// edge. Red where the piece `rest_on_boundary` splits off, or the
+    /// twin, is left out of the read-back.
+    #[test]
+    fn a_boundary_edges_piece_reads_back_as_the_edge() {
+        let (edges, faces, wall, [bottom, _]) =
+            part_the_keel((0.0, 0.5), |[lo, hi], wall, [bottom, _]| {
+                [
+                    (Cell::Vertex(lo), Cell::Edge(bottom)),
+                    (Cell::Vertex(hi), Cell::Face(wall)),
+                ]
+            });
+        let bottom = Cell::Edge(bottom);
+        let pieces = edges.iter().filter(|&&(_, r)| r == bottom).count();
+        assert_eq!(
+            pieces, 2,
+            "the bottom edge, divided where the keel's end rests on it, reads back from both pieces"
+        );
+        assert_eq!(
+            faces
+                .iter()
+                .filter(|&&(_, r)| r == Cell::Face(wall))
+                .count(),
+            1,
+            "the wall, parted and not divided, is one face"
+        );
+    }
+
+    /// **A face the parting divides reads back from both pieces.** The
+    /// keel runs up the wall from `(0, ½, 0)` to `(0, ½, 1)`, each end
+    /// inside one of the wall's edges along `z = 0` and `z = 1` by a
+    /// vertex-on-edge record: the parting divides both edges where the
+    /// ends rest and divides the wall along the keel. Both of the wall's
+    /// pieces read back as the wall, and every other edge and face to a
+    /// cell the body came in with. Red where the divided face is left out
+    /// of the read-back.
+    #[test]
+    fn a_face_the_parting_divides_reads_back_from_both_pieces() {
+        let (edges, faces, wall, rims) = part_the_keel((0.0, 1.0), |[lo, hi], _, [bottom, top]| {
+            [
+                (Cell::Vertex(lo), Cell::Edge(bottom)),
+                (Cell::Vertex(hi), Cell::Edge(top)),
+            ]
+        });
+        assert_eq!(
+            faces
+                .iter()
+                .filter(|&&(_, r)| r == Cell::Face(wall))
+                .count(),
+            2,
+            "the wall, divided along the keel, reads back from both pieces"
+        );
+        for (z, rim) in [0.0, 1.0].into_iter().zip(rims) {
+            let edge = Cell::Edge(rim);
+            assert_eq!(
+                edges.iter().filter(|&&(_, r)| r == edge).count(),
+                2,
+                "the wall's edge at z = {z}, divided where an end rests, reads back from both pieces"
+            );
+        }
     }
 
     /// A C0 quadratic B-spline whose `x` vanishes at the nine parameters

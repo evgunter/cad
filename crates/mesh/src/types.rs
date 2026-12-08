@@ -250,9 +250,10 @@ pub enum TessellateError {
         allowance: f64,
     },
     /// A face's constrained triangulation could not be built. Either
-    /// the CDT rejected a point or a boundary constraint (a non-finite or
-    /// out-of-range chart coordinate, a side crossing another: corrupt
-    /// geometry surfaced as a typed error), or, on the chart lane, a
+    /// the CDT rejected a point (a non-finite or out-of-range chart
+    /// coordinate) or a boundary constraint (a side crossing another:
+    /// corrupt geometry, or a valid body's chorded loops where δ is
+    /// coarse beside a curve), or, on the chart lane, a
     /// point the mesher placed entered at an existing vertex or sat on a
     /// boundary side or a crease link. The lane merges and moves no
     /// point (`crates/mesh/README.md` `[mesh.sizing]`): its lattice
@@ -300,6 +301,20 @@ pub enum TessellateError {
         /// The face whose loops bound nothing.
         face: FaceKey,
     },
+    /// A planar or trimmed face's loops, chorded at this δ, do not
+    /// bound the face: the even-odd fill of their polygons puts the
+    /// face on one hand of some sides and on the other hand of the
+    /// rest (`region::require_fill_bounds_face`). A ring smaller than
+    /// the sag of a chord beside it can land outside its outer loop's
+    /// polygon, or inside another ring's, where the fill meshes its
+    /// inside as face. A finer δ chords the loops closer to the curves
+    /// and is the lever. Where this is read on a planar face whose ring
+    /// is wound with its outer loop, the face refuses
+    /// [`Self::TrimLoopOrientation`] instead.
+    ChordedLoopsDoNotBoundFace {
+        /// The face whose chorded loops do not bound it.
+        face: FaceKey,
+    },
     /// The run's tolerance cannot form props' linear decision band —
     /// K·ε overflows. A configuration failure of the run rather than a
     /// statement about the body (the twin of
@@ -325,7 +340,9 @@ pub enum TessellateError {
     /// (`geom_brep::PolygonOrientation::of_face`), so it bounds the face's
     /// complement; or, on any chart, a ring is wound with its outer
     /// loop, against the rule that a ring bounds its face from inside and
-    /// winds the other way, so the face's loops contradict each other;
+    /// winds the other way, so the face's loops contradict each other (on
+    /// a planar face too, read where its fill does not bound it,
+    /// `planar::triangulate_chart`);
     /// or, on any chart, a loop whose signed area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
     /// face by: decided on the polygon's shoelace sum being exactly zero
@@ -626,6 +643,13 @@ impl TessellateError {
                  its boundary, as triangulated, is traversed an odd number of times, \
                  so the even-odd reading marks nothing inside to mesh",
             ),
+            Self::ChordedLoopsDoNotBoundFace { .. } => f.write_str(
+                "tessellate: a face's loops, chorded at this chordal tolerance, do not \
+                 bound it — a ring's polygon lies outside its outer loop's polygon, or \
+                 inside another ring's, though its curve is nested as the face says, so \
+                 the even-odd fill would mesh a hole's inside as face; a finer chordal \
+                 tolerance chords the loops closer to their curves",
+            ),
             Self::PinchWedge { .. } => f.write_str(
                 "tessellate: a face's boundary passes several vertices at one \
                  point, and a triangle there lies in a sector no single pass of \
@@ -639,7 +663,7 @@ impl TessellateError {
                  the run, not a statement about the body",
             ),
             Self::TrimLoopOrientation { .. } => f.write_str(
-                "tessellate: a trimmed face's loops in its chart contradict the \
+                "tessellate: a face's loops in its chart contradict the \
                  face — its outer loop winds against the face's orientation, so it \
                  would bound the face's complement, or a ring winds the same way as \
                  its outer loop, where a ring bounds the face from inside and winds \
