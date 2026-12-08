@@ -43199,16 +43199,78 @@ mod presentation_rows {
     }
 
     /// **Two shared conic arcs are read as one run on a cylinder's
-    /// periodic chart only** ([`cylinder_run`]): [`seam_section`]'s two
-    /// arcs, both shared, on a sphere's chart, whose azimuth is periodic
-    /// and whose chart collapses at its poles, are given no reading, so the
-    /// corner is typed unread at any depth. Red if the cylinder's scope is
-    /// not asked.
+    /// periodic chart only** ([`cylinder_run`]): on [`unit_sphere`], whose
+    /// azimuth is periodic and whose chart collapses at its poles, the
+    /// circle `x = ⅗` and the great circle through `(⅗, 0, ⅘)` square to
+    /// `(⅘, 0, −⅗)`, tangent there, an arc of each leaving it on opposite
+    /// sides (a straight angle of two conics, not one conic), both shared,
+    /// each image its projected row, which the sphere reads by its
+    /// enclosures: the corner is given no reading, so it is typed unread at
+    /// any depth. Red if the cylinder's scope is not asked.
     #[test]
     fn two_shared_conic_arcs_on_a_spheres_chart_are_given_no_run() {
-        let b = seam_section(true, None);
+        use core::f64::consts::FRAC_PI_2;
+        let s = unit_sphere();
+        let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let arc = |key, end: u64, carrier: Curve3<Interval>| {
+            let span = (iv0(0.0), iv0(FRAC_PI_2));
+            let row = geom_brep::chart_pcurve_over(&carrier, span.0, span.1, &s, band())
+                .expect("the circle's row on the sphere");
+            let curve = ChartCurve::of(row, (0.0, FRAC_PI_2), false);
+            assert!(
+                curve.as_ref().is_some_and(ChartCurve::is_enclosed_only),
+                "a projected row"
+            );
+            Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((carrier, span)),
+                ends: [vertex(1), vertex(end)],
+                uses: vec![Use {
+                    plus: key == 10,
+                    image: None,
+                    iso: None,
+                    curve,
+                }],
+            }
+        };
+        let small = Curve3::circle(
+            Point3::new(iv0(0.6), iv0(0.0), iv0(0.0)),
+            v(-1.0, 0.0, 0.0),
+            geom_core::Size::fixture(iv0(0.8)),
+            v(0.0, 0.0, 1.0),
+        );
+        let great = Curve3::circle(
+            origin(),
+            v(0.8, 0.0, -0.6),
+            geom_core::Size::fixture(iv0(1.0)),
+            v(0.6, 0.0, 0.8),
+        );
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![arc(10, 2, small), arc(11, 3, great)],
+            vertices: BTreeMap::from([
+                (vertex(1), p(0.6, 0.0, 0.8)),
+                (vertex(2), p(0.6, 0.8, 0.0)),
+                (vertex(3), p(0.0, -1.0, 0.0)),
+            ]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
         assert!(
-            seam_corner(&unit_sphere(), &b).is_none(),
+            !lies_back(&b.edges[0], &b.edges[1], vertex(1)),
+            "two conics, not one"
+        );
+        assert!(
+            seam_corner(&s, &b).is_none(),
             "a sphere's both-shared corner: no reading"
         );
     }
