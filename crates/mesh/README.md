@@ -116,6 +116,15 @@ more than the work of running it.
   (`schedule.rs`), so a boundary is chorded finely only where its
   image is fast. The image is the face's stored row, whose speed is
   `geom_brep::Pcurve::speed_bound`.
+  A plane, cylinder or cone face's boundary does not cross itself in the
+  face. Where a boundary point of such a face stands past one of that
+  face's chords (the triangle of the chord and the point is wound
+  against the face, by the one fold read) with its foot strictly inside
+  the chord, the chord takes a point at that foot, until none does. Such
+  a face unrolls flat, so a point past a chord there is a boundary that
+  crosses itself, and no triangulation of it is wound outward. Every
+  face is read against the same chords and the cuts are applied
+  together, so no order of edges is read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
@@ -127,6 +136,14 @@ more than the work of running it.
   point already there serves. A triangle that joins the boundary to a
   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
   boundary run is a function of that reach.
+  A point the lane placed that the triangulation joins to a boundary
+  chord it stands past is taken out for good, and the face is
+  triangulated again; no point is added for such a fold. The surface
+  between a chord and its arc, the chord's lens, is inside the chart's
+  polygon and outside the mesh's, so a triangle from the chord to a
+  point there is wound against the face. A triangle of boundary points
+  alone that is wound against its face refuses typed, under its own
+  variant: its chords are the cause, and δ is the lever.
 
 ## The mesher's other constants
 
