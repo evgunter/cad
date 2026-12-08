@@ -55,3 +55,13 @@ Two designers weighed this row and `a-shallow-frustum-walks-into-a-fold` togethe
 Left to the unit by both designers: the variant's name; the budgets of the removal rounds and of the cut pass; whether a correction tries its other free side once a point is barred; how a foot within rounding of a chord's end is decided (an aligned rim must not be cut by a rounding). To measure before building: the cuts made over the suites (none expected on a body that meshes today); the removal on the 12 faces that take fold rounds and on the 72-cell pole map; corrections left refused by a barred point; the cut pass on a planar face with two arcs bowing into it and at a tangent corner. Docs that change with the code: `FoldedTriangle`'s doc and Display text ("a finer δ may clear it" is untrue of the frustum), `trimmed.rs`'s census comment, "gets a point inside it" and "indices only grow", `chords.rs`'s "a pure function of", and `planar.rs`'s comment calling a crossing constraint "corrupt input geometry", which a valid ring reaches (trace 7a).
 
 Not in the signed text, a designer's note with no witness body: the sphere may belong beside the three surfaces (computed on one meridian only).
+
+## Measured against the weighed cure (2026-12-08, trace 7e): a chord is too narrow a word
+
+A local hack in the chart arm that takes out a lattice node instead of adding the centre, on the traced cell (tube 0.1, box at 0.85, N = 8), in two variants (`how-few-pieces-a-turn-the-angular-cap-can-allow`, "Traces", 7e):
+
+- **Taking out only a node whose folded triangle has a constrained boundary chord as its side** (the rule as PR 8761 first worded it): round 1 takes out the 12 nodes of the rows beside the rims; four folds remain, each joining a middle-row node to a rim point and a section-curve point that share no constraint; the centre cure's points for those fold on rim chords and are taken out in turn, and the two alternate until the rounds end. No mesh.
+- **Taking out the node of any folded triangle with exactly two boundary corners**: meshes closed and outward-wound at δ 1e9 and 1, 14 nodes out in two rounds, no centre cure.
+- The N = 5 face (tube 0.25, box at 0.5) meshes under both, one round, 2 nodes.
+
+Both designers have this and are asked what the rule should say; PR 8761's body carries a hold on its first addition until they answer.
