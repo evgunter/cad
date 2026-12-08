@@ -7,7 +7,7 @@ opened: 2026-12-07
 priority: P2
 cost: M
 design: true
-refs: [8683]
+refs: [8683, 8752]
 ---
 
 
@@ -16,47 +16,170 @@ Ev, on PR 8683 (2026-12-07), having asked what the reason for 8 was: "merging no
 ## What is known
 
 - **8 has no derived reason.** The step was "capped at π/4" in the mesh crate's first commit (`b525c4e8bbf`, 2026-07-20) with none given. The constant's doc (`f9b4b4efe5a`, 2026-08-20) gave two: unwrapping a periodic chart by continuity along the boundary walk, and a closed rim of at least 8 chords. The number itself was never put to Ev.
-- **What rests on a piece's width, as far as read (not measured):** unwrapping needed a step under half a turn, and its walk is deleted by unit 6; `join`'s foot read needs a side under half a turn and tests for it; a vertex seen at both ends of a period needs lattice columns between its copies (`trimmed::repeat_columns`); a closed rim has to be a polygon. Each of those is met at 3 or 4 pieces a turn.
 - **`[mesh.sizing]` asks for the coarsest mesh the promises allow.** N is how coarse a round thing gets when δ asks for nothing: at 8 a cylinder under a huge δ is an octagonal prism, at 4 a square one.
 - After the angular cap's unit, N is one constant (`sizing::PIECES_PER_TURN`), and the cap follows from it as turn·(N + 1)/N².
 
-## What is not known
+## What reads a piece's width in `crates/mesh/src` (read 2026-12-08 by the two designers, not run)
 
-The least N the certificates (`cert.rs`), the sphere's cell-shape argument and the fold reads tolerate, and what a coarse-δ mesh at a smaller N looks like in the tour and the viewer.
+The cap unit's first pass listed sites in `walk.rs` and `curved.rs`; both files are gone since unit 6, and that list with them (it is in this file's history). What is live:
 
-## First step
+- `trimmed::walk_face` (a walked face, laid by `ruled_walk::Rows::walk`): every triangle lies within one chord of one row, and a fold is refused (`FoldedTriangle`) with no cure. On a cylinder a triangle with a short side on one rim and its third corner on the other is wound into the face once that corner is a quarter turn round from the short side's middle (its normal's dot with the outward normal there is h·2·sin(w/2)·cos(φ − w/2)). So a walked cylinder face assumes a piece under a quarter turn, and nothing states it.
+- `TrimmedFace::attempt` (every other chart face): a fold is cured by adding a point inside (`inside_point`), up to `MAX_FOLD_ROUNDS` times. It assumes no width.
+- `join::point_at`, the foot of a side's midpoint: tests its range, and a side failing it keeps the chart midpoint. Its doc says the rectangle and walked lanes lay no side wider than a quarter turn, which holds only while N ≥ 5.
+- `trimmed::repeat_columns`: tests (it searches for the least count that clears); its doc spells 8 where any N ≥ 3 serves.
+- `trimmed::reach_graded`: exempts a cone face whose `u` span is at most a quarter turn from grading.
+- `cert::cone_scale`: assumes `|u|·Δu ≤ 32π`; past it a triangle at δ reads as exceeded, a refusal and never a pass.
+- A closed rim has to be a polygon, and a vertex seen at both ends of a period needs lattice lines between its copies: 3.
 
-Measure, do not argue: the `mesh` and `sweep` meshing suites and the tour at N = 6, 4 and 3, listing every failure that is not a count moving (a refusal, a certificate failure, a fold, a mesh not closed or not within δ), with what it rests on. The cap unit's lane was asked for a first pass at N = 6 and 4 on `mesh`; its section goes here. Then the value is Ev's: an `[ev]` PR with the measured floor and frames at the candidates.
+## Measured at N = 6, 5, 4 and 3 (2026-12-07 and 12-08, on the landed cap)
 
-## What rests on N (the cap unit's first pass, 2026-12-07)
+Hosted probes (`probe.yml`, slow set, default ε), each tree one commit changing only `sizing::PIECES_PER_TURN`: N = 6, 4, 3 on `9c267bd06d` (the cap unit's lane), N = 5 on main `68635fc5a7` (the orchestrator). Baselines: `mesh` has no red at N = 8 (601 of 601 on main `2dbfe226e5`, run 47938821813); `sweep` has 27 reds on main (run 47926387714), the same 27 by name on the cap's tree and with the cap put back at π/4 (runs 47904696080, 47916421456), so below a `sweep` red counts only if it is not one of those. Every line is read from a panic message; no cause is traced. This supersedes the first pass above where they differ (that pass ran before unit 6 landed, on the fast set only).
 
-On `tesslane/angular-cap` at 4112c97e6a (the cap applied once in `sizing::turn_step`), `PIECES_PER_TURN` edited locally to 6 and to 4 and reverted; `cargo nextest run -p mesh --profile ci` (the per-PR set: no slow rows, no D9 goldens), default ε. Not run: `sweep`, the tour, N = 3, other ε rows.
+**When N is read at all** (arithmetic, for a circle of radius r): the cap is turn·(N + 1)/N², and it is the step only where δ's own step is wider, δ > r·(1 − cos(cap/2)).
 
-**By reading, `crates/mesh/src` outside tests**: what needs a piece of an angular window narrower than some width, and whether it tests or assumes.
+| N | cap | a whole turn | binds when δ/r exceeds |
+|---|---|---|---|
+| 8 | 50.6° | 8 pieces | 0.096 |
+| 6 | 70° | 6 | 0.181 |
+| 5 | 86.4° | 5 | 0.271 |
+| 4 | 112.5° | 4 | 0.444 |
+| 3 | 160° | 3 | 0.826 |
 
-| site | needs | tests or assumes |
+**`mesh` (601 rows).** Rows that only count (a triangle or column count, a D9 digest, a pin that spells 8 or 9/64) are 15 at N = 6, 15 at N = 5, 14 at N = 4, 14 at N = 3. What is not a count:
+
+| N | run | not a count |
 |---|---|---|
-| `walk::loop_polygon`, unwrapping chord points by `Period::near` | consecutive points under half a turn: N ≥ 3 | assumes |
-| `join` (the foot of a side's midpoint) | a side under half a turn in each angle, and on a torus its foot under a quarter turn round the tube | tests; a side failing it keeps the chart midpoint |
-| `trimmed::repeat_columns` (#678's one-column shape) | no span between two copies of one vertex with exactly one column inside | tests: searches for the least clearing count whatever N gives |
-| `curved::pole_columns`, a full revolve's seam | a 2π span never at `nu = 2`: N ≥ 3 | assumes (`the_full_2pi_seam_never_reaches_the_two_column_shape` pins it at N) |
-| a torus face's copies a `v` period apart | rows between them (`work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`): N ≥ 3 | assumes |
-| `curved::grid_counts`, the sphere's wrap strip (π in `v`) | at least 2 rows: any N ≥ 2, and `meridian_rows` floors it at 2 | debug-asserts the floor has nothing to do; true at 8, 6, 4 and 3 |
-| `geom_core::sym::manifest`, the horn cusp's copysign | the next point at `|v| ≥ π − cap`, away from 0: cap under π, N ≥ 2 | assumes |
-| `cert.rs`, every certificate | nothing: each bound is exact or a sup over the triangle's own window at any width | n/a |
-| `cert::cone_scale`, the rounding allowance | `|u|·Δu ≤ 32π`: a chart of 18 turns at N = 8, 8 at N = 4 | assumes; past it a triangle at δ reads as exceeded (a refusal, never a pass) |
-| `sizing::sphere_grid_steps`' aspect lemma | none on N: the cap keeps `min(a, c)/min(b, c) ≤ max(1, a/b)` | n/a |
+| 6 | 47922529184 | `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit`: the bored ball (sign 1, unsplit, placed) at δ 3 encloses 1.105 of the body's volume (the row's bound of 1 is, by its doc, a relation measured on these cells, not a promise) |
+| 5 | 47951948028 | the same row at 1.359; `join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9 refuses `FoldedTriangle` (face 5v1) |
+| 4 | 47922539202 | `FoldedTriangle` (face 3v1) on the bored ball in three rows (`join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9, `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit` and `split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge` at δ 3); `the_one_slit_band::a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row`: "the band lays a lattice: rows [], 0 columns" |
+| 3 | 47928327726 | the same four, and `join::tests::a_natural_body_holds_every_piece_its_split_makes` at δ 1e9: "the split made 0 pieces on the sphere and held 0" |
 
-**By running.** Count pins that name 8 go red at both (`the_full_2pi_seam_never_reaches_the_two_column_shape`, `a_whole_eighth_of_a_turn_counts_alike_however_it_was_read`, `a_poisoned_step_refuses_through_the_angular_count`, `repeat_columns_answers_the_least_count_that_clears`) and three triangle counts move (`a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`, `a_cut_sphere_wedge_meshes_at_the_least_column_count` 8 → 6 at N = 6, `a_tube_thinner_than_its_sag_meshes_on_the_chart_lane` 64 → 36). Failures that are not a count:
+The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh not closed) are green at N = 4 on the landed tree.
 
-- **N = 6, one, a measured relation**: `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit`, the bored ball (sign 1, unsplit, placed) at δ 3 encloses 1.105 of the body's volume, past the row's bound of 1 (the row's doc calls the bound "a relation measured on these cells, not a promise"). Its cause is not measured.
-- **N = 4, a mesh not closed**: a chord segment that is an edge of one face triangle, not two, in seven rows: `review_m2_pr6_checkmesh_audit::survives_washer_at_very_coarse_delta` (segment (0, 4)), `survives_concentric_slit_annuli`, `r2_mesh2_probes::r2_slit_annulus_at_several_proportions`, `review_m2_pr6_cert_oracle::survives_chordal_hunt_stock_bodies_coarse_and_fine`, `review_m2_pr6_errors::survives_certificate_exceeded_unreachable_over_body_sweep`, `mesh10r1_digest::r1_d9_digest_over_a_reviewer_corpus`, `join::tests::a_side_from_a_cones_apex_splits_on_the_rectangle_lane`.
-- **N = 4, a refusal**: `Triangulation { face }` in `review_m2_pr6_cert_oracle::survives_chordal_hunt_mirror_nappe_cones`; `UnsupportedCurvedDomain` (the rectangle lane's spatial check, a point off its box by 0.325) in `join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9 and in `a_shell_thinner_than_delta_meshes_split_or_unsplit` at δ 3.
+**`sweep` (4,325 rows).** The same three rows are red beyond main's 27 at N = 6, 4 and 3 (runs 47922534014, 47922543984, 47933682648); N = 5 is running (47951951380).
 
-None of the failures at N = 4 is read past its message, and no site above predicts them: the reading says 3 or 4 pieces a turn, and the running says the lanes have premises at 4 that the reading did not find (a planar face emitting no triangle along a 90°-plus chord is the likeliest shape of the first kind; not measured).
+| row | N = 6 | N = 4 | N = 3 |
+|---|---|---|---|
+| `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` (1e-7 from the pole, a ∪ b, δ 0.2) | refuses `FoldedTriangle` (face 5v1) | the same | the same |
+| `snowman::a_cap_thinner_than_delta_encloses_its_volume` (bound: at least 0.5 of the body's volume, a measured relation by its doc) | a cap of height 0.05 at δ 1 encloses 0.236 | a cap of height 0.001 at δ 1e9 encloses 0.424 | that cap encloses 0: a mesh of no volume |
+| `the_football_revolves::a_thin_lemon_meshes_closed_wound_and_within_delta` (a count pin: one row of seven points, sixteen triangles) | (5, 12) | (3, 8) | (2, 6) |
 
-### Added from the cap's review (2026-12-07)
+**The tour** (the lane's local release build of `demo-tour`, each exported STL's triangle count against N = 8; frames not rendered): at N = 6, 82 of 83 STLs have the same count and `sheave.stl` goes 588 → 584. N = 4 and N = 3 are running.
 
-- `walk::unwrap_tie` and `walk::band_columns` read a QUARTER turn: a column within a quarter turn of its reference is taken as its copy, and one farther is a tie zone or a refusal (`LiftedColumnOff`). A piece passes a quarter turn at N = 4 (112.5°) and not at N = 5 (86.4°): a candidate for the N = 4 failures above. Read, not run.
-- `trimmed::reach_graded` exempts a cone face whose `u` span is at most a quarter turn from grading (`a-cone-faces-row-grading-turns-on-a-quarter-turn-window-read-to-its-last-bit`): its premise is a triangle reaching no further than a quarter turn, which a column wider than a quarter turn breaks at N ≤ 4. Read, not run.
-- `curved::pole_columns` and `trimmed::repeat_columns`: a quarter turn is 2 pieces at every cap in (¼, ½) of a turn, so at N = 8 (and any N from 5 to 8) the commonest window, a quarter turn whose step is vacuous, always arrives at the `nu == 2` shape and is lifted to 3. Read, and measured once: the needle funnel's half below its cut (2 counted, 3 laid).
+**What the measurement says and does not.** No N below 8 passes clean: 6 has one refusal (a sphere face with a circle 1e-7 from its pole, at δ 0.2) and two thin bodies whose coarse mesh encloses a volume far from the body's; 5 adds a refusal on the bored ball at δ 1e9; at 4 and 3 a face lays no lattice and a split makes no pieces. Whether each is the lanes holding a premise at 8 that could be lifted, or a floor, is not known: none is read past its message. The tour says N is barely read at the δ a picture is made at.
+
+## Weighed (2026-12-08): N is computed, and 5 is expected once two fold defects are cured
+
+Two designers weighed it (three rounds; the record is PR 8752's body and `docs/DESIGN-FORK-LOG.md`) and agree:
+
+- **N is computed, not chosen, and is not a look.** `[tolerance.chordal]` gives the certified mesher no angular criterion, so the only reading of N the text allows is the fewest pieces the lanes are correct at.
+- **The rule for what holds N up.** A lane states a width, as a named constant beside it, only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. A fold a lane cures by adding a point is a corrected first guess, as `[mesh.sizing]` treats a step. N is the least count, three or more, whose piece is under every stated width.
+- **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so 5 is expected. The traces confirm that width; the refusal they found at 5, a torus face whose fold cure runs out, is a defect that 8 reaches too (trace 6) and states none.
+- Nobody rewrites a lane only to bring N down.
+
+Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and the rule above.
+
+**The five traces the designers asked for are run** ("Traces", below). What is still owed before the number moves:
+
+- The rim-chord fold cured in both lanes: `a-shallow-frustum-walks-into-a-fold` (the walk, no cure) and `a-thin-torus-less-a-box-folds-past-its-rim-chord` (the chart arm, whose cure walks onto the rim). The torus face's refusal at N = 5 is the second of these arriving sooner (trace 6: a thin torus reaches it at 8 once the box's plane moves), so it states no width, and by the designers' condition the expected value is 5. A smaller N meets both more often, so they are mended first.
+- `sweep` at N = 5 hosted (run 47951951380), read against main's 27 and the three rows above.
+- Why a coarser lattice beside a sphere's pole turns a two-round cure into one that does not converge (the pole-circle cell at δ 0.2, at 6 and 5).
+
+**Owed whatever the value:**
+
+- The count pins compute from N (about 15 rows in `mesh`, the football's in `sweep`).
+- The two volume rows assert what is promised (`a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it`): `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit`'s upper bound of 1 is not a relation a body with a bore has, and `snowman::a_cap_thinner_than_delta_encloses_its_volume`'s 0.5 is by its own doc a measurement.
+- `join::point_at`'s doc and `repeat_columns`' doc (above).
+- "The split made 0 pieces" at N = 3 may be the test's setup assuming a side to split; check that first.
+- `a-shallow-frustum-walks-into-a-fold`: a walked frustum folds at N = 8, with no cure, at a width that goes to 0 as its rims near each other. A smaller N only reaches it more often, so it is mended before N moves.
+
+## Traces (2026-12-08)
+
+Every trace ran locally on main `eaeb695ce` with `sizing::PIECES_PER_TURN` edited in a detached worktree (never committed) and `eprintln!` at each `FoldedTriangle` raising site: `trimmed::walk_face`'s own return, `TrimmedFace::attempt` at the end of its fold budget, `trimmed::mid_cure` (the cure's debris renamed as the fold), and `join::held`; plus, per chart face, the fold rounds and points the cure spent (`Rounds`). Debug build, `cargo nextest run -p mesh`.
+
+### 1. Where the natural refusals are raised
+
+**N = 4, the bored ball at δ 3** (`--test all -E 'test(a_shell_thinner_than_delta_meshes_split_or_unsplit) | test(a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge)'`). Measured: both rows refuse face 3v1 from **`join::held`**, not `walk_face`. Face 3v1 is the ball's **torus** face (ring (2, 1.05), the bore of radius 1 walked as face 4v1), meshed by the chart arm with no fold round. The walked cylinder 4v1 laid four pieces a turn, each a full quarter turn (rim points at u = 0, π/2, π, 3π/2 on both rims), and none of its triangles folded. The join split five sides of the torus patch (the census, unforced), each at the foot of its straight midpoint on the torus's inner equator (v = π, `join::point_at`): three ruling sides (u fixed, v 2.83 → 3.45) and two diagonals a quarter turn wide in u. Two pieces fold, e.g. chart corners (π, 2.832), (3π/4, π), (π/2, π): against the body's outward normal their corners read −0.50, −0.50, +0.06, while their unsplit parents read +0.67 at every corner (computed from the trace's chart points, `numpy`). The reach in azimuth is a quarter turn: the piece spans u π/2 → π, the side the parent split. *Shows:* at N = 4 the binding site on this body is the join's split of a quarter-turn side on a torus, the case `join::point_at`'s doc says the lanes do not lay; the walked cylinder at a full quarter turn opposite a full quarter turn does not fold. *Does not show:* that `walk_face` cannot fold at N = 4 (its trigger is a short chord opposite a full piece, which this walk does not have; trace 2).
+
+**N = 5, `join::tests::every_lane_reads_the_pieces_of_its_split` at δ 1e9** (`--lib -E 'test(every_lane_reads_the_pieces_of_its_split)'`). Measured: face 5v1 is **not the bored ball**. The bored ball, the rod sliver and the ball less a box all pass; the refusal is the fourth body, **a torus (R 1, r 0.25) less the box x ≥ 0.5**, its inner torus face (v from π/2 to 3π/2). Raised by **`mid_cure`**: the chart arm's fold cure spent 31 rounds and 62 points, and the 32nd attempt met `UnresolvedWinding` on the face, renamed `FoldedTriangle`. The first folded triangles have a side on the rim v = π/2 (the tube's top circle, radius 1) 80° wide in u (−2.443 → −3.840) and a third corner at u = −π, v = 2.618; corner dots +0.79 at the third corner, −0.14 at both rim corners. Each round's point lands nearer the rim side (v 1.920, then 1.5707963267949119, then …017: by the last rounds within 1e-14 of it) and the fold stands again beside it.
+
+**That refusal is natural, not the switch's.** A local scratch test (not committed) meshing the same body with plain `crate::tessellate`, no `FORCED`: measured at N = 5, δ 1e9 and δ 1 refuse `FoldedTriangle` (face 5v1, 31 rounds, 62 points), δ 0.3 and 0.1 mesh. At N = 6 and N = 8 all four δ mesh and **neither torus face takes a single fold round**. *Shows:* the row's "the N = 5 refusal on the bored ball at δ 1e9 runs under the test-only switch … the natural refusals begin at 4" is wrong on both counts: the body is the torus less a box, and it refuses at N = 5 without the switch. A chart face reaches the end of its fold cure at 5 and takes no round at 6 or 8. *Does not show:* the width at which this torus arm's rim side stops curing (a triangle on a rim side of any width folds when its third corner is near enough the rim, computed: least corner dot −0.25 at 50.6°, −0.59 at 80°, so it is the lattice's placement at N = 5, not a width read off the side alone), nor which of the body's torus faces' sides `[mesh.sizing]` makes 80° wide at N = 5 and how wide at 6.
+
+### 2. A forced walked cylinder
+
+A scratch test in `crates/mesh/tests/split_rulings.rs` (worktree only, not committed): the tube made by revolving the rectangle x 0.5 → 1, y 0 → 1 about y (`turned`, `Revolution::Full`), its outer cylinder's rims split with `Body::split_edge` (a public door; no boolean was found that places rim vertices at chosen azimuths, so the construction is the split, not a natural body), meshed by `mesh::tessellate` at δ 1e9 and δ 1, `check_mesh` on success. Top rim split at a and a + 1° to 4° (a short chord), bottom rim at b just past it, so the walk's triangle on the short chord takes its third corner at the bottom rim's u = 0, a single piece b wide. Measured (`walk_face enter` printed each face's polygon to confirm the pieces):
+
+| top splits | bottom split | reach from the short side's middle | N = 4 | N = 5 |
+|---|---|---|---|---|
+| 105°, 109° | 110° | 107° | `FoldedTriangle`, raised by `walk_face` | meshes, closed (the 110° arc is two pieces) |
+| 90.5°, 91.5° | 92° | 91° | `FoldedTriangle`, `walk_face` | meshes, closed |
+| 87.5°, 88.5° | 89° | 88° | meshes, closed | meshes, closed |
+| 84°, 85.5° | 86° | 84.75° | meshes, closed | meshes, closed (86° is one piece under 86.4°) |
+
+The same at both δ. The folded triangle at 107°: chart corners (1.902, 0), (1.833, 0), (0, −1). *Shows:* the designers' reading holds: a walked cylinder triangle folds once its third corner is past a quarter turn from the middle of the opposite short side, the walk reaches it at N = 4 (a piece up to 112.5°) and cannot at N = 5 (read from `ruled_walk::Rows::walk`, not run: the walk's third corner and the short side lie in one piece of the opposite rim, so the reach is under that piece's width, at most 86.4°). The falsifier did not fire. *Does not show:* that the walked cylinder is the binding width; trace 1's torus at N = 5 binds first.
+
+### 3. `trimmed::walkable` and shallow frustums
+
+Read: `walkable` admits any cylinder or cone face with no ring whose outer lift is straight rows in one or two rim runs. It reads no half-angle and no rim ratio, so shallow frustums are walked. Measured at **N = 8** on main (scratch test, not committed: a tube revolved from (0.5, 0), (r₁, 0), (1, h), (1, 0.5), (0.5, 0.5), meshed by `mesh::tessellate`):
+
+- With `Body::split_edge` (h 0.02, r₁ 0.9; small rim split at 40° and 42°, large rim at 44°): `FoldedTriangle` raised by `walk_face`, δ 1e9 and 0.1.
+- **With no split** (h 0.01, r₁ 0.95; a 40-point δ sweep from 1e-3 to 2): `FoldedTriangle` raised by `walk_face` at δ 0.0728, and at 0.075 when re-run. The large rim takes 9 chords of 40° and the small rim 8 of 45°. The folded triangle has its side on the large rim (200° → 240°) and its third corner on the small rim at 225°. Four other (h, r₁) shapes mesh at every δ.
+
+This is not the brief's shape: the brief had a short chord on the small rim. Here the small rim's point lies past the large rim's chord in the development, which happens once r₁/r₂ > cos(w·sin α / 2) (computed: 37.1° for this cone). Filed as `a-shallow-frustum-walks-into-a-fold`; `a-ruling-split-a-hair-from-its-end-folds-a-triangle` (closed, the chart lane) and `a-needle-funnel-cut-at-its-apex-refuses-folded` (the chart lane at the apex) are not it. *Shows:* a walked face can fold with no cure at N = 8, at a width that goes to 0 as the frustum flattens: a defect, not a width that holds N up. *Does not show:* how often a smaller N reaches it (a wider piece meets the bound sooner, so it can only get more frequent).
+
+### 4. What the fold cure costs
+
+`cargo nextest run -p mesh --profile ci -E 'not test(/trace_/)'` (the fast set, 495 rows, debug) at N = 8, 6 and 5 on main. Each chart-arm face meshing appended its fold rounds, fold points, correction rounds and outcome to a file. A face meshed twice counts twice. Measured:
+
+| N | rows red | chart-face meshings | with any fold round | rounds taken (count of meshings) | most rounds / points |
+|---|---|---|---|---|---|
+| 8 | 0 | 1008 | 12 | 1 (4), 2 (6), 5 (2) | 5 / 18 |
+| 6 | 13 | 896 | 12 | the same | 5 / 18 |
+| 5 | 14 | 892 | 13 | the same, and **31 (1)** | **31 / 62** |
+
+The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`'s cone, 5 rounds). The one face new at N = 5 is trace 1's torus less a box (`join::tests::every_lane_reads_the_pieces_of_its_split`, face 5v1): 31 rounds and 62 points, then the cure's own debris, refused. The rows red at 6 and 5 are the count pins the row already lists, the volume row, and at 5 the join row. *Shows:* below 8 the cure's work does not grow (no face nearer the budget of 32 at 6 than at 8), until one face at N = 5 exhausts it. That face takes no round at 8 or 6. *Does not show:* the slow set or `sweep` (the hosted N = 5 `sweep` run is the orchestrator's), nor torus bodies the fast set does not build.
+
+### 5. The pole-circle map
+
+`spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` was edited locally to record every cell and not stop at the first red (not committed). Each cell is one off × op × δ: the mesh, `check_mesh` and `assert_meshed_geometry` under `catch_unwind`, or the refusal. Run with `cargo nextest run -p sweep --test all -E 'test(…)' --no-capture` at N = 8, 6 and 5 on main. Measured: of the 72 cells, the 24 at 1e-5 from the pole refuse the boolean at every N (as the row asserts through `refuses_its_departure`). Of the other 48:
+
+| N | as the row expects | otherwise |
+|---|---|---|
+| 8 | 48 (39 mesh with their geometry held, the 9 at 1e-7 × δ 5e-2, 2e-2, 5e-3 refuse `FoldedTriangle`) | none |
+| 6 | 45 | 1e-7 × {a ∪ b, b ∪ a, a ∖ b} × δ 0.2: `FoldedTriangle` (faces 5v1, 3v3, 5v1) |
+| 5 | 45 | the same three cells, the same answers |
+
+**The diff:** 6 and 5 agree cell for cell, and differ from 8 only at δ 0.2 at 1e-7 from the pole, in all three ops. The 1e-3 row is green at every N. Raising site, from the instrumented log: those three cells end in **`TrimmedFace::attempt` at the end of its fold budget** (32 rounds; the folds left are at chart (3.1466, 1.5697), beside the pole at v = π/2). The nine cells refused at 8 end in that budget (δ 2e-2) or in `mid_cure` (δ 5e-2, 5e-3), the same at all three N. *Shows:* the pole-circle class's one new red below 8 is the sphere arm's fold cure at δ 0.2, the coarse cell joining the three that refuse at 8 already. It arrives at 6, and 5 adds nothing to this row. **Rounds at N = 8** (measured, the per-face counter with each cell's label written beside it): the δ 0.2 cell at 1e-7 takes 2 rounds and 4 points in all three ops, so it is far from the budget at 8 and exhausts it at 6. The nine cells red at 8 take 28 (δ 5e-2, 750 points), 32 (δ 2e-2, 1937) and 31 (δ 5e-3, 866). At 1e-3 the most is 12 rounds (δ 5e-2). *Does not show:* why a coarser lattice beside the pole turns a 2-round cure into one that does not converge.
+
+**6a. The box's face swept finely** (the orchestrator's second reading, which predicted a fold near c = 0.574). The torus of ring 1 was built with `crates/sweep/tests/a_thin_tube_cut_by_a_brick_meshes.rs`'s `torus`, less the brick x ≥ c, with c from 0.30 to 0.70 in steps of 0.02, at N = 8, δ 1e9, on main `c8db2d2be` (scratch test, not committed). Measured:
+- r = 0.1 refuses `FoldedTriangle` (inner face 5v1) at c = 0.54, 0.56 and 0.58, each by `mid_cure` after 18 rounds and 108 points, not at the end of the budget.
+- r = 0.05 refuses at c = 0.58 only (18 rounds, 248 points).
+- Every other cell meshes with no fold round.
+- At r = 0.1, c = 0.56, the first attempt's rim chords are 49.6° wide, one centred at u = −180°, and a lattice node sits under its middle at v 135° and 225°: ρ·cos φ = 0.929 against R·cos(w/2) = 0.908. The rim triangles 6.8° off their chord's middle also cross (0.923); those 13.6° off do not (0.903). The projected test agreed with the fold read on 10 of 10 rim triangles in every refusing cell.
+- By round 18 the cure's points stand on the rims (v within 1e-8 of π/2 and 3π/2).
+
+*Shows:* the claimant's arithmetic holds where it predicted (five chords of about 50° with a node under the middle one), and the refusal is the rim-chord class at N = 8. *Does not show:* whether `repeat_columns` or the clearance ever moves that node (in these cells it did not).
+
+**6b. `a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta`.** Its body was built with that row's own construction: the `sweep` test's `torus(10, 0.5)`, less `brick((0.2, 50), (−0.115, 50), (0.065, 50))`, both `finished`. On main `c8db2d2be` at N = 8 it meshes at δ 30, 3 and 1, with no fold round on either torus face (measured, instrumented). That row's refusal does not reproduce on main, so its class cannot be read from it here. Noted on that row.
+
+### What the traces say about "5 is expected"
+
+- **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
+- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Trace 6 reads it: it is not a width of the torus arm but a rim-chord fold (a third corner past the chord's line), which a thin torus less a box reaches at N = 8 already (`a-thin-torus-less-a-box-folds-past-its-rim-chord`). A smaller N reaches it sooner, but it does not hold N up.
+- **The natural N = 4 refusal on the bored ball is the join's**, not the walk's (trace 1): `join::held`, splitting a quarter-turn side of a torus face.
+- **6 adds only the pole-circle cell at δ 0.2** (trace 5): its fold cure takes 2 rounds at 8 and exhausts the budget at 6, in a class that already refuses at 8 at three finer δ. 5 adds nothing to that row.
+- **A walked shallow frustum folds at N = 8** (trace 3, filed `a-shallow-frustum-walks-into-a-fold`). This is a defect reachable today, not a width.
+
+### 6. A thin torus at N = 8
+
+The hypothesis tested, from the orchestrator: the N = 5 torus refusal is not a width but a rim-chord class in the chart arm. A triangle on a rim chord of width w is wound against the face when its third corner lies farther from the axis than the chord's midpoint, R·cos(w/2). The cure's point then lands nearer the rim and walks onto it. A thin tube (r/R under about 0.136) should then reach it at N = 8. Measured on main `ecb3bc6ad` at N = 8 with the trace 1 instrumentation, plain `crate::tessellate`, and a scratch test (not committed) that also printed every CDT triangle of the first attempt.
+
+- **The torus less the box x ≥ 0.5** (`join::tests::less_box`), r = 0.25, 0.2, 0.15, 0.136, 0.12, 0.1, 0.05, δ 1e9 and 1: all 14 cells mesh closed, with no fold round on either torus face. As stated, the prediction fails.
+- **The inequality as stated does not decide the fold; its projection does.** At N = 5, r 0.25, all six rim triangles of the inner face have ρ > R·cos(w/2) (0.7835 > 0.7660, w 80°, third corner at v 150°), and only two fold. Those two have their third corner at the chord's middle azimuth. The other four are 25.2° off it, and ρ·cos φ = 0.709 < 0.766. At N = 8 (c = 0.5, r 0.1 and 0.05) every inner rim triangle has ρ > R·cos(w/2), yet none folds: the third corners sit about 23° off the chords' middles. **ρ·cos φ > R·cos(w/2)** agreed with the fold read on every rim triangle of every traced cell (6/6, 10/10 ×3, 12/12).
+- **Moving the box plane does reach it at N = 8.** A sweep over the brick's x ≥ c (17 values from −0.6 to 0.95; r 0.1, 0.05, 0.02):
+  - r = 0.1 refuses `FoldedTriangle` on the inner face at c = 0.55, 0.8 and 0.85; r = 0.05 at c = 0.85; r = 0.02 nowhere.
+  - At r = 0.1, c = 0.85: raised by `mid_cure` after 18 rounds and 216 points, and the cure's points walk onto both rims (within about 1e-8 by round 18), as at N = 5. All 12 inner rim triangles fold. The first has w 49.4°, φ 1.7°, ρ 0.929 against R·cos(w/2) 0.909.
+  - Filed as `a-thin-torus-less-a-box-folds-past-its-rim-chord`. It is not added to `a-shallow-frustum-walks-into-a-fold`: the geometry is shared, but there the walk refuses with no cure, and here the chart arm's cure does not converge.
+- **The bored ball's N = 4 join fold (trace 1)**, computed from the logged chart points, not run: the two folded pieces are not on a rim chord. Their side opposite the third corner joins two split feet on the torus's inner equator (v = π, radius 0.95, 45° apart; R·cos(w/2) = 0.878 there). The third corner is at radius 1.00, 67.5° off that side's middle: ρ·cos φ = 0.383. This face's sense is reversed (its outward normal is the chart's −N), so "past the chord" is the axis side, and 0.383 < 0.878 is on it. This is consistent with the projected test with the sense folded in, but it was not checked against the fold read triangle by triangle.
+
+*Shows:* the hypothesis's mechanism holds once φ is in it. A third corner past the rim chord's line, which on a thin torus is a matter of where lattice columns land against rim chord points, folds the face, and the cure walks onto the rim. It is reachable at N = 8, so the N = 5 refusal is this class arriving sooner, not a width a smaller N alone opens. *Does not show:* a bound on which c and r reach it (the sweep is 17 planes), or whether the chart arm would cure it by placing its point off the chord's line.
