@@ -406,8 +406,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     // split child's remaining crossing is handled through the parent's
     // root list below).
     let snapshot: Vec<_> = body.edges().map(|(k, e)| (k, e.clone())).collect();
-    // The crossing minted on each segment, by its two ends' point keys.
-    let mut segment_crossings: BTreeMap<[PointKey; 2], PointKey> = BTreeMap::new();
+    // The crossing minted on each segment, by its two ends' point keys:
+    // a later line edge on the segment lands its crossing on that
+    // vertex's point key.
+    let mut segment_crossings: BTreeMap<[PointKey; 2], VertexKey> = BTreeMap::new();
     for (edge_key, edge) in snapshot {
         let start = |body: &Body<T>, he, slot| {
             crate::live::linked(
@@ -496,7 +498,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             // attached; the typed Euler error stays nested whole.
             let landing = segment.and_then(|ends| segment_crossings.get(&ends).copied());
             let created = match landing {
-                Some(point) => body.split_edge_onto(target, t, body.points[point], tol),
+                Some(onto) => body.split_edge_onto(target, t, onto, tol),
                 None => body.split_edge(target, t, tol),
             }
             .map_err(|source| SplitReduceError::CrossingInsertion {
@@ -504,14 +506,8 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
                 endpoints: (u, v),
                 source: Box::new(source.from_driver()),
             })?;
-            match (landing, segment) {
-                (Some(point), _) => body
-                    .share_point(&[created.vertex], point)
-                    .unwrap_or_else(|| unreachable!("{point:?} holds the segment's crossing")),
-                (None, Some(ends)) => {
-                    segment_crossings.insert(ends, created.point);
-                }
-                (None, None) => {}
+            if let (None, Some(ends)) = (landing, segment) {
+                segment_crossings.insert(ends, created.vertex);
             }
             sides.insert(created.vertex, PlaneSide::On);
             on_vertices.push(created.vertex);
