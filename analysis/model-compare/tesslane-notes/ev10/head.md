@@ -1,0 +1,30 @@
+**Two things to decide, both in the diff: the `MAX_ANGULAR_TURNS` clause of `crates/mesh/README.md`. Two designers weighed it over three rounds and agree on both. N does not move in this PR.**
+
+On PR 8683 you asked what the reason for 8 was, and said to look at decreasing it. 8 has no derived reason. The designers' answer is that N should not be picked at all, by an agent or by eye: it is computed from what the lanes need, and what they need is expected to give **5**.
+
+**1. Is how round a thing looks, where δ asks nothing of it, any concern of the certified mesher?** Recommended: no.
+
+N is read only where δ's own step is wider than the cap: at 8, on a round of radius under about 10·δ. The mesh there is within δ at any N; N decides whether such a cylinder is an octagonal prism or a pentagonal one. `[tolerance.chordal]` says the certified tessellator's criterion is distance only, with no angular one, and `[mesh.sizing]` asks for the coarsest mesh the promises allow, so the text already answers no. I am asking because I found no words of yours behind that paragraph of `[tolerance.chordal]` (the earliest commit I can see carrying it is a doc sweep of 2026-08-03), and this is the first place it costs something you can see.
+
+What you would see is little: at 6, 82 of the tour's 83 STLs keep their triangle count and one loses four triangles, because the tour's δ is fine enough that the cap seldom binds. A small hole or fillet under a coarse export δ is where it shows.
+
+*The alternative:* yes, a round thing owes a minimum look. Then N stays a chosen number (8, or one you pick from frames), the clause says it is a look, and `[tolerance.chordal]` gains its first angular criterion. Both designers lean against: it is a display promise inside the certified mesher, and if you want it, it is the viewer's to make.
+
+**2. Does a width hold N up only where a wider piece gives a wrong mesh, or a refusal the lane cannot cure?** Recommended: yes.
+
+Each lane that needs a piece of a turn narrower than some width states it, as a named constant beside the lane with its reason, and N is the least count, three or more, whose piece is under all of them. The question is what counts as needing.
+
+- Most faces are triangulated by an arm that, when a triangle comes out folded (wound into the face), adds a point and tries again. Under the recommendation that is a first guess being corrected, which is how `[mesh.sizing]` already treats a step ("The step is a first guess, and the certificate decides"). It states no width.
+- A walked face (two rims joined by one row of triangles) refuses at the first fold and has no cure, so it does state one: on a cylinder a walked triangle folds once it spans a quarter turn. The cap is 86.4° at 5 pieces and 112.5° at 4. Hence 5.
+
+*The alternative:* a width counts wherever a wider piece can fold a triangle, cured or not. Then the curing arm's boundary triangles count too (they reach a little over one piece), and N is 6 today, and 7 if the boundary clearance goes to half a step as planned. For it: no face leans on the fold cure by design. Against it: N then follows another lane's constant, and the mesh is finer than any promise asks. Each designer began on one side of this, they crossed in round 1, and met on the recommendation in round 2.
+
+**What this PR does not do.** It does not change N, and nothing in it merges until you answer.
+- The clause's sentence "One binds: a walked cylinder face…" is by reading. The trace that confirms it (a walked cylinder forced to a piece past a quarter turn folds at 4 and not at 5) and four others are listed in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`. If they name another lane, the sentence and the number follow them; I will say here what they find.
+- After your answer, the unit that states the widths, computes N and makes the count pins follow it stacks on this branch, and the two merge together, as the cap's did.
+
+**Measured so far** (hosted, every row of `mesh` and `sweep`, with only N changed): at 6, one refusal beyond main's, a sphere face with a circle 1e-7 from its pole, which looks like a filed defect's class (untraced); at 5 in `mesh`, one refusal, under a test-only switch that forces every split (`sweep` at 5 is running); at 4 and 3, faces refuse naturally and one lays no lattice. Two rows that bound a thin body's meshed volume move at every N below 8; they pin a measurement, not a promise, and belong to the thin-body row (`work/tesslane/a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it.md`). The tables are in the row named above.
+
+**Not yours:** the traces, the count pins, the stale doc lines, and the value of N once the rule stands.
+
+The measurement, the row and the log entry are merged (PR 8754), so the other tracks see them now; this PR's diff is the clause and the design-fork log's row.
