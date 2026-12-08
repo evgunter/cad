@@ -202,3 +202,7 @@
   - Kinds pinned. Boolean one-sided and inside spans finish at the gate.
   - Deviation accepted: piece classes stay in `clearance::Pieces`, because tier 3′ has no cut order (it holds records and keys, not parameters). The class still infers no tie and refuses typed. Disclosed in the body.
   - CI is running.
+- 2026-12-08 (orchestrator): PR 8750 (EdgeSpan ties) merged into `embedgate/gate`. CI at 50a8bdb14:
+  - lint green;
+  - kernel: the gate's known 15 rows, nothing new;
+  - mesh: the 3 known gate rows.
