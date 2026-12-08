@@ -29,3 +29,13 @@ Round 1 replies (B about 01:11Z, A about 01:12Z; files `...-round1-A.md`, `...-r
 ## Round 2 (2026-12-08 01:13Z)
 
 Dispatched: both designers (the same agents resumed), identical text (`...-round2-question.md`). Shown: each the other's round 1 reply whole. Asked: what moves it now; the rule that admits a width, quoting `[mesh.sizing]`; by reading, whether each lane cures or refuses a fold past a quarter turn at N = 5; whether the row's N = 5 evidence decides; one wording; position, or the split in two sentences.
+
+Round 2 replies (B about 01:14Z, A about 01:15Z; files `...-round2-A.md`, `...-round2-B.md`), each written against the other's ROUND 1 reply:
+- B moved to A's round 1 rule: a width holds N up only where a wider piece gives a wrong mesh or a refusal the lane cannot cure; the chart lane cures a fold (a point inside, up to `MAX_FOLD_ROUNDS` = 32), so the boundary reach does not count; the walked lane (`trimmed::walk_face` over `ruled_walk::Rows::walk`) refuses at the first fold with no cure and needs each piece under a quarter turn: N = 5 (likely). Says met.
+- A held its round 1 rule and narrowed it: both rules, read as `[mesh.sizing]` reads a step (from a triangle within one cell), give N = 5 through the walked cylinder face; the cylinder's chart arm lays no lattice node, so "cap × (1 + clearance)" describes no face; adds no `[mesh.winding]` bullet. States a split against B's round 1 position (6/7), which B had left by then.
+- Both name the same binding width and lane independently; both give Ev the same two questions (a look; the rule that admits a width).
+- Tokens after round 2: A 227,760 total; B 151,248 total.
+
+## Round 3 (2026-12-08 01:15Z), a confirmation
+
+Dispatched: both designers (the same agents resumed), identical text (`...-round3-question.md`). Shown: each the other's round 2 reply whole. Asked: met or the one sentence that differs; any sentence of the other's wording it would not sign; anything wrong by reading.
