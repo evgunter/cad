@@ -96,3 +96,17 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - A 20-row survey of the floor (run 47948343134) measured the margin at +6%/−19%: charts short of a whole turn land at 0.955 of a quarter turn.
   - The unit rows do not guard the turn rule's wiring. With the rule unwired, only the slow thin-tube row reds (run 47948221309). Accepted, and logged here.
   - Nits sent to the lane: the slab-rod floor goes to `> 0`, the `TURN_FLOOR` doc gets the survey's numbers, a stale `QUARTER_TURN` mention goes in the narrow-sector row, and the PR body gets the run commits.
+
+- 2026-12-07 — PR 8722 merged. The review nits landed at 07073c4935 (gate run 47950236643):
+  - the slab-rod row now asserts `cornered > 0`;
+  - the `TURN_FLOOR` doc carries the survey's nearest readings;
+  - the narrow-sector row names `TURN_FLOOR`.
+  
+  The P0 thin-torus unit stays open, re-scoped to the turned pose and uneven seams. The narrow-sector row is P1.
+
+- 2026-12-07 — The sphere-row lane (Opus 5.5, local) reported, and PR 8749 merged as tracker-only.
+  - **The unit's premise was not confirmed.** The Cylinder/Sphere minutes are not a sphere's row beside a stuck part. No part is ever stuck beside a row in the traced asks. The cause is a face bounded by one closed edge that is no conic: it has no spanned run, so `extent_of` is a rounding (1.1e-16). `parts` levers a plane-signed rate of 0.6 to 1.34e-16, and the walk halves the edge to the floor: 12,889 splits and 1,932 s per solid (run 47914614481).
+  - **Code withdrawn by orchestrator ruling.** The narrowed guard (`pose_reads`) was sound and mutant-tested, but fired on no ask in sweep+topo. The account of it is kept in the PR body.
+  - **Rows.** The unit is closed. EMBED's `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` carries the evidence and a recommendation to raise its priority, for EMBED to decide. A new EMBEDWALK P1 row, `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`, covers the walk-side early refusal. It is a design fork, to be weighed by designers before it is implemented.
+  - Review tier: orchestrator's read, since the diff is tracker-only.
+- 2026-12-07 — `thin-torus-2` (P0 remainder: the turned rod and turned torus, uneven seams) dispatched to Opus 5.5 as the one local lane, on the sphere lane's warm target. Tier: single FULL on Fable 5.2.
