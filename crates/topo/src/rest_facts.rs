@@ -201,6 +201,21 @@ pub(crate) struct RecordTies {
     /// question reads the vertex and that point as one shared vertex, a
     /// puncture of the face (`clearance::PointTies::punctures`).
     pub(crate) on_faces: Vec<(VertexKey, FaceKey)>,
+    /// **Each pair of line edges a record ties along part of one line**,
+    /// with the two vertices that end the span they share: an end of
+    /// both, or an end of one that a record ties inside the other. The
+    /// question cuts each edge at the other's end inside it and reads the
+    /// two pieces over the span as one shared edge
+    /// (`clearance::PointTies::spans`).
+    pub(crate) spans: Vec<SpanTie>,
+}
+
+/// Two line edges a record ties along part of one line, and the two
+/// vertices that end the span they share ([`RecordTies::spans`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SpanTie {
+    pub(crate) edges: [EdgeKey; 2],
+    pub(crate) ends: [VertexKey; 2],
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
