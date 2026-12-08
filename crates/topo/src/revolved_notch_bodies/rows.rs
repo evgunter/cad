@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Embedding};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::line;
 use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
@@ -451,20 +451,16 @@ fn ask(
     crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
 }
 
-/// A pair a pose is pinned refusing on the walk's budget: `depth` (else
-/// the pair count), and the two faces.
-type Pin = (bool, [&'static str; 2]);
-
-/// A pose's body, named, with its faces by name and its pins.
+/// A pose's body, named, with its faces by name.
 type Asked = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
-    Vec<Pin>,
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
-/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+/// the arc `B2–B1`, and two pairs that spent the walk's budget until a
+/// carrier of revolution's cell was supported in its own frame.
 const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
@@ -477,13 +473,11 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
 /// `f64`, the one pose and scalar that reaches it).
 ///
-/// Pinned refusing, read alone, at an ε under `1e-6`, on the walk's
-/// pair count: `S` against `P`, which leave their shared arc at a sine
-/// of `5e-5`, mirrored
-/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 /// `P` against `T`, which stands five bands over it at `S`'s narrow rim,
-/// is embedded turned and mirrored: a cell of `T`, a carrier of
-/// revolution, is supported in its own frame (`clearance`'s `Revolved`).
+/// and `S` against `P`, which leave their shared arc at a sine of
+/// `5e-5`, are read alone too. At an ε under `1e-6` they spent the walk's
+/// budget, turned and mirrored, until a cell on a carrier of revolution
+/// was supported in its own frame (`clearance`'s `Revolved`).
 ///
 /// Each pair reads the same with the walk's cut at the midpoint; the
 /// whole body does not. At `1e-12` a midpoint cut refuses every pose but
@@ -491,18 +485,16 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// across their shared ruling: there the cut is what certifies the body.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
-    let tight = tol().eps() < 1e-7;
-    let pinned = |pins: Vec<Pin>| if tight { pins } else { Vec::new() };
     let mut bodies: Vec<Asked> = POSES
         .iter()
         .map(|pose| {
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            (what, body, built.faces, Vec::new())
+            (what, body, built.faces)
         })
         .collect();
-    let (_, as_built, faces, _) = &bodies[0];
+    let (_, as_built, faces) = &bodies[0];
     let reflection = crate::Reflection::across(
         pt([0.1, -0.2, 0.3]),
         geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
@@ -517,43 +509,18 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(false, ["S", "P"])]),
     ));
-    let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
-        matches!(
-            verdict,
-            Embedding::Refused(EngineRefusal::Budget { stop, a: x, b: y })
-                if matches!(stop, CellBudget::Depth { .. }) == depth
-                    && [*x, *y].contains(&faces[a])
-                    && [*x, *y].contains(&faces[b])
-        )
-    };
-    for (what, body, faces, pins) in &bodies {
+    for (what, body, faces) in &bodies {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
-            match pins.iter().find(|(_, p)| *p == pair) {
-                None => assert!(
-                    matches!(verdict, Embedding::Embedded),
-                    "{what}, {pair:?}: {verdict:?}"
-                ),
-                Some(&pin) => assert!(
-                    refuses(&verdict, faces, pin),
-                    "{what}, {pair:?}: pinned on its budget: {verdict:?}"
-                ),
-            }
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what}, {pair:?}: {verdict:?}"
+            );
         }
-        // The whole walk ends at its first finding: a pinned pair's own
-        // refusal, or the pair count, which names the first open pair of
-        // the level that does not fit, whichever pinned pair leads it.
         let whole = ask(body, faces, &[]);
         assert!(
-            if pins.is_empty() {
-                matches!(whole, Embedding::Embedded)
-            } else {
-                pins.iter().any(|&(depth, pair)| {
-                    refuses(&whole, faces, (depth, pair)) || refuses(&whole, faces, (false, pair))
-                })
-            },
+            matches!(whole, Embedding::Embedded),
             "{what}, every pair: {whole:?}"
         );
     }
