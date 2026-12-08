@@ -1402,7 +1402,7 @@ fn review_a_span_probes() {
     let mut report = Vec::new();
     // A. cuts inside the span.
     let (body, cube, (c, _f, e), x1, corners) =
-        scene(&[along(0.5, 0.8, false), resting([0.7, 0.0, 0.0]), resting([0.8, 0.0, 0.0])]);
+        scene(&[along(0.5, 0.8, false), resting([0.6, 0.0, 0.0]), resting([0.85, 0.0, 0.0])]);
     let (r7, r8) = (corners[1], corners[2]);
     let span = vec![SpanTie { edges: [cube, e], ends: [c, x1] }];
     for (what, on_edges) in [
@@ -1451,13 +1451,13 @@ fn review_a_span_probes() {
     }
     // E. part reaching into cube material (wedge overlap), all ties set:
     // question alone (sides are the confirm's).
-    let into: Part = ([0.5, 0.0, 0.0], [0.8, 0.0, 0.0], [0.0, 0.3, 0.1], [0.0, 0.1, 0.3]);
-    let (body, cube, (c, _f, e), x1, _) = scene(&[into]);
+    let into: Part = ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.3, 0.1], [0.0, 0.1, 0.3]);
+    let (body, cube, (c, f, e), _x1, _) = scene(&[into]);
     let got = verdict_tied(
         &body,
         RecordTies {
-            on_edges: vec![(c, cube), (x1, e)],
-            spans: vec![SpanTie { edges: [cube, e], ends: [c, x1] }],
+            on_edges: vec![(c, cube), (f, cube)],
+            spans: vec![SpanTie { edges: [cube, e], ends: [c, f] }],
             ..RecordTies::default()
         },
     );
