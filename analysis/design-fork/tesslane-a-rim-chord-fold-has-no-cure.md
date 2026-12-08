@@ -74,3 +74,26 @@ What moved:
 - **The conditional** (if the read across the half-tube is not folded): they crossed again. B moved to keeping the surface list (its reason is the unrolling); A moved to striking it (the list is a special case only that read earns).
 
 Round 5: the merged text put to both, and the conditional asked on its merits (`...-round5-questions.md`).
+
+## Round 5 (sent 2026-12-08T02:49Z; replies `...-round5-A.md`, `...-round5-B.md`)
+
+Dispatched: both designers, resumed. Shown: each the other's round 4 reply whole and the same two questions (`...-round5-questions.md`): sign the merged text, and the conditional on its merits. Tokens in total after the round: A 335,251, B 244,531.
+
+What moved:
+- **The conditional is gone.** B held "keep the surface list" (a rule's scope is the faces where its reason holds; no known counter-example is not evidence). A moved back to keeping it (the list is the rule's domain, not a special case; a surprise read would be a reason to claim less on a torus; the spline arm reads no fold, so "every face" is not one rule; no body needs it). Both: the three surfaces are named because they unroll flat, whatever the half-tube read gives.
+- **The text.** B signed the merged text as it stood. A signed it with one change of meaning in the second bullet: "so a point there is not one of the face's" becomes "so a triangle from the chord to a point there is wound against the face", since the rule takes out only a point the triangulation joins to its chord.
+
+## Round 6, one clause (B only; reply `...-round6-B.md`, question `...-round6-question-B.md`)
+
+Dispatched: B, resumed, shown A's round 5 reply whole and asked whether it signs the changed clause. A was not dispatched: B's round 5 reply holds nothing A had not already taken (it signs A's merged text and keeps the list, as A does). B signed the change. Tokens in total: A 335,251, B 246,419.
+
+## AGREED after six rounds
+
+The recommendation both sign:
+- **The lane's own point.** A point the lane placed that the triangulation joins to a boundary chord it stands past is taken out for good and the face triangulated again; no point is added for such a fold.
+- **The chord pass.** On a plane, cylinder or cone face, on any lane: where a boundary point of the face stands past one of that face's chords, by the one fold read, with its foot strictly inside the chord, the chord takes a point at that foot, until none does; every face is read against the same chords and the cuts of a round are applied together. The three surfaces are named because they unroll flat, so such a point is a boundary that crosses itself in its face.
+- **What is left** (a triangle of boundary points alone wound against its face) refuses at once under its own variant, the chords the cause and δ the lever; the centre cure is kept only for a fold with no boundary side.
+- PR 8752's clause is unchanged.
+- Text: the two additions to `crates/mesh/README.md` `[mesh.sizing]` as on the `[ev]` branch.
+
+Left to the code by both: the variant's name; the budget of removal rounds and of the cut pass; whether a correction tries its other free side; how "foot strictly inside" is decided to f64. Named by A as a possible later extension, with no witness body: the sphere beside the three surfaces.
