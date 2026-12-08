@@ -78,16 +78,19 @@ part does not occur in either.
   `Structural` parts are a sphere beside a `Local` cylinder, or both
   stuck, and never a row.
 - **`cylinder_sphere_frame`**: not traced.
-- **Where the rule would fire**: a census build, which panics wherever
-  the sphere case of `unsigned_by_row` makes a pair stuck together that
-  was not stuck before, fired on no ask over `sweep` and `topo`, fast
+- **Where a sphere case would fire**: a census build typed a sphere's
+  row along an edge no pose reads (a non-circle). It panics wherever
+  that makes a pair stuck together that was not stuck before, and it fired on no ask over `sweep` and `topo`, fast
   and slow (9,546 tests, run 47929801481).
 
 ## Closed (2026-12-07, PR 8749)
 
-The sphere case is typed where its ground holds: a sphere's row along
-an edge no pose reads is unsigned beside a part stuck at its vertex
-(`unsigned_by_row`, `pose_reads`). A row along a circle is still left
-out. It ends none of the measured asks early. Their cost is the
-zero lever of a face bounded by one closed spline edge, carried by
-`work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`.
+The sphere-row shape is not what costs the measured asks, so nothing
+is typed here. A narrower sphere guard was built and tested, then
+withdrawn: it fired on no ask (PR 8749's body has the account). The
+minutes are the near-zero extent of a face bounded by one closed
+spline edge. Two rows carry them:
+`work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`
+(the extent) and
+`work/embedwalk/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`
+(the walk).

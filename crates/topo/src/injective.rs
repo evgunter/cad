@@ -4982,7 +4982,8 @@ fn posed_use(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Use
         iso: None,
         curve: None,
     };
-    let Some((carrier, (t0, t1))) = rim.arc.as_ref().filter(|_| pose_reads(rim)) else {
+    let Some((carrier, (t0, t1))) = rim.arc.as_ref().filter(|(c, _)| c.as_circle().is_some())
+    else {
         return none;
     };
     let got = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band);
@@ -4991,14 +4992,6 @@ fn posed_use(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Use
             crate::clearance::chart_use(&image, (*t0, *t1), u.plus, rim.ends[0] == rim.ends[1])
         })
         .unwrap_or(none)
-}
-
-/// **Whether a pose reads any use of the edge** ([`posed_use`]): a
-/// circle's. Every other edge is unread in every pose of its face.
-fn pose_reads(rim: &Rim) -> bool {
-    rim.arc
-        .as_ref()
-        .is_some_and(|(c, _)| c.as_circle().is_some())
 }
 
 /// **A face's boundary lifted into a pose**: each edge as
@@ -15200,13 +15193,9 @@ fn unsigned_against(
 /// partner's carrier is the one arm left, and it signs no side a row
 /// bounds. That every smaller cell holding the vertex is read along that
 /// edge's row again, or not at all, is read off the code, not shown: the
-/// row is a fact of the edge's chart curve, not of the cell.
-///
-/// On a sphere, only along an edge no pose reads ([`pose_reads`]): a
-/// pose may read a smaller cell beside a circle as its parallel, which
-/// a carrier signs ([`present`]). Every cell holding the vertex reaches
-/// an edge ending there, and in every pose that edge is unread, so no
-/// pose presents such a cell and the stored chart's reading stands.
+/// row is a fact of the edge's chart curve, not of the cell. Not on a
+/// sphere, whose poses may read a smaller cell beside the row as a
+/// parallel, which a carrier signs ([`present`]).
 fn unsigned_by_row(
     piece: &Piece<'_>,
     read: &Result<Presentation<'_>, Unpresented>,
@@ -15215,7 +15204,9 @@ fn unsigned_by_row(
     let Ok(read) = read else {
         return Vec::new();
     };
-    let posed = sphere_of(piece.surface).is_some();
+    if sphere_of(piece.surface).is_some() {
+        return Vec::new();
+    }
     let rows: Vec<EdgeKey> = read
         .pieces()
         .iter()
@@ -15231,7 +15222,7 @@ fn unsigned_by_row(
                 .boundary
                 .edges
                 .iter()
-                .any(|e| e.ends.contains(v) && rows.contains(&e.key) && !(posed && pose_reads(e)))
+                .any(|e| e.ends.contains(v) && rows.contains(&e.key))
         })
         .collect()
 }
@@ -26601,11 +26592,12 @@ mod presentation_rows {
     /// Against a partner stuck at vertex 1 it is typed unsigned there;
     /// against one stuck at vertex 2, which the cell does not hold, it is
     /// not; against one stuck at vertex 3, held but an end of the line
-    /// only, not of the row's edge, it is not. The piece on a sphere is
-    /// typed alike, as no pose reads a spline ([`pose_reads`]).
+    /// only, not of the row's edge, it is not; and on a sphere, whose
+    /// poses may read a smaller cell as a parallel, it is not.
     ///
-    /// Red if the row is not typed at its vertex, or if it is typed at a
-    /// vertex the cell does not hold or the row's edge does not end at.
+    /// Red if the row is not typed at its vertex, if it is typed at a
+    /// vertex the cell does not hold or the row's edge does not end at,
+    /// or if the sphere guard goes.
     #[test]
     fn a_row_read_alone_is_unsigned_against_a_partner_stuck_at_its_vertex_only() {
         let b = spline_corner(
@@ -26643,7 +26635,7 @@ mod presentation_rows {
             alone,
         );
         assert!(read, "the same presentation, the piece on a sphere");
-        assert_eq!(sphere, vec![vertex(1)], "on a sphere, a spline's row");
+        assert_eq!(sphere, Vec::new(), "on a sphere");
     }
 
     /// **A row run on along its next edge is not typed unsigned**
@@ -44561,139 +44553,6 @@ mod posed_rows {
             "the circle's row is read by its enclosures alone"
         );
         b
-    }
-
-    /// The triangle with its edge `i`, a circle, carried instead by the
-    /// rational quadratic Bézier of the same arc: the same points, a
-    /// carrier no pose reads ([`pose_reads`]). Its stored use is the row
-    /// the mint stores on [`sphere`]'s chart.
-    fn triangle_with_spline() -> Boundary {
-        let mut b = triangle_with_row();
-        let rim = &mut b.edges[0];
-        let (_, (t0, t1)) = rim.arc.clone().unwrap();
-        // The circle `x = A`: about `x` from `y`, so `(A, s·cos t, s·sin t)`.
-        let r = across(A);
-        let at = |t: f64, k: f64| Point3::new(A, r * k * t.cos(), r * k * t.sin());
-        let (a, z) = (t0.lo(), t1.hi());
-        let half = 0.5 * (z - a);
-        let net = geom::NurbsCurve3::new(
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
-                .expect("knots"),
-            vec![at(a, 1.0), at(a + half, 1.0 / half.cos()), at(z, 1.0)],
-            vec![1.0, half.cos(), 1.0],
-        )
-        .expect("the arc");
-        let spline = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
-        let row = geom_brep::chart_pcurve_over(&spline, iv0(0.0), iv0(1.0), &sphere(), band())
-            .expect("the spline's row on the sphere");
-        rim.uses[0].curve = ChartCurve::of(row, (0.0, 1.0), false);
-        rim.arc = Some((spline, (iv0(0.0), iv0(1.0))));
-        b
-    }
-
-    /// The cell of [`sphere`]'s chart about `E1`, the triangle's vertex 1,
-    /// `d` wide, `E1` at `off` across it.
-    fn about_e1(d: f64, off: (f64, f64)) -> ((f64, f64), (f64, f64)) {
-        let lon = across(A).atan2(A);
-        (
-            (lon - d * off.0, lon + d * (1.0 - off.0)),
-            (-d * off.1, d * (1.0 - off.1)),
-        )
-    }
-
-    /// What [`present`] reads of `b` in `cell`, sharing edge 0 and vertex
-    /// 1, and [`unsigned_by_row`] of that reading against a partner stuck
-    /// at vertex 1, on [`sphere`]; `stored` reads the stored chart alone.
-    fn row_at_e1(
-        b: &Boundary,
-        cell: ((f64, f64), (f64, f64)),
-        stored: bool,
-        seen: impl Fn(&Result<Presentation<'_>, Unpresented>) -> bool,
-    ) -> (Vec<VertexKey>, bool) {
-        let s = sphere();
-        let (local, ball) = reach(&s, b, cell);
-        let piece = Piece {
-            face: face(1),
-            surface: &s,
-            whole: false,
-            boundary: b,
-            u: cell.0,
-            v: cell.1,
-            local: &local,
-            ball,
-        };
-        assert!(piece.holds(vertex(1)), "the cell holds E1: {cell:?}");
-        let face_poses = FacePoses::default();
-        let poses = Poses::of(&face_poses);
-        let got = if stored {
-            present_chart(&piece, &[0], &[vertex(1)], band())
-        } else {
-            present(&piece, &[0], &[vertex(1)], band(), &poses)
-        };
-        (unsigned_by_row(&piece, &got, &[vertex(1)]), seen(&got))
-    }
-
-    /// The side read along edge 1 alone, by its row's enclosures.
-    fn row_alone(p: &Result<Presentation<'_>, Unpresented>) -> bool {
-        match p {
-            Ok(Presentation::Of(q)) => q
-                .row()
-                .is_some_and(|c| c.run.is_none() && c.along.edges == [edge(1)]),
-            _ => false,
-        }
-    }
-
-    /// **A sphere face's row along an edge no pose reads is unsigned
-    /// against a partner stuck at its vertex, in every cell holding it**
-    /// ([`unsigned_by_row`], [`pose_reads`]). The triangle with its arc
-    /// `E1 → T` carried by a spline: every cell about `E1`, from 0.2 wide
-    /// to 0.001 and wherever `E1` lies in it, is read by the stored chart's
-    /// row along that edge alone, as no pose reads the spline, and is typed
-    /// unsigned at `E1`.
-    ///
-    /// Red if a sphere's row is never typed, or if some smaller cell
-    /// holding `E1` stops reading the row.
-    #[test]
-    fn a_sphere_rows_spline_is_unsigned_against_a_partner_stuck_at_its_vertex() {
-        let b = triangle_with_spline();
-        for d in [0.2, 0.05, 0.01, 0.001] {
-            for off in [(0.5, 0.5), (0.2, 0.8), (0.8, 0.2)] {
-                let cell = about_e1(d, off);
-                let (typed, read) = row_at_e1(&b, cell, false, row_alone);
-                assert!(read, "the stored row alone in {cell:?}");
-                assert_eq!(typed, vec![vertex(1)], "unsigned at E1 in {cell:?}");
-            }
-        }
-    }
-
-    /// **A sphere face's row along a circle is not typed unsigned**
-    /// ([`unsigned_by_row`], [`pose_reads`]): the triangle's arc `E1 → T`
-    /// is the circle `x = A`. About `E1` the stored chart reads it by its
-    /// row alone, and [`present`] reads the same cell in the circle's
-    /// pose, where it is the parallel `asin A`, a side the plane `x = A`
-    /// signs. So the stored row is no locus of the cells holding `E1`.
-    ///
-    /// Red if a circle's row is typed unsigned, or if the fixture stops
-    /// reading the stored row, or the signed parallel in the pose.
-    #[test]
-    fn a_sphere_rows_circle_a_pose_reads_as_a_parallel_is_not_typed_unsigned() {
-        let b = triangle_with_row();
-        let cell = about_e1(0.05, (0.5, 0.5));
-        let (typed, read) = row_at_e1(&b, cell, true, row_alone);
-        assert!(read, "the stored chart reads the circle's row alone");
-        assert_eq!(typed, Vec::new(), "a circle's row is not typed");
-        let cap = Psi::Carrier(Implicit::Plane {
-            o: pt(A, 0.0, 0.0),
-            n: v3(1.0, 0.0, 0.0),
-        });
-        let (typed, signed) = row_at_e1(&b, cell, false, |p| match p {
-            Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..)) => {
-                sign_on(&cap, None, q, None, band()).is_some()
-            }
-            _ => false,
-        });
-        assert!(signed, "the pose reads the parallel, which x = A signs");
-        assert_eq!(typed, Vec::new(), "nor is the pose's side");
     }
 
     /// **A sphere face its stored chart reads beside an off-axis circle by
