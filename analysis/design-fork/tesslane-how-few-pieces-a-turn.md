@@ -18,3 +18,14 @@
 Agreement on first reports: N is derived, never picked, and not for looks (`[tolerance.chordal]`); the README's line is re-worded; the two volume rows assert what is not promised; the pole-circle refusal is a filed defect's; count pins compute from N; the untraced refusals are traced before the number moves; whether a coarse mesh owes anyone a look is the owner's. They differ on what the derivation is: A names one width, the winding's quarter turn over a triangle's reach, and gets 6 (7 after the clearance moves); B has every lane state its own width and expects 3 to 5, naming no winding width.
 
 ## Round 1 (sent 2026-12-08T01:11Z; each designer resumed and shown the other's first report whole, identical questions: `...-round1-question.md`)
+
+Round 1 replies (B about 01:11Z, A about 01:12Z; files `...-round1-A.md`, `...-round1-B.md`): positions MOVED and CROSSED, not met.
+- B moved to A's first derivation: N from the winding's quarter-turn reach, 6 today and 7 when the clearance goes to half a step; adds that a cone folds before a quarter turn and `reach_graded` covers it; signs a `[mesh.winding]` bullet.
+- A moved to B's first final state: each lane states the width it needs, N the least count of three or more under all of them, and a width counts only when breaking it gives a wrong mesh or a refusal the lane cannot cure (a cured fold is `[mesh.sizing]`'s "first guess, a check decides"); withdraws 6/7 and its `[mesh.winding]` bullet, expects 5; notes the N = 5 bored-ball fold runs under a test-only forced-split switch.
+- Met on: N computed, not chosen; not a look; the volume rows, count pins and pole-circle cell; the stale table; the traces owed.
+- Apart on: whether the winding's reach holds N up (6) or only a width a lane assumes or cannot cure does (5 expected).
+- Tokens after round 1: A 203,143 total (first report 190,493); B 130,871 total (first report 118,423).
+
+## Round 2 (2026-12-08 01:13Z)
+
+Dispatched: both designers (the same agents resumed), identical text (`...-round2-question.md`). Shown: each the other's round 1 reply whole. Asked: what moves it now; the rule that admits a width, quoting `[mesh.sizing]`; by reading, whether each lane cures or refuses a fold past a quarter turn at N = 5; whether the row's N = 5 evidence decides; one wording; position, or the split in two sentences.
