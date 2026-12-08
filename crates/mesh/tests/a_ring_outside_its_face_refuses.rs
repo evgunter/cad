@@ -230,6 +230,41 @@ fn at_radius(m: Point3<f64>, r: f64) -> Point3<f64> {
     on_axis + out * (r / out.norm())
 }
 
+/// **Small holes far from the planar chart's origin mesh.** The square
+/// `[−700, 700]²` extruded 1 with a hole of radius 3e-6 down to 3e-8 at
+/// (650, 600): the planar lane's chart origin is the outer walk's first
+/// point, a corner, so the hole is some 1900 from it, where a shoelace
+/// sum about that origin has terms near 1e6 and rounding of 1e-10, and
+/// the hole's area is 1e-11 to 1e-15. Each of these read the hole wound
+/// with the outer loop and refused `TrimLoopOrientation` with the ring
+/// rule read up front and the sum unanchored; anchored, each meshes
+/// closed. Red where `planar::shoelace2` loses its anchor.
+#[test]
+fn small_holes_far_from_the_planar_charts_origin_mesh() {
+    let square = || {
+        ProfileLoop::polygon([
+            Point2::new(-700.0, -700.0),
+            Point2::new(700.0, -700.0),
+            Point2::new(700.0, 700.0),
+            Point2::new(-700.0, 700.0),
+        ])
+    };
+    for r in [3e-6, 1e-6, 3e-7, 3e-8] {
+        let vp = Profile::new(SketchPlane::xy(), vec![square(), hole(650.0, 600.0, r)])
+            .validate(Tol::witness())
+            .expect("the plate validates");
+        let extrusion = sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        };
+        let body = sweep::extrude(&vp, extrusion, Tol::witness())
+            .expect("the plate extrudes")
+            .body
+            .into_body();
+        meshes_closed(&body, 1e9, &format!("the hole of radius {r:e}"));
+    }
+}
+
 /// The cone of base radius 0.5 and height 1.5 (half-angle 18.4°) about
 /// [`axis`], so that a brick's faces cut it in ellipses, less a cube
 /// centred on it `t` up the slant from the rim, at the azimuth of the

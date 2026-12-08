@@ -832,12 +832,27 @@ fn loop_ids(
     Ok(out)
 }
 
-/// Twice the signed area of a 2-D polygon.
+/// Twice the signed area of a 2-D polygon, summed about its first
+/// point.
+///
+/// The anchor is the polygon's own: summed about the chart's origin, each
+/// term is of the size of the polygon's distance from it squared while
+/// the sum is its area, so a small or thin loop far up a chart loses its
+/// sign to rounding. About its first point each term is of the polygon's
+/// own extent; the first point needs no pass to find, and where the loop
+/// is far from the origin against its size each difference from it is
+/// exact (Sterbenz). So the sign is the area's wherever the area is
+/// larger than the rounding of products of the loop's own extent. A loop
+/// whose extent is within its coordinates' ulps has no sign anyone can
+/// read from these points.
 pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
+    let Some(&[au, av]) = poly.first() else {
+        return 0.0;
+    };
     let mut s = 0.0;
     for (i, p) in poly.iter().enumerate() {
         let q = poly[(i + 1) % poly.len()];
-        s += p[0] * q[1] - q[0] * p[1];
+        s += (p[0] - au) * (q[1] - av) - (q[0] - au) * (p[1] - av);
     }
     s
 }
@@ -1062,6 +1077,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A tiny loop far up the chart reads the sign it reads at the
+    /// origin.** A clockwise triangle of side 1e-6 at the origin, and the
+    /// same at (977.1, 883.9): summed about the chart's origin the second
+    /// reads +1.2e-10 (counter-clockwise), its terms near 8.6e5 and its
+    /// area 1e-12. Red where the sum loses its anchor.
+    #[test]
+    fn shoelace2_reads_a_tiny_loop_far_up_the_chart_as_at_the_origin() {
+        let near = [[0.0, 0.0], [0.0, 1e-6], [1e-6, 0.0]];
+        let far = [[977.1, 883.9], [977.1, 883.900001], [977.100001, 883.9]];
+        assert!(
+            shoelace2(&near) < 0.0,
+            "at the origin: {}",
+            shoelace2(&near)
+        );
+        assert!(
+            shoelace2(&far) < 0.0,
+            "far up the chart: {}",
+            shoelace2(&far)
+        );
     }
 
     #[test]

@@ -213,9 +213,11 @@ pub(crate) fn classify_faces(
 /// have the inside on the other hand. A side traversed more than once
 /// (a slit's, a seam's) has no single direction and is not read.
 ///
-/// What it does not catch is input that breaks the premise and still
-/// fills consistently: a ring wound with its outer loop and lying
-/// outside it reads the same hand as the outer loop.
+/// A ring wound with its outer loop breaks the premise, and the ring
+/// rule refuses it before the fill ([`require_ring_against_outer`]);
+/// loops wound against each other that reach this check are rings
+/// nested in rings (a clockwise island in a clockwise ring), refused
+/// here under the chord words.
 ///
 /// A lane reads this where it would otherwise accept the face, after
 /// every refusal of its own, which keep their words.
