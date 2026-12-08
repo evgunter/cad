@@ -7,7 +7,7 @@ opened: 2026-10-29
 priority: P0
 cost: H
 refs: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-spline-span-against-a-curved-face-is-not-dispatched-to-the-composite]
-blocked_on: [c5-plane-torus-cone-cylinder-arms, lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass]
+blocked_on: [c5-plane-torus-cone-cylinder-arms, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, an-unread-rider-related-only-by-its-own-vertices-refuses]
 ---
 
 
@@ -102,3 +102,7 @@ pierce point (`HeldPierceUnbuilt`, `placed: false`). This row is
 re-parked on that stop,
 `work/splice/lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass.md`.
 At the K sweep's scalar the pin still reads `NoMarch`. — (SSIARITH orchestrator)
+
+## Re-parked (2026-11-30, SPLICE)
+
+`lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass` closed with PR 7872, which takes lily wall 8 past the pierce pass. The wall's next stops replace it as blockers. At 1e-9 it stops at `splice/an-unread-rider-related-only-by-its-own-vertices-refuses`, and at 1e-6 at `ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`. — (SPLICE orchestrator)

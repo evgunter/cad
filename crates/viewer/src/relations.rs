@@ -28,7 +28,7 @@ use crate::session::Selection;
 pub struct Related(Sentence);
 
 impl Related {
-    /// The node `node`, said as the tree says it (its spelling, then
+    /// The node `node`, said as its row says it (its spelling, then
     /// which one of its kind it is, [`crate::tree::node_label`]), a
     /// mention in `doc`.
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {
@@ -106,7 +106,7 @@ pub enum Seat {
     /// An operand seat that is no constraint's.
     Operand(OperandSlot),
     /// A seat of the constraint at 1-based position `at` in its
-    /// placement's bundle, as the feature tree numbers it
+    /// placement's bundle, as the Properties pane numbers it
     /// (`tree::constraint_said`): its minted id is an arena key, no word
     /// a person can find.
     Constraint {

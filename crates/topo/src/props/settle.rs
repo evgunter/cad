@@ -52,11 +52,118 @@ pub enum Settle<T: Real> {
         /// The funnel predicate the decisions are recorded under.
         name: &'static str,
     },
-    /// The mean boundary displacement a face's enclosure may span: each
-    /// face refines until its own width, `width(flux)/(3·area)`, is at
-    /// most this length. Never finer than ε, which is the most the model
-    /// defines a measure to.
+    /// The mean boundary displacement the enclosure may span over the
+    /// measured surface as a whole: the measurement refines until the
+    /// sum of its faces' flux widths over three times their summed area
+    /// is at most this length. Never finer than ε, which is the most the
+    /// model defines a measure to.
     Resolution(Length),
+}
+
+impl<T: Real> Settle<T> {
+    /// **The question this predicate is asked as**, spending at most
+    /// `budget` to resolve it.
+    #[must_use]
+    pub const fn within(self, budget: Budget) -> Question<T> {
+        Question {
+            settle: self,
+            budget,
+        }
+    }
+}
+
+/// **What a measurement may spend** (`[tolerance.measure]`): a multiple
+/// of the work of reading the measured surface once, that reading
+/// included, in one unit for every lane. There is no default: a caller
+/// states it with its predicate ([`Settle::within`]).
+///
+/// The reading is every measured face's first round, counted in weighted
+/// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
+/// unit), so it depends on the geometry and not on how the surface is
+/// cut into faces. At a door that reads the surface
+/// ([`crate::mass_properties`]) a budget of one reading reads it and
+/// refines nothing. A continuation ([`crate::SignCertificate::measure`],
+/// [`crate::AtRestBody::measure`]) is a new question on a surface already
+/// read, whose rounds already run cost it nothing, so the same budget
+/// buys one reading's worth of refinement past where the faces stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Budget(Spendable);
+
+/// The two forms a budget takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spendable {
+    /// A multiple of the reading: the public doors' form.
+    Readings(f64),
+    /// A fixed amount of work: the kernel's own questions' constant.
+    Work(usize),
+}
+
+impl Budget {
+    /// `readings` times the work of reading the measured surface once.
+    /// The door refuses one that is not finite or is less than one
+    /// reading ([`super::MassPropsError::Budget`]).
+    #[must_use]
+    pub const fn readings(readings: f64) -> Self {
+        Self(Spendable::Readings(readings))
+    }
+
+    /// **The fixed constant the kernel's own questions state**
+    /// (the validity gate's signs, a boolean's decisions):
+    /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`.
+    pub(crate) const KERNEL: Self = Self(Spendable::Work(
+        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+    ));
+
+    /// A fixed amount of `work`: the kernel's form, for the rows that
+    /// measure as the kernel's own questions do.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn work(work: usize) -> Self {
+        Self(Spendable::Work(work))
+    }
+
+    /// **The budget, or the refusal every door raises before it reads
+    /// anything** ([`super::MassPropsError::Budget`]): a door that does
+    /// other work before it measures (a validity gate) asks this first.
+    ///
+    /// # Errors
+    ///
+    /// [`super::MassPropsError::Budget`] where the budget is under one
+    /// reading or not finite.
+    pub fn checked(self) -> Result<Self, super::MassPropsError> {
+        self.of_reading(0)
+            .map(|_| self)
+            .map_err(|readings| super::MassPropsError::Budget { readings })
+    }
+
+    /// **The work this budget allows a question whose reading cost
+    /// `reading`**, or the multiple the door refuses.
+    pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
+        match self.0 {
+            Spendable::Work(work) => Ok(work),
+            Spendable::Readings(k) if k.is_finite() && k >= 1.0 => {
+                #[allow(
+                    clippy::cast_precision_loss,
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss
+                )]
+                let work = (k * reading as f64).ceil().min(usize::MAX as f64) as usize;
+                Ok(work.max(reading))
+            }
+            Spendable::Readings(k) => Err(k),
+        }
+    }
+}
+
+/// **A measurement's question**: its predicate and the budget its caller
+/// states with it ([`Settle::within`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Question<T: Real> {
+    /// What is asked.
+    pub settle: Settle<T>,
+    /// What answering it may spend.
+    pub budget: Budget,
 }
 
 /// **Which side of a bound a relation claims** (`≤`, `≥`): the reading
@@ -101,12 +208,12 @@ pub enum SettleVerdict {
 pub enum Stop {
     /// A deciding predicate settled.
     Settled(SettleVerdict),
-    /// Every face met the resolution.
+    /// The measured surface met the resolution.
     Met,
-    /// Refinement stopped paying on every face still short of the
-    /// question.
+    /// Refinement stopped paying on every face the question could
+    /// refine.
     Floor,
-    /// A face still short of the question reached the work wall.
+    /// The question's budget ran out with a face it could refine.
     Wall,
     /// The enclosure lies wholly in the band of a deciding predicate's
     /// threshold, where no narrower enclosure decides it.
@@ -147,7 +254,8 @@ pub struct MassMeasurement<T: Real> {
 
 impl<T: Real> MassMeasurement<T> {
     /// **The enclosure as a number**: where the measurement met its
-    /// resolution ([`Stop::Met`]), the enclosure every face met it at;
+    /// resolution ([`Stop::Met`]), the enclosure the measured surface met
+    /// it at;
     /// otherwise the stop it reached instead. A reader taking the
     /// midpoint as THE volume reads it through this, so a bracket that
     /// stopped short is never read as a number met. Python's
@@ -401,5 +509,22 @@ mod tests {
             relation_step(e(f64::NAN, f64::NAN), RelOp::Le, 1.0, "t", band()),
             Step::Poisoned(_)
         ));
+    }
+
+    /// **A budget under one reading, or not finite, is refused before
+    /// anything is read**, by the check a door with work before its
+    /// measurement (a validity gate) asks first.
+    #[test]
+    fn a_budget_under_one_reading_is_refused_unread() {
+        for k in [0.5, 0.999_999, 0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let refused = super::Budget::readings(k).checked();
+            assert!(
+                matches!(refused, Err(super::super::MassPropsError::Budget { readings }) if readings.to_bits() == k.to_bits()),
+                "{k}: {refused:?}"
+            );
+        }
+        for k in [1.0, 4.0, 65536.0] {
+            assert!(super::Budget::readings(k).checked().is_ok(), "{k}");
+        }
     }
 }

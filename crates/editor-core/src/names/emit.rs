@@ -85,7 +85,7 @@ use crate::node::RecipeNodeId;
 /// the ident adds it to the roster, and the set difference then reds
 /// until it has a rendered case. No step of that chain is green —
 /// measured too.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NamingError {
     /// A would-be duplicate name outside the tie path (the
     /// no-silent-aliasing guarantee N1 rests on).
@@ -1256,36 +1256,13 @@ pub(crate) fn name_family<T: geom_core::Real>(
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
     for (at_body, (at, member)) in members.iter().enumerate() {
-        // A member's table read WHOLE seals here, as one read an entity
-        // at a time seals in `upstream_name`.
-        member.seal_order();
-        let body = narrow(at_body, Numbered::OutputBody)?;
-        let place = |e: &EntityRef| -> EntityRef {
-            if e.body != 0 {
-                unreachable!(
-                    "family {node:?}: member {at_body} names its body {}; {OWN_BODIES}, and a \
-                     member is one body",
-                    e.body
-                )
-            }
-            ent(body, e.key)
-        };
-        for (name, entry) in member.iter_refs() {
-            let wrapped = StableName {
-                kind: name.kind,
-                node,
-                path: vec![super::role::RoleSeg::Member {
-                    at: at.clone(),
-                    of: name.clone(),
-                }],
-            };
-            match entry {
-                super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
-                super::table::Entry::Tied(es) => {
-                    t.insert_tied(wrapped, es.iter().map(place).collect())?
-                }
-            }
-        }
+        member_rows(
+            &mut t,
+            node,
+            at,
+            member,
+            narrow(at_body, Numbered::OutputBody)?,
+        )?;
     }
     for (i, body) in bodies.iter().enumerate() {
         if let Some(body) = body {
@@ -1294,6 +1271,70 @@ pub(crate) fn name_family<T: geom_core::Real>(
         }
     }
     Ok(Arc::new(t))
+}
+
+/// **One member of a family, named alone** (D10 `[repetition]`): its
+/// rows exactly as [`name_family`] writes them, `Member { at, of }`
+/// over the member's own names, its body at output 0 — what a read of
+/// that one member holds (`xs[i]`, a selection of it), without naming
+/// every other member.
+///
+/// # Errors
+///
+/// As [`name_family`].
+pub(crate) fn name_member<T: geom_core::Real>(
+    node: RecipeNodeId,
+    at: &super::role::MemberAt,
+    own: &NameTable,
+    body: Option<&Body<T>>,
+) -> Result<Arc<NameTable>, NamingError> {
+    let mut t = NameTable::new();
+    member_rows(&mut t, node, at, own, 0)?;
+    if let Some(body) = body {
+        t = finish(t, body, 0)?;
+    }
+    Ok(Arc::new(t))
+}
+
+/// The rows of one member `at` of the family `node`: each name of its
+/// own table `member` wrapped `Member { at, of }`, its body at `body`.
+fn member_rows(
+    t: &mut NameTable,
+    node: RecipeNodeId,
+    at: &super::role::MemberAt,
+    member: &NameTable,
+    body: u32,
+) -> Result<(), NamingError> {
+    // A member's table read WHOLE seals here, as one read an entity
+    // at a time seals in `upstream_name`.
+    member.seal_order();
+    let place = |e: &EntityRef| -> EntityRef {
+        if e.body != 0 {
+            unreachable!(
+                "family {node:?}: the member at body {body} names its body {}; {OWN_BODIES}, and \
+                 a member is one body",
+                e.body
+            )
+        }
+        ent(body, e.key)
+    };
+    for (name, entry) in member.iter_refs() {
+        let wrapped = StableName {
+            kind: name.kind,
+            node,
+            path: vec![super::role::RoleSeg::Member {
+                at: at.clone(),
+                of: name.clone(),
+            }],
+        };
+        match entry {
+            super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
+            super::table::Entry::Tied(es) => {
+                t.insert_tied(wrapped, es.iter().map(place).collect())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **A copy, named** (D10 `[placement.placement]`): a placement's or
@@ -1334,16 +1375,21 @@ pub(crate) fn name_copy<T: geom_core::Real>(
     Ok(Arc::new(t))
 }
 
+/// **One member of a `⊔`, as [`name_assemble`] names it**: its read,
+/// its table, and the graft bridge of each of its bodies, `None` at a
+/// place that is ∅.
+pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
+
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
 /// name of each member, keyed by the member's read
 /// ([`super::role::RoleSeg::From`], as a union keys its members),
 /// re-keyed onto the grafted body through that member's graft bridges
-/// (`members[m].2[i]` is the bridge of the member's body `i`). The
-/// body row is the node's own; a member's body rows have nothing left
-/// to point at.
+/// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
+/// where that place is ∅ and its table names nothing). The body row is
+/// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
-    members: &[(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)],
+    members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
@@ -1363,10 +1409,14 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 super::table::Entry::Tied(es) => es,
             };
             let moved = rows.iter().map(|e| {
-                let Some(keys) = usize::try_from(e.body).ok().and_then(|b| bridges.get(b)) else {
+                let Some(keys) = usize::try_from(e.body)
+                    .ok()
+                    .and_then(|b| bridges.get(b))
+                    .and_then(Option::as_ref)
+                else {
                     unreachable!(
-                        "assemble {node:?}: read {read:?} names body {}, past its {} (or past a \
-                         usize); {OWN_BODIES}",
+                        "assemble {node:?}: read {read:?} names body {}, past its {} or at an \
+                         empty place (or past a usize); {OWN_BODIES}",
                         e.body,
                         bridges.len()
                     )
@@ -1549,36 +1599,23 @@ pub(crate) fn rim_between<T: geom_core::Real>(body: &Body<T>, f: FaceKey, g: Fac
 }
 
 /// EVERY edge face `f` and face `g` share, each once, in `f`'s
-/// half-edge order — the walk [`rim_between`] classifies, for a caller
-/// whose premise lets it choose among several by something else (the
-/// boolean pass's chord, [`crate::names::emit_topo`]). Structural
-/// corruption panics exactly as [`rim_between`] documents.
+/// boundary order — [`topo::query::edges_between`], the walk
+/// [`rim_between`] classifies, for a caller whose premise lets it
+/// choose among several by something else (the boolean pass's chord,
+/// [`crate::names::emit_topo`]). Structural corruption panics there.
+///
+/// # Panics
+///
+/// For a dead `f` ([`LIVE_ARGUMENT`]: `f` is the caller's key).
 #[track_caller]
 pub(crate) fn rims_between<T: geom_core::Real>(
     body: &Body<T>,
     f: FaceKey,
     g: FaceKey,
 ) -> Vec<EdgeKey> {
-    let mut found: Vec<EdgeKey> = Vec::new();
-    for he in face_half_edges(body, f) {
-        let Some(mate) = body.mate(he) else {
-            unreachable!("rim walk: unmated half-edge {he:?} of face {f:?}; {TIER1}")
-        };
-        let Some(mate_he) = body.get_half_edge(mate) else {
-            unreachable!(
-                "rim walk: dangling mate {mate:?} of half-edge {he:?} of face {f:?}; {TIER1}"
-            )
-        };
-        let Some(other) = body.get_loop(mate_he.parent_loop) else {
-            unreachable!(
-                "rim walk: dangling loop {:?} of mate {mate:?} of face {f:?}; {TIER1}",
-                mate_he.parent_loop
-            )
-        };
-        if other.face == g && !found.contains(&mate_he.edge) {
-            found.push(mate_he.edge);
-        }
-    }
+    let Some(found) = topo::query::edges_between(body, f, g) else {
+        unreachable!("rim walk: dangling face {f:?}; {LIVE_ARGUMENT}")
+    };
     found
 }
 
@@ -2085,6 +2122,7 @@ mod display_tests {
                 super::super::role::ProfileVertexRef::Piece {
                     step: crate::node::StepId::new(0, test_utils::refusal::tagged(0)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 },
             )],
         };
@@ -2282,6 +2320,7 @@ mod display_tests {
                             super::super::role::ProfileVertexRef::Piece {
                                 step: crate::node::StepId::new(0, test_utils::refusal::tagged(2)),
                                 role: crate::names::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     }),
@@ -2662,7 +2701,8 @@ mod display_tests {
 /// (`chord_faces` panics instead, a torn body being a kernel bug, and is
 /// asserted by its panic's words).
 ///
-/// The walks: [`rim_between`] and `emit_topo`'s `chord_faces` (half-edge
+/// The walks: [`rim_between`] (through `topo::query::edges_between`)
+/// and `emit_topo`'s `chord_faces` (half-edge
 /// → mate → mate's loop → face), [`face_half_edges`] (face → loop →
 /// cycle) and [`edge_ends`] (edge → half-edge → end).
 /// `topo::Body::face_of_half_edge` answers the last two hops of the first
@@ -2779,7 +2819,7 @@ mod walk_tests {
 
     /// The mate is named but gone: the first hop.
     #[test]
-    #[should_panic(expected = "rim walk: dangling mate")]
+    #[should_panic(expected = "names half-edge")]
     fn the_rim_walk_panics_on_a_dangling_mate() {
         let r = rim1();
         rim_between(&r.without(EntityId::HalfEdge(r.mate)), r.top, r.wall);
@@ -2787,7 +2827,7 @@ mod walk_tests {
 
     /// The mate is live and its loop is gone: the second hop.
     #[test]
-    #[should_panic(expected = "rim walk: dangling loop")]
+    #[should_panic(expected = "'s parent_loop names loop")]
     fn the_rim_walk_panics_on_a_dangling_loop() {
         let r = rim1();
         rim_between(&r.without(r.wall_loop()), r.top, r.wall);
@@ -2974,6 +3014,7 @@ mod conventional_vertex_tests {
         ProfileVertexRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::RunOut,
+            member: Vec::new(),
         }
     }
 
@@ -2990,6 +3031,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3123,6 +3165,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3244,6 +3287,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();

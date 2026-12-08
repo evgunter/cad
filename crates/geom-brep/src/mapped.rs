@@ -23,8 +23,9 @@
 //! which would describe a surface, not a curve) are unrepresentable:
 //!
 //! - [`MappedSource::PlacedSegment`] — a sketch-plane segment under a
-//!   rigid placement: profile rim edges of caps, revolve meridians (the
-//!   placement pre-composes any rotation/translation of the sweep).
+//!   placement (an isometry, improper on a mirrored body): profile rim
+//!   edges of caps, revolve meridians (the placement pre-composes any
+//!   rotation/translation of the sweep).
 //! - [`MappedSource::ExtrudedPoint`] — a sketch point's trajectory under
 //!   a translation family: extrude side struts (lines).
 //! - [`MappedSource::RevolvedPoint`] — a sketch point's trajectory under
@@ -156,15 +157,23 @@ pub struct MappedCurve<T: Real> {
 /// (`profile::SketchPlane::from_frame`, over `geom_core::RigidMotion`)
 /// carries that decision with it while one assigned by hand carries
 /// only its own source's.
+///
+/// **A placement is an isometry, not always a rigid motion.** A sweep
+/// mints a proper one, but `topo`'s mirror composes its reflection into
+/// every description's `place` (`topo::transform`'s `map_mapped_curve`),
+/// so a mirrored body's descriptions carry a `place` of determinant −1.
+/// A reader that derives an orientation from `place` (an arc's sense, a
+/// strut's side) reads it reflected on such a body.
 #[derive(Clone, Copy, Debug)]
 pub enum MappedSource<T: Real> {
-    /// A sketch segment under a rigid placement — cap rims, revolve
+    /// A sketch segment under a placement — cap rims, revolve
     /// meridians (any sweep rotation/translation is pre-composed into
     /// `place`).
     PlacedSegment {
         /// The authoritative sketch-plane source.
         segment: SketchSegment<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
     },
     /// A sketch point's trajectory under a translation family — extrude
@@ -172,7 +181,8 @@ pub enum MappedSource<T: Real> {
     ExtrudedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The **full** extrusion vector (meters) of the whole strut:
         /// its normalized parameter 1 lands at the far end.
@@ -184,7 +194,8 @@ pub enum MappedSource<T: Real> {
     RevolvedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The revolution axis; its direction is normalized internally by
         /// the rotation (`Affine3::rotate_point_about_axis`'s documented
@@ -239,6 +250,37 @@ impl<T: Real> SubRange<T> {
     /// whole range's `1`.
     pub fn span(self) -> Option<T> {
         self.span
+    }
+
+    /// `u` at station `i` of `n` of this range: `start + span·(i/n)`,
+    /// the share formed at `T` from the two integers and each absent
+    /// term dropped as [`Self::at`] drops it, so the whole range's
+    /// station is the rational itself. The range's own station: it
+    /// holds a start and a span, never a far end to hand
+    /// [`Real::station`].
+    ///
+    /// A schedule that names an end assigns it: station `0` is
+    /// [`Self::at`] of zero and station `n` is [`Self::at`] of one, the
+    /// nodes every other reader of the range's ends builds (`0/n = 0`
+    /// and `n/n = 1` are identities of the integers, not a test of any
+    /// rounding). At `Sym` a fact registered on the range's end is
+    /// stated on that node, and reaches no other spelling of it.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0` and on `i > n`, a schedule's broken precondition:
+    /// what returns is a point of the range.
+    pub fn station(self, i: u32, n: u32) -> T {
+        assert!(n > 0, "SubRange::station: {i} of {n}, a share of nothing");
+        assert!(
+            i <= n,
+            "SubRange::station: {i} of {n}, a point off the span"
+        );
+        self.at(match i {
+            0 => T::zero(),
+            _ if i == n => T::one(),
+            _ => T::integer(i) / T::integer(n),
+        })
     }
 
     /// `u` at normalized parameter `s`: `start + span·s`, each absent
@@ -321,6 +363,16 @@ impl<T: Real> MappedCurve<T> {
     pub fn eval(&self, s: T) -> Point3<T> {
         self.source.eval(self.range.at(s))
     }
+
+    /// The described point at station `i` of `n` of this edge's range
+    /// ([`SubRange::station`]): the source there.
+    ///
+    /// # Panics
+    ///
+    /// As [`SubRange::station`].
+    pub fn at_station(&self, i: u32, n: u32) -> Point3<T> {
+        self.source.eval(self.range.station(i, n))
+    }
 }
 
 impl<T: Real> MappedSource<T> {
@@ -357,6 +409,30 @@ mod tests {
     use core::f64::consts::{FRAC_PI_2, PI};
 
     use super::*;
+
+    /// A schedule that names an end assigns it: at `Sym` the range's
+    /// station `n` of `n` is the very node [`SubRange::at`] of one
+    /// builds and station `0` the node of zero, so a fact registered on
+    /// the range's end reaches the station. An interior station is the
+    /// integers' quotient.
+    #[test]
+    fn a_ranges_end_stations_are_its_end_nodes_at_sym() {
+        use geom_core::{Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let ((), _) = geom_core::sym::with_session(budget, || {
+            let range =
+                SubRange::<Sym<f64>>::whole().restrict(Sym::opaque(0.25), Sym::opaque(0.75));
+            for n in [1_u32, 3, 8] {
+                assert_eq!(range.station(n, n).node(), range.at(Sym::one()).node());
+                assert_eq!(range.station(0, n).node(), range.at(Sym::zero()).node());
+            }
+            let third = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
+            assert_eq!(range.station(1, 3).node(), range.at(third).node());
+        });
+    }
 
     #[test]
     fn line_segment_sweeps_the_chord() {

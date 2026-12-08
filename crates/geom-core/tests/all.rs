@@ -55,6 +55,10 @@ mod exact_q;
 mod refusal;
 mod span_fixtures;
 
+#[path = "a_drives_table_and_what_is_outside_it.rs"]
+mod a_drives_table_and_what_is_outside_it;
+#[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
+mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
@@ -167,6 +171,8 @@ mod sym11_witness_kind_interval_rows;
 mod sym11_witness_kind_rows;
 #[path = "sym_9_retry_rows.rs"]
 mod sym_9_retry_rows;
+#[path = "sym_constant_denominator_rows.rs"]
+mod sym_constant_denominator_rows;
 #[path = "sym_contradiction_instrument_rows.rs"]
 mod sym_contradiction_instrument_rows;
 #[path = "sym_deferred_rows.rs"]
@@ -181,6 +187,8 @@ mod sym_rule_e_rows;
 mod sym_rule_f_interval_rows;
 #[path = "sym_rule_f_rows.rs"]
 mod sym_rule_f_rows;
+#[path = "the_gap_reads_the_difference.rs"]
+mod the_gap_reads_the_difference;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 

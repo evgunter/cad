@@ -63,7 +63,7 @@ fn bore(x: f64, y: f64, a: f64) -> ProfileLoop<f64> {
 }
 
 /// [`bore`] at any scalar.
-fn round_loop<T: Real>(x: f64, y: f64, a: f64) -> ProfileLoop<T> {
+fn round_loop<T: geom_core::Decide>(x: f64, y: f64, a: f64) -> ProfileLoop<T> {
     let f = T::from_f64;
     bulge_loop(vec![
         (Point2::new(f(x + a), f(y)), f(1.0)),
@@ -161,7 +161,7 @@ fn assert_consumed(body: &Body<f64>, a: f64, what: &str) {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - a).abs() < 1e-12
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - a).abs() < 1e-12
             )
         })
         .map(|(k, _)| k)
@@ -180,7 +180,7 @@ fn assert_consumed(body: &Body<f64>, a: f64, what: &str) {
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     sweep::test_support::assert_naming_totality(&body, &out, &creases, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in &walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),
@@ -235,7 +235,7 @@ fn a_bore_inside_the_d_rods_removed_sliver_goes_with_it_at_interval() {
     validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("Interval: tier 3, {e:?}"));
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol)
         .unwrap_or_else(|e| panic!("Interval: tier 3′, {e:?}"));
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     let walls: Vec<topo::FaceKey> = body
         .faces()
         .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
@@ -519,7 +519,7 @@ fn a_bore_clear_of_the_d_rods_sliver_carves_at_the_closed_form() {
 }
 
 /// The D-rod's own outline.
-fn d_loop<T: Real>() -> ProfileLoop<T> {
+fn d_loop<T: geom_core::Decide>() -> ProfileLoop<T> {
     let (c, f) = (rod_chord_at(ROD_FLAT), T::from_f64);
     bulge_loop(vec![
         (Point2::new(f(ROD_FLAT), f(c.half)), f(c.wall_bulge)),

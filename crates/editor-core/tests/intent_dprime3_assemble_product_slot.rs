@@ -377,7 +377,7 @@ fn a_splits_halves_assembled_record_the_cut_and_unioned_glue_it() {
         product.census
     );
     assert!(
-        !product.coincidences.is_empty() && !product.contacts.is_empty(),
+        !product.coincidences.is_empty() && !product.contacts().is_empty(),
         "the meeting is recorded: rows and the record citing them"
     );
     crate::fixture::could_look(&doc, &ev).expect("the halves assemble at rest");
@@ -429,7 +429,7 @@ fn piece_reads(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<VarId> {
 /// The boolean refusal `node` failed with, by its kind.
 fn refused(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<topo::BooleanErrorKind> {
     match ev.node_error(node).map(|e| &e.kind) {
-        Some(editor_core::NodeErrorKind::Boolean(e)) => Some(e.kind()),
+        Some(editor_core::NodeErrorKind::Boolean { error: e, .. }) => Some(e.kind()),
         _ => None,
     }
 }
@@ -709,7 +709,7 @@ fn a_seat_unioned_with_a_bead_keeps_its_pieces_and_a_bridge_touches_itself() {
     }) else {
         panic!("the union builds: {:?}", ev.result(kept))
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     assert_eq!(
         contacts.face_face().count(),
         1,
@@ -922,12 +922,12 @@ fn a_placed_seat_made_the_product_is_at_rest() {
     );
     let decided = kept(&doc, &ev, seat);
     assert_eq!(
-        decided.contacts.face_face().count(),
+        decided.contacts().face_face().count(),
         1,
         "the `⊔` records the seat"
     );
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "and the copy carries that record"
     );
@@ -980,12 +980,12 @@ fn a_nested_assemble_records_what_the_flat_one_records_once() {
     let inner_rows = kept(&nested, &ev, inner).coincidences.len();
 
     assert_eq!(
-        flat_product.contacts.face_face().count(),
+        flat_product.contacts().face_face().count(),
         2,
         "the seat and the nut"
     );
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         2,
         "the outer carries the seat's record and records the nut's"
     );
@@ -1583,4 +1583,290 @@ fn a_pick_of_a_copy_whose_source_is_redefined_onto_a_union() {
         "{:?}",
         got.map(|_| ())
     );
+}
+
+/// **A cut or a meet over a `⊔` holding a seat decides the seat as it
+/// does over the seat alone**: `((bolt ⊔ plate) ⊔ c) − t`, `t` a pin
+/// through the plate clear of the bolt's foot, and `((bolt ⊔ plate) ⊔
+/// c) ∩ p`, `p` a post standing through the foot and up through `c`,
+/// in both orders of the outer `⊔`, each hold the record of the bolt
+/// standing on the plate that `(bolt ⊔ plate) − t` and `(bolt ⊔ plate)
+/// ∩ p` hold, and the census at the boolean's door reports the same
+/// row for it, between the bolt's piece and the plate's.
+///
+/// *Breaks if* the boolean refuses or panics where a piece's records
+/// cite the census it ran over that piece's pieces, or no census at its
+/// door reports the seat.
+#[test]
+fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
+    let (doc, seat, bolt, plate) = seat("dprime3-nested-seat");
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+    let (doc, p) = beside(doc, plate, [0.0, 0.0, 0.1], 0.1, 2.4);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let (doc, c_seat) = assembled(doc, &[c, seat]);
+    let mut doc = doc;
+    let mut cuts = Vec::new();
+    let mut meets = Vec::new();
+    for from in [seat, seat_c, c_seat] {
+        let (next, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        let (next, meet) = put(
+            next,
+            Node::Intersect {
+                members: spelled(&[from, p]),
+            },
+        );
+        doc = next;
+        cuts.push(cut);
+        meets.push(meet);
+    }
+    let ev = run(&doc, &EvalOptions::default());
+    let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
+    // Every row a census at `node`'s door reports, each cell's name
+    // read below the node that minted it.
+    let rows = |node: RecipeNodeId| -> Vec<editor_core::AtRestRow> {
+        let var = doc.output(node, 0).unwrap();
+        gathers
+            .iter()
+            .filter(|g| g.var == var)
+            .flat_map(|g| {
+                g.gather
+                    .as_ref()
+                    .unwrap_or_else(|e| panic!("{node:?}'s census runs: {e:?}"))
+                    .coincidences
+                    .clone()
+            })
+            .map(|mut row| {
+                for cell in &mut row.row.cells {
+                    if let editor_core::NamedCell::Entity { name, .. } = cell {
+                        assert_eq!(name.node, node, "the boolean names its cells");
+                        name.node = seat;
+                    }
+                }
+                row
+            })
+            .collect()
+    };
+    // The records `node`'s body holds, as its value cites them.
+    let records = |node: RecipeNodeId| {
+        let value = ev
+            .value(node)
+            .unwrap_or_else(|| panic!("{node:?} evaluates: {:?}", ev.result(node)));
+        let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload
+        else {
+            panic!("{node:?} makes a body: {:?}", value.payload);
+        };
+        value.carry.contacts(body.holding().records()).len()
+    };
+    let reads = [bolt, plate].map(|n| doc.output(n, 0).unwrap());
+    for (op, nodes) in [("cut", &cuts), ("meet", &meets)] {
+        let [alone, nested @ ..] = &nodes[..] else {
+            unreachable!()
+        };
+        let seat_rows = rows(*alone);
+        assert!(
+            !seat_rows.is_empty(),
+            "{op}: the seat alone reports its seat"
+        );
+        for row in &seat_rows {
+            let between = [row.copies.0.var, row.copies.1.var];
+            assert!(
+                reads.iter().all(|r| between.contains(r)),
+                "{op}: each row is between the bolt's piece and the plate's"
+            );
+        }
+        let held = records(*alone);
+        assert!(held > 0, "{op}: the seat alone holds its seat");
+        for &node in nested {
+            assert_eq!(
+                solids(&body_of(&ev, node)),
+                3,
+                "{op}: the bolt, the plate and c"
+            );
+            assert_eq!(
+                records(node),
+                held,
+                "{op} {node:?}: holds the seat's records"
+            );
+            assert_eq!(
+                rows(node),
+                seat_rows,
+                "{op} {node:?}: reports the seat's row"
+            );
+        }
+    }
+}
+
+/// **Each census row at a boolean's door is cited at its own seat
+/// alone**, where the door's own census records beside one it ran over
+/// a piece's pieces: `((bolt ⊔ plate) ⊔ nut) − t` and `(nut ⊔ (bolt ⊔
+/// plate)) − t`, the nut standing on the plate clear of the bolt, cite
+/// the bolt's seat by the nested census's rows and the nut's by the
+/// cut's own, never one row for both. A family of such cuts,
+/// `{k in row: row[k] − t}` over a row of `(bolt ⊔ plate) ⊔ c`, reports
+/// the seat once per member, from the census each member ran over its
+/// nested piece.
+///
+/// *Breaks if* the door numbers its own census rows over a nested
+/// census's, or a family door's members' nested censuses go unreported.
+#[test]
+fn a_census_row_is_cited_only_at_its_own_seat() {
+    let (doc, seat, bolt, plate) = seat("dprime3-census-rows");
+    let (doc, nut) = beside(doc, plate, [0.6, 0.0, 0.2], 0.15, 0.3);
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+    let (doc, seat_nut) = assembled(doc, &[seat, nut]);
+    let (doc, nut_seat) = assembled(doc, &[nut, seat]);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let mut doc = doc;
+    let mut cuts = Vec::new();
+    for from in [seat_nut, nut_seat] {
+        let (next, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        doc = next;
+        cuts.push(cut);
+    }
+    let (doc, _, row) = fixture::row(doc, seat_c, ("k", 2), editor_core::TargetAxis::X, 10.0);
+    let from = fixture::member_here(&doc, Operand::Node(row));
+    let (doc, each) = put(
+        doc,
+        Node::Subtract {
+            from,
+            tool: t.into(),
+        },
+    );
+    let doc = fixture::yielded(doc, each);
+    let ev = run(&doc, &EvalOptions::default());
+
+    // Which seat a point is at: the nut's foot, or the bolt's.
+    let at = |[x, y, _]: [f64; 3]| {
+        if (0.44..=0.76).contains(&x) && y.abs() <= 0.16 {
+            "nut"
+        } else if x.abs() <= 0.21 && y.abs() <= 0.21 {
+            "bolt"
+        } else {
+            "elsewhere"
+        }
+    };
+    for cut in cuts {
+        let value = ev
+            .value(cut)
+            .unwrap_or_else(|| panic!("{cut:?} evaluates: {:?}", ev.result(cut)));
+        let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload
+        else {
+            panic!("{cut:?} makes a body: {:?}", value.payload);
+        };
+        let raw = body.body();
+        let points: std::collections::HashMap<_, _> = raw.vertex_points().collect();
+        let point = |v| points[&v].to_array();
+        let face = |f| -> Vec<[f64; 3]> {
+            raw.vertex_points()
+                .filter(|&(v, _)| raw.faces_of_vertex(v).is_some_and(|fs| fs.contains(&f)))
+                .map(|(_, p)| p.to_array())
+                .collect()
+        };
+        let edge = |e| {
+            let (a, b) = raw.edge_vertices(e).expect("a record's edge is the body's");
+            vec![point(a), point(b)]
+        };
+        let extent = |ps: &[[f64; 3]]| -> f64 {
+            (0..3)
+                .map(|k| {
+                    let lo = ps.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+                    let hi = ps.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
+                    hi - lo
+                })
+                .sum()
+        };
+        // A record is at the seat its smaller cell's centre is at.
+        let seat_of = |kind: topo::ContactKind| {
+            use topo::ContactKind as K;
+            let (x, y) = match kind {
+                K::VertexVertex(a, _) | K::VertexEdge(a, _) | K::VertexFace(a, _) => {
+                    (vec![point(a)], Vec::new())
+                }
+                K::EdgeEdge(a, b) => (edge(a), edge(b)),
+                K::EdgeFace(a, b) => (edge(a), face(b)),
+                K::FaceFace(a, b) => (face(a), face(b)),
+            };
+            let small = if y.is_empty() || extent(&x) <= extent(&y) {
+                x
+            } else {
+                y
+            };
+            let n = small.len() as f64;
+            at(small.iter().fold([0.0; 3], |c, p| {
+                [c[0] + p[0] / n, c[1] + p[1] / n, c[2] + p[2] / n]
+            }))
+        };
+        // The value lists every row its records cite, a census's among
+        // them.
+        let listed = &value.coincidences;
+        let records = value.carry.contacts(body.holding().records()).into_owned();
+        let mut cited: std::collections::BTreeMap<u32, std::collections::BTreeSet<&str>> =
+            Default::default();
+        for (record, kind) in records.rows().iter().zip(records.kinds()) {
+            for backing in record.cites.iter() {
+                let topo::Backing::Decided(k) = backing else {
+                    continue;
+                };
+                let row = listed.get(k as usize).unwrap_or_else(|| {
+                    panic!("{cut:?}: a record cites row {k} of {} listed", listed.len())
+                });
+                if row.site == topo::DecisionSite::CensusAtRest {
+                    cited.entry(k).or_default().insert(seat_of(kind));
+                }
+            }
+        }
+        for (k, seats) in &cited {
+            assert!(
+                seats.len() == 1 && !seats.contains("elsewhere"),
+                "{cut:?}: census row {k} is cited at one seat, not {seats:?}"
+            );
+        }
+        let seats: std::collections::BTreeSet<&str> = cited.values().flatten().copied().collect();
+        assert_eq!(
+            seats,
+            ["bolt", "nut"].into(),
+            "{cut:?}: the bolt's seat and the nut's are each cited by a census row: {cited:?}"
+        );
+    }
+
+    let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
+    let var = doc.output(each, 0).unwrap();
+    let reads = [bolt, plate].map(|n| doc.output(n, 0).unwrap());
+    let rows: Vec<editor_core::AtRestRow> = gathers
+        .iter()
+        .filter(|g| g.var == var)
+        .flat_map(|g| {
+            g.gather
+                .as_ref()
+                .unwrap_or_else(|e| panic!("the family's censuses run: {e:?}"))
+                .coincidences
+                .clone()
+        })
+        .collect();
+    assert!(
+        !rows.is_empty() && rows.len().is_multiple_of(2),
+        "the family reports the seat in each of its two members: {} rows",
+        rows.len()
+    );
+    for row in &rows {
+        let between = [row.copies.0.var, row.copies.1.var];
+        assert!(
+            reads.iter().all(|r| between.contains(r)),
+            "each family row is between the bolt's piece and the plate's"
+        );
+    }
 }

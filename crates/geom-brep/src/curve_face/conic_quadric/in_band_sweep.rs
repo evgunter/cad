@@ -53,7 +53,7 @@ fn wall(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -182,17 +182,30 @@ fn no_pose_inside_the_band_is_answered() {
             if truth.residual_depth >= 10.0 * eps {
                 continue;
             }
-            let got = conic_quadric_roots(&c, m - h, m + h, &wall(r), band);
-            if permitted(&got, &truth, &c, (r, (m - h, m + h)), eps) {
-                continue;
+            // The door's test reader, and beside it the production reading
+            // (`cross`), each judged the same way.
+            let production = Ok(crate::curve_face::conic_oracle::cross_reading(
+                &c,
+                (m - h, m + h),
+                &wall(r),
+                band,
+            )
+            .as_door());
+            for got in [
+                conic_quadric_roots(&c, m - h, m + h, &wall(r), band),
+                production,
+            ] {
+                if permitted(&got, &truth, &c, (r, (m - h, m + h)), eps) {
+                    continue;
+                }
+                wrong.push(format!(
+                    "ε {eps:e}, depth {depth:e} (true {:.3e}, residual {:.3e}, {} true roots): \
+                     {got:?}\n  {c:?} wall r {r}",
+                    truth.depth,
+                    truth.residual_depth,
+                    truth.roots.len()
+                ));
             }
-            wrong.push(format!(
-                "ε {eps:e}, depth {depth:e} (true {:.3e}, residual {:.3e}, {} true roots): \
-                 {got:?}\n  {c:?} wall r {r}",
-                truth.depth,
-                truth.residual_depth,
-                truth.roots.len()
-            ));
         }
     }
     assert!(
@@ -361,7 +374,7 @@ fn the_sweeps_gap_witnesses_are_judged_in_the_residual() {
         let c = geom::Curve3::circle(
             Point3::new(center[0], center[1], center[2]),
             Vec3::new(axis[0], axis[1], axis[2]),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(u_ref[0], u_ref[1], u_ref[2]),
         );
         let truth = exact::truth(&c, &wall(r));
@@ -667,12 +680,16 @@ fn near_gap_family(family: Family) -> Vec<geom::Curve3<f64>> {
                 Family::Circle => tangent_circle(1.0, rho, depth, g, b),
                 Family::EllipseAtCentre(k) => geom::Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(at - toward * rho, axis, toward),
-                    rho,
-                    rho * k,
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
                 )),
-                Family::EllipseOnArc(k) => {
-                    geom::Curve3::Ellipse(geom::Ellipse::anchored(at, axis, toward, rho, rho * k))
-                }
+                Family::EllipseOnArc(k) => geom::Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    axis,
+                    toward,
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
+                )),
             });
         }
     }

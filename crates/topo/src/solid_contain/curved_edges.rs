@@ -51,7 +51,7 @@
 
 use super::edge_gap::{Gap, Reach, Start};
 use super::{
-    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayHit, RayRows, RootCross,
+    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayRows, RootCross,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -168,9 +168,13 @@ pub(super) fn read<T: Decide>(
     // A face's own carrier crossings on this ray, where it reads them:
     // `None` for a face read whole or not at all (a closed sphere or torus
     // group, an untrimmable face, a plane the ray runs beside).
-    let crossings = |f: FaceKey| -> Option<Vec<(Cross, T)>> {
+    // An analytic carrier's root is solved ([`RootCross::solved`]):
+    // `cross`'s table places it in closed form. One that is not is a
+    // kernel fault, not damage to the face; it fails loud through the
+    // walk's one fatal answer, `CorruptFace`, which names the face read.
+    let crossings = |f: FaceKey| -> Result<Option<Vec<(Cross, T)>>, RayFault<PointInSolidError>> {
         if let Some(c) = planes.iter().find(|c| c.face == f) {
-            return Some(vec![(Cross::Plane, c.t)]);
+            return Ok(Some(vec![(Cross::Plane, c.t)]));
         }
         match geos.iter().find(|g| g.0 == f).map(|g| &g.1) {
             Some(
@@ -178,15 +182,18 @@ pub(super) fn read<T: Decide>(
                 | FaceGeo::Cone { .. }
                 | FaceGeo::SpherePatch { .. }
                 | FaceGeo::TorusPatch { .. },
-            ) => Some(
-                roots
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| r.face == f)
-                    .map(|(k, r)| (Cross::Root(k), r.t))
-                    .collect(),
-            ),
-            _ => None,
+            ) => roots
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.face == f)
+                .map(|(k, r)| {
+                    r.solved
+                        .map(|(t, _)| (Cross::Root(k), t))
+                        .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face: f }))
+                })
+                .collect::<Result<_, _>>()
+                .map(Some),
+            _ => Ok(None),
         }
     };
     let mut seen = std::collections::BTreeSet::new();
@@ -201,7 +208,7 @@ pub(super) fn read<T: Decide>(
             if other == face {
                 continue;
             }
-            let (Some(ca), Some(cb)) = (crossings(face), crossings(other)) else {
+            let (Some(ca), Some(cb)) = (crossings(face)?, crossings(other)?) else {
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
@@ -230,7 +237,7 @@ pub(super) fn read<T: Decide>(
                     Passes::Inside(s, gap) => found.push((s, gap)),
                     Passes::End(s) => {
                         clear = false;
-                        meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                        meets.mark(faces, s, Mark::Graze);
                     }
                     Passes::Clear => {}
                     Passes::Unwalked => decided = false,
@@ -246,7 +253,7 @@ pub(super) fn read<T: Decide>(
                 Folded::Nothing => continue,
                 Folded::Grazes(at) => {
                     for s in at {
-                        meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                        meets.mark(faces, s, Mark::Graze);
                     }
                     continue;
                 }
@@ -262,15 +269,11 @@ pub(super) fn read<T: Decide>(
                     return Err(super::edge_gap::set_aside(face, diag));
                 }
                 (Nearest::Order(gap), _) | (_, Nearest::Order(gap)) => {
-                    meets.marks.push(RayHit::marked(
-                        faces,
-                        at,
-                        Mark::SetAside(MarkKind::Order, gap),
-                    ));
+                    meets.mark(faces, at, Mark::SetAside(MarkKind::Order, gap));
                     continue;
                 }
                 (Nearest::Graze, _) | (_, Nearest::Graze) => {
-                    meets.marks.push(RayHit::marked(faces, at, Mark::Graze));
+                    meets.mark(faces, at, Mark::Graze);
                     continue;
                 }
             };
@@ -326,14 +329,14 @@ fn narrow<T: Decide>(
                             // wedge shown: both are marked where no
                             // reading places the crossing.
                             let mark = gap.map_or(Mark::Graze, |gap| gap.mark(m.gap));
-                            meets.marks.push(RayHit::marked(faces, s, mark));
-                            meets.marks.push(RayHit::marked(m.faces, m.at, mark));
+                            meets.mark(faces, s, mark);
+                            meets.mark(m.faces, m.at, mark);
                         }
                         Passes::End(s) => {
-                            meets.marks.push(RayHit::marked(faces, s, Mark::Graze));
+                            meets.mark(faces, s, Mark::Graze);
                         }
                         Passes::Unwalked => {
-                            meets.marks.push(RayHit::marked(m.faces, m.at, Mark::Graze));
+                            meets.mark(m.faces, m.at, Mark::Graze);
                         }
                         Passes::Clear => {}
                     }
@@ -480,8 +483,8 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
-            (ZERO / 100.0).sqrt(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture((ZERO / 100.0).sqrt()),
         ));
         let at = Point3::new(1.0 + 20.0 * ZERO, 0.0, 0.0);
         let (q, d) = (at - Vec3::unit_y(), Vec3::unit_y());
@@ -572,7 +575,12 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let half = 0.5 * (band.zero() + band.escalate());
         let centre = Point3::new(0.0, 0.0, 1.0);
-        let circle = geom::Curve3::circle(centre, Vec3::unit_z(), 2.0, Vec3::unit_x());
+        let circle = geom::Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(2.0),
+            Vec3::unit_x(),
+        );
         let arc = EdgeSpan::of(circle.clone(), (0.5, 2.5));
         let at = circle.eval(0.5 - half / 2.0);
         assert!(

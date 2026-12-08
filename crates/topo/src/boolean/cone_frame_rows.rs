@@ -35,7 +35,7 @@ fn widening() -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     }
 }
 
@@ -46,7 +46,7 @@ fn full() -> geom::Surface<f64> {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -105,9 +105,6 @@ fn shape(frame: &Frame) -> String {
         Err(FrameError::Desync(what)) => format!("desync {what}"),
         Err(FrameError::OpenConic { conic }) => format!("open conic {conic:?}"),
         Err(FrameError::NoArm) => "no arm".into(),
-        Err(FrameError::DegenerateTorus { convention, .. }) => {
-            format!("degenerate torus {convention:?}")
-        }
     }
 }
 
@@ -348,7 +345,7 @@ fn far_cone() -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.01_f64.atan(),
+        half_angle: geom::HalfAngle::fixture(0.01_f64.atan()),
     }
 }
 
@@ -469,7 +466,7 @@ fn a_near_circular_tilt_is_the_ellipses_frame_in_band_too() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let region = geom_brep::ExtentBall::fixture(Point3::new(1.0, 0.5, 0.0), 1.0);
     for margin in [clear, in_band] {
@@ -516,7 +513,7 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let other = geom::Surface::Cylinder {
         frame: geom::Frame::new(
@@ -524,7 +521,7 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     for (label, a, c) in [("plane, wall", &p, &wall), ("wall, wall", &wall, &other)] {
         let got = one_loop(pair_section_frame_at(
@@ -562,7 +559,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
             Vec3::new(-phi.sin(), phi.cos(), 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let phi = (4.0 * b.escalate()).asin();
     let (a, c) = (wall(0.0), wall(phi));
@@ -624,7 +621,7 @@ fn the_frames_cone_window_holds_its_face() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: 0.5,
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let p = plane([0.0, 0.0, 0.6], Vec3::new(1.0, 0.0, 0.0));
     for (u1, (z0, z1)) in [(1.0, (0.5, 1.0)), (1.0, (0.01, 2.0)), (5.0, (0.25, 0.75))] {

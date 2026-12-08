@@ -2,11 +2,13 @@
 id: the-one-plane-reading-multiplies-a-normal-by-a-decided-sign
 kind: unit
 title: The reading that decides two planes are one plane multiplies the second normal by the decided orientation sign, so two walls that are one plane prove identical only when both normals happen to carry the same sign spelling
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/one-plane
+pr: 7710
+closed: 2026-11-29
 ---
 
 
@@ -75,3 +77,29 @@ control fails with five unproven seats); two already-unproven rungs of
 **Letter M; tier dual (sequential at M):** a core predicate every plane
 coincidence goes through; a wrong verdict there is wrong topology, and
 its conditioning argument is second order. (BOXFINISH orchestrator)
+
+## Closed
+
+PR 7710 (2026-11-29), after three forms and three reviews.
+`plane_eq::PairReading` is the one home: for each plane a point
+`p = o + n × ((c − o) × n)`, on the plane as a polynomial identity for
+any spelling of `n`; the two mirror offsets, each linear in its own
+normal's factor; the ladder decides the larger magnitude and the pair
+door bounds it with `‖n₁×n₂‖·R`. No decided sign enters the offset and
+nothing is registered. On a 63-pair matrix of pairs that are one plane
+as formulas, run on both trees, none proven on the base is unproven
+(53 and 63 proven at 256 and 4,096 terms against 20 and 30), both
+orders read alike, and the rectangle-on-chain seat the unit was cut
+for is proven.
+
+What the form costs, each with its row:
+- Six plane rungs on pairs that are NOT one plane as formulas read
+  `Budget` where main read `OneConstruction`, and the union's recorded
+  margin follows member order (narrowed to the extent's centre being
+  spelled by part order): `an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget`,
+  re-opened, P2.
+- At a box the placement term's enclosure is looser than it has to
+  be: `the-plane-pairs-offset-encloses-wider-than-mains-where-an-origin-stands-far-along-its-plane`,
+  P2.
+- The comparison-free sibling readers on the axis pairs are not this
+  unit's: `an-axis-pairs-bound-reads-the-chord-under-the-nearer-sign`.

@@ -1,31 +1,19 @@
-//! **The shell's correspondence** — the hollowing verb, in the same
-//! per-instance-data pattern as the blends', the boolean's, the
-//! split's and the sweeps'.
-//!
-//! # What it declares, and what stays upstairs
+//! **The shell's slot join and refusal fold.**
 //!
 //! `Node::Shell` has one input and one slot: a `target` whose evaluated
 //! body AND name table the lowering reads, and a `thickness`. Its
 //! payload is a frozen, ORDERED list of face names — the faces opened
 //! into rims — resolved through the target's table exactly as a blend's
-//! selection is, with the kind check demanding a FACE. What is declared
-//! here is the correspondence proper: which slot is the verb's scalar
-//! parameter ([`SlotJoin`]), how resolved face keys and the evaluated
-//! thickness become the kernel verb (`build`), which arm of the closed
-//! record channel the result arrives in (`record`), and which emitter
-//! mints names from the birth record (`emitter`). The order of the
+//! selection is, with the kind check demanding a FACE. The lowering
+//! (`crate::eval`'s `wire_shell`) builds the [`verbs::Shell`] and calls
+//! its door and the shell's emitter directly. The order of the
 //! designation crosses to the kernel untouched: the record says the
 //! first designated face of a chart carries the rim, so the order is
-//! authored data the kernel reads and this module never sorts it.
+//! authored data the kernel reads and nothing here sorts it.
 //!
-//! # Every field is direct per-instance data
-//!
-//! As in the sibling modules: function pointers and literals per
-//! instance, no match over the kernel's verb vocabulary anywhere in this file, so
-//! a future verb never has to open it. There is one instance, and the
-//! struct is carried anyway: it is the seam where the lowering reads
-//! its four literals, and reading them off a struct is what keeps the
-//! lowering free of a shell-specific spelling.
+//! What lives here is what another reader needs: which slot is the
+//! verb's scalar parameter ([`SHELL_SLOTS`], read by the content key as
+//! well as the lowering), and the fold of the door's refusal.
 //!
 //! # The door value
 //!
@@ -58,93 +46,17 @@
 //! rule.
 
 use geom_core::Real;
-use std::sync::Arc;
-use topo::{Body, FaceKey, ReplaceFaceError, ShellError, ShellNaming};
-use verbs::{ScalarParam, Shell, VerbRecord};
+use topo::{ReplaceFaceError, ShellError};
+use verbs::ScalarParam;
 
 use super::SlotJoin;
-use crate::names::{self, NameTable, NamingError};
-use crate::node::{RecipeNodeId, SlotId};
+use crate::node::SlotId;
 
-/// The shell's naming emitter: this node's id, its operand's id and
-/// table, the result body and its birth record, in.
-pub(crate) type ShellEmitter<T> = fn(
-    RecipeNodeId,
-    RecipeNodeId,
-    crate::VarId,
-    &NameTable,
-    &Body<T>,
-    &ShellNaming,
-) -> Result<Arc<NameTable>, NamingError>;
-
-/// **The shell's correspondence**, as data — everything the lowering
-/// needs to turn a `Node::Shell` into a [`verbs::Shell`] and its result into a
-/// name table. Adding a field here is how the verb declares something
-/// the lowering must know; adding an arm to a match inside the
-/// lowering is not.
-pub(crate) struct ShellVerb<T: topo::AtRestPolicy> {
-    /// **Resolved open faces + slot value → the kernel verb.** The
-    /// designation order crosses verbatim (module docs).
-    pub(crate) build: fn(Vec<FaceKey>, T) -> Shell<T>,
-    /// This verb's naming emitter.
-    pub(crate) emitter: ShellEmitter<T>,
-    /// **This family's arm of the closed record channel**, as a
-    /// projection — read through [`super::read_record`], which owns
-    /// the foreign-family refusal. The record is not an `Option`: the
-    /// doors write it as they act, so a shell result always carries
-    /// one and there is no "no records" sentence to invent.
-    pub(crate) record: fn(VerbRecord<T>) -> Option<ShellNaming>,
-    /// The thickness slot and the kernel parameter it is
-    /// ([`SlotJoin`]).
-    pub(crate) slots: SlotJoin,
-    /// What a WRONG-FAMILY record is called when this verb's result
-    /// arrives carrying another family's channel — a kernel bug
-    /// surfaced typed, unreachable while the doors and the
-    /// correspondences agree; the sentence names the door so the
-    /// refusal does too.
-    pub(crate) foreign_record: &'static str,
-}
-
-/// The shell's join.
+/// The shell's join: the thickness slot and the kernel parameter it is.
 pub(crate) const SHELL_SLOTS: SlotJoin = SlotJoin {
     size_slot: SlotId::ShellThickness,
     size_param: ScalarParam::ShellThickness,
 };
-
-/// The shell's kernel payload. A named function rather than a closure
-/// so it can be a plain `fn` pointer in the struct above.
-fn build_shell<T: geom_core::Real>(open: Vec<FaceKey>, thickness: T) -> Shell<T> {
-    Shell { thickness, open }
-}
-
-/// The shell family's arm of the record channel. Exhaustive with no
-/// wildcard (D3): a family added to the channel breaks this at compile
-/// time and is routed here deliberately.
-fn shell_record<T: topo::AtRestPolicy>(record: VerbRecord<T>) -> Option<ShellNaming> {
-    match record {
-        VerbRecord::Shell(naming) => Some(naming),
-        VerbRecord::Blend(_)
-        | VerbRecord::Boolean { .. }
-        | VerbRecord::Extrude(_)
-        | VerbRecord::Revolve(_)
-        | VerbRecord::Split(_) => None,
-    }
-}
-
-/// The shell's correspondence.
-///
-/// A function rather than a `const` because the struct is generic in
-/// the lane scalar and a module-level const cannot be: the call is
-/// monomorphized and inlined, so this costs nothing at run time.
-pub(crate) fn shell<T: topo::AtRestPolicy>() -> ShellVerb<T> {
-    ShellVerb {
-        build: build_shell,
-        emitter: names::name_shell,
-        record: shell_record,
-        slots: SHELL_SLOTS,
-        foreign_record: "the shell returned a record that is not a shell's",
-    }
-}
 
 /// Which end of a bracket a folded refusal number reports, declared
 /// per field by the fold below.
@@ -185,8 +97,9 @@ pub(crate) fn fold_shell_error<T: Real>(
     match error {
         E::Band { error } => E::Band { error },
         // The wall at its thinnest is what failed to clear zero.
-        E::Thickness { thickness } => E::Thickness {
+        E::Thickness { thickness, refusal } => E::Thickness {
             thickness: end(thickness, Infimum),
+            refusal,
         },
         E::NoSolid => E::NoSolid,
         E::Roles { error } => E::Roles { error },
@@ -252,6 +165,7 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::Escalated { source } => E::Escalated { source },
         E::RimSeamMixed { edge, stations } => E::RimSeamMixed { edge, stations },
         E::Join { refusal } => E::Join { refusal },
+        E::Carry { refusal } => E::Carry { refusal },
         E::NotValid { findings: errors } => E::NotValid { findings: errors },
     }
 }
@@ -307,6 +221,23 @@ fn fold_replace_face_error<T: Real>(
             what,
         },
         R::ApexWindowUnknown { face } => R::ApexWindowUnknown { face },
+        // The moved radius was decided not positive over the whole
+        // bracket, so the circle collapses at either end: the supremum,
+        // as the apex window's shift reads.
+        R::MovedCircleCollapses { edge, distance } => R::MovedCircleCollapses {
+            edge,
+            distance: end(distance, Supremum),
+        },
+        // Past the range at the bracket's supremum, as the collapse reads.
+        R::MovedCircleBeyondRange {
+            edge,
+            distance,
+            refusal,
+        } => R::MovedCircleBeyondRange {
+            edge,
+            distance: end(distance, Supremum),
+            refusal,
+        },
         R::NeighborPairUnroutable {
             edge,
             kind,
@@ -327,6 +258,7 @@ fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
+        R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },
         R::CarrierLaneUnsupported { edge, what } => R::CarrierLaneUnsupported { edge, what },
@@ -334,6 +266,7 @@ fn fold_replace_face_error<T: Real>(
             edge,
             error: fold_iso_row_error(error, end),
         },
+        R::VertexBeyondRange { vertex } => R::VertexBeyondRange { vertex },
         // A disagreement as large as the bracket admits.
         R::VertexDisagreement { vertex, gap } => R::VertexDisagreement {
             vertex,
@@ -406,7 +339,16 @@ fn fold_replace_face_error<T: Real>(
         },
         R::TogetherAxialEdge { edge, what } => R::TogetherAxialEdge { edge, what },
         R::TogetherConicArc { edge, conic } => R::TogetherConicArc { edge, conic },
-        R::DegenerateTorus { edge, refusal } => R::DegenerateTorus { edge, refusal },
+        // The clearance at the bracket's lower end.
+        R::TogetherAxialMeetingLine {
+            caps,
+            wall,
+            clearance,
+        } => R::TogetherAxialMeetingLine {
+            caps,
+            wall,
+            clearance: end(clearance, Infimum),
+        },
         R::Escalated { source } => R::Escalated { source },
         R::Op { edge, error } => R::Op { edge, error },
         R::Join { refusal } => R::Join { refusal },
@@ -430,6 +372,7 @@ fn fold_offset_error<T: Real>(
         },
         // The realized minor at its largest is the end that reaches the
         // major.
+        O::RadiusBeyondRange { kind, refusal } => O::RadiusBeyondRange { kind, refusal },
         O::TorusRing { realized_minor } => O::TorusRing {
             realized_minor: end(realized_minor, Supremum),
         },
@@ -492,19 +435,15 @@ mod tests {
     use super::*;
     use verbs::VerbKind;
 
-    /// The correspondence builds the verb its name claims, in the
-    /// order it was handed, and its slot join names the shell's own
-    /// scalar parameter.
+    /// The shell's join names the shell's own scalar parameter.
     #[test]
-    fn the_correspondence_builds_the_shell_in_designation_order() {
-        let v: Shell<f64> = (shell::<f64>().build)(Vec::new(), 1.0);
-        assert_eq!(v.kind(), VerbKind::Shell, "the shell built a {v:?}");
+    fn the_slot_join_names_the_shells_parameter() {
         assert_eq!(
-            shell::<f64>().slots.size_param.verb(),
+            SHELL_SLOTS.size_param.verb(),
             VerbKind::Shell,
-            "the shell's correspondence names another verb's scalar parameter"
+            "the shell's join names another verb's scalar parameter"
         );
-        assert_eq!(shell::<f64>().slots.size_slot, SlotId::ShellThickness);
+        assert_eq!(SHELL_SLOTS.size_slot, SlotId::ShellThickness);
     }
 
     /// The fold keeps every number: at `f64` the witness IS the value,
@@ -513,7 +452,10 @@ mod tests {
     /// the claim is about the inner error).
     #[test]
     fn the_fold_at_f64_is_the_identity_on_display() {
-        let e: ShellError<f64> = ShellError::Thickness { thickness: -0.25 };
+        let e: ShellError<f64> = ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
+        };
         let text = e.render(geom_brep::recourse::Reading::Build);
         assert_eq!(
             fold_shell_error_at(e).render(geom_brep::recourse::Reading::Build),
@@ -571,9 +513,10 @@ mod tests {
         }
         let e: ShellError<Interval> = ShellError::Thickness {
             thickness: Interval::from_bounds(-0.2, 0.1),
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         };
         match fold_shell_error_at(e) {
-            ShellError::Thickness { thickness } => {
+            ShellError::Thickness { thickness, .. } => {
                 assert_eq!(thickness, -0.2, "the thickness reports its infimum");
             }
             other => panic!("the arm moved: {other:?}"),

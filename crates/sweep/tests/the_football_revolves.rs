@@ -12,7 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::revolve_common::validated;
+use crate::revolve_common::{half_length, validated};
 use core::f64::consts::PI;
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::bulge_loop;
@@ -64,7 +64,7 @@ fn pappus(big: f64, r: f64) -> (f64, f64) {
 /// The body revolved, its datum read, meshed closed, through tier 3, and
 /// measured against `(volume, area)`.
 fn holds(what: &str, lp: profile::ProfileLoop<f64>, sheet: f64, expected: (f64, f64)) {
-    holds_by(what, lp, Revolution::Full, (2, sheet), expected);
+    holds_by(what, lp, Revolution::Full, (1, sheet), expected);
 }
 
 /// [`holds`] revolved `by`, with `faces` sheet faces of major radius
@@ -83,7 +83,7 @@ fn holds_by(
         .body
         .faces()
         .filter_map(|(fk, _)| match built.body.face_surface(fk) {
-            Ok(geom::Surface::Spindle { major_radius, .. }) => Some(*major_radius),
+            Ok(geom::Surface::Spindle { sheet, .. }) => Some(sheet.major_radius()),
             _ => None,
         })
         .collect();
@@ -139,10 +139,9 @@ fn lifts_close(what: &str, body: &topo::Body<f64>) {
 }
 
 /// **The football and the apple build through the revolve door** with
-/// their apexes as vertices: two sheet faces, each a π-band between the
-/// two meridians that end at both apexes (the pole form), meshed closed
-/// with a fan at each apex, through tier 3, and measuring their exact
-/// volume and area.
+/// their apexes as vertices: one sheet face, its meridian a wrap edge
+/// whose tips are the two apexes, meshed closed with a fan at each apex,
+/// through tier 3, and measuring their exact volume and area.
 #[test]
 fn the_football_and_the_apple_revolve() {
     for (what, big, r) in [
@@ -235,24 +234,27 @@ fn a_football_restored_on_the_other_sheet_is_refused_at_its_edges() {
         for key in keys {
             let Ok(geom::Surface::Spindle {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                sheet,
             }) = body.get_surface(key).cloned()
             else {
                 unreachable!("the key was read off a sheet")
             };
+            let (major_radius, minor_radius) = sheet.radii();
             body = body
                 .with_surface_moved_for_tests(
                     key,
                     geom::Surface::Spindle {
                         frame: carrier_frame,
-                        major_radius: -major_radius,
-                        minor_radius,
+                        sheet: geom::SpindleSheet::fixture(
+                            -major_radius,
+                            minor_radius,
+                            geom_core::Tol::witness(),
+                        ),
                     },
                 )
                 .unwrap();
         }
-        let errors = topo::finish(body, tol).expect_err(what);
+        let errors = topo::finish(topo::Built::of(body), tol).expect_err(what);
         // An edge read off the moved sheet: its incidence read decided
         // off, on the chart the refusal names a sheet.
         let off_sheet = |e: &topo::ValidationError| match e {
@@ -368,14 +370,22 @@ fn apex_angle(big: f64, r: f64) -> f64 {
 
 /// The football's arc drawn as two halves meeting at its widest point.
 fn football_halves(big: f64, r: f64) -> profile::ProfileLoop<f64> {
-    let (h, b) = (
-        ((r - big) * (r + big)).sqrt(),
-        (apex_angle(big, r) / 4.0).tan(),
-    );
+    let (h, b) = (half_length(big, r), (apex_angle(big, r) / 4.0).tan());
     bulge_loop(vec![
         (Point2::new(0.0, -h), b),
         (Point2::new(big + r, 0.0), b),
         (Point2::new(0.0, h), 0.0),
+    ])
+}
+
+/// The football's lower half: its arc from the lower apex to its widest
+/// point, closed in to the axis and down it.
+fn half_lemon(big: f64, r: f64) -> profile::ProfileLoop<f64> {
+    let (h, b) = (half_length(big, r), (apex_angle(big, r) / 4.0).tan());
+    bulge_loop(vec![
+        (Point2::new(0.0, -h), b),
+        (Point2::new(big + r, 0.0), 0.0),
+        (Point2::new(0.0, 0.0), 0.0),
     ])
 }
 
@@ -498,10 +508,10 @@ fn bodies_with_an_apex_as_a_vertex_revolve() {
 }
 
 /// **A football cavity**: a cylinder of radius 1.5 and height 3 with the
-/// football hollowed out on its axis. The sheet faces are π-bands with
-/// the material outside them, the bit clear, whose boundary encodes no
-/// side: a side read off one reading of them, as if they encoded one,
-/// is the inverted face this refuses.
+/// football hollowed out on its axis. The sheet face is one band with
+/// the material outside it, the bit clear, whose boundary encodes no
+/// side: a side read off one reading of it, as if it encoded one, is
+/// the inverted face this refuses.
 #[test]
 fn a_football_cavity_revolves() {
     for big in [-0.5_f64, 0.4] {
@@ -526,10 +536,15 @@ fn a_football_cavity_revolves() {
     }
 }
 
-/// **What a sheet face's own boundary encodes.** The football's π-bands
-/// part the closed sheet in two, so their boundary encodes no side and
-/// the bit is the face's one reading; a bullet's band and the needle's,
-/// closed by a rim, encode the side the bit states.
+/// **What a sheet face's own boundary encodes**, read as every reader
+/// takes it: the chart image, with the wrap tips it drops held. The
+/// football is the whole sheet, its loop the seam out and back, so it
+/// encodes no side and the bit is the face's one reading. A bullet's cap
+/// is closed by a rim and reaches one apex by its tip: of the rim's two
+/// caps only one holds that apex, so it encodes the side the bit states.
+/// The needle's rim parts the horn into two caps that both end at its one
+/// cusp, so the held tip tells them apart no more than the rim does, and
+/// the bit is its reading too.
 #[test]
 fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
     let tol = Tol::witness();
@@ -548,7 +563,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
         ("the apple", football(0.4, 1.0), false),
         ("a lemon bullet", bullet(-0.5), true),
         ("an apple bullet", bullet(0.4), true),
-        ("the needle", needle, true),
+        ("the needle", needle, false),
     ] {
         let body = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
             .unwrap()
@@ -560,9 +575,24 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
                 continue;
             }
             sheets += 1;
-            let (edges, _) =
+            // The face's loop as every reader takes it: its chart image,
+            // the wrap tips it drops held as the side's datum.
+            let (edges, hes) =
+                topo::props::chart_image_edges(body.cycle_loop(f.outer).expect("a cycle loop"))
+                    .unwrap();
+            let (_, cycle) =
                 topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop")).unwrap();
-            let got = geom_brep::props::boundary_material_sign_loops(s, &[&edges], band);
+            let held: Vec<_> = topo::surface_boundary::tips(&body, &cycle)
+                .unwrap()
+                .into_iter()
+                .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap())
+                .collect();
+            let loops: Vec<&[geom_brep::props::LoopEdge<f64>]> = if hes.is_empty() {
+                Vec::new()
+            } else {
+                vec![&edges]
+            };
+            let got = geom_brep::props::boundary_material_sign_holding(s, &loops, &held, band);
             let want = if encodes {
                 geom_brep::props::MaterialSign::Encoded(if f.sense {
                     geom_core::Sign::Positive
@@ -574,15 +604,13 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
             };
             assert_eq!(got, Ok(want), "{what}: sense {}", f.sense);
         }
-        assert_eq!(sheets, 2, "{what}");
+        assert_eq!(sheets, 1, "{what}: one sheet face");
     }
 }
 
-/// **A football face with its bit flipped is refused**, one face or
-/// both: the π-bands encode no side and no seam region reads a sheet
-/// (`work/spiricarm/a-sheet-face-whose-boundary-encodes-no-side-has-no-seam-region-reading.md`),
-/// so what refuses is the body: the two faces' wedge at each meridian
-/// where one is flipped, a negative volume where both are.
+/// **A football with its one sheet face's bit flipped is refused**: the
+/// face is the whole sheet, whose loop encodes no side, so the body is
+/// the sheet's inside out, a negative volume.
 #[test]
 fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
     let tol = Tol::witness();
@@ -594,27 +622,23 @@ fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
             tol,
         )
         .unwrap();
-        let sheet: Vec<_> = built.body.faces().map(|(k, _)| k).collect();
-        for keys in [vec![sheet[0]], sheet.clone()] {
-            let mut body = built.body.clone().into_body();
-            for &k in &keys {
-                body = body
-                    .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
-                    .unwrap();
-            }
-            let errors = topo::finish(body, tol).expect_err("a flipped bit");
-            let refused = if keys.len() == 1 {
-                errors
-                    .iter()
-                    .all(|e| matches!(e, topo::ValidationError::LaminaWedge { .. }))
-            } else {
-                matches!(
-                    errors.as_slice(),
-                    [topo::ValidationError::NegativeVolume { .. }]
-                )
-            };
-            assert!(refused, "R {big}, {} flipped: {errors:?}", keys.len());
-        }
+        let [sheet] = built.body.faces().map(|(k, _)| k).collect::<Vec<_>>()[..] else {
+            panic!("R {big}: the football is one face");
+        };
+        let body = built
+            .body
+            .clone()
+            .into_body()
+            .flipped_face_sense_for_tests(sheet, geom_core::Tol::witness())
+            .unwrap();
+        let errors = topo::finish(topo::Built::of(body), tol).expect_err("a flipped bit");
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::NegativeVolume { .. }]
+            ),
+            "R {big}: {errors:?}"
+        );
     }
 }
 
@@ -694,7 +718,8 @@ fn near_the_horn_the_drawn_ends_say_which_sheet() {
         )
         .unwrap_or_else(|e| panic!("R = 1 − {d:e}: {e}"));
         for (fk, _) in built.body.faces() {
-            if let Ok(geom::Surface::Spindle { major_radius, .. }) = built.body.face_surface(fk) {
+            if let Ok(geom::Surface::Spindle { sheet, .. }) = built.body.face_surface(fk) {
+                let major_radius = sheet.major_radius();
                 assert!(
                     (major_radius - big).abs() <= 1e-15,
                     "R = 1 − {d:e}: stored {major_radius}"
@@ -735,8 +760,10 @@ fn near_the_horn_the_drawn_ends_say_which_sheet() {
 }
 
 /// **A horn's cusp revolved part way is its lune**: the needle tip, the
-/// lower needle, and the horn's circle as four quarter arcs with a face
-/// reaching the cusp from each side. A cap meets the horn along a
+/// lower needle, and the horn's circle as four quarter arcs, whose four
+/// sheet faces on one record the partial revolve's closing merge makes
+/// one face (`sweep::RevolvedKind::Partial`'s `closing_merge`), reaching
+/// the cusp from each side. A cap meets the horn along a
 /// meridian that ends at the cusp, where the horn's sheet runs tangent
 /// to the axis (`ρ ≈ z²/2r`); limb 2 reads a part beside it at its own
 /// height (`Meters::certified`). Each meshes watertight inside its wedge,
@@ -776,7 +803,7 @@ fn a_horns_cusp_revolved_part_way_is_its_lune() {
         ),
         (
             "the horn's circle in quarters",
-            4,
+            1,
             bulge_loop(vec![
                 (Point2::new(0.0, 0.0), quarter),
                 (Point2::new(1.0, 1.0), quarter),
@@ -796,6 +823,243 @@ fn a_horns_cusp_revolved_part_way_is_its_lune() {
     }
 }
 
+/// The distance from `p` to the lemon of the sheet `(R, r)` about the `y`
+/// axis: in its meridian half plane, from the circle of radius `r` about
+/// `(R, 0)`.
+fn off_the_lemon(p: geom_core::Point3<f64>, (big, r): (f64, f64)) -> f64 {
+    let rho = p.x.hypot(p.z);
+    ((rho - big).hypot(p.y) - r).abs()
+}
+
+/// The thin lemons the rows read, `(R, r)`: three of one angular span and
+/// a fourth wider. Each is a band of half-length `h` ([`half_length`]) and
+/// greatest radius `w = r + R`.
+const THIN_LEMONS: [(f64, f64); 4] = [
+    (-0.99999, 1.0),
+    (-9.9999, 10.0),
+    (-4.9999, 5.0),
+    (-0.09999, 0.1),
+];
+
+/// A thin lemon's profile `lp` revolved `by`, or `None` where the profile
+/// door refuses its arc typed as escalated: at ε `1e-6` the sagitta of
+/// `(−0.99999, 1)` and of `(−0.09999, 0.1)` is in band for straightness.
+/// Any other refusal fails the row.
+fn thin_lemon(
+    what: &str,
+    lp: profile::ProfileLoop<f64>,
+    by: Revolution<f64>,
+    tol: Tol,
+) -> Option<topo::AtRestBody<f64>> {
+    match profile::Profile::new(profile::SketchPlane::xy(), vec![lp]).validate(tol) {
+        Ok(p) => Some(
+            revolve(&p, y_axis(), by, tol)
+                .unwrap_or_else(|e| panic!("{what}: {e}"))
+                .body,
+        ),
+        Err(profile::ProfileError::Escalated { .. }) => None,
+        Err(e) => panic!("{what}: the profile refused: {e:?}"),
+    }
+}
+
+/// Whether the profile door admits the thin lemon `(R, r)` at `tol`'s ε:
+/// at `1e-6` it refuses the two of [`THIN_LEMONS`] whose greatest radius
+/// is `1e-5`, and admits the rest; at `1e-9` and `1e-12` it admits all.
+fn thin_lemon_admitted((big, r): (f64, f64), tol: Tol) -> bool {
+    tol.eps() < 1e-7 || r + big > 5e-5
+}
+
+/// The mesh of `body` at `delta`, closed (`check_mesh`) and wound
+/// (`check_winding`).
+fn closed_and_wound(what: &str, body: &topo::Body<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
+    let mesh = mesh::tessellate(body, delta, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: not closed: {e:?}"));
+    mesh::validate::check_winding(&mesh).unwrap_or_else(|e| panic!("{what}: unwound: {e:?}"));
+    mesh
+}
+
+/// The band's patch, the mesh points of its triangles that are on no
+/// boundary of the body (its rows' points), and its triangle count.
+fn band_rows(what: &str, body: &topo::Body<f64>, mesh: &mesh::Mesh) -> (usize, usize) {
+    let on_boundary: std::collections::HashSet<u32> = mesh
+        .boundaries
+        .iter()
+        .flat_map(|b| b.points.iter().copied())
+        .collect();
+    let mut bands = mesh
+        .patches
+        .iter()
+        .filter(|p| matches!(body.face_surface(p.face), Ok(geom::Surface::Spindle { .. })));
+    let band = bands
+        .next()
+        .unwrap_or_else(|| panic!("{what}: no band patch"));
+    assert!(bands.next().is_none(), "{what}: one band");
+    let off: std::collections::HashSet<u32> = band
+        .triangles
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|i| !on_boundary.contains(i))
+        .collect();
+    (off.len(), band.triangles.len())
+}
+
+/// **A thin lemon meshes closed, wound and within δ, at δ on both sides
+/// of its width.** Revolved full, a lemon is one band whose two sides are
+/// its one wrap meridian and whose two rows are its apexes, so every
+/// point of its boundary is on that meridian. Where the band's angular
+/// span is under the lattice step it takes one interior row, and its
+/// patch is not empty. Over [`THIN_LEMONS`], those the profile door
+/// admits at ε ([`thin_lemon_admitted`]), at δ = `10h`, `2h` and `w/2`:
+///
+/// - **closed and wound**, in every cell. At `10h` and `2h` the band takes
+///   the row by the floor; without it the chord census stops on the wrap
+///   edge's chords, which no triangle carries.
+/// - **within δ + ε**, every triangle sampled at fifteen barycentric
+///   points against the lemon's closed form. Live at `w/2` only: no
+///   point of a mesh whose vertices are on the convex lemon is
+///   farther than `w` from it, so at `10h` and `2h` this leg cannot fail.
+/// - **one row**, at `(−0.99999, 1)`, `10h` and `2h`, and at `δ = 1e9`:
+///   the band is the octagonal bipyramid, 7 points off its boundary and
+///   16 triangles. One row is all the floor lays (`[mesh.sizing]`, no
+///   margin).
+#[test]
+fn a_thin_lemon_meshes_closed_wound_and_within_delta() {
+    let tol = Tol::witness();
+    for (big, r) in THIN_LEMONS {
+        let (h, w) = (half_length(big, r), r + big);
+        let Some(body) = thin_lemon(
+            &format!("R {big}, r {r}"),
+            football(big, r),
+            Revolution::Full,
+            tol,
+        ) else {
+            assert!(
+                !thin_lemon_admitted((big, r), tol),
+                "R {big}, r {r}: refused at ε {}",
+                tol.eps()
+            );
+            continue;
+        };
+        for delta in [10.0 * h, 2.0 * h, w / 2.0] {
+            let what = format!("R {big}, r {r}, δ {delta:e}");
+            let mesh = closed_and_wound(&what, &body, delta, tol);
+            let mut far = 0.0f64;
+            for t in mesh.patches.iter().flat_map(|p| &p.triangles) {
+                let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+                for i in 0..=4u8 {
+                    for j in 0..=4 - i {
+                        let (s, t) = (f64::from(i) / 4.0, f64::from(j) / 4.0);
+                        far = far.max(off_the_lemon(a + (b - a) * s + (c - a) * t, (big, r)));
+                    }
+                }
+            }
+            assert!(
+                far <= delta + tol.eps(),
+                "{what}: a sampled point lies {far:e} off the lemon"
+            );
+        }
+        if big == -0.99999 {
+            for delta in [10.0 * h, 2.0 * h, 1e9] {
+                let what = format!("R {big}, r {r}, δ {delta:e}");
+                let mesh = closed_and_wound(&what, &body, delta, tol);
+                assert_eq!(
+                    band_rows(&what, &body, &mesh),
+                    (7, 16),
+                    "{what}: the band is one row of seven points, sixteen triangles"
+                );
+            }
+        }
+    }
+}
+
+/// **A thin lemon drawn as two arcs meshes closed and wound.** The
+/// football's arc drawn as two halves meeting at its widest point
+/// revolves full to one band whose wrap meridian is two edges: its loop
+/// walks four traversals, so no chord floor raises them, and the junction
+/// is the meridian's one point off the apexes. The walk reads it as the
+/// wrap strip as it reads the one-edge lemon. At `(R, r)` =
+/// `(−0.99999, 1)` and `(−9.9999, 10)`, as the profile door admits them
+/// at ε ([`thin_lemon_admitted`]), at δ `10h` and `2h`.
+///
+/// Breaks if the band takes no row: the chord census stops on the wrap
+/// meridian's chords.
+#[test]
+fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
+    let tol = Tol::witness();
+    for (big, r) in [THIN_LEMONS[0], THIN_LEMONS[1]] {
+        let h = half_length(big, r);
+        let Some(body) = thin_lemon(
+            &format!("two arcs, R {big}, r {r}"),
+            football_halves(big, r),
+            Revolution::Full,
+            tol,
+        ) else {
+            assert!(
+                !thin_lemon_admitted((big, r), tol),
+                "two arcs, R {big}, r {r}: refused at ε {}",
+                tol.eps()
+            );
+            continue;
+        };
+        for delta in [10.0 * h, 2.0 * h] {
+            let what = format!("two arcs, R {big}, r {r}, δ {delta:e}");
+            let mesh = closed_and_wound(&what, &body, delta, tol);
+            let (_, triangles) = band_rows(&what, &body, &mesh);
+            assert!(triangles > 0, "{what}: the band has triangles");
+        }
+    }
+}
+
+/// **The band takes a row only where both of the floor's facts hold.**
+/// A thin lemon's lune, revolved 2: both rows are apexes but its two sides
+/// are two meridians. A thin half lemon ([`half_lemon`]), revolved full:
+/// one wrap meridian, but one row is a rim. At δ ten times the lemon's
+/// half-length each band's span is under the lattice step, its boundary
+/// already gives triangles, and they use only its boundary's chord
+/// points. Read at the first of `(−0.99999, 1)` and `(−9.9999, 10)` the
+/// profile door admits at ε.
+///
+/// A row laid there would be no wrong mesh: forced on, the lune and the
+/// half lemon still mesh closed, wound and within δ. It would be margin,
+/// which the sizing rule forbids (`[mesh.sizing]`, "No safety factor").
+/// Breaks if a strip that does not wrap takes the row (the lune's band
+/// gains points off its boundary), or one with a single singular row
+/// does (the half lemon's band does).
+#[test]
+fn a_thin_lemons_lune_and_half_take_no_row() {
+    let tol = Tol::witness();
+    let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);
+    let half: fn(f64, f64) -> profile::ProfileLoop<f64> = half_lemon;
+    for (what, lp, by) in [
+        ("the lune", lune, Revolution::Partial(2.0)),
+        ("the half lemon", half, Revolution::Full),
+    ] {
+        let read = [THIN_LEMONS[0], THIN_LEMONS[1]]
+            .into_iter()
+            .find_map(|(big, r)| {
+                let what = format!("{what}, R {big}, r {r}");
+                let Some(body) = thin_lemon(&what, lp(big, r), by, tol) else {
+                    assert!(
+                        !thin_lemon_admitted((big, r), tol),
+                        "{what}: refused at ε {}",
+                        tol.eps()
+                    );
+                    return None;
+                };
+                let mesh = closed_and_wound(&what, &body, 10.0 * half_length(big, r), tol);
+                let (off, triangles) = band_rows(&what, &body, &mesh);
+                assert!(triangles > 0, "{what}: the band has triangles");
+                assert_eq!(off, 0, "{what}: the band took a row of {off} points");
+                Some(())
+            });
+        assert!(
+            read.is_some(),
+            "{what}: read at one scale, at ε {}",
+            tol.eps()
+        );
+    }
+}
 /// **A horn's cusp turns on the face's side, from above and from
 /// below**: the needle's lune reaches the cusp at `v = π`, the lower
 /// needle's at `v = −π`, both revolved through `θ = 2`. The joint at the
@@ -933,8 +1197,12 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
     let y = Vec3::new(0.0, 1.0, 0.0);
     let meridian = |phi: f64| {
         let d = Vec3::new(phi.cos(), 0.0, -phi.sin());
-        let circle =
-            geom::Curve3::circle(geom_core::Point3::origin() + d, d.cross(y), 1.0, d * -1.0);
+        let circle = geom::Curve3::circle(
+            geom_core::Point3::origin() + d,
+            d.cross(y),
+            geom_core::Size::fixture(1.0),
+            d * -1.0,
+        );
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap()
     };
     let strut = body

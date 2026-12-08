@@ -30,24 +30,22 @@ fn duplicate_elbow(tol: Tol) -> topo::AtRestBody<f64> {
     let profile = vec![ProfileLoop::polygon(
         [(-H, -H), (H, -H), (H, H), (-H, H)].map(|(x, y)| Point2::new(x, y)),
     )];
-    let path = sweep::skin::segment_curve(
-        0,
-        SketchSegment::Arc {
-            a: Point2::new(0.0, 0.0),
-            b: Point2::new(R, R),
-            arc: Arc2 {
-                centre: Point2::new(0.0, R),
-                radius: R,
-                sweep: FRAC_PI_2,
-            },
+    let place = Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        -FRAC_PI_2,
+    );
+    let path = sweep::skin::segment_curve(SketchSegment::Arc {
+        a: Point2::new(0.0, 0.0),
+        b: Point2::new(R, R),
+        arc: Arc2 {
+            centre: Point2::new(0.0, R),
+            radius: R,
+            sweep: FRAC_PI_2,
         },
-        Affine3::rotation_about_axis(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            -FRAC_PI_2,
-        ),
-    )
-    .expect("the elbow path is a well-formed quarter arc");
+    })
+    .expect("the elbow path is a well-formed quarter arc")
+    .map_points(|p| place.transform_point(p));
     sweep_body::<f64>(
         &profile,
         profile::SketchPlane::xy(),

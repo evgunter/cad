@@ -1,7 +1,7 @@
 //! **Re-check probes, PR 6300 (lane `placing-recheck-6300`)**, at
 //! `ef9206924a`. The fix pass carries a loaded turn onto a new turn
 //! freedom where its evaluated number equals ± the measured one
-//! (`matetool::carried_turn`). These rows ask whether the carried value
+//! (`placement::carried_turn`). These rows ask whether the carried value
 //! still means what it meant: the copy turns under the variable as it
 //! did before the change of freedom.
 
@@ -15,7 +15,7 @@ use pncad::document::{
     Coord, Dimension, Formula, Frame, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool};
+use viewer::placement::{PlacementChoice, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 
 fn authored(
@@ -42,7 +42,7 @@ fn read(
             c.value().map(|v| {
                 (
                     v.coord.clone(),
-                    viewer::matetool::value_text(session.committed_doc(), &v.by).replace(' ', ""),
+                    viewer::placement::value_text(session.committed_doc(), &v.by).replace(' ', ""),
                 )
             })
         })
@@ -75,8 +75,8 @@ fn close(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> bool {
         .all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
-fn rest() -> MateChoice {
-    MateChoice {
+fn rest() -> PlacementChoice {
+    PlacementChoice {
         kind: VarKind::Plane,
         flip: true,
         values: Vec::new(),
@@ -129,7 +129,9 @@ fn rc_removing_a_rest_whose_spin_reads_a_variable_at_zero_keeps_what_it_turns() 
     let bench = asm::bench("rc-remove-zero", tol);
     let mut session = asm::open_bench(&bench, tol);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
@@ -179,7 +181,9 @@ fn rc_adding_a_rest_carries_the_turn_about_its_normal_not_one_that_agrees_in_num
     );
     let before = read(&session, bench.post_b);
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");

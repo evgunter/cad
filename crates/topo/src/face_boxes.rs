@@ -16,7 +16,7 @@
 //! a region can reach are not confined to the shell its own faces lie in.
 
 use bvh::{Aabb, Bvh};
-use geom_core::{Band, Bounds, Decide};
+use geom_core::{Band, Bounds};
 
 use crate::body::Body;
 use crate::boxes::{face_box, sweep_pad};
@@ -45,7 +45,7 @@ impl FaceBoxes {
     ///
     /// As [`crate::face_cover`], on a torn body.
     #[must_use]
-    pub fn of<T: Decide + Bounds>(body: &Body<T>, band: Band) -> Self {
+    pub fn of<T: geom_brep::ScalarLanes + Bounds>(body: &Body<T>, band: Band) -> Self {
         let pad = sweep_pad(band);
         let mut faces = Vec::new();
         let mut boxes = Vec::new();
@@ -62,6 +62,12 @@ impl FaceBoxes {
     #[must_use]
     pub fn pad(band: Band) -> f64 {
         sweep_pad(band)
+    }
+
+    /// [`FaceBoxes::pad`] as the width a scalar enters it by.
+    #[must_use]
+    pub fn pad_width(band: Band) -> geom_core::BandWidth {
+        crate::boxes::sweep_pad_width(band)
     }
 
     /// The faces whose box meets the closed box `[lo, hi]`, each with its

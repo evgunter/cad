@@ -66,7 +66,6 @@ fn probe_a_pipped_cube_all_edges() {
         BooleanOp::Subtract,
         &c,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -80,7 +79,7 @@ fn probe_a_pipped_cube_all_edges() {
     let req = BlendRequest {
         body: &pipped,
         edges: edges.clone(),
-        size: 0.12,
+        size: geom_core::Size::fixture(0.12),
     };
     match run_battery(&req, band()) {
         Ok(v) => {
@@ -89,7 +88,7 @@ fn probe_a_pipped_cube_all_edges() {
                 v.chains.len(),
                 v.chains
                     .iter()
-                    .filter(|ch| matches!(ch.closure, sweep::blend::battery::ChainClosure::Closed))
+                    .filter(|ch| matches!(ch.closure, sweep::blend::ChainClosure::Closed))
                     .count()
             );
         }
@@ -154,7 +153,6 @@ fn probe_d_rim_arc_orientation() {
         BooleanOp::Subtract,
         &c,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -179,7 +177,7 @@ fn probe_d_rim_arc_orientation() {
             let req = BlendRequest {
                 body: &pipped,
                 edges: vec![k],
-                size: 0.02,
+                size: geom_core::Size::fixture(0.02),
             };
             let verdict = run_battery(&req, band());
             // A meridian is a smooth seam: no chain, no convexity.
@@ -297,7 +295,6 @@ fn probe_g_door_a_fields() {
         BooleanOp::Subtract,
         &blank,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -340,7 +337,6 @@ fn probe_h_door_a_closed_tool() {
         BooleanOp::Union,
         &b1,
         &b2,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -353,7 +349,6 @@ fn probe_h_door_a_closed_tool() {
         BooleanOp::Subtract,
         &blank,
         &tool,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -369,8 +364,9 @@ fn probe_h_door_a_closed_tool() {
     assert!((got - want).abs() <= 1e-9 * want, "{got} vs {want}");
 }
 
-/// PROBE I: the full 21-pip tool against the blank — the exact door-A
-/// refusal variant, faithfully replicated from the die test.
+/// PROBE I: the full 21-pip tool against the blank — the pose door A
+/// refused while each pip was two half-bands, replicated from the die
+/// test. It subtracts now.
 #[test]
 fn probe_i_door_a_full_tool() {
     let c = cube::<f64>(1.0, Tol::witness());
@@ -454,7 +450,6 @@ fn probe_i_door_a_full_tool() {
             BooleanOp::Union,
             &tool,
             &ball_at(pip_r, *c),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )
@@ -464,37 +459,22 @@ fn probe_i_door_a_full_tool() {
         .body
         .clone();
     }
-    let err = boolean_op_with(
+    // With each pip one band, the tool's balls' seams no longer meet the
+    // blank in the pose door A refused: the full tool subtracts, and the
+    // die it cuts is valid at tier 3.
+    let die = boolean_op_with(
         BooleanOp::Subtract,
         &blank,
         &tool,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
-    .map(|_| ())
-    .expect_err("door A full");
-    println!("PROBE I: {err:?}");
-    for (body, tag) in [(&blank, "blank"), (&tool, "tool")] {
-        for (k, _) in body.faces() {
-            if format!("{k:?}").starts_with("FaceKey(9v") {
-                println!(
-                    "PROBE I: {tag} face {k:?} surface {:?}",
-                    body.face_surface(k)
-                );
-            }
-        }
-        for (k, e) in body.edges() {
-            if format!("{k:?}").starts_with("EdgeKey(15v") {
-                let cg = body.get_curve_geom(e.curve).and_then(|c| c.certified());
-                println!(
-                    "PROBE I: {tag} edge {k:?} carrier {:?} params {:?}",
-                    cg.map(geom_brep::EdgeCurve::carrier),
-                    cg.map(geom_brep::EdgeCurve::params)
-                );
-            }
-        }
-    }
+    .expect("door A: the full 21-pip tool subtracts")
+    .body()
+    .expect("a body")
+    .body
+    .clone();
+    topo::validate_geometric(&die, Tol::witness()).expect("the die is tier-3 valid");
 }
 
 /// PROBE F: skinny triangular prism — is the consumption sweep's
@@ -551,7 +531,6 @@ fn probe_c_oblique_trihedron() {
         BooleanOp::Intersect,
         &finished("the cube", c1, Tol::witness()),
         &c2,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     );

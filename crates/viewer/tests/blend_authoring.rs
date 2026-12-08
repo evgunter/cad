@@ -145,7 +145,7 @@ fn plain_body_volume(session: &mut DocSession, node: RecipeNodeId, tol: Tol) -> 
     };
     pncad::topo::test_support::pinned_volume(
         "mass properties",
-        &pncad::topo::finish(pncad::topo::Body::clone(body.body()), tol)
+        &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(body.body())), tol)
             .expect("the measured body passes tier 3"),
         tol,
     )
@@ -443,6 +443,85 @@ fn the_all_edges_door_loads_the_set_twelve_clicks_would_have() {
     );
 }
 
+/// **The all-edges door loads a pattern member's edges**: a pattern of
+/// a box built, as its members did, so a blend on one of its members
+/// reads that member's twelve edges rather than refusing the target as
+/// having no value. Red if the door asks for one value
+/// (`Evaluation::usable`), which a family evaluated once per member is
+/// not.
+#[test]
+fn the_all_edges_door_loads_a_pattern_members_edges() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    let pattern = session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(SIDE * 2.0),
+            },
+        },
+    );
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Blend);
+    let loaded = load_all(&mut tools, &session, DrawnBody::new(pattern, 1));
+    assert!(loaded.is_none(), "the member has edges to load: {loaded:?}");
+    assert_eq!(
+        blend(&tools).count(),
+        BOX_EDGES,
+        "one member's twelve edges"
+    );
+}
+
+/// **A pattern target's stale picks drop, as one body's do.** A member's
+/// edges are held; the family is recounted so that member is gone. The
+/// pattern built, so the survival step reads its live edges and names
+/// the strand, where a step that asked only for one value would see no
+/// value and say nothing, holding names no body has.
+#[test]
+fn a_pattern_targets_lost_member_drops_its_picks() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    let pattern = session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(SIDE * 2.0),
+            },
+        },
+    );
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Blend);
+    let loaded = load_all(&mut tools, &session, DrawnBody::new(pattern, 1));
+    assert!(loaded.is_none(), "the member has edges to load: {loaded:?}");
+    assert!(
+        tools
+            .reconcile(session.doc(), session.landed_pair())
+            .is_empty(),
+        "an untouched pattern drops nothing"
+    );
+
+    let recount = common::recount_op(&session, pattern, 1);
+    assert!(session.perform(recount).refusal.is_none());
+    session.pump();
+    let notices = tools.reconcile(session.doc(), session.landed_pair());
+    let [ToolNotice::Blend(BlendEvent::EdgesLost { names, kept, .. })] = notices.as_slice() else {
+        panic!("expected the lost member's picks dropped, got {notices:?}");
+    };
+    assert_eq!(names.len(), BOX_EDGES, "the lost member's twelve edges");
+    assert_eq!(*kept, 0);
+    assert_eq!(blend(&tools).count(), 0, "no name no body has is held");
+}
+
 /// **A body with no edges loads nothing and says so**, rather than
 /// emptying the held set on the way to a refusal.
 #[test]
@@ -680,7 +759,7 @@ fn a_stranded_selection_refuses_typed_rather_than_shrinking() {
     );
 }
 
-/// **The kernel's own blend refusal reaches the tree badge** from the
+/// **The kernel's own blend refusal reaches the status badge** from the
 /// authored path: a radius the geometry cannot take fails the node,
 /// and the row shows the kernel's words unaltered.
 #[test]
@@ -792,7 +871,8 @@ fn the_blend_door_refuses_a_target_that_is_not_a_body() {
                 &outcome.refusal,
                 Some(Refusal::WrongNodeKind {
                     node,
-                    wanted: NodeKindWanted::Body
+                    wanted: NodeKindWanted::Body,
+                    each: None,
                 }) if node.id() == profile
             ),
             "expected a body-seat refusal, got {:?}",
@@ -882,6 +962,17 @@ fn the_blend_tool_takes_its_place_among_the_modal_tools() {
     assert_eq!(tools.pick_kinds(), PickKinds::EdgesOnly);
     for kind in ToolKind::ALL {
         tools.open(kind);
+        if kind == ToolKind::Repick {
+            // The re-pick tool opens aimed at a node's slot
+            // (`Tools::open_repick`); opened by kind it is nothing, and
+            // still closes whatever was open.
+            assert_eq!(
+                tools.open_kind(),
+                None,
+                "a re-pick with no slot opens nothing"
+            );
+            continue;
+        }
         assert_eq!(tools.open_kind(), Some(kind), "one tool open, and it is it");
         assert!(
             ToolKind::ALL
@@ -1305,7 +1396,7 @@ fn an_emptied_set_releases_its_target() {
     assert_eq!(blend(&tools).count(), 0);
 }
 
-/// **A drawn pick names a body; a tree click does not.** The all-edges
+/// **A drawn pick names a body; a graph click does not.** The all-edges
 /// affordance's fallback target reads the selection, and answering
 /// `body: 0` for a feature would be a guess that reads wrong on
 /// exactly the multi-body nodes the narrowing is for.
@@ -1343,7 +1434,7 @@ fn only_a_drawn_selection_names_a_body_for_the_all_edges_door() {
     assert_eq!(
         DrawnBody::of_selection(&Selection::Node(target)),
         None,
-        "a feature picked in the tree does not say which body"
+        "a box picked in the graph does not say which body"
     );
     assert_eq!(DrawnBody::of_selection(&Selection::None), None);
 }
@@ -1372,8 +1463,7 @@ fn the_freeze_note_states_the_ratified_semantics_and_no_more() {
 }
 
 /// A full revolve of a rectangle with one side on the axis: a cylinder
-/// whose two cap circles are each two arcs, `BandRim` and `BandRimPi`,
-/// meeting at two seam vertices.
+/// whose two cap circles are each one closed edge, its `BandRim`.
 fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
@@ -1396,13 +1486,12 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
 }
 
 /// **One click on a drawn circle blends the whole circle.** On a full
-/// revolve touching the axis the cap rim is two edges, and the picture
-/// draws one circle: the index answers the circle for either arc, a
-/// click on it holds both arcs as one pick, a second click drops both,
-/// and the fillet one click commits builds a tier-3 valid body rather
-/// than refusing `UnbuiltEnd::Seam` at the seam vertex.
+/// revolve touching the axis the cap rim is one closed edge, and the
+/// picture draws one circle: the index answers the circle as that edge,
+/// a click holds it as one pick, a second click drops it, and the fillet
+/// one click commits builds a tier-3 valid body.
 #[test]
-fn a_click_on_a_seam_split_rim_blends_the_whole_rim() {
+fn a_click_on_a_revolves_rim_blends_the_whole_rim() {
     use pncad::select::RoleSeg;
     let tol = Tol::witness();
     let mut session = session(tol);
@@ -1410,41 +1499,15 @@ fn a_click_on_a_seam_split_rim_blends_the_whole_rim() {
     session.pump();
     let index = plate_index(&session);
     let drawn = drawn_edges(&session, cylinder);
-    let arc = |edge: &&EdgeSelection, pi: bool| match edge.name.path.as_slice() {
-        [.., RoleSeg::BandRim(_)] => !pi,
-        [.., RoleSeg::BandRimPi(_)] => pi,
-        _ => false,
-    };
     let rim = drawn
         .iter()
-        .find(|edge| arc(edge, false))
+        .find(|edge| matches!(edge.name.path.as_slice(), [.., RoleSeg::BandRim(_)]))
         .unwrap_or_else(|| panic!("a cap rim is drawn: {drawn:?}"));
-    let whole = index.whole_edge(rim).expect("the index answers the rim");
-    assert_eq!(whole.len(), 2, "the drawn circle is two arcs: {whole:?}");
-    let other = drawn
-        .iter()
-        .find(|edge| edge.name != rim.name && whole.contains(&edge.name))
-        .expect("the circle's other arc is drawn");
-    assert!(
-        arc(&other, true),
-        "its other arc is the BandRimPi half: {other:?}"
+    assert_eq!(
+        index.whole_edge(rim),
+        Ok(vec![rim.name.clone()]),
+        "the drawn circle is one edge"
     );
-    let mut sorted = whole.clone();
-    sorted.sort();
-    let mut from_other = index.whole_edge(other).expect("the index answers the rim");
-    from_other.sort();
-    assert_eq!(sorted, from_other, "either arc answers the same circle");
-    let straight = drawn
-        .iter()
-        .find(|edge| !whole.contains(&edge.name))
-        .map(|edge| (edge, index.whole_edge(edge)));
-    if let Some((edge, alone)) = straight {
-        assert_eq!(
-            alone,
-            Ok(vec![edge.name.clone()]),
-            "an edge on no rim is itself"
-        );
-    }
 
     let mut tools = Tools::new();
     tools.open(ToolKind::Blend);
@@ -1455,15 +1518,15 @@ fn a_click_on_a_seam_split_rim_blends_the_whole_rim() {
             &[SessionOp::Select(Selection::Edge(edge.clone()))],
         )
     };
-    assert!(click(&mut tools, other).is_empty());
-    assert_eq!(blend(&tools).count(), 1, "the circle is one pick");
-    assert_eq!(blend(&tools).selection(), sorted, "both arcs are held");
     assert!(click(&mut tools, rim).is_empty());
+    assert_eq!(blend(&tools).count(), 1, "the circle is one pick");
     assert_eq!(
-        blend(&tools).count(),
-        0,
-        "un-picking either arc drops the circle"
+        blend(&tools).selection(),
+        vec![rim.name.clone()],
+        "the circle's edge is held"
     );
+    assert!(click(&mut tools, rim).is_empty());
+    assert_eq!(blend(&tools).count(), 0, "un-picking drops the circle");
     assert_eq!(blend(&tools).target(), None);
 
     assert!(click(&mut tools, rim).is_empty());
@@ -1481,4 +1544,83 @@ fn a_click_on_a_seam_split_rim_blends_the_whole_rim() {
         filleted < solid && filleted > 0.95 * solid,
         "a 1 mm fillet round one cap takes a little off the cylinder: {filleted} of {solid}"
     );
+}
+
+/// **A live fillet's edges re-pick on its input as it stood, after the
+/// insert, and land**: a cube with all twelve edges filleted. At the
+/// document's end the cube is not drawn — the fillet took it over — so
+/// no edge a person can click is the cube's. With the re-pick tool open
+/// on the fillet's selection the picture stands before the fillet
+/// (`SessionOp::ShowBefore`), the cube is drawn, and four of its edges
+/// picked there are the fillet's selection from then on: one
+/// `SetParam`, the solid with more of its corners left square, and the
+/// document saves and reloads bit for bit.
+///
+/// *Breaks if* the picture does not stand before the fillet while the
+/// tool is open, or the re-pick writes anything but the selection.
+#[test]
+fn a_live_fillets_edges_re_pick_on_its_input_as_it_stood() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let target = common::xy_box_in(&mut session, [SIDE; 3]);
+    session.pump();
+    let mut tools = picked_all(&session, target);
+    let op = blend(&tools).fillet_op(len(BLEND)).expect("commits");
+    let fillet = commit(&mut session, &mut tools, op);
+    let all = plain_body_volume(&mut session, fillet, tol);
+    assert!(
+        !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), target),
+        "the fillet took the cube over"
+    );
+
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            fillet,
+            pncad::document::OperandSlot::Selection,
+            session.tol(),
+        )
+        .expect("a fillet's edges re-pick"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let edges = drawn_edges(&session, target);
+    assert_eq!(
+        edges.len(),
+        BOX_EDGES,
+        "standing before the fillet, the cube is drawn"
+    );
+    let index = plate_index(&session);
+    for edge in &edges[..4] {
+        assert!(
+            pick_on(&mut tools, session.committed_doc(), &index, edge).is_empty(),
+            "the edge is held"
+        );
+    }
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("edges are held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: SlotId::Operand(pncad::document::OperandSlot::Selection),
+                ..
+            }] if *node == fillet
+        ),
+        "one write of the fillet's selection: {:?}",
+        outcome.committed
+    );
+    let four = plain_body_volume(&mut session, fillet, tol);
+    assert!(
+        four > all,
+        "four edges rounded leave more material than twelve: {four} vs {all}"
+    );
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
+    common::saves_and_reloads_bit_for_bit(&mut session, "repick-fillet");
 }

@@ -121,7 +121,7 @@ fn run(
             .as_ref()
             .ok()
             .and_then(|built| built.body())
-            .and_then(|bb| topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()).err())
+            .and_then(|bb| topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).err())
             .map(|e| {
                 let e = format!("{e:?}");
                 let name = e.split("predicate: Some(\"").nth(1);
@@ -259,11 +259,12 @@ fn review_curved() {
     }
     // On main too: the two-lump union touching along a line fails tier
     // 3′ on `CensusUndecidable { MayOverlap }` (curved faces of two lumps
-    // in reach), as it does at θ = −0.1; and the disc below with the
-    // boss dipping 1e-4 into it refuses an invariant (main as here).
+    // in reach), as it does at θ = −0.1.
     // Not on main: the small disc above, its arc crossing the boss's edge
-    // at the shared vertex at θ = 1e-4, and below at θ = −1e-4 (there
-    // beside main's `MayOverlap`), fails tier 3′ on the census's
+    // at the shared vertex at θ = ±1e-4 (the boss's long edge run within
+    // the band of the arc from the vertex at −1e-4, its crossing the
+    // vertex's), and below at θ = −1e-4 (there beside main's
+    // `MayOverlap`), fails tier 3′ on the census's
     // `curve_pair_span_past_reach_straddle`, its second root past the
     // edge on one stretch with the vertex
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
@@ -275,7 +276,8 @@ fn review_curved() {
             && b.ends_with(" census=none")
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
-        let vertex = (b.starts_with("r=0.05 c=0.05 ") && b.contains(" θ=0.0001: "))
+        let vertex = (b.starts_with("r=0.05 c=0.05 ")
+            && (b.contains(" θ=0.0001: ") || b.contains(" θ=-0.0001: ")))
             || (b.starts_with("r=0.05 c=-0.05 ") && b.contains(" θ=-0.0001: "));
         let shared = vertex
             && (b.contains("∪") || b.contains("B ∖ A"))
@@ -284,7 +286,7 @@ fn review_curved() {
             && at_volume(b);
         // At 1e-6 the same straddle reaches both discs' crossings within
         // 1e-3 rad of the edge, where the boss bends into the disc: these
-        // 20 runs, each a body at its volume.
+        // 28 runs, each a body at its volume.
         let up: &[&str] = &["A ∪ B", "B ∪ A", "B ∖ A"];
         let down: &[&str] = &["A ∪ B", "B ∪ A"];
         let coarse = straddles_at_coarse_band(
@@ -292,11 +294,15 @@ fn review_curved() {
             &[
                 ("r=0.5 c=0.5 lb=0.4 θ=0.0001", up),
                 ("r=0.5 c=0.5 lb=0.4 θ=0.001", up),
+                ("r=0.5 c=0.5 lb=0.4 θ=-0.0001", down),
+                ("r=0.5 c=0.5 lb=0.4 θ=-0.001", down),
                 ("r=0.5 c=-0.5 lb=0.4 θ=-0.0001", down),
                 ("r=0.5 c=-0.5 lb=0.4 θ=-0.001", down),
                 ("r=0.05 c=0.05 lb=0.04 θ=0.001", up),
+                ("r=0.05 c=0.05 lb=0.04 θ=-0.001", down),
                 ("r=0.05 c=-0.05 lb=0.04 θ=-0.001", down),
                 ("r=0.05 c=0.05 lb=0.4 θ=0.001", up),
+                ("r=0.05 c=0.05 lb=0.4 θ=-0.001", down),
                 ("r=0.05 c=-0.05 lb=0.4 θ=-0.001", down),
             ],
         );
@@ -342,12 +348,13 @@ fn review_curved_plate() {
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
     let straddle = " census=curve_pair_span_past_reach_straddle";
     report(bad, |b| {
-        let vertex = b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
+        let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
+            || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
             && b.contains("∪")
             && b.contains("t3p=false")
             && b.ends_with(straddle)
             && at_volume(b);
-        // At 1e-6, as in `review_curved`: these 6 runs.
+        // At 1e-6, as in `review_curved`: these 12 runs.
         let union: &[&str] = &["A ∪ B", "B ∪ A"];
         let coarse = straddles_at_coarse_band(
             b,
@@ -355,6 +362,9 @@ fn review_curved_plate() {
                 ("plate r=0.5 lb=0.4 θ=0.0001", union),
                 ("plate r=0.5 lb=0.4 θ=0.001", union),
                 ("plate r=0.05 lb=0.04 θ=0.001", union),
+                ("plate r=0.5 lb=0.4 θ=-0.0001", union),
+                ("plate r=0.5 lb=0.4 θ=-0.001", union),
+                ("plate r=0.05 lb=0.04 θ=-0.001", union),
             ],
         );
         vertex || coarse

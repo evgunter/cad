@@ -2,7 +2,7 @@
 //! draft of one placement's whole bundle written as one edit keeping its
 //! ids, judged by the door before it lands, a stale draft reloaded, no
 //! value reading a variable re-written as a measured number, and a mate
-//! struck out through the tree's `remove` measured where the copy stands.
+//! struck out through its `remove` measured where the copy stands.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -16,7 +16,7 @@ use pncad::document::{
     VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::matetool::{MateChoice, MateTool, MateToolEvent, ValueFrom};
+use viewer::placement::{PlacementChoice, PlacementEditor, PlacementEvent, ValueFrom};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -50,16 +50,18 @@ fn value_on(
 }
 
 /// The seat's plane rest, through the editor on post_b's copy.
-fn seated(session: &DocSession, bench: &asm::Bench) -> MateTool {
+fn seated(session: &DocSession, bench: &asm::Bench) -> PlacementEditor {
     let (post_top, shelf_bottom) = asm::seat_picks(session, bench);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     assert!(tool.pick(session.doc(), post_top).is_none());
     assert!(tool.pick(session.doc(), shelf_bottom).is_none());
     tool
 }
 
-fn rest() -> MateChoice {
-    MateChoice {
+fn rest() -> PlacementChoice {
+    PlacementChoice {
         kind: VarKind::Plane,
         flip: true,
         values: Vec::new(),
@@ -149,7 +151,7 @@ fn a_stale_draft_reloads_and_its_bundle_is_refused() {
     let (doc, ev) = session.landed_pair().expect("landed");
     let events = tool.reconcile(session.committed_doc(), (doc, ev));
     assert!(
-        matches!(&events[..], [MateToolEvent::Reloaded { placement }] if placement.id() == bench.post_b),
+        matches!(&events[..], [PlacementEvent::Reloaded { placement }] if placement.id() == bench.post_b),
         "the draft reloads, said: {events:?}"
     );
     assert!(
@@ -221,7 +223,7 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
     let bench = asm::bench("bundle-withheld", tol);
     let mut session = asm::open_bench(&bench, tol);
     let tool = seated(&session, &bench);
-    let point = MateChoice {
+    let point = PlacementChoice {
         kind: VarKind::Point,
         flip: false,
         values: Vec::new(),
@@ -280,7 +282,7 @@ fn the_chain_read_turns_as_the_rotation_does_at_and_near_its_pole() {
     }
 }
 
-/// **The tree's `remove`**: a value is refused — its freedom is always
+/// **A constraint's `remove`**: a value is refused — its freedom is always
 /// set — and a mate is struck out of the editor's draft, the freedoms it
 /// frees measured where the copy stands. post_b, rested under the shelf
 /// and spun a third of a quarter turn about the shelf's normal, so off
@@ -321,7 +323,7 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
         refused.refusal
     );
     let (doc, ev) = session.landed_pair().expect("landed");
-    let struck = MateTool::edit_striking(doc, mate).expect("the rest is a mate");
+    let struck = PlacementEditor::edit_striking(doc, mate).expect("the rest is a mate");
     assert!(
         struck.rows()[0].struck(),
         "the tree's remove opens it struck"
@@ -428,7 +430,7 @@ fn place_lands_where_the_body_stands_with_zero_values() {
         pncad::document::Frame::IDENTITY,
         "where the body stands"
     );
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
     tool.placed(doc, copy);
     assert_eq!(
         tool.door().map(|door| door.placement),
@@ -469,7 +471,7 @@ fn an_untouched_draft_over_a_tilted_target_keeps_its_slides() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
-    let draft = MateTool::edit(doc, bench.post_b)
+    let draft = PlacementEditor::edit(doc, bench.post_b)
         .expect("post_b is a placement")
         .proposal(doc, ev, tol)
         .expect("the loaded bundle proposes");
@@ -588,7 +590,9 @@ fn a_carried_turn_writes_the_quarter_turns_between_the_zeros() {
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
@@ -599,7 +603,7 @@ fn a_carried_turn_writes_the_quarter_turns_between_the_zeros() {
     let outcome = session.perform(SessionOp::RemoveConstraint { mate });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let z = viewer::matetool::value_text(
+    let z = viewer::placement::value_text(
         session.committed_doc(),
         &authored(&session, bench.post_b)
             .iter()
@@ -645,20 +649,22 @@ fn a_turn_at_the_chains_pole_is_said_dropped() {
         &session,
         &common::along_x(-1.0, asm::POST_SECTION / 2.0, asm::POST_HEIGHT / 2.0),
     );
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), side.clone());
     tool.pick(session.doc(), side);
     tool.pick(session.doc(), asm::shelf_underside(&session));
     let proposal = common::proposed(&session, &tool, rest()).expect("the rest proposes");
     let mate = common::commit_mate(&mut session, proposal.op());
     reads_angle(&mut session, &bench, Coord::SPIN, "pa", 0.3);
     let (doc, ev) = session.landed_pair().expect("landed");
-    let struck = MateTool::edit_striking(doc, mate)
+    let struck = PlacementEditor::edit_striking(doc, mate)
         .expect("the rest is a mate")
         .proposal(doc, ev, tol)
         .expect("the struck draft proposes");
-    let read = |rows: &[viewer::matetool::ValueRow]| {
+    let read = |rows: &[viewer::placement::ValueRow]| {
         rows.iter()
-            .filter(|row| viewer::matetool::value_text(doc, &row.by).contains("pa"))
+            .filter(|row| viewer::placement::value_text(doc, &row.by).contains("pa"))
             .map(|row| row.coord.clone())
             .collect::<Vec<_>>()
     };
@@ -761,7 +767,7 @@ fn a_typed_value_that_does_not_parse_says_the_slot_doors_refusal() {
     let (slide_x, _) = value_on(&session, bench.post_b, Coord::slide(TargetAxis::X));
     let text = "5 mm +";
     let typed =
-        viewer::matetool::typed_value(session.committed_doc(), Coord::slide(TargetAxis::X), text)
+        viewer::placement::typed_value(session.committed_doc(), Coord::slide(TargetAxis::X), text)
             .expect_err("the text does not parse");
     let outcome = session.perform(SessionOp::SetSlotExpression {
         node: bench.post_b,

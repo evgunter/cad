@@ -124,7 +124,7 @@ fn unions_both_ways(c: &AtRestBody<f64>, p: &AtRestBody<f64>, h: f64, tag: &str)
             "{tag}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
             Ok(()),
             "{tag}: the census"
         );
@@ -292,7 +292,7 @@ fn split_collar() -> Body<f64> {
                 Some(geom::Curve3::circle(
                     Point3::new(center.x, 1.5, center.z),
                     axis,
-                    conic_k.radius(),
+                    conic_k.radius_size(),
                     u_ref,
                 ))
             }
@@ -372,14 +372,7 @@ fn intersect_and_differences_answer_the_closed_form() {
                     let p = placed(&shaft(deg, y0, h), &pose);
                     let tag = format!("{bore}, azimuth {deg}, {span}, pose {pose_name}");
                     let run = |op, a, b| {
-                        topo::boolean_op_with(
-                            op,
-                            a,
-                            b,
-                            &topo::BooleanInputs::default(),
-                            topo::SweepStrategy::Realized,
-                            tol,
-                        )
+                        topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol)
                     };
                     for (order, a, b) in [("c ∩ p", &c, &p), ("p ∩ c", &p, &c)] {
                         assert!(
@@ -399,7 +392,7 @@ fn intersect_and_differences_answer_the_closed_form() {
                         assert!(agrees(got, want), "{tag}: {order}: volume {got} vs {want}");
                         assert_eq!(bb.body.shells().count(), 1, "{tag}: {order}: one shell");
                         assert_eq!(
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol),
                             Ok(()),
                             "{tag}: {order}: the census"
                         );
@@ -452,8 +445,7 @@ fn the_mate_classes_the_shafts_edges_at_the_rims() {
             };
             let rims: std::collections::BTreeSet<_> = naming
                 .reduction_contacts
-                .vv
-                .iter()
+                .vv()
                 .map(|c| match shaft_side {
                     topo::Operand::A => c.a,
                     topo::Operand::B => c.b,

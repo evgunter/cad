@@ -40,8 +40,10 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+mod gauge;
 mod readings;
-pub use readings::SPLINE_PIECES;
+pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;
 
@@ -409,13 +411,32 @@ struct Circle<T: Real> {
     w: Vec3<T>,
     off_axis: T,
     h: T,
+    /// The whole conic's gauge reading from a point site
+    /// ([`EllipseGauge`]); zero from a line.
+    gauge: T,
 }
 
 impl<T: Real> Circle<T> {
     /// The distance from the site to the circle's point at `t`.
     fn end(&self, t: T) -> T {
-        let (s, c) = t.sin_cos();
+        self.end_at(t.sin_cos())
+    }
+
+    /// [`Circle::end`] at the parameter whose `(sin, cos)` is given.
+    fn end_at(&self, (s, c): (T, T)) -> T {
         (self.w - (self.b1 * c + self.b2 * s) * self.scale).norm()
+    }
+
+    /// What [`Arc::near`] reads of the circle and the site, whatever
+    /// the arc's window.
+    fn near_side(&self) -> NearSide<'_, T> {
+        let gap = ((self.off_axis - self.rho.abs()).abs() - self.dev).max(T::zero());
+        NearSide {
+            circle: self,
+            in_azimuth: (self.h.powi(2) + (self.off_axis - self.rho.abs()).powi(2)).sqrt(),
+            azimuth: self.azimuth(),
+            floor: (self.h.powi(2) + gap.powi(2)).sqrt().max(self.gauge),
+        }
     }
 
     /// The site's azimuth about the centre, as `ρ·(cos, sin)` of it.
@@ -424,6 +445,32 @@ impl<T: Real> Circle<T> {
             self.scale * self.w.dot(self.b1),
             self.scale * self.w.dot(self.b2),
         )
+    }
+}
+
+/// **The window-free terms of an arc's nearest distance from a site**
+/// ([`Arc::near`]): the circle's nearest point in the site's azimuth,
+/// that azimuth, and the whole conic's floor, the greater of its
+/// annulus's and its gauge's. One site's
+/// reading of many windows of one conic takes them once
+/// ([`Pieced::nearest_from`]).
+struct NearSide<'c, T: Real> {
+    circle: &'c Circle<T>,
+    in_azimuth: T,
+    azimuth: (T, T),
+    floor: T,
+}
+
+impl<T: Real> NearSide<'_, T> {
+    /// [`Arc::near`] of the arc over `window`.
+    fn over(&self, window: &ArcWindow<T>) -> T {
+        let [lo, hi] = window.ends_sin_cos();
+        let ends = self.circle.end_at(lo).min(self.circle.end_at(hi));
+        let (x, y) = self.azimuth;
+        let near = window
+            .crest_outside(x, y)
+            .select_le_zero(self.in_azimuth, ends);
+        (near - self.circle.dev).max(self.floor)
     }
 }
 
@@ -512,24 +559,15 @@ fn finite_frame<T: Real>(f: &Frame<T>) -> bool {
     finite_point(f.origin()) && finite_vec(f.axis()) && finite_vec(f.u_ref())
 }
 
-/// `√λ_max` of the Gram matrix of `x` and `y`: the longest
-/// `|cos t·x + sin t·y|`, `(A + B)/2 + √(((A − B)/2)² + C²)` under the
-/// root, which is `1` for an orthonormal pair. `A` and `B` are squared
-/// norms, which an enclosure keeps non-negative where a self-dot product
-/// would not (`x·x` of an enclosure about zero reaches below it).
+/// `√λ_max` of the Gram matrix `[[A, C], [C, B]]`: the longest
+/// `|cos t·x + sin t·y|` where it is `x`'s and `y`'s,
+/// `(A + B)/2 + √(((A − B)/2)² + C²)` under the root, which is `1` for an
+/// orthonormal pair. `A` and `B` are squared norms, which an enclosure
+/// keeps non-negative where a self-dot product would not (`x·x` of an
+/// enclosure about zero reaches below it).
 fn gram_top<T: Real>(xx: T, yy: T, xy: T) -> T {
     let half = T::from_f64(0.5);
     ((xx + yy) * half + (((xx - yy) * half).powi(2) + xy.powi(2)).sqrt()).sqrt()
-}
-
-/// `√λ_min` of the same Gram matrix: the shortest `|cos t·x + sin t·y|`,
-/// [`gram_top`]'s root with the inner root subtracted, read as zero
-/// where an enclosure of it reaches below.
-fn gram_low<T: Real>(xx: T, yy: T, xy: T) -> T {
-    let half = T::from_f64(0.5);
-    ((xx + yy) * half - (((xx - yy) * half).powi(2) + xy.powi(2)).sqrt())
-        .max(T::zero())
-        .sqrt()
 }
 
 /// **A frame's radial direction `ρ(u) = cos u·u_ref + sin u·v_ref`
@@ -551,10 +589,10 @@ impl<T: Real> OffAxis<T> {
     fn of(frame: &Frame<T>, d: Vec3<T>) -> Self {
         let (u, v) = (frame.u_ref(), frame.v_ref());
         let (p, q) = (off_line(u, d), off_line(v, d));
-        let (pp, qq, pq) = (p.norm_squared(), q.norm_squared(), p.dot(q));
+        let (top, low) = semi_axes(p, q);
         Self {
-            top: gram_top(u.norm_squared(), v.norm_squared(), u.dot(v)),
-            off: (gram_low(pp, qq, pq), gram_top(pp, qq, pq)),
+            top: semi_axes(u, v).0,
+            off: (low, top),
             tilt: (u.dot(d).powi(2) + v.dot(d).powi(2)).sqrt(),
         }
     }
@@ -741,8 +779,13 @@ impl<T: Real> Cover<T> {
         reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     pub fn circle(core: Core<T>) -> Option<Self> {
-        let axis = core.axis.dir.get().normalize();
-        let frame = Frame::new(core.axis.origin, axis, axis.orthonormal_basis().0);
+        // The axis the core holds, kept; a seam square to it by its basis.
+        let axis = core.axis.dir;
+        let frame = Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            core.axis.origin,
+            axis,
+            axis.get().orthonormal_basis().0,
+        ));
         Self::arc(
             &frame,
             (core.radius, core.radius),
@@ -1059,6 +1102,260 @@ impl<T: Real> Core<T> {
     fn offset(&self, p: Point3<T>) -> T {
         let (t, rho) = self.axis.height_and_distance(p);
         ((rho - self.radius.abs()).powi(2) + t.powi(2)).sqrt()
+    }
+}
+
+/// **A curve's span in pieces, read piece by piece**: each piece's
+/// nearest from a site ([`Cover::distance_range`]'s near end) and its
+/// range along a direction ([`Cover::range_along`]), the values the
+/// piece's own cover reads, with what does not depend on the site or
+/// the direction taken once. A reader of many sites or directions
+/// against many pieces of one curve (a face's stations against a shared
+/// edge's locus) builds it once;
+/// [`Curve3::pieces_over`](crate::Curve3::pieces_over) is its door.
+#[derive(Clone, Debug)]
+pub struct Pieced<T: Real>(Pieces<T>);
+
+#[derive(Clone, Debug)]
+enum Pieces<T: Real> {
+    /// One conic's arcs on its frame, each as [`Cover::arc`] covers it:
+    /// the arc over the whole turn with that turn's window, `None` for
+    /// a datum that is not a finite number, and each piece's window,
+    /// `None` for an end that is not.
+    Arcs {
+        turn: Option<(Arc<T>, ArcWindow<T>)>,
+        windows: Vec<Option<ArcWindow<T>>>,
+    },
+    /// Each piece's own cover, and that cover as its nearest from a
+    /// point reads it; `None` for a piece with none.
+    Covers(Vec<Option<Held<T>>>),
+    /// Pieces whose covers are one `common` cover met with each
+    /// piece's own: `None` for a piece with no cover, `Some(None)` for
+    /// one covered by `common` alone. No piece has a cover where
+    /// `common` is `None`.
+    Met {
+        common: Option<Held<T>>,
+        each: Vec<Option<Option<Held<T>>>>,
+    },
+}
+
+/// A cover, and that cover as its nearest from a point reads it.
+type Held<T> = (Cover<T>, Near<T>);
+
+/// `cover` with its point reading taken.
+fn held<T: Real>(cover: Cover<T>) -> Held<T> {
+    (cover.clone(), Near::of(cover.0))
+}
+
+/// A held cover's nearest from `site`.
+fn held_near<T: Real>((cover, near): &Held<T>, site: &Site<T>) -> T {
+    match site {
+        Site::Point(q) => near.from(*q),
+        Site::Line(_) => cover.distance_range(site).0,
+    }
+}
+
+/// **A cover as its nearest from a point reads it**
+/// ([`Node::distance_range`]'s near end): a net is read at its world
+/// box and an arc held through its points at its four chords, their
+/// bulges' lengths and its ellipse's gauge, which no point moves; a meet
+/// and a hull fold their operands in order; any other node reads its
+/// range.
+#[derive(Clone, Debug)]
+enum Near<T: Real> {
+    Net((Point3<T>, Point3<T>)),
+    Chords([(Point3<T>, Point3<T>, T); 4], EllipseGauge<T>),
+    Meet(Vec<Near<T>>),
+    Hull(Vec<Near<T>>),
+    Node(Node<T>),
+}
+
+impl<T: Real> Near<T> {
+    fn of(node: Node<T>) -> Self {
+        let each = |chain: Chain<T>| {
+            core::iter::once(*chain.first)
+                .chain(chain.rest)
+                .map(Self::of)
+                .collect()
+        };
+        match node {
+            Node::Piece(Piece::Net(_)) => Self::Net(node.world_box()),
+            Node::Piece(Piece::HeldArc(arc)) => Self::Chords(
+                arc.chords().map(|(x0, x1, bulge)| (x0, x1, bulge.norm())),
+                arc.gauge(),
+            ),
+            Node::Meet(chain) => Self::Meet(each(chain)),
+            Node::Hull(chain) => Self::Hull(each(chain)),
+            other => Self::Node(other),
+        }
+    }
+
+    fn from(&self, q: Point3<T>) -> T {
+        let folded = |operands: &[Self], join: fn(T, T) -> T| {
+            operands[1..]
+                .iter()
+                .fold(operands[0].from(q), |near, n| join(near, n.from(q)))
+        };
+        match self {
+            Self::Net(world) => box_range(*world, q).0,
+            Self::Chords(chords, gauge) => {
+                let near = |(x0, x1, bulge): (Point3<T>, Point3<T>, T)| {
+                    chord_near(x0, x1, bulge, &Site::Point(q))
+                };
+                chords[1..]
+                    .iter()
+                    .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
+                    .max(gauge.distance_below(q))
+            }
+            Self::Meet(operands) => folded(operands, T::max),
+            Self::Hull(operands) => folded(operands, T::min),
+            Self::Node(node) => node.distance_range(&Site::Point(q)).0,
+        }
+    }
+}
+
+impl<T: Real> Pieced<T> {
+    /// The arcs of the conic on `frame` over `windows`, each as
+    /// [`Cover::arc`] covers it.
+    pub(crate) fn arcs(
+        frame: &Frame<T>,
+        (semi_u, semi_v): (T, T),
+        windows: &[ParamWindow<T>],
+    ) -> Self {
+        let whole = ParamWindow::new(T::zero(), T::tau());
+        let turn = (finite_frame(frame) && finite(&[semi_u, semi_v])).then(|| {
+            let arc = Arc {
+                frame: *frame,
+                semi_u,
+                semi_v,
+                window: whole,
+            };
+            (arc, ArcWindow::new(whole.lo, whole.hi))
+        });
+        let windows = windows
+            .iter()
+            .map(|w| (turn.is_some() && w.finite()).then(|| ArcWindow::new(w.lo, w.hi)))
+            .collect();
+        Self(Pieces::Arcs { turn, windows })
+    }
+
+    /// Pieces each read through its own cover.
+    pub(crate) fn covers(covers: impl IntoIterator<Item = Option<Cover<T>>>) -> Self {
+        Self(Pieces::Covers(
+            covers.into_iter().map(|cover| cover.map(held)).collect(),
+        ))
+    }
+
+    /// Pieces each covered by `common` met with its own cover
+    /// ([`Cover::meet`], `common` first): `None` in `each` for a piece
+    /// with no cover, `Some(None)` for one `common` alone covers.
+    pub(crate) fn met(
+        common: Option<Cover<T>>,
+        each: impl IntoIterator<Item = Option<Option<Cover<T>>>>,
+    ) -> Self {
+        Self(Pieces::Met {
+            common: common.map(held),
+            each: each
+                .into_iter()
+                .map(|piece| piece.map(|own| own.map(held)))
+                .collect(),
+        })
+    }
+
+    /// **Each piece's nearest from `site`**, in the pieces' order: a
+    /// lower bound on the least distance of any of the piece's points,
+    /// never below zero; `None` for a piece with no cover.
+    pub fn nearest_from(&self, site: &Site<T>) -> Vec<Option<T>> {
+        match &self.0 {
+            Pieces::Arcs { turn, windows } => {
+                let Some((arc, whole)) = turn else {
+                    return vec![None; windows.len()];
+                };
+                // An arc's cover is its window's arc met with the whole
+                // turn's: the site's circle and the turn's reading are
+                // every piece's.
+                let circle = arc.circle_about(site);
+                let side = circle.near_side();
+                let turn = side.over(whole);
+                windows
+                    .iter()
+                    .map(|w| w.as_ref().map(|w| side.over(w).max(turn)))
+                    .collect()
+            }
+            Pieces::Covers(covers) => covers
+                .iter()
+                .map(|piece| piece.as_ref().map(|piece| held_near(piece, site)))
+                .collect(),
+            Pieces::Met { common, each } => {
+                let Some(common) = common else {
+                    return vec![None; each.len()];
+                };
+                // A meet's nearest is the greatest of its operands',
+                // and the common one's is every piece's.
+                let shared = held_near(common, site);
+                each.iter()
+                    .map(|piece| {
+                        piece.as_ref().map(|own| match own {
+                            Some(own) => shared.max(held_near(own, site)),
+                            None => shared,
+                        })
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// **Each piece's range along `dir`**, in the pieces' order: the
+    /// least and greatest `x·dir` any of the piece's points can have;
+    /// `None` for a piece with no cover.
+    pub fn range_along(&self, dir: Vec3<T>) -> Vec<Option<(T, T)>> {
+        match &self.0 {
+            Pieces::Arcs { turn, windows } => {
+                let Some((arc, whole)) = turn else {
+                    return vec![None; windows.len()];
+                };
+                // The harmonic along a direction and the whole turn's
+                // support are every piece's.
+                let along = |e: Vec3<T>| {
+                    let harmonic = arc.harmonic_along(e);
+                    (harmonic, Arc::support_over(whole, harmonic))
+                };
+                let (down, up) = (along(-dir), along(dir));
+                windows
+                    .iter()
+                    .map(|w| {
+                        w.as_ref().map(|w| {
+                            let support = |(harmonic, turn): ((T, T, T), T)| {
+                                Arc::support_over(w, harmonic).min(turn)
+                            };
+                            (T::zero() - support(down), support(up))
+                        })
+                    })
+                    .collect()
+            }
+            Pieces::Covers(covers) => covers
+                .iter()
+                .map(|piece| piece.as_ref().map(|(cover, _)| cover.range_along(dir)))
+                .collect(),
+            Pieces::Met { common, each } => {
+                let Some((common, _)) = common else {
+                    return vec![None; each.len()];
+                };
+                // A meet's support is the least of its operands'.
+                let (down, up) = (common.support(-dir), common.support(dir));
+                each.iter()
+                    .map(|piece| {
+                        piece.as_ref().map(|own| match own {
+                            Some((own, _)) => (
+                                T::zero() - down.min(own.support(-dir)),
+                                up.min(own.support(dir)),
+                            ),
+                            None => (T::zero() - down, up),
+                        })
+                    })
+                    .collect()
+            }
+        }
     }
 }
 
@@ -1486,12 +1783,26 @@ impl<T: Real> Frustum<T> {
 
 impl<T: Real> Arc<T> {
     fn support(&self, e: Vec3<T>) -> T {
-        let (_, hi) = ArcWindow::new(self.window.lo, self.window.hi).extent(
+        Self::support_over(
+            &ArcWindow::new(self.window.lo, self.window.hi),
+            self.harmonic_along(e),
+        )
+    }
+
+    /// The conic along `e`, whatever the window: `c`, `p` and `q` of
+    /// `x·e = c + p·cos t + q·sin t`.
+    fn harmonic_along(&self, e: Vec3<T>) -> (T, T, T) {
+        (
             vec_of(self.frame.origin()).dot(e),
             self.semi_u * self.frame.u_ref().dot(e),
             self.semi_v * self.frame.v_ref().dot(e),
-        );
-        hi
+        )
+    }
+
+    /// The support of the arc over `window` along the direction whose
+    /// harmonic is `(c, p, q)` ([`Arc::harmonic_along`]).
+    fn support_over(window: &ArcWindow<T>, (c, p, q): (T, T, T)) -> T {
+        window.extent(c, p, q).1
     }
 
     /// **The distance range from a site**, both ends posed as distances
@@ -1530,7 +1841,7 @@ impl<T: Real> Arc<T> {
                     (self.semi_u * u_len + self.semi_v * self.frame.v_ref().dot(v_hat)) * half;
                 let dp = self.frame.u_ref() * self.semi_u - u_hat * rho;
                 let dq = self.frame.v_ref() * self.semi_v - v_hat * rho;
-                let dev = gram_top(dp.norm_squared(), dq.norm_squared(), dp.dot(dq));
+                let dev = semi_axes(dp, dq).0;
                 let w = *at - self.frame.origin();
                 let (x, y, h) = (w.dot(u_hat), w.dot(v_hat), w.dot(u_hat.cross(v_hat)));
                 Circle {
@@ -1542,6 +1853,7 @@ impl<T: Real> Arc<T> {
                     w,
                     off_axis: (x.powi(2) + y.powi(2)).sqrt(),
                     h,
+                    gauge: self.gauge().distance_below(*at),
                 }
             }
             Site::Line(line) => {
@@ -1566,6 +1878,7 @@ impl<T: Real> Arc<T> {
                     w,
                     off_axis: w.norm(),
                     h: T::zero(),
+                    gauge: T::zero(),
                 }
             }
         }
@@ -1583,16 +1896,13 @@ impl<T: Real> Arc<T> {
     /// semi-axes, in an orthonormal frame), and the site is no nearer than
     /// `√(h² + (||ρ_at − |ρ̄|| − dev)²)`, the gap clipped at zero: exact on
     /// an ellipse beside its centre and off its plane, where the arc's
-    /// floor less `dev` is not.
+    /// floor less `dev` is not. That annulus holds every point between
+    /// the semi-axes at zero, however far from the conic; from a point the
+    /// floor is also the conic's gauge ([`EllipseGauge`]), which reads
+    /// there within `σ/σ_max` of the distance.
     fn near(&self, c: &Circle<T>) -> T {
-        let in_azimuth = (c.h.powi(2) + (c.off_axis - c.rho.abs()).powi(2)).sqrt();
-        let ends = c.end(self.window.lo).min(c.end(self.window.hi));
-        let (x, y) = c.azimuth();
-        let near = ArcWindow::new(self.window.lo, self.window.hi)
-            .crest_outside(x, y)
-            .select_le_zero(in_azimuth, ends);
-        let gap = ((c.off_axis - c.rho.abs()).abs() - c.dev).max(T::zero());
-        (near - c.dev).max((c.h.powi(2) + gap.powi(2)).sqrt())
+        c.near_side()
+            .over(&ArcWindow::new(self.window.lo, self.window.hi))
     }
 
     /// **The farthest distance from the site, as a distance**: the lesser
@@ -1628,7 +1938,7 @@ impl<T: Real> Arc<T> {
         let shift = bulge_factor(quarter);
         let point = |t: T| self.point(t);
         let pieces = (0..4).fold(site.distance(point(lo)), |far, k| {
-            let s0 = lo + quarter * T::from_f64(f64::from(k));
+            let s0 = lo + quarter * T::integer(k);
             let s1 = s0 + quarter;
             let bulge = (point(s0 + quarter * T::from_f64(0.5)) - self.frame.origin()) * shift;
             let (x0, x1) = (point(s0), point(s1));
@@ -1654,8 +1964,17 @@ impl<T: Real> Arc<T> {
             self.frame.u_ref() * self.semi_u,
             self.frame.v_ref() * self.semi_v,
         );
-        let r = gram_top(p.norm_squared(), q.norm_squared(), p.dot(q));
-        (self.frame.origin(), r)
+        (self.frame.origin(), semi_axes(p, q).0)
+    }
+
+    /// The whole conic's gauge ([`EllipseGauge`]), on its frame's two
+    /// semi-axis vectors.
+    fn gauge(&self) -> EllipseGauge<T> {
+        EllipseGauge::new(
+            self.frame.origin(),
+            self.frame.u_ref() * self.semi_u,
+            self.frame.v_ref() * self.semi_v,
+        )
     }
 }
 
@@ -1690,29 +2009,55 @@ impl<T: Real> HeldArc<T> {
     /// nearer than the chord's nearest point less that length; a
     /// distance from a point or a line is convex, so the farthest is at
     /// a corner.
+    ///
+    /// From a point the near end is also the ellipse's gauge, read from
+    /// the window's middle ([`Ellipse::gauge_at`]), which a long piece's
+    /// bulge cannot reach below: the greater of the two. Any point of the
+    /// ellipse is a sound base, the gauge bounding the whole ellipse; the
+    /// reading's rounding is ulps of the site's offset from the base, and
+    /// the window's middle keeps that within the window's own reach for
+    /// every site beside the arc, wherever the anchor and the centre lie.
     fn range(&self, site: &Site<T>) -> (T, T) {
-        let (quarter, starts) = self.pieces();
-        let shift = bulge_factor(quarter);
-        let point = |t: T| self.ellipse.point_at(t);
-        let piece = |s0: T| {
-            let s1 = s0 + quarter;
-            let bulge = -self
-                .ellipse
-                .second_derivative_at(s0 + quarter * T::from_f64(0.5))
-                * shift;
-            let (x0, x1) = (point(s0), point(s1));
-            let near = (segment_range(x0, x1, site).0 - bulge.norm()).max(T::zero());
+        let piece = |(x0, x1, bulge): (Point3<T>, Point3<T>, Vec3<T>)| {
+            let near = chord_near(x0, x1, bulge.norm(), site);
             let far = [x0, x0 + bulge, x1, x1 + bulge]
                 .into_iter()
                 .fold(T::zero(), |far, p| far.max(site.distance(p)));
             (near, far)
         };
-        starts[1..]
+        let chords = self.chords();
+        let (near, far) = chords[1..]
             .iter()
-            .fold(piece(starts[0]), |(near, far), &s0| {
-                let (n, f) = piece(s0);
+            .fold(piece(chords[0]), |(near, far), &chord| {
+                let (n, f) = piece(chord);
                 (near.min(n), far.max(f))
-            })
+            });
+        match site {
+            Site::Point(q) => (near.max(self.gauge().distance_below(*q)), far),
+            Site::Line(_) => (near, far),
+        }
+    }
+
+    /// The ellipse's gauge, read from the window's middle.
+    fn gauge(&self) -> EllipseGauge<T> {
+        self.ellipse
+            .gauge_at(crate::mid_param(self.window.lo, self.window.hi))
+    }
+
+    /// Each of the four pieces' chord, end to end, and its bulge
+    /// ([`HeldArc::range`]).
+    fn chords(&self) -> [(Point3<T>, Point3<T>, Vec3<T>); 4] {
+        let (quarter, starts) = self.pieces();
+        let shift = bulge_factor(quarter);
+        let point = |t: T| self.ellipse.point_at(t);
+        starts.map(|s0| {
+            let s1 = s0 + quarter;
+            let bulge = -self
+                .ellipse
+                .second_derivative_at(s0 + quarter * T::from_f64(0.5))
+                * shift;
+            (point(s0), point(s1), bulge)
+        })
     }
 
     /// The arc's ball: about its middle's point, out to the farthest
@@ -1854,14 +2199,20 @@ fn points_support<T: Real>(points: &[Point3<T>], e: Vec3<T>) -> T {
 }
 
 /// The least and greatest distance of the points from the site; the
-/// greatest is also a net's hull's: a distance from a point or a line is convex, so its greatest over a
-/// hull is at a point of it.
+/// greatest is also a net's hull's: a distance from a point or a line is
+/// convex, so its greatest over a hull is at a point of it.
 fn points_range<T: Real>(points: &[Point3<T>], site: &Site<T>) -> (T, T) {
     let d0 = site.distance(points[0]);
     points[1..].iter().fold((d0, d0), |(near, far), &p| {
         let d = site.distance(p);
         (near.min(d), far.max(d))
     })
+}
+
+/// The nearest a piece within `bulge` of its chord from `x0` to `x1`
+/// stands from `site` ([`HeldArc::range`]).
+fn chord_near<T: Real>(x0: Point3<T>, x1: Point3<T>, bulge: T, site: &Site<T>) -> T {
+    (segment_range(x0, x1, site).0 - bulge).max(T::zero())
 }
 
 /// The segment's range: its farther end, and its nearest point, the

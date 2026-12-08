@@ -68,7 +68,7 @@ pub(crate) fn midpoint_tol() -> f64 {
 /// minted, the largest distance from either face's stored plane,
 /// cylinder or sphere, with the number of arcs read.
 pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     let (mut arcs, mut worst) = (0, 0.0f64);
     let minted = rec
         .arcs
@@ -102,11 +102,11 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
                     Surface::Cylinder { frame, radius, .. } => {
                         let (origin, axis) = (frame.origin(), frame.axis());
                         let d = p - origin;
-                        ((d - axis * d.dot(axis)).norm() - radius).abs()
+                        ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
                     }
                     Surface::Sphere { frame, radius, .. } => {
                         let center = frame.origin();
-                        ((p - center).norm() - radius).abs()
+                        ((p - center).norm() - radius.get()).abs()
                     }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
@@ -122,6 +122,14 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
 /// quadrature lane's pad (zero on a closed-form `f64` inventory, the
 /// lane's on a curved face trimmed by an ellipse: a fillet's band at an
 /// oblique end face).
+///
+/// **Measured at the resolution the rows' claims need.** A resolution is
+/// read over the whole surface (`[tolerance.measure]`), so its half-width
+/// is at most `len·A/2` for the body's area `A`; the rows claim a pad
+/// under [`pad_ceiling`] and a midpoint within [`midpoint_tol`], so the
+/// body is asked at the `len` that holds its half-width to a quarter of
+/// the tighter of the two, never finer than ε. The area is the pinned
+/// reading's.
 pub(crate) fn volume_enclosure<
     T: topo::CertifiedPolicy
         + Bounds
@@ -130,12 +138,18 @@ pub(crate) fn volume_enclosure<
 >(
     body: &Body<T>,
 ) -> (f64, f64) {
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+    let finished =
+        topo::test_support::finished("the measured body", topo::Body::clone(body), tol());
+    let pinned = topo::mass_properties(
+        &finished,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
+    let area = pinned.enclosure.surface_area.hi();
+    let len = (0.5 * midpoint_tol().min(pad_ceiling()) / area).max(tol().eps());
+    let p = topo::mass_properties(&finished, tol(), topo::test_support::resolution(len))
+        .expect("certified props");
     let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
     (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
 }
@@ -301,7 +315,7 @@ fn one_edge_of_a_box_is_cut_off_at_both_end_faces() {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "one edge");
         assert_eq!(out.blend_faces.len(), 1, "one band");
         assert!(out.corner_faces.is_empty(), "no corner patch");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.arcs.len(), 2, "one end curve per end");
         assert_eq!(rec.feet.len(), 4, "two feet per end");
         assert_eq!(rec.dead.vertices.len(), 2, "both old vertices retired");
@@ -418,7 +432,7 @@ fn an_oblique_end_face_cuts_both_verbs_off_at_the_prism_closed_form() {
     let e = edge(&body, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "oblique ends");
-        assert_eq!(out.naming.as_ref().expect("births").arcs.len(), 2);
+        assert_eq!(out.naming.arcs.len(), 2);
     }
 }
 
@@ -668,7 +682,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
     let request = sweep::blend::BlendRequest {
         body: &body,
         edges: rim.clone(),
-        size: D,
+        size: geom_core::Size::fixture(D),
     };
     let verdict = sweep::blend::run_battery(&request, band).expect("the verdict admits the turn");
     let [turn] = &verdict.turns[..] else {
@@ -685,7 +699,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
         panic!("one chain, got {}", verdict.chains.len());
     };
     assert!(
-        matches!(chain.closure, sweep::blend::battery::ChainClosure::Open { head, tail }
+        matches!(chain.closure, sweep::blend::ChainClosure::Open { head, tail }
             if head == turn.vertex && tail == turn.vertex),
         "one open chain, both of whose ends are the turn"
     );

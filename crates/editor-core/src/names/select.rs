@@ -143,11 +143,12 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    // Path sweep
+    Leg,
+    LegJoint,
     // Revolve
     Band,
     BandRim,
-    BandRimPi,
-    BandPi,
     Meridian,
     MeridianVertex,
     RevolveCap,
@@ -241,10 +242,10 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
+            RoleSeg::Leg(..) => Self::Leg,
+            RoleSeg::LegJoint(..) => Self::LegJoint,
             RoleSeg::Band(..) => Self::Band,
             RoleSeg::BandRim(..) => Self::BandRim,
-            RoleSeg::BandRimPi(..) => Self::BandRimPi,
-            RoleSeg::BandPi(..) => Self::BandPi,
             RoleSeg::Meridian(..) => Self::Meridian,
             RoleSeg::MeridianVertex(..) => Self::MeridianVertex,
             RoleSeg::RevolveCap(..) => Self::RevolveCap,
@@ -299,11 +300,11 @@ impl SegTag {
             | Self::LoftSectionEdge
             | Self::LoftSectionVertex
             | Self::SubArc
-            | Self::SubArcJoint => OpGroup::Extrude,
+            | Self::SubArcJoint
+            | Self::Leg
+            | Self::LegJoint => OpGroup::Extrude,
             Self::Band
             | Self::BandRim
-            | Self::BandRimPi
-            | Self::BandPi
             | Self::Meridian
             | Self::MeridianVertex
             | Self::RevolveCap
@@ -367,10 +368,10 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Leg(_)
+        | RoleSeg::LegJoint(_)
         | RoleSeg::Band(_)
         | RoleSeg::BandRim(_)
-        | RoleSeg::BandRimPi(_)
-        | RoleSeg::BandPi(_)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::From { .. }
@@ -1062,7 +1063,7 @@ fn member_of<'e, T: topo::AtRestPolicy + Decide>(
     else {
         return Ok(None);
     };
-    if ev.value(node).is_none() {
+    if ev.built(node).is_err() {
         return Ok(None);
     }
     super::interrogate::member_table(ev, at, member)
@@ -1104,7 +1105,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
     else {
         return Ok(());
     };
-    match ev.value(node).and_then(|value| value.members.as_ref()) {
+    match ev.result(node).and_then(crate::eval::NodeResult::members) {
         Some(_) => Err(SelectRefusal::Family { node }),
         None => Ok(()),
     }

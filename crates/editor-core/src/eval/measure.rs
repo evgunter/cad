@@ -104,7 +104,6 @@ use topo::{Body, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
 
-use crate::measure::MeasurePrimitive;
 use crate::names::{EntityKey, EntityRef};
 
 /// A carrier pair this unit has no closed form for, named by the pair
@@ -330,7 +329,10 @@ impl<T: Decide> CellOf<'_, T> {
     /// The cell's link, read in its body's own coordinates: at the
     /// vertex, or at the edge's middle (`at`, where the reader is in the
     /// body's own frame).
-    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread> {
+    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         match self {
             Self::Vertex(seat, v) => Link::at_point(seat.body(), *v, band),
             Self::Edge(seat, e) if seat.motion().is_none() => {
@@ -389,7 +391,7 @@ fn plane_of<T: Decide>(
 /// entity (a face's surface, a vertex's point) is not that: it panics in
 /// topo's door (`Body::face_surface`, `topo::readback::vertex_point`;
 /// D2 row 4).
-pub(crate) fn carrier_of<'b, T: Decide>(
+pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
     seat: Seat<'b, T>,
     ent: EntityRef,
     band: Band,
@@ -449,7 +451,7 @@ pub(crate) fn carrier_of<'b, T: Decide>(
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: *radius,
+                        radius: radius.get(),
                         reach,
                         round,
                     }
@@ -537,16 +539,16 @@ pub(crate) enum PrimitiveRefusal {
 
 /// **The v1 primitive evaluator.** One closed form per row of the
 /// module's table; every other pair refuses.
-pub(crate) fn primitive<T: Decide, R>(
-    prim: &MeasurePrimitive<R>,
+pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
+    measure: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
-    match prim {
-        MeasurePrimitive::Distance { .. } => distance(a, b, band),
-        MeasurePrimitive::Angle { .. } => angle(a, b),
-        MeasurePrimitive::Gap { .. } => gap(a, b, band),
+    match measure {
+        crate::measure::PairMeasure::Distance => distance(a, b, band),
+        crate::measure::PairMeasure::Angle => angle(a, b),
+        crate::measure::PairMeasure::Gap => gap(a, b, band),
     }
 }
 
@@ -706,7 +708,7 @@ fn reference<T: Decide>(c: &Carrier<'_, T>) -> (Point3<T>, T) {
 ///
 /// Crate-visible because the mate solve's lever reads the same bound
 /// for a part body's faces (`mate::reach`).
-pub(crate) fn reach_of<T: Decide>(
+pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     k: topo::entity::FaceKey,
     origin: Point3<T>,
@@ -785,8 +787,66 @@ fn distance<T: Decide>(
             }
             Ok(la.distance(lb.origin))
         }
+        // A plane pose (a split's tool) and a line edge: `gap`'s, unsigned
+        // ([`line_off_plane`]).
+        (
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+        )
+        | (
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) => line_off_plane("distance", (*through, *normal), *ends, (a, b), band)
+            .map(|()| magnitude(line_offset((*through, *normal), *ends))),
         _ => pose_distance(a, b, band),
     }
+}
+
+/// **A line edge's offset from a plane is one number only where the line
+/// runs parallel to it**: its two ends' offsets along the unit `normal`
+/// decided apart by no more than the band
+/// (`measure_line_parallel_to_plane`, the difference a length). A line
+/// that tilts across the plane, crossing it or not, has no one offset,
+/// and refuses `NotParallel`, as two planes that are not parallel have no
+/// distance. A difference in the band's gap escalates.
+fn line_off_plane<T: Decide>(
+    verb: &'static str,
+    (_, normal): (Point3<T>, Vec3<T>),
+    [start, end]: [Point3<T>; 2],
+    (a, b): (&Carrier<'_, T>, &Carrier<'_, T>),
+    band: Band,
+) -> Result<(), PrimitiveRefusal> {
+    match geom_core::k_stats::decide(
+        "measure_line_parallel_to_plane",
+        geom_core::Margin::of(normal.dot(end - start)),
+        band,
+    ) {
+        Ok(geom_core::Sign::Zero) => Ok(()),
+        Ok(_) => not_parallel(verb, "measure_line_parallel_to_plane", a, b),
+        Err(diag) => Err(PrimitiveRefusal::Escalated(diag)),
+    }
+}
+
+/// The signed offset of a line edge parallel to a plane
+/// ([`line_off_plane`]), read at its midpoint along the plane's unit
+/// `normal`: one number however the ends differ in the band, and zero
+/// exactly where both ends are.
+fn line_offset<T: Decide>(
+    (through, normal): (Point3<T>, Vec3<T>),
+    [start, end]: [Point3<T>; 2],
+) -> T {
+    let half = T::from_f64(0.5);
+    (normal.dot(start - through) + normal.dot(end - through)) * half
 }
 
 /// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
@@ -939,7 +999,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
 ///
 /// An edge reads as its segment, so its gap is its lowest point's: zero
 /// where it lies on the other cell's material without entering it.
-fn gap<T: Decide>(
+fn gap<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -972,6 +1032,28 @@ fn gap<T: Decide>(
                 ..
             },
         ) => Ok(normal.dot(*at - *through)),
+        // A plane pose (a split's tool) and a line edge: the line's
+        // signed offset, defined only where it runs parallel to the plane
+        // ([`line_off_plane`]), as two planes' distance is.
+        (
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+        )
+        | (
+            Carrier::Line {
+                ends: Some(ends), ..
+            },
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) => line_off_plane("gap", (*through, *normal), *ends, (outer, inner), band)
+            .map(|()| line_offset((*through, *normal), *ends)),
         // An edge whose ends do not read is a body this evaluation
         // built wrong; no cell arm reads it.
         (Carrier::Line { ends: None, .. }, other) | (other, Carrier::Line { ends: None, .. }) => {
@@ -1146,7 +1228,7 @@ pub(crate) fn pose<T: Decide>(
 /// bounding an overlap, or a holding `Gap = 0` over a row's two cells,
 /// could exist: the measure such an assertion reads, by the one
 /// definition of it.
-pub(crate) fn gap_value<T: Decide>(
+pub(crate) fn gap_value<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -1157,16 +1239,16 @@ pub(crate) fn gap_value<T: Decide>(
 /// **The `Gap` or the `Distance` of `a` and `b`, as the measure reports
 /// it** (finite, or refused): what the quieting rule asks whether a
 /// holding `= 0` over a row could exist over.
-pub(crate) fn value_of<T: Decide>(
-    verb: crate::measure::MeasureVerb,
+pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
+    verb: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
     match verb {
-        crate::measure::MeasureVerb::Gap => gap_value(a, b, band),
-        crate::measure::MeasureVerb::Distance => distance(a, b, band).and_then(finite),
-        crate::measure::MeasureVerb::Angle => {
+        crate::measure::PairMeasure::Gap => gap_value(a, b, band),
+        crate::measure::PairMeasure::Distance => distance(a, b, band).and_then(finite),
+        crate::measure::PairMeasure::Angle => {
             unreachable!("the quieting rule asks a Gap or a Distance")
         }
     }
@@ -1259,7 +1341,7 @@ impl<'c, 'b, T: Decide> Cell<'c, 'b, T> {
 /// and an edge by [`topo::Link::lowest_on`]. A reading in band refuses
 /// escalated, carrying the reading; a link that does not read refuses
 /// typed, naming why as the reading cell's class.
-fn link_reads<T: Decide>(
+fn link_reads<T: geom_brep::ScalarLanes>(
     reading: Cell<'_, '_, T>,
     read: Cell<'_, '_, T>,
     band: Band,
@@ -1397,7 +1479,7 @@ impl core::error::Error for ObservedRefusal {}
 pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
     env: &crate::expr::VarEnv<T>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     var: crate::VarId,
     dim: crate::Dimension,
 ) -> Result<T, ObservedRefusal> {
@@ -1405,7 +1487,14 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     use std::collections::BTreeSet;
     let outputs = doc.observed_outputs(var);
     if outputs.is_empty() {
-        return crate::expr::eval_var(var, dim, env).map_err(ObservedRefusal::Expr);
+        // A count (an assertion's bound over a count of solids) is read
+        // exactly, then promoted as `count_to_scalar` promotes it.
+        return if dim == crate::Dimension::Count {
+            crate::expr::eval_var_count(var, env).and_then(crate::expr::count_to_scalar)
+        } else {
+            crate::expr::eval_var(var, dim, env)
+        }
+        .map_err(ObservedRefusal::Expr);
     }
     // A measure's output read directly is the value the measure
     // computed, which passed the non-finite door at the measure.
@@ -1457,7 +1546,7 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
 pub(crate) fn observe_formula<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
     env: &crate::expr::VarEnv<T>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     formula: &crate::Formula,
 ) -> Result<T, ObservedRefusal> {
     let mut reads = Vec::new();
@@ -1501,7 +1590,7 @@ fn definitions_under<P>(
 /// **What the measure defining `output` computed in this run.**
 fn measured<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     output: crate::VarId,
 ) -> Result<T, ObservedRefusal> {
     let Some(node) = doc.operation_of(output) else {
@@ -1509,8 +1598,10 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
             crate::expr::EvalError::UnresolvedVar { var: output },
         ));
     };
-    let value = super::usable_in(results, node, || super::NodeStanding::NotEvaluated { node })
-        .map_err(ObservedRefusal::Measure)?;
+    let value = super::usable_in(results.get(&node), node, || {
+        super::NodeStanding::NotEvaluated { node }
+    })
+    .map_err(ObservedRefusal::Measure)?;
     match &value.payload {
         super::ValuePayload::Measure { value, .. } => Ok(*value),
         _ => Err(ObservedRefusal::Expr(crate::expr::EvalError::OutputRead {
@@ -1550,6 +1641,52 @@ mod tests {
     /// arms read no cell's link.
     fn nobody() -> &'static Body<f64> {
         Box::leak(Box::new(Body::new()))
+    }
+
+    /// **A split's tool reads a line edge parallel to it by its signed
+    /// offset, and refuses one that tilts across it**: the line in the
+    /// plane reads zero by `gap` and `distance`, in either seat; a
+    /// parallel line a quarter above reads `+0.25` by `gap` and `0.25` by
+    /// `distance`, one a quarter below `-0.25` and `0.25`; a line with
+    /// one end on the plane and one off, and a line crossing it, refuse
+    /// `NotParallel` by both. *Breaks if* a line touching the plane at
+    /// one end reads zero, a crossing line reads a number, or the gap
+    /// loses its sign.
+    #[test]
+    fn a_tool_plane_reads_a_parallel_line_by_its_signed_offset_and_refuses_a_tilted_one() {
+        let tool = Carrier::Pose {
+            pose: Pose::Plane {
+                through: p(4.0, 1.0, 0.0),
+                normal: v(0.0, 1.0, 0.0),
+            },
+            reach: None,
+        };
+        for (what, y0, y1, want) in [
+            ("in the plane", 1.0, 1.0, Some(0.0)),
+            ("a quarter above", 1.25, 1.25, Some(0.25)),
+            ("a quarter below", 0.75, 0.75, Some(-0.25)),
+            ("one end off", 1.0, 1.5, None),
+            ("crossing", 0.5, 1.5, None),
+        ] {
+            let l = line(p(4.0, y0, 0.0), p(4.0, y1, 1.0));
+            for (seat, a, b) in [("tool first", &tool, &l), ("line first", &l, &tool)] {
+                let (g, d) = (gap(a, b, band()), distance(a, b, band()));
+                match want {
+                    Some(w) => {
+                        let (g, d) = (g.expect("a parallel line reads"), d.expect("reads"));
+                        assert!((g - w).abs() < 1e-12, "{what}, {seat}: gap {g}, not {w}");
+                        assert!((d - w.abs()).abs() < 1e-12, "{what}, {seat}: distance {d}");
+                    }
+                    None => {
+                        assert!(
+                            matches!(g, Err(PrimitiveRefusal::NotParallel { .. }))
+                                && matches!(d, Err(PrimitiveRefusal::NotParallel { .. })),
+                            "{what}, {seat}: {g:?}, {d:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     fn line(start: Point3<f64>, end: Point3<f64>) -> Carrier<'static, f64> {

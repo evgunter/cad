@@ -2,10 +2,11 @@
 id: pick-a-corner-graze-verdict-depends-on-the-corner-labelling
 kind: issue
 title: whether a corner graze on a near-coplanar candidate survives INFORM depends on which corner the tessellator labelled tri[0]
-status: open
+status: closed
 opened: 2026-09-16
 priority: P2
 cost: H
+closed: 2026-11-30
 ---
 
 
@@ -104,3 +105,26 @@ near-coplanar graze keeps depends on a datum the certificate does not
 carry. That is P2's subject, interval and error propagation. It is not
 a normal verb broken on normal geometry. Its cost (H) and its fix
 shape are unchanged.
+
+## Closed by `vgeom/pick-band` (2026-11-30)
+
+The INFORM acceptance and its `triple_bound` widths are gone. The
+crossing is now decided as if exact: a graze at the band first, then
+the ray's orientation about each EDGE (`dir · ((p − o) × (q − o))`),
+which reads each edge alone, so every rotation or reflection of the
+corners gets the same verdict, and two triangles sharing an edge compute
+its orientation as exact negatives. Pinned by
+`every_labelling_of_a_triangle_gets_one_verdict` and
+`a_ray_onto_a_shared_edge_meets_one_of_its_triangles`
+(`crates/editor-core/src/resolve/pick.rs`); the row's own pin,
+`a_corner_graze_is_admitted_or_refused_by_its_label`, is deleted with
+the acceptance it measured. The `near_tangent` fixture's ray is a graze
+at the band under every labelling, so it is a miss under all six.
+
+Correction (2026-12-01, PR 7928's review): there is no graze. A ray
+meets a triangle at every slope, by the edge orientations alone (each
+read from the ray's point beside that edge), and the `near_tangent`
+fixture's ray is therefore met under all six labellings, at one `t` to
+the bit (`every_labelling_of_a_triangle_gets_one_verdict` compares the
+bits); the sentences above calling it "a graze at the band" and "a miss
+under all six" are superseded.

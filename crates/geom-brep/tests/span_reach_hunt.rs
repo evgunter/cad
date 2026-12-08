@@ -77,12 +77,12 @@ fn a_conic_arcs_span_reach_is_never_short_of_its_farthest_point() {
             core::mem::swap(&mut a, &mut b);
         }
         let carrier = if ecc == 0.0 && g.unit() < 0.5 {
-            Curve3::circle(center, axis, r, u_ref)
+            Curve3::circle(center, axis, geom_core::Size::fixture(r), u_ref)
         } else {
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             ))
         };
         let big = a.max(b);
@@ -143,8 +143,8 @@ fn an_arc_read_from_its_centre_is_never_past_the_whole_turn() {
         (
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(Point3::new(x, y, z), v(axis), v(u_ref)),
-                a,
-                b,
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
             )),
             Point3::new(x, y, z),
         )

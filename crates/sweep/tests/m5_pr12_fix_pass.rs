@@ -298,7 +298,7 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
             .iter()
             .map(|e| {
                 let t = if e.forward { e.t0 } else { e.t1 };
-                (e.carrier.eval(t) - center) / radius
+                (e.carrier.eval(t) - center) / radius.get()
             })
             .collect();
         // Van Oosterom–Strackee, through `atan2` so the excess is right
@@ -313,9 +313,9 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
         let area = geom_brep::props::curved_face(surface, &outer, face.sense, band)
             .expect("the patch measures")
             .area;
-        let want = radius * radius * excess;
+        let want = radius.get() * radius.get() * excess;
         assert!(
-            (area - want).abs() <= 1e-12 * radius * radius,
+            (area - want).abs() <= 1e-12 * radius.get() * radius.get(),
             "corner face {corner:?}: area {area} against Girard's {want}"
         );
     }
@@ -353,7 +353,10 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
                 let ((t0, t1), carrier) = (curve.params(), curve.carrier());
                 let surface = f.body.face_surface(corner).unwrap();
                 let lift = Interval::from_f64;
-                let (ci, si) = (carrier.map_scalar(lift), surface.map_scalar(lift));
+                let (ci, si) = (
+                    carrier.map_scalar(geom_core::lift::Embed),
+                    surface.map_scalar(geom_core::lift::Stated(&lift)),
+                );
                 let (i0, i1) = (lift(t0), lift(t1));
                 let image = geom_brep::chart_pcurve_over(&ci, i0, i1, &si, band)
                     .unwrap_or_else(|e| panic!("half-edge {he:?}: the Interval row: {e:?}"));
@@ -412,7 +415,7 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
 /// **The oblique corners mesh.** Each corner patch is a geodesic
 /// triangle whose chart poles on one foot: two of its sides are
 /// meridians meeting at that pole, and the third is a great circle
-/// tilted against the chart. The trimmed lane's sphere arm meshes it,
+/// tilted against the chart. The chart lane's sphere arm meshes it,
 /// the pole a vertex of its loop, and the whole body passes
 /// `check_mesh`: the `f4` clip at two radii, and the unit cube clipped
 /// by the cube turned 0.15 about `(1, 2, 3)`.

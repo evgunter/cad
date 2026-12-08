@@ -2,11 +2,13 @@
 id: the-radius-gap-reads-the-squares-rounding-at-far-scales
 kind: issue
 title: geom_core::radius_gap reads one ulp of the squared norm over twice the radius where norm − radius is exact: f64 decisions move at far scales
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/signed-radius
+closed: 2026-11-29
+pr: 7686
 ---
 
 
@@ -44,3 +46,17 @@ and the zero form at `Sym`; candidates are measured before one is
 chosen, and if no single spelling does all three it becomes a design
 question. Being fixed on `boxfinish/signed-radius`. (BOXFINISH
 orchestrator)
+
+## Closed
+
+PR 7686 (2026-11-29). `geom_core::radius_gap(norm, radius)` is
+`(n − r)·(n + r)/(n + r)`, chosen after four spellings were measured at
+three scalars: at `f64` it is the difference to two roundings and
+exactly zero where the radius is the measured norm (the far arc's lens
+is green at ε 1e-12, and no gap moves among 5,040 generated documents
+against the base); at `Sym` it is the zero form PR 7370 wanted, with
+the same theorem counts on every measured document; at `Interval` it is
+wider than the difference by `(1+ρ)/(1−ρ)`, ρ the relative half-width
+of `n + r`, which is the open design row
+`no-one-spelling-of-the-radius-gap-is-tight-at-every-scalar`. PR 7370's
+experiment row carries the later-escape line.

@@ -61,7 +61,11 @@ impl Pose {
     fn carrier<T: Real>(&self) -> geom::Curve3<T> {
         let frame = geom::Frame::admitted(p3(self.center), v3(self.axis), v3(self.u_ref))
             .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
-        geom::Curve3::Circle(geom::Circle::new(frame, self.radius)).map_scalar(T::from_f64)
+        geom::Curve3::Circle(geom::Circle::new(
+            frame,
+            geom_core::Size::fixture(self.radius),
+        ))
+        .map_scalar(geom_core::lift::Stated(T::from_f64))
     }
 
     fn torus<T: Real>(&self) -> geom::Surface<T> {
@@ -70,14 +74,13 @@ impl Pose {
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
         geom::Surface::Torus {
             frame: frame.map_scalar(T::from_f64),
-            major_radius: T::from_f64(self.big),
-            minor_radius: T::from_f64(self.small),
+            ring: geom::RingTorus::fixture_at(self.big, self.small, geom_core::Tol::witness()),
         }
     }
 
     /// The door's certified roots as `(lo, hi)` parameter pairs (`pair`
     /// reads one), or what it answered instead.
-    fn door<T: Decide>(
+    fn door<T: crate::ScalarLanes>(
         &self,
         band: Band,
         pair: fn(T) -> (f64, f64),
@@ -96,6 +99,21 @@ impl Pose {
             Ok(Ok(other)) => Err(format!("{other:?}")),
             Ok(Err(why)) => Err(format!("unsettled: {why:?}")),
             Err(e) => Err(format!("refused: {e:?}")),
+        }
+    }
+}
+
+impl Pose {
+    /// The production reading, `cross` ([`crate::curve_face::conic_oracle::cross_reading`]),
+    /// in [`Pose::door`]'s shape: its roots on the arc, a `Miss` for none, a
+    /// refusal (a window, a touch) refused.
+    fn cross_lane(&self, band: Band) -> Result<Vec<(f64, f64)>, String> {
+        use crate::curve_face::conic_oracle::{CrossReading, cross_reading};
+        match cross_reading(&self.carrier(), (self.t0, self.t1), &self.torus(), band) {
+            CrossReading::Roots(roots) if roots.is_empty() => Err("Miss".to_string()),
+            CrossReading::Roots(roots) => Ok(roots.iter().map(|&t| (t, t)).collect()),
+            CrossReading::Lies => Err("On".to_string()),
+            CrossReading::Refused => Err("refused: cross".to_string()),
         }
     }
 }
@@ -289,6 +307,7 @@ fn no_certified_root_of_a_shallow_crossing_is_placed_past_the_band() {
             for (lane, got) in [
                 ("f64", pose.door(band, |t: f64| (t, t))),
                 ("Interval", pose.door(band, |t: Interval| (t.lo(), t.hi()))),
+                ("cross", pose.cross_lane(band)),
             ] {
                 judged += 1;
                 refused += usize::from(matches!(&got, Err(w) if !w.starts_with("Miss")));

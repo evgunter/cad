@@ -160,7 +160,7 @@ fn the_masquerade_evaluates_partly_finite_and_refuses_projection() {
 #[test]
 fn the_widened_answer_survives_a_lift() {
     let s = Surface::Nurbs(Arc::new(masquerading_surface::<f64>()));
-    let sd = s.map_scalar(Dual::constant);
+    let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     assert!(matches!(&sd, Surface::Nurbs(n) if !n.is_finite()));
 }
 

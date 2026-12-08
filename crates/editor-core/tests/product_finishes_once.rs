@@ -46,13 +46,14 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// **Three copies of a block in the world, each under its own frame,
-/// gathered: one finish.** The three stand under three maps, so the
+/// gathered: no finish.** The three stand under three maps, so the
 /// gather computes in their space and grafts each into it through its
 /// placement (`topo::boolean::graft_placed`): each image is construction
-/// state, mapped and asked the session box, and the aggregate is what
-/// finishes, once. Red if a mapped source is finished on its image
-/// (`topo::LeafBody::moved`, one more each), or a source is finished
-/// again where it is taken.
+/// state, mapped and asked the session box. The aggregate was finished
+/// at the `⊔`'s door, and the gather reads that body. Red if a mapped
+/// source is finished on its image (`topo::LeafBody::moved`, one more
+/// each), a source is finished again where it is taken, or the gather
+/// finishes the aggregate a second time.
 #[cfg(debug_assertions)]
 #[test]
 fn a_gather_over_mapped_sources_finishes_once() {
@@ -87,55 +88,64 @@ fn a_gather_over_mapped_sources_finishes_once() {
     assert_eq!(product.copies.len(), 3, "the three copies gather");
     assert_eq!(mapped, 2, "the second and third copies are mapped in");
     assert_eq!(
-        finishes, 1,
-        "one finish, of the aggregate: a mapped source is grafted as \
-         construction state, not finished on its image"
+        finishes, 0,
+        "none: a mapped source is grafted as construction state, not \
+         finished on its image, and the gather reads the body the `⊔`'s \
+         own finish decided"
     );
 }
 
 /// **A gather finishes its aggregate at one site and validates nothing
 /// else** in its own text. Red if a per-piece pass comes back (a second
-/// `T::finish`, or a validator call of the gather's own).
+/// finish, or a validator call of the gather's own).
 #[test]
 fn the_gather_finishes_the_aggregate_once() {
     let code = blanked(code_only, "editor-core/src/product.rs", PRODUCT);
     let what = "editor-core/src/product.rs (code view)";
-    let finishes = required_matches(&code, what, "T::finish(aggregate");
+    let finishes = required_matches(&code, what, "T::finish_assembled(");
     assert_eq!(finishes.len(), 1, "{what}: one finish, of the aggregate");
     for gate in [
         "T::finish(",
         "topo::finish(",
+        "topo::finish_assembled(",
         "validate_geometric(",
         "validate_pseudomanifold(",
     ] {
-        assert!(
-            code.matches(gate).count() <= usize::from(gate == "T::finish("),
+        assert_eq!(
+            code.matches(gate).count(),
+            0,
             "{what}: `{gate}` is called outside the aggregate's finish"
         );
     }
 }
 
-/// **The at-rest census runs in the gather, and only there.** The
-/// gather hands the tier-3′ census to the recording door once
-/// (`topo::record_at_rest`, whose next pass confirms what it records)
-/// and keeps its findings on the product (`Product::census`); the
-/// at-rest check reads them and calls no census of its own. Red if the
-/// check runs the census again, or the gather calls it from a second
+/// **The at-rest census runs inside the gather's finish, and only
+/// there.** The aggregate's finish is the `⊔`'s gate
+/// (`topo::AtRestPolicy::finish_assembled`), whose census records each
+/// touch between two copies on the finished body and hands back its
+/// findings, which the gather keeps on the product (`Product::census`);
+/// the at-rest check reads them and calls no census of its own. Red if
+/// the check runs the census again, or the gather calls it from a second
 /// site: an extra pass over one product changes no verdict, so no
 /// behavioural row can see it.
 #[test]
 fn the_census_runs_in_the_gather_and_never_at_the_check() {
-    let census = "T::census_at_rest(";
     let product = blanked(code_only, "editor-core/src/product.rs", PRODUCT);
-    let calls = required_matches(&product, "editor-core/src/product.rs (code view)", census);
-    assert_eq!(calls.len(), 1, "the gather calls the census from one site");
+    for census in ["census_at_rest", "record_at_rest("] {
+        assert!(
+            !product.contains(census),
+            "editor-core/src/product.rs: the gather's census is its finish's, not `{census}`"
+        );
+    }
     for (path, source) in [
         ("editor-core/src/checks/at_rest.rs", AT_REST),
         ("editor-core/src/checks.rs", CHECKS),
     ] {
         let code = blanked(code_only, path, source);
         assert!(
-            !code.contains("census_at_rest") && !code.contains("record_at_rest("),
+            !code.contains("census_at_rest")
+                && !code.contains("record_at_rest(")
+                && !code.contains("finish_assembled("),
             "{path}: the check reads the gather's census and runs none"
         );
     }
@@ -330,8 +340,10 @@ fn a_copy_moved_past_the_box_refuses_at_the_box() {
             refused.node == far
                 && matches!(
                     &refused.kind,
-                    editor_core::NodeErrorKind::NotFinished { findings }
-                        if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                    editor_core::NodeErrorKind::PastSessionBox {
+                        stood: editor_core::StoodBy::Placement { placement },
+                        found: topo::BoxFinding::Outside(_),
+                    } if *placement == far
                 ),
             "{id:?} reports the far placement's box refusal alone: {refused:?}"
         );
@@ -396,11 +408,14 @@ fn a_member_past_the_box_refuses_at_its_placement_before_the_product() {
             editor_core::NodeErrorKind::MemberRefused { source, .. }
                 if matches!(
                     &**source,
-                    editor_core::NodeErrorKind::NotFinished { findings }
-                        if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                    editor_core::NodeErrorKind::PastSessionBox {
+                        stood: editor_core::StoodBy::Placement { placement },
+                        found: topo::BoxFinding::Outside(_),
+                    } if *placement == row
                 )
         ),
-        "the row refuses at its far member's placement, with the session box's finding alone: {refused:?}"
+        "the row refuses at its far member's placement, naming the row's placement, with the \
+         session box's finding alone: {refused:?}"
     );
     let product = editor_core::product_recorded(&doc, &ev, tol);
     assert!(
@@ -493,29 +508,25 @@ fn copies_either_side_of_the_origin_refuse(op: OverCopies) {
     );
     let ev = evaluated(&doc);
     let refused = ev.node_error(node).expect("the operation refuses");
-    let the_box = |findings: &topo::NotFinished| {
-        matches!(
-            &findings[..],
-            [topo::ValidationError::OutsideSessionBox { .. }]
-        )
+    let editor_core::NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::ComputingFrame { operands },
+        found: topo::BoxFinding::Outside(_),
+    } = &refused.kind
+    else {
+        panic!("{op:?}: the computing frame's box refusal: {refused:?}")
     };
-    let said = match (&refused.kind, op) {
-        (editor_core::NodeErrorKind::NotFinished { findings }, OverCopies::Assemble) => {
-            the_box(findings)
-        }
-        (
-            editor_core::NodeErrorKind::UnfinishedLeaf {
-                input,
-                into,
-                findings,
-            },
-            OverCopies::Union | OverCopies::Subtract,
-        ) => *input == far && *into == Some(near) && the_box(findings),
-        _ => false,
+    let said = match op {
+        OverCopies::Assemble => operands.is_none(),
+        OverCopies::Union | OverCopies::Subtract => *operands == Some([far, near]),
     };
+    let words = refused.kind.to_string();
     assert!(
         refused.node == node && said,
         "{op:?} refuses at the operation, with the session box's finding alone: {refused:?}"
+    );
+    assert!(
+        words.contains("too far apart") && !words.contains("origin"),
+        "{op:?}: the copies are too far apart, and no word sends them to the origin: {words}"
     );
 }
 
@@ -692,8 +703,10 @@ fn a_sub_assembly_placed_far_out_is_asked_once_where_it_stands() {
         refused.node == instance
             && matches!(
                 &refused.kind,
-                editor_core::NodeErrorKind::NotFinished { findings }
-                    if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                editor_core::NodeErrorKind::PastSessionBox {
+                    stood: editor_core::StoodBy::Placement { placement },
+                    found: topo::BoxFinding::Outside(_),
+                } if *placement == instance
             ),
         "at its placement, with the session box's finding alone: {refused:?}"
     );

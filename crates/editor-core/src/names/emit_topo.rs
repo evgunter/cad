@@ -3774,7 +3774,7 @@ fn sense_of(
 /// vertex `vertex` with**, where no operand names any of its own keys
 /// `keys` ([`operand_vertex_keys`]): the other operand's vertex in
 /// every vertex-pair row (`ReductionContacts::vv`) that holds one of
-/// them. A vertex-on-face row (`a_on_b`, `b_on_a`) is not read: it
+/// them. A vertex-on-face row (`ReductionContacts::on`) is not read: it
 /// holds the resting vertex's own key and a face, no second vertex key
 /// at the point to pair with, so it can name a result vertex only
 /// through that key, which `keys` already reads.
@@ -3785,7 +3785,7 @@ fn contact_identity(
     named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
 ) -> Result<Option<(OpSide<VertexKey>, Upstream)>, NamingError> {
     let mut named = Vec::new();
-    for row in &contacts.vv {
+    for row in contacts.vv() {
         let partner = if keys.contains(&(topo::Operand::A, row.a)) {
             OpSide::B(row.b)
         } else if keys.contains(&(topo::Operand::B, row.b)) {
@@ -4824,8 +4824,8 @@ fn rim_holding<T: Decide>(
 /// Whether edge `e` of `body` is carried by a line
 /// ([`geom::Curve3::is_curved`]), the one straightness test the flush
 /// readings share. The flush tests are straight-segment tests, and a curved
-/// edge's chord is not its locus (a sphere's two meridians share both
-/// ends and both faces).
+/// edge's chord is not its locus (the two meridians between a sphere's
+/// lunes share both ends and both faces).
 pub(super) fn is_straight<T: Decide>(body: &Body<T>, e: EdgeKey) -> bool {
     body.edge(e)
         .and_then(topo::EdgeView::certified)
@@ -5437,6 +5437,7 @@ mod tests {
                     super::super::role::ProfileVertexRef::Piece {
                         step: crate::node::StepId::new(0, 0),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     },
                 ),
             )),
@@ -7085,15 +7086,16 @@ mod wavy_loft {
         }
         let refusal = ev.node_error(union).map(|e| &e.kind);
         let chord = match refusal {
-            Some(crate::eval::NodeErrorKind::Boolean(topo::BooleanError::Join(join))) => {
-                match join.error() {
+            Some(crate::eval::NodeErrorKind::Boolean { error, .. }) => match &**error {
+                topo::BooleanError::Join(join) => match join.error() {
                     topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
                         error,
                         ..
                     }) => Some(error),
                     _ => None,
-                }
-            }
+                },
+                _ => None,
+            },
             _ => None,
         };
         assert!(
@@ -7326,7 +7328,7 @@ mod track_cover {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -7484,10 +7486,12 @@ mod touch_reread_rows {
         let piece = |k: usize| ProfileEdgeRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let mut t = NameTable::new();
         t.insert(
@@ -8164,7 +8168,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8406,7 +8410,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], 0.0),
             axis,
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     }
@@ -8652,6 +8656,7 @@ mod a_pairs_flush_line {
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let name = |k: usize| name1(EntityKind::Edge, node, RoleSeg::LateralEdge(at(k)));
         let keys: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
@@ -8674,6 +8679,7 @@ mod a_pairs_flush_line {
             let lateral = RoleSeg::Lateral(PieceRun::one(ProfileEdgeRef::Piece {
                 step: StepId::new(0, k as u64),
                 role: PieceRole::Leg,
+                member: Vec::new(),
             }));
             t.insert(
                 name1(EntityKind::Face, node, lateral),

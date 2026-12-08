@@ -597,7 +597,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     use geom_core::k_stats::decide_across;
     use geom_core::{Band, ErrorTextReading, Interval, Sign};
     let band = Band::new(1e-9, 1e-8).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
 
     let fixed = decide_across(["row", "row_floor"], 6e-9, 2e-9, band).unwrap_err();
     assert_eq!(fixed.predicate, Some("row"));
@@ -688,7 +688,7 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
     use geom_core::k_stats::decide_across;
     use geom_core::{Band, Sign};
     let band = Band::new(1e-9, 1e-8).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     for (datum, bands, refused_on) in [
         (1e-9, 1.5, "row"),
         (3e-10, 9.9, "row_floor"),

@@ -2,10 +2,13 @@
 id: the-torus-witness-reads-only-vertices-two-tori-share
 kind: issue
 title: The merge's torus witness escalates two distinct tori whose faces share every vertex
-status: open
+status: closed
 opened: 2026-10-30
 priority: P2
 cost: E
+closed: 2026-12-02
+pr: 7941
+branch: strut/tier-3-checks-maximal-faces
 ---
 
 
@@ -20,3 +23,7 @@ A second gap: `torus_distance` is signed and the fold keeps `max(0, d)`, so a wi
 **The answer owed.** Two faces on carriers whose rings differ far past the band, meeting only along circles both carriers hold, are two carriers. A witness from the edges' midpoints (`geom_brep::EdgeCurve::mid_point`, as `crate::stands` takes them), read by magnitude, would decide this pair.
 
 Moved from `work/contacthold/` to `work/splitdoor/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Closed (2026-12-02, PR 7941, STRUT U2, seam on SPLITDOOR's ground)
+
+Tier 3's check 12 now reads curved pairs by the merge's own test, so the lens itself stopped finishing at the revolve. `torus_pair_witnessed` now reads each face's boundary-edge midpoints (`EdgeCurve::mid_point`) beside its vertices (`boolean::carrier_pair::edge_midpoints`). `torus_distance` already reads the magnitude. The lens finishes, `U ∪ L` and `U ∩ L` build at their closed forms, and `two_rims_review_probes::a_lens_inside_the_union_of_its_tori_is_never_read_on_it` pins that.

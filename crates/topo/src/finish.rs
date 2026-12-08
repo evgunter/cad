@@ -30,8 +30,303 @@ use std::sync::Arc;
 use geom_core::{Real, Tol};
 
 use crate::body::Body;
+use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
+
+/// **What a door hands the gate** ([`AtRestPolicy::finish`]): the body
+/// it built and the contact records it decided for it, in the body's
+/// keys: those it wrote and those it carried from its operands through
+/// its lineage (`[topology.records]`). The gate confirms each record
+/// where it lies and refuses one it does not confirm. It searches a
+/// body for no meeting its records do not state, so a body handed with
+/// none is finished at tier 3 and no census reads it
+/// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
+#[derive(Clone, Debug)]
+pub struct Built<T: Real> {
+    pub(crate) body: Body<T>,
+    pub(crate) records: ContactRecords,
+}
+
+impl<T: Real> Built<T> {
+    /// `body` with no record: its door decided no contact of it.
+    #[must_use]
+    pub fn of(body: Body<T>) -> Self {
+        Self {
+            body,
+            records: ContactRecords::default(),
+        }
+    }
+
+    /// This body with `records` beside those it holds already, the
+    /// contacts its door decided.
+    #[must_use]
+    pub fn recording(mut self, records: ContactRecords) -> Self {
+        self.records.extend(records.rows().iter().cloned());
+        self
+    }
+
+    /// The body and the records, apart: what the completing finish
+    /// ([`AtRestPolicy::finish`], [`AtRestPolicy::leaf`]) takes this
+    /// apart into, the body to complete and the records to hand on
+    /// beside the [`Completed`] body.
+    pub(crate) fn into_parts(self) -> (Body<T>, ContactRecords) {
+        (self.body, self.records)
+    }
+
+    /// A completed body with the records handed beside it, as the gate
+    /// reads them: what a scalar's `finish_completed` / `leaf_completed`
+    /// hands its constructor.
+    ///
+    /// Completion cannot have moved a record off its cells. A record
+    /// names faces, edges and vertices ([`crate::Cell`]); completion
+    /// writes only the pcurve and joint rows, which are keyed by
+    /// half-edge and held beside the cells (`Body::drop_rows`,
+    /// `write_row`, `write_joint` are its three writes), and adds,
+    /// removes, merges or re-keys no cell.
+    pub(crate) fn completed(body: Completed<T>, records: ContactRecords) -> Self {
+        Self {
+            body: body.into_body(),
+            records,
+        }
+    }
+}
+
+/// **What a `⊔` hands the gate** ([`AtRestPolicy::finish_assembled`]):
+/// the graft of its arrivals, the records they hold re-keyed through
+/// the graft, and which arrival each solid came by. A record enters it
+/// only off an arrival it grafts ([`Self::graft_finished`],
+/// [`Self::graft_leaf`]): no door hands it a list. The census inside
+/// the gate is this door's deciding operation (`[assertions]`): it
+/// records each touch between two arrivals and reports the rest; a
+/// record an arrival carried in that it does not confirm refuses.
+///
+/// No constructor or method takes records: `new` takes nothing (below),
+/// and a census of this type's `pub fn`s over the source goes red on
+/// one whose signature names a record
+/// (`the_gate_confirms_every_record::no_pub_fn_of_assembled_in_finish_rs_names_a_record_type`,
+/// which says what it does not see).
+///
+/// ```compile_fail,E0061
+/// let body: topo::Body<f64> = topo::Body::new();
+/// let _ = topo::Assembled::<f64>::new(body, topo::ContactRecords::default());
+/// ```
+#[derive(Clone, Debug)]
+pub struct Assembled<T: Real> {
+    pub(crate) body: Body<T>,
+    pub(crate) carried: ContactRecords,
+    pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+}
+
+/// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
+/// scalar's verdict of a graft
+/// ([`AtRestPolicy::finish_assembled_completed`],
+/// [`AtRestPolicy::leaf_assembled_completed`]), as [`Completed`] is of a
+/// body's. It has no public constructor: only the completion
+/// [`AtRestPolicy::finish_assembled`] and [`AtRestPolicy::leaf_assembled`]
+/// run first makes one, so no caller hands a verdict a graft whose rows
+/// were not completed.
+#[derive(Debug)]
+pub struct CompletedAssembled<T: Real> {
+    assembled: Assembled<T>,
+}
+
+impl<T: Real> CompletedAssembled<T> {
+    /// The graft, its rows complete.
+    #[must_use]
+    pub fn into_assembled(self) -> Assembled<T> {
+        self.assembled
+    }
+}
+
+/// **Why an arrival did not join an [`Assembled`]**.
+#[derive(Debug)]
+pub enum AssembleError {
+    /// It did not graft ([`crate::boolean::graft_placed`]).
+    Graft(crate::boolean::PlacedGraftError),
+    /// A record it holds has no image through the graft's key bridge:
+    /// the bridge's defect, since a graft maps every cell of its source.
+    Carry(crate::CarryRefusal),
+}
+
+impl<T: Real> Assembled<T> {
+    /// No arrival yet.
+    #[must_use]
+    #[allow(clippy::new_without_default)] // one spelling: `new`
+    pub fn new() -> Self {
+        Self {
+            body: Body::new(),
+            carried: ContactRecords::default(),
+            arrivals: Arc::default(),
+        }
+    }
+
+    /// `body`, each of its solids one arrival, holding no record: an
+    /// import's solids, which no gate has read.
+    #[must_use]
+    pub fn of_solids(body: Body<T>) -> Self {
+        let arrivals = body.solids().map(|(solid, _)| solid).zip(0..).collect();
+        Self {
+            body,
+            carried: ContactRecords::default(),
+            arrivals: Arc::new(arrivals),
+        }
+    }
+
+    /// The graft so far.
+    #[must_use]
+    pub fn body(&self) -> &Body<T> {
+        &self.body
+    }
+
+    /// Which arrival `solid` came by.
+    #[must_use]
+    pub fn arrival_of(&self, solid: crate::SolidKey) -> Option<u32> {
+        self.arrivals.get(&solid).copied()
+    }
+}
+
+impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
+    /// **This graft, its pcurve rows completed** ([`complete_in_place`],
+    /// as a [`CompletedAssembled`]),
+    /// and completion's refusals for the door to report: what
+    /// [`AtRestPolicy::finish_assembled`] and
+    /// [`AtRestPolicy::leaf_assembled`] run first, as the finish of a
+    /// body does. The records the arrivals carried and the arrival map
+    /// are untouched: completion writes rows keyed by half-edge and
+    /// changes no cell ([`Built::completed`]).
+    ///
+    /// # Errors
+    ///
+    /// Tiers 1 and 2's findings.
+    pub(crate) fn completed(
+        mut self,
+        tol: Tol,
+    ) -> Result<(CompletedAssembled<T>, Vec<ValidationError>), NotFinished> {
+        let refused = complete_in_place(&mut self.body, tol)?;
+        Ok((CompletedAssembled { assembled: self }, refused))
+    }
+
+    /// **A finished arrival grafted in** at `motion` (`None` where it
+    /// stands in the graft's frame), its records with it
+    /// ([`FinishedBody::records`], confirmed at its own gate), each
+    /// citing the arrival by its position ([`crate::Backing::Carried`]).
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    pub fn graft_finished(
+        &mut self,
+        arrival: &T::Finished,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.graft(arrival, arrival.records(), HeldKind::Finished, motion, tol)
+    }
+
+    /// **A leaf arrival grafted in** ([`Self::graft_finished`]), its
+    /// records with it ([`LeafBody::records`]): the finished body's
+    /// where the leaf is one, and a replay's unread, which the taker's
+    /// gate reads.
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    pub fn graft_leaf(
+        &mut self,
+        arrival: &T::Leaf,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.graft(arrival, arrival.records(), HeldKind::Leaf, motion, tol)
+    }
+
+    fn graft(
+        &mut self,
+        body: &Body<T>,
+        records: &ContactRecords,
+        held: HeldKind,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        use crate::Cell;
+        let arrival = self
+            .arrivals
+            .values()
+            .max()
+            .map_or(0, |last| last.saturating_add(1));
+        let keys = crate::boolean::graft_placed(
+            &mut self.body,
+            crate::Seat::from_motion(body, motion),
+            held,
+            tol,
+        )
+        .map_err(AssembleError::Graft)?;
+        let carried = records
+            .carried_from(arrival)
+            .rekeyed(&self.body, |cell| match cell {
+                Cell::Vertex(v) => keys.vertex(v).map(Cell::Vertex),
+                Cell::Edge(e) => keys.edge(e).map(Cell::Edge),
+                Cell::Face(f) => keys.face(f).map(Cell::Face),
+            })
+            .map_err(AssembleError::Carry)?;
+        self.carried.extend(carried.rows().iter().cloned());
+        Arc::make_mut(&mut self.arrivals)
+            .extend(keys.solids().iter().map(|&solid| (solid, arrival)));
+        Ok(keys)
+    }
+}
+
+/// **A `⊔` graft's leaf and what its census decided**
+/// ([`AtRestPolicy::leaf_assembled`]): [`Censused`] where the leaf is
+/// the finished body; where it is a replay (the box scalars), no census
+/// has run, and its taker's decides.
+#[derive(Debug)]
+pub struct CensusedLeaf<T: AtRestPolicy> {
+    /// The leaf.
+    pub leaf: T::Leaf,
+    /// The census's rows ([`Censused::rows`]); none where none ran.
+    pub rows: Vec<crate::OwnRow>,
+    /// The census's findings ([`Censused::findings`]); none where none
+    /// ran.
+    pub findings: Vec<ValidationError>,
+}
+
+/// **A `⊔`'s finished body and what its census decided**
+/// ([`AtRestPolicy::finish_assembled`]).
+#[derive(Debug)]
+pub struct Censused<T: AtRestPolicy> {
+    /// The finished body, holding the records its arrivals carried and
+    /// each touch the census recorded between two of them.
+    pub body: T::Finished,
+    /// The census's decisions those new records cite, in the order it
+    /// made them ([`crate::DecisionSite::CensusAtRest`]): a record's
+    /// [`crate::Backing::Decided`]`(k)` is row `k`, and the gate refuses
+    /// a body any of whose records cites past them. A holder that lists
+    /// them after rows of its own renumbers the citations with them.
+    pub rows: Vec<crate::OwnRow>,
+    /// What the census reports and does not record
+    /// ([`crate::RecordedAtRest::findings`]).
+    pub findings: Vec<ValidationError>,
+}
+
+/// **A call only this crate can make**: the argument of a trait method
+/// that is the kernel's alone ([`FinishedBody::try_recite`]). Its field
+/// is private, so no other crate builds one.
+///
+/// ```compile_fail,E0423
+/// let _ = topo::KernelOnly(());
+/// ```
+///
+/// It is `Copy` and reaches every [`FinishedBody::try_recite`]
+/// implementation, so what keeps it in the kernel is that no other crate
+/// can write one: [`FinishedBody`] is sealed by its own bound,
+/// `Scalar: AtRestPolicy<Finished = Self>`. A scalar is the kernel's
+/// (`AtRestPolicy: Decide: SpanLocate`, which `geom-core` seals), and
+/// each names one finished type, so no type outside this crate is any
+/// scalar's `Finished`.
+#[derive(Clone, Copy, Debug)]
+pub struct KernelOnly(pub(crate) ());
 
 /// **What every scalar's finished type is**: a body read through
 /// [`Deref`] and never borrowed mutably, handed back only by
@@ -49,6 +344,31 @@ pub trait FinishedBody:
     /// The body, its finish given up: construction state again.
     #[must_use]
     fn into_body(self) -> Body<Self::Scalar>;
+
+    /// **Its contact records** (`[topology.records]`), in its own keys:
+    /// the ones the gate that made it was handed, none for a body that
+    /// touches nothing.
+    #[must_use]
+    fn records(&self) -> &ContactRecords;
+
+    /// **Maps its records' citations** ([`ContactRecords::try_recited`]):
+    /// each record keeps its two cells, which are what a gate confirms,
+    /// and cites what `f` makes of each citation. A citation names a row
+    /// or a record of the op that holds the body, so a holder that
+    /// renumbers those re-cites here; no verdict is derived. A refusal
+    /// leaves it as it was. **The kernel's alone**: it takes a
+    /// [`KernelOnly`], which no other crate can make, so no caller
+    /// outside rewrites what a finished body's records cite.
+    ///
+    /// # Errors
+    ///
+    /// As [`ContactRecords::try_recited`].
+    fn try_recite<E>(
+        &mut self,
+        kernel: KernelOnly,
+        f: impl FnMut(crate::Backing) -> Result<Vec<crate::Backing>, E>,
+        uncited: impl FnOnce(usize) -> E,
+    ) -> Result<(), E>;
 
     /// **This finished body under an isometry**, finished: its data
     /// mapped, every verdict and certificate carried, and every family
@@ -146,6 +466,19 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn into_body(self) -> Body<T> {
         AtRestBody::into_body(self)
+    }
+
+    fn records(&self) -> &ContactRecords {
+        AtRestBody::records(self)
+    }
+
+    fn try_recite<E>(
+        &mut self,
+        _: KernelOnly,
+        f: impl FnMut(crate::Backing) -> Result<Vec<crate::Backing>, E>,
+        uncited: impl FnOnce(usize) -> E,
+    ) -> Result<(), E> {
+        AtRestBody::try_recite(self, f, uncited)
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
@@ -278,10 +611,15 @@ pub(crate) fn complete_in_place<T: AtRestPolicy>(
 /// polygon there, and its cavity questions no rows — is not asked it.
 pub(crate) fn refused_finding_set<T: AtRestPolicy>(
     body: Body<T>,
+    records: Option<&ContactRecords>,
     tol: Tol,
     refused: Vec<ValidationError>,
 ) -> NotFinished {
-    match with_refusals(T::finish(body, tol).map(drop), refused.clone()) {
+    // The records the door holds for this body are handed with it, so
+    // the set is the one its finish would answer, record findings
+    // among them.
+    let built = Built::of(body).recording(records.cloned().unwrap_or_default());
+    match with_refusals(T::finish(built, tol).map(drop), refused.clone()) {
         Err(found) => found,
         Ok(()) => NotFinished::new(refused),
     }
@@ -308,12 +646,20 @@ pub(crate) enum Fed<E> {
 /// the set is read off the body `read` left where it read it whole, and
 /// off the body as completion left it where `read` refused.
 ///
+/// `records` is what the door holds for `body` where it feeds the
+/// reader: the finding set is the finish's of the body with them. A
+/// door that has not yet carried its records to this body, or whose
+/// body is construction state, hands `None`,
+/// and its set leaves out what they would find
+/// (`work/embed/a-split-sides-refused-finding-set-leaves-out-its-carried-records.md`).
+///
 /// # Errors
 ///
 /// [`Fed::NotFinished`] holding the finding set, or tiers 1 and 2's;
 /// [`Fed::Read`] holding `read`'s refusal of a completed body.
 pub(crate) fn fed<T: AtRestPolicy, E>(
     body: &mut Body<T>,
+    records: Option<&ContactRecords>,
     tol: Tol,
     read: impl FnOnce(&mut Body<T>) -> Result<(), E>,
 ) -> Result<(), Fed<E>> {
@@ -327,7 +673,7 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
         Err(_) => unread,
     };
     Err(Fed::NotFinished(refused_finding_set(
-        answered, tol, refused,
+        answered, records, tol, refused,
     )))
 }
 
@@ -357,27 +703,101 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
 /// finished body ([`AtRestPolicy::leaf`]): no door that takes a
 /// finished body accepts it, and the consumer that needs one finishes
 /// it ([`take`]).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Replay<T: Real> {
     body: Body<T>,
+    records: ContactRecords,
+    /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
+    /// decides between ([`AtRestPolicy::take`]).
+    assembled: Option<Arc<std::collections::BTreeMap<crate::SolidKey, u32>>>,
+}
+
+impl<T: Real> fmt::Debug for Replay<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            body,
+            records,
+            assembled,
+        } = self;
+        f.debug_struct("Replay")
+            .field("body", body)
+            .field("records", records)
+            .field("assembled", &assembled.is_some())
+            .finish()
+    }
 }
 
 impl<T: Real> Replay<T> {
-    /// Tier 2 over `body`, the replay kept where it passes.
+    /// Tier 2 over `built`'s body, the replay kept where it passes,
+    /// holding the records it was handed, unread: a replay carries no
+    /// verdict, on its records as on its body.
     ///
     /// # Errors
     ///
     /// Tier 2's findings.
-    pub(crate) fn of(body: Body<T>) -> Result<Self, NotFinished> {
+    pub(crate) fn of(built: Built<T>) -> Result<Self, NotFinished> {
+        let Built { body, records } = built;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
-        Ok(Self { body })
+        Ok(Self {
+            body,
+            records,
+            assembled: None,
+        })
+    }
+
+    /// Tier 2 over a `⊔`'s graft, the replay holding the records its
+    /// arrivals carried and the arrivals themselves, for the taker
+    /// whose census decides between them.
+    ///
+    /// # Errors
+    ///
+    /// Tier 2's findings.
+    pub(crate) fn of_assembled(assembled: Assembled<T>) -> Result<Self, NotFinished> {
+        let Assembled {
+            body,
+            carried,
+            arrivals,
+        } = assembled;
+        geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
+            .map_err(NotFinished::new)?;
+        Ok(Self {
+            body,
+            records: carried,
+            assembled: Some(arrivals),
+        })
     }
 
     /// The body, the replay given up.
     #[must_use]
     pub fn into_body(self) -> Body<T> {
         self.body
+    }
+
+    /// The contact records it was handed.
+    #[must_use]
+    pub fn records(&self) -> &ContactRecords {
+        &self.records
+    }
+
+    /// The body and its records as a door hands them to a gate: what
+    /// the box scalars' taker finishes ([`AtRestPolicy::take`]).
+    pub(crate) fn built(&self) -> Built<T> {
+        Built {
+            body: self.body.clone(),
+            records: self.records.clone(),
+        }
+    }
+
+    /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
+    /// other leaf.
+    pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
+        let arrivals = self.assembled.as_ref()?;
+        Some(Assembled {
+            body: self.body.clone(),
+            carried: self.records.clone(),
+            arrivals: Arc::clone(arrivals),
+        })
     }
 }
 
@@ -418,7 +838,11 @@ impl<T: AtRestPolicy> Replay<T> {
     /// [`MoveError::NotFinished`] holding the session box's finding.
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         let body = moved_and_asked(&self.body, iso, !T::TAKE_FINISHES, tol)?;
-        Ok(Self { body })
+        Ok(Self {
+            body,
+            records: self.records.clone(),
+            assembled: self.assembled.clone(),
+        })
     }
 }
 
@@ -488,7 +912,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
 /// # Errors
 ///
 /// [`NotFinished`] holding each such family's finding, or the band's.
-pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
+pub(crate) fn asked_after_isometry<T: geom_brep::ScalarLanes>(
     image: &Body<T>,
     tol: Tol,
 ) -> Result<(), NotFinished> {
@@ -497,6 +921,7 @@ pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
     let findings: Vec<ValidationError> = FindingFamily::ALL
         .into_iter()
         .filter_map(|family| geom_core::k_stats::checking(|| family.asked_again(image, band)).err())
+        .flatten()
         .collect();
     if findings.is_empty() {
         Ok(())
@@ -518,7 +943,7 @@ pub(crate) fn asked_after_isometry<T: geom_core::Decide>(
 /// [`MoveError::Map`] where the motion does not map a carrier;
 /// [`MoveError::NotFinished`] holding each such family's finding, or the
 /// band's.
-pub fn session_box_at<T: geom_core::Decide>(
+pub fn session_box_at<T: geom_brep::ScalarLanes>(
     own: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
     tol: Tol,
@@ -539,6 +964,28 @@ pub fn session_box_at<T: geom_core::Decide>(
     } else {
         Err(MoveError::NotFinished(NotFinished::new(findings)))
     }
+}
+
+/// **Whether points that stand for geometry which is no body lie in the
+/// session box** — a drawn outline the viewer moves, say — by the one
+/// decision a body is asked ([`session_box_at`]'s box family): their
+/// largest `|coordinate|`, plus `slack`, the caller's bound on how far
+/// the geometry between them stands past them (a chord's sagitta), read
+/// as a reach bounded from above.
+///
+/// # Errors
+///
+/// [`NotFinished`] holding [`ValidationError::OutsideSessionBox`], or
+/// the band's finding.
+pub fn points_in_session_box(
+    points: impl IntoIterator<Item = geom_core::Point3<f64>>,
+    slack: f64,
+    tol: Tol,
+) -> Result<(), NotFinished> {
+    let band = geom_core::Band::linear(tol)
+        .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
+    crate::session_box::points_reach_in_session_box(points, slack, band)
+        .map_err(|finding| NotFinished::new(vec![finding]))
 }
 
 /// **`body` under `iso`**, the reflection's reversal included and its
@@ -568,6 +1015,20 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for Replay<T> {
         Replay::into_body(self)
     }
 
+    fn records(&self) -> &ContactRecords {
+        Replay::records(self)
+    }
+
+    fn try_recite<E>(
+        &mut self,
+        _: KernelOnly,
+        f: impl FnMut(crate::Backing) -> Result<Vec<crate::Backing>, E>,
+        uncited: impl FnOnce(usize) -> E,
+    ) -> Result<(), E> {
+        self.records = self.records.clone().try_recited(f, uncited)?;
+        Ok(())
+    }
+
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         Replay::moved_by(self, iso, tol)
     }
@@ -586,6 +1047,10 @@ pub trait LeafBody:
     /// The body, construction state again.
     #[must_use]
     fn into_body(self) -> Body<Self::Scalar>;
+
+    /// The contact records its door decided ([`FinishedBody::records`]).
+    #[must_use]
+    fn records(&self) -> &ContactRecords;
 
     /// **This leaf under an isometry**, a leaf of the same kind: the
     /// image's leaf at `f64` and `Probe` ([`AtRestPolicy::leaf`] of the
@@ -647,6 +1112,10 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
         AtRestBody::into_body(self)
     }
 
+    fn records(&self) -> &ContactRecords {
+        AtRestBody::records(self)
+    }
+
     /// The image's data ([`moved_body`]) finished as a leaf
     /// ([`AtRestPolicy::leaf`]). It does not go through
     /// [`moved_and_asked`]: where the leaf is an `AtRestBody` (`f64`,
@@ -656,7 +1125,12 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     /// decisions off the log as the leaf's rule says
     /// ([`Self::MOVE_LOGS_ITS_ASK`]).
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        T::leaf(moved_body(self, iso).map_err(MoveError::Map)?, tol).map_err(MoveError::NotFinished)
+        let image = moved_body(self, iso).map_err(MoveError::Map)?;
+        // The image's gate reads its records again; the bar is its
+        // source's, which an isometry does not change.
+        T::leaf(Built::of(image).recording(self.records().clone()), tol)
+            .map(|image| image.at_the_bar_of(self))
+            .map_err(MoveError::NotFinished)
     }
 }
 
@@ -666,6 +1140,10 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
 
     fn into_body(self) -> Body<T> {
         Replay::into_body(self)
+    }
+
+    fn records(&self) -> &ContactRecords {
+        Replay::records(self)
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
@@ -715,14 +1193,30 @@ pub fn finishes_on_this_thread() -> u64 {
     FINISHES.with(std::cell::Cell::get)
 }
 
-/// **`body` finished at its scalar** ([`AtRestPolicy::finish`]), the
-/// one spelling a caller outside the policy names.
+/// **`built` finished at its scalar** ([`AtRestPolicy::finish`]), the
+/// one spelling a caller outside the policy names: a body with the
+/// records its door decided ([`Built`]), or a bare body, which touches
+/// nothing.
 ///
 /// # Errors
 ///
 /// [`NotFinished`]: every finding the scalar's gate made.
-pub fn finish<T: AtRestPolicy>(body: Body<T>, tol: Tol) -> Result<T::Finished, NotFinished> {
-    T::finish(body, tol)
+pub fn finish<T: AtRestPolicy>(built: Built<T>, tol: Tol) -> Result<T::Finished, NotFinished> {
+    T::finish(built, tol)
+}
+
+/// **A `⊔`'s graft finished at its scalar**
+/// ([`AtRestPolicy::finish_assembled`]).
+///
+/// # Errors
+///
+/// [`NotFinished`]: tier 3's findings. Nothing the census finds
+/// refuses.
+pub fn finish_assembled<T: AtRestPolicy>(
+    assembled: Assembled<T>,
+    tol: Tol,
+) -> Result<Censused<T>, NotFinished> {
+    T::finish_assembled(assembled, tol)
 }
 
 /// **Why a body is not a finished body**: the non-empty list of what
@@ -773,6 +1267,18 @@ impl NotFinished {
         self.findings
     }
 
+    /// **The census reading in band this refusal is**, where it is one:
+    /// every finding reads a recorded pair in the band
+    /// ([`CensusEscalation::of`]), and the first is the one a door's
+    /// escalated refusal carries. `None` where any finding is not, so
+    /// a finding that is a fault refuses as one.
+    #[must_use]
+    pub fn census_escalation(&self) -> Option<CensusEscalation> {
+        let readings: Option<Vec<CensusEscalation>> =
+            self.findings.iter().map(CensusEscalation::of).collect();
+        readings?.first().copied()
+    }
+
     /// Each family the findings fall in, in the order its first finding
     /// was made, with its findings in theirs.
     #[must_use]
@@ -786,6 +1292,146 @@ impl NotFinished {
             }
         }
         groups
+    }
+}
+
+/// **What a census reading in band was deciding**, as a door's
+/// escalated refusal names it ([`CensusEscalation`]): its subject is the
+/// census's own words for the finding ([`Self::subject`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CensusDecision {
+    /// Whether two of the body's cells touch as their record states
+    /// ([`ValidationError::CensusEscalated`]).
+    Touch,
+    /// Whether two long straight edges on one line overlap, read past
+    /// their ends' rounding ([`ValidationError::CensusEscalated`] on a
+    /// span-precision predicate): a precision limit, not a pose.
+    SpanOverlap,
+    /// Whether two faces touch, as the contact certifier reads a
+    /// recorded pair ([`crate::contact::ContactRefusal::Escalated`]).
+    FacesTouch,
+    /// How two faces' regions overlap on their carrier
+    /// ([`crate::ChartRegionError::Escalated`]).
+    RegionsOverlap,
+    /// Where a point lies against a face
+    /// ([`crate::ContainError::Escalated`]): the walk's decision where
+    /// the escalation names one, and how its reading stood.
+    Containment {
+        /// The walk's decision, where the escalation carries one.
+        decision: Option<crate::ContainDecision>,
+        /// How its refused reading stood.
+        escalation: crate::Escalation,
+    },
+}
+
+impl CensusDecision {
+    /// What the decision decides, as a clause with no colon or dash of
+    /// its own: the census's own subject for it.
+    #[must_use]
+    pub const fn subject(self) -> &'static str {
+        match self {
+            Self::Touch => crate::validate::BODY_TOUCH_SUBJECT,
+            Self::SpanOverlap => crate::validate::SPAN_OVERLAP_SUBJECT,
+            Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
+            Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
+            Self::Containment { decision, .. } => crate::contain::placement_subject(decision),
+        }
+    }
+}
+
+/// **A census reading of a recorded pair in the band**: the decision it
+/// was taking, with its typed reason, and the predicate's diagnostic,
+/// its margin inside it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CensusEscalation {
+    /// What the census was deciding.
+    pub decision: CensusDecision,
+    /// The escalating predicate and its margin.
+    pub cause: geom_core::Indeterminate,
+}
+
+impl CensusEscalation {
+    /// `finding` where it is a census reading in band with a margin.
+    /// A census finding with no margin to carry (two coincident edges'
+    /// wedges read in band, a ray walk every ray of which grazed) is
+    /// not one. Each census cause is matched whole, so a cause added to
+    /// one is placed here by whoever adds it.
+    #[must_use]
+    pub fn of(finding: &ValidationError) -> Option<Self> {
+        use crate::ChartRegionError as Region;
+        use crate::ContainError as Contain;
+        use crate::contact::ContactRefusal as Lane;
+        use crate::validate::CensusUnsupportedCause as Cause;
+        let (decision, cause) = match finding {
+            ValidationError::CensusEscalated { cause } => (
+                if crate::census::is_span_precision(cause.predicate) {
+                    CensusDecision::SpanOverlap
+                } else {
+                    CensusDecision::Touch
+                },
+                *cause,
+            ),
+            ValidationError::CensusUnsupported { cause, .. } => match cause {
+                Cause::ContactLane(Lane::Escalated { diag }) => (CensusDecision::FacesTouch, *diag),
+                Cause::ContactLane(Lane::NotCertifiable { .. }) => return None,
+                Cause::ChartRegion(Region::Escalated(diag)) => {
+                    (CensusDecision::RegionsOverlap, *diag)
+                }
+                Cause::ChartRegion(
+                    Region::ChartDivergence { .. }
+                    | Region::NonPlanarTrim { .. }
+                    | Region::TrimOffFace { .. }
+                    | Region::MissingCache { .. }
+                    | Region::ArmUnbounded { .. }
+                    | Region::SeamBranch
+                    | Region::PeriodFold
+                    | Region::CarrierTilt
+                    | Region::TouchingBoundary
+                    | Region::DegenerateLoop { .. }
+                    | Region::NoOutline(_)
+                    | Region::ShortLoop { .. }
+                    | Region::RayExhausted
+                    | Region::WitnessSegmentCapExceeded { .. }
+                    | Region::WitnessCellCapExceeded { .. }
+                    | Region::EdgeScale
+                    | Region::FaceUncovered(_)
+                    | Region::PendingFace { .. }
+                    | Region::Corrupt,
+                ) => return None,
+                Cause::Containment(Contain::Escalated {
+                    decision,
+                    escalation,
+                    diag,
+                }) => (
+                    CensusDecision::Containment {
+                        decision: *decision,
+                        escalation: *escalation,
+                    },
+                    *diag,
+                ),
+                Cause::Containment(
+                    Contain::RayExhausted(_)
+                    | Contain::StaleFace(_)
+                    | Contain::EmptyLoop(_)
+                    | Contain::LoopUnreadable(_)
+                    | Contain::Uncrossable(_)
+                    | Contain::Curved(_)
+                    | Contain::ArcEndClearOfCorners(_),
+                )
+                | Cause::CurvedEdge(_)
+                | Cause::Meeting(_)
+                | Cause::FaceUnboundable => return None,
+            },
+            _ => return None,
+        };
+        Some(Self { decision, cause })
+    }
+
+    /// The recourse the census ends this finding with, its family's own
+    /// ([`crate::validate::census_escalation_recourse`]).
+    #[must_use]
+    pub fn recourse(&self) -> std::borrow::Cow<'static, str> {
+        crate::validate::census_escalation_recourse(self)
     }
 }
 
@@ -863,8 +1509,11 @@ impl std::error::Error for NotFinished {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::EnumIter))]
 pub enum FindingFamily {
-    /// The body reaches past the session box (D4 ¶4), so nothing
-    /// geometric is read on it.
+    /// The body reaches past the session box (D4 ¶4), or the kernel
+    /// cannot show it inside, so nothing geometric is read on it. Each
+    /// member ends in its own recourse: the box's (move the geometry)
+    /// where the body or its cover reaches past it, its cause's where a
+    /// face has no cover.
     SessionBox,
     /// The run's tolerance forms no band, so nothing geometric is read.
     Tolerance,
@@ -878,9 +1527,6 @@ pub enum FindingFamily {
     /// A stored description disagrees with the geometry it describes,
     /// or holds numbers that describe nothing.
     Description,
-    /// A surface's stored size breaks its kind's convention (a ring
-    /// torus, a datum in range): a size the user may intend.
-    Convention,
     /// A certificate re-derived at rest failed, or the lane that derives
     /// it does not run at this scalar.
     Certificate,
@@ -891,6 +1537,8 @@ pub enum FindingFamily {
     Dihedral,
     /// Maximal edges (check 11): no vertex the join would take.
     Join,
+    /// Maximal faces (check 12): no face pair the merge would glue.
+    Merge,
     /// A face's sense and its region on its surface (check 6, its
     /// seam-region cover and its chart singularities).
     FaceSense,
@@ -931,11 +1579,11 @@ impl FindingFamily {
             | Self::Structure
             | Self::Scaffolding
             | Self::Description
-            | Self::Convention
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
             | Self::Join
+            | Self::Merge
             | Self::FaceSense
             | Self::FaceRegion
             | Self::Orientation
@@ -955,13 +1603,13 @@ impl FindingFamily {
     }
 
     /// **This family's question, asked of an isometry's image**
-    /// ([`Self::under_isometry`]): its finding where it finds one, and
+    /// ([`Self::under_isometry`]): its findings where it finds any, and
     /// nothing asked of a family up to isometry.
-    pub(crate) fn asked_again<T: geom_core::Decide>(
+    pub(crate) fn asked_again<T: geom_brep::ScalarLanes>(
         self,
         image: &Body<T>,
         band: geom_core::Band,
-    ) -> Result<(), ValidationError> {
+    ) -> Result<(), Vec<ValidationError>> {
         match self.under_isometry() {
             None => Ok(()),
             Some(AskedAgain::SessionBox) => crate::session_box::in_session_box(image, band),
@@ -972,7 +1620,7 @@ impl FindingFamily {
     /// `motion`**, the body unmoved: what [`Self::asked_again`] asks of
     /// the image, read off the image's data as the placement holds it
     /// ([`crate::session_box::in_session_box_at`]).
-    pub(crate) fn asked_at<T: geom_core::Decide>(
+    pub(crate) fn asked_at<T: geom_brep::ScalarLanes>(
         self,
         own: &Body<T>,
         motion: &geom_core::RigidMotion<T>,
@@ -993,11 +1641,11 @@ impl FindingFamily {
         Self::Structure,
         Self::Scaffolding,
         Self::Description,
-        Self::Convention,
         Self::Certificate,
         Self::Planar,
         Self::Dihedral,
         Self::Join,
+        Self::Merge,
         Self::FaceSense,
         Self::FaceRegion,
         Self::Orientation,
@@ -1010,16 +1658,16 @@ impl FindingFamily {
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
-            Self::SessionBox => "the body reaches past the session box",
+            Self::SessionBox => "the body is past the session box, or not shown inside it",
             Self::Tolerance => "the tolerance forms no band",
             Self::Structure => "the topology is broken",
             Self::Scaffolding => "construction scaffolding is left at rest",
             Self::Description => "a stored description does not describe its geometry",
-            Self::Convention => "a surface breaks its kind's convention",
             Self::Certificate => "a certificate does not hold at rest",
             Self::Planar => "a flat face leaves its plane",
             Self::Dihedral => "faces meet badly at an edge",
             Self::Join => "edges are not joined",
+            Self::Merge => "faces are not merged",
             Self::FaceSense => "a face's sense or region on its surface is wrong",
             Self::FaceRegion => "a face's loops do not bound one region",
             Self::Orientation => "the material's side is wrong or unread",
@@ -1031,20 +1679,21 @@ impl FindingFamily {
 
     /// The family's one recourse, where it is one sentence whatever the
     /// finding; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin.
+    /// reads the finding's verdict and margin, or (the session box) where
+    /// a member's recourse is its cause's.
     #[must_use]
     pub const fn recourse(self) -> Option<&'static str> {
         match self {
-            Self::SessionBox => Some(crate::validate::SESSION_BOX),
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
                 Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             }
-            Self::Convention
+            Self::SessionBox
             | Self::Certificate
             | Self::Planar
             | Self::Dihedral
             | Self::Join
+            | Self::Merge
             | Self::FaceSense
             | Self::FaceRegion
             | Self::Orientation
@@ -1062,7 +1711,9 @@ impl ValidationError {
     pub const fn family(&self) -> FindingFamily {
         use FindingFamily as F;
         match self {
-            Self::OutsideSessionBox { .. } => F::SessionBox,
+            Self::OutsideSessionBox { .. }
+            | Self::SessionBoxUnshown { .. }
+            | Self::SessionBoxUncovered { .. } => F::SessionBox,
             Self::Band { .. } => F::Tolerance,
             Self::DanglingTopology { .. }
             | Self::DanglingGeometry { .. }
@@ -1107,21 +1758,9 @@ impl ValidationError {
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
-            // The curve half of `UnrepresentableSurfaceDatum` sits here,
-            // not in `Convention`: its sentence states the breach alone
-            // and ends in this family's fixed recourse, where the
-            // surface datum writes its own (`convention_recourse`, which
-            // reads the datum's measure and the end it broke).
-            | Self::UnrepresentableCurveDatum { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
-            Self::UnrepresentableSurfaceDatum { .. }
-            | Self::SurfaceDatumUndecided { .. }
-            | Self::CurveDatumUndecided { .. }
-            | Self::DegenerateTorus { .. }
-            | Self::DegenerateSpindle { .. }
-            | Self::DegenerateTorusEscalated { .. } => F::Convention,
             Self::ApproxCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }
@@ -1134,8 +1773,10 @@ impl ValidationError {
             Self::SliverDihedral { .. }
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
-            | Self::LaminaWedge { .. } => F::Dihedral,
+            | Self::LaminaWedge { .. }
+            | Self::TiedVertexUnread { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
+            Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
             | Self::CurvedSenseInverted { .. }
             | Self::SeamRegionOvercovered { .. }
@@ -1191,6 +1832,123 @@ impl ValidationError {
 mod tests {
     use super::FindingFamily;
 
+    /// **A refusal is the census's escalation only where every finding
+    /// is a reading in band with a margin, and it carries the first,
+    /// ending in its family's own recourse.** One row per arm of
+    /// [`super::CensusEscalation::of`]: each finding maps to its decision
+    /// with its typed reason and cause, and the escalation's recourse is
+    /// the one the finding itself renders. Red where an arm is dropped
+    /// (the finding folds to a fault), where a decision loses its
+    /// reason, where the reading takes an escalation over a fault beside
+    /// it, or where a recourse is spelled apart from its family's.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
+        use super::{CensusDecision, CensusEscalation, NotFinished};
+        use crate::validate::{CensusSubject, CensusUnsupportedCause as Cause, ValidationError};
+        let cause = |predicate| geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(3e-9),
+            band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            predicate: Some(predicate),
+            terminal_sliver: false,
+        };
+        let unsupported = |cause| ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(Default::default(), Default::default()),
+            cause,
+        };
+        // A loop boundary's straddle, as the walk raises it.
+        let (placed, straddle) = crate::contain::CONTAINMENT_RAISED[2];
+        let rows = [
+            (
+                ValidationError::CensusEscalated {
+                    cause: cause("plane_eq_offset"),
+                },
+                CensusDecision::Touch,
+                "plane_eq_offset",
+            ),
+            (
+                ValidationError::CensusEscalated {
+                    cause: cause(crate::census::SPAN_ROUNDING),
+                },
+                CensusDecision::SpanOverlap,
+                crate::census::SPAN_ROUNDING,
+            ),
+            (
+                unsupported(Cause::ContactLane(
+                    crate::contact::ContactRefusal::Escalated {
+                        diag: cause("contact_gap"),
+                    },
+                )),
+                CensusDecision::FacesTouch,
+                "contact_gap",
+            ),
+            (
+                unsupported(Cause::ChartRegion(crate::ChartRegionError::Escalated(
+                    cause("region_overlap"),
+                ))),
+                CensusDecision::RegionsOverlap,
+                "region_overlap",
+            ),
+            (
+                unsupported(Cause::Containment(crate::ContainError::Escalated {
+                    decision: placed,
+                    escalation: straddle,
+                    diag: cause("loop_boundary"),
+                })),
+                CensusDecision::Containment {
+                    decision: placed,
+                    escalation: straddle,
+                },
+                "loop_boundary",
+            ),
+        ];
+        let read =
+            |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
+        for (finding, decision, predicate) in &rows {
+            let got = read(vec![finding.clone()]);
+            assert_eq!(
+                got,
+                Some(CensusEscalation {
+                    decision: *decision,
+                    cause: cause(predicate),
+                }),
+                "{predicate}: its decision, reason and cause"
+            );
+            let recourse = got.unwrap().recourse();
+            let own = finding.to_string();
+            assert!(
+                own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
+                "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"
+            );
+            assert!(
+                own.contains(decision.subject()),
+                "{predicate}: the finding's own subject {:?}, in {own:?}",
+                decision.subject()
+            );
+        }
+        let (touch, faces) = (rows[0].0.clone(), rows[2].0.clone());
+        let fault = ValidationError::NegativeVolume {
+            solid: Default::default(),
+        };
+        assert_eq!(
+            read(vec![faces, touch.clone()]).map(|e| e.decision),
+            Some(CensusDecision::FacesTouch),
+            "every finding in band: the first"
+        );
+        assert_eq!(
+            read(vec![touch.clone(), fault.clone()]),
+            None,
+            "a fault behind it"
+        );
+        assert_eq!(read(vec![fault, touch]), None, "a fault ahead of it");
+        let unread = unsupported(Cause::ChartRegion(crate::ChartRegionError::RayExhausted));
+        assert_eq!(
+            read(vec![unread]),
+            None,
+            "an in-band reading with no margin"
+        );
+    }
+
     /// **`ALL` names every family once, in declaration order**: the
     /// move asks each family of `ALL` ([`super::asked_after_isometry`]), so
     /// a family missing from it would never be asked again.
@@ -1239,7 +1997,7 @@ mod tests {
             impls += 1;
             let end = balanced_end(code, open).unwrap_or(code.len());
             let body = &code[open..end];
-            for name in ["finish", "leaf"] {
+            for name in ["finish", "leaf", "finish_assembled", "leaf_assembled"] {
                 let spelled = body.match_indices("fn").any(|(f, _)| {
                     word_at(body, f, "fn") && {
                         let rest = body[f + 2..].trim_start();

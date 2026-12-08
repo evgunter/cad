@@ -50,7 +50,10 @@
 //!    vertex then pierces `B`'s face through the same [`RingPlan`] as
 //!    any other, its struts paired with `B`'s across the operands. The
 //!    runs and their sides are fixed by construction once the walls'
-//!    senses are read ([`mint_node`] states the rule).
+//!    senses are read ([`mint_node`] states the rule). An operand's own
+//!    vertex at the node (a seam or a rim through it) is its site
+//!    instead, the null edges landing in its fan; a rim's fan is
+//!    one-sided, the rays beyond it minting no germ.
 //!
 //! **On-edges** (an edge through the pierce vertex lying IN the face's
 //! plane): resolved by the flanking classes — `(In,·,In) → In`,
@@ -126,20 +129,20 @@ use geom_core::Tol;
 /// vertex-vertex passes read every pair before the first writes.
 pub(super) fn pierced_and_paired<T: Decide>(
     contacts: &ReductionContacts,
+    claims: &super::node::Claims,
     records: [&super::OperandRecords; 2],
     bodies: [&Body<T>; 2],
 ) -> Result<(Rereads, Walls), BooleanError> {
     let mut rereads = BTreeMap::new();
     let mut walls = Walls::new();
-    for (operand, pierced) in [
-        (Operand::A, &contacts.a_on_b),
-        (Operand::B, &contacts.b_on_a),
-    ] {
+    for operand in Operand::BOTH {
+        let pierced = contacts
+            .on(operand)
+            .filter(|c| !claims.holds(operand, c.vertex));
         let theirs = operand.other().index();
         let declared = |x: FaceKey, y: FaceKey| {
-            records[theirs].ff.iter().any(|r| {
-                ([r.contact.a, r.contact.b] == [x, y] || [r.contact.a, r.contact.b] == [y, x])
-                    && crate::contact::area_record(bodies[theirs], x, y)
+            records[theirs].face_face().any(|(_, a, b)| {
+                (a, b) == (x.min(y), x.max(y)) && crate::contact::area_record(bodies[theirs], x, y)
             })
         };
         let mut pierces = BTreeMap::new();
@@ -159,7 +162,7 @@ pub(super) fn pierced_and_paired<T: Decide>(
                 return Err(twice);
             }
         }
-        for c in &contacts.vv {
+        for c in contacts.vv() {
             let (own, other) = match operand {
                 Operand::A => (c.a, c.b),
                 Operand::B => (c.b, c.a),
@@ -798,13 +801,25 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Ok(Some(n)) => n,
             // A spline face, read at the chart point the sweep placed the
             // pierce at (`chart`); one it placed at none refuses C5's
-            // typed refusal, naming the kind. That `p` has no second foot
-            // on another in-trim sheet within the band is the placement's
-            // claim (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // typed refusal, naming the kind. The placement certifies no
+            // second in-trim sheet within the band of `p`, so this reads
+            // one sheet's normal as the face's
+            // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // The chart point is a place, so the normal every germ and
+            // side below is built on exists at a scalar that holds the
+            // lane, which carries no tangent. A scalar with none reads no
+            // lever of this face either (`pierced_lever` below), and is
+            // refused here by that refusal, `NoLane`: before this face's
+            // normal is read, and so before the sectors are built
+            // (`build_sectors`), the cone-apex refusal
+            // (`CurvedBooleanUnsupported`) and the lever, each of which
+            // main reached first at a dual. An interim
+            // (`work/scalar/a-dual-pierces-a-spline-face-on-the-value-channel.md`).
             Ok(None) => {
-                use crate::face_normal::SplineNormalError;
+                use crate::face_normal::{PierceNormalRefusal, SplineNormalError};
                 let uv = chart.ok_or_else(unbuilt)?;
-                crate::face_normal::spline_outward_normal_at(
+                crate::face_normal::spline_pierce_normal(
+                    T::nurbs_lane(),
                     pierced_body,
                     contact.face,
                     uv,
@@ -812,15 +827,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     band,
                 )
                 .map_err(|e| match e {
-                    SplineNormalError::At(refusal) => refused(refusal),
+                    PierceNormalRefusal::NoLane => BooleanError::PierceLeverUnread {
+                        operand: pierced_op,
+                        face: contact.face,
+                        cause: geom_brep::ChartArmRefusal::NoLane,
+                    },
+                    PierceNormalRefusal::Read(SplineNormalError::At(refusal)) => refused(refusal),
                     // A pending face has no surface: the kind has no arm.
-                    SplineNormalError::PlaceholderChart => unbuilt(),
-                    SplineNormalError::StaleFace | SplineNormalError::NotSpline => {
-                        BooleanError::ClassificationInvariant {
-                            what: "a pierced face the point door read no arm for is not a \
-                                   live spline face",
-                        }
-                    }
+                    PierceNormalRefusal::Read(SplineNormalError::PlaceholderChart) => unbuilt(),
+                    PierceNormalRefusal::Read(
+                        SplineNormalError::StaleFace | SplineNormalError::NotSpline,
+                    ) => BooleanError::ClassificationInvariant {
+                        what: "a pierced face the point door read no arm for is not a \
+                               live spline face",
+                    },
                 })?
             }
             Err(refusal) => return Err(refused(refusal)),
@@ -951,7 +971,23 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         if s.end_edge() {
             read_against.push((s.he, datum));
         }
-        let side = pierce_side(
+        // An edge, or a divider's section of its face, leaving the vertex
+        // reads its side by where it goes past it
+        // ([`super::sectors::departure_code`]); a bound with no departure
+        // by its direction, charged, refusing where the charge ties it.
+        let departs = match (
+            on_wall[k].or(on_wall[(k + n - 1) % n]),
+            s.carried.as_deref(),
+        ) {
+            (None, Some(carried)) => match &carried.end {
+                Some(span) => {
+                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
+                }
+                None => None,
+            },
+            _ => None,
+        };
+        let first = pierce_side(
             s.end,
             s.end_reach,
             datum.normal,
@@ -959,6 +995,22 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             datum.lever.within(s.end_reach.lever().length()),
             crate::link::metric::Reading::plain(band),
         );
+        let side = match departs {
+            // The side is the departure's; a first-order tie of the
+            // bound's direction with the face is kept, for the readers of
+            // the tangency.
+            Some(code) if code != SideCode::On => Ok((
+                code,
+                first
+                    .ok()
+                    .and_then(|(_, on)| on)
+                    .filter(|on| on.by.at_first_order()),
+            )),
+            _ => first.and_then(|(code, on)| {
+                super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
+                Ok((code, on))
+            }),
+        };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
             Err(BooleanError::Escalated {
@@ -1029,6 +1081,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // A glued pair is read through its record: a tangency lumps by
         // its curving, a one-carrier pair by the relation the glue door
         // recorded, and neither reads the sector's tilt again.
+        // A point touch decided at this vertex: the sector's face meets
+        // the pierced face's carrier at the vertex alone and stands
+        // outside its solid everywhere else.
+        if declared.touches_at_vertex((piercing, vertex), s.face, pierced_op, contact.face) {
+            for e in [k, (k + 1) % n] {
+                entries[e].class = SideCode::Out;
+                entries[e].lumped = true;
+            }
+            continue;
+        }
         let class = declared.class_of(piercing, s.face, pierced_op, contact.face);
         // A junction touches the face only at the rim, as a tangency
         // touches it only along its locus: it takes the tangent sector's
@@ -1078,6 +1140,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 s.face,
                 s.reached_bounds(),
                 s.arm,
+                declared.tangent_locus(piercing, s.face, pierced_op, contact.face),
                 read,
                 band,
             )?;
@@ -1085,7 +1148,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             tangent[k] = true;
             continue;
         }
-        let rel = match declared.glued_relation(piercing, s.face, pierced_op, contact.face) {
+        let rel = match declared.glued_use(
+            (piercing, piercing_body, s.face),
+            (pierced_op, pierced_body, contact.face),
+        ) {
             Some(rel) => rel,
             None => {
                 return Err(unglued_flat_sector(
@@ -1101,7 +1167,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => (s.face, contact.face),
                 Operand::B => (contact.face, s.face),
             });
-            let aligned = matches!(rel, geom_brep::CarrierRelation::SameOriented);
+            let aligned = rel.aligned();
             if keeper == piercing {
                 for (edge, _) in super::sectors::bound_edges(orbit_body, s) {
                     fates.edges.push(super::fate::FateEdge {
@@ -1905,114 +1971,269 @@ fn ring_struts<T: Decide>(
 
 /// **A node of a pair's section, built** (the sibling of the pierce
 /// ring, [`mint_ring`]): the node the section value lists (`node`, C5),
-/// inside A's face `faces.0` and B's face `faces.1`, which the walls are
-/// tangent at. Neither operand has a vertex there, so each wall takes a
-/// ring vertex at the node ([`ring_vertex_in`]) and the section's four
-/// arcs leave it.
+/// which the walls are tangent at, with a site in each operand
+/// ([`NodeSide`]). An operand with no vertex there takes a ring vertex in
+/// its face ([`ring_vertex_in`]); an operand's own vertex there (a seam
+/// or a rim through the node) is its site, and the null edges land in
+/// its fan ([`read_site`], [`site_fan`], [`crate::star::arc_site`]). The
+/// section's four arcs leave the node.
 ///
-/// **One germ per arc end.** `arcs` names the component whose end leaves
-/// the node along each ray, in the rays' turn about the node's normal
-/// `n̂` ([`geom_brep::SectionNode::ray_index`]); each germ runs along its
-/// ray and rides that component, both as the value lists them, so
-/// nothing about a germ is decided here.
+/// **One germ per arc end both walls reach.** Each germ runs along its
+/// ray, in the rays' turn about the node's normal `n̂`
+/// ([`geom_brep::SectionNode::ray_index`]), between the face of each
+/// operand that holds the ray at its site, and rides the component whose
+/// end leaves the node along it (`arc`), as the value lists them, so
+/// nothing about a germ is decided here. A wall that ends at a rim
+/// through the node reaches two of the rays, and the two beyond the rim
+/// get no germ. Two rims leave one ray, and their caps cross in a line
+/// through the node, the one germ decided here: its direction is the
+/// caps' line, signed into both (`bool_node_cap_line`).
 ///
 /// **The runs.** Round the node the surfaces' sides alternate sector by
 /// sector, as the value lists them. Which side of a wall is its solid's
 /// material is the face's sense: its outward normal against `n̂`, read
-/// once per face ([`super::node::wall_sense`]). The runs are the two
+/// once per wall ([`super::node::wall_sense`]). The runs are the two
 /// opposite sectors of B's wall inside A's material: those where B lies
 /// on the side of A its material is, below A along `n̂` where A's
-/// outward normal is `n̂`. The node is a pierce of B's face by A's ring
-/// vertex with those runs: B's ring, minted as the pierce's ring
-/// ([`mint_ring`]), spans them In, and A's struts span the same sectors
-/// on A's wall. A run starts at its sector's bound counterclockwise of
-/// the other about B's outward normal ([`node_runs`]): in the listed
-/// turn where that normal is `n̂`, the turn reversed where it is `−n̂`. Both
-/// rings hang their struts by one tree ([`ring_struts`]), ordered about
-/// B's normal, A's facing each germ with the other half of its strut
-/// from B's, as a held pierce's strut does ([`faces_holding_pierce`]);
-/// where the walls' senses differ A's normal at the node is B's
-/// reversed, so A's struts read each run in A's own turn: from B's end
-/// germ, In. `arm` meters the germs' order.
+/// outward normal is `n̂`. The node is a pierce of B's wall by A's vertex
+/// with those runs: B's null edges span them In, and A's span the same
+/// sectors on A's wall. A run starts at its sector's bound
+/// counterclockwise of the other about B's outward normal
+/// ([`node_runs`]): in the listed turn where that normal is `n̂`, the turn
+/// reversed where it is `−n̂`. Two rings hang their struts by one tree
+/// ([`ring_struts`]), ordered about B's normal, A's facing each germ with
+/// the other half of its strut from B's, as a held pierce's strut does
+/// ([`faces_holding_pierce`]); where the walls' senses differ A's normal
+/// at the node is B's reversed, so A's null edges read each run in A's
+/// own turn: from B's end germ, In. `arm` meters the germs' order.
+///
+/// **At a rim one run is left**, between the two germs that remain: each
+/// ray keeps the end of its run it is, and where a run has lost a germ
+/// the other run's, or the caps' line, takes that end. The run is the
+/// same on both walls, so a wall the node lies inside hangs one strut.
+///
+/// **An operand's edges through the node** each take the side of the
+/// sector they leave into: out of the other's material in a run's sector
+/// where the normals agree, in it otherwise, and B's in A's material in a
+/// run's sector.
 ///
 /// # Errors
 ///
 /// Either face's normal refusing at the node, or its sense
-/// ([`super::node::wall_sense`]); [`germ_order`]'s and [`mint_ring`]'s
-/// refusals; the Euler operators'.
-#[allow(clippy::too_many_arguments)]
+/// ([`super::node::wall_sense`]); [`read_site`]'s and [`site_fan`]'s,
+/// [`germ_order`]'s and [`mint_ring`]'s refusals; `arc`'s; the Euler
+/// operators'. [`BooleanError::NodeUnbuilt`] (`OnBoundary`) for a rim
+/// whose cap the partner's wall crosses ([`rim_clear`]), naming its
+/// operand, and for two rims whose caps' line lies in the walls' tangent
+/// plane or that leave no two germs.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
-    faces: (crate::entity::FaceKey, crate::entity::FaceKey),
+    sides: (NodeSide, NodeSide),
+    tips: &[crate::sector_shape::SlitTips; 2],
     node: &geom_brep::SectionNode<T>,
-    arcs: [usize; 4],
+    arc: &dyn Fn(
+        usize,
+        (crate::entity::FaceKey, crate::entity::FaceKey),
+    ) -> Result<SectionPick, BooleanError>,
     arm: geom_core::Lever<T>,
     band: Band,
     tol: Tol,
-) -> Result<RingOut<T>, BooleanError> {
+) -> Result<NodeOut<T>, BooleanError> {
     let point = node.point;
-    // Each face's outward normal at the node, which it lies on.
+    let lead = (sides.0.lead()?, sides.1.lead()?);
+    // Each wall's outward normal at the node, which it lies on.
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
-        match crate::face_normal::face_outward_normal_at(body, face, point, band) {
-            Ok(Some(n)) => Ok(n.vec()),
-            Ok(None) => Err(BooleanError::ClassificationInvariant {
+        match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
+            Ok(Ok(n)) => Ok(n.vec()),
+            // A node's faces are cylinder walls (`node::is_wall`), which
+            // have an arm at every point off the axis, so a declined normal
+            // here is a torn record whatever the reason.
+            Ok(Err(_)) => Err(BooleanError::ClassificationInvariant {
                 what: "a node's face has no outward normal",
             }),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
         }
     };
-    let normal = outward(Operand::B, b, faces.1)?;
-    let cells = (
-        faces,
-        (super::Locus::InFace(faces.0), super::Locus::InFace(faces.1)),
-    );
-    // Each face's sense: its outward normal along the node's normal or
+    let normal = outward(Operand::B, b, lead.1)?;
+    // Each wall's sense: its outward normal along the node's normal or
     // against it, the walls being tangent there.
     let along = |operand, body: &Body<T>, face| -> Result<bool, BooleanError> {
         super::node::wall_sense(outward(operand, body, face)?, node.normal, arm, band)
     };
-    let (a_along, b_along) = (
-        along(Operand::A, a, faces.0)?,
-        along(Operand::B, b, faces.1)?,
-    );
+    let (a_along, b_along) = (along(Operand::A, a, lead.0)?, along(Operand::B, b, lead.1)?);
     let normals_agree = a_along == b_along;
-    let rays = node.rays();
-    let germ = |i: usize| -> Germ<T> {
-        (
-            cells,
-            Leaned::upright(rays[i]),
-            SectionPick::Component(arcs[i]),
+    let sectors = node_run_sectors(node, a_along);
+    // Each operand's vertex there, read before either wall is written.
+    let star = |operand: Operand, body: &Body<T>, side: &NodeSide, along: bool| match side {
+        NodeSide::Lone(_) => Ok(None),
+        NodeSide::Site(v, walls) => read_site(
+            (operand, body, *v),
+            &tips[operand.index()],
+            (walls, lead),
+            node,
+            along,
+            band,
         )
+        .map(Some),
     };
-    let run_germs = node_runs(node, a_along, b_along).map(|(s, e)| (germ(s), germ(e)));
-    // A's struts, one per run, hung by the ring's tree.
-    let (wa, loop_a) = ring_vertex_in(a, faces.0, point, tol)?;
-    let provisional: Vec<PlannedRun<T>> = run_germs
+    let stars = (
+        star(Operand::A, a, &sides.0, a_along)?,
+        star(Operand::B, b, &sides.1, b_along)?,
+    );
+    let rim = |star: &Option<SiteStar<T>>| star.as_ref().and_then(|s| s.rim);
+    let unbuilt = |operand| BooleanError::NodeUnbuilt {
+        a_face: lead.0,
+        b_face: lead.1,
+        why: super::NodeWhy::OnBoundary(operand),
+    };
+    // Both rims are read before either fan, so the operand a refusal
+    // names is the one whose cap the partner's wall crosses.
+    for (operand, star) in [(Operand::A, &stars.0), (Operand::B, &stars.1)] {
+        if rim(star).is_some_and(|rim| !rim_clear(operand, rim.gap, sectors, normals_agree)) {
+            return Err(unbuilt(operand));
+        }
+    }
+    let fan = |operand, star: &Option<SiteStar<T>>, partner: Option<Rim<T>>, along| {
+        star.as_ref()
+            .map(|star| {
+                site_fan(
+                    operand,
+                    star,
+                    partner.map(|rim| rim.gap),
+                    lead,
+                    (along, normals_agree, sectors),
+                )
+            })
+            .transpose()
+    };
+    let fans = (
+        fan(Operand::A, &stars.0, rim(&stars.1), a_along)?,
+        fan(Operand::B, &stars.1, rim(&stars.0), b_along)?,
+    );
+    // What two rims leave unbuilt names the first operand that has one.
+    let rimmed = if rim(&stars.0).is_some() {
+        Operand::A
+    } else {
+        Operand::B
+    };
+    let rays = node.rays();
+    let face_at = |fan: &Option<Fan>, lead, ray: usize| match fan {
+        Some(fan) => fan.ray_face[ray],
+        None => Some(lead),
+    };
+    // One germ per ray both walls reach.
+    let mut ray_germs = [None; 4];
+    for (i, &ray) in rays.iter().enumerate() {
+        let (Some(fa), Some(fb)) = (face_at(&fans.0, lead.0, i), face_at(&fans.1, lead.1, i))
+        else {
+            continue;
+        };
+        let faces = (fa, fb);
+        let cells = (faces, (super::Locus::InFace(fa), super::Locus::InFace(fb)));
+        let germ: Germ<T> = (cells, Leaned::upright(ray), arc(i, faces)?);
+        ray_germs[i] = Some(germ);
+    }
+    // Two caps that cut each other at the node cross in one line, which
+    // leaves the node into both: against either wall's outward normal.
+    let cap_line = |fan: &Option<Fan>| fan.as_ref().and_then(|f| f.cap_line);
+    let line_germ: Option<Germ<T>> = match (cap_line(&fans.0), cap_line(&fans.1)) {
+        (None, None) => None,
+        (Some((_, ca)), Some((_, cb))) => {
+            let (Some(ra), Some(rb)) = (rim(&stars.0), rim(&stars.1)) else {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a cap cut at a node has no rim",
+                });
+            };
+            // With opposed senses a clear rim runs along the sectors
+            // that are not the runs', so two rims share that sector
+            // pair, where neither wall is inside the other's: both
+            // halves of each rim lie out of the partner, and neither cap
+            // is cut.
+            if !normals_agree {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "two caps cut each other at a node of walls with opposed senses",
+                });
+            }
+            let line = ra.normal.cross(rb.normal).normalize();
+            let dir = match decide(
+                "bool_node_cap_line",
+                Margin::levered(line.dot(normal), arm),
+                band,
+            ) {
+                Ok(Sign::Negative) => line,
+                Ok(Sign::Positive) => -line,
+                Ok(Sign::Zero) => return Err(unbuilt(rimmed)),
+                Err(diag) => {
+                    return Err(BooleanError::coincidence(
+                        Coincide::Sectors,
+                        DeclarationRead::Moot,
+                        diag,
+                    ));
+                }
+            };
+            let cells = (
+                (ca, cb),
+                (super::Locus::InFace(ca), super::Locus::InFace(cb)),
+            );
+            Some((cells, Leaned::upright(dir), SectionPick::Only))
+        }
+        _ => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "one cap at a node is cut by the other, which it does not cut",
+            });
+        }
+    };
+    let germ_of = |g: NodeGerm| match g {
+        NodeGerm::OnRay(i) => ray_germs[i],
+        NodeGerm::CapLine => line_germ,
+    };
+    let live = |g: NodeGerm| germ_of(g).is_some();
+    // The runs, each from its start germ to its end. With every ray live
+    // they are the node's two. A rim leaves two germs, the rays its wall
+    // reaches or one of them and the caps' line, and one run between
+    // them: each ray keeps the end of its run it is, the start or the
+    // end, and the line takes the other.
+    let base = node_runs(node, a_along, b_along);
+    let runs: Vec<(NodeGerm, NodeGerm)> = if (0..4).all(|i| ray_germs[i].is_some()) {
+        base.iter()
+            .map(|&(s, e)| (NodeGerm::OnRay(s), NodeGerm::OnRay(e)))
+            .collect()
+    } else {
+        let starts: Vec<usize> = base
+            .iter()
+            .map(|r| r.0)
+            .filter(|&i| live(NodeGerm::OnRay(i)))
+            .collect();
+        let ends: Vec<usize> = base
+            .iter()
+            .map(|r| r.1)
+            .filter(|&i| live(NodeGerm::OnRay(i)))
+            .collect();
+        match (&starts[..], &ends[..], line_germ.is_some()) {
+            (&[s], &[e], false) => vec![(NodeGerm::OnRay(s), NodeGerm::OnRay(e))],
+            (&[s], &[], true) => vec![(NodeGerm::OnRay(s), NodeGerm::CapLine)],
+            (&[], &[e], true) => vec![(NodeGerm::CapLine, NodeGerm::OnRay(e))],
+            _ => return Err(unbuilt(rimmed)),
+        }
+    };
+    let run_germs: Vec<(Germ<T>, Germ<T>)> = runs
         .iter()
-        .map(|&(s, e)| PlannedRun {
-            edge: crate::entity::EdgeKey::default(),
-            germs: (s, e),
-            order: [(s.1, arm), (e.1, arm)],
-            bends: [None, None],
+        .map(|&(s, e)| match (germ_of(s), germ_of(e)) {
+            (Some(s), Some(e)) => Ok((s, e)),
+            _ => Err(BooleanError::ClassificationInvariant {
+                what: "a node's run ends at a germ the node does not mint",
+            }),
         })
-        .collect();
-    let contact = VfContact {
-        vertex: wa,
-        face: faces.1,
+        .collect::<Result<_, _>>()?;
+    let arcs = |fan: &Option<Fan>| fan.as_ref().map(|f| f.arcs(&runs, live)).transpose();
+    let fan_arcs = (arcs(&fans.0)?, arcs(&fans.1)?);
+    let planned = |edge: crate::entity::EdgeKey, (s, e): (Germ<T>, Germ<T>)| PlannedRun {
+        edge,
+        germs: (s, e),
+        order: [(s.1, arm), (e.1, arm)],
+        bends: [None, None],
     };
-    let plan = RingPlan {
-        contact,
-        piercing: Operand::A,
-        point,
-        normal,
-        strut_side: NewVertexSide::Below,
-        runs: provisional,
-    };
-    let runs: Vec<(usize, &RingPlan<T>, &PlannedRun<T>)> =
-        plan.runs.iter().map(|run| (0, &plan, run)).collect();
-    let (tree, _) = ring_struts(&runs, normal, (Operand::A, faces.1), band)?;
-    let mut edges = Vec::new();
-    let mut strut_edge = BTreeMap::new();
     // The runs' starts and the tree's facing turn about B's normal, and
     // `mev_null_run` reads a run in A's own turn (the sense theorem's
     // forward wedge, `join`'s module docs). Where the normals agree that
@@ -2025,49 +2246,604 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     } else {
         NewVertexSide::Below
     };
-    crate::star::hang_ring(a, (wa, loop_a), &tree, run_side, |strut, mint| {
-        let (start_germ, end_germ) = run_germs[strut.run];
-        // The halves face A's start and end; the record keeps B's slot
-        // order, slot k one germ in both (the null-edge pair's contract).
-        let [a_start, a_end] = mint.halves;
-        let (start_he, end_he) = if normals_agree {
-            (a_start, a_end)
+    let mut out = NodeOut {
+        edges: Vec::new(),
+        pairs: Vec::new(),
+        ring: None,
+        classes: Vec::new(),
+    };
+    let mut strut_edge = BTreeMap::new();
+    // Run `run`'s null edge in `operand`'s wall, as its record: the
+    // halves face the minting wall's own start and end, and the record
+    // keeps B's slot order, slot k one germ in both (the null-edge pair's
+    // contract), so A's are swapped where the normals are opposed.
+    let record = |operand: Operand, run: usize, mint: crate::star::NullRunMint, dangling| {
+        let (start_germ, end_germ) = run_germs[run];
+        let [start, end] = mint.halves;
+        let (start_he, end_he) = if operand == Operand::B || normals_agree {
+            (start, end)
         } else {
-            (a_end, a_start)
+            (end, start)
         };
-        strut_edge.insert(strut.run, mint.created.edge);
-        edges.push(BoolNullEdgeRecord {
-            operand: Operand::A,
+        BoolNullEdgeRecord {
+            operand,
             at_vertex: mint.at,
             edge: mint.created.edge,
             attr: mint.attr,
-            dangling: true,
+            dangling,
             germs: [half_germ(start_he, start_germ), half_germ(end_he, end_germ)],
-        });
-        Ok::<_, BooleanError>(())
-    })?;
-    let plan = RingPlan {
-        runs: plan
-            .runs
-            .into_iter()
-            .enumerate()
-            .map(|(i, run)| {
-                Ok(PlannedRun {
-                    edge: *strut_edge
-                        .get(&i)
-                        .ok_or(BooleanError::ClassificationInvariant {
-                            what: "a node's run has no strut on A's side",
-                        })?,
-                    ..run
-                })
-            })
-            .collect::<Result<_, BooleanError>>()?,
-        ..plan
+        }
     };
-    let mut out = mint_ring(b, &[&plan], band, tol)?;
-    edges.append(&mut out.edges);
-    out.edges = edges;
+    let mut a_minted = |run: usize, mint: crate::star::NullRunMint, dangling: bool| {
+        strut_edge.insert(run, mint.created.edge);
+        out.edges.push(record(Operand::A, run, mint, dangling));
+    };
+    let a_vertex = match (&sides.0, &fans.0, &fan_arcs.0) {
+        (&NodeSide::Site(v, _), Some(fan), Some(arcs)) => {
+            for &(run, arc) in arcs {
+                let site =
+                    crate::star::arc_site(&*a, v, &fan.entries, arc, || format!("node run {run}"));
+                let mint = a.mev_null_run(site, run_side)?;
+                a_minted(run, mint, site.dangling());
+            }
+            v
+        }
+        // No vertex of A's there: a ring vertex, its struts hung by the
+        // ring's tree.
+        _ => {
+            let (wa, loop_a) = ring_vertex_in(a, lead.0, point, tol)?;
+            let plan = RingPlan {
+                contact: VfContact {
+                    vertex: wa,
+                    face: lead.1,
+                },
+                piercing: Operand::A,
+                point,
+                normal,
+                strut_side: NewVertexSide::Below,
+                runs: run_germs
+                    .iter()
+                    .map(|&germs| planned(crate::entity::EdgeKey::default(), germs))
+                    .collect(),
+            };
+            let runs: Vec<(usize, &RingPlan<T>, &PlannedRun<T>)> =
+                plan.runs.iter().map(|run| (0, &plan, run)).collect();
+            let (tree, _) = ring_struts(&runs, normal, (Operand::A, lead.1), band)?;
+            crate::star::hang_ring(a, (wa, loop_a), &tree, run_side, |strut, mint| {
+                a_minted(strut.run, mint, true);
+                Ok::<_, BooleanError>(())
+            })?;
+            wa
+        }
+    };
+    if let (&NodeSide::Site(v, _), Some(fan)) = (&sides.0, &fans.0) {
+        // An edge of A's in a run's sector lies where the run does.
+        let classes = fan
+            .entries
+            .iter()
+            .filter(|e| e.real)
+            .map(|e| {
+                let out = e.moved == normals_agree;
+                (e.he, if out { SideCode::Out } else { SideCode::In })
+            })
+            .collect();
+        out.classes.push((Operand::A, v, classes));
+    }
+    let a_edge = |run: usize| {
+        strut_edge
+            .get(&run)
+            .copied()
+            .ok_or(BooleanError::ClassificationInvariant {
+                what: "a node's run has no null edge on A's side",
+            })
+    };
+    match (&sides.1, &fans.1, &fan_arcs.1) {
+        // B's vertex there: its runs, B's sectors inside A's material, land
+        // in its fan on the In side.
+        (&NodeSide::Site(v, _), Some(fan), Some(arcs)) => {
+            let site_of_pair = match sides.0 {
+                NodeSide::Site(va, _) => PairSite::VertexVertex(super::VvContact { a: va, b: v }),
+                NodeSide::Lone(face) => PairSite::VertexBOnFaceA(VfContact { vertex: v, face }),
+            };
+            for &(run, arc) in arcs {
+                let site =
+                    crate::star::arc_site(&*b, v, &fan.entries, arc, || format!("node run {run}"));
+                let mint = b.mev_null_run(site, NewVertexSide::Below)?;
+                out.edges
+                    .push(record(Operand::B, run, mint, site.dangling()));
+                out.pairs.push(NullEdgePairRecord {
+                    a_edge: a_edge(run)?,
+                    b_edge: mint.created.edge,
+                    site: site_of_pair,
+                });
+            }
+            let classes = fan
+                .entries
+                .iter()
+                .filter(|e| e.real)
+                .map(|e| (e.he, if e.moved { SideCode::In } else { SideCode::Out }))
+                .collect();
+            out.classes.push((Operand::B, v, classes));
+            if let NodeSide::Lone(face) = sides.0 {
+                out.ring = Some(PierceRingRecord {
+                    operand: Operand::A,
+                    face,
+                    ring_vertex: a_vertex,
+                    pierces: vec![v],
+                    ties: Vec::new(),
+                });
+            }
+        }
+        // No vertex of B's there: the node is a pierce of B's face by A's
+        // vertex, and B's ring is the pierce's.
+        _ => {
+            let plan = RingPlan {
+                contact: VfContact {
+                    vertex: a_vertex,
+                    face: lead.1,
+                },
+                piercing: Operand::A,
+                point,
+                normal,
+                strut_side: NewVertexSide::Below,
+                runs: run_germs
+                    .iter()
+                    .enumerate()
+                    .map(|(run, &germs)| Ok(planned(a_edge(run)?, germs)))
+                    .collect::<Result<_, BooleanError>>()?,
+            };
+            let mut ring = mint_ring(b, &[&plan], band, tol)?;
+            out.edges.append(&mut ring.edges);
+            out.pairs = ring.pairs;
+            out.ring = Some(ring.ring);
+        }
+    }
     Ok(out)
+}
+
+/// **An operand's site of a node** ([`mint_node`]).
+pub(super) enum NodeSide {
+    /// No vertex of the operand stands at the node, which lies inside
+    /// this face of its wall.
+    Lone(crate::entity::FaceKey),
+    /// This vertex of the operand stands at the node, with these faces
+    /// of its wall round it.
+    Site(VertexKey, BTreeSet<crate::entity::FaceKey>),
+}
+
+impl NodeSide {
+    /// A face of the wall at the node: the one whose normal and sense
+    /// stand for the wall's there.
+    fn lead(&self) -> Result<crate::entity::FaceKey, BooleanError> {
+        match self {
+            Self::Lone(face) => Ok(*face),
+            Self::Site(_, walls) => {
+                walls
+                    .first()
+                    .copied()
+                    .ok_or(BooleanError::ClassificationInvariant {
+                        what: "a node's vertex stands on no face of its wall",
+                    })
+            }
+        }
+    }
+}
+
+/// What [`mint_node`] minted: both walls' null edges, A's then B's, each
+/// run's pair, the ring a wall with no vertex at the node took where the
+/// other's vertex pierces it (B's, where neither has one), and the class
+/// of every edge of an operand's vertex there, by the half-edge leaving
+/// it.
+pub(super) struct NodeOut<T: geom_core::Real> {
+    pub edges: Vec<BoolNullEdgeRecord<T>>,
+    pub pairs: Vec<NullEdgePairRecord>,
+    pub ring: Option<PierceRingRecord>,
+    #[allow(clippy::type_complexity)]
+    pub classes: Vec<(Operand, VertexKey, Vec<(HalfEdgeKey, SideCode)>)>,
+}
+
+/// One bound of a node site's fan as its runs read it: an edge of the
+/// vertex's orbit, or a stand-in for a sector of the node no edge leaves
+/// into, in the corner after `he`.
+#[derive(Clone, Copy, Debug)]
+struct FanEntry {
+    he: HalfEdgeKey,
+    real: bool,
+    /// Whether it lies where a run does.
+    moved: bool,
+}
+
+impl crate::star::Member for FanEntry {
+    fn he(&self) -> HalfEdgeKey {
+        self.he
+    }
+    fn real(&self) -> bool {
+        self.real
+    }
+    fn moved(&self) -> bool {
+        self.moved
+    }
+}
+
+/// A germ of a node: the arc leaving along one of its four rays, or the
+/// line two caps standing at it cross in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NodeGerm {
+    OnRay(usize),
+    CapLine,
+}
+
+/// What follows an edge of a node site's vertex round its orbit.
+#[derive(Clone, Copy, Debug)]
+enum NodeCorner<T: geom_core::Real> {
+    /// A face of the operand's wall the sweep read at the node.
+    Wall(crate::entity::FaceKey),
+    /// The plane face the wall ends at across a rim through the node,
+    /// with its outward normal.
+    Cap(crate::entity::FaceKey, Vec3<T>),
+}
+
+/// The far side of a rim through a node: the sector of the node the
+/// wall does not reach, and the cap standing there.
+#[derive(Clone, Copy, Debug)]
+struct Rim<T: geom_core::Real> {
+    gap: usize,
+    normal: Vec3<T>,
+}
+
+/// An operand's vertex at a node, read on its own ([`read_site`]): each
+/// edge leaving it in orbit order, with the node's sector it leaves into
+/// and the corner after it, and its rim where it has one.
+struct SiteStar<T: geom_core::Real> {
+    reals: Vec<(HalfEdgeKey, usize, NodeCorner<T>)>,
+    rim: Option<Rim<T>>,
+}
+
+/// An operand's vertex at a node, read for the node's runs
+/// ([`site_fan`]).
+struct Fan {
+    /// The orbit's edges in orbit order, with a stand-in for each sector
+    /// of the node between two of them that the wall reaches.
+    entries: Vec<FanEntry>,
+    /// The face of the corner each of the node's rays leaves into; none
+    /// for a ray beyond the operand's rim.
+    ray_face: [Option<crate::entity::FaceKey>; 4],
+    /// The entry each ray comes before in orbit order.
+    ray_at: [Option<usize>; 4],
+    /// Where the partner's cap cuts this operand's: the entry the caps'
+    /// line comes before, and the cap.
+    cap_line: Option<(usize, crate::entity::FaceKey)>,
+}
+
+impl Fan {
+    /// Each arc of the fan a run of `runs` moves, with the run's index,
+    /// in the order their null edges are minted: an arc holding no edge
+    /// first. Its strut hangs in the corner after an edge
+    /// ([`crate::star::arc_site`]), which may be an edge another run
+    /// moves to its copy, so it is hung while that edge still leaves the
+    /// vertex; a run that moves edges reads its fan in the body as it
+    /// then stands. `live` says which germs the node mints.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::ClassificationInvariant`] where the fan's arcs are
+    /// not the runs': an arc that does not end at the two germs of one.
+    fn arcs(
+        &self,
+        runs: &[(NodeGerm, NodeGerm)],
+        live: impl Fn(NodeGerm) -> bool,
+    ) -> Result<Vec<(usize, crate::star::Run)>, BooleanError> {
+        let torn = || BooleanError::ClassificationInvariant {
+            what: "a node site's fan parts where the node's runs do not",
+        };
+        let n = self.entries.len();
+        let germ_at = |k: usize| {
+            (0..4)
+                .map(NodeGerm::OnRay)
+                .chain([NodeGerm::CapLine])
+                .find(|&g| {
+                    live(g)
+                        && match g {
+                            NodeGerm::OnRay(i) => self.ray_at[i] == Some(k),
+                            NodeGerm::CapLine => self.cap_line.is_some_and(|(at, _)| at == k),
+                        }
+                })
+        };
+        let arcs = crate::star::runs(&self.entries);
+        if arcs.len() != runs.len() {
+            return Err(torn());
+        }
+        let mut out = Vec::with_capacity(arcs.len());
+        for arc in arcs {
+            let (Some(x), Some(y)) = (germ_at(arc.start), germ_at((arc.start + arc.len) % n))
+            else {
+                return Err(torn());
+            };
+            let run = runs
+                .iter()
+                .position(|&(s, e)| (s, e) == (x, y) || (s, e) == (y, x))
+                .ok_or_else(torn)?;
+            out.push((run, arc));
+        }
+        let holds_an_edge =
+            |arc: &crate::star::Run| (0..arc.len).any(|j| self.entries[(arc.start + j) % n].real);
+        out.sort_by_key(|(_, arc)| holds_an_edge(arc));
+        Ok(out)
+    }
+}
+
+/// **An operand's vertex at a node, read on its own**: the node's four
+/// rays cut the tangent plane into four sectors, and each edge leaving
+/// the vertex lies in the one its direction `d` does, read off the two
+/// rays' lines (`d`'s side of each, two plane-side reads levered at the
+/// wall's radius). The corner after an edge is a face of the wall the
+/// sweep read at the node (`walls`), or, once round the vertex, the plane
+/// face a rim through the node ends the wall at: the two halves of the
+/// rim leave into opposite sectors, the wall reaches the sector between
+/// them on its side, and the sector on the far side is the rim's gap,
+/// which no face of the operand lies in.
+///
+/// # Errors
+///
+/// - [`BooleanError::NodeUnbuilt`]: `EdgeAlongBranch` for an edge whose
+///   direction lies on a ray's line, along a branch of the section;
+///   `OnBoundary` for a corner that is neither (a curved face that is no
+///   face of the wall, a second plane face, or a cap the wall meets in a
+///   reflex or flat edge);
+/// - a direction's side, or the rim's wedge, in band escalates
+///   [`Coincide::Sectors`];
+/// - the star walk's faults.
+fn read_site<T: Decide + crate::props::AtRestPolicy>(
+    (operand, body, vertex): (Operand, &Body<T>, VertexKey),
+    tips: &crate::sector_shape::SlitTips,
+    (walls, lead): (
+        &BTreeSet<crate::entity::FaceKey>,
+        (crate::entity::FaceKey, crate::entity::FaceKey),
+    ),
+    node: &geom_brep::SectionNode<T>,
+    along: bool,
+    band: Band,
+) -> Result<SiteStar<T>, BooleanError> {
+    let unbuilt = |why| BooleanError::NodeUnbuilt {
+        a_face: lead.0,
+        b_face: lead.1,
+        why,
+    };
+    let on_boundary = || unbuilt(super::NodeWhy::OnBoundary(operand));
+    let star = crate::star::Star::walk(body, vertex, tips, band)
+        .map_err(|fault| super::sectors::star_fault(fault, operand, vertex, band))?;
+    let wall = match operand {
+        Operand::A => lead.0,
+        Operand::B => lead.1,
+    };
+    let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
+    let [l0, l1] = node.lines;
+    let escalated =
+        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    // Levered here and not through `bound_side`, whose reach is a
+    // bound's against a plane it may bend off: these two reads are of
+    // one direction against the node's two branch lines.
+    // `d = α·l₀ + β·l₁` in the tangent plane, `l₁` counterclockwise of
+    // `l₀` about the normal: `α` has the sign of `(d × l₁)·n̂`, `β` of
+    // `(l₀ × d)·n̂`.
+    let side = |x: T| -> Result<bool, BooleanError> {
+        match decide("bool_node_edge_sector", Margin::levered(x, arm), band) {
+            Ok(Sign::Positive) => Ok(true),
+            Ok(Sign::Negative) => Ok(false),
+            Ok(Sign::Zero) => Err(unbuilt(super::NodeWhy::EdgeAlongBranch(operand))),
+            Err(diag) => Err(escalated(diag)),
+        }
+    };
+    let mut reals = Vec::new();
+    for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
+        if !bound.real() {
+            continue;
+        }
+        let alpha = side(bound.dir.get().cross(l1).dot(node.normal))?;
+        let beta = side(l0.cross(bound.dir.get()).dot(node.normal))?;
+        let q = match (alpha, beta) {
+            (true, true) => 0,
+            (false, true) => 1,
+            (false, false) => 2,
+            (true, false) => 3,
+        };
+        let corner = if walls.contains(&sector.face) {
+            NodeCorner::Wall(sector.face)
+        } else {
+            match (face_plane(body, sector.face), sector.at) {
+                (Some(_), crate::star::StarFace::Tangent(n)) => {
+                    NodeCorner::Cap(sector.face, n.vec())
+                }
+                _ => return Err(on_boundary()),
+            }
+        };
+        reals.push((bound.he, q, corner));
+    }
+    let rays = node.rays();
+    let mut rim = None;
+    for &(_, q, corner) in &reals {
+        let NodeCorner::Cap(_, normal) = corner else {
+            continue;
+        };
+        // One cap's two edges are the halves of its rim, one conic of
+        // the wall, so they leave the vertex opposite; a second plane
+        // face at the vertex is a corner.
+        if rim.is_some() {
+            return Err(on_boundary());
+        }
+        let gap = orbit_step(q, along);
+        // The wall reaches the sector opposite the gap, whose rays are
+        // the gap's reversed: a convex rim has it on the cap's inner side.
+        let inward = -(rays[gap] + rays[(gap + 1) % 4]).normalize();
+        match decide(
+            "bool_node_rim_wedge",
+            Margin::levered(normal.dot(inward), arm),
+            band,
+        ) {
+            Ok(Sign::Negative) => {}
+            Ok(Sign::Positive | Sign::Zero) => return Err(on_boundary()),
+            Err(diag) => return Err(escalated(diag)),
+        }
+        rim = Some(Rim { gap, normal });
+    }
+    Ok(SiteStar { reals, rim })
+}
+
+/// The sector after `q` in the orbit's order round a node site: the
+/// orbit turns clockwise about the wall's outward normal and the sectors
+/// counterclockwise about the node's (`along`: the two normals are one).
+fn orbit_step(q: usize, along: bool) -> usize {
+    if along { (q + 3) % 4 } else { (q + 1) % 4 }
+}
+
+/// **A node site's star as the node's runs read it** ([`read_site`]'s
+/// reading, against the partner's rim). Between two edges in different
+/// sectors the sectors and rays their corner spans are known: across a
+/// face of the wall each such sector takes a stand-in entry, and each ray
+/// the corner's face; across the cap no ray leaves and no entry stands.
+///
+/// **An entry lies where a run does** (`moved`) by the side of the
+/// partner's material it is on. Sector by sector the walls' sides
+/// alternate, the runs' sectors (`sectors`) being those where B's wall is
+/// inside A's (`agree`: the walls' outward normals at the node are one).
+/// A partner with a rim ends there, so what lies in its gap is outside
+/// it. The cap stands where the rim's halves do: the wall along the rim
+/// lies on the side of the partner's wall the cap does, the partner's
+/// wall staying out of the cap's face ([`rim_clear`], which the caller
+/// has read of both operands). A cap whose rim's halves lie on opposite
+/// sides of the partner's rim is cut by the partner's cap, in the caps'
+/// line.
+///
+/// # Errors
+///
+/// [`BooleanError::NodeUnbuilt`] (`OnBoundary`): two edges in a row in one
+/// sector, whose order no read here gives.
+fn site_fan<T: Decide>(
+    operand: Operand,
+    star: &SiteStar<T>,
+    partner_gap: Option<usize>,
+    lead: (crate::entity::FaceKey, crate::entity::FaceKey),
+    (along, agree, sectors): (bool, bool, [usize; 2]),
+) -> Result<Fan, BooleanError> {
+    let on_boundary = || BooleanError::NodeUnbuilt {
+        a_face: lead.0,
+        b_face: lead.1,
+        why: super::NodeWhy::OnBoundary(operand),
+    };
+    // The partner's rim is clear ([`rim_clear`], the caller's reading):
+    // this wall is out of the partner's along it, so the sectors where
+    // it is inside are the partner's gap and the one opposite, and of
+    // those the gap alone lies beyond the partner's cap.
+    let moved = |q: usize| {
+        let inside = wall_inside(operand, q, sectors, agree) && partner_gap != Some(q);
+        match operand {
+            Operand::A => inside != agree,
+            Operand::B => inside,
+        }
+    };
+    let (mut entries, mut ray_face, mut ray_at) = (Vec::new(), [None; 4], [None; 4]);
+    let mut cap_line = None;
+    let reals = &star.reals;
+    // Each crossing of a ray, by the count of entries pushed before it:
+    // the entry it comes before is the next pushed, the first after the
+    // last.
+    let mut crossings = Vec::new();
+    for (k, &(he, q, corner)) in reals.iter().enumerate() {
+        let (_, next, _) = reals[(k + 1) % reals.len()];
+        if next == q {
+            return Err(on_boundary());
+        }
+        let here = moved(q);
+        entries.push(FanEntry {
+            he,
+            real: true,
+            moved: here,
+        });
+        let face = match corner {
+            NodeCorner::Wall(face) => face,
+            NodeCorner::Cap(cap, _) => {
+                if moved(next) != here {
+                    cap_line = Some((entries.len(), cap));
+                }
+                continue;
+            }
+        };
+        // Sector `i` runs from ray `i` to ray `i + 1`: the corner leaves
+        // sector `from` across its first ray turning clockwise about the
+        // node's normal, across its last turning counterclockwise.
+        let mut from = q;
+        loop {
+            let to = orbit_step(from, along);
+            let ray = if along { from } else { to };
+            if ray_face[ray].replace(face).is_some() {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a node site's orbit turns more than once through the node's sectors",
+                });
+            }
+            crossings.push((ray, entries.len()));
+            if to == next {
+                break;
+            }
+            entries.push(FanEntry {
+                he,
+                real: false,
+                moved: moved(to),
+            });
+            from = to;
+        }
+    }
+    let n = entries.len();
+    for (ray, at) in crossings {
+        ray_at[ray] = Some(at % n);
+    }
+    let cap_line = cap_line.map(|(at, cap)| (at % n, cap));
+    // Without a rim the orbit turns once through all four rays.
+    if star.rim.is_none() && ray_face.iter().any(Option::is_none) {
+        return Err(on_boundary());
+    }
+    Ok(Fan {
+        entries,
+        ray_face,
+        ray_at,
+        cap_line,
+    })
+}
+
+/// **Whether the partner's wall keeps out of the cap of `operand`'s rim**
+/// at a node: along the rim (the sectors beside its gap) the partner's
+/// wall lies out of this wall's material, so the cap, which stands where
+/// the rim's halves do, meets the partner's wall at the node alone.
+/// Where it lies inside (a bore's mouth across a rod) the partner's wall
+/// cuts the cap in a curve tangent to the rim at the node. `sectors` are
+/// the runs' ([`node_run_sectors`]), where B's wall is inside A's
+/// material, and `agree` whether the walls' outward normals are one.
+fn rim_clear(operand: Operand, gap: usize, sectors: [usize; 2], agree: bool) -> bool {
+    !wall_inside(operand.other(), (gap + 1) % 4, sectors, agree)
+}
+
+/// **Whether `operand`'s wall lies inside the partner's wall's material
+/// in sector `q` of a node.** `sectors` are the runs'
+/// ([`node_run_sectors`]), where B's wall is inside A's material; A's is
+/// inside B's in the other two where the walls' outward normals are one
+/// (`agree`), and in the runs' where they are opposed.
+fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> bool {
+    let in_run = sectors.contains(&q);
+    match operand {
+        Operand::A => in_run != agree,
+        Operand::B => in_run,
+    }
+}
+
+/// **The sectors a node's two runs lie in** ([`node_runs`]): the two
+/// opposite sectors of B's wall inside A's material, by index in the
+/// rays' turn about the node's normal.
+fn node_run_sectors<T: geom_core::Real>(
+    node: &geom_brep::SectionNode<T>,
+    a_along: bool,
+) -> [usize; 2] {
+    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    let first = if inside(0) { 0 } else { 1 };
+    [first, first + 2]
 }
 
 /// **A node's two runs**, each its start and end ray by index in the
@@ -2082,15 +2858,13 @@ pub(super) fn node_runs<T: geom_core::Real>(
     a_along: bool,
     b_along: bool,
 ) -> [(usize, usize); 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
-    let first = if inside(0) { 0 } else { 1 };
     // Sector `i` runs counterclockwise about the node's normal from ray
     // `i` to ray `i + 1`.
     let run = |i: usize| {
         let (x, y) = (i, (i + 1) % 4);
         if b_along { (y, x) } else { (x, y) }
     };
-    [run(first), run(first + 2)]
+    node_run_sectors(node, a_along).map(run)
 }
 
 /// A pierce [`faces_holding_pierce`] adds: its strut, its half of the
@@ -2300,10 +3074,6 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    // Unsourced lever: the ball about the pierce out to its runs'
-    // shortest arm, a neighbourhood the arm names rather than a region
-    // the extent home reads off the runs' geometry.
-    let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::unsourced(p, arm.length()));
     let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
@@ -2338,7 +3108,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 // the point outside.
                 if own
                     .iter()
-                    .any(|&o| one_carrier(piercing_body, o, face, &extent, band))
+                    .any(|&o| one_carrier(piercing_body, o, face, band))
                 {
                     return Ok(None);
                 }
@@ -2610,15 +3380,16 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// Whether faces `a` and `b` of `body` lie on one carrier, decided: by
-/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over `extent` where it has
-/// an arm for both, else datum by datum on their stored descriptions,
-/// each within the band (`bool_held_carrier_datum`). Anything undecided
-/// is `false`, which reads the face rather than passing it over.
-fn one_carrier<T: Decide>(
+/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over the ball enclosing
+/// both faces ([`super::carrier_pair::pair_extent`]) where it has an arm
+/// for both, else datum by datum on their stored descriptions, each
+/// within the band (`bool_held_carrier_datum`). Anything undecided, an
+/// extent that does not read included, is `false`, which reads the face
+/// rather than passing it over.
+fn one_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: crate::entity::FaceKey,
     b: crate::entity::FaceKey,
-    extent: &geom_brep::ConsumedExtent<T>,
     band: Band,
 ) -> bool {
     use geom_brep::{CarrierRelation, carrier_eq};
@@ -2626,8 +3397,11 @@ fn one_carrier<T: Decide>(
         crate::face_normal::face_carrier_desc(body, a),
         crate::face_normal::face_carrier_desc(body, b),
     ) {
+        let Ok(extent) = super::carrier_pair::pair_extent(body, a, body, b, band) else {
+            return false;
+        };
         return matches!(
-            carrier_eq(&x, &y, extent, band),
+            carrier_eq(&x, &y, &extent.consumed(), band),
             Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
         );
     }
@@ -2913,7 +3687,7 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
 /// `crate::sector_face::resolve`, `pierced_normal` from the one door
 /// ([`crate::face_normal`]) — and the sign above reads them as such, so
 /// neither is multiplied again here.
-pub(super) fn pierce_germ_dir<T: Decide>(
+pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     s: &super::sectors::BoolSector<T>,
     pierced_normal: geom_core::Vec3<T>,
     out: CutEnd,
@@ -2928,23 +3702,9 @@ pub(super) fn pierce_germ_dir<T: Decide>(
                 BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
             }
         })?;
-    // D9 row 5: where membership singles out one ray it is this one.
-    // Where a bound reads On, membership can read both rays out, which
-    // is no disagreement.
-    #[cfg(debug_assertions)]
-    if let Ok((along, against)) =
-        super::sectors::rays_within(line, &[s], DeclarationRead::Moot, band)
-    {
-        debug_assert!(
-            along || !against,
-            "the transition's germ {:?} ({out:?}) is outside the sector \
-             {:?}→{:?} (normal {:?}) and its opposite inside, against {pierced_normal:?}",
-            line.dir,
-            s.start,
-            s.end,
-            s.tangent().vec(),
-        );
-    }
+    // The germ is the transition's (`out`), not a membership reading: a
+    // bound read by its departure can stand on the side its direction
+    // does not.
     Ok(line)
 }
 
@@ -2964,7 +3724,7 @@ pub(super) fn pierce_germ_dir<T: Decide>(
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
-fn pierce_apex_germ<T: Decide>(
+fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     (piercing_body, operand): (&Body<T>, Operand),
     (vertex, s, apex): (VertexKey, &BoolSector<T>, &crate::sector_face::ConeApex<T>),
     (p, n_pierced): (geom_core::Point3<T>, OutwardNormal<T>),
@@ -3187,6 +3947,7 @@ mod tests {
         let vv = |a, b| VvContact { a, b };
         let read = |c: &ReductionContacts| match pierced_and_paired(
             c,
+            &Default::default(),
             [&Default::default(), &Default::default()],
             [&Body::<f64>::new(), &Body::<f64>::new()],
         )
@@ -3204,14 +3965,20 @@ mod tests {
         let rows = [
             (
                 "pierced twice by A",
-                ReductionContacts {
-                    a_on_b: vec![
-                        crate::Cited::new(vf(v, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(w, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(v, g), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(v, g).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                ]),
                 Err((
                     Operand::A,
                     v,
@@ -3220,36 +3987,35 @@ mod tests {
             ),
             (
                 "pierced and paired, B",
-                ReductionContacts {
-                    b_on_a: vec![crate::Cited::new(vf(w, f), crate::Cites::decided(0))],
-                    vv: vec![
-                        crate::Cited::new(vv(x, v), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::B),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(x, v).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![((Operand::B, w), SectorRead::Pair(v))]),
             ),
             (
                 "paired twice",
-                ReductionContacts {
-                    vv: vec![
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, x), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, x).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
             (
                 "one key on each operand, pierced by A's and paired by B's",
-                ReductionContacts {
-                    a_on_b: vec![crate::Cited::new(vf(v, f), crate::Cites::decided(0))],
-                    vv: vec![crate::Cited::new(vv(w, v), crate::Cites::decided(0))],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(w, v).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
         ];
@@ -3454,6 +4220,7 @@ mod tests {
         let l = (4.0 * radius * zero).sqrt();
         let tied = Vec3::new(l, 0.0, 0.5 * zero);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: tied.normalize(),
@@ -3540,11 +4307,12 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let arc = geom::Curve3::circle(o + z, x.cross(z), 1.0, -z);
+        let arc = geom::Curve3::circle(o + z, x.cross(z), geom_core::Size::fixture(1.0), -z);
         let span = core::f64::consts::FRAC_PI_2;
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: x,
@@ -3606,6 +4374,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let s = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -3681,6 +4450,7 @@ mod tests {
             .map(|k| {
                 let (end, start) = (rays[k], rays[(k + 1) % 3]);
                 BoolSector {
+                    carried: None,
                     he: HalfEdgeKey::from(key(first + k as u64)),
                     start: start.normalize(),
                     end: end.normalize(),
@@ -3723,6 +4493,7 @@ mod tests {
         let face = &corner[0];
         let d = face.middle() * 0.5 + face.tangent().vec() * (1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, 0.0, -1.0),
             end: d.normalize(),
@@ -3790,6 +4561,7 @@ mod tests {
         let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
         let d = Vec3::new(-1.0, 0.2, 1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, -1.0, 0.0),
             end: d.normalize(),
@@ -3855,6 +4627,7 @@ mod tests {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let o = Point3::new(0.0, 0.0, 0.0);
         let edge = |n: u64, d: Vec3<f64>| BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(n)),
             start: Vec3::new(0.0, 0.0, 1.0),
             end: d.normalize(),
@@ -3978,6 +4751,7 @@ mod tests {
                     let [a, b] =
                         [rays[k], rays[(k + 1) % rays.len()]].map(|r| Vec3::new(r[0], r[1], r[2]));
                     BoolSector {
+                        carried: None,
                         he: HalfEdgeKey::default(),
                         start: b,
                         end: a,
@@ -4189,6 +4963,7 @@ mod tests {
                 far: o + d,
             };
             let s = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::default(),
                 start,
                 end,
@@ -4564,7 +5339,7 @@ mod tests {
             })
             .expect("the cube's near face, outward along -m");
         let cube_body = cube.clone();
-        let cube = crate::finish(cube, tol).unwrap();
+        let cube = crate::finish(crate::Built::of(cube), tol).unwrap();
         let built = prism::<f64>(&profile, 1.0, tol);
         let corner = built.top[3];
         let orbit = built.body.vertex_orbit_linked(corner);
@@ -4603,7 +5378,7 @@ mod tests {
                     .map(|e| e.dangling)
                     .collect::<Vec<_>>(),
             );
-            let body = crate::finish(body, tol).unwrap();
+            let body = crate::finish(crate::Built::of(body), tol).unwrap();
             let volume = |r: Result<crate::BooleanResult<f64>, BooleanError>| {
                 r.unwrap().body().map_or(0.0, |b| {
                     mass_properties(&b.body, tol, crate::test_support::pinned_resolution(tol))
@@ -4658,3 +5433,7 @@ mod vtxfac_spline_rows;
 #[cfg(test)]
 #[path = "vtxfac_review_rows.rs"]
 mod vtxfac_review_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_held_carrier_rows.rs"]
+mod vtxfac_held_carrier_rows;

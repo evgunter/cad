@@ -1,5 +1,5 @@
 //! Sweep-op name emission (spec D2): a mechanical zip of the sweep
-//! emitters' output maps (`Extruded`, `Revolved`, `Lofted` — indexed by
+//! emitters' output maps (`Extruded`, `Revolved`, `Lofted`, `PathSwept` — indexed by
 //! the profile's canonical positions) with the role vocabulary, each
 //! position spelled by the piece it is (`eval::ProfilePieces`,
 //! `names/README.md` "N1, the profile pieces"). Rim edges and cap vertices are derived by
@@ -289,6 +289,158 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
                     ),
                     ent(0, EntityKey::Vertex(vtx)),
                 )?;
+            }
+        }
+    }
+    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+}
+
+/// A path sweep's leg as its name holds it.
+fn leg(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("a path has fewer than 2³² legs"))
+}
+
+/// The first leg slab `slab` sweeps: the leg its walls and struts are
+/// named by, and the joint into it.
+fn first_leg(slab: &sweep::PathSlab) -> u32 {
+    let Some(&k) = slab.legs.first() else {
+        unreachable!("a path sweep's slab sweeps one leg or more")
+    };
+    leg(k)
+}
+
+/// Names every boundary entity of a path sweep: the extrude's
+/// vocabulary, each wall, strut and joint composed with its leg
+/// ([`RoleSeg::Leg`], [`RoleSeg::LegJoint`]). The caps, their rims and
+/// their vertices are an extrude's. On each slab, each run's wall is
+/// `[Lateral(run), Leg(k)]` and its strut `[LateralEdge(v), Leg(k)]`,
+/// `k` the slab's first leg and `v` the run's leading vertex; at the
+/// joint into slab `k`, the ring edge between two walls is
+/// `[Lateral(run), LegJoint(k)]` and the ring vertex between two
+/// struts `[LateralEdge(v), LegJoint(k)]`. A plane wall that runs on
+/// across a joint is one face, named by the first leg it is built on,
+/// and has no ring edge there.
+pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    built: &sweep::PathSwept<T>,
+    pieces: &ProfilePieces,
+) -> Result<Arc<NameTable>, NamingError> {
+    let body = &built.body;
+    let mut t = NameTable::new();
+    t.insert(
+        name1(EntityKind::Body, node, RoleSeg::OutputBody),
+        ent(0, EntityKey::Body),
+    )?;
+    for (end, face) in [
+        (CapEnd::End, built.end_cap),
+        (CapEnd::Start, built.start_cap),
+    ] {
+        t.insert(
+            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+            ent(0, EntityKey::Face(face)),
+        )?;
+    }
+    // Where a strut meets a rim or the next slab's strut.
+    let meet = |strut: EdgeKey, other: EdgeKey| {
+        let (a, b) = (edge_ends(body, strut), edge_ends(body, other));
+        common_vertex(a, b).unwrap_or_else(|| {
+            unreachable!(
+                "path sweep strut {strut:?} (ends {a:?}) shares no single endpoint with edge \
+                 {other:?} (ends {b:?}), though the sweep mints each strut from the ring \
+                 vertex its rims and the next strut start at"
+            )
+        })
+    };
+    let mut walls: Vec<FaceKey> = Vec::new();
+    for (s, slab) in built.slabs.iter().enumerate() {
+        let k = first_leg(slab);
+        let next = built.slabs.get(s + 1);
+        for (l, runs) in slab.walls.iter().enumerate() {
+            for (r, wall) in runs.iter().enumerate() {
+                let run: &[usize] = &wall.segments;
+                let Some(&lead) = run.first() else {
+                    unreachable!(
+                        "path-swept wall {:?} of loop {l} sweeps no segment, though the sweep \
+                         mints a wall per run of one segment or more",
+                        wall.face
+                    );
+                };
+                let lateral = || RoleSeg::Lateral(run_at(pieces, l, run));
+                let strut = || RoleSeg::LateralEdge(vertex_at(pieces, l, lead));
+                if !walls.contains(&wall.face) {
+                    walls.push(wall.face);
+                    t.insert(
+                        named(EntityKind::Face, node, vec![lateral(), RoleSeg::Leg(k)]),
+                        ent(0, EntityKey::Face(wall.face)),
+                    )?;
+                }
+                t.insert(
+                    named(EntityKind::Edge, node, vec![strut(), RoleSeg::Leg(k)]),
+                    ent(0, EntityKey::Edge(wall.strut)),
+                )?;
+                if s == 0 {
+                    let rim = built.start_rims[l][r];
+                    t.insert(
+                        name1(
+                            EntityKind::Edge,
+                            node,
+                            RoleSeg::RimEdge(CapEnd::Start, run_at(pieces, l, run)),
+                        ),
+                        ent(0, EntityKey::Edge(rim)),
+                    )?;
+                    t.insert(
+                        name1(
+                            EntityKind::Vertex,
+                            node,
+                            RoleSeg::CapVertex(CapEnd::Start, vertex_at(pieces, l, lead)),
+                        ),
+                        ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                    )?;
+                }
+                let far = slab.far_rims[l][r];
+                match next {
+                    None => {
+                        let Some(rim) = far else {
+                            unreachable!(
+                                "path-swept wall {:?} of loop {l} on the last slab has no end \
+                                 rim, though the last slab's every wall meets the end cap",
+                                wall.face
+                            );
+                        };
+                        t.insert(
+                            name1(
+                                EntityKind::Edge,
+                                node,
+                                RoleSeg::RimEdge(CapEnd::End, run_at(pieces, l, run)),
+                            ),
+                            ent(0, EntityKey::Edge(rim)),
+                        )?;
+                        t.insert(
+                            name1(
+                                EntityKind::Vertex,
+                                node,
+                                RoleSeg::CapVertex(CapEnd::End, vertex_at(pieces, l, lead)),
+                            ),
+                            ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                        )?;
+                    }
+                    Some(after) => {
+                        let joint = RoleSeg::LegJoint(first_leg(after));
+                        if let Some(ring) = far {
+                            t.insert(
+                                named(EntityKind::Edge, node, vec![lateral(), joint.clone()]),
+                                ent(0, EntityKey::Edge(ring)),
+                            )?;
+                        }
+                        t.insert(
+                            named(EntityKind::Vertex, node, vec![strut(), joint]),
+                            ent(
+                                0,
+                                EntityKey::Vertex(meet(wall.strut, after.walls[l][r].strut)),
+                            ),
+                        )?;
+                    }
+                }
             }
         }
     }
@@ -694,8 +846,15 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             end_meridians,
             ..
         } => {
+            // A half turn's caps are one face, its axis edges inside it
+            // and a meridian joined across a pole one edge in both
+            // chains (`sweep::RevolvedKind::Partial`): each is named once,
+            // by its start role.
             insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::Start), *start_cap)?;
-            insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::End), *end_cap)?;
+            if end_cap != start_cap {
+                insert_face(&mut t, RoleSeg::RevolveCap(MeridianEnd::End), *end_cap)?;
+            }
+            let walls = built.walls();
             for (l, (ss, es)) in start_meridians.iter().zip(end_meridians).enumerate() {
                 // Each run's one meridian (or axis edge) is held at
                 // every segment of the run: name it once, by the run.
@@ -705,21 +864,29 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                     if named[s] {
                         continue;
                     }
-                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == ss[s]).collect();
+                    // An axis edge inside a half turn's one cap is no
+                    // edge: nothing to name, and no run to group it in.
+                    let Some(start) = ss[s] else {
+                        named[s] = true;
+                        continue;
+                    };
+                    let held: Vec<usize> = (0..n).filter(|&k| ss[k] == Some(start)).collect();
                     let run = run_at(pieces, l, &held);
                     for &k in &held {
                         named[k] = true;
                     }
-                    if ss[s] == es[s] {
+                    if walls[l][s].is_none() {
                         // The shared axis edge of an on-axis run.
-                        insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), ss[s])?;
-                    } else {
-                        insert_edge(
-                            &mut t,
-                            RoleSeg::Meridian(MeridianEnd::Start, run.clone()),
-                            ss[s],
-                        )?;
-                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::End, run), es[s])?;
+                        insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), start)?;
+                        continue;
+                    }
+                    insert_edge(
+                        &mut t,
+                        RoleSeg::Meridian(MeridianEnd::Start, run.clone()),
+                        start,
+                    )?;
+                    if let Some(end) = es[s].filter(|&end| end != start) {
+                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::End, run), end)?;
                     }
                 }
                 let rims = &built.rims[l];
@@ -731,9 +898,10 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                         // Off-axis: the rim's two ends, each the one a
                         // meridian of its chain beside it shares.
                         let ends = edge_ends(body, rim);
-                        let beside = |chain: &[EdgeKey]| -> VertexKey {
+                        let beside = |chain: &[Option<EdgeKey>]| -> VertexKey {
                             let mut shared = [chain[(v + n - 1) % n], chain[v]]
                                 .into_iter()
+                                .flatten()
                                 .filter_map(|m| common_vertex(ends, edge_ends(body, m)));
                             let Some(vertex) = shared.next() else {
                                 unresolved(rim, l, v)
@@ -754,85 +922,30 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                 }
             }
         }
-        sweep::RevolvedKind::Full {
-            wire,
-            meridians,
-            pi_walls,
-            pi_meridians,
-            pi_rims,
-        } => {
+        sweep::RevolvedKind::Full { meridians, .. } => {
             for (l, lr) in runs.iter().enumerate() {
                 for (first, run) in lr {
                     if let Some(e) = meridians[l][*first] {
                         insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::Seam, run.clone()), e)?;
                     }
-                    if l > 0 {
+                }
+            }
+            // Every rim is a full-period self-loop whose (doubled)
+            // endpoint IS the meridian vertex; a wire's tip on the axis
+            // is its pole. A station has no rim and no entity.
+            for l in 0..built.rims.len() {
+                for (v, r) in built.rims[l].iter().enumerate() {
+                    if let Some(p) = built.poles[l][v] {
+                        insert_vertex(&mut t, RoleSeg::Pole(pv(l, v)), p)?;
                         continue;
                     }
-                    if let Some(f) = pi_walls[*first] {
-                        insert_face(&mut t, RoleSeg::BandPi(run.clone()), f)?;
-                    }
-                    if let Some(e) = pi_meridians[*first] {
-                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::Pi, run.clone()), e)?;
-                    }
-                }
-            }
-            for (v, r) in pi_rims.iter().enumerate() {
-                if let Some(e) = r {
-                    insert_edge(&mut t, RoleSeg::BandRimPi(pv(0, v)), *e)?;
-                }
-            }
-            let rims = &built.rims[0];
-            if *wire {
-                // A half-period rim runs from its seam copy (angle 0) to
-                // its π copy; the seam end is the one an angle-0
-                // meridian beside it shares — a plane wall has none, but
-                // a wire vertex is never between two plane walls (they
-                // would be one run).
-                let n = rims.len();
-                let seam_chain = &meridians[0];
-                for v in 0..n {
-                    if let Some(rim) = rims[v] {
-                        let ends = edge_ends(body, rim);
-                        let beside = [seam_chain[(v + n - 1) % n], seam_chain[v]];
-                        let Some(seam) = beside
-                            .iter()
-                            .flatten()
-                            .find_map(|m| common_vertex(ends, edge_ends(body, *m)))
-                        else {
-                            unresolved(rim, 0, v)
-                        };
-                        let pi = if ends.0 == seam { ends.1 } else { ends.0 };
-                        insert_vertex(
-                            &mut t,
-                            RoleSeg::MeridianVertex(MeridianEnd::Seam, pv(0, v)),
-                            seam,
-                        )?;
-                        insert_vertex(
-                            &mut t,
-                            RoleSeg::MeridianVertex(MeridianEnd::Pi, pv(0, v)),
-                            pi,
-                        )?;
-                    } else if let Some(p) = built.poles[0][v] {
-                        insert_vertex(&mut t, RoleSeg::Pole(pv(0, v)), p)?;
-                    }
-                }
-            }
-            // Lamina rims (the outer loop off the axis, and every hole
-            // loop of a holed full revolve — its cavity shells, off-axis
-            // by validated containment): full-period self-loops whose
-            // (doubled) endpoint IS the meridian vertex. A station has
-            // no rim and no entity.
-            let lamina = if *wire { 1 } else { 0 };
-            for l in lamina..built.rims.len() {
-                for (v, r) in built.rims[l].iter().enumerate() {
                     let Some(e) = r else { continue };
                     let (a, b) = edge_ends(body, *e);
                     if a != b {
                         unreachable!(
-                            "lamina full revolve rim {e:?} at loop {l}, vertex {v} runs from \
-                             {a:?} to {b:?}, though a full-period rim off the axis is minted as \
-                             a self-loop"
+                            "full revolve rim {e:?} at loop {l}, vertex {v} runs from {a:?} to \
+                             {b:?}, though a full-period rim off the axis is minted as a \
+                             self-loop"
                         );
                     }
                     insert_vertex(
@@ -1017,7 +1130,7 @@ mod tests {
                     (origin.y - y).abs() < 1e-12
                 }
                 (Wall::Cylinder(r), Surface::Cylinder { radius, .. }) => {
-                    (*radius - r).abs() < 1e-12
+                    (radius.get() - r).abs() < 1e-12
                 }
                 (Wall::Cone, Surface::Cone { .. }) => true,
                 _ => false,

@@ -15,10 +15,7 @@ use std::collections::BTreeMap;
 
 use geom_core::Real;
 
-use super::{
-    CarriedRecord, Cell, EeContact, EfContact, FfContact, OperandRecords, VeContact, VfContact,
-    VvContact,
-};
+use super::{CarriedRecord, Cell, OperandRecords};
 use crate::body::Body;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
@@ -68,7 +65,11 @@ pub enum CarryRefusal {
         error: ContactPairError,
     },
     /// The op parted input record `record`'s two cells into different
-    /// result bodies, which no one body's records can state.
+    /// result bodies, and a cell does not reach the cut by a decision
+    /// the op made (no image of it holds a vertex of the op's ON set,
+    /// [`crate::Lineage`]'s cut): parted off the cut, a lineage defect.
+    /// A record parted on the cut is consumed, a meeting between two
+    /// bodies no one body's records state.
     Parted {
         /// The record's index in the input's list.
         record: u32,
@@ -107,6 +108,39 @@ pub enum CarryRefusal {
 }
 
 impl CarryRefusal {
+    /// **What the refused touch does**, as a door that carried it says
+    /// it of "a touch its operand records": the predicate of that
+    /// sentence, naming no key.
+    #[must_use]
+    pub const fn of_the_touch(&self) -> &'static str {
+        match self {
+            Self::Unmapped { .. } => "lies on geometry it lost without removing it",
+            Self::Pair { .. } => "lands only on cells that are one or adjacent",
+            Self::Parted { .. } => "lands on two bodies, parted off the cut: a lineage defect",
+            Self::Unread { .. } => "could not be read where it divided the touch",
+            Self::Stale { .. } => "no longer touches where it put the touch",
+            Self::MintedMeeting { .. } => "meets where it minted cells it cannot back",
+        }
+    }
+
+    /// The refusal as a door that carried the record states it, with
+    /// its recourse.
+    ///
+    /// # Errors
+    ///
+    /// The formatter's.
+    pub fn write_at_a_door(&self, f: &mut impl core::fmt::Write) -> core::fmt::Result {
+        write!(
+            f,
+            "a touch its operand records {}. {}",
+            self.of_the_touch(),
+            geom_core::Recourse(Self::RECOURSE)
+        )
+    }
+
+    /// What follows a carried record's refusal at any door.
+    pub const RECOURSE: &'static str = "move the touch, or this operation's geometry off it";
+
     /// The refused record's index.
     pub(crate) fn record(self) -> u32 {
         match self {
@@ -117,6 +151,24 @@ impl CarryRefusal {
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => record,
         }
+    }
+
+    /// The refusal with the input cell `label` named `named`: a carry
+    /// that keyed a record's cell apart by a label names it as it is.
+    pub(in crate::boolean) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
+        let name = |c: &mut Cell| {
+            if *c == label {
+                *c = named;
+            }
+        };
+        match &mut self {
+            Self::Unmapped { cell, .. } => name(cell),
+            Self::Unread { cells, .. } | Self::MintedMeeting { cells, .. } => {
+                cells.iter_mut().for_each(name);
+            }
+            Self::Pair { .. } | Self::Parted { .. } | Self::Stale { .. } => {}
+        }
+        self
     }
 
     /// The refusal with its record index `index`.
@@ -147,7 +199,8 @@ impl core::fmt::Display for CarryRefusal {
             ),
             Self::Parted { record } => write!(
                 f,
-                "the op parted record {record}'s two cells into different bodies"
+                "the op parted record {record}'s two cells into different bodies off its cut, \
+                 a lineage defect"
             ),
             Self::Unread { record, cells } => write!(
                 f,
@@ -232,6 +285,48 @@ impl Contact {
             [Cell::Edge(_) | Cell::Face(_), Cell::Vertex(_)] | [Cell::Face(_), Cell::Edge(_)] => {
                 unreachable!("a contact's cells are in canonical order")
             }
+        }
+    }
+
+    /// Where this record's kind stands in the order [`OperandRecords`]
+    /// states ([`file_by_kind`]).
+    pub(in crate::boolean) fn carry_order(self) -> u8 {
+        match self.kind() {
+            ContactKind::VertexVertex(..) => 0,
+            ContactKind::VertexFace(..) => 1,
+            ContactKind::VertexEdge(..) => 2,
+            ContactKind::EdgeEdge(..) => 3,
+            ContactKind::EdgeFace(..) => 4,
+            ContactKind::FaceFace(..) => 5,
+        }
+    }
+}
+
+/// Files `row` into `list`, kept in [`Contact::carry_order`], after the
+/// rows of its kind.
+pub(in crate::boolean) fn file_by_kind<R>(
+    list: &mut Vec<R>,
+    row: R,
+    contact: impl Fn(&R) -> Contact,
+) {
+    let order = contact(&row).carry_order();
+    let at = list.partition_point(|r| contact(r).carry_order() <= order);
+    list.insert(at, row);
+}
+
+impl ContactKind {
+    /// **This record read stale**, as the census names it
+    /// ([`crate::StaleDeclaration`]).
+    #[must_use]
+    pub const fn stale(self) -> crate::StaleDeclaration {
+        use crate::StaleDeclaration as Stale;
+        match self {
+            Self::VertexVertex(a, b) => Stale::VertexVertex { a, b },
+            Self::VertexEdge(vertex, edge) => Stale::VertexOnEdge { vertex, edge },
+            Self::VertexFace(vertex, face) => Stale::VertexOnFace { vertex, face },
+            Self::EdgeEdge(a, b) => Stale::EdgeEdge { a, b },
+            Self::EdgeFace(edge, face) => Stale::EdgeFace { edge, face },
+            Self::FaceFace(face_a, face_b) => Stale::Patch { face_a, face_b },
         }
     }
 }
@@ -424,6 +519,19 @@ impl ContactRecords {
         used
     }
 
+    /// **The last row a record cites past `rows`**: the greatest
+    /// [`Backing::Decided`]`(k)` with `k >= rows`, where the door that
+    /// holds these records returns `rows` rows beside them; `None` where
+    /// every citation names one of them. A citation names a row its
+    /// door returns, or nothing a reader can resolve.
+    #[must_use]
+    pub fn cites_past(&self, rows: usize) -> Option<u32> {
+        self.decided()
+            .last()
+            .copied()
+            .filter(|&k| usize::try_from(k).map_or(true, |k| k >= rows))
+    }
+
     /// These records with every [`Backing::Decided`] citation renumbered
     /// through `row`, the citation dropped where `row` answers `None`;
     /// carried citations stay.
@@ -460,6 +568,22 @@ impl ContactRecords {
             .map(super::reduce::index)
     }
 
+    /// **These records, record `k` citing `cites[k]`** in place of what
+    /// it cited: the same pairs in the same order, as a holder that
+    /// names each record's backing in its own terms reads them. `None`
+    /// where `cites` is not one entry per record.
+    #[must_use]
+    pub fn citing(&self, cites: &[Cites]) -> Option<Self> {
+        (cites.len() == self.rows.len()).then(|| Self {
+            rows: self
+                .rows
+                .iter()
+                .zip(cites)
+                .map(|(c, cites)| Cited::new(c.record, cites.clone()))
+                .collect(),
+        })
+    }
+
     /// These records as an op's that carries them from its input
     /// `input` unchanged: each cell kept, each record citing this list's
     /// record ([`Backing::Carried`]) in place of what it cited here.
@@ -494,11 +618,14 @@ impl ContactRecords {
     /// pair are one record citing both.
     ///
     /// A record that lands on no pair, every pair read definitely, is
-    /// read against the cells a division names removed, and is
-    /// **consumed** where it lands on them, where the op removed one of
-    /// its cells whole, or where the op moved one of them whole; so too
-    /// a vertex–vertex record whose two vertices the op made one (D1's
-    /// strict record-drop rule). It is never dropped because no witness
+    /// read against the cells a division names removed, for the touch's
+    /// presence whatever its class, and is **consumed** where the touch
+    /// is found on them, where the op removed one of its cells whole, or
+    /// where the op moved one of them whole; so too a vertex–vertex
+    /// record whose two vertices the op made one, and, for an op that
+    /// glues cells, one an image of whose one cell is an image of the
+    /// other (D1's strict record-drop rule, structure needing no
+    /// record). It is never dropped because no witness
     /// turned up: a removal elsewhere on its cells does not consume it,
     /// and otherwise it refuses. This door has no body holding removed
     /// members, so a division that names one refuses `Unread`
@@ -523,15 +650,9 @@ impl ContactRecords {
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<Self, CarryRefusal> {
-        let [out] = <[Self; 1]>::try_from(self.carried_onto(
-            input,
-            lineage,
-            &[result],
-            band,
-            region,
-            None,
-        )?)
-        .unwrap_or_else(|_| unreachable!("one side carries one list"));
+        let [out] =
+            <[Self; 1]>::try_from(self.carried_onto(input, lineage, &[result], band, region)?)
+                .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
     }
 
@@ -561,7 +682,6 @@ impl ContactRecords {
             lineage,
             (&[result], Some(&removed)),
             (band, region),
-            None,
         )?)
         .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
@@ -569,8 +689,7 @@ impl ContactRecords {
 
     /// These records carried onto `sides`, the bodies an op made from
     /// its input `input`, one list per side, as [`Self::carried_through`]
-    /// carries them onto one ([`landings`]); each record the op parts
-    /// onto different sides listed in `parted` where it is given.
+    /// carries them onto one ([`landings`]).
     ///
     /// # Errors
     ///
@@ -583,9 +702,8 @@ impl ContactRecords {
         sides: &[&Body<T>],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-        parted: Option<&mut Vec<Parting>>,
     ) -> Result<Vec<Self>, CarryRefusal> {
-        self.placed(input, lineage, (sides, None), (band, region), parted)
+        self.placed(input, lineage, (sides, None), (band, region))
     }
 
     /// [`Self::carried_onto`], removed members read in `removed`.
@@ -595,7 +713,6 @@ impl ContactRecords {
         lineage: &crate::Lineage,
         (sides, removed): (&[&Body<T>], Option<&RemovedIn<'_, T>>),
         (band, region): (geom_core::Band, Option<T::RegionLane>),
-        parted: Option<&mut Vec<Parting>>,
     ) -> Result<Vec<Self>, CarryRefusal> {
         let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
         let mut confirms = Confirms::new(sides.len());
@@ -606,12 +723,11 @@ impl ContactRecords {
             &mut confirms,
             band,
             region,
-            parted,
         )?;
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
             let record = super::reduce::index(landing.row);
-            if landing.minted && lineage.meeting() == crate::lineage::MintedBacking::Refused {
+            if landing.minted && lineage.on_the_cut().is_none() {
                 return Err(CarryRefusal::MintedMeeting {
                     record,
                     cells: landing.pair.cells(),
@@ -662,37 +778,14 @@ impl ContactRecords {
     /// with its index here.
     #[must_use]
     pub fn carried(&self) -> OperandRecords {
-        let mut out = OperandRecords::default();
-        for (k, c) in self.rows.iter().enumerate() {
-            let record = super::reduce::index(k);
-            match c.kind() {
-                ContactKind::VertexVertex(a, b) => out.vv.push(CarriedRecord {
-                    contact: VvContact { a, b },
-                    record,
-                }),
-                ContactKind::VertexFace(vertex, face) => out.vf.push(CarriedRecord {
-                    contact: VfContact { vertex, face },
-                    record,
-                }),
-                ContactKind::VertexEdge(vertex, edge) => out.ve.push(CarriedRecord {
-                    contact: VeContact { vertex, edge },
-                    record,
-                }),
-                ContactKind::EdgeEdge(a, b) => out.ee.push(CarriedRecord {
-                    contact: EeContact { a, b },
-                    record,
-                }),
-                ContactKind::EdgeFace(edge, face) => out.ef.push(CarriedRecord {
-                    contact: EfContact { edge, face },
-                    record,
-                }),
-                ContactKind::FaceFace(a, b) => out.ff.push(CarriedRecord {
-                    contact: FfContact { a, b },
-                    record,
-                }),
-            }
-        }
-        out
+        self.rows
+            .iter()
+            .enumerate()
+            .map(|(k, c)| CarriedRecord {
+                contact: c.record,
+                record: super::reduce::index(k),
+            })
+            .collect()
     }
 
     /// The same records with every cell re-keyed through `key` into
@@ -726,17 +819,6 @@ impl ContactRecords {
         }
         Ok(out)
     }
-}
-
-/// **A record an op parts** ([`CarryRefusal::Parted`]): different
-/// sides hold its two cells' images and no side holds both.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Parting {
-    /// The record's index among the rows carried.
-    pub(crate) record: u32,
-    /// Each held image of each of the record's two cells, in the
-    /// record's order, with the index of the side that holds it.
-    pub(crate) held: [Vec<(usize, Cell)>; 2],
 }
 
 /// **One record's landing** ([`landings`]): the pair of its two cells'
@@ -789,6 +871,31 @@ impl<T: Real> RemovedIn<'_, T> {
     }
 }
 
+/// **A division's minted cells as one reads them**: each read through
+/// `read`, those that read as one of the pieces dropped. A minted cell
+/// a piece's image also names is that piece, not a cell between the
+/// pieces: a chord the output stage's merge took into the fragment it
+/// divides, a vertex a join took into the piece's edge. The boolean's
+/// two readers of minted cells as the cells between the pieces read
+/// through it: `ops::fate_of` states its divisions through it read as
+/// they stand, and [`landings`] reads them through it read through the
+/// joins. Readers that take a division's cells as a set read `minted`
+/// as stated: [`crate::Fate::images`] names every cell a fate names, a
+/// piece the same whether stated once or twice, and
+/// [`crate::Lineage::with_division`] unions two divisions' rows.
+pub(in crate::boolean) fn minted_read(
+    division: &crate::lineage::Division,
+    read: impl Fn(Cell) -> Cell,
+) -> Vec<Cell> {
+    let pieces: Vec<Cell> = division.pieces.iter().map(|&p| read(p)).collect();
+    division
+        .minted
+        .iter()
+        .map(|&m| read(m))
+        .filter(|m| !pieces.contains(m))
+        .collect()
+}
+
 /// **The one carry's placement** (D1): each of `rows`, a record's two
 /// input cells, put on the pairs drawn from its cells' images under
 /// `lineage` that a side holds. Where the lineage kept or substituted
@@ -804,18 +911,30 @@ impl<T: Real> RemovedIn<'_, T> {
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
 ///
-/// - it lands on a member its cells' divisions name removed, read the
-///   same way, each member against every cell `removed` holds of the
-///   other record cell, in `removed`'s body;
+/// - its touch is found on a member its cells' divisions name removed,
+///   each member against every cell `removed` holds of the other record
+///   cell, in `removed`'s body, read for the touch's presence whatever
+///   class the census would give it there
+///   ([`crate::census::RecordConfirm::faces_touch`]): a reading that rules
+///   the touch out before reading where it is refuses `Unread`;
 /// - the lineage removed one of its cells whole;
 /// - a cell kept or substituted whole has an image that does not hold
 ///   its geometry (the touch went with what the op moved; a moved piece
 ///   of a division consumes nothing);
 /// - its two vertices became one vertex (D1's strict record-drop rule);
 /// - for an op that glues cells ([`crate::Lineage::glued`]), every pair
-///   of its images is structure, or a cell the op minted in one record
-///   cell is itself an image of the other (the record's edge, now the
-///   section the cut ran along it: structure needs no record).
+///   of its images is structure, or an image of one record cell is
+///   itself an image of the other (the record's edge, now the section
+///   the cut ran along it, or the one edge a glue made of two that
+///   overlapped: structure needs no record); an image merely incident
+///   to the other's consumes nothing.
+///
+/// A row whose two cells' images are held by different sides only is
+/// consumed where each cell reaches the cut by a decision the op made:
+/// an image of it holds a vertex of the op's ON set
+/// ([`crate::Lineage::on_the_cut`]), so the touch is a meeting between
+/// two bodies across the cut, which no body's records state
+/// (`crates/topo/README.md`, the carry).
 ///
 /// # Errors
 ///
@@ -824,8 +943,8 @@ impl<T: Real> RemovedIn<'_, T> {
 /// row that lands nowhere and is not consumed, [`CarryRefusal::Stale`]
 /// where some pair was read, [`CarryRefusal::Pair`] where every pair is
 /// one cell or incident, [`CarryRefusal::Parted`] where its two cells'
-/// images are held by different sides only (listed in `parted` instead
-/// where it is given), and
+/// images are held by different sides only and a cell does not reach
+/// the cut (a lineage defect), and
 /// [`CarryRefusal::Unmapped`] for a cell with no image held anywhere.
 pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     rows: &[[Cell; 2]],
@@ -834,27 +953,17 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     confirms: &mut Confirms<'b, T>,
     band: geom_core::Band,
     region: Option<T::RegionLane>,
-    mut parted: Option<&mut Vec<Parting>>,
 ) -> Result<Vec<Landing>, CarryRefusal> {
     let mut out = Vec::new();
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);
         let fates = cells.map(|c| lineage.fate(c));
-        // A minted cell an image of the cell's pieces also names (a
-        // vertex a join took into the piece's edge) is that piece.
+        // The minted cells read through the joins, those a piece also
+        // names dropped ([`minted_read`]).
         let minted: [Vec<Cell>; 2] = [0, 1].map(|i| {
-            let pieces: Vec<Cell> = fates[i]
-                .pieces()
-                .iter()
-                .map(|&p| lineage.joined(p))
-                .collect();
             fates[i]
                 .division()
-                .map_or(&[][..], |d| &d.minted)
-                .iter()
-                .map(|&m| lineage.joined(m))
-                .filter(|m| !pieces.contains(m))
-                .collect()
+                .map_or_else(Vec::new, |d| minted_read(d, |c| lineage.joined(c)))
         });
         let images = cells.map(|c| lineage.images(c));
         // An image that does not hold its input cell's geometry, where the
@@ -922,15 +1031,15 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     let pair = match Contact::new(body, a, b) {
                         Ok(pair) => pair,
                         Err(error) => {
-                            // A cell the op minted in one record cell that
-                            // is itself an image of the other (the record's
-                            // edge, now the section the cut ran along it)
-                            // holds the touch as structure, which needs no
-                            // record (D1). A minted cell merely incident to
-                            // an image of the other cell holds nothing.
-                            on_structure |= lineage.glues()
-                                && matches!(error, ContactPairError::OneCell(_))
-                                && (a_minted || b_minted);
+                            // An image of one record cell that is itself an
+                            // image of the other (the record's edge, now the
+                            // section the cut ran along it, or the piece a
+                            // glue made of two overlapping edges) holds the
+                            // touch as structure, which needs no record
+                            // (D1). An image merely incident to an image of
+                            // the other cell holds nothing.
+                            on_structure |=
+                                lineage.glues() && matches!(error, ContactPairError::OneCell(_));
                             structure.get_or_insert(error);
                             continue;
                         }
@@ -994,7 +1103,14 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         continue;
                     };
                     removed_read = true;
-                    if confirm.meets(pair).map_err(|_| CarryRefusal::Unread {
+                    // The reading body holds the cells as the cut left
+                    // them, not as the result's sides and senses, so the
+                    // touch is read for its presence alone.
+                    let touch = match pair.cells() {
+                        [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
+                        _ => confirm.meets(pair),
+                    };
+                    if touch.map_err(|_| CarryRefusal::Unread {
                         record,
                         cells: pair.cells(),
                     })? {
@@ -1030,14 +1146,13 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             return Err(CarryRefusal::Stale { record });
         }
         if held_by == [true, true] {
-            let Some(parted) = parted.as_deref_mut() else {
-                return Err(CarryRefusal::Parted { record });
-            };
-            parted.push(Parting {
-                record,
-                held: held_at,
-            });
-            continue;
+            if held_at.iter().all(|held| {
+                held.iter()
+                    .any(|&(s, c)| reaches_the_cut(lineage, sides[s], c))
+            }) {
+                continue;
+            }
+            return Err(CarryRefusal::Parted { record });
         }
         // A cell no side holds is covered only by its own removal.
         for i in 0..2 {
@@ -1050,6 +1165,34 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// Whether `cell`, an image `body` holds, reaches the cut by a decision
+/// the op made: it is, or is bounded by, a vertex of the op's ON set
+/// ([`crate::Lineage::on_the_cut`]). Never, for an op with no cut.
+///
+/// Consuming a parted record on this is sound because each side of a
+/// split holds only cells in its own closed half-space, which the split
+/// checks before its gate (`splitting::finish::held_in_half_spaces`).
+fn reaches_the_cut<T: Real>(lineage: &crate::Lineage, body: &Body<T>, cell: Cell) -> bool {
+    let Some(on) = lineage.on_the_cut() else {
+        return false;
+    };
+    match cell {
+        Cell::Vertex(v) => on.contains(&v),
+        Cell::Edge(e) => body.get_edge(e).is_some_and(|edge| {
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .filter_map(|he| body.get_half_edge(he))
+                .any(|h| on.contains(&h.start))
+        }),
+        Cell::Face(f) => on.iter().any(|&v| {
+            body.get_vertex(v).is_some()
+                && body
+                    .faces_of_vertex(v)
+                    .is_some_and(|faces| faces.contains(&f))
+        }),
+    }
 }
 
 impl Extend<Cited<Contact>> for ContactRecords {
@@ -1072,7 +1215,7 @@ impl FromIterator<Cited<Contact>> for ContactRecords {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{Cell, Contact, ContactKind, ContactPairError, ContactRecords};
-    use crate::boolean::{CarriedRecord, EfContact, FfContact};
+    use crate::boolean::CarriedRecord;
     use crate::coincidence::{Backing, Cited, Cites};
     use crate::test_support_fixtures::prism_z;
     use geom_core::Tol;
@@ -1089,6 +1232,68 @@ mod tests {
     /// One pair has one spelling whichever order it is given in, and
     /// its kind reads off the canonical order. Red if the constructor
     /// keeps the given order.
+    /// A cell with no cover is not read as apart: the gate's separation
+    /// reading ([`crate::census::decided_apart`]) grants only what a
+    /// cover proves, so a record on such a cell goes on to the lanes. A
+    /// null strut hung at a cube's corner has no carrier, so no cover;
+    /// against an edge across the cube it is not apart, where an edge at
+    /// that corner is.
+    #[test]
+    fn a_cell_with_no_cover_is_not_read_as_apart() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol);
+        let mut body = cube.body;
+        let corner = cube.seed.vertex;
+        let he = body.get_vertex(corner).unwrap().emanating.unwrap();
+        let strut = body
+            .mev_null(
+                crate::construction::MevSite::Fan { he1: he, he2: he },
+                crate::null::NewVertexSide::Above,
+            )
+            .unwrap();
+        let ends = |e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            [a, b]
+        };
+        let edges: Vec<crate::EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| e != strut.edge)
+            .collect();
+        let at_corner: Vec<crate::EdgeKey> = edges
+            .iter()
+            .copied()
+            .filter(|&e| ends(e).contains(&corner))
+            .collect();
+        let beside: Vec<crate::VertexKey> = at_corner.iter().flat_map(|&e| ends(e)).collect();
+        // An edge neither at the corner nor at one of its neighbours: a
+        // cube has three.
+        let far = *edges
+            .iter()
+            .find(|&&e| {
+                ends(e)
+                    .iter()
+                    .all(|v| !beside.contains(v) && *v != strut.vertex)
+            })
+            .unwrap();
+        let pair = |a, b| Contact::of(Cell::Edge(a), Cell::Edge(b)).unwrap();
+        assert!(
+            at_corner.iter().any(|&near| crate::census::decided_apart(
+                &body,
+                pair(near, far),
+                band
+            )
+            .is_some()),
+            "two covered edges a side apart are apart, so the reading is not vacuous"
+        );
+        assert_eq!(
+            crate::census::decided_apart(&body, pair(strut.edge, far), band),
+            None,
+            "an edge with no cover grants nothing"
+        );
+    }
+
     #[test]
     fn a_pair_is_canonical_in_either_order() {
         let p = prism();
@@ -1162,8 +1367,9 @@ mod tests {
     }
 
     /// An operand's edge–face and face–face records re-enter an op as
-    /// its own, each with its index. Red if either kind is dropped, or
-    /// filed under the other's index.
+    /// its own, each with its index, in the carry's kind order. Red if
+    /// either kind is dropped, filed under the other's index, or out of
+    /// kind order.
     #[test]
     fn curve_and_patch_records_carry_back_in_with_their_indices() {
         let p = prism();
@@ -1192,48 +1398,33 @@ mod tests {
             ));
         }
         let carried = records.carried();
-        let (low, high) = if p.top_face < p.bottom_face {
-            (p.top_face, p.bottom_face)
-        } else {
-            (p.bottom_face, p.top_face)
+        let filed = |k: usize, x, y| CarriedRecord {
+            contact: Contact::new(&p.body, x, y).unwrap(),
+            record: u32::try_from(k).unwrap(),
         };
         assert_eq!(
-            carried.ff,
-            [CarriedRecord {
-                contact: FfContact { a: low, b: high },
-                record: 1
-            }]
-        );
-        assert_eq!(
-            carried.ef,
-            [CarriedRecord {
-                contact: EfContact {
-                    edge,
-                    face: p.bottom_face
-                },
-                record: 2
-            }]
-        );
-        assert_eq!(
-            carried.vf.len(),
-            1,
-            "the vertex record stays filed as before"
+            carried.rows(),
+            [
+                filed(0, Cell::Vertex(p.top[0]), Cell::Face(p.bottom_face)),
+                filed(2, Cell::Edge(edge), Cell::Face(p.bottom_face)),
+                filed(1, Cell::Face(p.bottom_face), Cell::Face(p.top_face)),
+            ],
+            "each record with its index, in the carry's kind order"
         );
     }
 
-    /// **Structure consumes a glued record only where a cell the op
-    /// minted in one record cell is an image of the other.** A
-    /// bookkeeping vertex–face record (the prism's top corner against
-    /// its bottom, no touch) through glued hand lineages that keep the
-    /// corner and divide the bottom into itself and one minted cell. The
-    /// minted cell the corner's strut, incident to the corner: no
-    /// structure holds the touch, and the record refuses `Stale`. Red
-    /// where any incident pair consumes. The minted cell the corner
-    /// itself: the record's vertex now lies in the division as one of
-    /// its cells, and the record is consumed. Red where structure never
-    /// consumes.
+    /// **Structure consumes a glued record only where an image of one
+    /// record cell is an image of the other.** A bookkeeping vertex–face
+    /// record (the prism's top corner against its bottom, no touch)
+    /// through glued hand lineages that keep the corner and divide the
+    /// bottom. The corner's strut, incident to the corner, as a piece of
+    /// the division or a cell minted in it: no structure holds the
+    /// touch, and the record refuses `Stale`. Red where any incident pair
+    /// consumes, piece or minted. The corner itself minted in the
+    /// division: the record's vertex is now one of its cells, and the
+    /// record is consumed. Red where structure never consumes.
     #[test]
-    fn structure_consumes_only_on_a_minted_image_of_the_other_cell() {
+    fn structure_consumes_only_on_an_image_of_the_other_cell() {
         use crate::props::AtRestPolicy;
         let p = prism();
         let corner = Cell::Vertex(p.top[0]);
@@ -1248,14 +1439,14 @@ mod tests {
             })
             .expect("the corner's strut");
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let carry = |minted: Cell| {
+        let carry_into = |pieces: Vec<Cell>, minted: Vec<Cell>| {
             let lineage = crate::Lineage::new()
                 .glued()
                 .with(
                     Cell::Face(p.bottom_face),
                     crate::Fate::Divided(crate::Division {
-                        pieces: vec![Cell::Face(p.bottom_face)],
-                        minted: vec![minted],
+                        pieces,
+                        minted,
                         removed: vec![],
                     }),
                 )
@@ -1267,10 +1458,15 @@ mod tests {
                 &mut super::Confirms::new(1),
                 band,
                 <f64 as AtRestPolicy>::region_lane(),
-                None,
             )
             .map(|landed| landed.len())
         };
+        let carry = |minted: Cell| carry_into(vec![Cell::Face(p.bottom_face)], vec![minted]);
+        assert_eq!(
+            carry_into(vec![Cell::Face(p.bottom_face), Cell::Edge(strut)], vec![]),
+            Err(super::CarryRefusal::Stale { record: 0 }),
+            "a piece incident to the corner holds nothing"
+        );
         assert_eq!(
             carry(Cell::Edge(strut)),
             Err(super::CarryRefusal::Stale { record: 0 }),
@@ -1280,6 +1476,68 @@ mod tests {
             carry(corner),
             Ok(0),
             "the corner, minted in the bottom's division, is structure"
+        );
+    }
+}
+
+/// **A moved body's bar is the lower of its own gate's and its
+/// source's.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod a_moves_bar_rows {
+    use crate::Bar;
+    use crate::boolean::{BooleanResult, union};
+    use crate::test_support_fixtures::brick;
+    use geom_core::Tol;
+
+    /// A kiss of two cubes names tier 3′. The same kiss named tier 3
+    /// stands in for an image whose gate held a record on its citation,
+    /// and a lone cube for one handed no record: `at_the_bar_of` reads
+    /// the two bars and whether the image holds a record. Red where the
+    /// image takes its source's bar whatever its own gate read: the
+    /// first reads tier 3′.
+    #[test]
+    fn an_image_is_named_at_the_lower_of_its_own_bar_and_its_sources() {
+        let tol = Tol::witness();
+        let cube = |lo: f64| {
+            crate::finish(
+                crate::Built::of(brick::<f64>(
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    tol,
+                )),
+                tol,
+            )
+            .unwrap()
+        };
+        let (a, b) = (cube(0.0), cube(1.0));
+        let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
+            panic!("the kiss is empty");
+        };
+        let (prime, bare) = (crate::AtRestBody::clone(&kiss.body), a.clone());
+        let held = prime.clone().named_tier_3_for_tests();
+        assert_eq!((prime.bar(), bare.bar()), (Bar::Tier3Prime, Bar::Tier3));
+        assert!(!prime.records().is_empty() && bare.records().is_empty());
+        assert_eq!(
+            held.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3,
+            "an image whose gate held a record on its citation is not raised by its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&held).bar(),
+            Bar::Tier3,
+            "an image is not named above its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "both read tier 3′"
+        );
+        assert_eq!(
+            bare.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "an image handed no record read nothing lower than its source"
         );
     }
 }

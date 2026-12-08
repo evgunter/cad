@@ -1,0 +1,57 @@
+---
+id: a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget
+kind: issue
+title: A thin tube whose halves share both seams still refuses Budget(Pairs) turned off its stored pose, or with its seams not a half turn apart: the torus at minor radius 1e-6 turned about (1,2,3) by 0.7, and the rod at 1e-6 turned so
+status: open
+opened: 2026-12-06
+priority: P0
+---
+
+## What remains
+
+#8722 makes the stored-pose case hold. A cell turning at least a tenth
+short of a quarter turn along one axis only is halved there first
+(`clearance.rs` `TURN_FLOOR`), so a half tube is cut between its seams.
+Two parallel shared lines get a plane through them (`injective.rs`
+`planes_through`). The torus `tube_along_arc(2, 1e-6)`, the rod of
+radius `1e-6`, and the shelled torus's cavity at `t = 0.499_999` are
+`Embedded` in their stored pose.
+
+What still refuses, measured by the #8722 review (Fable). Head run
+47869568642, base run 47868049725:
+
+- **The torus turned.** Minor radius `1e-6`, turned about `(1, 2, 3)` by
+  `0.7`: `Budget(Pairs)`, 26,967 discharged / 65,533 splits, at `f64`
+  and at `Interval`. It still refuses with the turn floor lowered (run
+  47871592093), so the floor is not what stops it.
+- **The rod turned.** Radius `1e-6`, turned the same way:
+  `Budget(Pairs)`, 27,252 / 65,527. That is exactly the receipt with the
+  parallel-line plane removed. `planes_through`'s two-line arm asks
+  `one_line(d, e)`, and `one_value` holds only where every component of
+  both stored directions is one point value. Traced on the #8722 probe
+  (run 47940784901): the turned rod's two seam lines carry the same
+  direction enclosure, `x ∈ [0.3947397981737997, 0.39473979817379984]`
+  and likewise in `y` and `z`, each an ulp wide and not a point. So
+  `one_line` refuses, the arm offers no plane, and a rigid motion
+  decides whether the rod certifies. Two brackets alike are not one
+  value (`one_plane`'s doc): what would part these is an argument that
+  the two lines are parallel in every member, and that is not this
+  arm's reading.
+- **Seams not a half turn apart**
+  (`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`
+  has the receipts): 170°/190° at `1e-3` cost 11,958 splits; 100°/260°
+  at `1e-6` refuse `Budget(Pairs)`.
+
+The cause common to the first and third: a cell holding two shared
+sides opposite each other is not presented (`injective`'s `zero_of`).
+Only the turn floor cuts it between them, and only where that axis
+alone turns enough in the cell's own chart.
+
+## Before #8722
+
+Measured 2026-12-06 for EMBEDGATE (lane f64-cavity, on main
+`136648b158`), with the shell's cavity gate asked at f64.
+`shell7_r2_probes::p2_the_torus_at_a_thickness_approaching_its_minor_radius`
+refused `Budget(Pairs { max_cell_pairs: 65536 })` on the cavity's
+`3v1 × 4v1`: receipt 27,300 discharged / 65,533 splits / 38,235
+abandoned, 0 certified.

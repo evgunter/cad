@@ -214,10 +214,10 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
 /// the enclosures decided the lane rather than the geometry, so that half
 /// is an equality; the re-posed twin builds too, or takes the fixture
 /// escape [`same_door_or_escalated`] writes the reason for. At ε 1e-12
-/// the direct union refuses as the frame cost
-/// ([`MEETING_AXES_FRAME_COST`]); the re-posed twin takes that escape,
-/// `carrier_matches_mapped_source` at 1.026e-12, alike with and without
-/// each of PR 7131's mutants, so it is not the frame cost's.
+/// the direct union builds too: the spun walls' frames, squared at
+/// `Interval` from bracket inputs (fork 274), take the centered form
+/// (`Real::square_frame`), where the plain squaring escalated the
+/// result's `pcurve_envelope` (1.284e-12).
 #[test]
 fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let a = spin(&cyl(1.0, 1.2), z_axis(), PI / 4.0);
@@ -271,35 +271,14 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         }
     };
     let direct = union(&a, &b);
-    if crate::common::frame_cost::at_the_least_band() {
-        // A frame built at Interval from bracket inputs (fork 274).
-        assert!(
-            matches!(
-                &direct,
-                Err(BooleanError::ResultInvalid { findings })
-                    if findings.as_slice().iter().any(|f| matches!(
-                        f,
-                        topo::ValidationError::Pcurve { finding }
-                            if crate::common::frame_cost::pcurve_escalates(
-                                finding,
-                                "pcurve_envelope",
-                                MEETING_AXES_FRAME_COST,
-                            )
-                    ))
-            ),
-            "the meeting-axes pose: pinned to escalate pcurve_envelope in \
-             {MEETING_AXES_FRAME_COST:?} at the result's pcurve pass, at ε 1e-12: {direct:?}"
-        );
-    } else {
-        let Ok(topo::BooleanResult::Body(out)) = &direct else {
-            panic!("the meeting-axes pose builds: {direct:?}");
-        };
-        assert_union(
-            out,
-            [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)],
-            "direct",
-        );
-    }
+    let Ok(topo::BooleanResult::Body(out)) = &direct else {
+        panic!("the meeting-axes pose builds: {direct:?}");
+    };
+    assert_union(
+        out,
+        [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)],
+        "direct",
+    );
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             // [`repose`]'s motion, at `f64`.
@@ -316,16 +295,6 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         Ok(other) => panic!("the re-posed meeting-axes pose: {other:?}"),
     }
 }
-
-/// The window [`the_meeting_axes_pose_builds_at_the_certified_scalar`]'s
-/// direct union refuses in at ε 1e-12
-/// (`crate::common::frame_cost::at_the_least_band`): the result's pcurve
-/// pass escalates `pcurve_envelope` with its margin's upper end in this
-/// window (measured 1.284e-12). Cause: bracket, the spun walls' frames
-/// built at `Interval` from bracket inputs (fork 274); mutant F1X (PR
-/// 7131's body) builds the union, and turns this pin red; mutant A does
-/// not.
-const MEETING_AXES_FRAME_COST: (f64, f64) = (1.2e-12, 1.35e-12);
 
 /// **The skew pose at the BODY level, at the certified scalar.** Slide
 /// the pair along the common perpendicular `â₁ × â₂` by the dyadic
@@ -365,21 +334,83 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
     );
 }
 
-/// The Steinmetz pose itself keeps the crossing layer's tangency door
-/// at the certified scalar: its seams are ON the pinch points, and a
-/// tangency is not a crossing at any order this lane reads.
+/// The Steinmetz pose builds at the certified scalar as it does at
+/// `f64`: its seams pass through the nodes, each split there once, and
+/// the union comes out at the two rods less the bicylinder, `8π − 16/3`.
+/// The direct pose builds at every ε row. Its re-posed twin builds at ε
+/// 1e-9 and 1e-6; at ε 1e-12 its enclosures are wider than the band and
+/// a seam station's wedge escalates, measured:
+///
+/// ```text
+/// Escalated { decision: SeamWedge, diag: Indeterminate {
+///   margin: Enclosure { lo: 0.0, hi: 1.1359e-12 },
+///   band: Band { zero: 1e-12, escalate: 1e-11 },
+///   predicate: Some("dihedral_wedge") } }
+/// ```
+///
+/// That cell is pinned: at the narrowest band the twin takes exactly
+/// that escape, and at the two wider ones it builds. The minted edges'
+/// certification ahead of it passes: the re-pose's frames, squared at
+/// `Interval` from bracket inputs (fork 274), take the centered form
+/// (`Real::square_frame`). Under the plain squaring (`square_frame`
+/// answering `None`) a minted edge's `carrier_on_surface_1` escalates
+/// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
+/// red; mutant A (PR 7131's body) leaves it as it is.
 #[test]
-fn the_steinmetz_pose_keeps_the_tangency_door_at_the_certified_scalar() {
-    let a = cyl(1.0, 2.0);
-    let b = spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0);
-    let err = union_err(&a, &b);
-    assert!(
-        matches!(err, BooleanError::CurvedPierceUnsupported { .. }),
-        "{err:?}"
-    );
-    same_door_or_escalated(
-        &err,
-        &union_err(&repose(&a), &repose(&b)),
-        "the Steinmetz pose",
-    );
+fn the_steinmetz_pose_builds_at_the_certified_scalar() {
+    let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
+    let tol = Tol::witness();
+    let union = |a: &Body<Interval>, b: &Body<Interval>| {
+        topo::union(
+            &finished("operand A", a.clone(), tol),
+            &finished("operand B", b.clone(), tol),
+            tol,
+        )
+    };
+    let want = 8.0 * PI - 16.0 / 3.0;
+    let assert_union = |out: &topo::BooleanBody<Interval>, what: &str| {
+        let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("interval props");
+        let (lo, hi) = (
+            m.enclosure.volume.lo() - m.enclosure.volume_pad,
+            m.enclosure.volume.hi() + m.enclosure.volume_pad,
+        );
+        assert!(
+            lo <= want && want <= hi,
+            "{what}: volume {:?} ± {} brackets {want}",
+            m.enclosure.volume,
+            m.enclosure.volume_pad
+        );
+    };
+    match union(&a, &b) {
+        Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
+        other => panic!("the Steinmetz pose builds, got {other:?}"),
+    }
+    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
+    match union(&repose(&a), &repose(&b)) {
+        Ok(topo::BooleanResult::Body(out)) => {
+            assert!(
+                !narrowest,
+                "at the narrowest band the re-posed twin escalates its fixture, and it built"
+            );
+            assert_union(&out, "the re-posed Steinmetz pose");
+        }
+        Err(BooleanError::Escalated {
+            decision: topo::BooleanDecision::SeamWedge,
+            diag,
+        }) => {
+            assert!(
+                narrowest,
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
+            );
+            assert!(
+                crate::common::frame_cost::escalated(&diag, "dihedral_wedge", (1.05e-12, 1.25e-12)),
+                "the escape admits its seam wedge's dihedral_wedge in (1.05e-12, 1.25e-12] alone; \
+                 got {diag:?}"
+            );
+        }
+        other => {
+            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+        }
+    }
 }

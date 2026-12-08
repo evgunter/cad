@@ -7,9 +7,9 @@
 //! own chart's meridian through the circle, so an edge of each operand
 //! reaches it (`boolean::ops`, the sphere arm of `sphere_extent_scan`).
 //! The circle then lies tilted against the face's chart, and such a face
-//! meshes through the trimmed lane's sphere arm, except where the circle
+//! meshes through the chart lane's sphere arm, except where the circle
 //! passes close to the chart's own pole
-//! ([`a_circle_beside_a_pole_builds_though_the_mesher_refuses_it`]).
+//! ([`a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole`]).
 //!
 //! Every ball here is the `y`-poled full revolve, its two seam
 //! meridians in the plane `z = c_z`, so a centre line along `z` keeps
@@ -28,7 +28,7 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 use crate::common::differential::outcome;
 use crate::common::oracles::{ball_lens as lens, ball_volume, cap_volume};
 
-use Want::{Budget, Draws, Folds, RingUnread};
+use Want::{Draws, Folds};
 
 /// A `y`-poled ball of radius `r` turned by `turn`, then moved to `c`.
 fn placed(r: f64, turn: Affine3<f64>, c: Vec3<f64>) -> AtRestBody<f64> {
@@ -90,17 +90,6 @@ enum Want {
     /// beside it near a chart pole
     /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
     Folds,
-    /// `SOUND`, and the mesher refuses at once: the tilted circle passes
-    /// so near a chart pole that its uniform chord schedule asks one edge
-    /// for more chords than the sphere arm's budget
-    /// (`SphereTrimShape { ChordBudget }`).
-    Budget,
-    /// `SOUND`, and the mesher refuses a face holding a section circle as
-    /// a ring, undecided: the ring reader cannot clear the ring's point of
-    /// an outer loop row whose chart box does not tighten, a seam's iso
-    /// arc or a tilted circle's image
-    /// (`work/lathe/an-analytic-outer-loops-whole-span-boxes-never-tighten-under-the-ring-reader.md`).
-    RingUnread,
 }
 
 /// One op's `out` against `want`, its volume against `volume` to
@@ -129,32 +118,6 @@ fn check(
             assert!(
                 matches!(&drawn, Err(mesh::TessellateError::FoldedTriangle { .. })),
                 "{label}: the folded-triangle refusal, got {:?}",
-                drawn.map(|m| m.positions.len())
-            );
-        }
-        RingUnread => {
-            let drawn = mesh::tessellate(&bb.body, 5e-3, tol);
-            assert!(
-                matches!(
-                    &drawn,
-                    Err(mesh::TessellateError::DomainUnread { cause, .. })
-                        if matches!(**cause, topo::pcurves::RingPlacementError::Undecided { .. })
-                ),
-                "{label}: the unplaced ring's refusal, got {:?}",
-                drawn.map(|m| m.positions.len())
-            );
-        }
-        Budget => {
-            let drawn = mesh::tessellate(&bb.body, 5e-3, tol);
-            assert!(
-                matches!(
-                    &drawn,
-                    Err(mesh::TessellateError::SphereTrimShape {
-                        cause: mesh::types::SphereTrimCause::ChordBudget,
-                        ..
-                    })
-                ),
-                "{label}: the chord-budget refusal, got {:?}",
                 drawn.map(|m| m.positions.len())
             );
         }
@@ -216,6 +179,45 @@ fn against_the_unit_ball(pose: &str, small: &AtRestBody<f64>, r: f64, d: f64, wa
         small,
         (ball_volume(1.0), ball_volume(r), lens(1.0, r, d)),
         wants,
+    );
+}
+
+/// The SPLICE item that rules the refusal at the `10⁻⁵` pose.
+const DEPARTURE_ITEM: &str =
+    "work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md";
+
+/// **Each op of `a` and `b` in `ops` refuses its departure**, at the
+/// default band: the small ball's section edge lies within the band of its
+/// partner over its whole span, and the boolean refuses `Escalated` on
+/// `curve_face_departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
+/// would have read stands down, saying so.
+fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, ops: &[&str]) {
+    let tol = Tol::witness();
+    for &op in ops {
+        let out = match op {
+            "a ∪ b" => topo::union(a, b, tol),
+            "b ∪ a" => topo::union(b, a, tol),
+            "a ∩ b" => topo::intersect(a, b, tol),
+            "b ∩ a" => topo::intersect(b, a, tol),
+            "a ∖ b" => topo::subtract(a, b, tol),
+            "b ∖ a" => topo::subtract(b, a, tol),
+            _ => unreachable!("an op of the six"),
+        };
+        let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
+            && format!("{out:?}").contains("curve_face_departure");
+        assert!(
+            refused,
+            "{pose}, {op}: pinned to refuse Escalated on curve_face_departure ({DEPARTURE_ITEM}), \
+             got {:?}",
+            out.map(|r| r.body().is_some())
+        );
+    }
+    test_utils::vacuity::stood_down(
+        pose,
+        &format!(
+            "the meshing of {ops:?} at this pose: each refuses its departure at the default \
+             band ({DEPARTURE_ITEM})"
+        ),
     );
 }
 
@@ -418,20 +420,20 @@ fn tilted_and_spun_charts_build() {
 /// `10⁻³` ball centred on the unit sphere (its circle passes about
 /// `5·10⁻⁷` from its own poles): each builds every op at its closed form.
 /// The cut keeps each ball's own chart, so the circle stays beside the
-/// unit ball's pole, and the mesher's sphere arm refuses a face holding
-/// it: folded beside the `10⁻⁵` circle where the face keeps the pole's
-/// side, and over its chord budget for every face at `10⁻⁷`
+/// unit ball's pole. At `10⁻⁵` every op refuses its departure at the
+/// default band ([`refuses_its_departure`]); at `10⁻⁷` a triangle
+/// folds beside the pole in each union and `a ∖ b` ([`Want::Folds`])
 /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
 /// A face that keeps such a circle as a ring beside its chart pole (the
 /// small balls', whose circles pass beside their own poles, outside the
-/// unit ball) is refused at its ring first ([`Want::RingUnread`]).
+/// unit ball) has its ring placed by the ring reader, and draws.
 /// The distances are band-relative
 /// (at `ε = 10⁻⁶` the `10⁻⁷` circle is inside the band, and at `10⁻¹²`
 /// the `10⁻³` ball meets the f64 placement frontier,
 /// `work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`),
 /// so the other ε rows stand down.
 #[test]
-fn a_circle_beside_a_pole_builds_though_the_mesher_refuses_it() {
+fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
     if Tol::witness().get().eps != 1e-9 {
         test_utils::vacuity::stood_down(
             "non-default eps",
@@ -441,22 +443,95 @@ fn a_circle_beside_a_pole_builds_though_the_mesher_refuses_it() {
     }
     let r = 0.01f64;
     let theta = (1.0 - r * r / 2.0).acos();
-    for (delta, wants) in [
-        (1e-5, [Folds, RingUnread, Folds, RingUnread, Draws, Draws]),
-        (1e-7, [Budget; 6]),
-    ] {
+    let beside = |delta: f64| {
         let a = theta + delta;
-        let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
-        against_the_unit_ball(&format!("δ {delta:e}"), &small, r, 1.0, wants);
-    }
-    let tiny = toward(1e-3, 1.0, Vec3::new(0.0, 0.0, 1.0), 0.0);
-    against_the_unit_ball(
-        "r 1e-3 on the sphere",
-        &tiny,
-        1e-3,
-        1.0,
-        [RingUnread, RingUnread, Draws, RingUnread, Draws, Draws],
+        toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0)
+    };
+    refuses_its_departure(
+        "δ 1e-5",
+        &unit(),
+        &beside(1e-5),
+        &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
     );
+    against_the_unit_ball(
+        "δ 1e-7",
+        &beside(1e-7),
+        r,
+        1.0,
+        [Folds, Folds, Folds, Draws, Draws, Draws],
+    );
+    let tiny = toward(1e-3, 1.0, Vec3::new(0.0, 0.0, 1.0), 0.0);
+    against_the_unit_ball("r 1e-3 on the sphere", &tiny, 1e-3, 1.0, [Draws; 6]);
+}
+
+/// **The circle beside the pole meshes across the δ sweep, as far as the
+/// fold cure converges.** The unit ball against the radius-`0.01` ball
+/// whose circle passes `10⁻³`, `10⁻⁵` and `10⁻⁷` rad from the unit
+/// ball's pole, each union and `a ∖ b`, at δ from `2·10⁻¹` to `2·10⁻⁴`.
+/// At `10⁻⁵` each op refuses its departure at the default band
+/// ([`refuses_its_departure`]). At `10⁻³` every cell meshes, closed, wound outward and
+/// enclosing the body's volume within its chordal deficit: a fold beside
+/// the pole is split, and the splits converge on one limit point, the
+/// longest cell taking 12 rounds (`10⁻³`, δ `5·10⁻²`), inside the fold
+/// budget of 32
+/// (`mesh::trimmed::MAX_FOLD_ROUNDS`; a cell the loop stops converging
+/// on refuses, and the row goes red). At `10⁻⁷` the cells at δ `2·10⁻¹`,
+/// `10⁻¹`, `7·10⁻²`, `10⁻³` and `2·10⁻⁴` mesh; at `5·10⁻²`, `2·10⁻²` and
+/// `5·10⁻³` the splits multiply the folds instead, and the face refuses
+/// as the fold
+/// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
+/// Measured at the default band only, as the rows beside it are.
+#[test]
+fn a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges() {
+    if Tol::witness().get().eps != 1e-9 {
+        test_utils::vacuity::stood_down(
+            "non-default eps",
+            "the circles beside a pole are measured at the default band only",
+        );
+        return;
+    }
+    let tol = Tol::witness();
+    let deltas = [2e-1, 1e-1, 7e-2, 5e-2, 2e-2, 5e-3, 1e-3, 2e-4];
+    let r = 0.01f64;
+    let theta = (1.0 - r * r / 2.0).acos();
+    for off in [1e-3, 1e-5, 1e-7] {
+        let a = theta + off;
+        let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        #[allow(clippy::float_cmp)]
+        if off == 1e-5 {
+            refuses_its_departure(
+                "1e-5 from the pole",
+                &unit(),
+                &small,
+                &["a ∪ b", "b ∪ a", "a ∖ b"],
+            );
+            continue;
+        }
+        for (op, out) in [
+            ("a ∪ b", topo::union(&unit(), &small, tol)),
+            ("b ∪ a", topo::union(&small, &unit(), tol)),
+            ("a ∖ b", topo::subtract(&unit(), &small, tol)),
+        ] {
+            let built = body(out);
+            for delta in deltas {
+                let label = format!("{off:e} from the pole, {op}, δ {delta:e}");
+                let meshes = off > 1e-6 || ![5e-2, 2e-2, 5e-3].contains(&delta);
+                let drawn = mesh::tessellate(&built, delta, tol);
+                if meshes {
+                    let m = drawn.unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}"));
+                    mesh::validate::check_mesh(&m)
+                        .unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}"));
+                    crate::common::differential::assert_meshed_geometry(&label, &built, &m, delta);
+                } else {
+                    assert!(
+                        matches!(&drawn, Err(mesh::TessellateError::FoldedTriangle { .. })),
+                        "{label}: the folded-triangle refusal, got {:?}",
+                        drawn.map(|m| m.positions.len())
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// Both spheres trimmed, each by a box across its own seam and clear of
@@ -496,15 +571,11 @@ fn two_trimmed_spheres_build() {
 /// `δ` builds, `10⁻⁷` included: the arc's pcurve beside the pole is the
 /// projected image (C4), whose sector pieces refine toward the pole and
 /// certify while the arc stays clear of it, and every op's volume holds.
-/// At `10⁻³` the mesher draws the three ops where no face keeps the
-/// circle as a ring, and refuses the ring in the others
-/// ([`Want::RingUnread`]). At `10⁻⁵` the uniform chord schedule the
-/// circle asks near the pole folds a triangle over the chord beside the
-/// pole where the unit ball's remnant is meshed first, which refuses
-/// typed ([`Want::Folds`]), and the small ball's ring refuses as at
-/// `10⁻³` where it is. At
-/// `10⁻⁷` the schedule asks one edge for more chords than the sphere
-/// arm's budget, and the mesher refuses at once ([`Want::Budget`]).
+/// At `10⁻³` the mesher draws every op, the ring reader placing the
+/// circle where a face keeps it as a ring. At `10⁻⁵` every op refuses its
+/// departure at the default band ([`refuses_its_departure`]). At `10⁻⁷`
+/// a triangle folds over the chord beside the pole in each union and
+/// `a ∖ b`, which refuses typed ([`Want::Folds`]); the others draw.
 /// The distances are band-relative (at `ε = 10⁻⁶` the `10⁻⁵` circle's
 /// crossings read the meridian's half in the escalation gap), so the
 /// other ε rows stand down.
@@ -528,6 +599,16 @@ fn a_trimmed_face_cut_beside_its_pole_builds() {
     for delta in [1e-3, 1e-5, 1e-7] {
         let a = theta + delta;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        #[allow(clippy::float_cmp)]
+        if delta == 1e-5 {
+            refuses_its_departure(
+                "trimmed, δ 1e-5",
+                &trimmed,
+                &small,
+                &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
+            );
+            continue;
+        }
         assert_six(
             &format!("trimmed, δ {delta:e}"),
             &trimmed,
@@ -537,12 +618,10 @@ fn a_trimmed_face_cut_beside_its_pole_builds() {
                 ball_volume(r),
                 lens(1.0, r, 1.0),
             ),
-            if delta > 1e-4 {
-                [RingUnread, RingUnread, Draws, RingUnread, Draws, Draws]
-            } else if delta > 1e-6 {
-                [Folds, RingUnread, Folds, RingUnread, Draws, Draws]
+            if delta > 1e-6 {
+                [Draws; 6]
             } else {
-                [Budget; 6]
+                [Folds, Folds, Folds, Draws, Draws, Draws]
             },
         );
     }
@@ -657,7 +736,8 @@ fn a_ball_escaping_through_a_plane_and_a_sphere() {
 /// The two lens-shaped differences build. The
 /// intersection builds a sliver `2·10⁻⁶` thick, sound: its two caps
 /// are small regions the sphere arm reads by the fan form, so its
-/// volume lands within about `1e-9` of the lens in either order (it
+/// volume lands within a few roundings of its flux's cancelling
+/// `R·Area` of the lens in either order (it
 /// read `−54%` and `−86%` before) and its at-infinity side decides, so
 /// it is a legal operand (`work/heldrecords/a-built-sliver-is-not-a-legal-operand.md`).
 #[test]
@@ -711,13 +791,18 @@ fn a_large_ball_near_external_tangency_is_pinned() {
     }
     // `outcome`'s volume test is absolute (`1e-7`), which a lens of
     // `1.2e-11` passes whatever it reads, so the sliver's volume is held
-    // here RELATIVE to the exact lens, per order and per gap. Measured at
-    // most `4.0e-9` (`a ∩ b` at a `3e-6` gap, an error of 1.1e-19 m³),
-    // with each face read about its shell's own vertex; `2.9e-9` when
-    // every face was read about the world origin, the unit ball's
-    // centre, where its cap's flux has no lever to cancel. The `b ∩ a` sliver at a `1e-5` gap reads `2.5e-3`
-    // off: that is the flux's own `R·Area` against `c·A⃗` cancellation,
-    // FLUXTAIL's `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`
+    // here RELATIVE to the exact lens, per order and per gap, to what the
+    // flux form can resolve. A sphere face's flux is `R·Area` against
+    // `c·A⃗` (FLUXTAIL's
+    // `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`):
+    // the big ball's cap carries `R·Area = 50·2π·50·h₂` (`6.2e-4` m³ at a
+    // `2e-6` gap, `h₂` its cap height), which cancels down to a lens of
+    // `1.2e-11`, so one rounding of that term is already `8.8e-9` of the
+    // lens. The bound is four such roundings, `4ε·R·Area / V`: `4.4e-8`
+    // at `2e-6`, `8.9e-9` at `1e-5`. Measured inside it in either order
+    // (`7.7e-9` at `a ∩ b`, `2e-6`). The `b ∩ a` sliver at a `1e-5` gap
+    // reads `2.5e-3` off, far past rounding: that is the same cancellation
+    // with the face read about a vertex `51` from the big ball's centre
     // (`work/heldrecords/a-built-sliver-is-not-a-legal-operand.md` has the
     // table), held at its measured size so it cannot grow unseen.
     for gap in [2e-6, 3e-6, 5e-6, 1e-5] {
@@ -734,10 +819,15 @@ fn a_large_ball_near_external_tangency_is_pinned() {
                 .unwrap_or_else(|| panic!("gap {gap:e}, {op}: the sliver builds"));
             let v = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
             let rel = (v - want).abs() / want;
+            // The big ball's cap: its height above the radical plane,
+            // and the `R·Area` its flux cancels.
+            let a1 = (d * d + 1.0 - 50.0 * 50.0) / (2.0 * d);
+            let h2 = 50.0 - (d - a1);
+            let flux = 50.0 * core::f64::consts::TAU * 50.0 * h2;
             let bound = if gap == 1e-5 && op == "b ∩ a" {
                 3e-3
             } else {
-                5e-9
+                4.0 * f64::EPSILON * flux / want
             };
             assert!(
                 rel <= bound,
@@ -754,12 +844,9 @@ fn a_large_ball_near_external_tangency_is_pinned() {
 /// in the intersection the band keeps no edge of the ball's own: the
 /// last piece of the cut parts two circles, and the one the chart's pole
 /// lies beyond is the outline (`topo::boolean::slit`, closing a cut).
-/// Every op builds maximal at its closed form. Where the band is kept,
-/// its outline is the tilted circle, whose chart rows the ring reader
-/// cannot clear, so the mesher refuses the ring undecided
-/// ([`Want::RingUnread`]); with the two roles swapped it would refuse
-/// `NoShift` instead, the ring outside its outline, and the roles are
-/// read off the loops before that. The other ops mesh.
+/// Every op builds maximal at its closed form, and every op meshes: where
+/// the band is kept, its outline is the tilted circle, and the ring
+/// reader places the other circle inside it.
 #[test]
 fn a_band_between_two_circles_builds_under_every_boolean() {
     let (lo, hi) = (0.4f64, 0.7f64);
@@ -811,6 +898,6 @@ fn a_band_between_two_circles_builds_under_every_boolean() {
         &unit(),
         &slab,
         (ball_volume(1.0), slab_volume, band(lo, hi)),
-        [Draws, Draws, Draws, RingUnread, RingUnread, RingUnread],
+        [Draws; 6],
     );
 }

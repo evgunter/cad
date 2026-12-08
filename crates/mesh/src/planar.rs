@@ -37,7 +37,10 @@
 //!   numerical luck. That holds for a side traversed an odd number of
 //!   times; an even one (a slit) separates nothing, and loops with no
 //!   odd side bound no region and refuse
-//!   ([`TessellateError::BoundaryBoundsNoRegion`]).
+//!   ([`TessellateError::BoundaryBoundsNoRegion`]). The fill bounds the
+//!   face only where its chorded loops nest as its loops do; where a
+//!   ring's polygon lands outside the polygon it is nested in, the face
+//!   refuses ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
 //! * A degenerate needle may still be kept (a zero-area sliver inside
 //!   the region) or dropped (outside it), but never emitted on the
 //!   outside — which is the defect that leaks meshes.
@@ -208,10 +211,11 @@ use spade::{
 };
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::boundary::loop_edges;
+use crate::region::{Sides, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
-use crate::walk::loop_edges;
+use geom_brep::PolygonOrientation;
 
 /// Tessellates one planar face into outward-wound triangles. The
 /// chart frame comes from [`chart_frame`], not from the face's stored
@@ -246,10 +250,85 @@ pub(crate) fn tessellate_planar(
         .map(|ids| ids.iter().map(project).collect())
         .collect();
 
+    let mut triangles = triangulate_chart(fk, &loops, &polygons)?;
+    flip_boundary_slivers(&mut triangles, shared);
     Ok(Patch {
         interior: Vec::new(),
-        triangles: triangulate_chart(fk, &loops, &polygons)?,
+        triangles,
+        splits: crate::join::Splits::default(),
     })
+}
+
+/// **A sliver of three boundary points on one line, flipped out**
+/// (`crates/mesh/README.md` `[mesh.winding]`). Points a split leaves on
+/// one straight side, a hair apart, project to the chart within its
+/// rounding of one line, so the CDT may keep the triangle of three
+/// consecutive ones inside the region: a triangle whose winding no f64
+/// position resolves, which the join refuses. Which ones it keeps turns
+/// on the chart's frame, not on the face, so a face meshed whole and the
+/// same face in two pieces part on it. The sliver's longest side is the
+/// one the CDT drew between the outer two points; across it lies the
+/// kept triangle the region continues into. The two make a quadrilateral
+/// whose fourth corner sees the middle point, so the other diagonal
+/// splits it into two triangles of the points' spacing in height. Each
+/// sliver is flipped where both of those resolve; one that does not, or
+/// whose longest side has no kept neighbour, is left for the join to
+/// refuse, as before. A patch with no sliver is returned untouched, so
+/// nothing a resolved patch meshed moves (D9).
+fn flip_boundary_slivers(triangles: &mut [[PatchVertex; 3]], shared: &[Point3<f64>]) {
+    let at = |v: PatchVertex| match v {
+        PatchVertex::Shared(id) => Some(shared[id as usize]),
+        PatchVertex::Local(_) => None,
+    };
+    let corners = |t: [PatchVertex; 3]| -> Option<[Point3<f64>; 3]> {
+        Some([at(t[0])?, at(t[1])?, at(t[2])?])
+    };
+    let resolved = |t: [PatchVertex; 3]| {
+        corners(t).is_some_and(|c| crate::validate::resolved_normal(c).is_ok())
+    };
+    // Each pass flips the slivers it can, in patch order; a flip can
+    // leave the next sliver of a run beside a new neighbour, so passes
+    // repeat while one flips, at most once per triangle.
+    for _ in 0..triangles.len() {
+        let mut flipped = false;
+        for i in 0..triangles.len() {
+            if resolved(triangles[i]) {
+                continue;
+            }
+            let Some(c) = corners(triangles[i]) else {
+                continue;
+            };
+            // Rotate the sliver to [p, q, r], its longest side r → p.
+            let side = |k: usize| (c[(k + 1) % 3] - c[k]).norm();
+            let longest = (0..3)
+                .max_by(|&a, &b| side(a).total_cmp(&side(b)))
+                .unwrap_or(0);
+            let t = triangles[i];
+            let (r, p) = (t[longest], t[(longest + 1) % 3]);
+            let q = t[(longest + 2) % 3];
+            // The kept neighbour across it runs p → r.
+            let Some((j, x)) = triangles.iter().enumerate().find_map(|(j, u)| {
+                (j != i)
+                    .then(|| {
+                        (0..3).find_map(|k| {
+                            (u[k] == p && u[(k + 1) % 3] == r).then_some((j, u[(k + 2) % 3]))
+                        })
+                    })
+                    .flatten()
+            }) else {
+                continue;
+            };
+            let (a, b) = ([p, q, x], [q, r, x]);
+            if resolved(a) && resolved(b) {
+                triangles[i] = a;
+                triangles[j] = b;
+                flipped = true;
+            }
+        }
+        if !flipped {
+            break;
+        }
+    }
 }
 
 /// The boundary-derived chart of a planar face: anchor, in-plane axes,
@@ -388,7 +467,7 @@ fn triangulate_chart(
     // edges (an intervening vertex splits it), and the slit's two
     // traversals return the same edges twice — both handled by keying on
     // the sub-edges spade reports rather than on the segment endpoints.
-    let mut crossings: Crossings = HashMap::new();
+    let mut sides = Sides::default();
     let mut pinches = Pinches::of(&walk, fk);
     let mut base = 0;
     for hs in &handles {
@@ -401,21 +480,22 @@ fn triangulate_chart(
             // `try_add_constraint` reports the constraint edges joining
             // `a` and `b`, including pre-existing ones, and leaves the
             // triangulation untouched (returning empty) when the segment
-            // would cross an existing constraint — corrupt input
-            // geometry, kept a typed failure rather than a panic.
+            // would cross an existing constraint: two chorded loops
+            // crossing, which a valid body's loops reach where δ is
+            // coarse beside a curve, and which refuses typed.
             let realised = cdt.try_add_constraint(a, b);
             if realised.is_empty() {
                 return Err(TessellateError::Triangulation { face: fk });
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, entry(i)), (b, entry(i + 1)))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(&cdt, (a, b), &realised);
         }
         base += hs.len();
     }
-    crate::region::require_a_region(fk, &crossings)?;
+    crate::region::require_a_region(fk, &sides)?;
 
     // Outer-loop orientation in the chart frame decides the flip.
     //
@@ -452,7 +532,7 @@ fn triangulate_chart(
     // carry any frame.
     let flip = shoelace2(&polygons[0]) < 0.0;
 
-    let inside = classify_faces(&cdt, &crossings);
+    let inside = classify_faces(&cdt, &sides);
 
     // WHAT MAKES #678's FAN INERT HERE: this lane's CDT holds the
     // boundary polygons' vertices and nothing else, so there is no
@@ -487,8 +567,8 @@ fn triangulate_chart(
         meta.len() <= boundary_entries,
         "face {fk:?}: {} tracked CDT vertices for {boundary_entries} boundary \
          entries — this lane grew an interior point, and the duplicate-id skip \
-         below is `curved`'s pole-fan idiom without `curved`'s separation \
-         argument (#678)",
+         below is `trimmed`'s pole-fan idiom without its separation \
+         argument (`trimmed::repeat_columns`, #678)",
         meta.len()
     );
 
@@ -510,7 +590,7 @@ fn triangulate_chart(
             }
         }
         // A triangle with two corners on one mesh vertex is
-        // degenerate. Dropping it is `curved`'s idiom, and there it
+        // degenerate. Dropping it is `trimmed`'s idiom, and there it
         // collapses a pole fan (#678); here the drop is all it is —
         // the duplicate ids this lane sees are a slit's two
         // traversals, at the SAME UV and deduped by spade to one CDT
@@ -522,6 +602,18 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside).map_err(|e| {
+        // A ring wound with its outer loop breaks the hand check's premise
+        // rather than its chords: the chart lane's name for it
+        // (`trimmed::trim_orientation`), read by the same rule.
+        let of = |poly: &[[f64; 2]]| PolygonOrientation::of_signed_area(shoelace2(poly));
+        let outer = of(&polygons[0]);
+        if outer.is_some() && polygons[1..].iter().any(|ring| of(ring) == outer) {
+            TessellateError::TrimLoopOrientation { face: fk }
+        } else {
+            e
+        }
+    })?;
     Ok(triangles)
 }
 
@@ -758,6 +850,10 @@ pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
 mod pinch_rows;
 
 #[cfg(test)]
+#[path = "planar_fill_rows.rs"]
+mod fill_rows;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -951,7 +1047,7 @@ mod tests {
         for t in tris {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                *uses.entry(crate::walk::edge_key(a, b)).or_insert(0) += 1;
+                *uses.entry(crate::boundary::edge_key(a, b)).or_insert(0) += 1;
             }
         }
         for ids in loops {
@@ -960,7 +1056,7 @@ mod tests {
                 if a == b {
                     continue;
                 }
-                let key = crate::walk::edge_key(a, b);
+                let key = crate::boundary::edge_key(a, b);
                 assert_eq!(
                     uses.get(&key).copied().unwrap_or(0),
                     1,

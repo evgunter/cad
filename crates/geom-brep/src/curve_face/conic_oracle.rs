@@ -25,14 +25,19 @@ pub fn unit(mut range: impl FnMut(f64, f64) -> f64) -> Vec3<f64> {
 /// The ring torus `(center, axis, big, small)`, its axis normalized and
 /// its `u_ref` any unit vector square to it — the one torus fixture the
 /// conic rows build.
-pub fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> geom::Surface<f64> {
+pub fn torus(
+    center: Point3<f64>,
+    axis: Vec3<f64>,
+    big: f64,
+    small: f64,
+    tol: geom_core::Tol,
+) -> geom::Surface<f64> {
     let axis = axis.normalize();
     let frame = geom::Frame::admitted(center, axis, axis.orthonormal_basis().0)
         .unwrap_or_else(|| geom::Frame::new(center, axis, axis.orthonormal_basis().0));
     geom::Surface::Torus {
         frame,
-        major_radius: big,
-        minor_radius: small,
+        ring: geom::RingTorus::fixture(big, small, tol),
     }
 }
 
@@ -50,24 +55,21 @@ pub fn distance_from_anchor(
     match *s {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            from(center).norm() - radius
+            from(center).norm() - radius.get()
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let q = from(origin);
-            (q - axis * q.dot(axis)).norm() - radius
+            (q - axis * q.dot(axis)).norm() - radius.get()
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let q = from(center);
             let h = q.dot(axis);
             let rho = (q - axis * h).norm();
-            (rho - major_radius).hypot(h) - minor_radius
+            libm::hypot(rho - major_radius, h) - minor_radius
         }
         _ => unreachable!("the oracle reads spheres, walls and tori"),
     }
@@ -85,8 +87,8 @@ pub fn ellipse(c: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::C
     let u = Vec3::from_array(u);
     geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::from_array(c), n, (u - n * u.dot(n)).normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -143,11 +145,13 @@ pub fn graze(
     tangent: Vec3<f64>,
     (rho, depth, b): (f64, f64, f64),
 ) -> geom::Curve3<f64> {
-    let toward = (normal * b.cos() + normal.cross(tangent) * b.sin()).normalize();
+    let toward = (normal * geom_core::Real::cos(b)
+        + normal.cross(tangent) * geom_core::Real::sin(b))
+    .normalize();
     geom::Curve3::circle(
         on + normal * depth - toward * rho,
         toward.cross(tangent).normalize(),
-        rho,
+        geom_core::Size::fixture(rho),
         toward,
     )
 }
@@ -285,6 +289,91 @@ pub fn holds_on_arc(found: &[f64], truth: &ArcTruth, arc: (f64, f64), band: f64)
         truth.least >= band
             && found.iter().filter(|&&t| on_arc(arc, t)).count() == truth.roots.len(),
     )
+}
+
+/// **What `cross` answered, as the safety rows judge a door's reading**
+/// ([`cross_reading`]).
+#[derive(Debug)]
+pub enum CrossReading {
+    /// A refusal, or a decided touch: the root doors' `Unsettled` (a
+    /// window, a tangency), which the rows permit wherever they permit
+    /// one.
+    Refused,
+    /// The pose's `Lies`: the doors' `On`.
+    Lies,
+    /// Its meetings' parameters on the span (an end's at that end, and a
+    /// `Through` pose's apex where the span holds it), none for `Apart`:
+    /// the doors' certified roots, or their `Miss`.
+    Roots(Vec<f64>),
+}
+
+impl CrossReading {
+    /// The reading in the root doors' shape, for a row's judge of a door
+    /// answer: a refusal is `Unsettled::Tangency` (the doors' limit, which
+    /// every safety row permits), `Lies` is `On`, the roots `Miss` or a
+    /// certified count (a count past the doors' room a `Meter` limit).
+    pub fn as_door(
+        &self,
+    ) -> Result<super::circle_roots::CircleRoots<f64>, crate::roots::Unsettled> {
+        use crate::roots::{OnCarrier, Roots, Unsettled};
+        match self {
+            Self::Refused => Err(Unsettled::Tangency),
+            Self::Lies => Ok(Roots::On(OnCarrier)),
+            Self::Roots(roots) => Roots::of(roots).ok_or(Unsettled::Meter {
+                row: "cross_reading_count",
+            }),
+        }
+    }
+}
+
+/// [`CrossReading`] of `cross`'s answer for `carrier` over `span` against
+/// `surface` at `band`: the production reading, beside a door row's
+/// wrapper leg.
+pub fn cross_reading(
+    carrier: &geom::Curve3<f64>,
+    span: (f64, f64),
+    surface: &geom::Surface<f64>,
+    band: geom_core::Band,
+) -> CrossReading {
+    use super::{Crossings, MeetingKind, OnSpan, Pose};
+    use crate::curve_pair::SpanEnd;
+    let on = crate::curve_pair::Span::new(carrier, span);
+    match super::cross(&on, surface, band) {
+        Err(_) => CrossReading::Refused,
+        Ok(Crossings {
+            pose: Pose::Lies(_),
+            ..
+        }) => CrossReading::Lies,
+        Ok(Crossings { pose, meetings }) => {
+            if meetings
+                .iter()
+                .any(|m| matches!(m.kind, MeetingKind::Touch { .. }))
+            {
+                return CrossReading::Refused;
+            }
+            let mut roots: Vec<f64> = meetings
+                .iter()
+                .map(|m| match m.on_span {
+                    OnSpan::Inside => m.place.value(),
+                    OnSpan::End(SpanEnd::Start)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    OnSpan::End(SpanEnd::Stop)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Stop, ..
+                    } => span.1,
+                })
+                .collect();
+            if let Pose::Through(apex) = pose
+                && on_arc(span, apex.at)
+            {
+                roots.insert(0, apex.at);
+            }
+            CrossReading::Roots(roots)
+        }
+    }
 }
 
 /// The crossings of the true distance from `s` along `e` on `[t0, t1]`.

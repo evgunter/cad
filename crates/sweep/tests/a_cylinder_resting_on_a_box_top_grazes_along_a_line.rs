@@ -9,13 +9,13 @@
 //! - Where the box reaches past both rims, the touch line runs rim to
 //!   rim, and each op builds at its closed form, the touch a line of
 //!   no volume: `∪` the sum, `∩` empty, `∖` the operand. The union's
-//!   two solids touch along the line, and its tier 3′ census reads
-//!   them `CensusUndecidable { MayOverlap }`: it cannot yet tell
-//!   whether a curved face of one touches the other.
+//!   two solids touch along the line, recorded, and its tier 3′ census on
+//!   those records ends at most at the curved cross-solid backstop: it
+//!   cannot yet tell whether a curved face of one touches the other.
 //! - Where the box's face ends inside the wall, the touch line ends on
-//!   the wall at the box's edges, and each op refuses
-//!   `CurvedPierceUnsupported` by name: the box's edge pierces the wall
-//!   tangentially.
+//!   the wall at the box's edges, which cross it with no vertex there:
+//!   the crossing layer reads each where it meets the line the glue
+//!   decided, and each op builds at its closed form as above.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::membership::{self, Region, cuboid};
@@ -23,8 +23,7 @@ use geom_core::{Point2, Point3, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::{
-    AtRestBody, BooleanError, BooleanResult, ContactRecords, Undecidable, ValidationError,
-    intersect, subtract, union, validate_pseudomanifold,
+    AtRestBody, BooleanError, BooleanResult, intersect, subtract, union, validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -66,12 +65,29 @@ fn a_box(y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
 /// **Past both rims, every op builds at its closed form.**
 #[test]
 fn a_box_past_both_rims_builds_every_op_at_its_closed_form() {
-    let (y, z) = ((-0.5, 1.5), (-1.5, -0.5));
+    every_op_at_its_closed_form((-0.5, 1.5), (-1.5, -0.5));
+}
+
+/// **A box face ending inside the wall builds every op at its closed
+/// form**, on the box's top below the wall and its bottom above it: the
+/// box's edges cross the touch line on the wall with no vertex there,
+/// and the crossing layer reads them where they meet the line the glue
+/// decided.
+#[test]
+fn a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form() {
+    for z in [(-1.5, -0.5), (0.5, 1.5)] {
+        every_op_at_its_closed_form((0.25, 0.75), z);
+    }
+}
+
+/// Every op of the cylinder and the box over `y`, `z` in both orders, at
+/// its closed form: the touch a line of no volume.
+fn every_op_at_its_closed_form(y: (f64, f64), z: (f64, f64)) {
     let (cyl, tool) = (cylinder(), a_box(y, z));
-    let size = 2.0 * 2.0 * 1.0;
+    let size = 2.0 * (y.1 - y.0) * (z.1 - z.0);
     let lattice = (
-        Point3::new(-1.05, -0.55, -1.55),
-        Point3::new(1.05, 1.55, 0.55),
+        Point3::new(-1.05, y.0.min(0.0) - 0.05, z.0.min(-0.5) - 0.05),
+        Point3::new(1.05, y.1.max(1.0) + 0.05, z.1.max(0.5) + 0.05),
     );
     let b = move || cuboid((-1.0, 1.0), y, z);
     let body = |r: Result<BooleanResult<f64>, BooleanError>, what: &str| match r {
@@ -83,21 +99,31 @@ fn a_box_past_both_rims_builds_every_op_at_its_closed_form() {
         ("cylinder ∪ box", union(&cyl, &tool, tol())),
         ("box ∪ cylinder", union(&tool, &cyl, tol())),
     ] {
-        let u = body(r, op);
-        membership::holds_short_of_tier_3_prime(op, &u, CYL + size, &union_region(), lattice, 9);
-        let census = validate_pseudomanifold(&u, &ContactRecords::default(), tol());
-        let Err(errors) = &census else {
-            panic!("{op}: the census decides the line touch: {census:?}");
+        let Ok(BooleanResult::Body(u)) = r else {
+            panic!("{op}: {r:?}");
         };
+        membership::holds_short_of_tier_3_prime(
+            op,
+            &u.body,
+            CYL + size,
+            &union_region(),
+            lattice,
+            9,
+        );
+        // C7: the touch is recorded, the wall and the box's face meeting
+        // through their interiors, and 3′ on those records ends at most at
+        // the census's curved cross-solid backstop.
         assert!(
-            errors.iter().all(|e| matches!(
-                e,
-                ValidationError::CensusUndecidable {
-                    reason: Undecidable::MayOverlap,
-                    ..
-                }
-            )),
-            "{op}: {errors:?}"
+            u.contacts().face_face().count() >= 1,
+            "{op}: the touch's face–face record, got {:?}",
+            u.contacts()
+        );
+        let census = validate_pseudomanifold(&u.body, u.contacts(), tol());
+        assert!(
+            census.as_ref().err().is_none_or(|errors| {
+                crate::common::touch_union::only_the_census_frontier(&u.body, errors)
+            }),
+            "{op}: 3′ on its records: {census:?}"
         );
     }
     for (op, r, want, region) in [
@@ -116,28 +142,5 @@ fn a_box_past_both_rims_builds_every_op_at_its_closed_form() {
         ("box ∩ cylinder", intersect(&tool, &cyl, tol())),
     ] {
         assert!(matches!(r, Ok(BooleanResult::Empty)), "{op}: {r:?}");
-    }
-}
-
-/// **A box face ending inside the wall refuses every op by name**, on
-/// the box's top below the wall and its bottom above it.
-#[test]
-fn a_box_face_ending_inside_the_wall_refuses_every_op_by_name() {
-    let cyl = cylinder();
-    for (what, z) in [("below", (-1.5, -0.5)), ("above", (0.5, 1.5))] {
-        let tool = a_box((0.25, 0.75), z);
-        for (op, r) in [
-            ("cylinder ∪ box", union(&cyl, &tool, tol())),
-            ("box ∪ cylinder", union(&tool, &cyl, tol())),
-            ("cylinder ∩ box", intersect(&cyl, &tool, tol())),
-            ("box ∩ cylinder", intersect(&tool, &cyl, tol())),
-            ("cylinder ∖ box", subtract(&cyl, &tool, tol())),
-            ("box ∖ cylinder", subtract(&tool, &cyl, tol())),
-        ] {
-            assert!(
-                matches!(r, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                "the box {what}, {op}: {r:?}"
-            );
-        }
     }
 }

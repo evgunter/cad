@@ -5,9 +5,9 @@
 //! wall is a rational-quadratic spline chart whose two boundary rows
 //! are the edge's rims, each an arc carried by a circle and charted as
 //! `Pcurve::IsoArc`. Re-charting the wall with its `u` reversed (the
-//! same surface, `reversed_u`) leaves each rim running AGAINST the
-//! chart's `u`, as an imported wall's rim may: its start is the chart's
-//! `u₁` corner, not its `u₀` one.
+//! same surface on `u ∈ [−1, 0]`, `reversed_u`) leaves each rim running
+//! AGAINST the chart's `u`, as an imported wall's rim may: its start is
+//! the chart's `u₁` corner, not its `u₀` one.
 //!
 //! A second fixture closes the chart in `v`: a quarter tube whose wall
 //! is ONE face on the exact rational torus net, its outer equator a
@@ -106,8 +106,8 @@ fn arc(image: &Pcurve<f64>) -> (f64, f64, f64, f64) {
 }
 
 /// **A rim against the chart's `u` takes its reversed row.** Each rim
-/// derives the IsoArc that starts at `u = 1` and runs to `u = 0` on its
-/// own row, and the mint certifies and stores exactly that row. The native wall is
+/// derives the IsoArc that starts at the reversed chart's `u₁ = 0` and
+/// runs to its `u₀ = −1` on its own row, and the mint certifies and stores exactly that row. The native wall is
 /// the control: the same rims, forward. (Tier 3 is not read: the lifted
 /// re-chart leaves the rims' descriptions naming the old chart.)
 #[test]
@@ -135,7 +135,7 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
         .set_face_surface_unvouched_for_tests(
             wall,
             FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u().unwrap())),
+                surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u())),
                 sense: !sense,
             },
         )
@@ -143,8 +143,8 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
     for (h, row) in rims.into_iter().zip([0.0, 1.0]) {
         assert_eq!(
             arc(&derived(&reversed, h).unwrap()),
-            (1.0, -1.0, row, 0.0),
-            "{h:?}: the rim runs from u = 1 to u = 0 on its own row"
+            (0.0, -1.0, row, 0.0),
+            "{h:?}: the rim runs from u = 0 to u = −1 on its own row"
         );
     }
     assert_eq!(
@@ -156,8 +156,8 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
         let stored = reversed.pcurve(h).expect("the rim's row is stored");
         assert_eq!(
             arc(stored.pcurve()),
-            (1.0, -1.0, row, 0.0),
-            "{h:?}: the stored row runs from u = 1 to u = 0 on its own row"
+            (0.0, -1.0, row, 0.0),
+            "{h:?}: the stored row runs from u = 0 to u = −1 on its own row"
         );
     }
 }

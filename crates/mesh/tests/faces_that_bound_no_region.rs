@@ -122,13 +122,13 @@ fn a_planar_lamina_bounds_no_region_and_refuses() {
     let unit = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         z_axis(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let skew = Curve3::circle(
         Point3::new(0.1, 0.2, 0.0),
         z_axis(),
-        0.7,
+        geom_core::Size::fixture(0.7),
         Vec3::new(0.6, 0.8, 0.0),
     );
     for (name, circle, span) in [
@@ -195,7 +195,7 @@ fn spline_hemisphere() -> Surface<f64> {
 
 /// **The spline rim-only cap never reaches the triangulation**: one
 /// closed rim edge, the dome below it and the floor disc closing it.
-/// The rim winds the closed chart once, so the trimmed lane's domain
+/// The rim winds the closed chart once, so the chart lane's domain
 /// door refuses the face (`OuterOpen`, `u` deck 1) before its UV
 /// segment is a polygon. Tier 3 refuses the body for its scaffold rim.
 #[test]
@@ -204,7 +204,7 @@ fn a_spline_rim_only_cap_refuses_at_the_domain_door() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         z_axis(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
@@ -277,7 +277,7 @@ fn a_spline_lamina_bounds_no_region_and_refuses() {
     let circle = Curve3::circle(
         Point3::new(0.5, 0.45, 0.0),
         z_axis(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::new(0.6, 0.8, 0.0),
     );
     let (a, b) = (Point3::new(0.1, 0.3, 0.0), Point3::new(0.77, 0.51, 0.0));
@@ -326,7 +326,8 @@ fn flat_patch() -> Surface<f64> {
 /// bulging either way: each is one chord at δ = 0.1 by its sagitta, so
 /// its loop would draw two points and nothing to triangulate. The chord
 /// pass's short-loop floor gives each two, and the face meshes. Red
-/// without the floor: the loop of two points refuses.
+/// without the floor: the loop of two points refuses. The one witness of
+/// a split between two spline faces: what the join makes is read below.
 #[test]
 fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
     let tol = Tol::witness();
@@ -335,13 +336,13 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
     let below = Curve3::circle(
         Point3::new(0.5, -0.5, 0.0),
         z_axis(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let above = Curve3::circle(
         Point3::new(0.5, 1.5, 0.0),
         -z_axis(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
@@ -389,11 +390,44 @@ fn a_lens_of_two_short_arcs_meshes_at_a_coarse_delta() {
             !lens.triangles.is_empty(),
             "δ = {delta:e}: the lens has triangles"
         );
+        // What the join made: the two faces are one sheet, each laying two
+        // triangles on the four chord points alone, so the join splits
+        // the diagonal each lays (`mesh::join`'s census), at the foot on
+        // its own surface: one point a face, the same position, two
+        // triangles more a face. The mesh is closed by vertex id.
+        assert_eq!(
+            mesh::validate::check_mesh(&mesh),
+            Ok(()),
+            "δ = {delta:e}: a closed manifold by vertex id"
+        );
+        let on_edges: std::collections::HashSet<u32> = mesh
+            .boundaries
+            .iter()
+            .flat_map(|b| b.points.iter().copied())
+            .collect();
+        assert_eq!(on_edges.len(), 4, "δ = {delta:e}: two chord points an arc");
+        let split: Vec<_> = (0..mesh.positions.len())
+            .filter(|i| !on_edges.contains(&u32::try_from(*i).unwrap()))
+            .map(|i| mesh.positions[i])
+            .collect();
+        assert_eq!(split.len(), 2, "δ = {delta:e}: one split point a face");
+        assert!(
+            split[0].same_bits(split[1]),
+            "δ = {delta:e}: one sheet, one foot"
+        );
+        assert_eq!(
+            mesh.patches
+                .iter()
+                .map(|p| p.triangles.len())
+                .collect::<Vec<_>>(),
+            [4, 4],
+            "δ = {delta:e}: each face's two triangles, one side split"
+        );
     }
 }
 
 /// **A face holding a ring that retraces itself refuses for its
-/// orientation**, from the trimmed lane's `None` arm. The face lies on
+/// orientation**, from the chart lane's `None` arm. The face lies on
 /// the flat NURBS patch: its outer loop is a triangle, and its ring is
 /// two edges along one arc, the far side of a lamina face. The outer
 /// loop gives the boundary sides of odd count, so the loops bound a
@@ -413,7 +447,7 @@ fn a_face_holding_a_retraced_ring_refuses_for_its_orientation() {
     let circle = Curve3::circle(
         Point3::new(0.5, 0.5, 0.0),
         z_axis(),
-        0.1,
+        geom_core::Size::fixture(0.1),
         Vec3::new(0.0, -1.0, 0.0),
     );
     let mut body = Body::<f64>::new();

@@ -31,7 +31,7 @@ use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
     assert_naming_totality, at_rest, corners, cylinder_of_arcs_at, prism_at, realized,
 };
-use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, validate_geometric};
 
 pub(crate) fn tol() -> Tol {
@@ -105,7 +105,6 @@ pub(crate) fn realized_at<T: Scalar>(op: BooleanOp, a: &Body<T>, b: &Body<T>) ->
         op,
         &finished("the fixture's operand A", a),
         &finished("the fixture's operand B", b),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -336,18 +335,15 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let d = p - origin;
-            ((d - axis * d.dot(axis)).norm() - radius).abs()
+            ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p - center;
             let h = d.dot(axis);
@@ -362,7 +358,7 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// (the arcs where each band meets a patch and the patch's arcs on `E`),
 /// from either face it joins, and how many such edges it read.
 fn corner_residual(out: &Blended<f64>) -> (f64, usize) {
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     let mut worst = 0.0f64;
     let mut read = 0;
     for e in rec
@@ -450,7 +446,7 @@ fn builds(
         "{what} ({verb:?}): ΔV {dv} ± {pad} vs the closed form {truth}"
     );
     let (stray, read) = corner_residual(&out);
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     let mixed = rec.host_feet.len() / 2;
     assert!(
         read == rec.arcs.len() + rec.trims.len() && read >= 4 * mixed && mixed > 0,
@@ -467,7 +463,7 @@ fn builds(
 /// Each mixed corner leaves one patch, three arcs where the bands meet
 /// it, the link's arc on `E` and two host feet on `E`, one per pair edge.
 fn assert_corner_rows(out: &Blended<f64>, corners: usize, what: &str) {
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     assert_eq!(
         rec.host_feet.len(),
         2 * corners,
@@ -548,6 +544,56 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
         "the bore-less bracket",
     );
     assert_corner_rows(&out, 4, "the bore-less bracket");
+}
+
+/// **A blend's bands and corner balls mint their radii under the
+/// convention's row**, through the door: the bracket filleted all round
+/// states cylinder bands and octant corner spheres, each of the
+/// request's radius, and the blend's log shows every radius witness
+/// decided as a stated radius (`surface_radius_positive`), and every
+/// mixed corner's ring's tube under the convention's tube row
+/// (`torus_tube_positive`, `geom::RingTorus`), none under another
+/// producer's row.
+///
+/// Mutant: `arms::ball_radius` or `ArmRecord::mint` minting under the
+/// offset's row (`RadiusMint::Offset`) logs `offset_radius_floor`.
+#[test]
+fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {
+    let body = bracket(true);
+    let r: f64 = 0.05;
+    let log = geom_core::k_stats::Bracket::open();
+    let out = Verb::Fillet
+        .run(&body, &every_edge(&body), r)
+        .expect("the bracket fillets all round");
+    let recorded = log.finish();
+    let stated = |sphere: bool| {
+        out.body
+            .described_surfaces()
+            .filter(|(_, s)| match s {
+                Surface::Sphere { radius, .. } => sphere && radius.get() == r,
+                Surface::Cylinder { radius, .. } => !sphere && radius.get() == r,
+                _ => false,
+            })
+            .count()
+    };
+    assert!(
+        stated(true) > 0 && stated(false) > 0,
+        "the blend states corner spheres and band cylinders at the request's radius"
+    );
+    let radius_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .collect();
+    assert!(
+        !radius_rows.is_empty()
+            && radius_rows
+                .iter()
+                .all(|&p| p == "surface_radius_positive" || p == "torus_tube_positive"),
+        "every ball's radius is minted as a stated one, and every mixed corner's \
+         tube under the convention's own tube row: {radius_rows:?}"
+    );
 }
 
 /// The edges with an end at `p`.

@@ -155,7 +155,7 @@ fn a_rim_in_the_caps_chart_is_restated_as_the_section_with_the_minted_wall() {
 /// A declaration riding the image does not change what the door
 /// stores: the rule's reading, the section, whose description carries
 /// no declaration. The declaration is the rim's own revolve trajectory:
-/// the profile's top corner turned half a revolution about `y`.
+/// the profile's top corner turned a whole revolution about `y`.
 #[test]
 fn a_declared_rim_in_the_caps_chart_is_restated_as_the_section_too() {
     let (mut body, wall, rim, cap) =
@@ -166,7 +166,7 @@ fn a_declared_rim_in_the_caps_chart_is_restated_as_the_section_too() {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom_core::UnitVec3::exact_y(),
             },
-            angle: std::f64::consts::PI,
+            angle: std::f64::consts::TAU,
         })));
     let minted = offset_the_wall(&mut body, wall);
     topo::test_support::validate_completed(&body, Tol::witness())
@@ -522,7 +522,9 @@ fn offset_planes_by(
 /// and a spline carrier has no image to derive afresh, so deriving it
 /// refuses `DescriptionUncertified { Unimplemented }`. The top split by a
 /// straight and by a bowed spline chord; every chart at zero, then the
-/// top alone moved by 1/64.
+/// top alone moved by 1/64. A seam splits one plane, which tier 3
+/// refuses at rest (check 12): the body is construction state, which
+/// the planar door takes, and tier 3 finds the seam and nothing else.
 #[test]
 fn the_planar_door_keeps_a_seams_image_at_rest_and_with_its_plane_moving() {
     for bow in [0.0, 1.0 / 8.0] {
@@ -533,7 +535,13 @@ fn the_planar_door_keeps_a_seams_image_at_rest_and_with_its_plane_moving() {
             let got = offset_planes_by(&mut body, |k| if k == top { d } else { 0.0 });
             assert!(got.is_ok(), "{label}: the offset: {got:?}");
             let valid = validate_geometric(&body, Tol::witness());
-            assert!(valid.is_ok(), "{label}: tier-3 valid: {valid:?}");
+            assert!(
+                matches!(
+                    valid.as_ref().map_err(Vec::as_slice),
+                    Err([ValidationError::MergeableFacesAtRest { edge: e, .. }]) if *e == edge
+                ),
+                "{label}: tier 3 refuses the seam alone, the top one plane across it: {valid:?}"
+            );
             let after = description_of(&body, edge);
             let (EdgeDescription::Chart(was), EdgeDescription::Chart(now)) =
                 (before.description(), after.description())

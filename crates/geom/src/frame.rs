@@ -52,6 +52,10 @@ impl<T: Real> Frame<T> {
     /// A construction that can decide its frame mints it and places it
     /// with [`Frame::of_motion`].
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw frame door is the raw motion door placed; both are banned in production alike"
+    )]
     pub fn new(origin: Point3<T>, axis: Vec3<T>, u_ref: Vec3<T>) -> Self {
         Self::of_motion(&RigidMotion::squared(origin, axis, u_ref))
     }

@@ -290,7 +290,8 @@ impl core::fmt::Display for UnreadRays<'_> {
 
 impl<V> SideUnread<V> {
     /// The first limit an aimed ray met, where one did: a face it could
-    /// not read (a spline face), or a broken one.
+    /// not read (a spindle sheet's, a spline face with no trim), or a
+    /// broken one.
     pub(crate) fn limit(&self) -> Option<&PointInSolidError> {
         match self {
             Self::Fallback { set_aside, .. } => set_aside.iter().find_map(|s| match &s.why {
@@ -325,14 +326,14 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 /// reader's (below). A cylinder or cone face whose
 /// region cannot be read ([`FaceGeo::PartialWall`],
 /// [`FaceGeo::PartialCone`]) has no window to aim in and offers none. A
-/// spline offers none: a selection holding one casts no ray
-/// ([`side_at_infinity`]).
+/// spline face's aim is its chart window's middle, its normal the
+/// chart's `S_u × S_v` there with the face's sense folded in.
 ///
 /// # Errors
 ///
 /// A planar face that does not walk, or whose in-face walk refuses
 /// other than in band; a face that does not resolve.
-fn aim_at<T: Decide>(
+fn aim_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     geo: &FaceGeo<T>,
@@ -366,13 +367,28 @@ fn aim_at<T: Decide>(
         // surface: the ray starts beyond every face whatever it aims at.
         FaceGeo::Torus { .. } | FaceGeo::TorusPatch { .. } => surface.eval(T::pi(), T::pi()),
         FaceGeo::Sphere { .. } => surface.eval(T::from_f64(1.0), T::from_f64(0.3)),
+        // A spline face is aimed at its chart window's middle, a point of
+        // its carrier whether or not the trim holds it: the aim only
+        // steers, and the ray reads the trim where it crosses.
+        FaceGeo::Spline { ref surface, .. } => {
+            let Some(chart) = surface.spline_chart() else {
+                unreachable!("a spline face has a spline chart")
+            };
+            let two = T::from_f64(2.0);
+            let ((u0, u1), (v0, v1)) = (
+                chart.knot_values_u().domain(),
+                chart.knot_values_v().domain(),
+            );
+            let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
+            let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
+            return Ok(Some((jet.point, normal.vec())));
+        }
         _ => return Ok(None),
     };
     // A cylinder's or a sphere's aim lies on its surface by construction,
     // where the chart's gradient is its unit normal: the aim only steers,
-    // so nothing certifies it onto the surface. A torus's chart is singular
-    // outside the ring convention, which nothing here has asked of it, and
-    // a cone's gradient is unit everywhere off its axis and undefined at
+    // so nothing certifies it onto the surface. A torus's normal is read
+    // where its chart reads it, and a cone's gradient is unit everywhere off its axis and undefined at
     // its apex, so for those two the face's own reader gives the normal,
     // and a normal it cannot give (an in-band residual, a horn or spindle
     // torus, an apex) leaves no incidence to aim at: the face offers none.
@@ -480,9 +496,14 @@ pub(crate) const AIM_INCIDENCE: (f64, f64) = (0.984_807_753_012_208, 0.173_648_1
 /// it): an axis frame's tangent would lay the ray in a coordinate plane,
 /// parallel to every face of a box across it, where a turn the model has
 /// no reason to share lays it parallel to none.
-fn aim_turn() -> (f64, f64) {
-    geom_core::GOLDEN_ANGLE.sin_cos()
-}
+/// Written out, `(sin, cos)`: the ray is scratch and its turn a free
+/// choice, so it is a number the source fixes, a point at every scalar
+/// (`the_aim_turn_is_the_golden_angles`, in this module's tests, holds
+/// it to the angle).
+const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
+    geom_core::lit!(0.6754902942615238),
+    geom_core::lit!(-0.7373688780783197),
+);
 
 /// **The side at infinity of `sel`'s faces** — the one reader of a
 /// shell's role (D10, Booleans: `Out` is an outer boundary, `In` a
@@ -497,7 +518,7 @@ fn aim_turn() -> (f64, f64) {
 /// selection's reach from that point, beyond every face, so its start
 /// lies on the side at infinity, and meets the face at 10° from its
 /// outward normal ([`AIM_INCIDENCE`]), turned about it off the coordinate
-/// planes ([`aim_turn`]). It reads the side as the sign of its count of
+/// planes ([`AIM_TURN`]). It reads the side as the sign of its count of
 /// crossings (D10, Booleans; [`ray_crossings`]): a ray within the band
 /// of an edge meets it, half a crossing for each face the edge bounds,
 /// crossings in band of each other are summed, and the first nonzero
@@ -532,7 +553,7 @@ fn aim_turn() -> (f64, f64) {
 /// the side: a selection all of whose faces are cylinders or cones whose
 /// region cannot be read, or whose rays all grazed, met a limit, a
 /// corner or a wedge. A selection holding a face the ray test has no
-/// arm for ([`crate::solid_contain::ray_crosses`]: a spline) casts no ray at all: every ray
+/// arm for ([`crate::solid_contain::ray_crosses`]: a spindle sheet's) casts no ray at all: every ray
 /// would fault on that face, whatever it aimed at, so the volume reads
 /// with it as the limit.
 /// An aimed ray read in band on two faces that do not meet refuses on
@@ -553,7 +574,7 @@ fn aim_turn() -> (f64, f64) {
 ///
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
-pub(crate) fn side_at_infinity<T: Decide, V>(
+pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
@@ -627,7 +648,7 @@ enum Rays {
 }
 
 /// The aimed rays of [`side_at_infinity`], before the volume.
-fn cast_aims<T: Decide>(
+fn cast_aims<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
@@ -653,7 +674,7 @@ fn cast_aims<T: Decide>(
     // is cast, and the volume reads with that face as the limit.
     let mut geos = Vec::with_capacity(faces.len());
     for &face in faces {
-        match face_geo(body, face, &sel.charts, band, None) {
+        match face_geo(body, face, &sel.charts, band) {
             Ok(geo) => geos.push((face, geo)),
             Err(e) => {
                 return Ok(Rays::Unread {
@@ -718,7 +739,7 @@ enum Aimed {
 
 /// **One aimed ray**: the line through `aim` on `face` at
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`aim_turn`]), read from twice the selection's reach before `aim`
+/// ([`AIM_TURN`]), read from twice the selection's reach before `aim`
 /// off the sign of its count.
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
@@ -732,7 +753,7 @@ enum Aimed {
 /// face's stored normal is unit is the body's to hold, and nothing here
 /// checks it.
 #[allow(clippy::too_many_arguments)] // the selection, the aim and the band
-fn aimed_ray<T: Decide>(
+fn aimed_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     geos: &[(FaceKey, FaceGeo<T>)],
@@ -741,7 +762,6 @@ fn aimed_ray<T: Decide>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<Aimed, PointInSolidError> {
-    let (along, across) = AIM_INCIDENCE;
     let at = crate::census::witness(aim);
     let shell = body
         .get_face(face)
@@ -750,9 +770,10 @@ fn aimed_ray<T: Decide>(
     // The ray is scratch: no output keeps its aim, and only the
     // crossings it reads decide.
     let (b1, b2) = normal.orthonormal_basis();
-    let (turn_sin, turn_cos) = aim_turn();
-    let tangent = b1 * T::from_f64(turn_cos) + b2 * T::from_f64(turn_sin);
-    let out = normal * T::from_f64(along) + tangent * T::from_f64(across);
+    let (turn_sin, turn_cos) = AIM_TURN;
+    let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
+    let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
+        + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
     let reach = selection_reach(body, faces, aim, band)?;
     let start = reach.length() * T::from_f64(-2.0);
     let crossings = match ray_crossings(
@@ -844,7 +865,10 @@ pub(crate) fn beyond_report(
 /// **What each solid's aimed rays read**, before the volume, as text:
 /// the probe surface `test_support::aimed_rays` renders.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn aimed_rays_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.solids()
         .map(|(solid, _)| match SolidFaces::of(body, solid) {
             Ok(sel) => format!("{:?}", cast_aims(body, &sel, band)),
@@ -856,7 +880,10 @@ pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 /// **What each shell's aimed rays read**, before the volume, as text:
 /// a shell's role is read off its own faces (`SolidFaces::of_shell`).
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn shell_aims_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.shells()
         .map(|(shell, _)| {
             format!(
@@ -871,7 +898,10 @@ pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 /// only until one decides), as `(face, reading)` text: the curved
 /// edge-meeting ray's probes read it.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn each_aim_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn each_aim_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let Ok(sel) = SolidFaces::of(body, solid) else {
@@ -881,7 +911,7 @@ pub(crate) fn each_aim_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<Stri
         let geos: Vec<_> = match sel
             .faces()
             .iter()
-            .map(|&f| face_geo(body, f, &sel.charts, band, None).map(|g| (f, g)))
+            .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
             .collect()
         {
             Ok(geos) => geos,
@@ -1001,7 +1031,7 @@ pub(crate) fn edge_rays_report(body: &Body<f64>, offsets: &[f64], band: Band) ->
 /// aimed incidence to `normal`, read as an aimed ray is: the probes aim
 /// it at and about an edge.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ray_at_report<T: Decide>(
+pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     aim: Point3<T>,
@@ -1021,7 +1051,7 @@ pub(crate) fn ray_at_report<T: Decide>(
     let geos: Result<Vec<_>, _> = sel
         .faces()
         .iter()
-        .map(|&f| face_geo(body, f, &sel.charts, band, None).map(|g| (f, g)))
+        .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
         .collect();
     match geos {
         Ok(geos) => format!(
@@ -1054,7 +1084,7 @@ pub(crate) fn ray_counts(
     let mut geos: Vec<_> = sel
         .faces()
         .iter()
-        .map(|&f| face_geo(body, f, &sel.charts, band, None).map(|g| (f, g)))
+        .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
         .collect::<Result<_, _>>()
         .map_err(|e| format!("{e:?}"))?;
     if reversed {
@@ -1079,6 +1109,21 @@ mod aimed_ray_tests {
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
+
+    /// The written turn lies in the enclosure of the golden angle's
+    /// `(sin, cos)` (`Interval::sin_cos` of the angle's point), so the
+    /// pair is the angle's to the enclosure's width on every platform,
+    /// whichever way a platform's own `sin_cos` rounds.
+    #[test]
+    fn the_aim_turn_is_the_golden_angles() {
+        use geom_core::{Bounds, Interval, Real};
+        let (sin, cos) = Interval::from_f64(geom_core::GOLDEN_ANGLE).sin_cos();
+        let (s, c) = (AIM_TURN.0.get(), AIM_TURN.1.get());
+        assert!(Bounds::lo(sin) <= s && s <= Bounds::hi(sin), "sin {s}");
+        assert!(Bounds::lo(cos) <= c && c <= Bounds::hi(cos), "cos {c}");
+        // Narrow enough to tell a mistyped digit.
+        assert!(Bounds::hi(sin) - Bounds::lo(sin) < 1e-12);
+    }
 
     /// **A ray that starts before its line's origin reads what lies
     /// between them**: the crossings and marks of a ray from its start
@@ -1174,11 +1219,12 @@ mod pre_filter_tests {
             .collect()
     }
 
-    /// **A selection holding a spline face casts no aimed ray**, and
-    /// reads the volume with that face's refusal as its limit — the
-    /// refusal every ray would have met at it, whatever it aimed at.
+    /// **A spline face whose trim its chart cannot read** limits the
+    /// volume with that face's refusal: a brick face re-carried on a
+    /// patch its edges do not lie on has no trim in the patch's chart, so
+    /// every ray would meet the refusal there, whatever it aimed at.
     #[test]
-    fn a_spline_face_casts_no_ray_and_limits_the_volume_as_a_ray_would() {
+    fn a_spline_face_with_no_trim_limits_the_volume_as_a_ray_would() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let (mut body, faces) = brick_and_faces(tol);
@@ -1187,38 +1233,55 @@ mod pre_filter_tests {
         *body.surfaces.get_mut(key).expect("its surface resolves") =
             geom::test_support::unit_patch().into();
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
-
-        let bracket = Bracket::open();
         let read = side_at_infinity(&body, &sel, band, || {
             Err::<SolidContainment, _>("the volume")
         });
-        let log = bracket.finish();
-
-        let want = PointInSolidError::KindUnsupported {
-            face: spline,
-            kind: geom::SurfaceKind::Nurbs,
-        };
+        let want = PointInSolidError::PartialSplineFace { face: spline };
         assert!(
             matches!(
                 &read,
-                Ok(Err(SideUnread::Fallback {
+                Ok(Err(unread @ SideUnread::Fallback {
                     volume: "the volume",
-                    aimed: 0,
-                    set_aside,
-                })) if set_aside == &[SetAside {
-                    aimed: spline,
-                    aim: None,
-                    why: SetAsideWhy::Limit(want.clone()),
-                }]
+                    ..
+                })) if unread.limit() == Some(&want)
             ),
-            "the volume reads, limited by the spline face"
+            "the volume reads, limited by the spline face: {read:?}"
         );
-        assert_eq!(aimed(&log), Vec::<&str>::new(), "no aimed ray is cast");
-        // The limit is the one a ray meets at that face, from anywhere:
-        // the face's geometry refuses.
         assert!(
-            matches!(face_geo(&body, spline, &sel.charts, band, None), Err(e) if e == want),
+            matches!(face_geo(&body, spline, &sel.charts, band), Err(e) if e == want),
             "a ray meets the same refusal"
+        );
+    }
+
+    /// **A point past every reach is read past a spline face whose trim
+    /// does not read**, as past a face of a kind the ray cannot cross: no
+    /// ray from it meets the face, so it takes the side at infinity, not
+    /// the face's refusal. That side is the selection's signed volume,
+    /// which a brick face re-carried on a patch its edges do not lie on
+    /// leaves uncertified, so it refuses as the volume; a point inside the
+    /// hull refuses with the face's refusal.
+    #[test]
+    fn a_point_past_every_reach_answers_past_a_spline_face_with_no_trim() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let (mut body, faces) = brick_and_faces(tol);
+        let spline = *faces.last().expect("a brick has faces");
+        let key = body.get_face(spline).expect("the face resolves").surface;
+        *body.surfaces.get_mut(key).expect("its surface resolves") =
+            geom::test_support::unit_patch().into();
+        let sel = SolidFaces::select(&body, faces).expect("the faces select");
+        let at = |x: f64| {
+            crate::solid_contain::point_in_solid_faces(&body, &sel, Point3::new(x, x, x), band, tol)
+        };
+        assert_eq!(
+            at(9.0),
+            Err(PointInSolidError::VolumeUncertified),
+            "past every reach"
+        );
+        assert_eq!(
+            at(0.5),
+            Err(PointInSolidError::PartialSplineFace { face: spline }),
+            "inside the hull"
         );
     }
 
@@ -1247,73 +1310,10 @@ mod pre_filter_tests {
         );
     }
 
-    /// The brick with a point of `faces[0]` removed: that planar face's
-    /// in-face walk panics on the vertex's point link, and its plane still
-    /// reads.
-    fn with_unwalkable_first_face(body: &mut Body<f64>, faces: &[FaceKey]) {
-        let point = body
-            .half_edges
-            .values()
-            .find(|he| {
-                body.loops
-                    .get(he.parent_loop)
-                    .is_some_and(|l| l.face == faces[0])
-            })
-            .and_then(|he| body.vertices.get(he.start))
-            .map(|v| v.point)
-            .expect("the first face has a vertex");
-        body.points.remove(point);
-    }
-
-    /// **A spline face takes no aim.** On a selection whose first planar
-    /// face's in-face walk breaks, the first aim reads that face and
-    /// panics on its torn link; with a spline face in the selection no
-    /// aim is taken, so the face is never walked and the volume reads,
-    /// limited by the spline face.
+    /// **A planar selection casts its rays**, and the volume is not read
+    /// where one decides.
     #[test]
-    fn a_spline_face_reads_the_volume_where_a_planar_aims_walk_refuses() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).expect("the witness band");
-        let (mut body, faces) = brick_and_faces(tol);
-        with_unwalkable_first_face(&mut body, &faces);
-        let sel = SolidFaces::select(&body, faces.clone()).expect("the faces select");
-        let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = side_at_infinity(&body, &sel, band, || {
-                Err::<SolidContainment, _>("the volume")
-            });
-        }));
-        assert!(
-            report.contains("'s point names"),
-            "without a spline face the first aim walks the torn face: {report}"
-        );
-
-        let spline = *faces.last().expect("a brick has faces");
-        let key = body.get_face(spline).expect("the face resolves").surface;
-        *body.surfaces.get_mut(key).expect("its surface resolves") =
-            geom::test_support::unit_patch().into();
-        let sel = SolidFaces::select(&body, faces).expect("the faces select");
-        let read = side_at_infinity(&body, &sel, band, || {
-            Err::<SolidContainment, _>("the volume")
-        });
-        assert!(
-            matches!(
-                &read,
-                Ok(Err(unread @ SideUnread::Fallback {
-                    volume: "the volume",
-                    ..
-                })) if matches!(
-                    unread.limit(),
-                    Some(PointInSolidError::KindUnsupported { face, .. }) if *face == spline
-                )
-            ),
-            "with one, the volume reads, limited by the spline face"
-        );
-    }
-
-    /// **A selection with no spline face still casts its rays**, and the
-    /// volume is not read where one decides.
-    #[test]
-    fn a_selection_with_no_spline_face_still_aims() {
+    fn a_planar_selection_aims() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let (body, faces) = brick_and_faces(tol);

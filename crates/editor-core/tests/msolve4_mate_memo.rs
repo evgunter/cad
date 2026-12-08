@@ -19,8 +19,6 @@
 use crate::fixture;
 use editor_core::Formula;
 
-use std::sync::Arc;
-
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, MateFault, MateRef,
@@ -64,15 +62,15 @@ const BASE_WIDTH: f64 = 4.0;
 const BLOCK_WIDTH: f64 = 1.0;
 const BLOCK_HEIGHT: f64 = 2.0;
 
-/// **`face`'s plane slid `h` along its own outward normal and flipped**:
-/// a target a face rests against at a standoff of `h`.
+/// **`face`'s plane slid `h` along its own outward normal**: a target a
+/// face rests against, opposed, at a standoff of `h`.
 fn standoff(face: SitedFace, h: f64) -> Operand {
     let plane = fixture::plane(face);
-    fixture::flip(Operand::Pose(Box::new(PoseDef::Slide {
+    Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(plane.clone()),
         along: RoleRead::through(plane, PoseRole::Normal),
         by: len(h),
-    })))
+    }))
 }
 
 /// A wide base slab pinned to the world and three blocks with empty
@@ -150,7 +148,7 @@ impl Scene {
     /// square to the base: a plane mate and the constant `0` on each
     /// freedom it leaves.
     fn rest_on_base(&mut self, block: RecipeNodeId, h: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), h),
         );
@@ -161,7 +159,7 @@ impl Scene {
     /// `(x, y)` and its axes the base's: the rest and its three values,
     /// which pin it.
     fn seat_on_base(&mut self, block: RecipeNodeId, x: f64, y: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), 0.0),
         );
@@ -206,7 +204,7 @@ impl Scene {
     /// A second rest of `block` on the base `h` above it, past the
     /// door: a plane mate beside the rest the bundle holds.
     fn second_rest(&mut self, block: RecipeNodeId, h: f64) -> MateRef {
-        let mate = fixture::mate(
+        let mate = fixture::opposed(
             fixture::plane(self.block_cap(block, CapEnd::Start)),
             standoff(self.base_top(), h),
         );
@@ -268,7 +266,7 @@ fn assert_ok(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) {
 /// is the whole question here.
 fn reused_value(earlier: &Evaluation<f64>, later: &Evaluation<f64>, id: RecipeNodeId) -> bool {
     match (earlier.value(id), later.value(id)) {
-        (Some(a), Some(b)) => Arc::ptr_eq(&a.carry.contacts, &b.carry.contacts),
+        (Some(a), Some(b)) => same_carry(a, b),
         _ => false,
     }
 }
@@ -529,4 +527,10 @@ fn a_placement_in_another_space_is_untouched_by_a_refusal() {
         !reused_value(&first, &second, s.top_a),
         "the placement whose answer changed must not be served from the memo"
     );
+}
+
+/// Whether two values hold one carry, by the allocation of the inputs
+/// it cites: every op that runs mints its own.
+fn same_carry(a: &editor_core::NodeValue<f64>, b: &editor_core::NodeValue<f64>) -> bool {
+    std::sync::Arc::ptr_eq(&a.carry.cited_inputs, &b.carry.cited_inputs)
 }

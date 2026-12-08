@@ -4,6 +4,8 @@ kind: issue
 title: A cap's normal reads with an enclosure twice the height's width
 status: open
 opened: 2026-10-17
+priority: P2
+cost: M
 ---
 
 

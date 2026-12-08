@@ -117,8 +117,10 @@ fn stacked_arc_sections_refuse_at_the_carriers_door_at_interval() {
             deg,
             Tol::witness(),
         ) {
-            Err(LoftError::Skin(SkinError::Structure(e)))
-                if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+            Err(LoftError::Skin(SkinError::Section {
+                section: 0,
+                source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+            })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
             other => panic!(
                 "{n} evenly stacked arc sections at degree {deg} at Interval refuse their arc \
                  weights at the carrier's door; once they loft, ask that here: {:?}",

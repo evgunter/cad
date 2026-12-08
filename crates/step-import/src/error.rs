@@ -359,9 +359,23 @@ pub enum StepImportError {
         /// The file's ε_in: the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// The merge a door that can leave two faces on one surface ends
+    /// with (`docs/DESIGN.md`, maximal faces; Ev's PR 7891 ruling)
+    /// refused on the adopted solid: most often because whether two
+    /// neighbouring faces are one plane reads in the band, a size finer
+    /// than the run's tolerance. A refusal of the join the merge ends
+    /// with is [`StepImportError::Join`].
+    Merge {
+        /// The `MANIFOLD_SOLID_BREP` whose merge refused.
+        solid: u64,
+        /// Why the merge refused.
+        refusal: Box<topo::MergeCoplanarError>,
+        /// The file's ε_in: the import door the refusal is read at.
+        file: FileCoincidence,
+    },
     /// Whether a sphere pole or cone apex lies on a face's boundary (at
     /// one of its vertices, or inside one of its edges), or whether a
-    /// pole-form meridian minted from one lands at a boundary vertex or
+    /// wrap edge minted to one lands at a boundary vertex or
     /// beside it, reads in the band
     /// the import decides it at, the coarser of the file's and the run's:
     /// so whether it is a vertex of the face, lies inside an edge, or lies
@@ -400,7 +414,7 @@ pub enum StepImportError {
         /// The file's ε_in: the import door the refusal is read at.
         file: FileCoincidence,
     },
-    /// Where a pole-form meridian minted from a sphere pole or cone apex
+    /// Where a wrap edge's meridian minted from a sphere pole or cone apex
     /// meets a face's boundary did not run to an answer: the kernel's
     /// meeting reading ([`geom_brep::curve_pair::meet`]) of the meridian
     /// and a boundary edge stopped at a limit with no margin to rank it
@@ -766,6 +780,15 @@ impl StepImportError {
                 f,
                 "step import: joining the edges of the solid at #{solid}: {}",
                 read_at(refusal, door(file))
+            ),
+            Self::Merge {
+                solid,
+                refusal,
+                file,
+            } => write!(
+                f,
+                "step import: merging the faces of the solid at #{solid}: {}",
+                read_at(&**refusal, door(file))
             ),
             Self::SingularityUndecided {
                 id,

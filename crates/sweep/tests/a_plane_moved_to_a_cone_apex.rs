@@ -209,7 +209,12 @@ fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
     let (apex, axis) = (frame.origin(), frame.axis());
     let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
     let w3 = |v: Vec3<f64>| [v.x, v.y, v.z];
-    ConeCut::new(p3(apex), w3(axis), half_angle, (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        half_angle.get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// Where the section of the plane `(origin, normal)` starts on `cone`'s
@@ -473,7 +478,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 .unwrap_or_else(|e| panic!("{label}: the offset refused {e:?}"));
             solid_truth::assert_body_is(
                 &label,
-                &offset,
+                &finished(&label, offset, tol),
                 (v + d * cap_area, 1e-12 * v + 0.25 * eps * cap_area),
                 &|q| truth.depth(q),
                 &named,

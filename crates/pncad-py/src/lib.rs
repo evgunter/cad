@@ -38,6 +38,7 @@ pub mod errors;
 // the margin's own fork written once, Python-independent so both
 // doors reach it under every feature.
 pub mod escalation;
+mod gated;
 pub mod identity;
 // One mate refusal's payload as Python reads its attributes off it:
 // exhaustive over the kernel enum, Python-independent so the default
@@ -47,6 +48,11 @@ pub mod node_kind;
 // A refactoring's node map as the list Python reads, in document order.
 // Python-independent, so the default build tests it.
 pub mod node_map;
+// One persistence refusal's payload as Python reads its attributes
+// off it: exhaustive over the kernel enum, Python-independent so the
+// default build compiles the drift alarm and can construct the arms
+// no load or save door reaches.
+pub mod persist_payload;
 // The pick index's three numbers as Python reads them off a pick
 // refusal: exhaustive over both kernel enums, Python-independent so
 // the default build compiles the drift alarm and can construct the
@@ -72,6 +78,8 @@ mod py;
 
 #[cfg(test)]
 mod prose_census;
+#[cfg(test)]
+mod signature_defaults;
 #[cfg(test)]
 mod surface_census;
 #[cfg(test)]

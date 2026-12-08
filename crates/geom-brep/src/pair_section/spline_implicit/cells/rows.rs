@@ -179,7 +179,7 @@ fn line(y: f64, slope: f64, inner: &[f64], rung: f64, nodes: [Option<(f64, f64)>
 fn flat_rod(r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(pt(0.0, 0.5, 0.0), Vec3::unit_x(), Vec3::unit_z()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -284,7 +284,7 @@ fn the_boxes_of_two_carried_arcs_share_no_widened_point() {
             Vec3::new(turn.cos(), 0.0, turn.sin()),
             Vec3::new(-turn.sin(), 0.0, turn.cos()),
         ),
-        radius: 0.09,
+        radius: geom::Radius::fixture(0.09, geom_core::Tol::witness()),
     };
     for (what, p, escalate) in [("straight", rod(1.0, 0.09), 0.04), ("turned", turned, 0.02)] {
         let (pose, form, branches) = match try_read(&p) {
@@ -690,7 +690,7 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
                     Vec3::new(1.0, slope, 0.0).normalize(),
                     Vec3::unit_z(),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let form = ImplicitForm::of(&p).expect("a cylinder has a form");
             let partner = Bracketed {
@@ -758,7 +758,7 @@ fn a_bending_one_span_arcs_pad_stands_within_two_rungs() {
     let (radius, rung) = (0.9f64, 0.02);
     let p = Surface::Cylinder {
         frame: geom::Frame::new(pt(0.5, -0.5, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     // The arc as one rational quadratic span: its ends on the sides, its
     // middle control point where their tangents meet, weighted by the

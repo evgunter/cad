@@ -107,7 +107,7 @@ const LBOT: Prism = Prism {
 };
 
 fn finished(what: &str, body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
+    topo::finish(topo::Built::of(body), tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
 }
 
 /// The side-4 cube with `v` inside its near face (`face`), on its edge
@@ -311,7 +311,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
             "S",
             0.05,
         ),
-        // On a cylinder's wall: the trimmed lane, which meshes it at every
+        // On a cylinder's wall: the chart lane, which meshes it at every
         // δ from 1 to 0.05.
         (
             "Lbot cyl fib4 psi=0.9 seam cp S",

@@ -246,8 +246,13 @@ fn asymmetric_keels_subtract_as_a_valid_slit() {
             let trench = finished("the trench", b, t());
             match subtract(&slab, &trench, t()) {
                 Ok(BooleanResult::Body(r)) => {
-                    let recs = r.contacts.clone();
+                    let recs = r.contacts().clone();
                     assert_eq!(validate_geometric(&r.body, t()), Ok(()), "{what}: tier 3");
+                    assert_eq!(
+                        topo::test_support::unrecorded_shared_segments(&r.body, recs.edge_edge()),
+                        Vec::<[topo::EdgeKey; 2]>::new(),
+                        "{what}: lines on one segment no record holds"
+                    );
                     if let Err(errs) = validate_pseudomanifold(&r.body, &recs, t()) {
                         panic!(
                             "{what}: tier 3′ refuses the Boolean's slit; wedge findings {:?}; all {errs:?}",

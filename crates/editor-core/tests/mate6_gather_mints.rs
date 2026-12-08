@@ -221,7 +221,7 @@ fn three_identical_stands_in_a_row_carry_their_inner_declarations() {
         "three stands of two cubes each"
     );
     assert_eq!(
-        gathered.contacts.face_face().count(),
+        gathered.contacts().face_face().count(),
         3,
         "one carried record per stand — the inner census's, re-keyed onto \
          the aggregate"
@@ -253,7 +253,7 @@ fn the_carry_survives_a_second_nesting_level() {
     let gathered = product_recorded(&outer, &ev, Tol::witness()).expect("the deep row gathers");
     assert_eq!(gathered.body.solids().count(), 8, "two mids of two stands");
     assert_eq!(
-        gathered.contacts.face_face().count(),
+        gathered.contacts().face_face().count(),
         4,
         "one carried record per stand, through two seams"
     );
@@ -278,10 +278,10 @@ fn a_mate_that_leaves_clear_air_records_nothing_and_refuses_nothing() {
     let ev = run(&doc, &with_resolver(store));
     let gathered = product_recorded(&doc, &ev, Tol::witness()).expect("the stand gathers");
     assert_eq!(
-        gathered.contacts.len(),
+        gathered.contacts().len(),
         0,
         "no touch, no record: {:?}",
-        gathered.contacts
+        gathered.contacts()
     );
     let raised = findings(&doc, &ev);
     assert!(raised.is_empty(), "nothing to refute: {raised:?}");
@@ -299,8 +299,8 @@ fn a_document_with_no_mates_gathers_exactly_what_it_did_before() {
     let gathered = product_recorded(&doc, &ev, Tol::witness()).expect("the bare row gathers");
     assert_eq!(gathered.body.solids().count(), 3);
     assert_eq!(
-        gathered.contacts,
-        topo::ContactRecords::default(),
+        gathered.contacts(),
+        &topo::ContactRecords::default(),
         "no touch, no records"
     );
 }
@@ -332,12 +332,12 @@ fn the_census_records_each_mated_seat_as_one_face_pair() {
     let ev = run(&doc, &with_resolver(store));
     let gathered = product_recorded(&doc, &ev, Tol::witness()).expect("the gather stands");
     assert_eq!(
-        gathered.contacts.face_face().count(),
+        gathered.contacts().face_face().count(),
         2,
         "one face–face record per seat: {:?}",
-        gathered.contacts
+        gathered.contacts()
     );
-    assert_eq!(gathered.contacts.len(), 2, "{:?}", gathered.contacts);
+    assert_eq!(gathered.contacts().len(), 2, "{:?}", gathered.contacts());
 }
 
 // ---- What a record cites ----
@@ -366,12 +366,12 @@ fn a_mated_record_cites_the_census_row_the_lint_reports() {
     let ev = run(&stand, &with_resolver(store));
     let product = product_recorded(&stand, &ev, Tol::witness()).expect("the stand gathers");
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "one seat, one record"
     );
     assert_eq!(
-        product.contacts.rows()[0].cites,
+        product.contacts().rows()[0].cites,
         topo::Cites::decided(0),
         "the record cites the product's row 0"
     );
@@ -471,8 +471,7 @@ fn replayed(proof: &Proof) -> Option<(Unreplayed, editor_core::coincide::Recours
 }
 
 /// **The cap `cap` of the cube in `instance`'s copy**, as the at-rest
-/// census names it: in the instance's output, by the name the product's
-/// `⊔` keys it with, the copy's read.
+/// census names it: in the instance's output, by the copy's own name.
 fn copy_cap(
     doc: &ProfileDoc,
     instance: RecipeNodeId,
@@ -482,21 +481,9 @@ fn copy_cap(
     let input = doc
         .output(instance, 0)
         .expect("an instance defines its copies");
-    let of = in_part(instance, body, cap).name;
-    let (assembled, _) = doc
-        .product()
-        .and_then(|product| doc.defined_by(product))
-        .expect("the stand's product is the `⊔` of its cubes");
     NamedCell::Entity {
         input,
-        name: StableName {
-            kind: of.kind,
-            node: assembled,
-            path: vec![RoleSeg::From {
-                read: input,
-                of: of.into(),
-            }],
-        },
+        name: in_part(instance, body, cap).name,
     }
 }
 
@@ -571,7 +558,7 @@ fn stand_by(
 ///   against the lower cube's top. The replay's carrier verdict decides
 ///   two planes a unit apart, so it takes another decision.
 /// - **a sense the mate does not state**: the seat's two caps decided
-///   `SameOriented`, against the rest's flip. The replay's verdict
+///   `SameOriented`, against the rest's opposed sense. The replay's verdict
 ///   decides them `SameOpposite`, which is not the row's relation.
 /// - **a vertex of a cap the mate does not seat**: the upper cube's top
 ///   vertex laid on the lower cube's top. A vertex of the seated cap is
@@ -579,10 +566,10 @@ fn stand_by(
 ///   plane; one of the other cap is not, and an at-rest row of a vertex
 ///   has no form the replay reads.
 /// - **a mate that states the other sense**: a stand whose mate equates
-///   the two caps' planes with no flip, and the census's
+///   the two caps' planes the same way, and the census's
 ///   `SameOpposite` row of those caps.
 /// - **a standoff**: a stand whose mate's target is the lower cap's
-///   flipped plane slid along its normal by a length, here `0`. The mate
+///   plane slid along its normal by a length, here `0`, opposed. The mate
 ///   equates no face's plane; the gap is a variable, so the replay reads
 ///   the seat as a coincidence of values (`Numeric`).
 ///
@@ -687,30 +674,31 @@ fn a_mate_states_its_own_seat_and_no_other_row() {
 
     // A stand whose mate states the other sense, and a standoff: each
     // read against the census row of its own two caps.
-    // Unflipped, the bottom cap faces the top's normal: the copy stands
-    // upended, its `z` along `−z`.
+    // The same way, the bottom cap faces the top's normal: the copy
+    // stands upended, its `z` along `−z`.
     let plain = |on: PartName, to: PartName| editor_core::Mate {
         on: fixture::plane(fixture::head(on)).into(),
         to: fixture::plane(fixture::head(to)).into(),
-        orient: editor_core::Orientation::new(
-            editor_core::SignedAxis::PlusX,
-            editor_core::SignedAxis::MinusZ,
-        )
-        .expect("x and z lie along two axes"),
+        sensed: Some(editor_core::Sensed {
+            sense: editor_core::MateSense::Same,
+            orient: editor_core::Orientation::new(
+                editor_core::SignedAxis::PlusX,
+                editor_core::SignedAxis::MinusZ,
+            )
+            .expect("x and z lie along two axes"),
+        }),
     };
     let standoff = |on: PartName, to: PartName| {
         use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-        let up = || fixture::flip(fixture::plane(fixture::head(to.clone())));
-        editor_core::Mate {
-            on: fixture::plane(fixture::head(on)).into(),
-            to: editor_core::Operand::Pose(Box::new(PoseDef::Slide {
+        let up = || fixture::plane(fixture::head(to.clone()));
+        fixture::opposed(
+            fixture::plane(fixture::head(on)),
+            editor_core::Operand::Pose(Box::new(PoseDef::Slide {
                 pose: RoleRead::plain(up()),
                 along: RoleRead::through(up(), PoseRole::Normal),
                 by: len(0.0),
-            }))
-            .into(),
-            orient: editor_core::Orientation::IDENTITY,
-        }
+            })),
+        )
     };
     type Writes<'a> = &'a dyn Fn(PartName, PartName) -> editor_core::Mate<Formula>;
     let cases: [(&str, Writes<'_>, Unreplayed); 2] = [
@@ -872,7 +860,7 @@ fn an_instances_record_cites_the_parts_record() {
     let ev = run(&outer, &with_resolver(store));
     let value = ev.value(instances[0]).expect("the instance evaluates");
     assert_eq!(
-        value.carry.contacts.rows()[0].cites,
+        value.contacts().rows()[0].cites,
         topo::Cites::one(topo::Backing::Carried {
             input: 0,
             record: 0
@@ -884,7 +872,7 @@ fn an_instances_record_cites_the_parts_record() {
     );
     let product = product_recorded(&outer, &ev, Tol::witness()).expect("the row gathers");
     assert_eq!(
-        product.contacts.rows()[0].cites,
+        product.contacts().rows()[0].cites,
         topo::Cites::one(topo::Backing::Carried {
             input: 0,
             record: 0
@@ -935,10 +923,10 @@ fn the_world_records_the_placed_seat_and_not_the_loose_one() {
     let ev = run(&doc, &with_resolver(store));
     let gathered = product_recorded(&doc, &ev, Tol::witness()).expect("the gather stands");
     assert_eq!(
-        gathered.contacts.face_face().count(),
+        gathered.contacts().face_face().count(),
         1,
         "the seat between placed copies, and only it: {:?}",
-        gathered.contacts
+        gathered.contacts()
     );
 }
 
@@ -980,7 +968,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
     let (part, body) = store.insert_part((part_doc, part_body), Tol::witness());
     let standoff = |to: PartName| {
         use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-        let up = || fixture::flip(fixture::plane(fixture::head(to.clone())));
+        let up = || fixture::plane(fixture::head(to.clone()));
         editor_core::Operand::Pose(Box::new(PoseDef::Slide {
             pose: RoleRead::plain(up()),
             along: RoleRead::through(up(), PoseRole::Normal),
@@ -998,11 +986,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
                 if stated {
                     fixture::rest(fixture::head(on), fixture::head(to))
                 } else {
-                    editor_core::Mate {
-                        on: fixture::plane(fixture::head(on)).into(),
-                        to: standoff(to).into(),
-                        orient: editor_core::Orientation::IDENTITY,
-                    }
+                    fixture::opposed(fixture::plane(fixture::head(on)), standoff(to))
                 }
             });
         let ev = run(&doc, &with_resolver(store.clone()));

@@ -55,7 +55,12 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
 fn rim(f: Frame, h: f64, (t0, t1): (f64, f64)) -> IslandEdge {
     let centre = f.at(0.0, 0.0, h);
     IslandEdge {
-        carrier: geom::Curve3::circle(centre, f.z, h * f.s * FRAC_PI_6.tan(), f.x),
+        carrier: geom::Curve3::circle(
+            centre,
+            f.z,
+            geom_core::Size::fixture(h * f.s * FRAC_PI_6.tan()),
+            f.x,
+        ),
         params: (t0, t1),
         plane: Some((centre, f.z)),
     }
@@ -444,7 +449,7 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                     let remainder = body.get_half_edge(after).unwrap().parent_loop;
                     let mut joiner = ChordJoiner::new(band());
                     joiner
-                        .rehome_rings(&mut body, face, made.face, remainder)
+                        .rehome_rings(&mut body, face, made.face, remainder, tol())
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
                     assert_eq!(
@@ -622,7 +627,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         }
         escalated[usize::from(inside)] += 1;
         ChordJoiner::new(band())
-            .rehome_rings(&mut body, face, newf, remainder)
+            .rehome_rings(&mut body, face, newf, remainder, tol())
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(
             body.get_loop(ring).unwrap().face,

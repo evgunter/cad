@@ -111,7 +111,6 @@ impl<'de> serde::Deserialize<'de> for NameRef {
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub(super) enum Qualifier {
     Borders(Vec<StableName>),
     Keeps(Vec<StableName>),
@@ -137,11 +136,11 @@ pub(super) enum RoleSeg {
     LoftSectionVertex(SectionId, ProfileVertexRef),
     SubArc(u32),
     SubArcJoint(u32),
+    Leg(u32),
+    LegJoint(u32),
 
     Band(PieceRun),
     BandRim(ProfileVertexRef),
-    BandRimPi(ProfileVertexRef),
-    BandPi(PieceRun),
     Meridian(MeridianEnd, PieceRun),
     MeridianVertex(MeridianEnd, ProfileVertexRef),
     RevolveCap(MeridianEnd),

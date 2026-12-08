@@ -4,9 +4,10 @@
 //! — plus the class's sibling cases (sphere `nu == 1`, torus
 //! `nu == 1`, cone `nv == 1`). A green reporter in the `r2_bytes.rs`
 //! shape: run it at two revisions and diff the tables. The decision
-//! it fed — one azimuth column takes no rows — lives at
-//! `mesh::curved::grid_counts`' cone arm; the pinned rows live in
-//! `mesh/tests/issue685_nu1_sizing.rs`.
+//! it fed — one azimuth column takes no rows — lived at the curved
+//! lane's `grid_counts` cone arm, retired with that lane (the chart
+//! lane walks a cone's rectangle on its rulings); the pinned rows live
+//! in `mesh/tests/issue685_nu1_sizing.rs`.
 //!
 //! # Hygiene, disclosed rather than restructured
 //!
@@ -20,8 +21,9 @@
 //!   instruments the copies are accepted and this sentence is the
 //!   register of them.
 //! - `schedule()` restates two kernel constants with nothing keeping
-//!   them in step: its `FRAC_PI_4` cap is `mesh::sizing::
-//!   MAX_ANGULAR_STEP` and its sagitta on `ρ_max·cos α` is
+//!   them in step: its `FRAC_PI_4` cap is the reviewed tree's, which
+//!   `mesh::sizing::MAX_ANGULAR_TURNS` no longer is, and its sagitta on
+//!   `ρ_max·cos α` is
 //!   `mesh::sizing::cone_grid_step`, both `pub(crate)` and not
 //!   importable from outside the workspace. If the kernel's spelling
 //!   moves, this restatement goes stale and the (nu, nv) column —
@@ -88,8 +90,9 @@ fn dist_to_cone(
 }
 
 /// The cone arm's schedule, re-derived for the REPORT ONLY (the
-/// production spelling is `mesh::curved::grid_counts`, private):
-/// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4;
+/// retired curved lane's `grid_counts`; no production spelling remains):
+/// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4
+/// (the reviewed tree's cap);
 /// nu_raw = ceil(uspan/hu); nv = ceil(vspan/(rho_max*hu)).
 fn schedule(delta: f64, rho_max: f64, half_angle: f64, uspan: f64, vspan: f64) -> (usize, usize) {
     let rho = rho_max * half_angle.cos();
@@ -116,24 +119,21 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = p - origin;
-            ((w - axis * w.dot(axis)).norm() - radius).abs()
+            ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            dist_to_cone(apex, axis, half_angle, p)
+            dist_to_cone(apex, axis, half_angle.get(), p)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let w = p - center;
             let h = w.dot(axis);
@@ -326,7 +326,7 @@ fn mesh5_cone_wedge_sweep() {
                             + (a - Point3::origin()) * li
                             + (b - Point3::origin()) * lj
                             + (c - Point3::origin()) * lk;
-                        max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle, p));
+                        max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle.get(), p));
                     }
                 }
             }

@@ -311,11 +311,15 @@ fn prove_row(
             None => Err(((Unreplayed::OtherDecisions, Recourse::Assert), None)),
         });
     }
-    let Some(value) = ev.value(node) else {
+    // A family's rows are its members', in member order, as a value's
+    // are its own.
+    let Some(coincidences) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::coincidences)
+    else {
         return left(why_no_value(ev, node));
     };
-    let Some(replayed) = value
-        .coincidences
+    let Some(replayed) = coincidences
         .iter()
         .filter(|r| r.site == row.site)
         .nth(at)
@@ -384,9 +388,9 @@ fn swept_along(
     // proves the sine's identity: the reach's own form outgrows the door's
     // budget, an opaque unknown keeps the product from discharging, and the
     // reach's own `f64` swells every coefficient it multiplies.
-    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(
-        geom_core::Bounds::hi(arm.length()).log2().ceil().exp2(),
-    ));
+    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
+        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+    )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
             SWEPT_ALONG,
@@ -553,8 +557,8 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(geom_brep::CarrierVerdict::One { relation, margin })) if relation == wanted => {
-            Some(deferred::discharge_or_why(margin).map_err(CarrierFail::Undischarged))
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
+            Some(deferred::discharge_or_why(verdict.margin()).map_err(CarrierFail::Undischarged))
         }
         _ => None,
     };
@@ -701,18 +705,12 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
 
 /// The face `cell` names, as the replay built it: the body of the read
 /// it came in through and its key there, read in that read's own table.
-/// A product `⊔`'s name of the read's entity, keyed by that read, is
-/// the read's own name there.
 fn face_of<'e>(
     ev: &'e Evaluation<Lane>,
     cell: &NamedCell,
 ) -> Option<(&'e crate::eval::Framed<Lane>, FaceKey)> {
     let NamedCell::Entity { input, name } = cell else {
         return None;
-    };
-    let name = match name.path.as_slice() {
-        [crate::names::RoleSeg::From { read, of }] if read == input => &**of,
-        _ => name,
     };
     let Some(Entry::Unique(EntityRef {
         body,

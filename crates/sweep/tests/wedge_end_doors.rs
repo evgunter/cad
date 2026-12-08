@@ -1,20 +1,21 @@
 //! **The wedge-end doors that need a curved body** (D1 tier 3): the
-//! split's knife-edge refusal and its counter-rows, the curved
-//! boolean's refusals of an undeclared kiss, and the blend and shell
-//! consumers of a declared cusp body. A cusp or slit is legal at rest
-//! iff jet-determinate, so tier 3 no longer refuses one nobody
-//! declared: the op that could mint it owns that refusal. The audit
-//! that places every op's door, including those pinned elsewhere, is
-//! `work/gather/every-op-that-can-mint-a-wedge-end-refuses-an-undeclared-one.md`.
+//! split's and the boolean's refusals where a tangency would leave a
+//! material crescent, their counter-rows, and the consumers of a cusp
+//! body. A cusp or slit is legal at rest iff its tangency is
+//! jet-determinate; a tangency is constructed (the profile's cusp
+//! joint) or decided Zero where an op meets it. The refusals here are
+//! arms not yet built: the two coincident cusp edges a material
+//! crescent owes along its line
+//! (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 //!
 //! The split and boolean doors are `topo`'s; their rows live here
 //! because they need a real curved body, which `sweep` builds. The
 //! profile's doors are pinned in `profile`'s own suites
 //! (`declared_tangency.rs`, `path_property.rs`, `rejections.rs`).
 //!
-//! The consumer rows at the end hold a DECLARED cusp body — one that
-//! reaches a consumer legally — to the other half of the clause:
-//! a consumer with no wedge-0/2π answer refuses typed.
+//! The consumer rows at the end hold a cusp body the profile's
+//! `.cusp()` door builds to the other half of the clause: a consumer
+//! answers, or refuses typed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -103,14 +104,14 @@ fn on_the_kiss(p: &Point3<f64>) -> bool {
 }
 
 // ---------------------------------------------------------------------
-// The split: no declaration channel, so every minted wedge end refuses.
+// The split: a cut that would leave a material crescent refuses.
 // ---------------------------------------------------------------------
 
 /// **A split plane tangent to a hole wall refuses at the split.** On
 /// the hole's side of `x = 1` the material near the tangent line is two
 /// crescents between the cut face and the wall, each vanishing to a
-/// knife edge (a doubled cusp): jet-determinate, so tier 3 would pass
-/// it, and nothing declared it. The reduction reads the graze and
+/// knife edge (a doubled cusp), which owes two coincident cusp edges
+/// the split does not build yet. The reduction reads the graze and
 /// refuses it there. Both orientations of the plane, since the side
 /// that carries the crescents is `below` in one and `above` in the
 /// other.
@@ -734,9 +735,11 @@ fn a_cut_turned_about_the_ruling_refuses_before_the_chord() {
 // ---------------------------------------------------------------------
 
 /// **The internal kiss the curved boolean could turn into a wedge end
-/// refuses typed at the op** (the crescent a subtract would leave): it
-/// stops at the crossing layer's frontier; the route is
-/// `work/tang/declared-cusps-second-order-wedge-arm.md` item 3.
+/// refuses typed at the op** (the crescent a subtract would leave): the
+/// crescent is material, which owes two coincident cusp edges no arm
+/// builds (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+/// and the carry refuses the walls' face–face record on the divided
+/// wall.
 #[test]
 fn a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op() {
     let disc = |what: &str, c: ProfileLoop<f64>, z0: f64, z1: f64| {
@@ -747,7 +750,7 @@ fn a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op() {
     match topo::subtract(&big, &small, tol()) {
         Err(e) => assert_eq!(
             e.kind(),
-            BooleanErrorKind::CurvedPierceUnsupported,
+            BooleanErrorKind::CarryRefused,
             "internal kiss, subtract: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
         ),
@@ -810,7 +813,211 @@ fn a_plane_tangent_to_a_hole_answers_every_op() {
             Ok(()),
             "{name}: tier 3"
         );
+        // The wall touches the hole at one vertex, tangent: read at
+        // second order under the plane of the tie's ray and parting. In
+        // ∪ the cutter's wall meets the plate's top there along two
+        // collinear shared lines: its clips read them as one side, which
+        // the top's carrier signs, though the top is read by nothing at
+        // that vertex.
+        crate::band_open_mixed_chain::embedded_in_every_pose(name, finished(name, body, tol()));
     }
+}
+
+/// **The plate and its tangent cutter's union is embedded off the
+/// dyadic grid and at both scalars**: the fixture of
+/// [`a_plane_tangent_to_a_hole_answers_every_op`] scaled by `0.7` and
+/// shifted by `(0.13, 1/3)`, and as built, at `f64` and at `Interval`,
+/// each asked in the program's poses. The cutter's wall meets the plate's
+/// top along two collinear shared lines through the hole's tangent
+/// vertex, read by its clips as one side; red if that vertex is typed
+/// stuck again.
+#[test]
+fn a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars() {
+    fn row<T>(scalar: &str)
+    where
+        T: geom_core::Decide
+            + geom_core::Bounds
+            + geom_core::CertifiedBounds
+            + topo::CertifiedPolicy
+            + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, k, (sx, sy)) in [
+            ("on the grid", 1.0, (0.0, 0.0)),
+            ("off the grid", 0.7, (0.13, 1.0 / 3.0)),
+        ] {
+            let at = |x: f64, y: f64| Point2::new(T::from_f64(k * x + sx), T::from_f64(k * y + sy));
+            let flat = T::from_f64(0.0);
+            let round = T::from_f64(1.0);
+            let plate = sweep::test_support::extruded(
+                sketch_at(T::zero()),
+                vec![
+                    bulge_loop(vec![
+                        (at(-3.0, -3.0), flat),
+                        (at(3.0, -3.0), flat),
+                        (at(3.0, 3.0), flat),
+                        (at(-3.0, 3.0), flat),
+                    ]),
+                    bulge_loop(vec![(at(1.0, 0.0), round), (at(-1.0, 0.0), round)]),
+                ],
+                T::from_f64(k),
+                tol(),
+            );
+            let cutter = brick::<T>(
+                (k + sx, 4.0 * k + sx),
+                (-4.0 * k + sy, 4.0 * k + sy),
+                (-k, 2.0 * k),
+                tol(),
+            );
+            let what = format!("plate ∪ cutter, {grid}, at {scalar}");
+            let body = match topo::union(
+                &finished("the holed plate", plate, tol()),
+                &finished("the cutter", cutter, tol()),
+                tol(),
+            ) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("{what}: want a body, got {other:?}"),
+            };
+            crate::band_open_mixed_chain::embedded_in_every_pose(
+                &what,
+                finished(&what, body, tol()),
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<geom_core::Interval>("Interval");
+}
+
+/// **The tangent cutter's union is embedded whichever side, hole and
+/// tilt**: the plate and its cutter of
+/// [`a_plane_tangent_to_a_hole_answers_every_op`] with the cutter on the
+/// hole's `-x` side, a smaller hole tangent at `(1, 0.3)`, and one off
+/// the grid tangent at `x = 0.7`, each united and asked as built, turned
+/// a quarter about `z`, `0.3` about `x`, `2.1` about `y`, `1.3` about a
+/// generic axis, and `1e-15` about the tangent ruling; then the cutter
+/// tilted about that ruling by `1e-16`, `2.2e-16` and `1e-12`, united
+/// and asked as built. At `1e-9` the union refuses `Escalated`. The tangent vertex
+/// holds a wall's two collinear shared lines against a top read by
+/// nothing there; red if any body reads other than `Embedded`.
+#[test]
+fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
+    let embedded = |what: &str, b: &topo::AtRestBody<f64>| {
+        let r = topo::clearance::embedded(
+            &b.geometric(),
+            b.faces().map(|(f, _)| f).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(r.verdict, Embedding::Embedded),
+            "{what}: {:?} {:?}",
+            r.verdict,
+            r.receipt
+        );
+    };
+    let union = |what: &str, plate: Body<f64>, cutter: topo::AtRestBody<f64>| match topo::union(
+        &finished("the plate", plate, tol()),
+        &cutter,
+        tol(),
+    ) {
+        Ok(topo::BooleanResult::Body(b)) => finished(what, b.body, tol()),
+        other => panic!("{what}: want a body, got {other:?}"),
+    };
+    let cutter = |xs| {
+        finished(
+            "the cutter",
+            brick::<f64>(xs, (-4.0, 4.0), (-1.0, 2.0), tol()),
+            tol(),
+        )
+    };
+    let plate_at = |loops| extruded(loops, 0.0, 1.0).body.into_body();
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    for (name, plate, xs) in [
+        ("the cutter on the -x side", plate_with_hole(), (-4.0, -1.0)),
+        (
+            "a small hole tangent at (1, 0.3)",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.5, 0.3, 0.5)]),
+            (1.0, 4.0),
+        ),
+        (
+            "a hole off the grid tangent at x = 0.7",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.1, 0.2, 0.6)]),
+            (0.7, 4.0),
+        ),
+    ] {
+        let u = union(name, plate, cutter(xs));
+        for (pose, m) in [
+            ("as built", Affine3::identity()),
+            (
+                "a quarter about z",
+                Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    core::f64::consts::FRAC_PI_2,
+                ),
+            ),
+            (
+                "0.3 about x",
+                Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 0.3),
+            ),
+            (
+                "2.1 about y",
+                Affine3::rotation_about_axis(Point3::origin(), y, 2.1),
+            ),
+            (
+                "1.3 about a generic axis",
+                Affine3::rotation_about_axis(
+                    Point3::new(0.3, 0.1, -0.7),
+                    Vec3::new(3.0, -2.0, 6.0) * (1.0 / 7.0),
+                    1.3,
+                ),
+            ),
+            (
+                "1e-15 about the ruling",
+                Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 1.0), y, 1e-15),
+            ),
+        ] {
+            let what = format!("{name}, {pose}");
+            let moved = u
+                .moved(&rigid(m), tol())
+                .unwrap_or_else(|e| panic!("{what}: the move: {e:?}"));
+            embedded(&what, &moved);
+        }
+    }
+    let tilted = |angle: f64| {
+        cutter((1.0, 4.0))
+            .moved(
+                &rigid(Affine3::rotation_about_axis(
+                    Point3::new(1.0, 0.0, 1.0),
+                    y,
+                    angle,
+                )),
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("the cutter tilted {angle}: the move: {e:?}"))
+    };
+    for angle in [1e-16, 2.2e-16, 1e-12] {
+        let what = format!("the cutter tilted {angle} about the ruling");
+        embedded(&what, &union(&what, plate_with_hole(), tilted(angle)));
+    }
+    // Tilted 1e-9 the wall leaves the hole's ruling at an angle the band
+    // escalates, and the union refuses typed before any walk.
+    let got = topo::union(
+        &finished("the plate", plate_with_hole(), tol()),
+        &tilted(1e-9),
+        tol(),
+    );
+    assert!(
+        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+        "the cutter tilted 1e-9: want Escalated, got {got:?}"
+    );
 }
 
 /// **Two discs kissing externally touch at every op**: unit discs about
@@ -838,7 +1045,7 @@ fn two_discs_kissing_externally_touch_at_every_op() {
 }
 
 // ---------------------------------------------------------------------
-// The consumers: a declared cusp body refuses typed or comes out sane.
+// The consumers: a cusp body refuses typed or comes out sane.
 // ---------------------------------------------------------------------
 
 /// **The chamfer refuses the cusp strut typed, and the fillet builds
@@ -905,6 +1112,144 @@ fn shell_refuses_a_cusp_or_slit_body_typed() {
             }
         }
     }
+}
+
+/// The lune's cusp and the lune-shaped hole's slit, each with the
+/// strut its cusp joint swept.
+fn cusp_and_slit() -> [(&'static str, Extruded<f64>, EdgeKey); 2] {
+    let cusp = extruded(vec![lune()], 0.0, 1.0);
+    let slit = extruded(vec![rect(-1.0, -1.0, 3.0, 5.0), lune()], 0.0, 1.0);
+    [("cusp", cusp, 0), ("slit", slit, 1)].map(|(name, built, loop_index)| {
+        let strut = built.strut_edges()[loop_index]
+            .iter()
+            .flatten()
+            .copied()
+            .find(|&e| tangent_edges(&built.body).iter().any(|(t, _)| *t == e))
+            .expect("the strut the cusp joint swept is marked Tangent");
+        (name, built, strut)
+    })
+}
+
+/// **Offsetting a wall at the cusp refuses typed at the strut.** Either
+/// wall moved by ±0.05 meets its held partner in a tangency, not a curve
+/// an edge can carry, and the section door names the strut.
+#[test]
+fn offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut() {
+    for (name, built, strut) in cusp_and_slit() {
+        let edge = built.body.get_edge(strut).unwrap();
+        let face_of = |he| {
+            let l = built.body.get_half_edge(he).unwrap().parent_loop;
+            built.body.get_loop(l).unwrap().face
+        };
+        for face in [face_of(edge.he_plus), face_of(edge.he_minus)] {
+            for d in [0.05, -0.05] {
+                let mut body: topo::Body<f64> = (*built.body).clone();
+                match topo::replace_faces_offset(&mut body, &[face], d, tol()) {
+                    Err(topo::ReplaceFaceError::EdgeSection {
+                        edge,
+                        verdict: topo::SectionVerdict::Tangent,
+                        ..
+                    }) => assert_eq!(edge, strut, "{name} {face:?} by {d}: the strut"),
+                    other => {
+                        panic!("{name} {face:?} by {d}: want EdgeSection (Tangent), got {other:?}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A cusp body meshes and measures.** The lune is 3π/2 and the plate
+/// round its lune-shaped hole 24 − 3π/2; both tessellate to a mesh
+/// `check_mesh` passes.
+#[test]
+fn a_cusp_body_meshes_and_measures_its_closed_form() {
+    let lune_area = 1.5 * std::f64::consts::PI;
+    for ((name, built, _), want) in cusp_and_slit()
+        .into_iter()
+        .zip([lune_area, 24.0 - lune_area])
+    {
+        let body = finished("the cusp body", built.body, tol());
+        let v = topo::test_support::pinned_volume("the cusp body", &body, tol()).volume;
+        assert!((v - want).abs() < 1e-9, "{name}: volume {v}, want {want}");
+        let m = mesh::tessellate(&body, 5e-3, tol()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("{name}: mesh {e:?}"));
+    }
+}
+
+/// **A box over the cusp line answers every op.** The box
+/// `[−½, ½]² × [¼, ¾]` straddles the strut at mid-height. Each op is
+/// tier-3 valid, and the volumes close: ∪ + ∩ and ∖ + ∩ against the
+/// operands, and the cusp's and the slit's ∩ against the box, since the
+/// two bodies split the box between them. ∪ and ∖ keep the strut above
+/// and below the box, two `Tangent` edges on the kiss line; ∩ keeps the
+/// piece inside it, one.
+#[test]
+fn a_box_over_the_cusp_line_answers_every_op() {
+    let volume =
+        |what, b: &topo::AtRestBody<f64>| topo::test_support::pinned_volume(what, b, tol()).volume;
+    let boxed = finished(
+        "the box",
+        sweep::test_support::brick::<f64>((-0.5, 0.5), (-0.5, 0.5), (0.25, 0.75), tol()),
+        tol(),
+    );
+    let vb = volume("the box", &boxed);
+    let mut caps = 0.0;
+    for (name, built, _) in cusp_and_slit() {
+        let a = finished("the cusp body", built.body, tol());
+        let va = volume("the cusp body", &a);
+        let mut got = [0.0; 3];
+        for (i, (op, r, struts)) in [
+            ("∪", topo::union(&a, &boxed, tol()), 2),
+            ("∖", topo::subtract(&a, &boxed, tol()), 2),
+            ("∩", topo::intersect(&a, &boxed, tol()), 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let body = match r {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("{name} {op}: want a body, got {other:?}"),
+            };
+            assert_eq!(
+                topo::validate_geometric(&body, tol()),
+                Ok(()),
+                "{name} {op}: tier 3"
+            );
+            // The cusp strut is read at second order.
+            crate::band_open_mixed_chain::embedded_in_every_pose(
+                &format!("{name} {op}"),
+                finished("the result", body.clone(), tol()),
+            );
+            let on_line = tangent_edges(&body)
+                .iter()
+                .filter(|(_, ends)| ends.iter().all(on_the_kiss))
+                .count();
+            assert_eq!(
+                on_line, struts,
+                "{name} {op}: Tangent edges on the kiss line"
+            );
+            got[i] = volume("the result", &body);
+        }
+        let [vu, vd, vi] = got;
+        assert!(vi > 0.0, "{name}: the box meets the body, ∩ = {vi}");
+        assert!(
+            (vu + vi - (va + vb)).abs() < 1e-9,
+            "{name}: ∪ + ∩ = {} vs {}",
+            vu + vi,
+            va + vb
+        );
+        assert!(
+            (vd + vi - va).abs() < 1e-9,
+            "{name}: ∖ + ∩ = {} vs {va}",
+            vd + vi
+        );
+        caps += vi;
+    }
+    assert!(
+        (caps - vb).abs() < 1e-9,
+        "the two ∩ fill the box: {caps} vs {vb}"
+    );
 }
 
 /// **A nested aligned touch answers every op**: a unit disc about
@@ -1140,4 +1485,112 @@ fn a_wrap_seam_is_left_alone() {
         .collect();
     assert_eq!(wraps.len(), 1, "the drum's wall has one wrap strut");
     assert_eq!(topo::validate_geometric(&plate, tol()), Ok(()));
+}
+
+/// **A moved body's kept ties are what tier 3 reads afresh off the
+/// image, field for field**: the plane tangent to a hole
+/// (`plate ∪ cutter`) under a turn about a generic axis, a mirror across a
+/// generic plane, a mirror then a turn, a turn then a mirror, and two
+/// mirrors; its ties carried by the move (`Tier3Facts::moved`) against a
+/// fresh tier 3 read of the image.
+///
+/// At each vertex the carried and fresh ties are as many, and each carried
+/// one has a fresh one on the same two edges in the same order, agreeing on
+/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
+/// Red if a move leaves a tie's directions where they were, a mirror leaves
+/// one direction un-negated (`parting_dir` included), or a mirror leaves its
+/// sides or edges in the order they arrived. Adopted from the delta
+/// review's probe.
+#[test]
+fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let built = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
+        other => panic!("plate ∪ cutter: {other:?}"),
+    };
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let other = Vec3::new(-2.0, 0.5, 1.0) * (1.0 / 5.25_f64.sqrt());
+    let turn = |b: &topo::AtRestBody<f64>| {
+        b.moved(
+            &geom_core::test_support::rigid(
+                &Affine3::rotation_about_axis(Point3::new(0.3, 0.1, -0.2), axis, 0.7),
+                tol(),
+            ),
+            tol(),
+        )
+        .unwrap()
+    };
+    let mirror = |b: &topo::AtRestBody<f64>, n: Vec3<f64>| {
+        b.mirrored(
+            &topo::Reflection::across(Point3::new(0.1, -0.2, 0.3), n, tol()).unwrap(),
+            tol(),
+        )
+        .unwrap()
+    };
+    let poses = [
+        ("turned", turn(&built)),
+        ("mirrored", mirror(&built, axis)),
+        ("mirrored then turned", turn(&mirror(&built, axis))),
+        ("turned then mirrored", mirror(&turn(&built), other)),
+        ("mirrored twice", mirror(&mirror(&built, axis), other)),
+    ];
+    let close = |a: Vec3<f64>, b: Vec3<f64>| (a - b).norm() < 1e-9 * b.norm().max(1.0);
+    let mut read = 0;
+    let mut bad = Vec::new();
+    for (what, moved) in &poses {
+        let body: Body<f64> = moved.clone().into_body();
+        let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
+        let carried = moved.geometric();
+        for (vertex, _) in body.vertices() {
+            let (cs, fs) = (carried.facts().ties(vertex), fresh.facts().ties(vertex));
+            if cs.len() != fs.len() {
+                bad.push(format!(
+                    "{what}: {vertex:?} carried {} fresh {}",
+                    cs.len(),
+                    fs.len()
+                ));
+            }
+            for c in cs {
+                read += 1;
+                let Some(f) = fs.iter().find(|f| f.edges() == c.edges()) else {
+                    bad.push(format!(
+                        "{what}: no fresh tie on {:?} in that order (fresh {:?})",
+                        c.edges(),
+                        fs.iter().map(|f| f.edges()).collect::<Vec<_>>()
+                    ));
+                    continue;
+                };
+                let mut no = |field: &str, ok: bool| {
+                    if !ok {
+                        bad.push(format!(
+                            "{what} {vertex:?}: {field}: carried {c:?} fresh {f:?}"
+                        ));
+                    }
+                };
+                no("sides", c.sides() == f.sides());
+                no("ray (signed)", close(c.ray(), f.ray()));
+                no("across", close(c.across(), f.across()));
+                no("parting", close(c.parting(), f.parting()));
+                no("parting_dir", close(c.parting_dir(), f.parting_dir()));
+                no("kappa_rel", (c.kappa_rel() - f.kappa_rel()).abs() < 1e-9);
+                no("arm", (c.arm().length() - f.arm().length()).abs() < 1e-9);
+                no("horn", c.horn() == f.horn());
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} mismatches:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    assert!(read >= 20, "the ties read: {read}");
 }

@@ -21,7 +21,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, V
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaLoops, CycleLoop, proven};
-use crate::region::{RegionRefusal, SplineCrossings};
+use crate::region::RegionRefusal;
 use crate::splitting::containment::placement_sized;
 use crate::splitting::containment::{
     BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
@@ -473,7 +473,7 @@ fn face_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<AreaLoops<'_, 
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub fn contfp<T: Decide>(
+pub fn contfp<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -485,7 +485,7 @@ pub fn contfp<T: Decide>(
 
 /// Whether `q`, placed off every edge of a loop by the boundary pass, is
 /// inside that loop's region: the walk that trusts the pass.
-fn inside_read<T: Decide>(
+fn inside_read<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
@@ -504,7 +504,7 @@ fn inside_read<T: Decide>(
 /// # Errors
 ///
 /// As [`contfp`].
-pub(crate) fn loop_placement<T: Decide>(
+pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     r#loop: LoopKey,
     normal: Vec3<T>,
@@ -542,7 +542,7 @@ pub(crate) fn loop_placement<T: Decide>(
 /// # Errors
 ///
 /// As [`contfp`].
-pub(crate) fn contfp_decided<T: Decide>(
+pub(crate) fn contfp_decided<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -689,6 +689,63 @@ pub(super) fn curved_boundary_containment<T: Decide>(
     Ok(match boundary_pre_pass(&loops, q, band)? {
         PrePass::On(on, margin) => Some((on, margin)),
         PrePass::Off(_) => None,
+    })
+}
+
+#[cfg(test)]
+mod reach_rows;
+
+/// A reading [`placed_within_reach`] could not make every candidate's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BeyondReach;
+
+/// **A placement read at an admitted crossing's point, for every
+/// parameter the crossing could be stored at** (`geom-core`'s README,
+/// DL5.2). `read` places the point against a face at a band, and
+/// `boundary` names the boundary cell it answered, if it did.
+///
+/// - **The model's own parameter** (a closed form) has no other
+///   candidate, and is read at `band`.
+/// - **A crossing admitted with a reach** has every such parameter's
+///   point within `reach.along()` of this one, so it is read with the
+///   band's escalation moved out by that
+///   ([`geom_core::solved::Reach::bands`]): off every boundary cell
+///   there, each candidate is off it past `band` and stands in the one
+///   region the point does, so an interior or exterior answer is every
+///   candidate's. On a boundary cell, the point is read again with the
+///   band's zero moved in by the reach, which answers the same cell only
+///   where every candidate lies within the zero of it.
+///
+/// # Errors
+///
+/// `read`'s; inside, [`BeyondReach`] where the reach is not inside the
+/// band's zero and the point reads on a boundary cell, or forms no band.
+pub(crate) fn placed_within_reach<V, E>(
+    candidates: geom_brep::curve_face::Candidates,
+    band: Band,
+    read: impl Fn(Band) -> Result<V, E>,
+    boundary: impl Fn(&V) -> Option<FaceContainment>,
+) -> Result<Result<V, BeyondReach>, E> {
+    use geom_brep::curve_face::Candidates;
+    let reach = match candidates {
+        Candidates::Model => return read(band).map(Ok),
+        Candidates::Within(reach) => reach,
+    };
+    let Ok((clear, on)) = reach.bands(band) else {
+        return Ok(Err(BeyondReach));
+    };
+    let placed = read(clear)?;
+    let Some(cell) = boundary(&placed) else {
+        return Ok(Ok(placed));
+    };
+    let Some(on) = on else {
+        return Ok(Err(BeyondReach));
+    };
+    let again = read(on)?;
+    Ok(if boundary(&again) == Some(cell) {
+        Ok(again)
+    } else {
+        Err(BeyondReach)
     })
 }
 
@@ -852,7 +909,7 @@ const ROWS: BoundaryRows = crate::rows::CONTACT;
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub fn curved_face_containment<T: Decide>(
+pub fn curved_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -898,13 +955,30 @@ pub(crate) enum CurvedPlacement {
 ///
 /// [`PlacementError::OnPlane`] where the on-plane margin is in band, and
 /// [`PlacementError::Door`] carrying the containment door's own refusal.
-pub(crate) fn face_placement<T: Decide>(
+pub(crate) fn face_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
     on_plane: &'static str,
 ) -> Result<CurvedPlacement, PlacementError> {
+    face_placement_charted(body, face, q, band, on_plane).map(|(at, _)| at)
+}
+
+/// [`face_placement`], with the chart point a spline face's `In`
+/// placement was decided at ([`ChartedPlacement`]'s third), `None` for
+/// every other placement and kind.
+///
+/// # Errors
+///
+/// As [`face_placement`].
+pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    on_plane: &'static str,
+) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
     if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
         let (origin, normal) = (frame.origin(), frame.axis());
         match decide(
@@ -913,12 +987,12 @@ pub(crate) fn face_placement<T: Decide>(
             band,
         ) {
             Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
+            Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
             Err(diag) => return Err(PlacementError::OnPlane(diag)),
         }
     }
     placement_unheld(body, face, q, band)
-        .map(|(at, _, _)| at)
+        .map(|(at, _, uv)| (at, uv))
         .map_err(PlacementError::Door)
 }
 
@@ -932,7 +1006,7 @@ pub(crate) fn face_placement<T: Decide>(
 ///
 /// The containment door's own refusal.
 #[track_caller]
-pub(crate) fn placement_on_carrier<T: Decide>(
+pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     held: crate::held::Held<T>,
@@ -942,6 +1016,28 @@ pub(crate) fn placement_on_carrier<T: Decide>(
         held.check(surface, band);
     }
     placement_unheld(body, face, held.point(), band)
+}
+
+/// **Where a point the caller holds on a curved `face`'s carrier lies in
+/// the face's region, the boundary pre-pass passed over**: the caller has
+/// decided that no edge or vertex of the face stands at the point, by a
+/// reading of its own, and asks only which side of the boundary it is
+/// on. A plane answers `Trim(None)`.
+///
+/// # Errors
+///
+/// The containment door's own refusal.
+#[track_caller]
+pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
+        held.check(surface, band);
+    }
+    curved_interior_placement(body, face, held.point(), band, None).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
@@ -954,7 +1050,7 @@ pub(crate) fn placement_on_carrier<T: Decide>(
 /// # Errors
 ///
 /// The containment door's own refusal.
-pub(crate) fn placement_unheld<T: Decide>(
+pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -967,7 +1063,7 @@ pub(crate) fn placement_unheld<T: Decide>(
             contfp_decided(body, face, normal, q, band)
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
-        _ => curved_face_placement_decided(body, face, q, band, None),
+        _ => curved_face_placement_decided(body, face, q, band),
     }
 }
 
@@ -986,33 +1082,13 @@ pub(crate) enum PlacementError {
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-pub(crate) fn curved_face_placement<T: Decide>(
+pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_face_placement_decided(body, face, q, band, None).map(|(at, _, _)| at)
-}
-
-/// [`curved_face_placement`] with `splines`, the scalar's spline reader
-/// ([`crate::region::SplineCrossings`]), handed to a sphere's or a
-/// torus's region, which then reads a face whose boundary holds a spline
-/// arc ([`crate::sphere_region::sphere_face_region`],
-/// [`crate::torus_region::torus_face_region`]). With `None` it is
-/// [`curved_face_placement`].
-///
-/// # Errors
-///
-/// As [`curved_face_containment`].
-pub(crate) fn curved_face_placement_reading<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    q: Point3<T>,
-    band: Band,
-    splines: Option<SplineCrossings<T>>,
-) -> Result<CurvedPlacement, ContainError> {
-    curved_face_placement_decided(body, face, q, band, splines).map(|(at, _, _)| at)
+    curved_face_placement_decided(body, face, q, band).map(|(at, _, _)| at)
 }
 
 /// A placement, the margin that decided a boundary verdict, and a
@@ -1024,23 +1100,21 @@ pub(crate) type ChartedPlacement = (CurvedPlacement, Option<MarginDiag>, Option<
 /// the chart point a spline face's `In` placement was decided at: the
 /// in-trim foot of `q` on the face's own sheet
 /// ([`crate::spline_region::spline_face_placement`]), `None` for every
-/// other placement and every other kind. `splines` as
-/// [`curved_face_placement_reading`].
+/// other placement and every other kind.
 ///
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-fn curved_face_placement_decided<T: Decide>(
+fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    splines: Option<SplineCrossings<T>>,
 ) -> Result<ChartedPlacement, ContainError> {
     if let Some((v, margin)) = curved_boundary_containment(body, face, q, band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
     }
-    curved_interior_placement(body, face, q, band, None, splines).map(|(at, uv)| (at, None, uv))
+    curved_interior_placement(body, face, q, band, None).map(|(at, uv)| (at, None, uv))
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
@@ -1048,15 +1122,13 @@ fn curved_face_placement_decided<T: Decide>(
 /// the face's region is the one its surface cycles `cut` bound alone
 /// ([`crate::region::Region::keep_cycles`]), read with no carrier
 /// decision ([`cycle_side`]); a spline face has no such region and
-/// answers `Trim(None)`. `splines` is handed to a sphere's or a torus's
-/// region ([`curved_face_placement_reading`]).
-fn curved_interior_placement<T: Decide>(
+/// answers `Trim(None)`.
+fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
     cut: Option<&[usize]>,
-    splines: Option<SplineCrossings<T>>,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), ContainError> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {
@@ -1066,7 +1138,7 @@ fn curved_interior_placement<T: Decide>(
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             let radial = geom::Line { origin, dir: axis }.offset(q);
-            ruled_face_containment(body, face, radial.norm() - radius, q, band, cut)
+            ruled_face_containment(body, face, radial.norm() - radius.get(), q, band, cut)
         }
         // The whole DOUBLE cone ([`geom_brep::cone_elevation`] with no
         // nappe), because that is the surface the face's carrier states:
@@ -1081,7 +1153,7 @@ fn curved_interior_placement<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle,
+                half_angle.get(),
                 None,
                 q,
             );
@@ -1089,32 +1161,15 @@ fn curved_interior_placement<T: Decide>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let carrier = SphereCarrier { center, radius };
-            sphere_face_containment(body, face, carrier, q, band, cut, splines)
+            let carrier = SphereCarrier {
+                center,
+                radius: radius.get(),
+            };
+            sphere_face_containment(body, face, carrier, q, band, cut)
         }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (center, axis) = (frame.origin(), frame.axis_unit());
-            torus_face_containment(
-                body,
-                face,
-                TorusCarrier {
-                    axis: geom::Line {
-                        origin: center,
-                        dir: axis,
-                    },
-                    major_radius,
-                    minor_radius,
-                },
-                q,
-                band,
-                cut,
-                splines,
-            )
+        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
+            let carrier = TorusCarrier::of(surface);
+            torus_face_containment(body, face, carrier, q, band, cut)
         }
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) if cut.is_some() => {
             Ok(CurvedPlacement::Trim(None))
@@ -1122,9 +1177,7 @@ fn curved_interior_placement<T: Decide>(
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
             return crate::spline_region::spline_face_placement(body, face, q, band);
         }
-        geom::Surface::Plane { .. } | geom::Surface::Spindle { .. } => {
-            Ok(CurvedPlacement::Trim(None))
-        }
+        geom::Surface::Plane { .. } => Ok(CurvedPlacement::Trim(None)),
     };
     analytic.map(|at| (at, None))
 }
@@ -1141,17 +1194,16 @@ fn curved_interior_placement<T: Decide>(
 /// whole sphere.
 ///
 /// `None` is the honest remainder: a boundary edge that is not a circle
-/// arc and is no spline arc `splines` reads, or a point on the region's
+/// arc nor a spline arc, or a point on the region's
 /// boundary that the walk above did not place. A region no ray
 /// settles refuses as a planar face's does.
-fn sphere_face_containment<T: Decide>(
+fn sphere_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: SphereCarrier<T>,
     q: Point3<T>,
     band: Band,
     cut: Option<&[usize]>,
-    splines: Option<SplineCrossings<T>>,
 ) -> Result<CurvedPlacement, ContainError> {
     let SphereCarrier { center, radius } = carrier;
     if cut.is_none() {
@@ -1165,7 +1217,7 @@ fn sphere_face_containment<T: Decide>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
         }
     }
-    let region = match crate::sphere_region::sphere_face_region(body, face, splines) {
+    let region = match crate::sphere_region::sphere_face_region(body, face) {
         Ok(Some(region)) => region,
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),
@@ -1210,40 +1262,86 @@ struct TorusCarrier<T: geom_core::Real> {
     axis: geom::Line<T>,
     major_radius: T,
     minor_radius: T,
+    /// A spindle sheet rather than a ring torus.
+    sheet: bool,
 }
 
-/// The TORUS chart's arm of [`curved_face_containment`], reached after
-/// the shared boundary walk.
+impl<T: Decide> TorusCarrier<T> {
+    /// The carrier of a torus or a spindle sheet.
+    ///
+    /// # Panics
+    ///
+    /// On any other surface: the dispatch reads the kind first.
+    fn of(surface: &geom::Surface<T>) -> Self {
+        let (frame, major_radius, minor_radius, sheet) = match *surface {
+            geom::Surface::Torus {
+                frame,
+                ring: torus_ring,
+            } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
+                (frame, major_radius, minor_radius, false)
+            }
+            geom::Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                (frame, major_radius, minor_radius, true)
+            }
+            _ => unreachable!("a torus carrier is a torus's or a sheet's"),
+        };
+        Self {
+            axis: geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            },
+            major_radius,
+            minor_radius,
+            sheet,
+        }
+    }
+
+    /// **`q`'s distance off the carrier**, in metres: on a ring torus the
+    /// elevation off its tube, `√((ρ − R)² + h²) − r`, its exact signed
+    /// distance; on a sheet its distance from the sheet's arc
+    /// ([`geom::sheet_distance`]), which the circle's elevation falls short
+    /// of beyond an apex.
+    fn elevation(&self, q: Point3<T>) -> T {
+        let (r_big, r) = (self.major_radius, self.minor_radius);
+        if self.sheet {
+            let (h, rho) = self.axis.height_and_distance(q);
+            geom::sheet_distance(r_big, r, rho, h)
+        } else {
+            crate::solid_contain::torus_elevation(self.axis, r_big, r, q)
+        }
+    }
+}
+
+/// The TORUS and SPINDLE SHEET charts' arm of [`curved_face_containment`],
+/// reached after the shared boundary walk: a sheet is the torus's chart
+/// with `R` signed, read by the one region reading.
 ///
 /// The same steps as the sphere arm, in the same order and for the same
-/// reasons: the CARRIER first (the point's elevation off the tube,
-/// `√((ρ − R)² + h²) − r`, which is exact distance to a ring torus), then
-/// the face's region, read from its boundary edges by the one reading the
-/// ray lane takes too ([`crate::torus_region`]). This door is asked about
-/// ONE face, so it reads that face's own region whatever group it sits
-/// in: a donut's two faces are each bounded by the parallels they share,
-/// and a face closed on its own surface has only seams, so its region is
-/// the whole torus.
+/// reasons: the CARRIER first (the point's distance off it,
+/// [`TorusCarrier::elevation`]), then the face's region, read from its
+/// boundary edges by the reading the ray lane takes of a ring torus too
+/// ([`crate::torus_region`]). This door is asked about ONE face, so it
+/// reads that face's own region whatever group it sits in: a donut's two
+/// faces are each bounded by the parallels they share, and a face closed
+/// on its own surface has only seams, so its region is the whole torus or
+/// sheet.
 ///
 /// `None` is the honest remainder: a boundary edge that lies in no plane
-/// and is no spline arc `splines` reads, or a point on the region's
+/// and is no spline arc, or a point on the region's
 /// boundary that the walk above did not place. A region no path
 /// settles refuses as a planar face's does.
-fn torus_face_containment<T: Decide>(
+fn torus_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: TorusCarrier<T>,
     q: Point3<T>,
     band: Band,
     cut: Option<&[usize]>,
-    splines: Option<SplineCrossings<T>>,
 ) -> Result<CurvedPlacement, ContainError> {
-    let TorusCarrier {
-        axis,
-        major_radius,
-        minor_radius,
-    } = carrier;
-    let elevation = crate::solid_contain::torus_elevation(axis, major_radius, minor_radius, q);
+    let elevation = carrier.elevation(q);
     if cut.is_none() {
         match decide("bool_curved_contain_carrier", Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
@@ -1251,7 +1349,7 @@ fn torus_face_containment<T: Decide>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
         }
     }
-    let region = match crate::torus_region::torus_face_region(body, face, splines) {
+    let region = match crate::torus_region::torus_face_region(body, face) {
         Ok(Some(region)) => region,
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),
@@ -1273,7 +1371,7 @@ fn torus_face_containment<T: Decide>(
 /// circle or an ellipse, or a point on the region's boundary that the
 /// walk above did not place. A region no path settles refuses as a
 /// planar face's does.
-fn ruled_face_containment<T: Decide>(
+fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     elevation: T,
@@ -1313,14 +1411,14 @@ fn ruled_face_containment<T: Decide>(
 /// As [`curved_face_containment`]'s doors': a builder refusing, `q` in
 /// the band of an edge kept, no path decided, or an arc wound past a
 /// turn.
-pub(crate) fn cycle_side<T: Decide>(
+pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     keep: &[usize],
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_interior_placement(body, face, q, band, Some(keep), None).map(|(at, _)| at)
+    curved_interior_placement(body, face, q, band, Some(keep)).map(|(at, _)| at)
 }
 
 /// `region` cut to the surface cycles `cut`, or whole.
@@ -1379,6 +1477,56 @@ mod tests {
     use super::*;
     use crate::entity::LoopBoundary;
     use geom_core::Tol;
+
+    /// **A sheet's carrier distance is the distance to its arc**
+    /// ([`TorusCarrier::elevation`], [`geom::sheet_distance`]): on the
+    /// sheet zero; at a point of the axis whose nearest point of the
+    /// meridian circle lies across the axis, on the spindle's other sheet
+    /// (past the lemon's apex; at the apple's centre, the other sheet a
+    /// short arc there by the horn), the distance to the apex, which the
+    /// circle's elevation falls short of (six times over at that apple);
+    /// and on a ring torus the tube's signed elevation unchanged.
+    #[test]
+    fn a_sheets_carrier_distance_is_to_its_arc() {
+        let carrier = |major_radius: f64, minor_radius: f64, sheet: bool| TorusCarrier {
+            axis: geom::Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            major_radius,
+            minor_radius,
+            sheet,
+        };
+        let at = |big: f64, u: f64, v: f64| {
+            let rho = big + v.cos();
+            Point3::new(rho * u.cos(), rho * u.sin(), v.sin())
+        };
+        for (what, big, h) in [
+            ("the lemon", -0.5, 1.0),
+            ("an apple by the horn", 0.95, 0.0),
+        ] {
+            let sheet = carrier(big, 1.0, true);
+            let apex = geom::sheet_apex(big, 1.0).height;
+            assert!(
+                sheet.elevation(at(big, 0.7, 0.3)).abs() < 1e-14,
+                "{what}: a point of the sheet is on it"
+            );
+            let past = Point3::new(0.0, 0.0, h);
+            let ring = crate::solid_contain::torus_elevation(sheet.axis, big, 1.0, past);
+            let got = sheet.elevation(past);
+            assert!(
+                (got - (h - apex).abs()).abs() < 1e-14 && ring.abs() < got,
+                "{what}: the distance is to the apex ({}), not the circle's {ring}: {got}",
+                (h - apex).abs()
+            );
+        }
+        let ring = carrier(2.0, 0.5, false);
+        assert_eq!(
+            ring.elevation(Point3::new(2.1, 0.0, 0.0)),
+            crate::solid_contain::torus_elevation(ring.axis, 2.0, 0.5, Point3::new(2.1, 0.0, 0.0)),
+            "a ring torus reads the tube's elevation"
+        );
+    }
 
     /// **A curved face's exhausted region walk is the solid door's refusal
     /// about that face** ([`region_placement`]): carried as `Curved`, with

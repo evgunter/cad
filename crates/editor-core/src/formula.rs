@@ -227,9 +227,8 @@ impl Formula {
     /// quantity agrees with `Dimension::Length` by construction rather
     /// than by a check. The refusal that remains is
     /// [`Formula::literal`]'s: a non-finite value (ruled door 1). The
-    /// claim is executed by
-    /// `switch_display_units::every_authored_unit_reaches_a_literal_without_a_mismatch`,
-    /// not merely stated here.
+    /// claim rests on the type alone: no test drives every authored
+    /// unit through this door.
     ///
     /// # Errors
     ///

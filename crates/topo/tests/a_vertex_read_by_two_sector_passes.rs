@@ -50,11 +50,11 @@
 //!   (`vtxfac::cone_classes`);
 //! - the plate alone, and the arches without it, read once.
 //!
-//! A kernel op called without `BooleanInputs` records carries none of
-//! its operands' records, so the operands' own contacts do not reach a
-//! result here, and tier 3′ is asserted where the result holds no such contact and
-//! otherwise refuses only those, at `MEET`, or a touch there the
-//! census misreads (`three_prime`). Each result's material near `MEET`
+//! Each op carries the records its operands hold; an operand's own
+//! contact it holds no record of reaches no result recorded, so tier 3′
+//! is asserted where the result holds no such contact and otherwise
+//! refuses only those, at `MEET`, or a touch there the census misreads
+//! (`three_prime`). Each result's material near `MEET`
 //! is the op's over the operands' (`material_holds`), and each class
 //! the naming reads there is the other operand's containment
 //! (`classes_hold`).
@@ -161,8 +161,8 @@ fn volume(b: &AtRestBody<f64>) -> f64 {
 const SLIT_TOUCH: &str = "they touch where a face of one meets it along an edge and again";
 
 /// Every refusal of tier 3′ is at [`MEET`]: a contact there no record
-/// backs, an operand's own, which a kernel op called without
-/// `BooleanInputs` records does not carry, or a touch there between two
+/// backs, an operand's own that the operand holds no record of, or a
+/// touch there between two
 /// solids where one passes into the other (a pyramid notched by
 /// another, `TouchInterference`), or that the touch analysis does not
 /// read along a slit's line ([`SLIT_TOUCH`]). [`material_holds`] reads
@@ -172,13 +172,13 @@ const SLIT_TOUCH: &str = "they touch where a face of one meets it along an edge 
 /// (`work/flush/a-corner-pair-with-an-edge-in-the-partners-face-plane-builds-with-unrecorded-contacts.md`).
 /// Where `ray` names the far end of the lying pyramid's ray along the
 /// top (relative to [`MEET`]), that ray's contacts may refuse too: its
-/// corner on the top and the ray on it, the operand's own, likewise not
-/// carried. The result's record carries an edge of the other operand's
+/// corner on the top and the ray on it, the operand's own, likewise
+/// unrecorded. The result's record carries an edge of the other operand's
 /// along the ray. Where `glued` names the corners, in order round it,
 /// of a rectangle in which one operand's own pieces touch, glued face
 /// to face, their own contacts there may refuse too: coincident
-/// corners, and edges overlapping along a side. Those are the operand's
-/// records, which an op called without them does not carry
+/// corners, and edges overlapping along a side, where the operand holds
+/// no record of them
 /// (`work/contacthold/a-booleans-records-are-complete-only-relative-to-the-records-passed-in.md`);
 /// an edge of the other operand through the rectangle's interior is not
 /// admitted. Returns whether 3′ held.
@@ -190,7 +190,12 @@ fn three_prime(
     ray: Option<[f64; 3]>,
     glued: Option<[[f64; 3]; 4]>,
 ) -> bool {
-    let Err(errors) = validate_pseudomanifold(&r.body, &r.contacts, t()) else {
+    assert_eq!(
+        topo::test_support::unrecorded_shared_segments(&r.body, r.contacts().edge_edge()),
+        Vec::<[topo::EdgeKey; 2]>::new(),
+        "{what}: lines on one segment no record holds"
+    );
+    let Err(errors) = validate_pseudomanifold(&r.body, r.contacts(), t()) else {
         return true;
     };
     let meet = at(pose.at(MEET));
@@ -447,6 +452,91 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
     ),
 ];
 
+/// **A cut whose parting puts its edge on the top carries every record
+/// on the top through it**: the plate and a lying pyramid (or a pyramid
+/// standing on its apex on the top), less a pyramid hanging under the
+/// lying one's ray with its apex at the lying one's resting vertex, at
+/// rest. The cutter's edge along the ray parts into a ring of the top,
+/// so the edge, its twin and their ends bound the top now. In each scene
+/// the result builds and passes tier 3′ against its own records, and:
+///
+/// - the cut under the ray: the lying pyramid's vertex on the apex's
+///   point rests on the apex, a vertex pair, not on the top;
+/// - the cutter's edge reaching past the ray's far end: that end rests
+///   on the parted edges, not on the top;
+/// - a pyramid standing on its apex on the top away from the ring: its
+///   record on the top is read again there and lands as it was;
+/// - a pyramid standing on its apex inside the ring, with no lying one:
+///   the apex rests on the parted edges, not on the top.
+///
+/// Red on a carry that keeps a record on the top the ring made false (the
+/// result gate refuses it stale), or that drops a record the re-read
+/// should land (tier 3′ finds the touch unrecorded).
+#[test]
+fn a_cut_parted_into_the_top_carries_the_records_on_it() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built(
+        "the plate and a lying pyramid",
+        union(&plate, &tet(lying(0.0), &pose), t()),
+    );
+    let under = |reach: f64| {
+        [
+            bearing(60.0, reach, 0.0),
+            bearing(100.0, 0.4, -0.3),
+            bearing(20.0, 0.4, -0.3),
+        ]
+    };
+    let away = Pose::turn("away", [0.0, 0.0, 1.0], 0.0, [-0.8, -0.5, 0.0]);
+    let standing_away = built(
+        "the plate, a lying pyramid and one standing away",
+        union(&y, &tet(corners(200.0, 0.5, 0.3), &away), t()),
+    );
+    let in_ring = Pose::turn(
+        "in the ring",
+        [0.0, 0.0, 1.0],
+        0.0,
+        bearing(60.0, 0.15, 0.0),
+    );
+    let standing_in = built(
+        "the plate and a pyramid standing in the ring",
+        union(&plate, &tet(corners(200.0, 0.5, 0.3), &in_ring), t()),
+    );
+    let point = |p: [f64; 3]| at(pose.at(p));
+    let [dx, dy, dz] = bearing(60.0, 0.5, 0.0);
+    let lying_end = point([MEET[0] + dx, MEET[1] + dy, MEET[2] + dz]);
+    for (label, y, reach, resting) in [
+        ("under the ray", &y, 0.3, point(MEET)),
+        ("past the ray's end", &y, 0.7, lying_end),
+        ("a pyramid standing away", &standing_away, 0.3, point(MEET)),
+        (
+            "a pyramid standing in the ring",
+            &standing_in,
+            0.3,
+            at(in_ring.at(MEET)),
+        ),
+    ] {
+        let r = built(label, subtract(y, &tet(under(reach), &pose), t()));
+        let records = r.records();
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(&r, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{label}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            validate_pseudomanifold(&r, records, t()),
+            Ok(()),
+            "{label}: tier 3′ against the result's records"
+        );
+        let at_point = |v| at(readback::vertex_point(&r, v).unwrap());
+        assert!(
+            records.vertex_face().all(|(v, _)| at_point(v) != resting),
+            "{label}: no vertex at {resting:?} rests on a face: {:?}",
+            records.rows()
+        );
+    }
+}
+
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
 fn pinned(label: &str, op: &str, e: &BooleanError) -> bool {
     let key = format!("{label}, {op}");
@@ -569,6 +659,45 @@ fn builds_where(
     held
 }
 
+/// A refusal's site as `(operand, key)`, its points checked absent.
+/// The site `VertexReadTwice` owes: the vertex, its two reads on the
+/// other solid, then the in-band edge on its own and the face that
+/// refused it on the other, each entity once.
+fn read_twice_site(
+    x_is: Operand,
+    vertex: topo::VertexKey,
+    reads: [SectorRead; 2],
+    in_band: Option<topo::EdgeInBand>,
+) -> Vec<(Operand, EntityId)> {
+    let other = x_is.other();
+    let read = |r| match r {
+        SectorRead::Pierce(f) => (other, EntityId::Face(f)),
+        SectorRead::Pair(v) => (other, EntityId::Vertex(v)),
+    };
+    let mut want = vec![(x_is, EntityId::Vertex(vertex))];
+    want.extend(reads.map(read));
+    if let Some(b) = in_band {
+        want.push((x_is, EntityId::HalfEdge(b.edge)));
+        want.extend(b.face.map(|f| (other, EntityId::Face(f))));
+    }
+    let mut once = Vec::new();
+    for e in want {
+        if !once.contains(&e) {
+            once.push(e);
+        }
+    }
+    once
+}
+
+fn site_of(err: &BooleanError) -> Vec<(Operand, EntityId)> {
+    let site = err.site();
+    assert!(
+        site.iter().all(|e| e.point.is_none()),
+        "no site point: {site:?}"
+    );
+    site.iter().map(|e| (e.side, e.key)).collect()
+}
+
 /// Every op on `(x, y)`, in both orders, refuses on a vertex of `x`'s
 /// operand that touches the top and pairs with a partner along it, its
 /// apex at [`MEET`] or one the sweep mints where `x`'s edge crosses the
@@ -597,14 +726,24 @@ fn refuses_beside_the_ray(
     ] {
         let crosses = crossing.contains(&what);
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::PartnerAlongFace {
                 operand,
                 vertex,
+                face,
                 partner,
                 along,
-                ..
             }) => {
+                assert_eq!(
+                    site,
+                    [
+                        (x_is, EntityId::Vertex(vertex)),
+                        (x_is.other(), EntityId::Face(face)),
+                        (x_is.other(), EntityId::Vertex(partner)),
+                    ],
+                    "{what}: the site is the vertex, the face it touches and its partner"
+                );
                 assert!(
                     !crosses,
                     "{what}: refuses at the crossing pierce, got {along:?}"
@@ -619,9 +758,15 @@ fn refuses_beside_the_ray(
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(_), SectorRead::Pair(partner)],
-                ..
+                reads: reads @ [SectorRead::Pierce(_), SectorRead::Pair(partner)],
+                in_band,
             }) => {
+                assert_eq!(
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, the face it pierces, its partner and any \
+                     edge read in band"
+                );
                 assert!(crosses, "{what}: refuses {how:?}, got the crossing pierce");
                 assert_eq!(operand, x_is, "{what}: the touching operand");
                 assert!(
@@ -660,13 +805,19 @@ fn refuses(
         ("y ∩ x", Operand::B, intersect(y, x, t())),
     ] {
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(first), next],
-                ..
+                reads: reads @ [SectorRead::Pierce(first), next],
+                in_band,
             }) => {
+                assert_eq!(
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, its two reads and any edge read in band"
+                );
                 assert_eq!(operand, x_is, "{what}: the operand read twice");
                 if minted {
                     assert!(
@@ -1124,14 +1275,15 @@ fn a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once() {
 /// the arches' faces part around the ray, so the edge is on the solid's
 /// (`vtxfac::along_partners`). The pyramid lies outside both arches,
 /// inside the wedge between their far faces, or with a face in each,
-/// at every pose. Tier 3′ holds in one result of the first pyramid and
+/// at every pose. Tier 3′ holds in all four results of the first
+/// pyramid, the plain doors carrying the arches' own records in, and in
 /// three of each other, at every pose; elsewhere it refuses only as
 /// [`three_prime`] allows.
 /// Slow set; the row below is its per-PR pose.
 #[test]
 fn a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op() {
     for pose in &poses() {
-        for (shape, held) in ARCH_PYRAMIDS.iter().zip([1, 3, 3]) {
+        for (shape, held) in ARCH_PYRAMIDS.iter().zip([4, 3, 3]) {
             assert_eq!(
                 along_two_arches_shared_ray(pose, shape),
                 held,
@@ -1148,7 +1300,7 @@ fn a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op() {
 fn a_touching_vertex_along_two_arches_shared_ray_builds_at_rest() {
     assert_eq!(
         along_two_arches_shared_ray(&Pose::rest(), &ARCH_PYRAMIDS[0]),
-        1
+        4
     );
 }
 
@@ -1529,7 +1681,7 @@ fn a_pyramid_resting_where_a_solid_touches_itself_holds_tier_three_prime() {
             let Ok(BooleanResult::Body(r)) = r else {
                 panic!("{what}: builds, got {:?}", r.map(|_| ()));
             };
-            let errors = validate_pseudomanifold(&r.body, &r.contacts, t()).err();
+            let errors = validate_pseudomanifold(&r.body, r.contacts(), t()).err();
             let pairs: Vec<_> = errors
                 .iter()
                 .flatten()
@@ -1870,5 +2022,100 @@ fn a_partner_tipped_off_the_face_still_ends_the_cut() {
         let what = format!("{}: flush − y", pose.label);
         assert_eq!(validate_geometric(&out.body, t()), Ok(()), "{what}: tier 3");
         three_prime(&what, &out, &pose, false, None, None);
+    }
+}
+
+/// **A cut by a tool read as its material cites the tool's own faces**:
+/// the two blocks in face contact, with a third block under the plate
+/// recorded against it alone, so the cut fuses the plate with the third
+/// block and grafts that material beside the standing upper block
+/// (`crates/topo/README.md`, `[topo.cut-material]`). The standing
+/// pyramid, its apex at [`MEET`], less that tool refuses
+/// `VertexReadTwice` piercing the plate's top and the upper block's
+/// bottom, and its site names those two faces in the tool's keys, the
+/// plate's read back from the material's: red where the material's key
+/// leaks out.
+#[test]
+fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
+    use std::collections::BTreeMap;
+    let pose = Pose::rest();
+    let tool = posed_boxes(
+        "two blocks in face contact over a third recorded on the plate",
+        &[
+            PLATE,
+            [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)],
+            [(0.5, 2.5), (0.5, 1.5), (-0.5, 0.0)],
+        ],
+        &pose,
+        t(),
+    );
+    let solids: Vec<_> = tool.solids().map(|(k, _)| k).collect();
+    let [plate, _upper, under] = solids[..] else {
+        panic!("three solids: {solids:?}");
+    };
+    // The plate and the block under it are two groups; the upper block
+    // is in none, so only the seat under the plate is recorded.
+    let groups: BTreeMap<_, u32> = [(plate, 0), (under, 1)].into();
+    let records = topo::record_at_rest(
+        &tool,
+        &topo::ContactRecords::default(),
+        |records| {
+            validate_pseudomanifold(&tool, records, t())
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    )
+    .records;
+    assert!(
+        !records.carried().is_empty(),
+        "the seat under the plate is recorded"
+    );
+    // The tool's faces on `z = 1`, by outward normal: the plate's top
+    // (up) and the upper block's bottom (down).
+    let on_meet_plane = |up: bool| {
+        let found: Vec<_> = tool
+            .faces()
+            .filter(|&(f, _)| {
+                let p = readback::face_pose(&tool, f).expect("a planar face");
+                let normal_z = if p.sense { p.axis.z } else { -p.axis.z };
+                (p.origin.z - 1.0).abs() < 1e-12 && (normal_z > 0.5) == up && normal_z.abs() > 0.5
+            })
+            .map(|(f, _)| f)
+            .collect();
+        let [f] = found[..] else {
+            panic!("one face on z = 1 facing up={up}: {found:?}");
+        };
+        f
+    };
+    let (top, bottom) = (on_meet_plane(true), on_meet_plane(false));
+    let cone = standing(240.0, 0.7, 0.5, &pose);
+    let r = topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &cone,
+        &tool,
+        topo::SweepStrategy::Realized,
+        t(),
+    );
+    let Err(err @ BooleanError::VertexReadTwice { .. }) = r else {
+        panic!("the cut refuses VertexReadTwice, got {:?}", r.map(|_| ()));
+    };
+    let on_b: Vec<_> = site_of(&err)
+        .into_iter()
+        .filter(|&(side, _)| side == Operand::B)
+        .collect();
+    assert!(
+        on_b.contains(&(Operand::B, EntityId::Face(top)))
+            && on_b.contains(&(Operand::B, EntityId::Face(bottom))),
+        "the site names the plate's top {top:?} and the upper block's bottom {bottom:?} in the \
+         tool's keys: {on_b:?} ({err:?})"
+    );
+    for (_, key) in &on_b {
+        if let EntityId::Face(f) = key {
+            assert!(
+                tool.get_face(*f).is_some(),
+                "every face the site cites on B is the tool's: {f:?}"
+            );
+        }
     }
 }

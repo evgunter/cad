@@ -82,36 +82,45 @@ impl NaryOp {
     }
 }
 
-/// **What one member carries besides its body**: its own contact
-/// records, carried into the step that joins it, and its rank, which
-/// orders a pairwise judgement's two operands: the member of the lesser
-/// rank is operand A, the earlier listed on a tie. With two members no
-/// rank is read: their one step is `m0 ∘ m1`, in list order.
-#[derive(Clone, Debug, Default)]
-pub struct MemberInputs {
-    /// The member's own contact records.
-    pub records: OperandRecords,
-    /// The member's rank.
-    pub rank: u32,
-}
-
-/// One member of an n-ary operation: its body and what it carries.
+/// **One member of an n-ary operation**: its finished body, whose own
+/// contact records ([`crate::FinishedBody::records`]) the step that
+/// joins it carries, and its rank, which orders a pairwise judgement's
+/// two operands: the member of the lesser rank is operand A, the
+/// earlier listed on a tie. With two members no rank is read: their one
+/// step is `m0 ∘ m1`, in list order.
+///
+/// A member has no records beside its body:
+///
+/// ```compile_fail,E0560
+/// fn member<'a>(
+///     body: &'a topo::AtRestBody<f64>,
+///     records: topo::OperandRecords,
+/// ) -> topo::NaryMember<'a, f64> {
+///     topo::NaryMember { body, rank: 0, records }
+/// }
+/// ```
+///
+/// ```
+/// fn member(body: &topo::AtRestBody<f64>) -> topo::NaryMember<'_, f64> {
+///     topo::NaryMember { body, rank: 0 }
+/// }
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
     /// The member's finished body.
     pub body: &'m T::Finished,
-    /// Its records and rank.
-    pub inputs: &'m MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **A member of an n-ary Boolean where it stands** ([`nary_placed`]):
 /// its finished body placed in the run's computing frame
-/// ([`super::Placed`]), and its records and rank.
-pub struct NaryPlaced<'m, 'i, T: crate::props::AtRestPolicy> {
+/// ([`super::Placed`]), and its rank ([`NaryMember::rank`]).
+pub struct NaryPlaced<'m, T: crate::props::AtRestPolicy> {
     /// The member, placed.
     pub placed: super::Placed<'m, T::Finished>,
-    /// Its records and rank.
-    pub inputs: &'i MemberInputs,
+    /// Its rank.
+    pub rank: u32,
 }
 
 /// **The member pairs certified apart** before any judgement runs:
@@ -315,10 +324,12 @@ pub struct NaryJudgement<T: crate::props::AtRestPolicy> {
     pub a: usize,
     /// Operand B's member.
     pub b: usize,
-    /// The pair boolean's result. It is run with no records carried in,
-    /// so its contacts are the touches it decided between the two
-    /// members, complete relative to no member records: the members'
-    /// own records reach the result through the fold steps.
+    /// The pair boolean's result. It carries each member's own records
+    /// in (`BooleanInputs::of`), as any pair verb over finished bodies
+    /// does (DM5: a meeting one operand already decided is that
+    /// operand's record, carried); its coincidence rows are the touches
+    /// it decided between the two members, which are the union's
+    /// judged rows.
     pub body: BooleanBody<T>,
 }
 
@@ -527,7 +538,7 @@ struct PairVerdict<T: Real> {
 ///
 /// Each member pair whose boxes meet ([`crate::Separation::hull`]) is
 /// judged as its own pair boolean, operand A the member of the lesser
-/// rank ([`MemberInputs::rank`]), in list order; a pair whose boxes do
+/// rank ([`NaryMember::rank`]), in list order; a pair whose boxes do
 /// not meet is not run. Whether one refuses depends on the members,
 /// never on their order. Then the fold: step `k` joins member `k + 1`
 /// to the accumulation, given each verdict on that member between its
@@ -552,15 +563,6 @@ struct PairVerdict<T: Real> {
 ///
 /// ```compile_fail,E0603
 /// let _: Option<topo::boolean::GluedPair> = None;
-/// ```
-///
-/// Nor has a boolean's inputs a field to hand one in.
-///
-/// ```compile_fail,E0560
-/// let _ = topo::BooleanInputs {
-///     given: None,
-///     ..topo::BooleanInputs::default()
-/// };
 /// ```
 ///
 /// # Panics
@@ -592,11 +594,11 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryRun<T> {
-    let placed: Vec<NaryPlaced<'_, '_, T>> = members
+    let placed: Vec<NaryPlaced<'_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
             placed: super::Placed::own(m.body),
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     nary_placed(op, &placed, apart, sweep, tol)
@@ -633,7 +635,7 @@ pub type NaryPlacedRun<'m, T> = Result<(NaryRun<T>, NaryTaken<'m, T>), (usize, c
 /// by its place in `members`, with the box's finding.
 pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
-    members: &[NaryPlaced<'m, '_, T>],
+    members: &[NaryPlaced<'m, T>],
     apart: &Apart,
     sweep: SweepStrategy,
     tol: Tol,
@@ -648,7 +650,7 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
         .zip(members)
         .map(|(body, m)| NaryMember {
             body: &**body,
-            inputs: m.inputs,
+            rank: m.rank,
         })
         .collect();
     // Two members are one pair: its one step is its judgement.
@@ -721,7 +723,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     };
     let mut judged = Vec::new();
     if pairwise {
-        let ranks: Vec<u32> = members.iter().map(|m| m.inputs.rank).collect();
+        let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
         for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
             // A subtract judges its kept body against a tool as that cut,
             // the kept body its operand A, and two tools as their union:
@@ -737,7 +739,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 pair_op,
                 members[a].body,
                 members[b].body,
-                &BooleanInputs::default(),
+                &BooleanInputs::of(members[a].body, members[b].body),
                 (None, None),
                 sweep,
                 tol,
@@ -772,7 +774,6 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
-    let mut records_a = members[0].inputs.records.clone();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let given = match verdicts {
@@ -781,10 +782,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             }
             None => None,
         };
-        let inputs = BooleanInputs {
-            records_a,
-            records_b: members[member].inputs.records.clone(),
-        };
+        let inputs = BooleanInputs::of(acc, members[member].body);
         let clones = super::CloneSlot::default();
         let stepped = boolean_op_given(
             op.op(),
@@ -831,7 +829,6 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             members,
             band,
         );
-        records_a = body.contacts.carried();
         steps.push(NaryStep {
             member,
             body,
@@ -1110,7 +1107,7 @@ fn sides<T: Real>(v: &PairVerdict<T>, member: usize) -> Option<(MemberFace, Face
 /// under two relations; [`NaryRefusal::Step`] with
 /// [`BooleanError::TangencyUnsupported`] where a rim junction would be
 /// given through a face the accumulation holds turned.
-fn given_pairs<T: Real>(
+fn given_pairs<T: geom_brep::ScalarLanes>(
     op: NaryOp,
     verdicts: &[PairVerdict<T>],
     member: usize,
@@ -1166,7 +1163,7 @@ fn given_pairs<T: Real>(
 /// Where a restated row's pair holds no verdict the step was handed. In
 /// debug builds, where a face-pair row restates no given pair: a step
 /// decides no carrier pair of its own.
-fn restated_rows<T: Real>(
+fn restated_rows<T: geom_brep::ScalarLanes>(
     rows: &[crate::Coincidence],
     given: &[GluedPair<T>],
     verdicts: &[PairVerdict<T>],
@@ -1264,15 +1261,8 @@ fn tool_parts<T: Decide + AtRestPolicy>(
     records: &OperandRecords,
     tol: Tol,
 ) -> Result<Option<ToolParts<T>>, BooleanError> {
-    use super::Cell::{Edge, Face, Vertex};
-    let OperandRecords {
-        vv,
-        vf,
-        ve,
-        ee,
-        ef,
-        ff,
-    } = records;
+    use super::Cell::Face;
+    let ff = records.face_face();
     let solids: Vec<crate::SolidKey> = tool.solids().map(|(s, _)| s).collect();
     let place = |cell: super::Cell| {
         crate::census_cell_solid(tool, cell).and_then(|s| solids.iter().position(|&k| k == s))
@@ -1283,8 +1273,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
     // a curved one between two refuses, and a planar one inside one solid
     // is a solid touching itself over an area, which no finished body is.
     let mut verdicts: Vec<PairVerdict<T>> = Vec::new();
-    for carried in ff {
-        let (x, y) = (carried.contact.a, carried.contact.b);
+    for (carried, x, y) in ff {
         let cells = [Face(x), Face(y)];
         let (Some(i), Some(j)) = (place(cells[0]), place(cells[1])) else {
             continue;
@@ -1362,47 +1351,39 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         (Some(i), Some(j)) if fused(i) && roots[i] == roots[j] => Err(unread(record, cells)),
         _ => Ok(Ride::Material),
     };
-    macro_rules! split_list {
-        ($list:ident, |$c:ident| $cells:expr) => {
-            for carried in $list {
-                let $c = &carried.contact;
-                match split($cells, carried.record)? {
-                    Ride::Member(g, m) => own[g][m].$list.push(*carried),
-                    Ride::Standing => standing_records.$list.push(*carried),
-                    Ride::Material => riding.$list.push(*carried),
-                }
-            }
-        };
+    for carried in records.lower() {
+        match split(carried.contact.cells(), carried.record)? {
+            Ride::Member(g, m) => own[g][m].push(*carried),
+            Ride::Standing => standing_records.push(*carried),
+            Ride::Material => riding.push(*carried),
+        }
     }
-    split_list!(vv, |c| [Vertex(c.a), Vertex(c.b)]);
-    split_list!(vf, |c| [Vertex(c.vertex), Face(c.face)]);
-    split_list!(ve, |c| [Vertex(c.vertex), Edge(c.edge)]);
-    split_list!(ee, |c| [Edge(c.a), Edge(c.b)]);
-    split_list!(ef, |c| [Edge(c.edge), Face(c.face)]);
-    for carried in ff {
-        let cells = [Face(carried.contact.a), Face(carried.contact.b)];
-        if let (Some(i), Some(j)) = (place(cells[0]), place(cells[1]))
+    for (carried, x, y) in records.face_face() {
+        if let (Some(i), Some(j)) = (place(Face(x)), place(Face(y)))
             && i == j
         {
             match at[i] {
-                Some((g, m)) => own[g][m].ff.push(*carried),
-                None => standing_records.ff.push(*carried),
+                Some((g, m)) => own[g][m].push(*carried),
+                None => standing_records.push(*carried),
             }
         }
     }
-    let carved = |keep: crate::SolidKey| {
-        let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| {
-            BooleanError::ClassificationInvariant {
-                what: "a finished tool's solid does not carve out of it",
-            }
-        })?;
-        T::finish(body, tol).map_err(|findings| BooleanError::ResultInvalid { findings })
+    // A member is its solid carved out of the tool with its keys, holding
+    // the tool's records within it.
+    let carved = |keep: crate::SolidKey, within: &OperandRecords| {
+        let unread = || BooleanError::ClassificationInvariant {
+            what: "a finished tool's solid does not carve out of it",
+        };
+        let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
+        let held = within.records(&body, 0).map_err(|_| unread())?;
+        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {
         let members = g
             .iter()
-            .map(|&k| carved(solids[k]))
+            .zip(&own)
+            .map(|(&k, within)| carved(solids[k], within))
             .collect::<Result<Vec<_>, _>>()?;
         let local = |k: usize| at[k].map_or(0, |(_, m)| m);
         let verdicts = verdicts
@@ -1416,14 +1397,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                 row: None,
             })
             .collect();
-        parts.push(GroupParts {
-            members,
-            inputs: own
-                .into_iter()
-                .map(|records| MemberInputs { records, rank: 0 })
-                .collect(),
-            verdicts,
-        });
+        parts.push(GroupParts { members, verdicts });
     }
     Ok(Some(ToolParts {
         groups: parts,
@@ -1463,7 +1437,6 @@ struct ToolParts<T: AtRestPolicy> {
 /// them, by the members' places in the group.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
-    inputs: Vec<MemberInputs>,
     verdicts: Vec<PairVerdict<T>>,
 }
 
@@ -1472,33 +1445,26 @@ impl<T: AtRestPolicy> GroupParts<T> {
     fn views(&self) -> Vec<NaryMember<'_, T>> {
         self.members
             .iter()
-            .zip(&self.inputs)
-            .map(|(body, inputs)| NaryMember { body, inputs })
+            .map(|body| NaryMember { body, rank: 0 })
             .collect()
     }
 }
 
-/// **`a − b`, `b` read as its material**, where `b`'s solids rest on each
-/// other (`crates/topo/README.md`, `[topo.cut-material]`): the tool's
-/// parts ([`tool_parts`]) united by the fold, every step given the
-/// verdicts its records mean, then the ordinary cut by that material,
-/// stated in the tool's own cells ([`super::material::Through`]). `None`
-/// where `b`'s solids do not rest on each other, and the cut reads `b`
-/// as it stands.
+/// **`b` as its material**: its parts united by the fold, read back to
+/// `b` ([`super::material::assembled`]); `None` where `b`'s solids do not
+/// rest on each other.
 ///
 /// # Errors
 ///
-/// [`tool_parts`]'s; a fold step's refusal, the union's own for a seat
-/// it has no glue arm for; the cut's; the read-back's.
-pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
-    a: &T::Finished,
+/// As [`cut_by_material`], before its cut.
+pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     b: &T::Finished,
-    inputs: &BooleanInputs,
+    records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    super::validate_carried(b, &inputs.records_b, Operand::B)?;
-    let Some(parts) = tool_parts::<T>(b, &inputs.records_b, tol)? else {
+) -> Result<Option<(T::Finished, OperandRecords, super::material::Through)>, BooleanError> {
+    super::validate_carried(b, records, Operand::B)?;
+    let Some(parts) = tool_parts::<T>(b, records, tol)? else {
         return Ok(None);
     };
     let ToolParts {
@@ -1544,8 +1510,32 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
         let through = super::material::Through::of(&material)?;
         folded.push((material, through));
     }
-    let (fused, records_b, through) =
-        super::material::assembled(b, &standing, &standing_records, folded, &riding, tol)?;
+    super::material::assembled(b, &standing, &standing_records, folded, &riding, tol).map(Some)
+}
+
+/// **`a − b`, `b` read as its material**, where `b`'s solids rest on each
+/// other (`crates/topo/README.md`, `[topo.cut-material]`): the tool's
+/// parts ([`tool_parts`]) united by the fold, every step given the
+/// verdicts its records mean, then the ordinary cut by that material,
+/// stated in the tool's own cells ([`super::material::Through`]). `None`
+/// where `b`'s solids do not rest on each other, and the cut reads `b`
+/// as it stands.
+///
+/// # Errors
+///
+/// [`tool_parts`]'s; a fold step's refusal, the union's own for a seat
+/// it has no glue arm for; the cut's; the read-back's.
+pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
+    a: &T::Finished,
+    b: &T::Finished,
+    inputs: &BooleanInputs,
+    sweep: SweepStrategy,
+    tol: Tol,
+) -> Result<Option<BooleanResult<T>>, BooleanError> {
+    let Some((fused, records_b, through)) = tool_material::<T>(b, &inputs.records_b, sweep, tol)?
+    else {
+        return Ok(None);
+    };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
@@ -1557,7 +1547,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
         (None, None),
         sweep,
         tol,
-    )?;
+    )
+    // Every `B` key the cut cites is the material's: a refusal in the
+    // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
+    .map_err(|mut refused| {
+        refused.read_back_b(&through);
+        refused
+    })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
@@ -1651,7 +1647,6 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
-                0,
             );
             assert_eq!(
                 recorded.records.face_face().count(),

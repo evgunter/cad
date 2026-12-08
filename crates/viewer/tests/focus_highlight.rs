@@ -325,10 +325,11 @@ fn die(tol: Tol) -> Die {
     // The corpus keeps a fillet of the cube nothing reads, which the
     // picture draws in the cube's own space: deleted, so the index holds
     // the die's faces alone.
-    let others: Vec<RecipeNodeId> = viewer::world::drawn_nodes(&doc)
-        .into_iter()
-        .filter(|&node| node != copy)
-        .collect();
+    let others: Vec<RecipeNodeId> =
+        viewer::world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy())
+            .into_iter()
+            .filter(|&node| node != copy)
+            .collect();
     let mut session = crate::common::inline_without_door(doc, tol);
     for node in others {
         let deleted = session.perform(SessionOp::DeleteNode { node });
@@ -355,14 +356,13 @@ fn die(tol: Tol) -> Die {
 ///   each of the cube's twelve edges, a sphere octant at each of its
 ///   eight corners;
 /// - the master ball's revolve makes the pip cavities. Each cavity is
-///   TWO half-cap faces meeting at the two meridians the tour's
-///   `(Sphere, Sphere)` note names, which is why the rim fillet's
-///   stored selection is forty-two arcs for twenty-one pips;
+///   ONE face, the revolve's one band, whose wrap edge is the
+///   meridian, so the rim fillet's stored selection is one arc per pip;
 /// - the rim fillet makes ONE torus band per pip rim — a rim is a
 ///   closed chain, and a closed chain is one band.
 const DIE_FLATS: usize = 6;
 const DIE_BLENDS: usize = 12 + 8;
-const DIE_CAVITIES: usize = 21 * 2;
+const DIE_CAVITIES: usize = 21;
 const DIE_BANDS: usize = 21;
 const DIE_FACES: usize = DIE_FLATS + DIE_BLENDS + DIE_CAVITIES + DIE_BANDS;
 
@@ -420,7 +420,7 @@ fn each_die_face_is_marked_by_the_feature_that_made_it() {
 ///
 /// The cut mints no face of its own — a subtract carries A's faces and
 /// B's — so it marks exactly those: the cube's six and the cavities'
-/// forty-two. The blends are NOT among them: they were made above the
+/// twenty-one. The blends are NOT among them: they were made above the
 /// cut, out of it, and a name records what an op carried, not what was
 /// later built on top.
 ///
@@ -729,15 +729,15 @@ fn each_fillet_step_lights_its_own_arc() {
             );
         }
     }
-    // What else each step lights is the runs the profile attributes to
-    // it: a run is drawn by the earliest step whose piece lies on it, so
-    // the first fillet holds both runs beside its arc and the last holds
-    // neither. A change to that attribution moves these counts.
+    // What else each fillet lights is its run in: the side between two
+    // fillets, bound by binders alone, is the run in of the fillet it
+    // runs into (N1), so each holds one side beside its arc. A change to
+    // that attribution moves these counts.
     let counts: Vec<usize> = by_step.iter().map(BTreeSet::len).collect();
     assert_eq!(
         counts,
-        [0, 0, 3, 0, 0, 2, 0, 0, 2, 0, 0, 1, 0],
-        "each fillet lights its arc and the runs attributed to it: {by_step:?}"
+        [0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0],
+        "each fillet lights its arc and its run in: {by_step:?}"
     );
     let union: BTreeSet<u32> = by_step.iter().flatten().copied().collect();
     let body = marks::focus(&index, session.doc(), &Selection::Node(profile));

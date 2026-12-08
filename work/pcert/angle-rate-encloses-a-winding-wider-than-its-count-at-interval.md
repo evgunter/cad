@@ -59,3 +59,12 @@ call. If it is taken, `Period::rate` has no other caller, and its doc
 ("A winding becomes a slope only here", period.rs) would need restating.
 RIMSCALAR's local `harmonic_of` read would then go; its unit row
 `clearance::winding_rate::a_windings_rate_is_its_count` stays as the pin.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`topo::clearance::harmonic_of` is deleted by that PR: a face's chart
+curve is now the lifted row itself (`injective::ChartCurve`). The local
+read of an angle channel's rate off its stored winding moved into
+`ChartCurve::harmonic`, which reads `Channel::Angle`'s `winding` as an
+exact integer; `clearance::winding_rate::a_windings_rate_is_its_count`
+is the pin, as above. The claim is unchanged.

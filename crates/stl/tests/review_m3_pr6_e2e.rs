@@ -39,7 +39,7 @@ fn die(x0: f64, y0: f64, z0: f64) -> AtRestBody<f64> {
     let BooleanResult::Body(b) = subtract(&cube, &cutter, Tol::witness()).unwrap() else {
         panic!("die subtract is a body");
     };
-    assert!(b.contacts.is_empty());
+    assert!(b.contacts().is_empty());
     assert_eq!(
         mass_properties(
             &b.body,
@@ -66,22 +66,22 @@ fn r6_pocketed_dice_kiss_e2e() {
     // union put the kissing corners on one point key, which the census
     // reads as structure.
     assert_eq!(
-        assembly.contacts.vertex_vertex().count(),
+        assembly.contacts().vertex_vertex().count(),
         1,
         "one corner kiss"
     );
     assert_eq!(
-        validate_pseudomanifold(&assembly.body, &assembly.contacts, Tol::witness()),
+        validate_pseudomanifold(&assembly.body, assembly.contacts(), Tol::witness()),
         Ok(())
     );
-    for (x, y) in assembly.contacts.vertex_vertex() {
+    for (x, y) in assembly.contacts().vertex_vertex() {
         let key = |v| assembly.body.get_vertex(v).unwrap().point;
         assert_eq!(key(x), key(y), "the kissing corners share one key");
     }
     assert_eq!(
         validate_pseudomanifold(&assembly.body, &ContactRecords::default(), Tol::witness()),
         Ok(()),
-        "withheld, the kiss reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        "withheld, the kiss reads off its shared key: ratified on PR 4793: a vertex kiss's record is the lint's evidence, not the census's (an edge–edge overlap's is the census's: Ev, PR 5967, decision 3)"
     );
     // Structure + exact oracles (the parts=2 discipline: shell count
     // is asserted HERE, not inferred from admesh part count).

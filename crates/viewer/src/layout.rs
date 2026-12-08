@@ -1,4 +1,4 @@
-//! **The saved layout**: where a document's shown spaces are drawn,
+//! **The saved layout**: where a document's pictures are drawn,
 //! kept beside the document file so a layout outlives the session
 //! (IDENTITY DI5: "a free-move may write display metadata … viewer data
 //! outside the canonical bytes, never hashed into a `ContentPin` and
@@ -21,21 +21,24 @@
 //! A document written through the API or `crate::docio` over a file
 //! the viewer saved leaves that file's layout in place. An open then
 //! restores it as it restores any layout: each frame whose space the
-//! document still shows with its witness standing in it, and every
-//! other frame dropped and said ([`crate::display::DisplayState::restore`]).
+//! document still shows with its witness standing in it, or whose free
+//! profile it still holds as one, and every other frame dropped and said
+//! ([`crate::display::DisplayState::restore`]).
 //!
 //! # What it holds
 //!
 //! The document it was written for, by id, and every committed display
-//! frame of the session that wrote it ([`SavedFrame`]): the space the
-//! frame is keyed by (DI5), the frame, and a **witness** — a node the
-//! saving document drew in that space. The witness is what says the
-//! space an id names in the opened document is the space the frame was
-//! drawn for: a space id is minted from the document's chain, and an
-//! undo followed by another action mints the same id for another space.
-//! Each also carries how the saving document said the space and the
-//! witness, so a frame the opened document cannot hold is said by the
-//! names it last had rather than by a bare id. A free-move in flight, a
+//! frame of the session that wrote it ([`SavedFrame`]): the picture the
+//! frame is keyed by (DI5) — a space, or a free profile — and the frame.
+//! A space's carries a **witness** — a node the saving document drew in
+//! that space. The witness is what says the space an id names in the
+//! opened document is the space the frame was drawn for: a space id is
+//! minted from the document's chain, and an undo followed by another
+//! action mints the same id for another space. A free profile's carries
+//! none: a node id names one authored node across history (IDENTITY
+//! DI1). Each also carries how the saving document said the space or
+//! the profile, and the witness, so a frame the opened document cannot
+//! hold is said by the names it last had rather than by a bare id. A free-move in flight, a
 //! hide and a show are not held: they are session state (G3).
 //!
 //! # One posture with the preferences file
@@ -48,7 +51,7 @@
 //! different ages read it, and it holds no work: a key this viewer does
 //! not know is reported and the rest applies, and a frame it cannot read
 //! (a malformed id or coordinate, a frame on the world, a frame no pose
-//! admits, two frames for one space) is skipped and reported while the
+//! admits, two frames for one picture) is skipped and reported while the
 //! others apply ([`Skipped`]). A file that is not TOML, or names no
 //! document, applies nothing and is reported ([`LayoutFault`]). None of
 //! it refuses the open: the document file never depends on its layout.
@@ -61,7 +64,7 @@ use std::path::{Path, PathBuf};
 
 use pncad::document::{DocumentId, Frame, MintId, RecipeNodeId, VarId};
 
-use crate::display::Unrestored;
+use crate::display::{FrameKey, Unrestored};
 use crate::prefs::{PrefsStore, StoreError};
 
 /// The suffix a layout's file name adds to its document's.
@@ -97,30 +100,56 @@ pub fn store(_doc_path: &Path) -> impl PrefsStore {
     crate::prefs::Absent
 }
 
-/// **One saved display frame**: the space it is keyed by, the frame,
-/// and the witness that the space is the one it was drawn for.
+/// **One saved display frame**: the picture it is keyed by, the frame,
+/// and how the saving document said the picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedFrame {
-    /// The space the frame draws (DI5: a frame is keyed by its space).
-    pub space: VarId,
-    /// A node the saving document drew in `space`
-    /// ([`crate::display::DisplayState::saved_frames`]).
-    pub witness: RecipeNodeId,
+    /// The picture the frame draws (DI5: a frame is keyed by its
+    /// picture).
+    pub key: SavedKey,
     /// The frame.
     pub frame: Frame,
-    /// How the saving document said the space.
-    pub space_said: String,
-    /// How the saving document said the witness.
-    pub witness_said: String,
+    /// How the saving document said the space or the profile.
+    pub said: String,
+}
+
+/// **The picture a saved frame is keyed by**, with what the opened
+/// document is asked to tell it is the same one
+/// ([`crate::display::DisplayState::restore`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SavedKey {
+    /// A space, and the witness that it is the one the frame was drawn
+    /// for.
+    Space {
+        /// The space.
+        space: VarId,
+        /// A node the saving document drew in `space`
+        /// ([`crate::display::DisplayState::saved_frames`]).
+        witness: RecipeNodeId,
+        /// How the saving document said the witness.
+        witness_said: String,
+    },
+    /// A free profile, by its node: its own witness (IDENTITY DI1).
+    Profile(RecipeNodeId),
+}
+
+impl SavedKey {
+    /// The key a held frame is kept under.
+    pub fn frame_key(&self) -> FrameKey {
+        match self {
+            Self::Space { space, .. } => FrameKey::Space(*space),
+            Self::Profile(node) => FrameKey::Profile(*node),
+        }
+    }
 }
 
 /// **A document's saved layout**: the document it was written for and
-/// its frames, at most one per space.
+/// its frames, at most one per picture.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     /// The document the layout was written for.
     pub document: DocumentId,
-    /// The frames, in space order.
+    /// The frames, in key order.
     pub frames: Vec<SavedFrame>,
 }
 
@@ -149,8 +178,8 @@ impl core::fmt::Display for Skipped {
             ),
             Self::Frame { index, why } => write!(
                 f,
-                "saved frame {index} is not read ({why}), so its space is drawn at the \
-                 identity"
+                "saved frame {index} is not read ({why}), so what it moved is drawn at \
+                 the identity"
             ),
         }
     }
@@ -246,16 +275,35 @@ impl Layout {
             .frames
             .iter()
             .map(|saved| {
+                // In the order a space's frame has always been written:
+                // its key, the frame, then how the key was said.
                 let mut entry = toml::Table::new();
-                entry.insert("space".into(), text(saved.space.0.to_string()));
-                entry.insert("witness".into(), text(saved.witness.0.to_string()));
+                let said = match &saved.key {
+                    SavedKey::Space {
+                        space,
+                        witness,
+                        witness_said,
+                    } => {
+                        entry.insert("space".into(), text(space.0.to_string()));
+                        entry.insert("witness".into(), text(witness.0.to_string()));
+                        vec![
+                            ("space_said", saved.said.clone()),
+                            ("witness_said", witness_said.clone()),
+                        ]
+                    }
+                    SavedKey::Profile(node) => {
+                        entry.insert("profile".into(), text(node.0.to_string()));
+                        vec![("profile_said", saved.said.clone())]
+                    }
+                };
                 entry.insert(
                     "columns".into(),
                     toml::Value::Array(saved.frame.columns.iter().map(|c| floats(c)).collect()),
                 );
                 entry.insert("translation".into(), floats(&saved.frame.translation));
-                entry.insert("space_said".into(), text(saved.space_said.clone()));
-                entry.insert("witness_said".into(), text(saved.witness_said.clone()));
+                for (key, value) in said {
+                    entry.insert(key.into(), text(value));
+                }
                 toml::Value::Table(entry)
             })
             .collect();
@@ -267,8 +315,8 @@ impl Layout {
 
     /// **The layout `text` spells**, and what of it this viewer skipped
     /// (module docs: a key it does not know, a frame it cannot read —
-    /// every frame of a space given two — each skipped and reported, the
-    /// rest applied).
+    /// every frame of a picture given two — each skipped and reported,
+    /// the rest applied).
     ///
     /// # Errors
     ///
@@ -305,35 +353,38 @@ impl Layout {
                 Err(why) => skipped.push(Skipped::Frame { index, why }),
             }
         }
-        let mut per_space: BTreeMap<VarId, usize> = BTreeMap::new();
+        let mut per_key: BTreeMap<FrameKey, usize> = BTreeMap::new();
         for (_, saved) in &read {
-            *per_space.entry(saved.space).or_default() += 1;
+            *per_key.entry(saved.key.frame_key()).or_default() += 1;
         }
         let mut frames = Vec::with_capacity(read.len());
         for (index, saved) in read {
-            if per_space.get(&saved.space).is_some_and(|&count| count > 1) {
+            if per_key
+                .get(&saved.key.frame_key())
+                .is_some_and(|&count| count > 1)
+            {
                 skipped.push(Skipped::Frame {
                     index,
-                    why: format!("the layout gives {} another frame too", saved.space_said),
+                    why: format!("the layout gives {} another frame too", saved.said),
                 });
             } else {
                 frames.push(saved);
             }
         }
-        frames.sort_by_key(|saved| saved.space);
+        frames.sort_by_key(|saved| saved.key.frame_key());
         Ok((Self { document, frames }, skipped))
     }
 }
 
-/// The keys a saved frame is written with.
-const FRAME_KEYS: [&str; 6] = [
-    "space",
-    "witness",
-    "columns",
-    "translation",
-    "space_said",
-    "witness_said",
-];
+/// The keys a space's saved frame is written with, besides the frame's.
+const SPACE_KEYS: [&str; 4] = ["space", "witness", "space_said", "witness_said"];
+
+/// The keys a free profile's saved frame is written with, besides the
+/// frame's.
+const PROFILE_KEYS: [&str; 2] = ["profile", "profile_said"];
+
+/// The keys every saved frame is written with.
+const FRAME_KEYS: [&str; 2] = ["columns", "translation"];
 
 /// One entry of a layout's `frame` array, or why it is not read; a key
 /// it does not know goes on `skipped` and the entry still reads.
@@ -348,11 +399,13 @@ fn saved_frame(
     skipped.extend(
         entry
             .keys()
-            .filter(|key| !FRAME_KEYS.contains(&key.as_str()))
+            .filter(|key| {
+                ![&FRAME_KEYS[..], &SPACE_KEYS[..], &PROFILE_KEYS[..]]
+                    .iter()
+                    .any(|keys| keys.contains(&key.as_str()))
+            })
             .map(|key| Skipped::UnknownKey(format!("frame.{index}.{key}"))),
     );
-    let space = VarId(id(entry, "space")?);
-    let witness = RecipeNodeId(id(entry, "witness")?);
     let columns = match entry.get("columns") {
         Some(toml::Value::Array(columns)) if columns.len() == 3 => [
             floats(&columns[0], "columns")?,
@@ -369,18 +422,38 @@ fn saved_frame(
         columns,
         translation,
     };
-    if space == VarId::WORLD {
-        return Err("a frame on the world, which no gesture writes".into());
+    // One frame is one picture's: a key of the other arm's is a frame
+    // that names two.
+    let holds = |keys: &[&'static str]| keys.iter().find(|key| entry.contains_key(**key)).copied();
+    if let (Some(space), Some(profile)) = (holds(&SPACE_KEYS), holds(&PROFILE_KEYS)) {
+        return Err(format!("it carries both `{space}` and `{profile}`"));
     }
+    let (key, said) = match (entry.contains_key("space"), entry.contains_key("profile")) {
+        (true, false) => {
+            let space = VarId(id(entry, "space")?);
+            if space == VarId::WORLD {
+                return Err("a frame on the world, which no gesture writes".into());
+            }
+            let key = SavedKey::Space {
+                space,
+                witness: RecipeNodeId(id(entry, "witness")?),
+                witness_said: string(entry, "witness_said")?.to_owned(),
+            };
+            (key, string(entry, "space_said")?)
+        }
+        (false, true) => (
+            SavedKey::Profile(RecipeNodeId(id(entry, "profile")?)),
+            string(entry, "profile_said")?,
+        ),
+        _ => return Err("it names neither one `space` nor one `profile`".into()),
+    };
     if let Some(fault) = frame.admission_fault() {
         return Err(format!("the frame {fault}"));
     }
     Ok(SavedFrame {
-        space,
-        witness,
+        key,
         frame,
-        space_said: string(entry, "space_said")?.to_owned(),
-        witness_said: string(entry, "witness_said")?.to_owned(),
+        said: said.to_owned(),
     })
 }
 

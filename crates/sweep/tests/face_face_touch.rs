@@ -53,7 +53,7 @@ fn point(body: &Body<f64>, v: topo::VertexKey) -> [f64; 3] {
 /// Each record's two cells' carrier kinds, faces only.
 fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
     let kind = |f: topo::FaceKey| r.body.face_surface(f).unwrap().kind();
-    r.contacts
+    r.contacts()
         .face_face()
         .map(|(x, y)| {
             let (p, q) = (kind(x), kind(y));
@@ -68,29 +68,78 @@ fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
 
 /// A unit disc about (1, 0) inside a disc of radius 2 about the origin,
 /// tangent from inside along x = 2, y = 0, each circle's vertices off
-/// that line, caps coplanar or the inner disc run past both: every op
-/// refuses `CurvedPierceUnsupported`, the outer disc's cap circles
-/// touching the inner wall mid-arc. So `A ∖ B`, a solid pinched along
-/// the line, is not reached this way.
+/// that line, caps coplanar or the inner disc run past both. The outer
+/// disc's cap circles touch the inner wall mid-arc, on the line the glue
+/// decided, and the crossing layer reads them there: the union, the
+/// common part and the inner less the outer build at their closed forms,
+/// tier 3 and 3′ valid with no record, the sheets' material on one side
+/// of the line or the other. `A ∖ B` leaves the crescents between the
+/// walls material, which owes two coincident cusp edges no arm builds
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`):
+/// with the inner disc run past both caps the carry refuses the walls'
+/// face–face record, and with the caps coplanar the result gate
+/// refuses the record's pair as missing its cusp edges.
 #[test]
-fn a_nested_disc_with_its_vertices_off_the_line_refuses_its_mid_arc_touch() {
+fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
+    use core::f64::consts::PI;
     let half_pi = core::f64::consts::FRAC_PI_2;
     let a = ext("fat", vec![circle(0.0, 0.0, 2.0, half_pi)], 0.0, 1.0);
     let b = ext("thin", vec![circle(1.0, 0.0, 1.0, half_pi)], 0.0, 1.0);
     let tall = ext("tall thin", vec![circle(1.0, 0.0, 1.0, half_pi)], -1.0, 3.0);
-    for (what, got) in [
-        ("A ∖ B", topo::subtract(&a, &b, tol())),
-        ("A ∪ B", topo::union(&a, &b, tol())),
-        ("B ∖ A", topo::subtract(&b, &a, tol())),
-        ("A ∩ B", topo::intersect(&a, &b, tol())),
-        ("A ∖ tall B", topo::subtract(&a, &tall, tol())),
+    for (what, got, want) in [
+        ("A ∪ B", topo::union(&a, &b, tol()), 4.0 * PI),
+        ("B ∪ A", topo::union(&b, &a, tol()), 4.0 * PI),
+        ("A ∩ B", topo::intersect(&a, &b, tol()), PI),
+        ("B ∩ A", topo::intersect(&b, &a, tol()), PI),
     ] {
+        let Ok(BooleanResult::Body(r)) = got else {
+            panic!("{what}: a body, got {got:?}");
+        };
+        let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
         assert!(
-            matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
-            "{what}: {:?}",
-            got.map(|_| ())
+            (v - want).abs() < 1e-9 * want,
+            "{what}: volume {v}, want {want}"
+        );
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
+            Ok(()),
+            "{what}: tier 3′"
+        );
+        assert!(
+            r.contacts().is_empty(),
+            "{what}: no record, got {:?}",
+            r.contacts()
         );
     }
+    let got = topo::subtract(&b, &a, tol());
+    assert!(
+        matches!(got, Ok(BooleanResult::Empty)),
+        "B ∖ A: empty, got {got:?}"
+    );
+    let got = topo::subtract(&a, &tall, tol());
+    assert!(
+        matches!(got, Err(topo::BooleanError::CarryRefused { .. })),
+        "A ∖ tall B: the material crescent's refusal, got {got:?}"
+    );
+    let got = topo::subtract(&a, &b, tol());
+    assert!(
+        matches!(
+            &got,
+            Err(topo::BooleanError::ResultInvalid { findings })
+                if matches!(
+                    findings.as_slice(),
+                    [topo::ValidationError::CuspEdgesMissing { .. }]
+                )
+        ),
+        "A ∖ B: the result gate refuses the walls' material crescent as its missing cusp \
+         edges, got {:?}",
+        got.map(|_| ())
+    );
 }
 
 /// A rod resting on a plate's side face along a ruling through both
@@ -128,16 +177,16 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
         "plate ∪ rod: the face–face record of the plate's face and the rod's wall"
     );
-    let (side, _) = u.contacts.face_face().next().unwrap();
+    let (side, _) = u.contacts().face_face().next().unwrap();
     let plane = |f: topo::FaceKey| u.body.face_surface(f).unwrap().kind() == SurfaceKind::Plane;
     let side = if plane(side) {
         side
     } else {
-        u.contacts.face_face().next().unwrap().1
+        u.contacts().face_face().next().unwrap().1
     };
     // Each cap circle touches the plate's face at one point inside its
     // arc: an edge–face record of the circle and that face.
-    let ef: Vec<_> = u.contacts.edge_face().collect();
+    let ef: Vec<_> = u.contacts().edge_face().collect();
     let heights: Vec<f64> = ef
         .iter()
         .map(|&(e, f)| {
@@ -181,7 +230,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         "plate ∪ rod: the tangency row is the glue door's"
     );
     let cites: Vec<_> = u
-        .contacts
+        .contacts()
         .rows()
         .iter()
         .find(|r| matches!(r.kind(), topo::ContactKind::FaceFace(..)))
@@ -199,24 +248,16 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         brick::<f64>((-1.0, 1.0), (1.0, 2.5), (0.6, 1.6), tol()),
         tol(),
     );
-    let bridged = |records_a| {
+    let bridged = |records| {
         topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &u.body,
+            &keeping(&u.body, records),
             &bridge,
-            &topo::BooleanInputs {
-                records_a,
-                ..topo::BooleanInputs::default()
-            },
             topo::SweepStrategy::Realized,
             tol(),
         )
     };
-    let ff = topo::OperandRecords {
-        ff: u.contacts.carried().ff,
-        ..topo::OperandRecords::default()
-    };
-    match bridged(ff) {
+    match bridged(face_face(u.contacts())) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(r.body.solids().count(), 1, "∪ bridge: one solid");
             let v = topo::test_support::pinned_volume("the measured body", &r.body, tol()).volume;
@@ -228,14 +269,14 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 "∪ bridge: the record lands on the plate's face and the rod's wall"
             );
             assert_eq!(
-                topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+                topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
                 Ok(()),
                 "∪ bridge: tier 3′ with the landed record"
             );
         }
         other => panic!("∪ bridge: {:?}", other.map(|_| ())),
     }
-    match bridged(u.contacts.carried()) {
+    match bridged(u.contacts().clone()) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(
                 r.body.solids().count(),
@@ -243,7 +284,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 "∪ bridge, every record: one solid"
             );
             let ef: Vec<f64> = r
-                .contacts
+                .contacts()
                 .edge_face()
                 .map(|(e, _)| edge_ends(&r.body, e)[0][2])
                 .collect();
@@ -254,7 +295,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                  top cap's touch point is inside the bridge"
             );
             assert_eq!(
-                topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+                topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
                 Ok(()),
                 "∪ bridge, every record: tier 3′ confirms the landed records"
             );
@@ -291,8 +332,8 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
         Ok(BooleanResult::Body(u)) => u,
         other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
     };
-    let caps: Vec<topo::EdgeKey> = u.contacts.edge_face().map(|(e, _)| e).collect();
-    let findings = topo::validate_pseudomanifold(&u.body, &u.contacts, tol())
+    let caps: Vec<topo::EdgeKey> = u.contacts().edge_face().map(|(e, _)| e).collect();
+    let findings = topo::validate_pseudomanifold(&u.body, u.contacts(), tol())
         .err()
         .unwrap_or_default();
     assert!(
@@ -312,10 +353,6 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
         topo::BooleanOp::Union,
         &u.body,
         &step,
-        &topo::BooleanInputs {
-            records_a: u.contacts.carried(),
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -323,7 +360,7 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
         other => panic!("∪ step: {:?}", other.map(|_| ())),
     };
     let landed: Vec<Vec<[f64; 3]>> = r
-        .contacts
+        .contacts()
         .edge_face()
         .map(|(e, _)| edge_ends(&r.body, e))
         .filter(|ends| ends[0][2] == 0.25)
@@ -352,16 +389,10 @@ fn a_cap_circles_point_touch_is_read_and_lands_on_the_piece_holding_it() {
 /// The n-ary union of `bodies`, ranked in list order: its judgements
 /// and its steps.
 fn nary_union(what: &str, bodies: &[&AtRestBody<f64>]) -> topo::NaryRun<f64> {
-    let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
-        .map(|rank| topo::MemberInputs {
-            rank: u32::try_from(rank).unwrap(),
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(&body, inputs)| topo::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(&body, rank)| topo::NaryMember { body, rank })
         .collect();
     let run = topo::nary_boolean(
         topo::NaryOp::Union,
@@ -413,12 +444,12 @@ fn a_given_tangency_through_both_interiors_records_the_face_face_touch() {
     let decision = judged.body.coincidences[at];
     let stepped = &built.steps[0].body;
     assert_eq!(
-        stepped.contacts.face_face().collect::<Vec<_>>(),
-        judged.body.contacts.face_face().collect::<Vec<_>>(),
+        stepped.contacts().face_face().collect::<Vec<_>>(),
+        judged.body.contacts().face_face().collect::<Vec<_>>(),
         "plate ∪ rod, given: the face–face record the judged union carries"
     );
     let cites: Vec<_> = stepped
-        .contacts
+        .contacts()
         .rows()
         .iter()
         .find(|r| matches!(r.kind(), topo::ContactKind::FaceFace(..)))
@@ -453,9 +484,11 @@ fn a_given_tangency_through_both_interiors_records_the_face_face_touch() {
 }
 
 /// **A carried edge–face or face–face row is validated at the door**,
-/// as its siblings are: a key that does not resolve, a face–face row
-/// naming one face twice, and an edge–face row whose edge bounds its
-/// face (no record: their interiors cannot meet) each refuse there.
+/// as its siblings are: a key that does not resolve and an edge–face
+/// row whose edge bounds its face (no record: their interiors cannot
+/// meet) each refuse there, and a face–face row naming one face twice
+/// is no record at all. No gate confirms such a row, so the operand
+/// holds it unconfirmed (`topo::test_support::unconfirmed`).
 #[test]
 fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
     let plate = finished(
@@ -473,52 +506,57 @@ fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
         brick::<f64>((-0.1, 0.1), (1.4, 1.6), (0.4, 0.6), tol()),
         tol(),
     );
-    let (edge, face) = u.contacts.edge_face().next().unwrap();
-    let (fa, _) = u.contacts.face_face().next().unwrap();
+    let (edge, face) = u.contacts().edge_face().next().unwrap();
+    let (fa, _) = u.contacts().face_face().next().unwrap();
     let rim = u
         .body
         .half_edges()
         .find(|&(he, _)| u.body.face_of_half_edge(he) == Some(face))
         .map(|(_, h)| h.edge)
         .unwrap();
-    let ef = |edge, face| topo::OperandRecords {
-        ef: vec![topo::CarriedRecord {
-            contact: topo::EfContact { edge, face },
-            record: 0,
-        }],
-        ..topo::OperandRecords::default()
+    // Each pair is built in an empty body, which holds no cell and so
+    // bounds none: what the door reads off the operand is checked
+    // against `u`.
+    let one = |x, y| -> topo::ContactRecords {
+        [topo::Cited::new(
+            topo::Contact::new(&topo::Body::<f64>::new(), x, y).unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect()
     };
-    let ff = |a, b| topo::OperandRecords {
-        ff: vec![topo::CarriedRecord {
-            contact: topo::FfContact { a, b },
-            record: 0,
-        }],
-        ..topo::OperandRecords::default()
-    };
+    let bare = keeping(&u.body, topo::ContactRecords::default());
+    let (ef, ff) = (
+        |edge, face| one(topo::Cell::Edge(edge), topo::Cell::Face(face)),
+        |a, b| one(topo::Cell::Face(a), topo::Cell::Face(b)),
+    );
+    assert_eq!(
+        topo::Contact::new(&u.body, topo::Cell::Face(fa), topo::Cell::Face(fa)),
+        Err(topo::ContactPairError::OneCell(topo::Cell::Face(fa))),
+        "a pair naming one face twice is no record to carry"
+    );
     for (records_a, what) in [
         (
             ef(topo::EdgeKey::default(), face),
-            "carried e-f edge key does not resolve",
+            "a carried record's edge key does not resolve",
         ),
         (
             ef(edge, topo::FaceKey::default()),
-            "carried e-f face key does not resolve",
+            "a carried record's face key does not resolve",
         ),
-        (ef(rim, face), "carried e-f edge bounds its face"),
+        (
+            ef(rim, face),
+            "a carried record's one cell bounds the other",
+        ),
         (
             ff(fa, topo::FaceKey::default()),
-            "carried f-f face key does not resolve",
+            "a carried record's face key does not resolve",
         ),
-        (ff(fa, fa), "carried f-f pair names one face twice"),
     ] {
         let got = topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &u.body,
+            &topo::test_support::unconfirmed::holding(&bare, records_a),
             &far,
-            &topo::BooleanInputs {
-                records_a,
-                ..topo::BooleanInputs::default()
-            },
             topo::SweepStrategy::Realized,
             tol(),
         )
@@ -677,7 +715,7 @@ fn a_given_tangency_whose_faces_part_along_its_line_records_nothing() {
         "the restated tangency is the left piece's; the right piece's records nothing"
     );
     assert_eq!(
-        step.body.contacts.face_face().count(),
+        step.body.contacts().face_face().count(),
         1,
         "plate ∪ block ∪ rod: one face–face record, the left piece's"
     );
@@ -805,11 +843,11 @@ fn a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line() {
             "{label}: volume {v}, want {want_v}"
         );
         assert_eq!(
-            r.contacts.face_face().count(),
+            r.contacts().face_face().count(),
             ff,
             "{label}: face–face records"
         );
-        for (p, q) in r.contacts.face_face() {
+        for (p, q) in r.contacts().face_face() {
             let kind = |f: topo::FaceKey| r.body.face_surface(f).unwrap().kind();
             let (plane, wall) = if kind(p) == SurfaceKind::Plane {
                 (p, q)
@@ -900,22 +938,15 @@ fn bridged_rod_posed(
         ),
         tol(),
     );
-    let records_a = if carry {
-        topo::OperandRecords {
-            ff: u.contacts.carried().ff,
-            ..topo::OperandRecords::default()
-        }
+    let records = if carry {
+        face_face(u.contacts())
     } else {
-        topo::OperandRecords::default()
+        topo::ContactRecords::default()
     };
     match topo::boolean_op_with(
         topo::BooleanOp::Union,
-        &u.body,
+        &keeping(&u.body, records),
         &bridge,
-        &topo::BooleanInputs {
-            records_a,
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -950,11 +981,11 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
         let label = format!("rod first {rod_first}");
         let r = bridged_rod(0.0, rod_first, false);
         assert_eq!(
-            r.contacts.face_face().count(),
+            r.contacts().face_face().count(),
             0,
             "{label}: no face–face record"
         );
-        let errors = topo::validate_pseudomanifold(&r.body, &r.contacts, tol()).unwrap_err();
+        let errors = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).unwrap_err();
         let found: Vec<_> = errors
             .iter()
             .filter_map(|e| match e {
@@ -982,7 +1013,7 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
         );
         let r = bridged_rod(0.0, rod_first, true);
         assert_eq!(
-            topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+            topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
             Ok(()),
             "{label}, carried: 3′ confirms the landed record"
         );
@@ -998,7 +1029,7 @@ fn a_bridged_rod_standing_off_the_plate_discovers_nothing() {
     for rod_first in [false, true] {
         let r = bridged_rod(gap, rod_first, false);
         assert_eq!(
-            topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+            topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
             Ok(()),
             "rod first {rod_first}: gap {gap}, nothing touches"
         );
@@ -1006,48 +1037,190 @@ fn a_bridged_rod_standing_off_the_plate_discovers_nothing() {
 }
 
 /// The plate minus a rod tangent to its y = 2 face from inside: one
-/// solid pinched along x = 0 with its material in the crescent beside
-/// the line, which owes two cusp edges (D1 tier 3). Read with no
-/// record, the census reports the missing edges as the op's defect,
-/// naming the plate's face and the bore's wall, and never a contact.
+/// solid pinched along x = 0 with its material in the crescents beside
+/// the line, which owe two cusp edges and no record (D1 tier 3). No op
+/// builds them, so the cut refuses at its gate: the finish confirms the
+/// pair's record and reads the plate's face and the bore's wall missing
+/// their cusp edges. Red where the record is read as a contradicted
+/// contact (`ContactContradicted`), or the cut ships.
 #[test]
-fn a_bore_tangent_from_inside_with_no_edge_on_its_line_is_missing_its_cusp_edges() {
+fn a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges() {
     let plate = finished(
         "plate",
         brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
         tol(),
     );
     let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5);
-    let r = match topo::subtract(&plate, &rod, tol()) {
-        Ok(BooleanResult::Body(r)) => r,
-        other => panic!("plate ∖ rod: {:?}", other.map(|_| ())),
+    assert_eq!(
+        bore_refusal(&plate, &rod, "plate ∖ rod"),
+        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+        "plate ∖ rod: the one pair missing its cusp edges is the plate's face on the bore's wall"
+    );
+}
+
+/// The surface kinds of each pair `plate ∖ rod` refuses as missing its
+/// cusp edges, the cut built on the plate's keys so its faces are read
+/// off the plate and the rod.
+///
+/// # Panics
+///
+/// Where the cut builds, or refuses on anything but missing cusp edges.
+fn bore_refusal(
+    plate: &AtRestBody<f64>,
+    rod: &AtRestBody<f64>,
+    label: &str,
+) -> Vec<(SurfaceKind, SurfaceKind)> {
+    let findings = match topo::subtract(plate, rod, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => findings,
+        other => panic!("{label}: refuses at its gate, got {:?}", other.map(|_| ())),
     };
-    assert_eq!(r.body.solids().count(), 1, "plate ∖ rod: one solid");
-    let errors = topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
-        .unwrap_err();
-    let missing: Vec<_> = errors
+    // A face of the cut is the plate's under its own key; any other is
+    // grafted from the rod under a new key, and the one the rod can touch
+    // the plate's face with is its curved wall.
+    let wall = rod
+        .faces()
+        .filter_map(|(f, _)| rod.face_surface(f).ok().map(|s| s.kind()))
+        .find(|k| *k != SurfaceKind::Plane)
+        .unwrap_or_else(|| panic!("{label}: the rod has a curved wall"));
+    let kind = |f: topo::FaceKey| plate.face_surface(f).map_or(wall, |s| s.kind());
+    findings
+        .iter()
+        .map(|finding| match finding {
+            topo::ValidationError::CuspEdgesMissing { a, b, .. } => {
+                let (p, q) = (kind(*a), kind(*b));
+                if p == SurfaceKind::Plane {
+                    (p, q)
+                } else {
+                    (q, p)
+                }
+            }
+            other => panic!("{label}: only its missing cusp edges refuse: {other:?}"),
+        })
+        .collect()
+}
+
+/// **A solid missing its cusp edges leaves the census's other solid
+/// pairs read.** The plate with the bore tangent to its `y = 2` face
+/// from inside, built by hand (the void door grafting the rod as a
+/// cavity, no edge on the line), and a cube resting on the plate's top
+/// face away from the bore. With no record the census reports the
+/// plate's missing cusp edges and the cube's unrecorded rest; with the
+/// rest recorded, the cusp edges alone; with a record of the cube's top
+/// and the plate's bottom, which do not touch, the cusp edges, the rest
+/// and the record refuted. Red where the pinch goes unread, and where a
+/// cusp finding stops the census before its record confirmations, the
+/// pass that reads the solids' pair after the same-solid sweep (the
+/// rest is found before it). A cube in the bore is no fixture: the census cannot yet
+/// read a planar face against the curved wall within its reach
+/// (`CensusUndecidable { MayOverlap }`).
+#[test]
+fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
+    use topo::boolean::{VoidContainment, VoidEvidence, insert_void};
+    let mut body = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol());
+    let (solid, _) = body.solids().next().unwrap();
+    let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5).into_body();
+    let evidence = VoidEvidence {
+        shells: rod
+            .shells()
+            .map(|(k, _)| {
+                (
+                    k,
+                    VoidContainment::Carried {
+                        sign: geom_core::Sign::Positive,
+                    },
+                )
+            })
+            .collect(),
+    };
+    insert_void(&mut body, solid, rod, &evidence).expect("the void door grafts the bore");
+    let cube = brick::<f64>((1.0, 1.5), (-1.5, -1.0), (1.0, 1.5), tol());
+    topo::graft_disjoint_all_keyed(&mut body, &cube).unwrap();
+    assert_eq!(body.solids().count(), 2, "the plate and the cube");
+    let kind = |f: topo::FaceKey| body.face_surface(f).unwrap().kind();
+    let at_z = |f: topo::FaceKey, z: f64| face_points(&body, f).iter().all(|p| p[2] == z);
+    let top = |f: topo::FaceKey| kind(f) == SurfaceKind::Plane && at_z(f, 1.0);
+    let read = |records: &topo::ContactRecords| {
+        topo::validate_pseudomanifold(&body, records, tol())
+            .err()
+            .unwrap_or_default()
+    };
+    let cusp = |errors: &[topo::ValidationError]| {
+        errors
+            .iter()
+            .filter_map(|e| match e {
+                topo::ValidationError::CuspEdgesMissing { a, b, .. } => {
+                    Some(pair_kinds(&body, *a, *b))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let bare = read(&topo::ContactRecords::default());
+    assert_eq!(
+        cusp(&bare),
+        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+        "no record: the plate's face and the bore's wall miss their cusp edges: {bare:?}"
+    );
+    let rests: Vec<_> = bare
         .iter()
         .filter_map(|e| match e {
-            topo::ValidationError::CuspEdgesMissing { a, b, .. } => {
-                Some(pair_kinds(&r.body, *a, *b))
-            }
+            topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::ConformalPatch { finding },
+                ..
+            } => Some([finding.pair.a, finding.pair.b]),
             _ => None,
         })
         .collect();
-    assert_eq!(
-        missing,
-        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
-        "plate ∖ rod: the plate's face and the bore's wall miss their cusp edges: {errors:?}"
-    );
+    let [[x, y]] = rests[..] else {
+        panic!("no record: the cube's rest on the plate is found, and only it: {bare:?}");
+    };
     assert!(
-        !errors.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::UnrecordedContact {
-                contact: topo::CensusContact::FaceFaceTangent { .. },
-                ..
-            } | topo::ValidationError::ContactContradicted { .. }
-        )),
-        "plate ∖ rod: a material crescent is no contact: {errors:?}"
+        top(x) && top(y),
+        "no record: the rest is of two faces at z = 1: {bare:?}"
+    );
+    assert_eq!(
+        bare.len(),
+        2,
+        "no record: the cusp edges and the rest, nothing else: {bare:?}"
+    );
+    let rest = topo::ContactRecords::from_iter(vec![topo::Cited::new(
+        topo::Contact::new(&body, topo::Cell::Face(x), topo::Cell::Face(y)).unwrap(),
+        topo::Cites::decided(0),
+    )]);
+    let held = read(&rest);
+    assert_eq!(
+        (cusp(&held), held.len()),
+        (vec![(SurfaceKind::Plane, SurfaceKind::Cylinder)], 1),
+        "the rest recorded: the cusp edges alone: {held:?}"
+    );
+    // A record of the cube's top and the plate's bottom, which do not
+    // touch: its confirmation is the census's last pass, after the
+    // same-solid sweep that finds the cusp edges.
+    let face_at = |z: f64| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| kind(f) == SurfaceKind::Plane && at_z(f, z) && f != x && f != y)
+            .unwrap_or_else(|| panic!("a plane face at z = {z}"))
+    };
+    let (lid, base) = (face_at(1.5), face_at(0.0));
+    let stale = topo::ContactRecords::from_iter(vec![topo::Cited::new(
+        topo::Contact::new(&body, topo::Cell::Face(lid), topo::Cell::Face(base)).unwrap(),
+        topo::Cites::decided(0),
+    )]);
+    let last = read(&stale);
+    let refuted: Vec<_> = last
+        .iter()
+        .filter_map(|e| match e {
+            topo::ValidationError::ContactContradicted { record, .. } => Some([record.a, record.b]),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        cusp(&last) == [(SurfaceKind::Plane, SurfaceKind::Cylinder)]
+            && (refuted == [[lid, base]] || refuted == [[base, lid]])
+            && last.len() == 3,
+        "a record of two faces apart: the cusp edges, the unrecorded rest and the record \
+         refuted by its confirm: {last:?}"
     );
 }
 
@@ -1093,53 +1266,16 @@ fn a_rod_on_a_plate_as_two_solids_is_not_a_same_solid_touch() {
     }
 }
 
-/// The plate with its internally tangent bore, and a small cube floating
-/// in the bore as a second solid, inside the plate's reach: the bore's
-/// missing cusp edges are the plate's defect alone, and the cube's
-/// clearance from the plate is still decided. Red when the missing
-/// edges leave every solid pair unexamined.
-#[test]
-fn a_solid_missing_its_cusp_edges_leaves_a_solid_in_its_bore_cleared() {
-    let plate = finished(
-        "plate",
-        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
-        tol(),
-    );
-    let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5);
-    let bored = match topo::subtract(&plate, &rod, tol()) {
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("plate ∖ rod: {:?}", other.map(|_| ())),
-    };
-    let cube = finished(
-        "cube",
-        brick::<f64>((-0.1, 0.1), (1.4, 1.6), (0.4, 0.6), tol()),
-        tol(),
-    );
-    let r = match topo::union(&bored, &cube, tol()) {
-        Ok(BooleanResult::Body(r)) => r,
-        other => panic!("bored ∪ cube: {:?}", other.map(|_| ())),
-    };
-    assert_eq!(r.body.solids().count(), 2, "bored ∪ cube: two solids");
-    let errors = topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
-        .unwrap_err();
-    assert!(
-        errors
-            .iter()
-            .all(|e| matches!(e, topo::ValidationError::CuspEdgesMissing { .. })),
-        "bored ∪ cube: only the plate's missing cusp edges: {errors:?}"
-    );
-}
-
 /// The bridged rod and the bore at other scales and far from the origin
 /// (adopted from PR 5456's review probes): the void pinch is the one
-/// unrecorded touch and the material one the missing cusp edges, at
-/// each pose. Other arms may escalate far off the origin at a fine ε;
+/// unrecorded touch and the material one refuses on its missing cusp edges,
+/// at each pose. Other arms may escalate far off the origin at a fine ε;
 /// this row reads only what the same-solid pass says.
 #[test]
 fn the_void_and_material_pinches_read_alike_at_every_pose() {
     for (s, d) in [(1.0e-2, 0.0), (1.0e2, 0.0), (1.0, 5.0e2)] {
         let r = bridged_rod_posed(s, d, 0.0, false, false);
-        let errors = topo::validate_pseudomanifold(&r.body, &r.contacts, tol()).unwrap_err();
+        let errors = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).unwrap_err();
         let touches = errors
             .iter()
             .filter(|e| {
@@ -1165,23 +1301,10 @@ fn the_void_and_material_pinches_read_alike_at_every_pose() {
             s * 0.25 + d,
             s * 0.5,
         );
-        let r = match topo::subtract(&plate, &rod, tol()) {
-            Ok(BooleanResult::Body(r)) => r,
-            other => panic!(
-                "plate ∖ rod, scale {s}, offset {d}: {:?}",
-                other.map(|_| ())
-            ),
-        };
-        let errors =
-            topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
-                .unwrap_err();
-        let missing = errors
-            .iter()
-            .filter(|e| matches!(e, topo::ValidationError::CuspEdgesMissing { .. }))
-            .count();
-        assert!(
-            missing == 1 && !found_a_line_touch(&errors),
-            "plate ∖ rod, scale {s}, offset {d}: the missing cusp edges and no touch: {errors:?}"
+        assert_eq!(
+            bore_refusal(&plate, &rod, &format!("plate ∖ rod, scale {s}, offset {d}")),
+            [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+            "plate ∖ rod, scale {s}, offset {d}: the one pair missing its cusp edges refuses"
         );
     }
 }
@@ -1359,4 +1482,263 @@ fn contacthold_m2_a_restated_tangency_carries_the_first_of_two_verdicts_margins(
         step.body.coincidences[k].margin, m0,
         "m2 (open): the restated row carries the first verdict's margin alone"
     );
+}
+
+/// **A cut reads the records its tool's solids hold.** The tool is a
+/// corner kiss far off, the bridged rod (one solid holding its tangent
+/// record) and a block flush against the rod's plate, as one body of
+/// four solids. The cut unites the rod and the block into its material,
+/// each carved out of the tool holding the tool's records within it,
+/// and the rod's void crescent is material in the cut, which owes two
+/// cusp edges no op builds: the cut refuses on them alone, as a bore
+/// tangent from inside does. Red where a carved member, or the
+/// material, is finished without its records: an unrecorded touch of
+/// the kiss or the block joins the refusal.
+#[test]
+fn a_cut_reads_the_records_its_tools_solids_hold() {
+    let rod = bridged_rod(0.0, true, true).body;
+    let block = finished(
+        "block",
+        brick::<f64>((2.0, 3.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let k = |c: f64| {
+        finished(
+            "k",
+            brick::<f64>((c, c + 1.0), (c, c + 1.0), (c, c + 1.0), tol()),
+            tol(),
+        )
+    };
+    let kiss = match topo::union(&k(10.0), &k(11.0), tol()).unwrap() {
+        BooleanResult::Body(kiss) => kiss.body,
+        BooleanResult::Empty => panic!("the kiss is empty"),
+    };
+    let mut joined = topo::Assembled::<f64>::new();
+    for arrival in [&kiss, &rod, &block] {
+        joined.graft_finished(arrival, None, tol()).unwrap();
+    }
+    let tool = topo::finish_assembled(joined, tol()).unwrap().body;
+    assert_eq!(tool.solids().count(), 4, "the tool's four solids");
+    let big = finished(
+        "big",
+        brick::<f64>((-30.0, 30.0), (-30.0, 30.0), (-3.0, 3.0), tol()),
+        tol(),
+    );
+    match topo::subtract(&big, &tool, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
+            matches!(
+                findings.as_slice(),
+                [topo::ValidationError::CuspEdgesMissing { .. }]
+            ),
+            "big ∖ tool refuses on the rod's material crescent alone: {findings:?}"
+        ),
+        other => panic!("big ∖ tool: {:?}", other.map(|_| ())),
+    }
+}
+
+/// `records`' face–face records alone.
+fn face_face(records: &topo::ContactRecords) -> topo::ContactRecords {
+    records
+        .rows()
+        .iter()
+        .filter(|r| matches!(r.kind(), topo::ContactKind::FaceFace(..)))
+        .cloned()
+        .collect()
+}
+
+/// `body` finished again holding `records` alone: an operand whose other
+/// records are dropped.
+fn keeping(body: &AtRestBody<f64>, records: topo::ContactRecords) -> AtRestBody<f64> {
+    topo::finish(
+        topo::Built::of(body.clone().into_body()).recording(records),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the body finishes holding the records kept: {e}"))
+}
+
+/// The n-ary union of a full-height rod tangent to the plate's y = 2
+/// face along x = 0 (radius 0.5 about (0, 2.5), z 0..1, its cap circles
+/// on the face's top and bottom edges), a block flush on that face beside
+/// the line (x 1..1.8, y 2..2.6) over `z`, and the plate, in that order:
+/// the plate joins last, so the step reads the line against the plate's
+/// face, which the flush block's contact divides. Asserts the union
+/// builds, with the one face–face record of the rod's touch.
+fn rod_flush_plate(what: &str, z: (f64, f64)) {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.0, 1.0);
+    let flush = finished(
+        "flush",
+        brick::<f64>((1.0, 1.8), (2.0, 2.6), z, tol()),
+        tol(),
+    );
+    let built = nary_union(what, &[&rod, &flush, &plate]);
+    let last = &built.steps.last().expect("a step").body;
+    assert_eq!(
+        last.contacts().face_face().count(),
+        1,
+        "{what}: the rod's touch on the plate's face is one face–face record: {:?}",
+        last.contacts()
+    );
+}
+
+/// **A section on the plate face's boundary is no cell of its
+/// division** (`rod_flush_plate`, the flush block taller than the
+/// plate): the cut's section along the face's top and bottom edges lies
+/// on the face's boundary, so the face's division names it nowhere
+/// among its minted cells, and the rod's record lands on the piece that
+/// holds the line. Red where the division names that section: the
+/// output stage merges it into the face beyond the plate's pieces, and
+/// the boolean refuses the division as minting a face
+/// (`JoinDesync`).
+#[test]
+fn a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("tall flush (z 0..1.5)", (0.0, 1.5));
+}
+
+/// **A division mints only cells in its cell's interior**
+/// (`topo::lineage::Division::minted`): the tall flush block's contact
+/// patch on the plate's y = 2 face runs from the face's bottom edge to
+/// its top, so the cut's section along z = 0 and z = 1 lies on the
+/// face's boundary, and the plate face's division names only the
+/// patch's two sides (x = 1, x = 1.8) between its pieces. Each division
+/// of a face on y = 2 (the plate's, x −2..2 by z 0..1, and the flush
+/// block's, x 1..1.8 by z 0..1.5, both rectangles) is read against its
+/// pieces' extent. Red where a division names a cell on its face's
+/// boundary: an edge along any of the four sides, or a vertex on one.
+#[test]
+fn a_tall_flush_blocks_division_names_no_edge_on_the_plate_faces_boundary() {
+    topo::arm_carried_minted();
+    rod_flush_plate("tall flush (z 0..1.5)", (0.0, 1.5));
+    let divisions = topo::take_carried_minted().expect("the row arms its thread");
+    let at = |c: &[String; 3]| c.clone().map(|x| x.parse::<f64>().expect("a coordinate"));
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // Each division of a face on y = 2, its pieces' x and z extent beside
+    // its minted cells' points.
+    let faces: Vec<FaceDivision> = divisions
+        .iter()
+        .filter_map(|d| {
+            let pieces: Vec<[f64; 3]> = d.pieces.iter().map(at).collect();
+            let minted: Vec<Vec<[f64; 3]>> = d
+                .minted
+                .iter()
+                .map(|c| c.iter().map(at).collect())
+                .collect();
+            let on_plane = |ps: &[[f64; 3]]| ps.iter().all(|p| near(p[1], 2.0));
+            let ((x0, x1), (z0, z1)) = (lo_hi(&pieces, 0), lo_hi(&pieces, 2));
+            // A face's pieces span both x and z; an edge's span one.
+            let face = x1 - x0 > 1e-9 && z1 - z0 > 1e-9;
+            (face && on_plane(&pieces) && minted.iter().all(|c| on_plane(c)))
+                .then_some(([x0, x1, z0, z1], minted))
+        })
+        .collect();
+    let extents: Vec<[f64; 4]> = faces.iter().map(|(e, _)| *e).collect();
+    let plate = faces
+        .iter()
+        .find(|(e, _)| near(e[0], -2.0) && near(e[1], 2.0))
+        .unwrap_or_else(|| panic!("the plate's y = 2 face is divided: {extents:?}"));
+    assert!(
+        plate
+            .1
+            .iter()
+            .any(|c| c.len() == 2 && c.iter().all(|p| near(p[0], 1.0))),
+        "the plate face's division names the patch's side at x = 1: {:?}",
+        plate.1
+    );
+    for ([x0, x1, z0, z1], minted) in &faces {
+        let sides = [(0, *x0), (0, *x1), (2, *z0), (2, *z1)];
+        let on_boundary =
+            |c: &Vec<[f64; 3]>| sides.iter().any(|&(k, v)| c.iter().all(|p| near(p[k], v)));
+        assert!(
+            !minted.iter().any(on_boundary),
+            "the division of the y = 2 face over x {x0}..{x1}, z {z0}..{z1} names no cell on \
+             the face's boundary: {minted:?}"
+        );
+    }
+}
+
+/// A face division as the pin reads it: its pieces' x and z extent
+/// (`[x0, x1, z0, z1]`) and each minted cell's points.
+type FaceDivision = ([f64; 4], Vec<Vec<[f64; 3]>>);
+
+/// Each coordinate `k`'s least and greatest value over `points`.
+fn lo_hi(points: &[[f64; 3]], k: usize) -> (f64, f64) {
+    points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[k]), hi.max(p[k]))
+        })
+}
+
+/// **A notch that takes the whole run of a recorded face–face touch
+/// consumes the record on the plate face's removed member.** The rod
+/// (z 0.25..0.75) on the plate's y = 2 face, its touch along x = 0 one
+/// face–face record, and a notch x −0.3..0.3, y 1.5..2.6 through both
+/// subtracted with that record carried: the notch divides the plate's
+/// face, the strip under the line a removed member beside the two kept
+/// pieces, and cuts the rod's wall off the line, so the record lands on
+/// no kept pair, lands on the removed strip, and is consumed. Red where
+/// the boolean's removed members are not read (the record then refuses
+/// stale) or are read in the wrong operand's keys.
+#[test]
+fn a_notch_under_a_recorded_line_touch_consumes_it_on_the_removed_strip() {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.25, 0.5);
+    let u = match topo::union(&plate, &rod, tol()) {
+        Ok(BooleanResult::Body(u)) => u,
+        other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
+    };
+    assert_eq!(
+        face_pairs(&u),
+        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+        "plate ∪ rod: the face–face record of the plate's face and the rod's wall"
+    );
+    let notch = finished(
+        "notch",
+        brick::<f64>((-0.3, 0.3), (1.5, 2.6), (-0.5, 1.5), tol()),
+        tol(),
+    );
+    let out = match topo::boolean_op_with(
+        topo::BooleanOp::Subtract,
+        &keeping(&u.body, face_face(u.contacts())),
+        &notch,
+        topo::SweepStrategy::Realized,
+        tol(),
+    ) {
+        Ok(BooleanResult::Body(out)) => out,
+        other => panic!("− notch: {:?}", other.map(|_| ())),
+    };
+    assert_eq!(
+        out.contacts().face_face().count(),
+        0,
+        "− notch: the record is consumed: {:?}",
+        out.contacts()
+    );
+    assert_eq!(
+        topo::validate_pseudomanifold(&out.body, out.contacts(), tol()),
+        Ok(()),
+        "− notch: nothing of the touch is left"
+    );
+}
+
+/// As [`a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece`],
+/// the flush block standing below the plate, its top flush with the
+/// plate's (z −0.5..1).
+#[test]
+fn a_deep_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("deep flush (z −0.5..1)", (-0.5, 1.0));
+}
+
+/// As [`a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece`],
+/// the flush block shorter than the plate (z 0..0.5).
+#[test]
+fn a_short_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("short flush (z 0..0.5)", (0.0, 0.5));
 }

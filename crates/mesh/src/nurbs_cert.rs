@@ -100,14 +100,14 @@
 //! unconstrained direction (affine patch) keeps step ∞ — one cell.
 //!
 //! **Since TESS-SPAN (the #320 span promotion) the shipped grid is
-//! sized PER KNOT-SPAN CELL in `v`**: the trimmed lane consumes
+//! sized PER KNOT-SPAN CELL in `v`**: the chart lane consumes
 //! [`nurbs_cell_grid`] — the same certified assembly reported cell by
 //! cell — and builds a TENSOR grid whose v-rows apply the step rule
 //! above per v-band with that band's own bounds
 //! ([`NurbsCellGrid::row_bound`]), rows landing on the band
 //! boundaries so a grid triangle's certificate is the certificate of
 //! the band containing it ([`NurbsCellGrid::cert`]). Each band keeps
-//! its own column count; the trimmed lane triangulates over the face's
+//! its own column count; the chart lane triangulates over the face's
 //! [`lattice_metric`], which is what keeps anisotropic boundary slivers
 //! out ([`NurbsCellGrid::band_schedule`]).
 //!
@@ -177,7 +177,7 @@ fn cell_readings(c: &patch_bound::PatchCell) -> [Interval; 5] {
 
 /// Certified sup bounds on the three second partials of one described
 /// non-rational NURBS face, over its whole chart rectangle (module
-/// docs). Computed once per face; consumed by the trimmed lane's grid
+/// docs). Computed once per face; consumed by the chart lane's grid
 /// sizing, its per-triangle certificate, and the chord pass's
 /// adjacent-face tightening.
 #[derive(Clone, Copy, Debug)]
@@ -399,7 +399,7 @@ pub(crate) struct SplitSteps {
 /// downstream was polled on strips. The dial is re-tunable by ordinary
 /// measurement + baseline re-cut. It bounds 3-D cell shape only: the
 /// PARAMETER anisotropy that slivers a Delaunay triangulation is the
-/// trimmed lane's to cure, and it does so with the face's
+/// chart lane's to cure, and it does so with the face's
 /// [`lattice_metric`] ([`NurbsCellGrid::band_schedule`]).
 ///
 /// **What is guarded, and what is deliberately not** (the
@@ -591,7 +591,7 @@ pub(crate) fn face_cells(
 /// described NURBS face — once for the chord pass, once for the trimmed
 /// lane — because [`crate::tessellate()`] runs
 /// [`crate::chords::compute_chords`] BEFORE the per-face dispatch, so
-/// the trimmed lane's ask was always a memo hit on a value it could not
+/// the chart lane's ask was always a memo hit on a value it could not
 /// refine. `crates/mesh/tests/cert10r1_assembly_accounting.rs` pins the
 /// count.
 ///
@@ -681,8 +681,8 @@ impl BandCounts {
 /// and fewer raised rows; it is the lane's sizing split, typed rather
 /// than measured
 /// (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`). The only slack is the ceil (`s_u < 1`). The
-/// centroid retries of `trimmed::MAX_GRID_RETRIES` are a backstop,
-/// not part of the bound.
+/// correction's rounds (`correction::MAX_CORRECTION_ROUNDS`) are not part
+/// of the bound.
 ///
 /// A single off-row vertex has margin: the empty circle keeps its
 /// triangles within `(a + 1)/2` columns, which at this share would
@@ -709,7 +709,7 @@ pub(crate) fn lattice_budget(delta: f64) -> f64 {
 pub(crate) const MAX_RESIDUAL_SQ: f64 = 4.0 / LATTICE_SHARE;
 
 /// The shipped band schedule ([`NurbsCellGrid::band_schedule`]): the
-/// bands, and the lattice metric the trimmed lane triangulates in.
+/// bands, and the lattice metric the chart lane triangulates in.
 #[derive(Clone, Debug)]
 pub(crate) struct BandSchedule {
     /// The v-bands, in order.
@@ -730,7 +730,7 @@ pub(crate) struct BandSchedule {
 /// many columns wide, and a sliver across them; in `(u/k, v)` the same
 /// lattice is near square and the circle a column or two.
 ///
-/// A POWER OF TWO so the map is exact in f64: the trimmed lane applies
+/// A POWER OF TWO so the map is exact in f64: the chart lane applies
 /// it as a scale of at least one on the axis that grows (`trimmed`'s
 /// `cdt_point`), which rounds nothing, so two points coincide in the
 /// scaled plane exactly when they coincide in UV after the crate's
@@ -753,7 +753,7 @@ pub(crate) fn lattice_metric(aspects: impl Iterator<Item = f64>) -> f64 {
     }
     // `(lo·hi)^½` in logs: no product to overflow, and the exponent is
     // the rounded mean of the two exponents.
-    let e = (0.5 * (lo.log2() + hi.log2())).round();
+    let e = geom::mid_param(libm::log2(lo), libm::log2(hi)).round();
     if !e.is_finite() {
         return 1.0;
     }
@@ -766,7 +766,7 @@ pub(crate) fn lattice_metric(aspects: impl Iterator<Item = f64>) -> f64 {
 /// **The shipped per-cell certificate table** (TESS-SPAN): one face's
 /// [`nurbs_cell_bounds`] assembled into a tensor lookup — sorted cell
 /// boundary values per direction, and each cell's own certified
-/// Hessian bound. The trimmed lane sizes its grid from it (per-cell
+/// Hessian bound. The chart lane sizes its grid from it (per-cell
 /// steps; rows on the `v` cell boundaries, columns uniform over the
 /// trim box and so across the `u` ones) and certifies each triangle
 /// from the cells its box covers ([`Self::cert`]), one or several.
@@ -938,7 +938,7 @@ impl NurbsCellGrid {
         }
     }
 
-    /// The face's C⁰ creases, `(u, v)`: the lines the trimmed lane
+    /// The face's C⁰ creases, `(u, v)`: the lines the chart lane
     /// cuts its triangulation along, so that no triangle crosses one.
     pub(crate) fn creases(&self) -> (&[f64], &[f64]) {
         (&self.creases_u, &self.creases_v)
@@ -1025,7 +1025,7 @@ impl NurbsCellGrid {
     /// **The shipped band schedule** (TESS-SPAN): the trim box cut at
     /// interior band boundaries, each band's `(nuc, nvc)` counts, and
     /// the face's [`lattice_metric`] — one derivation consumed by BOTH
-    /// the trimmed lane's candidate generation and the budget meter's
+    /// the chart lane's candidate generation and the budget meter's
     /// prediction, so the two cannot drift.
     ///
     /// Per band: `nuc` and `nvc` from the band bound's own steps, the
@@ -1036,8 +1036,8 @@ impl NurbsCellGrid {
     /// **No column snap.** A strip lattice admits a Delaunay-legal
     /// sliver of certificate up to `aspect²/4 · b` beside any point
     /// off its columns (a neighbour band's columns on the shared cut
-    /// line, a rim chord point, a refinement centroid), and no local
-    /// insertion cures it. The trimmed lane triangulates over the
+    /// line, a rim chord point, a correction's point), and no local
+    /// insertion cures it. The chart lane triangulates over the
     /// metric returned here, where each band's lattice is near square,
     /// so bands are not aligned to a shared column count. Aligning them
     /// keeps no measured face sound
@@ -1171,9 +1171,9 @@ impl NurbsCellGrid {
     /// them.** At an interior knot of multiplicity at least the degree
     /// the first derivative jumps, and a triangle across it deviates by
     /// the kink no second-derivative bound sees. A box that strictly
-    /// crosses a crease therefore answers `+∞`, which the trimmed lane
+    /// crosses a crease therefore answers `+∞`, which the chart lane
     /// reads as a refused certificate. Straddling boxes are not only
-    /// boundary fans: the trimmed lane's `u` columns are uniform over the
+    /// boundary fans: the chart lane's `u` columns are uniform over the
     /// trim box, not placed on the `u` cuts, so interior grid triangles
     /// straddle `u` cuts too. That lane cuts its triangulation along
     /// every crease ([`Self::creases`]), so on its meshes this answer
@@ -2203,7 +2203,7 @@ pub(crate) mod tests {
     /// On THIS wall the max still dominates, because the sub-arcs are
     /// equal: each is the same rational quadratic on an equal knot
     /// span, so the one-sided derivatives at the joint agree and the
-    /// wall is C¹ there in fact. The trimmed lane cuts along it anyway;
+    /// wall is C¹ there in fact. The chart lane cuts along it anyway;
     /// here that costs only the cut.
     ///
     /// The second assertion is a tripwire for unequal sub-arcs, and only
@@ -2321,7 +2321,7 @@ pub(crate) mod tests {
     /// cells.** The crossing check is strict: a box whose edge lies ON
     /// the crease is no straddler, and the half-open lookup reads the
     /// side it lies on — the flat left's `0`, the bowed right's
-    /// positive bound — in either direction. The trimmed lane's crease
+    /// positive bound — in either direction. The chart lane's crease
     /// lines put triangle edges exactly there, so a non-strict check
     /// (`<=`) would refuse every one of them: red then.
     #[test]

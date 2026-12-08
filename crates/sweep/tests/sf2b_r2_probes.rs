@@ -81,7 +81,7 @@ fn describe_cones(what: &str, body: &Body<f64>) {
             let (apex, axis) = (frame.origin(), frame.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
-                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={half_angle}",
+                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={half_angle:?}",
                 f.sense, apex, axis
             );
         }

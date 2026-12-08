@@ -154,7 +154,7 @@ fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
             let (a2, x2) = (cone_frame.origin(), cone_frame.axis());
             (apex - a2).norm() < 1e-12
                 && (axis - x2).norm() < 1e-12
-                && (half_angle - h2).abs() < 1e-12
+                && (half_angle.get() - h2.get()).abs() < 1e-12
         }
         _ => false,
     }
@@ -711,7 +711,7 @@ fn front_door(
 /// legal-operand check, measures its closed-form volume
 /// (`differential::outcome`), holds each named point by the op's set
 /// algebra, and either meshes into a mesh `check_mesh` passes or refuses
-/// the conic trim the trimmed lanes have no arm for. T1's ∪ and
+/// the conic trim the chart lanes have no arm for. T1's ∪ and
 /// cone ∖ box keep the lune as a ring on the cone face, which the mesh
 /// refuses typed.
 #[test]

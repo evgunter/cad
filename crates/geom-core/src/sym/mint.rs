@@ -64,7 +64,7 @@ use core::cell::Cell;
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Hash128, SESSION};
+use super::{Hash128, NodeRecord, SESSION};
 
 /// The scope [`MintScope::current`] answers where none is open: the
 /// empty child slot's bits, which [`Hash128::finish`] never answers, so
@@ -116,6 +116,27 @@ impl MintScope {
             |h, &w| h.word(w),
         );
         Self(named.finish())
+    }
+
+    /// **Runs `work` as the node this scope names**: the scope open
+    /// for its mints, and in the installed session a node state of its
+    /// own (the registry, the counts, the retry memos and their guard),
+    /// opened over the identities `upstream` registered, in the order
+    /// given, and over nothing of the scope it is opened inside; the
+    /// records of what the node reads are handed to it as its work
+    /// learns them ([`super::reads`]). Answers `work`'s value and the
+    /// record the node leaves ([`NodeRecord`]).
+    ///
+    /// `upstream` is the records of the nodes that feed this one. What
+    /// any other node registered, spent of the retry guard or counted
+    /// is not read here.
+    pub fn node<'a, R>(
+        self,
+        upstream: impl IntoIterator<Item = &'a NodeRecord>,
+        work: impl FnOnce() -> R,
+    ) -> (R, NodeRecord) {
+        let _named = self.enter();
+        super::node_scope(upstream, work)
     }
 
     /// Opens this scope on the calling thread until the guard drops,
@@ -172,6 +193,13 @@ fn parked(leaving: (u128, u64), entering: u128) -> Option<u64> {
         sess.mints.insert(leaving.0, leaving.1);
         sess.mints.get(&entering).copied()
     })
+}
+
+/// Where this thread's next mint would land, inside a session and
+/// outside one, without taking it: two equal answers around a piece of
+/// work say it minted nothing.
+pub(super) fn place() -> ((u128, u64), (u64, u64)) {
+    (OPEN.get(), OUTSIDE.get())
 }
 
 /// The name of this thread's next mint, taken: its scope and ordinal.

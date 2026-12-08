@@ -80,7 +80,6 @@ fn probe_belly_pierce_no_silent_answer_and_lanes_agree() {
         BooleanOp::Union,
         &fin,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     );
@@ -88,7 +87,6 @@ fn probe_belly_pierce_no_silent_answer_and_lanes_agree() {
         BooleanOp::Union,
         &fin,
         &ball,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Idealized,
         Tol::witness(),
     );
@@ -178,7 +176,6 @@ fn probe_flipped_row_replays_bit_identical() {
         BooleanOp::Union,
         &a,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -191,7 +188,6 @@ fn probe_flipped_row_replays_bit_identical() {
         BooleanOp::Union,
         &a,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -219,7 +215,6 @@ fn probe_tilted_chart_recut_still_cuts_exact() {
         BooleanOp::Subtract,
         &slab,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -255,7 +250,6 @@ fn probe_near_parallel_axis_never_answers_wrong() {
         BooleanOp::Subtract,
         &slab,
         &b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     ) {
@@ -326,7 +320,7 @@ fn probe_plane_sphere_section_dense_residual() {
             Vec3::new(0.2, 0.9, -0.1).normalize(),
             Vec3::new(0.9, -0.2, 0.1).normalize(),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let geom_brep::PlaneSphereSection::Circle(circ) =
         geom_brep::plane_sphere_section(&plane, &sphere, band).unwrap()
@@ -382,22 +376,15 @@ fn probe_two_nonparallel_escapes_build_both_caps_under_every_op() {
     let caps = cap(r, cz + r - 1.0) + cap(r, r - cx);
     let ball = 4.0 / 3.0 * PI * r.powi(3);
     for strat in [SweepStrategy::Realized, SweepStrategy::Idealized] {
-        for (op, x, y, want, solids) in [
-            (BooleanOp::Union, &slab, &b, 16.0 + caps, 1),
-            (BooleanOp::Intersect, &slab, &b, ball - caps, 1),
-            (BooleanOp::Subtract, &slab, &b, 16.0 - (ball - caps), 1),
-            (BooleanOp::Subtract, &b, &slab, caps, 2),
+        for (op, x, y, want, solids, pieces) in [
+            (BooleanOp::Union, &slab, &b, 16.0 + caps, 1, 2),
+            (BooleanOp::Intersect, &slab, &b, ball - caps, 1, 1),
+            (BooleanOp::Subtract, &slab, &b, 16.0 - (ball - caps), 1, 1),
+            (BooleanOp::Subtract, &b, &slab, caps, 2, 2),
         ] {
             let what = format!("{strat:?}, {op:?}");
-            let out = boolean_op_with(
-                op,
-                x,
-                y,
-                &topo::BooleanInputs::default(),
-                strat,
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| panic!("{what}: both escapes cut in and the op builds: {e:?}"));
+            let out = boolean_op_with(op, x, y, strat, Tol::witness())
+                .unwrap_or_else(|e| panic!("{what}: both escapes cut in and the op builds: {e:?}"));
             let body = &out.body().unwrap_or_else(|| panic!("{what}: a body")).body;
             assert_eq!(
                 topo::validate_geometric(body, Tol::witness()),
@@ -405,20 +392,14 @@ fn probe_two_nonparallel_escapes_build_both_caps_under_every_op() {
                 "{what}: the result passes tier 3"
             );
             assert_eq!(body.solids().count(), solids, "{what}: its solids");
-            // Both cuts are closed again: the ball's part of each solid is
-            // connected, so it holds no more faces than the ball brought,
-            // and each further solid one more.
-            let on_sphere = |x: &topo::Body<f64>| {
-                x.faces()
-                    .filter(|&(f, _)| matches!(x.face_surface(f), Ok(topo::Surface::Sphere { .. })))
-                    .count()
-            };
-            assert!(
-                on_sphere(body) < on_sphere(&b) + solids,
-                "{what}: sphere faces {} against the ball's {}",
-                on_sphere(body),
-                on_sphere(&b)
-            );
+            // Both cuts are closed again: the ball's one band leaves one
+            // face for each connected piece of its surface the result
+            // keeps (the two caps, or the ball less both).
+            let on_sphere = body
+                .faces()
+                .filter(|&(f, _)| matches!(body.face_surface(f), Ok(topo::Surface::Sphere { .. })))
+                .count();
+            assert_eq!(on_sphere, pieces, "{what}: its sphere faces");
             assert!(
                 (vol(body) - want).abs() < slack(),
                 "{what}: volume {}, closed form {want}",
@@ -446,8 +427,8 @@ fn sphere_frame(body: &Body<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
         .expect("a ball has a sphere face")
 }
 
-/// Whether the ball's seam (the revolve's two meridians, pole to pole
-/// through `u_ref` and back through `−u_ref`: one great circle) passes
+/// Whether the ball's seam (its one wrap edge, the meridian from pole to
+/// pole through `u_ref`) passes
 /// from one side to the other of any of `planes` (a point and a normal
 /// each): sampled densely, which is enough to tell a crossing these
 /// poses make from none.
@@ -455,7 +436,7 @@ fn seam_crosses(body: &Body<f64>, r: f64, planes: &[(Point3<f64>, Vec3<f64>)]) -
     let (c, axis, u) = sphere_frame(body);
     planes.iter().any(|&(o, n)| {
         let side = |k: u32| {
-            let phi = 2.0 * PI * f64::from(k) / 8192.0;
+            let phi = PI * f64::from(k) / 8192.0;
             let p = c + (u * phi.sin() + axis * phi.cos()) * r;
             (p - o).dot(n) > 0.0
         };
@@ -482,14 +463,7 @@ fn every_op_or_the_guard(what: &str, ball: &Body<f64>, r: f64, caps: f64, cuts: 
     ] {
         let label = format!("{what}, {op:?}");
         topo::test_support::take_cut_ins();
-        match boolean_op_with(
-            op,
-            x,
-            y,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        ) {
+        match boolean_op_with(op, x, y, SweepStrategy::Realized, Tol::witness()) {
             Ok(out) => {
                 let body = &out.body().unwrap_or_else(|| panic!("{label}: a body")).body;
                 assert_eq!(
@@ -528,10 +502,11 @@ fn every_op_or_the_guard(what: &str, ball: &Body<f64>, r: f64, caps: f64, cuts: 
 /// three-plane pose's side circles lie on one meridian of the ball, so
 /// the second cut finds its circle across the first cut and takes none
 /// of its own (`apply_cut_ins`). Every spin of each builds every op at
-/// its closed form or refuses at the interior-loop guard; every spin
-/// whose seam crosses no escape face builds. Red on a wrong volume, an
-/// invalid body, another refusal, or a seam-clear spin that does not
-/// build.
+/// its closed form: the ball's one wrap edge crosses an escape face at
+/// some spins, and the crossings path cuts that circle in. The extent
+/// scan cuts in both circles where the seam is clear and one where it
+/// crosses. Red on a wrong volume, an invalid body, a refusal, or another
+/// count of cuts.
 #[test]
 fn every_spin_of_the_nonparallel_escapes_builds_or_meets_the_guard() {
     let two = {
@@ -566,14 +541,15 @@ fn every_spin_of_the_nonparallel_escapes_builds_or_meets_the_guard() {
             let spin = f64::from(k) * PI / 6.0;
             let spun = spun_about(&ball, pivot, axis, spin);
             let what = format!("{pose}, spin {}°", 30 * k);
-            let built = every_op_or_the_guard(&what, &spun, r, caps, cuts);
-            if !seam_crosses(&spun, r, &planes) {
-                clear += 1;
-                assert!(
-                    built,
-                    "{what}: its seam crosses no escape face, so every op builds"
-                );
-            }
+            // A circle the seam crosses is met by the crossings path, its
+            // cut-in taken there: the extent scan cuts in one circle.
+            let crossed = seam_crosses(&spun, r, &planes);
+            clear += usize::from(!crossed);
+            let cuts = if crossed { 1 } else { cuts };
+            assert!(
+                every_op_or_the_guard(&what, &spun, r, caps, cuts),
+                "{what}: every op builds"
+            );
         }
         assert!(
             clear > 0,

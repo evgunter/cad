@@ -6,7 +6,8 @@ directory of them, resolve a `DocRef`, compute or compare a
 the oracle it is written against is `demos/tour/src/assembly.rs` —
 the tour's own store, walked door for door: two part documents
 written side by side, each part's `(id, pin)` reference taken off the
-document that was just written, a pin that MOVED refusing rather than
+document that was just written, a resaved part leaving every version
+it was resolving, a version no save wrote refusing rather than
 retargeting, and the store's uniqueness invariant refusing two files
 that claim one identity.
 
@@ -32,6 +33,9 @@ from pncad import (
     Doc,
     DocRef,
     Formula,
+    History,
+    HistoryNode,
+    HistoryNodeId,
     Node,
     PersistError,
     Workspace,
@@ -136,69 +140,109 @@ class TestAReferenceNamesAVersion(StoreCase):
         volume = pinned(evaluate(resolved).value(node).body()).volume
         self.assertEqual(volume, 6.0)
 
-    def test_a_pin_that_moved_refuses_rather_than_retargeting(self):
-        """Cargo.lock semantics, the store's whole reason for typing
-        this arm: a reference names a VERSION, so a document edited
-        under it refuses and hands back both pins."""
+    def test_a_resaved_document_keeps_every_version_it_was(self):
+        """Cargo.lock semantics: a reference names a VERSION, and the
+        store keeps every version a save gave it, so a document edited
+        and resaved under a reference leaves the reference resolving to
+        the version it names, and both versions are live at once."""
         ws = self.store()
         doc = Doc()
         box(doc, 2 * m, 3 * m, 1 * m)
         ws.create(doc)
-        pinned = DocRef(doc.id, content_pin(doc))
+        old = DocRef(doc.id, content_pin(doc))
 
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.resave(doc)
-        moved = content_pin(doc)
-        self.assertNotEqual(moved, pinned.pin)
+        ws.resave(doc, replaces=old.pin)
+        new = DocRef(doc.id, content_pin(doc))
+        self.assertNotEqual(new, old)
+        self.assertEqual(ws.current_pin(doc.id), new.pin)
+
+        # Two: one box, a sketch and its extrude; four: two boxes.
+        self.assertEqual(ws.resolve(old).node_count, 2)
+        self.assertEqual(ws.resolve(new).node_count, 4)
+        self.assertEqual(content_pin(ws.resolve(old)), old.pin)
+
+    def test_a_version_no_save_wrote_refuses_rather_than_retargeting(self):
+        """The store's whole reason for typing this arm: a version it
+        never held refuses, naming the version asked for and the
+        head, rather than handing back other content."""
+        ws = self.store()
+        doc = Doc()
+        box(doc, 2 * m, 3 * m, 1 * m)
+        ws.create(doc)
+        head = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        unsaved = DocRef(doc.id, content_pin(doc))
 
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(pinned)
+            ws.resolve(unsaved)
         err = caught.exception
-        self.assertEqual(err.variant, "pin_mismatch")
+        self.assertEqual(err.variant, "not_held")
         self.assertEqual(err.id, doc.id)
-        self.assertEqual(err.wanted, pinned.pin)
-        self.assertEqual(err.found, moved)
+        self.assertEqual(err.wanted, unsaved.pin)
+        self.assertEqual(err.found, head)
         self.assertEqual(err.path, ws.documents()[doc.id])
         # The recourse is prose the library owns, not prose this test
         # restates.
-        self.assertIn(pncad.PIN_MISMATCH_RECOURSE, str(err))
+        self.assertIn(pncad.NOT_HELD_RECOURSE, str(err))
 
-        # The identity did not move, so the store still holds the
-        # document — and the CURRENT pin resolves.
-        self.assertEqual(ws.current_pin(doc.id), moved)
-        # Four: two boxes, each a sketch and its extrude.
-        self.assertEqual(ws.resolve(DocRef(doc.id, moved)).node_count, 4)
-
-    def test_exactly_one_of_two_pins_can_ever_resolve(self):
-        """A workspace is one file per document id, so a stale
-        reference and a current one cannot both be live at once."""
-        ws = self.store()
-        doc = Doc()
-        box(doc, 1 * m, 1 * m, 1 * m)
-        ws.create(doc)
-        old = DocRef(doc.id, content_pin(doc))
-        box(doc, 2 * m, 2 * m, 2 * m)
-        ws.resave(doc)
-        new = DocRef(doc.id, content_pin(doc))
-
-        self.assertNotEqual(old, new)
-        self.assertEqual(old.id, new.id)
-        ws.resolve(new)
-        with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(old)
-        self.assertEqual(caught.exception.variant, "pin_mismatch")
-
-    def test_one_documents_id_with_anothers_pin_resolves_nowhere(self):
+    def test_a_version_is_held_for_its_document_not_for_whichever_id_asks(self):
+        """A version is a document's content with the id left out, so
+        the store keeps it once under its pin and a fork shares it; but
+        the store serves it only as a document's that holds it. Another
+        document's pin under the post's id refuses `not_held`, naming
+        the post's head, rather than drawing the shelf as the post."""
         ws = self.store()
         post, shelf = Doc(), Doc()
         box(post, 1 * m, 1 * m, 4 * m)
         box(shelf, 3 * m, 2 * m, 1 * m)
-        ws.create(post)
+        post_path = ws.create(post)
         ws.create(shelf)
-        crossed = DocRef(post.id, content_pin(shelf))
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resolve(crossed)
-        self.assertEqual(caught.exception.variant, "pin_mismatch")
+            ws.resolve(DocRef(post.id, content_pin(shelf)))
+        err = caught.exception
+        self.assertEqual(err.variant, "not_held")
+        self.assertEqual(err.id, post.id)
+        self.assertEqual(err.wanted, content_pin(shelf))
+        self.assertEqual(err.path, post_path)
+        self.assertEqual(err.found, content_pin(post))
+
+    def test_a_save_names_the_head_it_replaces(self):
+        """Two handles on one folder: the second saves first, so the
+        first's save, naming the head it read, refuses and writes
+        nothing; "overwrite" replaces whatever is there. `replaces` is
+        required, and nothing else spells it."""
+        first = self.store()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        first.create(doc)
+        read = content_pin(doc)
+        second = self.store()
+
+        theirs = pncad.load(doc.save())
+        box(theirs, 2 * m, 2 * m, 2 * m)
+        second.resave(theirs, replaces=read)
+
+        box(doc, 3 * m, 3 * m, 3 * m)
+        with self.assertRaises(WorkspaceError) as caught:
+            first.resave(doc, replaces=read)
+        err = caught.exception
+        self.assertEqual(err.variant, "head_moved")
+        self.assertEqual(err.id, doc.id)
+        self.assertEqual(err.wanted, read)
+        self.assertEqual(err.found, content_pin(theirs))
+        self.assertIn(pncad.HEAD_MOVED_RECOURSE, str(err))
+        self.assertEqual(first.current_pin(doc.id), content_pin(theirs))
+
+        first.resave(doc, replaces="overwrite")
+        self.assertEqual(first.current_pin(doc.id), content_pin(doc))
+        for version in (read, content_pin(theirs), content_pin(doc)):
+            first.resolve(DocRef(doc.id, version))
+
+        with self.assertRaises(TypeError):
+            first.resave(doc)
+        with self.assertRaises(ValueError):
+            first.resave(doc, replaces="latest")
 
 
 class TestThePinIsOfContent(StoreCase):
@@ -322,7 +366,8 @@ class TestASaveIsTwoActs(StoreCase):
     explicit fork."""
 
     def listing(self):
-        return sorted(os.listdir(self.dir))
+        """The folder's heads: its `*.pncad` files."""
+        return sorted(name for name in os.listdir(self.dir) if name.endswith(".pncad"))
 
     def test_saving_a_copy_beside_the_original_refuses_before_it_exists(self):
         """The act the store used to be bricked by. The refusal is at
@@ -332,11 +377,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
         before = self.listing()
 
         with self.assertRaises(WorkspaceError) as caught:
-            ws.save_at(doc, "copy.pncad")
+            ws.save_at(doc, "copy.pncad", replaces="overwrite")
         err = caught.exception
         self.assertEqual(err.variant, "save_would_duplicate_id")
         self.assertEqual(err.id, doc.id)
@@ -356,11 +401,11 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "part.pncad")
+        original = ws.save_at(doc, "part.pncad", replaces="overwrite")
         before = content_pin(doc)
 
         box(doc, 2 * m, 2 * m, 2 * m)
-        self.assertEqual(ws.save_at(doc, "part.pncad"), original)
+        self.assertEqual(ws.save_at(doc, "part.pncad", replaces=before), original)
         self.assertEqual(self.listing(), ["part.pncad"])
         self.assertEqual(len(ws), 1)
         # Identity did not move; content did.
@@ -372,14 +417,14 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        path = ws.save_at(doc, "chosen-name.pncad")
+        path = ws.save_at(doc, "chosen-name.pncad", replaces="overwrite")
         self.assertEqual(path, os.path.join(self.dir, "chosen-name.pncad"))
         self.assertNotEqual(os.path.basename(path), f"{doc.id}.pncad")
         # The store gained it, and a cold scan agrees.
         self.assertEqual(len(ws), 1)
         self.assertEqual(self.store().documents(), {doc.id: path})
         # The root written out names the same file as the bare name.
-        self.assertEqual(ws.save_at(doc, path), path)
+        self.assertEqual(ws.save_at(doc, path, replaces=content_pin(doc)), path)
 
     def test_a_target_that_is_not_a_file_of_this_store_refuses(self):
         ws = self.store()
@@ -393,7 +438,7 @@ class TestASaveIsTwoActs(StoreCase):
         ):
             with self.subTest(target=target):
                 with self.assertRaises(WorkspaceError) as caught:
-                    ws.save_at(doc, target)
+                    ws.save_at(doc, target, replaces="overwrite")
                 err = caught.exception
                 self.assertEqual(err.variant, "save_target_not_in_store")
                 self.assertEqual(err.path, target)
@@ -403,7 +448,7 @@ class TestASaveIsTwoActs(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        original = ws.save_at(doc, "original.pncad")
+        original = ws.save_at(doc, "original.pncad", replaces="overwrite")
         inbound = DocRef(doc.id, content_pin(doc))
         self.assertEqual(len(ws), 1)
 
@@ -474,9 +519,14 @@ class TestTheStoreRefusesLoudly(StoreCase):
         box(held, 1 * m, 1 * m, 1 * m)
         ws.create(held)
         absent = random_document_id()
+        # A version no save wrote, so the id's absence is all there is:
+        # a held version is served under any id that asks.
+        box(held, 2 * m, 2 * m, 2 * m)
         stale = DocRef(absent, content_pin(held))
         for name, door in (
             ("current_pin", lambda: ws.current_pin(absent)),
+            ("head", lambda: ws.head(absent)),
+            ("history", lambda: ws.history(absent)),
             ("resolve", lambda: ws.resolve(stale)),
         ):
             with self.subTest(door=name), self.assertRaises(WorkspaceError) as caught:
@@ -489,7 +539,7 @@ class TestTheStoreRefusesLoudly(StoreCase):
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
         with self.assertRaises(WorkspaceError) as caught:
-            ws.resave(doc)
+            ws.resave(doc, replaces="overwrite")
         self.assertEqual(caught.exception.variant, "unknown_id")
         self.assertEqual(caught.exception.id, doc.id)
         self.assertEqual(len(self.store()), 0)
@@ -519,16 +569,22 @@ class TestTheStoreRefusesLoudly(StoreCase):
         ws = self.store()
         doc = Doc()
         box(doc, 1 * m, 1 * m, 1 * m)
-        ws.save_at(doc, "held.pncad")
+        ws.save_at(doc, "held.pncad", replaces="overwrite")
         fields = ("variant", "path", "id", "first", "second", "wanted", "found")
         doors = (
             ("unknown_id", lambda: ws.current_pin(random_document_id())),
-            ("save_would_duplicate_id", lambda: ws.save_at(doc, "copy.pncad")),
+            (
+                "save_would_duplicate_id",
+                lambda: ws.save_at(doc, "copy.pncad", replaces="overwrite"),
+            ),
             (
                 "save_would_replace_document",
-                lambda: ws.save_at(Doc(), "held.pncad"),
+                lambda: ws.save_at(Doc(), "held.pncad", replaces="overwrite"),
             ),
-            ("save_target_not_in_store", lambda: ws.save_at(doc, "notes.txt")),
+            (
+                "save_target_not_in_store",
+                lambda: ws.save_at(doc, "notes.txt", replaces="overwrite"),
+            ),
         )
         for variant, door in doors:
             with self.subTest(variant=variant):
@@ -541,6 +597,395 @@ class TestTheStoreRefusesLoudly(StoreCase):
                 self.assertIsNone(err.wanted)
                 self.assertIsNone(err.found)
                 self.assertIsInstance(err, pncad.PncadError)
+
+
+def assembly_of(part):
+    """A document that pins `part`'s current version, by one instance
+    of it in the world."""
+    doc = Doc()
+    reference = DocRef(part.id, content_pin(part))
+    doc.insert(Node.instantiate_part(reference, doc.world))
+    return doc, reference
+
+
+class TestTheHeadIsRead(StoreCase):
+    """`head(id)` is the document a head's file holds and the pin it
+    hashes to; `current_pin(id)` is its second half."""
+
+    def test_the_head_is_the_document_and_its_pin(self):
+        ws = self.store()
+        doc = Doc()
+        box(doc, 2 * m, 3 * m, 1 * m)
+        ws.create(doc)
+        first = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        ws.resave(doc, replaces=first)
+
+        head, pin = ws.head(doc.id)
+        self.assertEqual(head.id, doc.id)
+        self.assertEqual(head.node_count, 4)
+        self.assertEqual(pin, content_pin(doc))
+        self.assertNotEqual(pin, first)
+        self.assertEqual(content_pin(head), pin)
+        self.assertEqual(ws.current_pin(doc.id), pin)
+
+    def test_each_head_is_its_own_documents(self):
+        """Three documents of distinct content side by side: each id's
+        head is that document and its pin, never a neighbour's."""
+        ws = self.store()
+        docs = []
+        for size in (1, 2, 3):
+            doc = Doc()
+            for _ in range(size):
+                box(doc, size * m, 1 * m, 1 * m)
+            ws.create(doc)
+            docs.append(doc)
+        self.assertEqual(len({content_pin(d) for d in docs}), 3)
+        for doc in docs:
+            with self.subTest(id=doc.id):
+                head, pin = ws.head(doc.id)
+                self.assertEqual(head.id, doc.id)
+                self.assertEqual(head.node_count, doc.node_count)
+                self.assertEqual(pin, content_pin(doc))
+                self.assertEqual(content_pin(head), pin)
+                self.assertEqual(ws.current_pin(doc.id), pin)
+
+    def test_a_head_id_that_is_not_canonical_refuses_at_the_boundary(self):
+        ws = self.store()
+        with self.assertRaises(ValueError):
+            ws.head("not-an-id")
+
+
+class TestAStoreInMemory(StoreCase):
+    """`Workspace.in_memory()` is a store no door reads from or writes
+    to disk, read by every door as a folder's store is."""
+
+    def test_an_in_memory_store_writes_reads_and_touches_no_disk(self):
+        ws = Workspace.in_memory()
+        self.assertEqual(len(ws), 0)
+        self.assertEqual(ws.root, "")
+        doc = Doc()
+        box(doc, 2 * m, 1 * m, 1 * m)
+        path = ws.create(doc)
+        self.assertEqual(path, f"{doc.id}.pncad")
+        self.assertFalse(os.path.exists(path), "an in-memory store wrote a file")
+        self.assertEqual(ws.documents(), {doc.id: path})
+        self.assertIn("in_memory", repr(ws))
+
+        old = content_pin(doc)
+        box(doc, 1 * m, 1 * m, 1 * m)
+        ws.resave(doc, replaces=old)
+        self.assertEqual(ws.head(doc.id)[1], content_pin(doc))
+        self.assertEqual(ws.resolve(DocRef(doc.id, old)).node_count, 2)
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.resave(doc, replaces=old)
+        self.assertEqual(caught.exception.variant, "head_moved")
+        self.assertEqual(caught.exception.wanted, old)
+
+    def test_two_in_memory_stores_share_nothing(self):
+        one, two = Workspace.in_memory(), Workspace.in_memory()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        one.create(doc)
+        self.assertEqual(len(one), 1)
+        self.assertEqual(len(two), 0)
+        with self.assertRaises(WorkspaceError) as caught:
+            two.resolve(DocRef(doc.id, content_pin(doc)))
+        self.assertEqual(caught.exception.variant, "unknown_id")
+
+
+class TestASaveCopiesFromItsSources(StoreCase):
+    """`from_=` names the stores a write door copies a pinned version
+    from, the first half of `NOT_HELD_RECOURSE`."""
+
+    def setUp(self):
+        super().setUp()
+        self.parts = Workspace.in_memory()
+        self.part = Doc()
+        box(self.part, 1 * m, 2 * m, 3 * m)
+        self.parts.create(self.part)
+
+    def test_every_write_door_copies_a_pinned_version_from_a_source(self):
+        doors = (
+            ("create", lambda ws, doc, **kw: ws.create(doc, **kw)),
+            (
+                "save_at",
+                lambda ws, doc, **kw: ws.save_at(doc, "a.pncad", replaces="overwrite", **kw),
+            ),
+            (
+                "save_as_new_document",
+                lambda ws, doc, **kw: ws.save_as_new_document(doc, "a.pncad", **kw),
+            ),
+        )
+        for name, door in doors:
+            with self.subTest(door=name):
+                ws = Workspace.in_memory()
+                doc, reference = assembly_of(self.part)
+                with self.assertRaises(WorkspaceError) as caught:
+                    door(ws, doc)
+                self.assertEqual(caught.exception.variant, "not_held")
+                self.assertEqual(caught.exception.wanted, reference.pin)
+                self.assertEqual(len(ws), 0, "a refused save wrote a head")
+
+                door(ws, doc, from_=self.parts)
+                self.assertEqual(content_pin(ws.resolve(reference)), reference.pin)
+
+    def test_a_resave_copies_what_its_new_version_pins(self):
+        ws = Workspace.in_memory()
+        doc = Doc()
+        ws.create(doc)
+        before = content_pin(doc)
+        reference = DocRef(self.part.id, content_pin(self.part))
+        doc.insert(Node.instantiate_part(reference, doc.world))
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.resave(doc, replaces=before)
+        self.assertEqual(caught.exception.variant, "not_held")
+        ws.resave(doc, replaces=before, from_=[self.parts])
+        self.assertEqual(content_pin(ws.resolve(reference)), reference.pin)
+
+    def test_an_in_memory_source_lands_in_a_folder_and_outlives_the_session(self):
+        doc, reference = assembly_of(self.part)
+        Workspace(self.dir).create(doc, from_=(Workspace.in_memory(), self.parts))
+        reopened = Workspace(self.dir)
+        self.assertEqual(content_pin(reopened.resolve(reference)), reference.pin)
+        self.assertNotIn(self.part.id, reopened.documents(), "a pinned version is not a head")
+
+    def test_a_source_that_does_not_hold_the_version_is_no_source(self):
+        doc, reference = assembly_of(self.part)
+        ws = self.store()
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.create(doc, from_=[Workspace.in_memory(), ws])
+        self.assertEqual(caught.exception.variant, "not_held")
+        self.assertEqual(caught.exception.wanted, reference.pin)
+
+    def test_saving_anyway_carries_what_a_source_holds_and_leaves_the_rest_not_held(self):
+        """`missing="keep"` with a source: the version the source holds
+        is copied, and the one nothing holds stays not held. The target
+        has no head of the unheld part, so resolving it is
+        `unknown_id`."""
+        unsaved = Doc()
+        box(unsaved, 9 * m, 9 * m, 9 * m)
+        lost = DocRef(unsaved.id, content_pin(unsaved))
+        doc, held = assembly_of(self.part)
+        doc.insert(Node.instantiate_part(lost, doc.world))
+        ws = self.store()
+        with self.assertRaises(WorkspaceError) as caught:
+            ws.create(doc, from_=self.parts)
+        self.assertEqual(caught.exception.variant, "not_held")
+        self.assertEqual(caught.exception.wanted, lost.pin)
+        self.assertEqual(len(ws), 0)
+
+        ws.create(doc, from_=self.parts, missing="keep")
+        self.assertEqual(content_pin(ws.resolve(held)), held.pin)
+        with self.assertRaises(WorkspaceError) as still:
+            ws.resolve(lost)
+        self.assertEqual(still.exception.variant, "unknown_id")
+        self.assertEqual(still.exception.id, lost.id)
+
+    def test_a_source_that_is_not_a_store_refuses_at_the_boundary(self):
+        doc, _ = assembly_of(self.part)
+        ws = self.store()
+        for bad in (self.dir, [self.parts, "elsewhere"], 3):
+            with self.subTest(source=bad), self.assertRaises(TypeError):
+                ws.create(doc, from_=bad)
+        self.assertEqual(len(ws), 0)
+
+
+# The history area's spelling on disk, written here by hand: Python
+# reads a history and writes none, so a fixture history is files.
+STORE_DIR = ".pncad-store"
+
+
+class TestAHistoryIsRead(StoreCase):
+    """`Workspace.history(id)`: a document's nodes as the store holds
+    them, a node's parent and children, its state, and the node the
+    head is."""
+
+    def write_node(self, doc_id, parent, pin):
+        """Write a history node, answering its name."""
+        parent_hex = "-" if parent is None else parent.hex
+        data = f"pncad-history-node\nid {doc_id}\nparent {parent_hex}\npin {pin.hex}\n".encode()
+        name = hashlib.sha256(data).hexdigest()
+        self.write(("history", "nodes", doc_id, name), data)
+        return HistoryNodeId(name)
+
+    def write_state(self, doc):
+        """Write `doc`'s state into the history area, answering its pin."""
+        pin = content_pin(doc)
+        self.write(("history", "states", pin.hex), canonical_bytes(doc))
+        return pin
+
+    def write(self, parts, data):
+        path = os.path.join(self.dir, STORE_DIR, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def setUp(self):
+        """A head at v1 whose history ran v1 -> v2 -> v3, then undid to
+        v2 and returned to v1 by another action: n1 -> n2 -> {n3, n4},
+        n1 and n4 both at v1."""
+        super().setUp()
+        self.ws = self.store()
+        doc = Doc()
+        box(doc, 1 * m, 1 * m, 1 * m)
+        self.ws.create(doc)
+        self.id = doc.id
+        self.v1 = content_pin(doc)
+        box(doc, 2 * m, 2 * m, 2 * m)
+        self.v2 = self.write_state(doc)
+        box(doc, 3 * m, 3 * m, 3 * m)
+        self.v3 = self.write_state(doc)
+        self.n1 = self.write_node(self.id, None, self.v1)
+        self.n2 = self.write_node(self.id, self.n1, self.v2)
+        self.n3 = self.write_node(self.id, self.n2, self.v3)
+        self.n4 = self.write_node(self.id, self.n2, self.v1)
+
+    def test_a_history_is_a_tree_of_nodes(self):
+        history = self.ws.history(self.id)
+        self.assertIsInstance(history, History)
+        self.assertEqual(history.id, self.id)
+        nodes = history.nodes()
+        self.assertEqual(set(nodes), {self.n1, self.n2, self.n3, self.n4})
+        self.assertEqual(len(history), 4)
+        self.assertEqual(history.skipped, [])
+        for name, node in nodes.items():
+            self.assertIsInstance(node, HistoryNode)
+            self.assertEqual(node.name, name)
+            self.assertEqual(node.id, self.id)
+        self.assertEqual(nodes[self.n3].pin, self.v3)
+
+        self.assertIsNone(history.parent(self.n1))
+        self.assertEqual(history.parent(self.n3), nodes[self.n2])
+        self.assertEqual(history.parent(self.n4).name, self.n2)
+        self.assertEqual(
+            [n.name for n in history.children(self.n2)],
+            sorted([self.n3, self.n4], key=lambda n: n.hex),
+        )
+        self.assertEqual(history.children(self.n3), [])
+        self.assertEqual([n.name for n in history.children(self.n1)], [self.n2])
+
+    def test_a_nodes_state_is_its_version_from_either_area(self):
+        history = self.ws.history(self.id)
+        for name, pin, count in ((self.n1, self.v1, 2), (self.n2, self.v2, 4), (self.n3, self.v3, 6)):
+            with self.subTest(pin=pin.hex):
+                state = history.state(name)
+                self.assertEqual(state.id, self.id)
+                self.assertEqual(content_pin(state), pin)
+                self.assertEqual(state.node_count, count)
+
+    def test_the_head_is_the_cursors_node_else_the_least_named(self):
+        """n1 and n4 both pin the head's version: with no cursor the one
+        with the smaller name is the head's, and a cursor naming either
+        one decides."""
+        least = min(self.n1, self.n4, key=lambda n: n.hex)
+        self.assertEqual(self.ws.history(self.id).at, least)
+        for chosen in (self.n1, self.n4):
+            self.write(("cursors", self.id), f"{chosen.hex}\n".encode())
+            self.assertEqual(self.ws.history(self.id).at, chosen)
+        # A cursor naming a node that is not the head's version is not
+        # where the head attaches.
+        self.write(("cursors", self.id), f"{self.n3.hex}\n".encode())
+        self.assertEqual(self.ws.history(self.id).at, least)
+
+    def test_a_head_with_no_history_reads_as_none(self):
+        doc = Doc()
+        box(doc, 5 * m, 1 * m, 1 * m)
+        self.ws.create(doc)
+        history = self.ws.history(doc.id)
+        self.assertEqual(history.nodes(), {})
+        self.assertIsNone(history.at)
+
+    def test_a_document_with_nodes_and_no_head_has_a_history(self):
+        other = random_document_id()
+        root = self.write_node(other, None, self.v2)
+        history = self.ws.history(other)
+        self.assertEqual(list(history.nodes()), [root])
+        self.assertIsNone(history.at)
+        self.assertEqual(content_pin(history.state(root)), self.v2)
+
+    def test_a_bad_node_file_costs_its_node_and_undo_stops_at_the_gap(self):
+        # n3's file holds bytes that are not n3: passed over, said.
+        self.write(("history", "nodes", self.id, self.n3.hex), b"not a node\n")
+        # A node above a parent the store does not hold.
+        missing = HistoryNodeId(hashlib.sha256(b"gone").hexdigest())
+        orphan = self.write_node(self.id, missing, self.v2)
+
+        history = self.ws.history(self.id)
+        self.assertNotIn(self.n3, history.nodes())
+        self.assertIn(orphan, history.nodes())
+        [skipped] = history.skipped
+        self.assertIsInstance(skipped, WorkspaceError)
+        self.assertEqual(skipped.variant, "version_hash")
+        self.assertTrue(skipped.path.endswith(self.n3.hex))
+        self.assertEqual(history.children(self.n2), [history.nodes()[self.n4]])
+        with self.assertRaises(WorkspaceError) as caught:
+            history.parent(orphan)
+        self.assertEqual(caught.exception.variant, "io")
+        self.assertTrue(caught.exception.path.endswith(missing.hex))
+
+    def test_a_state_the_store_does_not_hold_refuses(self):
+        doc = Doc()
+        box(doc, 7 * m, 1 * m, 1 * m)
+        lost = self.write_node(self.id, self.n1, content_pin(doc))
+        with self.assertRaises(WorkspaceError) as caught:
+            self.ws.history(self.id).state(lost)
+        self.assertEqual(caught.exception.variant, "io")
+
+    def test_a_head_that_does_not_read_costs_no_history(self):
+        """A corrupt head file: the nodes read all the same, the head's
+        refusal rides on the answer, the cursor says where the head
+        was, and an earlier state is served."""
+        self.write(("cursors", self.id), f"{self.n4.hex}\n".encode())
+        path = self.ws.documents()[self.id]
+        with open(path, "r", encoding="utf-8") as f:
+            header = f.readline()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(header + "this is no document body\n")
+        with self.assertRaises(WorkspaceError):
+            self.ws.head(self.id)
+
+        history = self.ws.history(self.id)
+        self.assertIsInstance(history.head_refused, WorkspaceError)
+        self.assertEqual(history.head_refused.variant, "load")
+        self.assertEqual(set(history.nodes()), {self.n1, self.n2, self.n3, self.n4})
+        self.assertEqual(history.at, self.n4)
+        self.assertEqual(history.parent(self.n4).name, self.n2)
+        self.assertEqual(content_pin(history.state(self.n3)), self.v3)
+        self.assertEqual(content_pin(history.state(self.n1)), self.v1)
+
+        # Without a cursor nothing says which node the head was.
+        os.remove(os.path.join(self.dir, STORE_DIR, "cursors", self.id))
+        self.assertIsNone(self.ws.history(self.id).at)
+
+    def test_a_head_that_reads_refuses_nothing(self):
+        self.assertIsNone(self.ws.history(self.id).head_refused)
+
+    def test_a_document_whose_every_node_file_is_bad_reads_empty_and_says_why(self):
+        other = random_document_id()
+        name = hashlib.sha256(b"x").hexdigest()
+        self.write(("history", "nodes", other, name), b"not a node\n")
+        history = self.ws.history(other)
+        self.assertEqual(history.nodes(), {})
+        self.assertIsNone(history.at)
+        self.assertIsNone(history.head_refused)
+        self.assertEqual([e.variant for e in history.skipped], ["version_hash"])
+
+    def test_a_name_the_history_does_not_hold_is_a_key_error(self):
+        history = self.ws.history(self.id)
+        absent = HistoryNodeId(hashlib.sha256(b"absent").hexdigest())
+        for door in (history.parent, history.children, history.state):
+            with self.subTest(door=door.__name__), self.assertRaises(KeyError):
+                door(absent)
+
+    def test_a_node_id_is_a_value(self):
+        same = HistoryNodeId(self.n1.hex)
+        self.assertEqual(same, self.n1)
+        self.assertEqual(hash(same), hash(self.n1))
+        self.assertNotEqual(self.n1, self.n2)
+        self.assertEqual(str(self.n1), self.n1.hex)
+        with self.assertRaises(ValueError):
+            HistoryNodeId(self.n1.hex.upper())
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ hardware not shared with any other lane and its result is a durable artifact.
 
 **The per-PR gate is sized for latency, and the nightly holds the rest.**
 `.github/workflows/ci.yml` runs the default-eps suite minus the slow set (the
-`ci` profile in `.config/nextest.toml`), the slow tests whose name your
+`ci` profile in `.config/nextest.toml`) over the crates your diff touches (a
+workspace-level diff: over every crate), the slow tests whose name your
 diff spells and those in every test file it edits (or whose string
 literals name a data file it edits), the 1e-6 and 1e-12 rows of the eps-sensitive crates your diff touches
 and of every test file it adds or edits, lint (fmt, clippy `--all-features`,
@@ -28,13 +29,27 @@ only at the nightly, which names the merge that turned it red.
 `.github/workflows/nightly.yml` runs everything else:
 the whole suite at every eps row, the k-lint rows, the render lanes, rustdoc,
 wasm32. The `change filter` job's log prints what this run selected, and
-`gate ok` is the one check to read.
+`gate ok` is the one check to wait for.
+
+- **`closure` is the rest of your change's reach, outside the gate.**
+  `.github/workflows/closure.yml` runs the same suite over the crates that
+  depend on the ones you touched. Do not wait for it: merge on `gate ok`. If
+  it has already finished red when you merge, read it first: a red your
+  change caused is yours to fix before merging, and one already red on main
+  (other PRs show it, or a `work/` item names it) is not. A red after you
+  merge is filed for you on GREEN's slate and noted on the PR; if your change
+  caused it, the fix is yours.
 
 - **A green PR is not a green nightly.** Running more locally is your call,
   not a hoop: if a slow test, another eps row or a demo is directly relevant
   to your change and you think it has a good chance of catching a bug, you
   can run it (`cargo nextest run -p <crate>` includes the slow set;
-  `CAD_TOLERANCE_EPS=1e-12` picks a row). Otherwise let the nightly have it.
+  `CAD_TOLERANCE_EPS=1e-12` picks a row). To run it on hosted CI instead,
+  dispatch the one-job `probe.yml` (`gh workflow run probe.yml --ref <branch>
+  -f package=<pkg> [-f filter='<nextest expr>'] [-f eps=1e-12] [-f
+  slow=true]`), not `ci.yml`: a `ci.yml` dispatch scopes from the diff rather
+  than the question and takes 8+ of the account's 20 concurrent jobs.
+  Otherwise let the nightly have it.
 - **A red nightly is a red main, and the orchestrator owns it.** An
   implementer that notices one reports it to its orchestrator rather than
   fixing it; the orchestrator assigns the fix.

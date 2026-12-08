@@ -301,11 +301,11 @@ fn floor_facing_down(doc: ProfileDoc) -> (ProfileDoc, Operand) {
     (doc, top)
 }
 
-/// The world's `xy`, facing down: a floor's top, flipped, which a box's
-/// bottom face rests on.
-fn floor_flipped(doc: ProfileDoc) -> (ProfileDoc, Operand) {
+/// The world's `xy`, facing up: a floor's top, which a box's bottom
+/// face rests on, opposed.
+fn floor_top(doc: ProfileDoc) -> (ProfileDoc, Operand) {
     let (doc, top, _) = fixture::floor(doc, Vec::new());
-    (doc, fixture::flip(top))
+    (doc, top)
 }
 
 /// **`mate` written onto `placement` whole, its `values` in the order
@@ -370,7 +370,7 @@ fn box_on_the_floor(values: [f64; 3], order: [usize; 3]) -> (ProfileDoc, RecipeN
 
 /// A box resting by its bottom face on the top of a floor placed by
 /// `moves` (the world's `xy` moved by them, [`fixture::floor`]),
-/// flipped, with values `(slide x, slide y, spin)` written in `order`.
+/// opposed, with values `(slide x, slide y, spin)` written in `order`.
 fn box_resting_on(
     moves: Vec<(Coord<editor_core::Operand>, Formula)>,
     values: [f64; 3],
@@ -382,8 +382,8 @@ fn box_resting_on(
     let (doc, top, _) = fixture::floor(doc, moves);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
-        to: fixture::flip(top).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        to: top.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let coords = [
         Coord::slide(TargetAxis::X),
@@ -400,13 +400,13 @@ fn box_resting_on(
 }
 
 /// **Row 9 — a plane mate leaves two slides and a spin.** A box rests
-/// on the world floor by its bottom face (a rest carries a flip on the
-/// target, so the mated direction is the floor's flipped normal `−z`,
+/// on the world floor by its bottom face (a rest is an opposed plane
+/// mate, so the mated direction is the floor's normal reversed, `−z`,
 /// where the identity orientation puts the box's bottom: the least turn
 /// is the identity). At zero values the box's own coordinates agree with
 /// the world's; at `(3, 4, 30°)` its origin stands at `(3, 4, 0)` turned
-/// 30° about `z`, the floor's own normal, whichever side the flip is
-/// on. Every order of the three values places it alike.
+/// 30° about `z`, the floor's own normal. Every order of the three
+/// values places it alike.
 ///
 /// *Breaks if* a slide is charted along the other slide's moved axis
 /// (order-dependent), the spin is measured about another axis than the
@@ -457,7 +457,7 @@ fn a_plane_mate_leaves_two_slides_and_a_spin_in_any_order() {
 
 /// **Every listing order places the copy to the bit, on a tilted
 /// target too.** A floor spun 0.3 about `x` and 0.7 about `z`, its
-/// top flipped: values `(3.3, 4.7, 0.9)` in all six orders give one
+/// top rested on: values `(3.3, 4.7, 0.9)` in all six orders give one
 /// map, bit for bit — the values are taken in one order whatever order
 /// they are listed in.
 ///
@@ -503,11 +503,11 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
     let (doc, body) = a_box("s3c_twice", 1.0);
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let twice = editor_core::Placed {
         mates: vec![written],
@@ -564,7 +564,7 @@ fn box_on_the_wall(draft: f64, roll: f64) -> Affine3<f64> {
     let written = Mate {
         on: face.into(),
         to: wall.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = doc;
     let doc = seat(
@@ -678,7 +678,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: down.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -715,7 +715,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: tilted.into(),
         to: down.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -1005,11 +1005,11 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let slide = Formula::named(
         editor_core::VarName::new("s").expect("a name"),
@@ -1177,11 +1177,11 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1263,11 +1263,11 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1562,4 +1562,315 @@ fn a_part_inlined_twice_lands_at_the_composed_pose() {
         off < 1e-12,
         "the copy stands at the three poses composed, {off:e} off"
     );
+}
+
+/// A world datum slid to `at` by its values alone, its axes the world's:
+/// the document and its frame.
+fn frame_at(doc: ProfileDoc, at: [f64; 3]) -> (ProfileDoc, editor_core::VarId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = fixture::insert(
+        doc,
+        Node::datum(Operand::Var(editor_core::VarId::WORLD), bundle),
+    );
+    let values = vec![
+        (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+        (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+        (Coord::slide(TargetAxis::X), len(at[0])),
+        (Coord::slide(TargetAxis::Y), len(at[1])),
+        (Coord::slide(TargetAxis::Z), len(at[2])),
+    ];
+    let placed = editor_core::Placed {
+        mates: Vec::new(),
+        values,
+    };
+    let (doc, _) = fixture::write_bundle(doc, datum, placed.bundle());
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    (doc, own)
+}
+
+/// `def` held as a pose variable (a measure's reference, beside a point
+/// `1` up `frame`'s `z`), and whether the unobservable-value report names
+/// it as a move that moves nothing.
+fn moves_nothing(doc: ProfileDoc, frame: editor_core::VarId, def: Operand) -> bool {
+    use editor_core::pose::PoseRole;
+    let point = pose(PoseDef::Slide {
+        pose: RoleRead::through(Operand::Var(frame), PoseRole::Origin),
+        along: RoleRead::through(Operand::Var(frame), PoseRole::Z),
+        by: len(1.0),
+    });
+    let (doc, measure) = fixture::measure_node(
+        &doc,
+        editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+        vec![def, point],
+    );
+    let Some(Node::Measure { primitive }) = doc.node(measure) else {
+        unreachable!("a measure was inserted")
+    };
+    let var = *primitive.refs()[0];
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    editor_core::unobservable(&doc, &ev, Tol::witness())
+        .iter()
+        .any(|u| matches!(u, editor_core::Unobservable::PoseMove { pose, .. } if *pose == var))
+}
+
+/// `frame`'s `role` axis turned `tilt` about its `about` axis.
+fn tilted(
+    frame: editor_core::VarId,
+    role: editor_core::pose::PoseRole,
+    about: editor_core::pose::PoseRole,
+    tilt: f64,
+) -> Operand {
+    pose(PoseDef::Spin {
+        pose: RoleRead::through(Operand::Var(frame), role),
+        about: RoleRead::through(Operand::Var(frame), about),
+        by: ang(tilt),
+    })
+}
+
+/// The session box's diameter, `2√3·E`: the lever a pose's move is
+/// decided over (a slide's once, a spin's twice), wherever it stands.
+fn diameter() -> f64 {
+    2.0 * 3f64.sqrt() * geom_core::tolerance::SESSION_BOX_EXTENT
+}
+
+/// Two places a frame stands: the origin, and far from it in the box.
+const STANDS: [[f64; 3]; 2] = [[0.0, 0.0, 0.0], [500.0, 400.0, -300.0]];
+
+/// **A spin is decided over the box's diameter, twice, wherever its pose
+/// stands** (the geom-core README, "Float rounding": a verdict with no
+/// consumed extent is decided over the session box): an axis through a
+/// frame's origin, half-turned about a line through that origin tilted
+/// off it. A point of the axis a box's diameter `D` from the line moves
+/// by up to twice the tilt times `D`, so the lever is `2D`. Tilted
+/// `0.8ε/2D`, the spin is named as moving nothing; tilted `ε/4000`
+/// (between the `ε/2D` and `ε/D` edges), it is not; at the origin and
+/// far from it alike. An axis spun about itself is named.
+/// *Breaks if* a spin is levered once (the `ε/4000` tilt reads `0.87ε`,
+/// named), or over the box's reach about where the pose stands
+/// (`2(√3·E + |p|)`: the `ε/4000` tilt is named at the origin and not
+/// far from it).
+#[test]
+fn a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stands() {
+    use editor_core::pose::PoseRole;
+    let eps = Tol::witness().eps();
+    let spun = |doc: ProfileDoc, frame, about: Operand| {
+        moves_nothing(
+            doc,
+            frame,
+            pose(PoseDef::Spin {
+                pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+                about: RoleRead::plain(about),
+                by: ang(core::f64::consts::PI),
+            }),
+        )
+    };
+    for at in STANDS {
+        for (tilt, named) in [
+            (0.8 * eps / (2.0 * diameter()), true),
+            (eps / 4000.0, false),
+        ] {
+            let (doc, frame) = frame_at(
+                ProfileDoc::empty_derived("s3c_tilted_spin", Tol::witness()),
+                at,
+            );
+            let about = tilted(frame, PoseRole::X, PoseRole::Y, tilt);
+            assert_eq!(
+                spun(doc, frame, about),
+                named,
+                "at {at:?}: a half-turn about a line {tilt:e} off the axis: named {named}"
+            );
+        }
+        let (doc, frame) = frame_at(
+            ProfileDoc::empty_derived("s3c_self_spin", Tol::witness()),
+            at,
+        );
+        let about = pose(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            along: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            by: len(0.0),
+        });
+        assert!(
+            spun(doc, frame, about),
+            "at {at:?}: an axis spun about itself moves nothing"
+        );
+    }
+}
+
+/// **A spin about a parallel line moves its pose by twice the offset**:
+/// an axis half-turned about a line parallel to it, `δ` across, moves by
+/// `2δ`. At `δ = 0.75ε` the spin is not named, and at `δ = 0.4ε` it is.
+/// *Breaks if* the offset is decided undoubled (`0.75ε` is within the
+/// band's zero, named).
+#[test]
+fn a_spin_about_a_parallel_line_moves_its_pose_by_twice_the_offset() {
+    use editor_core::pose::PoseRole;
+    let eps = Tol::witness().eps();
+    for (across, named) in [(0.4 * eps, true), (0.75 * eps, false)] {
+        let (doc, frame) = frame_at(
+            ProfileDoc::empty_derived("s3c_parallel_spin", Tol::witness()),
+            [0.0; 3],
+        );
+        let about = pose(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            along: RoleRead::through(Operand::Var(frame), PoseRole::Y),
+            by: len(across),
+        });
+        let spin = pose(PoseDef::Spin {
+            pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
+            about: RoleRead::plain(about),
+            by: ang(core::f64::consts::PI),
+        });
+        assert_eq!(
+            moves_nothing(doc, frame, spin),
+            named,
+            "an axis spun about a line {across:e} across: named {named}"
+        );
+    }
+}
+
+/// **A slide is decided over the box's diameter, wherever its pose
+/// stands**: a slide moves every point by `by` times the sine of its
+/// tilt out of the pose's symmetry, and `by` ranges over the box's
+/// diameter `D`. A frame's `xy` slid along its `x` turned out of the
+/// plane about its `y`, and its `x` axis slid along its `x` turned about
+/// its `y`. Tilted `ε/10⁴` (about `0.35ε` over `D`), each is named;
+/// tilted `ε/2500` (`1.4ε`), neither is; at the origin and far from it.
+/// *Breaks if* a slide is levered over the box's reach about where the
+/// pose stands (`√3·E` at the origin, where `ε/2500` reads `0.69ε`,
+/// named), or over a hand-written metre.
+#[test]
+fn a_slide_along_a_tilted_direction_is_decided_over_the_box() {
+    use editor_core::pose::PoseRole;
+    let eps = Tol::witness().eps();
+    for at in STANDS {
+        for (tilt, named) in [(eps / 1e4, true), (eps / 2500.0, false)] {
+            for role in [PoseRole::Xy, PoseRole::X] {
+                let (doc, frame) = frame_at(
+                    ProfileDoc::empty_derived("s3c_tilted_slide", Tol::witness()),
+                    at,
+                );
+                let slid = pose(PoseDef::Slide {
+                    pose: RoleRead::through(Operand::Var(frame), role),
+                    along: RoleRead::plain(tilted(frame, PoseRole::X, PoseRole::Y, tilt)),
+                    by: len(0.25),
+                });
+                assert_eq!(
+                    moves_nothing(doc, frame, slid),
+                    named,
+                    "at {at:?}: {role:?} slid along a direction {tilt:e} out of it: named {named}"
+                );
+            }
+        }
+    }
+}
+
+/// A cylinder of radius `½` and height 1 about `(cx, 0)` on its own `xy`,
+/// resting on the world floor by its bottom cap with values `(0, 0, 0.3)`,
+/// the cap's plane spun `tilt` about the world's `x` where it is mated:
+/// the document and whether the report names the spin value as moving
+/// nothing.
+fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
+    use editor_core::pose::PoseRole;
+    let doc = ProfileDoc::empty_derived("s3c_round_pin", Tol::witness());
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::circle(cx, 0.0, 0.5).expect("a circle")],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, body) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
+    let (doc, placement) = placed(doc, body);
+    // The pin's own frame through its axis and a vertex of its rim: its
+    // `x` lies in the bottom cap, square to the axis.
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    let top_cap = face_toward(&doc, body, [0.0, 0.0, 1.0]);
+    let side = editor_core::all_faces(&ev, body)
+        .into_iter()
+        .find(|name| *name != bottom && *name != top_cap)
+        .expect("a side");
+    let rim = editor_core::all_vertices(&ev, body)
+        .into_iter()
+        .next()
+        .expect("a vertex");
+    let own = pose(PoseDef::Through {
+        axis: RoleRead::plain(pose(PoseDef::Axis {
+            of: on_body(body, side),
+        })),
+        point: RoleRead::plain(pose(PoseDef::Point {
+            of: on_body(body, rim),
+        })),
+    });
+    let (doc, top, _) = fixture::floor(doc, Vec::new());
+    let on = pose(PoseDef::Spin {
+        pose: RoleRead::plain(plane_of(on_body(body, bottom))),
+        about: RoleRead::through(own, PoseRole::X),
+        by: ang(tilt),
+    });
+    let written = Mate {
+        on: on.into(),
+        to: top.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
+    };
+    let coords = [
+        Coord::slide(TargetAxis::X),
+        Coord::slide(TargetAxis::Y),
+        Coord::SPIN,
+    ];
+    let doc = seat(
+        doc,
+        placement,
+        written,
+        coords
+            .into_iter()
+            .zip([0.0, 0.0, 0.3])
+            .map(|(c, v)| (c.into(), number(c, v))),
+    );
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    assert!(
+        matches!(ev.result(placement), Some(NodeResult::Ok(_))),
+        "the pin stands: {:?}",
+        ev.result(placement)
+    );
+    editor_core::unobservable(&doc, &ev, Tol::witness())
+        .iter()
+        .any(|u| matches!(u, editor_core::Unobservable::Value { value } if value.placement == placement))
+}
+
+/// **A round pin's spin is decided over twice its reach, its axis's
+/// offset doubled**: a cylinder resting on the floor by its cap, its
+/// spin value about the line through its origin along the floor's
+/// normal. Centred on that line and square to it, the spin moves nothing
+/// and is named. Its axis `0.75ε` off the line, a half-turn moves it
+/// `1.5ε`, and it is not named. Its cap mated tilted `0.6ε` rad, a
+/// half-turn tilts its faces by twice that over its reach (between 1 and
+/// about 1.25 from its origin), past the band's zero, and it is not
+/// named; tilted `0.3ε`, it is.
+/// *Breaks if* the spin's lever is not doubled (the `0.6ε` tilt reads
+/// at most `0.75ε`, named), or the axis's offset is decided undoubled
+/// (`0.75ε`, named).
+#[test]
+fn a_round_pins_spin_is_decided_over_twice_its_reach() {
+    let eps = Tol::witness().eps();
+    for (cx, tilt, named) in [
+        (0.0, 0.0, true),
+        (0.75 * eps, 0.0, false),
+        (0.0, 0.3 * eps, true),
+        (0.0, 0.6 * eps, false),
+    ] {
+        assert_eq!(
+            a_round_pins_spin_is_named(cx, tilt),
+            named,
+            "a pin {cx:e} off its line, tilted {tilt:e}: named {named}"
+        );
+    }
 }

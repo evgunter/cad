@@ -73,7 +73,7 @@ fn a_refused_members_near_points_lie_in_a_window() {
                 Curve3::circle(
                     at(rng.range(-1.0, 1.0), -r - off),
                     Vec3::unit_z(),
-                    r,
+                    geom_core::Size::fixture(r),
                     Vec3::unit_x(),
                 ),
                 (top - w, top + reach),

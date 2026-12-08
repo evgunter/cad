@@ -14,9 +14,9 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, Dir, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
-    PosData, SeamArrival, Start, Tip, WithIncoming, in_state, leg_arm, leg_end_tip, onto_arc_geom,
-    sealed, seam_joint,
+    ArrivesTangent, Core, FirstSeg, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
+    PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm, leg_end_tip,
+    onto_arc_geom, sealed, seam_joint,
 };
 use crate::structure::PieceRole;
 
@@ -38,7 +38,6 @@ impl<T: Decide, F: Flavor> OntoTarget<T, F> for Point2<T> {
         path.core.record(Step::ArcOnto(Target::Point(target)));
         refuse_open_fillet(&path.core)?;
         Ok(ArcOnto {
-            bound_at: path.core.current_step()?,
             core: path.core,
             tip: path.tip,
             p: target,
@@ -56,7 +55,6 @@ impl<T: Decide, F: Flavor> OntoTarget<T, F> for Start {
         path.core.record(Step::ArcOnto(Target::Start));
         refuse_open_fillet(&path.core)?;
         Ok(ArcOntoStart {
-            bound_at: path.core.current_step()?,
             core: path.core,
             tip: path.tip,
         })
@@ -68,8 +66,7 @@ impl<T: Decide, F: Flavor> OntoTarget<T, F> for ArrivesTangent {
     fn onto_from(mut path: PartialPath<T, HasPos<F>, NoAng>, _target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcOnto(Target::StartArriving));
         refuse_open_fillet(&path.core)?;
-        let bound_at = path.core.current_step()?;
-        close(path.core, &path.tip, bound_at, None, tol)
+        close(path.core, &path.tip, None, tol)
     }
 }
 
@@ -87,8 +84,6 @@ fn refuse_open_fillet<T: Real>(core: &Core<T>) -> Result<(), PathError<T>> {
 #[derive(Clone, Debug)]
 pub struct ArcOnto<T: Real> {
     core: Core<T>,
-    /// The `arc_onto` step, which the leg is named for.
-    bound_at: usize,
     tip: Tip<T>,
     p: Point2<T>,
 }
@@ -97,8 +92,6 @@ pub struct ArcOnto<T: Real> {
 #[derive(Clone, Debug)]
 pub struct ArcOntoStart<T: Real> {
     core: Core<T>,
-    /// The `arc_onto(Start)` step, which the leg is named for.
-    bound_at: usize,
     tip: Tip<T>,
 }
 
@@ -131,11 +124,11 @@ impl<T: Decide> ArcOnto<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<Dir<T>, PathError<T>>,
+        arrival: Result<UnitVec2<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.record(step);
-        land(self.core, &self.tip, self.bound_at, self.p, arrival?, tol)
+        land(self.core, &self.tip, self.p, arrival?, tol)
     }
 }
 
@@ -145,11 +138,11 @@ impl<T: Decide> ArcOntoStart<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<Dir<T>, PathError<T>>,
+        arrival: Result<UnitVec2<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
         self.core.record(step);
-        close(self.core, &self.tip, self.bound_at, Some(arrival?), tol)
+        close(self.core, &self.tip, Some(arrival?), tol)
     }
 }
 
@@ -165,9 +158,9 @@ fn tip_pos<T: Real>(tip: &Tip<T>) -> Result<&PosData<T>, PathError<T>> {
 fn depart<T: Decide>(
     core: &mut Core<T>,
     pos: &PosData<T>,
-    departure: Dir<T>,
+    departure: UnitVec2<T>,
     tol: Tol,
-) -> Result<Dir<T>, PathError<T>> {
+) -> Result<UnitVec2<T>, PathError<T>> {
     if let Some(inc) = &pos.incoming {
         core.pend_junction(inc, departure, tol)?;
     }
@@ -179,15 +172,13 @@ fn depart<T: Decide>(
 fn land<T: Decide>(
     mut core: Core<T>,
     tip: &Tip<T>,
-    bound_at: usize,
     p: Point2<T>,
-    arrival: Dir<T>,
+    arrival: UnitVec2<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
     let pos = tip_pos(tip)?;
     let (g, departure) = onto_arc_geom(pos.at, arrival, p, tol)?;
     depart(&mut core, pos, departure, tol)?;
-    core.claim(bound_at, PieceRole::Leg);
     core.push_leg(p, g.arc)?;
     let arm = leg_arm(g.carrier, g.chord);
     Ok(in_state(core, leg_end_tip(p, arrival, arm)))
@@ -199,8 +190,7 @@ fn land<T: Decide>(
 fn close<T: Decide>(
     mut core: Core<T>,
     tip: &Tip<T>,
-    bound_at: usize,
-    arrival: Option<Dir<T>>,
+    arrival: Option<UnitVec2<T>>,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
     let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {
@@ -219,7 +209,6 @@ fn close<T: Decide>(
     let start_ang = depart(&mut core, pos, departure, tol)?;
     let arriving = Incoming::fresh(arrival, leg_arm(g.carrier, g.chord));
     seam_joint(&mut core, how, &arriving, start_ang, tol)?;
-    core.claim(bound_at, PieceRole::Leg);
-    core.close_leaving(g.arc, FirstSeg::Arc)?;
+    core.close_leaving(g.arc, FirstSeg::Arc, PieceRole::Leg)?;
     core.build(tol)
 }

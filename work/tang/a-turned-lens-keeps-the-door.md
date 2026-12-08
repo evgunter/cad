@@ -2,8 +2,9 @@
 id: a-turned-lens-keeps-the-door
 kind: issue
 title: The turned lens builds only with its discs declared Rest, which D10 retires
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-11-29
 priority: P1
 cost: M
 ---
@@ -58,3 +59,37 @@ This row acts on declared contacts: a declared `Seam` / `Rest` pair, or a declar
 `docs/doc-ledger/intent-leaves-the-tracker.md`), so the parking above
 no longer stands. Dispatchable: the first step is the re-read against
 the built code that the section above names.
+
+## Closed (2026-11-29)
+
+Re-measured on main at `origin/main` of 2026-11-29. The test is now
+`a_lens_of_two_domes_builds`, and nothing in it declares anything: the
+discs are glued on Zero, as D10 builds booleans. The lens a user writes
+today, plain and with its dome turned about the axis by 0°, π/7, π/2,
+0.000003°, 0.0001°, 0.01°, 0.03°, 7°, 30°, 45°, 173° and 359.99°, both
+member orders, at ε default, 1e-6 and 1e-12: every cell builds at
+`2·V(dome)` to within `1e-15` relative, passes tiers 3 and 3′, has
+maximal edges and carries no contact records, except the one cell whose
+rim vertices are in band. The census is `(2, 3, 3, 1)` where the two
+domes' rim vertices fuse (aligned, and at 0.000003° at ε = 1e-6) and
+`(2, 4, 4, 1)` where they stay apart. The `(4, 8, 6, 1)` this row's
+brief carried is not what main builds: the discs are consumed and
+the rim arcs are maximal.
+
+The in-band cell: at ε = 1e-6 a 0.0001° turn puts the rim vertices
+`1.745e-6` apart, between `zero = 1e-6` and `escalate = 1e-5`. Both
+orders refuse `Escalated` at `bool_contact_vertex` (`contain::one_vertex_at`),
+its margin the vertex separation itself. A vertex fusion is a structural
+act, so in band it refuses with its own lever (DESIGN.md
+[verdicts.consumers]). That is the contract, not a defect.
+
+Pinned in `crates/sweep/tests/pi_seam_and_kiss_through_the_boolean.rs`.
+`a_lens_of_two_domes_builds` covers the plain lens and the π/7 and π/2
+turns at tiers 3 and 3′. `a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read`
+covers the row's sweep as an enumeration, each turn classified by its
+rim-vertex gap against `Band::linear`, and is in the slow set. Beside the
+literal turns it reads three turns scaled to the run's band (gaps
+`0.01·zero`, `2·√(zero·escalate)`, `5·escalate`), so the fused, in-band and
+apart arms each run at every ε, and it asserts that each did. The in-band
+arm pins the raising decision, `Containment { Loop(Boundary), Margin }`,
+and a margin equal to the rim-vertex separation.

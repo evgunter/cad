@@ -20,7 +20,7 @@
 //! circle × torus door's metering: `F`'s rounding charged against its
 //! term bound, read in residual metres through the floor
 //! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
-//! `Certified` or `Miss`, or an [`Unsettled`] refusal, never an
+//! `Certified` or `Miss`, or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
 //! escalation.
 //!
 //! **Every root's slack is charged from the computation's own running
@@ -32,7 +32,7 @@
 //! metre of residual — at the carrier's top speed, must be definitely
 //! inside the band ([`crate::half_angle::RootSlack`]). A shallow
 //! crossing whose root the representation cannot place refuses
-//! [`Unsettled::Meter`] there.
+//! [`Unsettled::Meter`](crate::roots::Unsettled::Meter) there.
 //!
 //! A piece is read CLEAR in residual metres through the surface's
 //! ceiling `2r((2R + 2r)² + 3r²)`, capped at `r/2` — the bound
@@ -41,10 +41,12 @@
 
 use geom_core::{Band, Decide};
 
+#[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::half_angle::{
     RootSlack, SubdivisionFrame, SubdivisionRows, Terms, TrigPoly, certified_subdivision_past,
 };
+#[cfg(test)]
 use crate::roots::Unsettled;
 use geom_core::rounding_charge;
 /// The torus arm's subdivision rows (module docs).
@@ -52,23 +54,24 @@ const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 
 /// The certified crossings of the `carrier` ellipse with the `surface`
 /// torus, reported within `π` of the midpoint of `[t0, t1]` (module
-/// docs).
+/// docs): the door rows' reading, a test reader since the sweep reads
+/// [`super::cross()`].
 ///
 /// # Errors
 ///
 /// [`DoorRefusal::Invariant`] when `carrier` is not an
 /// ellipse or `surface` not a torus — the caller dispatched on those
 /// kinds, so a mismatch is a desync, never an answer.
-/// [`DoorRefusal::Torus`] for a torus outside the ring convention. The
-/// subdivision's sign in band is [`DoorRefusal::Escalated`], its
+/// The subdivision's sign in band is [`DoorRefusal::Escalated`], its
 /// fault is the kernel's, and its limit is the inner [`Unsettled`].
-pub fn ellipse_torus_roots<T: Decide>(
+#[cfg(test)]
+pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
     if !matches!(
         (carrier, surface),
         (geom::Curve3::Ellipse(..), geom::Surface::Torus { .. })
@@ -196,6 +199,7 @@ mod tests {
             Vec3::from_array(axis),
             big,
             small,
+            geom_core::Tol::witness(),
         )
     }
 
@@ -279,15 +283,11 @@ mod tests {
                 assert_eq!(truth.len(), *want, "{label}: the pose's own crossings");
                 // The door's noise in residual metres, and the least slope
                 // of the true distance per metre of arc at a crossing.
-                let geom::Surface::Torus {
-                    frame,
-                    major_radius,
-                    minor_radius,
-                    ..
-                } = *s
-                else {
+                let geom::Surface::Torus { frame, ring, .. } = *s else {
                     unreachable!("a torus")
                 };
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
                 let h = crate::conic_torus_harmonics(
@@ -301,7 +301,7 @@ mod tests {
                 );
                 let noise = rounding_charge(h.terms)
                     / crate::ring_floor(
-                        geom::RingTorus::of(major_radius, minor_radius, band).unwrap(),
+                        geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
                     );
                 let slope = truth
                     .iter()
@@ -368,7 +368,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let ring = torus([0.0; 3], [0.0, 0.0, 1.0], 0.515, 0.01);
@@ -379,7 +379,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [(&circle, &ring), (&e, &ball)] {
             let got = ellipse_torus_roots(carrier, 0.0, 1.0, surface, band());
@@ -443,8 +443,8 @@ mod torus_rows {
         let center = Point3::new(0.0, 0.0, 0.0) + out;
         let e = geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, n, (u - n * u.dot(n)).normalize()),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ));
         let theta = rng.range(0.0, TAU);
         let p = e.eval(theta);
@@ -475,7 +475,13 @@ mod torus_rows {
             w.normalize()
         };
         let to_hub = axis.cross(along).normalize();
-        let s = crate::curve_face::conic_oracle::torus(core + to_hub * ring, axis, ring, tube);
+        let s = crate::curve_face::conic_oracle::torus(
+            core + to_hub * ring,
+            axis,
+            ring,
+            tube,
+            geom_core::Tol::witness(),
+        );
         let t0 = rng.range(0.0, TAU);
         let t1 = t0 + rng.range(0.1, TAU);
         (e, s, t0, t1)
@@ -518,7 +524,14 @@ mod torus_rows {
                 let (mut certified, mut misses, mut uncertain) = (0, 0, 0);
                 for i in 0..fuzz::scaled(120) {
                     let (e, s, t0, t1) = pose(&mut rng, family, eps);
-                    let found = door_answer(ellipse_torus_roots(&e, t0, t1, &s, band));
+                    // The door's test reader, and beside it the production
+                    // reading (`cross`), each judged the same way.
+                    let read = [
+                        door_answer(ellipse_torus_roots(&e, t0, t1, &s, band)),
+                        crate::curve_face::conic_oracle::cross_reading(&e, (t0, t1), &s, band)
+                            .as_door()
+                            .map_err(Some),
+                    ];
                     let truth = exact::truth(&e, &s);
                     let label = format!(
                         "ε {eps}, {name} {i}: {e:?} against {s:?} on [{t0}, {t1}] — {}",
@@ -535,43 +548,50 @@ mod torus_rows {
                     if on_arc.at_an_end {
                         continue;
                     }
-                    match found {
-                        Ok(CircleRoots::Certified(found)) => {
-                            let (count, thetas) = (found.count(), found.roots());
-                            certified += 1;
-                            let placed = thetas[..count]
-                                .iter()
-                                .filter(|&&t| crate::curve_face::conic_oracle::on_arc((t0, t1), t))
-                                .count();
-                            assert_eq!(
-                                placed,
-                                on_arc.roots.len(),
-                                "{label}: certified {count}, {:?} on the arc",
-                                on_arc.roots
-                            );
-                            for &t in &thetas[..count] {
-                                let off = distance(&s, e.eval(t)).abs();
-                                assert!(off <= eps, "{label}: root {t} lies {off} off the torus");
-                                let arc = arc_off(&e, t, &truth.roots);
-                                assert!(
-                                    arc <= eps,
-                                    "{label}: root {t} is {arc:e} m of arc from a true crossing \
+                    for found in read {
+                        match found {
+                            Ok(CircleRoots::Certified(found)) => {
+                                let (count, thetas) = (found.count(), found.roots());
+                                certified += 1;
+                                let placed = thetas[..count]
+                                    .iter()
+                                    .filter(|&&t| {
+                                        crate::curve_face::conic_oracle::on_arc((t0, t1), t)
+                                    })
+                                    .count();
+                                assert_eq!(
+                                    placed,
+                                    on_arc.roots.len(),
+                                    "{label}: certified {count}, {:?} on the arc",
+                                    on_arc.roots
+                                );
+                                for &t in &thetas[..count] {
+                                    let off = distance(&s, e.eval(t)).abs();
+                                    assert!(
+                                        off <= eps,
+                                        "{label}: root {t} lies {off} off the torus"
+                                    );
+                                    let arc = arc_off(&e, t, &truth.roots);
+                                    assert!(
+                                        arc <= eps,
+                                        "{label}: root {t} is {arc:e} m of arc from a true crossing \
                                      ({:?})",
-                                    truth.roots
+                                        truth.roots
+                                    );
+                                }
+                            }
+                            Ok(CircleRoots::Miss) => {
+                                misses += 1;
+                                assert!(
+                                    on_arc.roots.is_empty() && on_arc.least >= 10.0 * eps,
+                                    "{label}: a Miss {} from the torus, crossings {:?}",
+                                    on_arc.least,
+                                    on_arc.roots
                                 );
                             }
+                            Err(_) => uncertain += 1,
+                            other => panic!("{label}: {other:?}"),
                         }
-                        Ok(CircleRoots::Miss) => {
-                            misses += 1;
-                            assert!(
-                                on_arc.roots.is_empty() && on_arc.least >= 10.0 * eps,
-                                "{label}: a Miss {} from the torus, crossings {:?}",
-                                on_arc.least,
-                                on_arc.roots
-                            );
-                        }
-                        Err(_) => uncertain += 1,
-                        other => panic!("{label}: {other:?}"),
                     }
                 }
                 println!(
@@ -605,14 +625,15 @@ mod torus_rows {
             );
             let e = geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::admitted(o, n, u).unwrap_or_else(|| geom::Frame::new(o, n, u)),
-                self.semi[0],
-                self.semi[1],
+                geom_core::Size::fixture(self.semi[0]),
+                geom_core::Size::fixture(self.semi[1]),
             ));
             let s = crate::curve_face::conic_oracle::torus(
                 Point3::from_array(self.hub),
                 Vec3::from_array(self.t_axis),
                 self.radii[0],
                 self.radii[1],
+                geom_core::Tol::witness(),
             );
             (e, s)
         }
@@ -640,7 +661,7 @@ mod torus_rows {
                         None,
                         band,
                     )
-                    .map_err(DoorRefusal::<core::convert::Infallible>::Invariant)
+                    .map_err(DoorRefusal::Invariant)
                     .and_then(|walked| {
                         crate::curve_face::circle_roots::door_shape(
                             &crate::curve_pair::Span::new(&e, (t0, t1)),
@@ -1111,8 +1132,7 @@ mod torus_rows {
                         geom::Curve3::Ellipse(ellipse),
                         geom::Surface::Torus {
                             frame,
-                            major_radius,
-                            minor_radius,
+                            ring: torus_ring,
                             ..
                         },
                     ) = (&e, &s)
@@ -1144,8 +1164,8 @@ mod torus_rows {
                                     origin: hub,
                                     dir: geom::stated_direction(t_axis),
                                 },
-                                *major_radius,
-                                *minor_radius,
+                                torus_ring.major_radius(),
+                                torus_ring.minor_radius(),
                                 t,
                             );
                             [r.value, r.error]
@@ -1157,7 +1177,7 @@ mod torus_rows {
                         out,
                         "ETDUMP {{\"family\": \"{name}\", \"eps\": {eps:?}, \"center\": {}, \"axis\": {}, \
                          \"u_ref\": {}, \"major\": {semi_u:?}, \"minor\": {semi_v:?}, \"hub\": {}, \
-                         \"t_axis\": {}, \"R\": {major_radius:?}, \"r\": {minor_radius:?}, \
+                         \"t_axis\": {}, \"R\": {:?}, \"r\": {:?}, \
                          \"t0\": {t0:?}, \"t1\": {t1:?}, \"answer\": \"{answer}\", \"roots\": {roots:?}, \
                          \"residuals\": {bounds:?}}}",
                         pt(center),
@@ -1165,6 +1185,8 @@ mod torus_rows {
                         v(u_ref),
                         pt(hub),
                         v(t_axis),
+                        torus_ring.major_radius(),
+                        torus_ring.minor_radius(),
                     )
                     .unwrap();
                 }
@@ -1173,20 +1195,13 @@ mod torus_rows {
         print!("{out}");
     }
 
-    /// **Both torus doors read only a ring, asked before any pose**, and
-    /// refuse every other torus with the convention's own refusal
-    /// ([`DoorRefusal::Torus`]). A spindle (`r > R`), a horn (`r = R`), a
-    /// horn within the band (`R − r` under its zero), a torus of no tube
-    /// and one of negative minor radius are decided outside the convention.
-    /// Each door refuses them so at every pose: the circle door's coaxial
-    /// and parallel poses as much as its ladder, and the ellipse door's
-    /// walk. Before, the parallel pose answered the negative-minor torus
-    /// `Miss` (`R` 2, `r` −0.5, a circle of radius 2.4 about (0.2, 0.1, 0.1),
-    /// which crosses the `r` 0.5 torus twice). A ring whose `R − r` falls
-    /// in the band's escalation gap is the convention's undecided half. A
-    /// ring certifies as before.
+    /// **Both torus doors read the ring the torus holds**: every carrier
+    /// pose certifies against it, the circle door's coaxial and parallel
+    /// poses and its ladder, and the ellipse door's walk. A torus outside
+    /// the convention is no torus at all: its refusal is the ring's mint's
+    /// (`geom`'s `surfaces::ring` table).
     #[test]
-    fn the_torus_doors_read_the_conventions_ring() {
+    fn the_torus_doors_read_the_ring_the_torus_holds() {
         use core::f64::consts::TAU;
         use geom_core::{Band, Point3, Tol, Vec3};
         let band = Band::linear(Tol::witness()).unwrap();
@@ -1196,21 +1211,48 @@ mod torus_rows {
         let circles = [
             (
                 "across",
-                geom::Curve3::circle(Point3::new(2.3, 0.0, 0.0), n, 0.5, u),
+                geom::Curve3::circle(
+                    Point3::new(2.3, 0.0, 0.0),
+                    n,
+                    geom_core::Size::fixture(0.5),
+                    u,
+                ),
             ),
             (
                 "coaxial",
-                geom::Curve3::circle(Point3::new(0.0, 0.0, 0.1), axis, 2.4, u),
+                geom::Curve3::circle(
+                    Point3::new(0.0, 0.0, 0.1),
+                    axis,
+                    geom_core::Size::fixture(2.4),
+                    u,
+                ),
             ),
             (
                 "parallel",
-                geom::Curve3::circle(Point3::new(0.2, 0.1, 0.1), axis, 2.4, u),
+                geom::Curve3::circle(
+                    Point3::new(0.2, 0.1, 0.1),
+                    axis,
+                    geom_core::Size::fixture(2.4),
+                    u,
+                ),
             ),
         ];
-        let ellipse =
-            geom::Curve3::ellipse(Point3::new(2.0, 0.0, 0.0), n, 0.6, 0.4, u, band).unwrap();
+        let ellipse = geom::Curve3::ellipse(
+            Point3::new(2.0, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(0.6),
+            geom_core::Size::fixture(0.4),
+            u,
+        )
+        .unwrap();
         let read = |big: f64, small: f64| {
-            let s = crate::curve_face::conic_oracle::torus(c, axis, big, small);
+            let s = crate::curve_face::conic_oracle::torus(
+                c,
+                axis,
+                big,
+                small,
+                geom_core::Tol::witness(),
+            );
             let mut got: Vec<(&str, _)> = circles
                 .iter()
                 .map(|(pose, circle)| {
@@ -1223,35 +1265,6 @@ mod torus_rows {
             got.push(("ellipse", ellipse_torus_roots(&ellipse, 0.0, TAU, &s, band)));
             got
         };
-        let gap = (band.zero() + band.escalate()) / 2.0;
-        for (what, big, small) in [
-            ("a spindle", 1.0, 1.5),
-            ("a horn", 1.5, 1.5),
-            ("a horn within the band", 1.5, 1.5 - band.zero() / 2.0),
-            ("a torus of no tube", 2.0, 0.0),
-            ("a negative minor radius", 2.0, -0.5),
-        ] {
-            for (pose, got) in read(big, small) {
-                assert!(
-                    matches!(
-                        got,
-                        Err(DoorRefusal::Torus(ref refusal))
-                            if matches!(refusal.standing(), crate::TorusStanding::InvalidInput(_))
-                    ),
-                    "{what}, {pose}: {got:?}"
-                );
-            }
-        }
-        for (pose, got) in read(1.5, 1.5 - gap) {
-            assert!(
-                matches!(
-                    got,
-                    Err(DoorRefusal::Torus(ref refusal))
-                        if matches!(refusal.standing(), crate::TorusStanding::Ranked(_))
-                ),
-                "a ring in the gap, {pose}: {got:?}"
-            );
-        }
         // The ring: the coaxial circle runs inside the tube (0.41 from the
         // core circle), and every other carrier crosses it.
         for (pose, got) in read(2.0, 0.5) {

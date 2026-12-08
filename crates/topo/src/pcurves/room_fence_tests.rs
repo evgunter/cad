@@ -55,7 +55,7 @@ fn at_a_small_k_a_cone_joint_near_the_axis_has_no_room() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let at = |d: f64| Point3::new(d, 0.0, d / alpha.tan());
     assert!(!room(&cone, at(3.0 * EPS)), "3ε from the axis: no room");
@@ -82,7 +82,7 @@ fn at_a_small_k_a_sphere_joint_near_a_pole_has_no_room() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let at = |d: f64| Point3::new(d, 0.0, (1.0 - d * d).sqrt());
     assert!(!room(&sphere, at(4.5 * EPS)), "4.5ε from the axis: no room");

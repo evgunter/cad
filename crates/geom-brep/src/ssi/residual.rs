@@ -152,39 +152,26 @@ impl ImplicitForm {
     }
 
     /// The partner `surface`, or why it is none: a surface of no partner
-    /// kind ([`Self::kind`]) is none; a frame that does not certify, a
-    /// radius not certified positive, or a torus not certified a ring
-    /// torus (`R > r`) refuses.
+    /// kind ([`Self::kind`]) is none; a frame that does not certify
+    /// refuses. A cylinder's or a sphere's radius is its witness
+    /// ([`geom::Radius`]), and a torus's radii its ring
+    /// ([`geom::RingTorus`]), and neither is read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface).is_none() {
             return Err(NOT_A_PARTNER);
         }
-        let positive = |x: f64| x.is_finite() && x > 0.0;
         let form = match *surface {
             Surface::Plane { .. } => Form::Plane,
-            Surface::Cylinder { radius, .. } if positive(radius) => Form::Cylinder {
-                radius: Interval::point(radius),
+            Surface::Cylinder { radius, .. } => Form::Cylinder {
+                radius: Interval::point(radius.get()),
             },
-            Surface::Sphere { radius, .. } if positive(radius) => Form::Sphere {
-                radius: Interval::point(radius),
+            Surface::Sphere { radius, .. } => Form::Sphere {
+                radius: Interval::point(radius.get()),
             },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } if positive(minor_radius) && major_radius.is_finite() => {
-                let (major, minor) = (Interval::point(major_radius), Interval::point(minor_radius));
-                if (major - minor).lo() <= 0.0 {
-                    return Err(
-                        "the torus is not certified a ring torus (R > r), on which alone \
-                                its form's distance divisor has a positive lower bound",
-                    );
-                }
-                Form::Torus { major, minor }
-            }
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => {
-                return Err("the partner's radius is not certified positive and finite");
-            }
+            Surface::Torus { ring, .. } => Form::Torus {
+                major: Interval::point(ring.major_radius()),
+                minor: Interval::point(ring.minor_radius()),
+            },
             _ => return Err(NOT_A_PARTNER),
         };
         let stored = surface
@@ -771,27 +758,32 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: major,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
         }
     }
 
     /// **The torus's metres are read only on a ring torus, and bound the
-    /// distance both ways.** A spindle torus refuses at the door. On the
+    /// distance both ways.** A spindle sheet is no partner kind and
+    /// refuses at the door; a torus holds a ring (`geom::RingTorus`). On the
     /// ring torus `(1, 0.9)`, a point `1e-6` off its tube on the inner
     /// equator, read over the box that also holds the outer equator's
     /// point: the ceiling at the inner point's `|f|` bounds its distance
     /// from above, at the box's least radial reach, and the floor at the
     /// point bounds it from below. The divisor's upper bound over the box
     /// is the outer equator's, five times the inner's. Red against the
-    /// guard dropped, and against the ceiling read through the floor's
+    /// ceiling read through the floor's
     /// divisor (it then reads a fifth of the distance).
     #[test]
     fn a_torus_reads_metres_only_as_a_ring() {
-        assert!(
-            ImplicitForm::of(&torus(0.2, 0.3)).is_err(),
-            "a spindle torus refuses"
-        );
+        let sheet = Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(0.2, 0.3, geom_core::Tol::witness()),
+        };
+        assert!(ImplicitForm::of(&sheet).is_err(), "a spindle sheet refuses");
         let ring = ImplicitForm::of(&torus(1.0, 0.9)).expect("a ring torus");
         let off = 1e-6;
         let inner = ring.framed_point(Point3::new(0.1 - off, 0.0, 0.0));
@@ -844,7 +836,15 @@ mod tests {
         };
         let overlaps = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
         let mut axial = 0;
+        let mut ran = 0usize;
         for (big, small) in [(5.0, 0.06), (1.0, 0.9), (1e-6, 1e-8), (1e3, 1.0)] {
+            // Only a ring the run's band reads is a torus (`geom::RingTorus`):
+            // the micro torus's tube is in the band at a coarse ε.
+            let run = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            if geom::RingTorus::new(big, small, run).is_err() {
+                continue;
+            }
+            ran += 1;
             let form = ImplicitForm::of(&torus(big, small)).expect("a ring torus");
             for scale in [1e-12, 1e-3, 1.0, 1e3, 1e150] {
                 for _ in 0..100 {
@@ -888,6 +888,10 @@ mod tests {
                 }
             }
         }
+        assert!(
+            ran >= 3,
+            "only {ran} of the four tori are rings at this ε: only the micro torus may skip"
+        );
         assert!(
             axial > 100,
             "only {axial} certified boxes straddle the axis"
@@ -960,7 +964,10 @@ mod tests {
         for (n, (frame, p)) in poses(4096, 1e4).into_iter().enumerate() {
             for surface in [
                 Surface::Plane { frame },
-                Surface::Cylinder { frame, radius: 1e4 },
+                Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(1e4, geom_core::Tol::witness()),
+                },
             ] {
                 let form = ImplicitForm::of(&surface).expect("a partner");
                 let q = form.framed_point(p);

@@ -24,7 +24,7 @@ fn tol() -> Tol {
 
 /// The quadrilateral `(−1, −1), (1, −1), (h, 1), (−1, 1)`: every side a
 /// line, its area `2·(2 + (h + 1))/2`.
-fn quad<T: Real>(h: T) -> Vec<ProfileLoop<T>> {
+fn quad<T: geom_core::Decide>(h: T) -> Vec<ProfileLoop<T>> {
     let corner = |x: T, y: f64| (Point2::new(x, T::from_f64(y)), T::zero());
     vec![bulge_loop(vec![
         corner(T::from_f64(-1.0), -1.0),
@@ -195,7 +195,7 @@ fn a_split_rims_cut_is_never_read_as_a_chart_end() {
         );
         read(&body, "minted again");
         for (when, body) in [("as split", split), ("minted again", body)] {
-            let finished = topo::finish(body, tol())
+            let finished = topo::finish(topo::Built::of(body), tol())
                 .unwrap_or_else(|e| panic!("{scalar}, {when}: the split body finishes: {e:?}"));
             let m = topo::mass_properties(
                 &finished,

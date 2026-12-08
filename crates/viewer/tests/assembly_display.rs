@@ -64,7 +64,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     let bench = asm::bench("noresolver", tol);
     // The same document VALUE, held in memory: no file, so no store —
     // the viewer's no-file refusal renders as the tree's badges.
-    let history = viewer::docio::open(&bench.asm_path, tol).expect("the file opens");
+    let history = viewer::docio::open(&bench.asm_path, tol)
+        .expect("the file opens")
+        .0;
     let mut session = DocSession::inline(history.doc().clone(), tol);
     session.pump();
     for row in asm::instance_rows(&session) {
@@ -82,8 +84,9 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
 fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     let tol = Tol::witness();
     let bench = asm::bench("missing", tol);
-    // Remove the post document from the store: both post instances
-    // must refuse typed; the shelf still evaluates.
+    // Remove the post document from a folder without its store: both
+    // post instances must refuse typed; the shelf still evaluates.
+    asm::drop_store(&bench);
     std::fs::remove_file(bench.dir.join(format!("{}.pncad", bench.post.id)))
         .expect("the post file removes");
     let session = asm::open_bench(&bench, tol);
@@ -275,7 +278,9 @@ fn fused_pair(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, R
         tol,
     );
     let (doc, place) = common::placed_read(&doc, weld.into(), tol);
-    let path = ws.create(&doc, tol).expect("the fused assembly stores");
+    let path = ws
+        .create(&doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the fused assembly stores");
     let mut session = DocSession::inline(
         pncad::document::Doc::empty_derived(&format!("gui4-{tag}-boot"), tol),
         tol,
@@ -307,7 +312,7 @@ fn a_fused_instance_is_drawn_through_the_body_that_reads_it() {
     let (mut session, a, b, place) = fused_pair("fused", tol);
     let doc = session.doc().clone();
     assert_eq!(
-        viewer::world::drawn_nodes(&doc),
+        viewer::world::drawn_nodes(&doc, &session.run_standing()),
         vec![place],
         "the copy of the union is the one drawn body"
     );
@@ -592,10 +597,20 @@ fn two_copies_in_one_space_free_move_as_one() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space");
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.shelf_i),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.shelf_i
+        ),
         Ok(space),
         "the shelf it is mated onto is in the same space"
     );
@@ -681,7 +696,8 @@ fn two_copies_in_one_space_free_move_as_one() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: said, .. } if said.id() == space
+            AdmissionFault::NotShown { space: said, .. }
+                if display::FrameKey::Space(said.id()) == space
         ),
         "{}",
         withdrawn.cause
@@ -759,9 +775,16 @@ fn gesture_on_a_non_root_copy(name: &str, tol: Tol) -> (asm::Bench, DocSession, 
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
-    assert_eq!(Some(space), session.doc().node_space(bench.shelf_i));
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space")
+    .space();
+    assert_eq!(space, session.doc().node_space(bench.shelf_i));
+    let space = space.expect("a space");
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     (bench, session, space)
@@ -1107,8 +1130,13 @@ fn an_undo_that_moves_a_gestures_copy_kills_it_at_the_edit() {
     );
     session.pump();
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b),
-        Ok(shelf_space),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.post_b
+        ),
+        Ok(display::FrameKey::Space(shelf_space)),
         "post_b is placed into the second shelf's space"
     );
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1143,7 +1171,12 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let index = asm::index_of(&session);
     let baseline = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(baseline.stats().probe_parts, 0);
-    assert!(baseline.flags().iter().all(|&f| f == 0));
+    assert!(
+        baseline
+            .flags()
+            .iter()
+            .all(|&f| f & SceneMesh::FLAG_PROBE == 0)
+    );
 
     // Begin, preview twice (previews replace), commit once.
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1169,13 +1202,16 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let probed = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(probed.stats().probe_parts, 1);
     assert!(
-        probed.flags().contains(&SceneMesh::FLAG_PROBE),
+        probed
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "the probe's corners carry the flag"
     );
     let marked = probed
         .flags()
         .iter()
-        .filter(|&&f| f == SceneMesh::FLAG_PROBE)
+        .filter(|&&f| f & SceneMesh::FLAG_PROBE != 0)
         .count();
     let probe_corners: usize = index
         .parts()
@@ -1564,8 +1600,13 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space: the product draws it as its piece");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space: the product draws it as its piece");
     commit_frame(&mut session, bench.post_b);
     assert!(session.display().free_move_of(space).is_some());
 
@@ -1573,7 +1614,7 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     for instance in [bench.shelf_i, bench.post_b] {
         assert!(
-            !viewer::world::is_drawn(session.committed_doc(), instance),
+            !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), instance),
             "the union reads {instance:?} as a body and nothing else draws it"
         );
     }
@@ -1587,7 +1628,8 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: left, .. } if left.id() == space
+            AdmissionFault::NotShown { space: left, .. }
+                if display::FrameKey::Space(left.id()) == space
         ),
         "the cause names the space the union reads: {}",
         withdrawn.cause

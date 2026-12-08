@@ -93,11 +93,11 @@ impl Part {
         fixture::corner_frame(
             at(name(
                 EntityKind::Edge,
-                RoleSeg::LateralEdge(self.corners[0]),
+                RoleSeg::LateralEdge(self.corners[0].clone()),
             )),
             at(name(
                 EntityKind::Vertex,
-                RoleSeg::CapVertex(end, self.corners[1]),
+                RoleSeg::CapVertex(end, self.corners[1].clone()),
             )),
         )
     }
@@ -1002,7 +1002,7 @@ fn a10_a_nested_family_head_is_read_at_its_member() {
     // The document gathers, and the top seats on the named copy.
     let ev = run(&doc, &opts);
     assert!(
-        ev.value(outer).is_some(),
+        ev.built(outer).is_ok(),
         "the family of the family evaluates: {:?}",
         ev.node_error(outer)
     );
@@ -1344,7 +1344,7 @@ fn a11_a_placement_between_two_patterns_composes_outer_t_inner() {
     let poses = solve(&doc, &opts, Tol::witness());
     assert!(poses.fault(top).is_none(), "{:?}", poses.fault(top));
     let ev = run(&doc, &opts);
-    assert!(ev.value(outer).is_some(), "{:?}", ev.node_error(outer));
+    assert!(ev.built(outer).is_ok(), "{:?}", ev.node_error(outer));
     assert_seated(&doc, &ev, &a, &b, &control_seat("msolve1-a11"), "A11");
     assert!(
         could_look(&doc, &ev).is_ok(),

@@ -126,7 +126,7 @@ impl<T: geom_core::Real> TrigPoly<T> {
     /// The harmonics `1..=N` read, `N` the degree capped at four, each
     /// with its `k` as a scalar.
     fn harmonics(&self) -> impl Iterator<Item = (usize, T)> {
-        (1..=self.degree.min(4)).map(|k| (usize::from(k), T::from_f64(f64::from(k))))
+        (1..=self.degree.min(4)).map(|k| (usize::from(k), T::integer(k)))
     }
 
     /// **A bound on the true `F`'s `|F⁗|`** where the harmonics are
@@ -170,7 +170,7 @@ impl<T: geom_core::Real> TrigPoly<T> {
             acc + self.cos[k] * sc[k].1 + self.sin[k] * sc[k].0
         });
         let top = self.degree.min(4);
-        let deg = T::from_f64(f64::from(top));
+        let deg = T::integer(top);
         let charged = |value: T, order: i32| Rounded {
             value,
             error: deg.powi(order) * noise,
@@ -441,9 +441,9 @@ fn ladder_roots<T: Decide>(
     // none off it is well conditioned. Thirty-two steps are what make
     // the list complete: some candidate always passes the conditioning
     // floor unless `F` is identically zero (module docs).
-    let step = T::tau() / T::from_f64(f64::from(POLE_CANDIDATES));
+    let step = T::tau() / T::integer(POLE_CANDIDATES);
     let shifts = (0..=POLE_CANDIDATES / 2).flat_map(|k| {
-        let k = T::from_f64(f64::from(k));
+        let k = T::integer(k);
         [step * k, T::zero() - step * k]
     });
     // `k = 0` yields the zero shift twice; the second copy is dropped.
@@ -551,16 +551,16 @@ const SUBDIVISION_START: u32 = 16;
 ///   `0.88` of its piece: `k` levels down, a piece is at most `0.88ᵏ` of
 ///   a sixteenth of the turn, and the width row is reached in a number
 ///   of levels logarithmic in the band.
-pub(crate) const SPLITS: [f64; 9] = [
-    0.472_135_954_999_579_4,
-    0.3,
-    0.618,
-    0.2,
-    0.8,
-    0.4,
-    0.55,
-    0.12,
-    0.88,
+pub(crate) const SPLITS: [geom_core::Lit; 9] = [
+    geom_core::lit!(0.472_135_954_999_579_4),
+    geom_core::lit!(0.3),
+    geom_core::lit!(0.618),
+    geom_core::lit!(0.2),
+    geom_core::lit!(0.8),
+    geom_core::lit!(0.4),
+    geom_core::lit!(0.55),
+    geom_core::lit!(0.12),
+    geom_core::lit!(0.88),
 ];
 
 /// The row a metered root's own slope is read under
@@ -605,8 +605,8 @@ const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
 ///   [`Unsettled::Meter`], the residual's step between two adjacent
 ///   scalars being past the band — and, where the caller hands
 ///   a [`RootSlack`] meter, its slack must be definitely inside the band
-///   too, or it refuses [`Unsettled::Meter`]. The bisection closes on two adjacent scalars, and the root is
-///   the one whose residual is nearer zero;
+///   too, or it refuses [`Unsettled::Meter`]. The bisection closes on two adjacent scalars
+///   ([`Bisected`]), and the root is the one whose residual is nearer zero;
 /// - otherwise the piece is split, until its arc length is inside the
 ///   band (`width`): a piece that small, neither clear nor monotone,
 ///   holds a double root — a tangency — and the walk refuses it
@@ -686,6 +686,7 @@ pub fn certified_subdivision_past<T: Decide>(
 ) -> Result<ReadPast<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
+        brackets: walk.brackets,
         refused: walk.refused,
     })
 }
@@ -724,6 +725,47 @@ pub fn half_angle_roots_past<T: Decide>(
     )
 }
 
+/// **The bracket a root was bisected to** ([`ReadPast::brackets`]): the
+/// two scalars the bisection closed on, on a piece the walk showed `F`
+/// monotone on (so the piece holds one root), with the residual's sign
+/// one way at the first and the other way, or zero, at the second
+/// ([`crate::piece::sign_change`]), read on the scalars the root is
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each
+/// is the hull of the parameters the residual's sign was not decided at,
+/// so the two together hold every member's root. The root reported is
+/// one of them (at an enclosure scalar, their hull).
+///
+/// Only the walk makes one: that the piece is monotone is the walk's
+/// own proof, which a reader of the bracket cannot make again, so a
+/// bracket is never a pair of numbers a caller states. What a reader can
+/// read again is the residual's sign at its two ends.
+#[derive(Clone, Copy, Debug)]
+pub struct Bisected<T> {
+    lo: T,
+    hi: T,
+    speed_hi: T,
+}
+
+impl<T: Real> Bisected<T> {
+    /// The two scalars, in the walk's order along the piece.
+    pub const fn ends(&self) -> (T, T) {
+        (self.lo, self.hi)
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.speed_hi * (self.hi - self.lo).abs()
+    }
+
+    /// A bracket a row states, as the walk would have closed it on a
+    /// carrier of top speed `speed_hi`.
+    #[cfg(test)]
+    pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
+        Self { lo, hi, speed_hi }
+    }
+}
+
 /// **What [`certified_subdivision_past`] read**: the roots outside every
 /// window, each within `π` of the arc's midpoint, and the windows, each
 /// with what refused it, in the walk's order.
@@ -731,6 +773,8 @@ pub fn half_angle_roots_past<T: Decide>(
 pub struct ReadPast<T> {
     /// The roots.
     pub roots: Vec<T>,
+    /// Each root's bracket, in the roots' order.
+    pub brackets: Vec<Bisected<T>>,
     /// The windows.
     pub refused: Vec<((T, T), RootRefusal)>,
 }
@@ -738,6 +782,7 @@ pub struct ReadPast<T> {
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
+    brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
     refused: Vec<((T, T), RootRefusal)>,
 }
@@ -874,13 +919,13 @@ fn subdivision<T: Decide>(
     // `θ` is an angle by construction: one turn of it, cut and closed.
     let turn = Period::<T>::angle();
     let n = SUBDIVISION_START;
-    let piece = turn.length() / T::from_f64(f64::from(n));
+    let piece = turn.length() / T::integer(n);
     let base = (t0 + t1) / two - turn.half();
     let mut ends: Vec<(T, Sign)> = (0..n)
         .filter_map(|k| {
-            let from = base + piece * T::from_f64(f64::from(k));
+            let from = base + piece * T::integer(k);
             SPLITS.iter().find_map(|&share| {
-                let t = from + piece * T::from_f64(share);
+                let t = from + piece * T::lit(share);
                 side(t).map(|s| (t, s))
             })
         })
@@ -910,6 +955,7 @@ fn subdivision<T: Decide>(
     let mid = geom::mid_param(t0, t1);
     let reported = |t: T| geom_core::period::Period::angle().near(t, mid);
     let mut roots: Vec<T> = Vec::new();
+    let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
     let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
@@ -932,36 +978,33 @@ fn subdivision<T: Decide>(
             // graze `|F′|` is small enough that the harmonics' rounding
             // moves `F`'s sign change along the arc by more than the band.
             let close = |l: T, r: T| sign_change(residual, l, r);
-            let nearer = |(lo, hi): (T, T)| {
-                let (at_lo, at_hi) = (reported(lo), reported(hi));
-                (residual(at_lo).abs() - residual(at_hi).abs()).select_le_zero(at_lo, at_hi)
-            };
-            let on = |t: T| {
-                matches!(
-                    decide(rows.side(), Margin::of(residual(t)), band),
-                    Ok(Sign::Zero)
-                )
-            };
             let (lo, hi) = close(l, r);
-            // Re-read once, not a minimum (`scripts/gates/argmin-folds.tsv`,
-            // recompute): the root off its line is closed again on the
-            // moved piece, and no two candidates are compared.
-            let mut root = nearer((lo, hi));
-            if !on(root) {
-                // Moved by the turn it is reported at, which is `2π` only to
-                // rounding, the root stands on a line read with rounding of
-                // its own: the bracket is closed again on the piece moved
-                // by that turn, on the scalars the root is reported at.
-                let turn = lo - reported(lo);
-                root = nearer(close(l - turn, r - turn));
-                match decide(rows.side(), Margin::of(residual(root)), band) {
-                    Ok(Sign::Zero) => {}
-                    Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
-                    // Definitely off beside a sign change: the residual's
-                    // step between adjacent scalars is past the band.
-                    Ok(Sign::Positive | Sign::Negative) => {
-                        return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
-                    }
+            // A root is reported on the copy of the turn nearest the arc's
+            // midpoint, and a turn is `2π` only to rounding: the residual
+            // at a scalar of that copy is not the one the bisection read a
+            // turn away. So a root reported a turn from where it was found
+            // is bisected again on its piece moved to that copy, and its
+            // bracket's ends are two scalars of the copy it is reported
+            // on, with the sign change read at them. The copy is the one
+            // `near` names the root by, by its one decision, and both ends
+            // are moved by that count.
+            let (lo, hi) = match turn.near_turns(lo, mid) {
+                Some(0) => (lo, hi),
+                Some(k) => {
+                    let by = turn.times(k);
+                    close(l + by, r + by)
+                }
+                None => (T::from_f64(f64::NAN), T::from_f64(f64::NAN)),
+            };
+            let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
+            let bracket = Bisected { lo, hi, speed_hi };
+            match decide(rows.side(), Margin::of(residual(root)), band) {
+                Ok(Sign::Zero) => {}
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                // Definitely off beside a sign change: the residual's
+                // step between adjacent scalars is past the band.
+                Ok(Sign::Positive | Sign::Negative) => {
+                    return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
                 }
             }
             if let Some(meter) = slack {
@@ -994,6 +1037,7 @@ fn subdivision<T: Decide>(
                 }
             }
             roots.push(root);
+            brackets.push(bracket);
             return Step::Settled;
         }
         if let Some(touch) = touch
@@ -1049,7 +1093,7 @@ fn subdivision<T: Decide>(
         }
         first_in_gap.set(None);
         let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
-            let c = l + (r - l) * T::from_f64(share);
+            let c = l + (r - l) * T::lit(share);
             side(c).map(|s| (c, s))
         }) else {
             return Step::Stop((None, uncut()));
@@ -1085,6 +1129,7 @@ fn subdivision<T: Decide>(
         // degree are not read.
         return Ok(Walk {
             roots,
+            brackets,
             touches,
             refused,
         });
@@ -1100,6 +1145,7 @@ fn subdivision<T: Decide>(
     }
     Ok(Walk {
         roots,
+        brackets,
         touches,
         refused,
     })
@@ -1237,8 +1283,8 @@ mod subdivision_guard_rows {
     fn a_fourth_harmonic_graze_is_not_read_clear() {
         let piece = core::f64::consts::TAU / f64::from(SUBDIVISION_START);
         let (l, r) = (
-            (-PI + piece * 7.0) + piece * SPLITS[0],
-            (-PI + piece * 8.0) + piece * SPLITS[0],
+            (-PI + piece * 7.0) + piece * SPLITS[0].get(),
+            (-PI + piece * 8.0) + piece * SPLITS[0].get(),
         );
         let at = l + (r - l) / 2.0;
         let (s3, c3) = (3.0 * at).sin_cos();
@@ -1737,7 +1783,7 @@ mod review_5993_recut_rows {
                 let from = base + piece * f64::from(k);
                 !SPLITS.iter().any(|&s| {
                     matches!(
-                        decide(ROWS.side(), Margin::of(value(from + piece * s)), band),
+                        decide(ROWS.side(), Margin::of(value(from + piece * s.get())), band),
                         Ok(Sign::Positive | Sign::Negative)
                     )
                 })
@@ -1841,7 +1887,7 @@ mod review_5993_recut_rows {
         println!("double: dropped {} -> {got:?}", dropped(&f, eps));
         assert!(got.is_err(), "a double root certified: {got:?}");
         let piece = core::f64::consts::TAU / f64::from(SUBDIVISION_START);
-        let at = -PI + piece * 9.0 + piece * SPLITS[0];
+        let at = -PI + piece * 9.0 + piece * SPLITS[0].get();
         // sin(t − at) · 1e-3: roots at `at` and `at + π`.
         let (s, c) = at.sin_cos();
         let f = DegreeTwo::new(0.0, -1e-3 * s, 1e-3 * c, 0.0, 0.0).poly();

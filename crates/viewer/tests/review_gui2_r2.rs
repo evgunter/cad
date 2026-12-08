@@ -1127,7 +1127,7 @@ fn the_two_mappings_partition_the_event_stream() {
 // -------------------------------------------------------------------
 
 /// One value: a viewport pick lights the owning feature's tree row and
-/// fills the property panel, and a tree click needs no pick.
+/// fills the property panel, and a graph click needs no pick.
 #[test]
 fn the_viewport_and_the_tree_read_one_selection() {
     let (doc, extrude) = slab(0.03, 0.02, 0.01, "r2-unity");
@@ -1741,6 +1741,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 probe: None,
                 placed: None,
                 outside: false,
+                stand_in: false,
             }],
             delta(),
         );
@@ -1764,6 +1765,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 probe: None,
                 placed: None,
                 outside: false,
+                stand_in: false,
             }],
             delta()
         )

@@ -728,15 +728,11 @@ fn an_in_band_ball_clearance_skips_the_ray() {
                 .get_edge(cavity.get_half_edge(he).unwrap().edge)
                 .unwrap();
             let c = cavity.get_curve_geom(e.curve).unwrap().certified().unwrap();
-            let geom::Curve3::Spiric {
-                major_radius: rr,
-                minor_radius: r,
-                offset,
-                ..
-            } = *c.carrier()
-            else {
+            let geom::Curve3::Spiric { ring, offset, .. } = *c.carrier() else {
                 continue;
             };
+            let rr = ring.major_radius();
+            let r = ring.minor_radius();
             let (t0, t1) = c.params();
             let (speed, _) = geom::spiric_period_rate_bounds(rr, r, offset);
             let center = c.carrier().eval(0.5 * (t0 + t1));

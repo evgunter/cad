@@ -18,7 +18,7 @@ use crate::shared::surf::at_apex;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
-use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
+use geom_core::{Bounds, Decide, Interval, Point3, Vec3};
 
 /// A cone frame: apex, axis, the radial direction the tangency lies
 /// along, and the seam's turn from it about the axis.
@@ -69,7 +69,7 @@ fn served<T: Decide + Bounds>(
     cone: &Surface<f64>,
     plane: &Surface<f64>,
 ) -> Option<[(f64, f64); 3]> {
-    let lift = |s: &Surface<f64>| s.map_scalar(<T as Real>::from_f64);
+    let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
     let cone = lift(cone);
     let got = plane_cone_section(&lift(plane), &cone, &at_apex(&cone, T::one()), band());
     let Ok(PlaneConeSection::ApexTangentLine(Curve3::Line(geom::Line { dir, .. }))) = got else {
@@ -88,7 +88,7 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
         let (st, ct) = f.seam_turn.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(f.apex, a, r * ct + ortho * st),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let grazed = a * alpha.cos() + r * alpha.sin();
         for tau in TAUS.map(|t| t * e) {
@@ -140,7 +140,7 @@ fn a_far_stated_grazing_plane_is_read_to_its_gaps_rounding() {
             t * alpha.cos() - n * alpha.sin(),
             Vec3::unit_z(),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let stated_at = |origin: Point3<f64>| Surface::Plane {
         frame: geom::Frame::new(origin, n, Vec3::unit_z()),

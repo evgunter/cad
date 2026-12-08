@@ -158,7 +158,9 @@ impl<T: Decide> BoundSupport<T> {
 
     /// A bisector of a sector on `face` (outward unit normal `n`) along
     /// the unit `dir`, levered at `arm`: it bends as the face's normal
-    /// section along it.
+    /// section along it. A row's bisector: the star's are its dividers
+    /// ([`crate::star::Bound::support`]).
+    #[cfg(test)]
     pub(crate) fn bisector(
         arm: geom_core::Lever<T>,
         dir: Vec3<T>,
@@ -172,7 +174,8 @@ impl<T: Decide> BoundSupport<T> {
     }
 
     /// A bisector of a straight section, levered at `arm`: a sector on a
-    /// plane, or a ruling.
+    /// plane, or a ruling. A row's bisector, as [`Self::bisector`].
+    #[cfg(test)]
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
@@ -811,12 +814,15 @@ fn first_order_as<T: Decide>(
 ///
 /// # Why a definite first-order verdict is charged on a curved face
 ///
-/// The verdict is the bound's side NEAR THE VERTEX: a bound whose
-/// first-order departure `s = |d̂·n̂|` from the face's tangent plane
-/// is nonzero lies on that side of the face for every small enough
-/// distance, whatever the face's curvature and whatever the bound's
-/// own. What the charge asks is whether that side is RESOLVED at the
-/// band.
+/// A first-order verdict is the side of the bound's tangent ray. A side
+/// is the side of a stretch the band tells from the face: by the end
+/// rule a stretch that stays within the band of the face from the
+/// vertex is the vertex's meeting, so a side that holds only that near
+/// the vertex is no side. A bound with a curve behind it is read where
+/// it goes past the vertex, by its departure
+/// (`boolean::sectors::side_read`); for a bound read here the charge
+/// asks whether the tangent ray's side clears the band before the
+/// face's bend could bring it back.
 ///
 /// It reads the bound's tangent ray, not points of the bound. At
 /// distance `l` along the ray, the face departs its tangent plane by
@@ -1297,6 +1303,149 @@ fn in_one_gap(diag: Indeterminate) -> bool {
     }
 }
 
+/// **A sector's bounds' curves and its face's carrier**
+/// (`boolean::sectors::BoolSector::carried`).
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
+    /// The start bound's curve out of the base vertex: its edge, or a
+    /// divider's section of its face; `None` where it has neither.
+    pub start: Option<BoundCurve<T>>,
+    /// The end bound's curve.
+    pub end: Option<BoundCurve<T>>,
+    /// The face's carrier, where the face has a tangent plane at the
+    /// vertex.
+    pub face: Option<geom::Surface<T>>,
+    /// A spline carrier's certified arm, which a bound's side of it is
+    /// charged at; `None` for any other carrier. `W` names the face to a
+    /// refusal.
+    pub arm: Option<ChartLever<T, W>>,
+    /// The base vertex's point.
+    pub at: Point3<T>,
+}
+
+/// **A spline face's charge lever at a vertex, read when a charge first
+/// asks**: its chart's certified arm at the vertex over the farthest
+/// reach of the vertex's own bounds ([`geom_brep::NurbsLaneOf::chart_arm`],
+/// as a pierce of a spline face reads it), or why none is read. A
+/// spline's least radius of curvature is poison, so this is the only
+/// lever it has. `who` names the face to a refusal.
+///
+/// The arm bounds the chart's bend within its own radius of the vertex,
+/// not along every bound a charge reads: a bound of the partner star may
+/// reach further. A charge stays within it by its own shape, not by this
+/// lever: the sagitta charge reads no further than `slope·lever/2`, half
+/// the arm (`sagitta_charge`), and a cut ray's `L/arm` past the arm is at
+/// least one, past any sine (`boolean::sectors::cut_ray`).
+#[derive(Clone, Debug)]
+pub(crate) struct ChartLever<T: geom_core::Real, W> {
+    /// Whose face it is, for the reader's refusal.
+    pub who: W,
+    chart: SplineChart<T>,
+    at: Point3<T>,
+    reach: Option<T>,
+    /// The scalar's certified arm reader; `None` where `T` certifies
+    /// none ([`crate::props::AtRestPolicy::nurbs_lane`]).
+    lane: Option<ChartArm<T>>,
+    read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
+}
+
+/// A spline carrier's chart ([`geom::Surface::spline_chart`]), held.
+#[derive(Clone, Debug)]
+enum SplineChart<T: geom_core::Real> {
+    Nurbs(std::sync::Arc<geom::NurbsSurface<T>>),
+    Approx(std::sync::Arc<geom::ApproxSurface<T>>),
+}
+
+impl<T: geom_core::Real> SplineChart<T> {
+    fn of(surface: &geom::Surface<T>) -> Option<Self> {
+        match surface {
+            geom::Surface::Nurbs(n) => Some(Self::Nurbs(n.clone())),
+            geom::Surface::Approx(a) => Some(Self::Approx(a.clone())),
+            _ => None,
+        }
+    }
+
+    fn chart(&self) -> &geom::NurbsSurface<T> {
+        match self {
+            Self::Nurbs(n) => n,
+            Self::Approx(a) => a.fit(),
+        }
+    }
+}
+
+/// [`geom_brep::NurbsLaneOf::chart_arm`], at a scalar that certifies.
+type ChartArm<T> =
+    fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, geom_brep::ChartArmRefusal>;
+
+impl<T: crate::props::AtRestPolicy, W> ChartLever<T, W> {
+    /// The lever of `surface`, the face `who`'s carrier, at its vertex
+    /// `at`, whose bounds reach no further than `reach` (`None`: over no
+    /// length); `None` where the carrier is no spline.
+    pub(crate) fn new(
+        who: W,
+        surface: &geom::Surface<T>,
+        at: Point3<T>,
+        reach: Option<T>,
+    ) -> Option<Self> {
+        fn arm<T: crate::props::AtRestPolicy>(
+            chart: &geom::NurbsSurface<T>,
+            p: Point3<T>,
+            reach: T,
+        ) -> Result<f64, geom_brep::ChartArmRefusal> {
+            T::nurbs_lane()
+                .ok_or(geom_brep::ChartArmRefusal::NoLane)
+                .and_then(|lane| geom_brep::NurbsLaneOf::chart_arm(lane, chart, p, reach))
+        }
+        Some(Self {
+            who,
+            chart: SplineChart::of(surface)?,
+            at,
+            reach,
+            lane: T::nurbs_lane().is_some().then_some(arm::<T> as ChartArm<T>),
+            read: std::sync::OnceLock::new(),
+        })
+    }
+}
+
+impl<T: geom_core::Real, W> ChartLever<T, W> {
+    /// The chart's certified arm at the vertex.
+    ///
+    /// # Errors
+    ///
+    /// Why no arm is read: no certifying lane at `T`, or the chart's own
+    /// refusal there.
+    pub(crate) fn arm(&self) -> Result<f64, geom_brep::ChartArmRefusal> {
+        *self.read.get_or_init(|| {
+            let lane = self.lane.ok_or(geom_brep::ChartArmRefusal::NoLane)?;
+            lane(
+                self.chart.chart(),
+                self.at,
+                self.reach.unwrap_or_else(T::zero),
+            )
+        })
+    }
+
+    /// The same lever with no certifying lane, as a scalar that
+    /// certifies none holds it.
+    #[cfg(test)]
+    pub(crate) fn unread(self) -> Self {
+        Self { lane: None, ..self }
+    }
+}
+
+/// **A curve out of a vertex, as its departure is read**: its carrier,
+/// its parameters, and the end at the vertex.
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCurve<T: geom_core::Real> {
+    /// The carrier.
+    pub carrier: geom::Curve3<T>,
+    /// Its parameters.
+    pub params: (T, T),
+    /// The end at the vertex: `Start` where the bound's half-edge walks
+    /// `t₀ → t₁`.
+    pub from: geom_brep::curve_pair::SpanEnd,
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1321,7 +1470,12 @@ mod tests {
             t.dot(bend).abs() < 1e-15,
             "the bend is square to the tangent"
         );
-        let carrier = geom::Curve3::circle(Point3::origin() + bend, t.cross(bend), 1.0, -bend);
+        let carrier = geom::Curve3::circle(
+            Point3::origin() + bend,
+            t.cross(bend),
+            geom_core::Size::fixture(1.0),
+            -bend,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -1450,7 +1604,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: 0.5,
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()), true),
@@ -1722,29 +1876,28 @@ mod tests {
                 "cylinder",
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
             ),
             (
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: 0.5,
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
             ),
             (
                 "sphere",
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.9,
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
             ),
             (
                 "torus",
                 geom::Surface::Torus {
                     frame: geom::Frame::new(o, a, u),
-                    major_radius: 2.0,
-                    minor_radius: 0.6,
+                    ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -1819,8 +1972,12 @@ mod tests {
                         let radius = 1.0 / k;
                         let center = p + toward * radius;
                         let u_ref = (p - center).normalize();
-                        let carrier =
-                            geom::Curve3::circle(center, u_ref.cross(d).normalize(), radius, u_ref);
+                        let carrier = geom::Curve3::circle(
+                            center,
+                            u_ref.cross(d).normalize(),
+                            geom_core::Size::fixture(radius),
+                            u_ref,
+                        );
                         let span = 0.5 * k;
                         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
                         let tangent = carrier.deriv(0.0);
@@ -1843,7 +2000,7 @@ mod tests {
                         let c = p + n * (side * rad);
                         let own = geom::Surface::Sphere {
                             frame: geom::Frame::new(c, n.cross(d).normalize(), d),
-                            radius: rad,
+                            radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                         };
                         let own_n = (p - c).normalize();
                         (
@@ -1930,7 +2087,12 @@ mod tests {
         // toward unit `c`, over `span` radians.
         let arc = |p: Point3<f64>, t: Vec3<f64>, c: Vec3<f64>, radius: f64, span: f64| {
             let u_ref = -c;
-            let carrier = geom::Curve3::circle(p + c * radius, u_ref.cross(t), radius, u_ref);
+            let carrier = geom::Curve3::circle(
+                p + c * radius,
+                u_ref.cross(t),
+                geom_core::Size::fixture(radius),
+                u_ref,
+            );
             let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
             let tangent = carrier.deriv(0.0);
             let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -1985,7 +2147,7 @@ mod tests {
         );
         let cyl = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(1.0, 0.0, 0.0);
         for (outward, across, wide, tight) in [(x, a, a, b), (-x, b, b, a)] {
@@ -2013,7 +2175,7 @@ mod tests {
         }
         let sph = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(0.0, 0.0, 1.0);
         assert_eq!(side(&sph, p, z, line(p, x, 0.3)), a, "ball line");
@@ -2027,7 +2189,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: q,
+            half_angle: geom::HalfAngle::fixture(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
@@ -2052,8 +2214,7 @@ mod tests {
         assert_eq!(side(&cone, p, n, arc(p, y, -x, 2.0, q)), a, "cone wide arc");
         let tor = |minor| geom::Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: minor,
+            ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
         };
         let p = pt(3.0, 0.0, 0.0);
         assert_eq!(side(&tor(1.0), p, x, line(p, y, 0.3)), a, "outer parallel");
@@ -2133,7 +2294,12 @@ mod tests {
         span: f64,
     ) -> (Vec3<f64>, BoundSupport<f64>) {
         let (radius, u_ref) = (1.0 / k, -toward);
-        let carrier = geom::Curve3::circle(p + toward * radius, u_ref.cross(d), radius, u_ref);
+        let carrier = geom::Curve3::circle(
+            p + toward * radius,
+            u_ref.cross(d),
+            geom_core::Size::fixture(radius),
+            u_ref,
+        );
         let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
@@ -2158,7 +2324,7 @@ mod tests {
         let o = Point3::new(shift, 0.0, 0.0);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, x, z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let d = Vec3::new(1.0, 1.0, 0.0).normalize();
         let p = o + z;
@@ -2186,7 +2352,7 @@ mod tests {
     /// - Bending a little less, the circle is back outside at its arm,
     ///   against its parting's side: a typed refusal.
     /// - Each of these reads alike at 0, 10, 100 and 1000 m from the
-    ///   origin and at 1e4 m, at the default band and at `ε = 1e-12`.
+    ///   origin and at 1e4 m, at the run's band.
     #[test]
     fn a_partings_verdict_stands_on_the_edges_own_point_at_its_arm() {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
@@ -2207,14 +2373,15 @@ mod tests {
             arc_offset_at_its_arm(across) > 1e-3 && (across - 0.5) * 0.5 > 1e-3,
             "the shallower circle stands outside at its arm while it parts inside"
         );
-        for b in [band(), Band::new(1e-12, 1e-11).unwrap()] {
+        {
+            let b = band();
             let r = 2.2 * b.escalate();
             for shift in [0.0, 10.0, 100.0, 1000.0, 1e4] {
                 let o = Point3::new(shift, 0.0, 0.0);
                 let what = format!("ε {:e}, {shift} m", b.zero());
                 let ball = geom::Surface::Sphere {
                     frame: geom::Frame::new(o - z * r, z, x),
-                    radius: r,
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 let line = (
                     x * r,
@@ -2271,7 +2438,7 @@ mod tests {
         let w = z.cross(d);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let descent = |cos_psi: f64, arm: f64| {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
@@ -2320,7 +2487,7 @@ mod tests {
             let d = match *s {
                 geom::Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
-                    (q - center).norm() - radius
+                    (q - center).norm() - radius.get()
                 }
                 geom::Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2329,7 +2496,7 @@ mod tests {
                         dir: geom::stated_direction(axis),
                     }
                     .distance(q)
-                        - radius
+                        - radius.get()
                 }
                 _ => unreachable!("a sphere or a cylinder"),
             };
@@ -2348,12 +2515,12 @@ mod tests {
                 let s = if cylinder {
                     geom::Surface::Cylinder {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Sphere {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 };
                 let t = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
@@ -2383,7 +2550,7 @@ mod tests {
                 let carrier = geom::Curve3::circle(
                     p + toward * radius_c,
                     (-toward).cross(d),
-                    radius_c,
+                    geom_core::Size::fixture(radius_c),
                     -toward,
                 );
                 let at_arm = off(&s, n, p, carrier.eval((arm / radius_c).min(span)));

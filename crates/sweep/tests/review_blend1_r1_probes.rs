@@ -113,7 +113,7 @@ fn verdict(body: &Body<f64>, rim: EdgeKey) -> Result<(), BlendError> {
         &BlendRequest {
             body,
             edges: vec![rim],
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
     )
@@ -240,7 +240,7 @@ fn r1_the_coaxiality_predicate_is_the_first_to_speak_on_the_tilted_cap() {
 /// battery and carves through the public door, exactly as the same
 /// rim built from two semicircles does: `walk_chains` records each
 /// junction WITH the two links it found incident there
-/// (`battery::Junction`), so the G1 check reads the two tangents that
+/// (`blend::Junction`), so the G1 check reads the two tangents that
 /// actually meet at the vertex. A pairing by list position — the
 /// closing vertex listed first against links `[0, 1, 2]` — reads one
 /// FAR-end tangent per junction and refuses `ChainNotG1` at 120°
@@ -272,7 +272,7 @@ fn r1_a_three_arc_rim_carves_where_a_two_arc_rim_does() {
             &BlendRequest {
                 body,
                 edges: arcs,
-                size: 0.05,
+                size: geom_core::Size::fixture(0.05),
             },
             band(),
         )
@@ -348,9 +348,11 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
         sense: true,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&x), side(&tilted), &axis, 0.0, 1.0);
-    let geom_brep::WedgeVerdict::InBand(escalation) =
-        geom_brep::edge_wedge_over(&walk, geom_core::test_support::fixture_lever(1.0), band())
-    else {
+    let geom_brep::WedgeVerdict::InBand(escalation) = geom_brep::edge_wedge_over(
+        &walk,
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        band(),
+    ) else {
         panic!("a 5ε wedge escalates");
     };
     let escalated = BlendError::WedgeUnsettled {
@@ -504,7 +506,7 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
             &BlendRequest {
                 body: &body,
                 edges: arcs,
-                size: 0.05,
+                size: geom_core::Size::fixture(0.05),
             },
             band(),
         )

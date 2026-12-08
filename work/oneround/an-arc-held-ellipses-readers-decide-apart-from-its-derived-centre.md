@@ -2,13 +2,15 @@
 id: an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre
 kind: unit
 title: Readers of an arc-held ellipse decide from its derived centre with no charge: curve_pair::meet misses, the plane door says Miss for the ellipse's own plane, on_carrier says Off inside the gap
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 branch: oneround/conic-pair-readers
 parent: the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre
 refs: [7203, 7510]
+closed: 2026-12-01
+pr: 7543
 ---
 
 
@@ -163,7 +165,7 @@ Every reading of where a conic is that `curve_pair` makes (`pose.rs`, `pose/wind
 
 **All of `curve_pair/` was in scope from the start; the six above are in it and each reproduction becomes a row.** **Extended on the 23rd to the two readers above** (`curve_face::pose::plane_conic`'s belly graze, which reads `curve_pair::pose::height`; `Curve3::clearance`'s ellipse arm in `geom/src/curves/on_carrier.rs`) **and to any further reader the lane's sweep table marks as answering wrongly**: each re-posed from the stored point through the conic, or metered so that it refuses.
 
-Acceptance: the reproductions above as rows, and the lane's ladder (`a` from 1e4 to 1e9, fat and thin, line and circle doors, near the anchor and far from it) at 1e-9 and 1e-12 against the 60-digit oracle: no pose certified wrongly, and every refusal that remains named and metered. A differential against the base: every verdict that moves, judged against the oracle.
+Acceptance: the reproductions above as rows, and the lane's ladder (`a` from 1e4 to 1e9, fat and thin, line and circle doors, near the anchor and far from it) at 1e-6, 1e-9 and 1e-12 against the 60-digit oracle, each pose marked in the session box or past it and joined to the base: no pose whose spans lie in the session box, on an ellipse whose parameter is zero at its anchor, is certified wrongly, nor newly wrong against the base, and every refusal that remains is named and metered. The first cut ("no pose certified wrongly") was not met and was re-cut on 2026-11-23: the wrong certificates left stand 1.2e4 m or more from the stored point, past the box, where the README's statement about rounding does not reach and no site charges a coordinate's rounding; they are the row `a-meeting-on-an-arc-held-ellipse-away-from-its-anchor-is-certified-past-its-evaluators-rounding`.
 
 ## From GERM (2026-11-23, PR 7553): the belly is read through the conic; two plane readers folded in
 
@@ -197,3 +199,16 @@ Evidence for item 1 (the router and the slant), from PR 7553's rows:
   - The case: a centre-held ellipse at far 1e6, seed `0x310ae3910d809302`. The exact belly is +7.5e-13 and `belly_along` reads it in the zero band.
   - What drops it: `place`'s `b.clear_by(k.point_at(θ), e)`. The carrier walk (`Curve3::clear_by`, CONIC's `on_carrier.rs`) reads the conic clear of its own point because both are evaluated about the far centre at `u·far`, so the pose answers `Apart`.
   - Filed on CONIC as `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre`. The fix to `place`, or to the walk, serves both placements.
+
+## Closed (2026-12-01, PR 7543)
+
+Every reading of where a conic is that `curve_pair` makes, the plane door (`curve_face::pose::plane_conic`) and `Curve3::clearance`'s ellipse arm read from the point the conic stores, through the conic: a point's height over its plane, a line's or a plane's height along it as a first harmonic about the stored point (an opaque `Height`, whose roots are posed from its own extremes), a foreign point's parameter and level. Nothing outside `conic.rs` learns the placement. The reproductions above are rows. On the ladder as re-cut, at 1e-6, 1e-9 and 1e-12 and on both lanes, no pose in the session box is certified wrongly or newly wrong against the base, and no reading a body reaches is newly refused.
+
+What is left, each on its own row:
+
+- the wrong certificates past the session box, on spans no door asks the box of: `a-meeting-on-an-arc-held-ellipse-away-from-its-anchor-is-certified-past-its-evaluators-rounding`;
+- where the re-posed readers refuse and the base answered rightly (the circle door's basin at Interval, a small ellipse 30 ε off an arc-held one): `an-arc-held-pairs-new-refusals-at-interval-and-at-a-coplanar-touch`;
+- a minute spent refusing two thin arc-held ellipses at Interval: `an-interval-meeting-of-two-thin-arc-held-ellipses-spends-a-minute-to-refuse`;
+- the arc-held rows' census of excused refusals, kept by hand: `the-arc-held-rows-refusals-are-a-census-kept-by-hand-in-the-test`;
+- on CONIC: the belly and the height reading two models at f64 (`a-conics-belly-and-height-read-two-models-at-f64`, a design question), and the ring path's section-arc plane stated at the derived centre (`a-section-arcs-plane-in-the-ring-path-is-stated-at-the-conics-derived-centre`);
+- on ONEHOME: that a frame at an enclosure holds a rotation only because every mint makes one, which the readers' meet rests on (`an-enclosure-frame-holds-a-rotation-by-its-mints-and-no-type-states-it`).

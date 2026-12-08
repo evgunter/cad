@@ -1008,10 +1008,13 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
             .refused_cells
             .iter()
             .partition(|cell| cell.ends_with(&format!(": {OVERLAP}")));
-        let pinned = OVERLAPPING
-            .iter()
-            .find(|(scene, _)| scene == label)
-            .map_or(0, |&(_, n)| n);
+        let pinned_in = |table: &[(&str, usize)]| {
+            table
+                .iter()
+                .find(|(scene, _)| scene == label)
+                .map_or(0, |&(_, n)| n)
+        };
+        let pinned = pinned_in(OVERLAPPING);
         if !others.is_empty()
             || overlaps.len() != pinned
             || tally.wrong + tally.missing + tally.doubled > 0

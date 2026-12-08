@@ -52,9 +52,9 @@ use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn};
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
-    PathNoCornerReason, PieceRole, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure,
-    SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
-    replay_recording,
+    PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
+    ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
+    Verb, arc_specs_at, chain_shape, replay, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -295,9 +295,12 @@ impl HeldStep {
                 .iter()
                 .map(|step| Self(LoopProgram::Chain(vec![step.clone()])))
                 .collect(),
+            // A block is held whole until the editor writes one
+            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
             whole @ (LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. }) => vec![Self(whole.clone())],
+            | LoopProgram::Rectangle { .. }
+            | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
         }
     }
 
@@ -313,7 +316,8 @@ impl HeldStep {
             Self(
                 whole @ (LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Rectangle { .. }),
+                | LoopProgram::Rectangle { .. }
+                | LoopProgram::Each { .. }),
             ),
         ] = rows
         {
@@ -325,7 +329,8 @@ impl HeldStep {
                 LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Rectangle { .. } => {
+                | LoopProgram::Rectangle { .. }
+                | LoopProgram::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
@@ -399,6 +404,21 @@ impl HeldStep {
             unreachable!("a held step is a one-step program")
         };
         shape
+    }
+
+    /// **The path verb this step is written with** — `None` for the
+    /// heading along a trace, which the editor says in words of its own
+    /// ([`Self::words`]) though it lowers to `toward`.
+    #[must_use]
+    pub fn verb(&self) -> Option<Verb> {
+        match &self.0 {
+            LoopProgram::Chain(steps)
+                if matches!(steps.as_slice(), [ProgramStep::AlongTrace { .. }]) =>
+            {
+                None
+            }
+            _ => Some(self.shape().verb()),
+        }
     }
 
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
@@ -546,9 +566,20 @@ impl HeldStep {
 
     /// **The step in words, as it is written** — what the editor shows
     /// for a step it has no view of: its verb, any trace it reads, and
-    /// each argument's formula.
+    /// each argument said in the one shape ([`crate::props::Equation`]):
+    /// `x = w / 2 = 0.05 m`, from its row in `rows` (the argument as the
+    /// draft holds it, [`crate::props::slot_equation`]). An argument
+    /// with no row is said from its formula alone, as `doc` writes a
+    /// formula (`Doc::unparse`, which names the variables it reads), its
+    /// value unread ([`crate::props::NO_VALUE`]) where an expression
+    /// drives it.
     #[must_use]
-    pub fn words(&self) -> String {
+    pub fn words(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        rows: &[(StepArg, crate::props::SlotRow)],
+        notation: Notation,
+    ) -> String {
         let mut said = match &self.0 {
             LoopProgram::Chain(steps) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
@@ -572,7 +603,27 @@ impl HeldStep {
             _ => self.shape().verb().to_string(),
         };
         for (arg, formula) in self.args() {
-            said.push_str(&format!(", {} {formula}", arg.label()));
+            let label = arg.label();
+            let argument = match rows.iter().find(|(each, _)| *each == arg) {
+                Some((_, row)) => {
+                    crate::props::slot_equation(row, Some(label), notation).to_string()
+                }
+                None => {
+                    let written = doc.unparse(&formula);
+                    let literal = formula.literal_value().is_some();
+                    crate::props::Equation {
+                        name: Some(label),
+                        expression: (!literal).then_some(written.as_str()),
+                        value: if literal {
+                            written.clone()
+                        } else {
+                            crate::props::NO_VALUE.to_owned()
+                        },
+                    }
+                    .to_string()
+                }
+            };
+            said.push_str(&format!(", {argument}"));
         }
         said
     }
@@ -915,9 +966,11 @@ impl core::error::Error for HeldRefusal {}
 // The preview: what the loops being authored would actually draw
 // ------------------------------------------------------------------
 
-/// **The plane a profile is drawn on, as the viewport shows it**: the
-/// profile's own `xy`, which a profile reads no frame to place — drawn
-/// at the world's `xy`, the kernel's own mint ([`SketchPlane::xy`]).
+/// **The plane a profile is authored on**: the profile's own `xy`, the
+/// kernel's own mint ([`SketchPlane::xy`]). A free profile stands in no
+/// space, so where it is drawn is the picture's alone: here, under a
+/// display frame of its own, the identity until it is free-moved
+/// ([`crate::display::FrameKey::Profile`]).
 pub fn profile_plane() -> SketchPlane<f64> {
     SketchPlane::xy()
 }
@@ -1228,8 +1281,7 @@ pub enum PreviewHold<'a> {
 
 impl PreviewHold<'_> {
     /// **How loud a surface draws this hold** — the salience read off
-    /// the value, as [`crate::session::Standing::tone`] reads it off a
-    /// selection.
+    /// the value.
     ///
     /// [`Self::OpenChain`] and [`Self::Unfinished`] are
     /// [`Tone::Advisory`], whatever refusal the second carries: the
@@ -1625,6 +1677,9 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
         WrittenLoopFault::Trace(refusal) => {
             unreachable!("steps at plain numbers read no trace, yet {refusal}")
         }
+        WrittenLoopFault::Block { loop_, .. } => {
+            unreachable!("steps lowered one loop each hold no block, yet loop {loop_} is one")
+        }
     })
 }
 
@@ -1655,7 +1710,7 @@ fn preview_replayed(
         let refused = refusal(index, &error);
         let unfinished = refused.is_unfinished();
         let close = match unfinished.then(|| replay_provisionally_closed(steps, tol)) {
-            Some(Ok((replayed, _))) => {
+            Some(Ok(Closed { replayed, .. })) => {
                 loops.push(replayed);
                 ends.push(LoopEnd::Unfinished(None));
                 continue;
@@ -1764,10 +1819,7 @@ fn preview_replayed(
 /// the close runs straight on, and another spelling that happens to
 /// replay is not an answer to that. Any other refusal is said in
 /// `line_to Start`'s words.
-fn replay_provisionally_closed(
-    steps: &[Step<f64>],
-    tol: Tol,
-) -> Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>> {
+fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
     let closed_by = |straight_on: bool, seam_declared: bool| {
         let start = if seam_declared {
             Target::StartArriving
@@ -1781,7 +1833,11 @@ fn replay_provisionally_closed(
         } else {
             Step::LineTo(start)
         });
-        replay_recording(&closed, tol)
+        replay_recording(&closed, tol).map(|(replayed, structure)| Closed {
+            replayed,
+            structure,
+            steps: closed,
+        })
     };
     let first = match closed_by(false, false) {
         Ok(replayed) => return Ok(replayed),
@@ -1804,6 +1860,14 @@ fn replay_provisionally_closed(
             Err(next) => kind = kind_of(&next),
         }
     }
+}
+
+/// **A chain [`replay_provisionally_closed`] closed**: its replay, the
+/// replay's record, and the steps it replayed, the close among them.
+struct Closed {
+    replayed: ConstructedLoop<f64>,
+    structure: ReplayStructure,
+    steps: Vec<Step<f64>>,
 }
 
 /// **A prefix [`prefix_loop`] draws**: its replay, whether the
@@ -1925,28 +1989,42 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     Some(closed)
 }
 
-/// `prefix` replayed under the provisional close, when the close drew
-/// exactly one segment and that segment is its own leg — read off the
-/// replay's record of which step drew which piece, so what counts as
-/// "completing something pending" is the driver's answer and not this
-/// module's.
+/// `prefix` replayed under the provisional close, when the close
+/// fills nothing but its own leg and drew it — read off the walk's
+/// schedule of the closed chain and the replay's record of the pieces
+/// the close owns, so what counts as "completing something pending" is
+/// the namer's answer and not this module's. A close that resolves a
+/// pending fillet fills that fillet's pieces beside its leg, and one
+/// that closes on a seam fillet retrims the first piece.
 fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
-    let (replayed, structure) = replay_provisionally_closed(prefix, tol).ok()?;
+    let Closed {
+        replayed,
+        structure,
+        steps,
+    } = replay_provisionally_closed(prefix, tol).ok()?;
     let close = prefix.len();
-    let drew: Vec<PieceRole> = structure
-        .pieces
-        .iter()
-        .filter(|piece| piece.step == close)
-        .map(|piece| piece.role)
-        .collect();
-    let only_its_leg = match drew.as_slice() {
-        [role] => match role {
-            PieceRole::Leg => true,
-            PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut | PieceRole::Piece(_) => false,
-        },
-        _ => false,
+    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
+    // The replay walked these steps and lowered them, so the walk
+    // admits them.
+    let schedule = chain_shape(&forms)
+        .unwrap_or_else(|fault| {
+            unreachable!(
+                "the walk refuses a provisionally closed chain its replay drew ({fault:?}): \
+                 the replay fills the walk's schedule"
+            )
+        })
+        .schedule;
+    let its_leg = Piece {
+        step: close,
+        role: PieceRole::Leg,
     };
-    only_its_leg.then_some(replayed)
+    let fills_only_its_leg = schedule.step(close).iter().all(|item| match item.settles {
+        Settles::Fill(piece) => piece == its_leg,
+        Settles::Joint { .. } => true,
+        Settles::Retrim(_) => false,
+    });
+    let drew_it = structure.owned(close).count() == 1;
+    (fills_only_its_leg && drew_it).then_some(replayed)
 }
 
 /// **One committed outline, flattened for drawing**: a profile, or a
@@ -1969,14 +2047,15 @@ pub struct CommittedProfile {
     /// Whether this is a datum's square rather than a profile's loops:
     /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
     pub datum: bool,
-    /// The space whose picture this drawing is in — the node's own, or
-    /// the one a copy showing it is drawn in — `None` for a node in no
-    /// space: what its display frame and a space's hide are read off
+    /// The picture this drawing is in — the space of the node's own, or
+    /// the one a copy showing it is drawn in, or a free profile's own:
+    /// what its display frame and a space's hide are read off
     /// ([`crate::display::DisplayView::outline`]).
-    pub space: Option<pncad::document::VarId>,
-    /// The copy whose motion carries this drawing into `space` — the
-    /// outermost of the copies showing it ([`crate::world::Showing`]) —
-    /// `None` where its space is drawn itself: what the placement
+    pub frame: crate::display::FrameKey,
+    /// The copy whose motion carries this drawing into the space of
+    /// `frame` — the outermost of the copies showing it
+    /// ([`crate::world::Showing`]) — `None` where its space is drawn
+    /// itself: what the placement
     /// editor's carry of that copy is read off, as for the copy's body
     /// ([`crate::display::DisplayView::outline`]).
     pub copy: Option<RecipeNodeId>,
@@ -2030,7 +2109,7 @@ pub fn committed(
     except: Option<RecipeNodeId>,
 ) -> CommittedProfiles {
     let mut out = CommittedProfiles::default();
-    let shown = crate::world::shown_spaces(doc);
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
     for node in doc.ids() {
         if Some(node) == except {
             continue;
@@ -2059,13 +2138,38 @@ pub fn committed(
             };
             out.drawn.push(CommittedProfile {
                 plane: SketchPlane::from_frame(frame),
-                space,
+                frame: crate::display::FrameKey::drawn(space, node),
                 copy,
                 ..drawn.clone()
             });
         }
     }
     out
+}
+
+/// **The picture an edit preview of `node` is drawn in**: its own
+/// space's, or a free profile's own ([`crate::display::FrameKey`]) — the
+/// key the preview is carried by through
+/// [`crate::display::DisplayView::outline_map`], as its committed
+/// drawing is, so opening the edit leaves the outline where it was
+/// drawn.
+pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::display::FrameKey {
+    crate::display::FrameKey::drawn(doc.node_space(node), node)
+}
+
+/// **`plane` carried by the display map `map`** — the plane a drawing
+/// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
+/// moves it — or `plane` itself under none. A display map is a rigid
+/// motion ([`pncad::document::Frame::admission_fault`] refuses any
+/// other), so the image is a plane.
+pub fn carried_plane(
+    plane: SketchPlane<f64>,
+    map: Option<pncad::geom_core::Affine3<f64>>,
+) -> SketchPlane<f64> {
+    let Some(map) = map else {
+        return plane;
+    };
+    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
 }
 
 /// **Where the picture shows the space `space`**
@@ -2117,9 +2221,10 @@ fn datum_drawing(
     evaluation: &Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Option<CommittedProfile> {
-    let pncad::document::ValuePayload::Datum(frame) = &evaluation.value(node)?.payload else {
+    let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
         return None;
     };
+    let frame = datum.frame();
     let h = DATUM_HALF;
     let open = |points: Vec<[f64; 2]>| PreviewLoop {
         vertices: (0..points.len()).collect(),
@@ -2140,7 +2245,7 @@ fn datum_drawing(
             open(vec![[0.0, 0.0], [0.0, h]]),
         ],
         datum: true,
-        space: doc.node_space(node),
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     })
 }
@@ -2180,7 +2285,7 @@ fn drawing(
                 plane: *profile.validated.plane(),
                 loops,
                 datum: false,
-                space: doc.node_space(node),
+                frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
             .map_err(|_| ()),
@@ -2226,6 +2331,43 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
         "{choice} is not well-typed here — the tip is {}",
         tip_state_words(state)
     )
+}
+
+/// **A verb on hover**: what it does ([`Verb::meaning`]), then which
+/// tips it follows ([`verb_follows`]) — one line each, the same two
+/// lines wherever a verb is offered.
+pub fn verb_hover(verb: Verb) -> String {
+    format!("{}\n{}", verb.meaning(), verb_follows(verb))
+}
+
+/// **A verb the tip refuses, on hover**: the refusal
+/// ([`not_well_typed`]), then the verb's own two lines
+/// ([`verb_hover`]), so a greyed-out choice still says what it is
+/// and what would take it.
+pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
+    format!("{}\n{}", not_well_typed(verb, state), verb_hover(verb))
+}
+
+/// **The tip states `verb` follows, as one sentence**: every state the
+/// transition table gives it a row at ([`Verb::states`]), in the
+/// table's order, each said as [`tip_state_words`] says it — so the
+/// line lists exactly what the lattice admits, in the words a refusal
+/// of the same verb uses. A state appears once: two rows at one state
+/// would be two driver arms for one pair, the second unreachable.
+pub fn verb_follows(verb: Verb) -> String {
+    let states = verb.states();
+    let mut line = String::from("Follows a tip that is ");
+    let last = states.len().saturating_sub(1);
+    for (i, &state) in states.iter().enumerate() {
+        line.push_str(match i {
+            0 => "",
+            _ if i == last => "; or ",
+            _ => "; ",
+        });
+        line.push_str(tip_state_words(state));
+    }
+    line.push('.');
+    line
 }
 
 /// **The lattice state the chain is in just before `steps[at]`** —
@@ -2519,7 +2661,7 @@ fn arc_points(radius: f64, theta: f64, chord: f64) -> Option<usize> {
     if ratio <= -1.0 {
         return Some(1);
     }
-    let step = 2.0 * ratio.clamp(-1.0, 1.0).acos();
+    let step = 2.0 * pncad::geom_core::Real::acos(ratio.clamp(-1.0, 1.0));
     if step <= 0.0 {
         return Some(MAX_ARC_POINTS);
     }
@@ -2587,6 +2729,50 @@ mod tests {
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
+
+    /// **Every verb's hover is its meaning, then the states it
+    /// follows** — two lines, the second naming each state the table
+    /// gives the verb a row at, in [`super::tip_state_words`]'s
+    /// words. Walked over [`Verb::ALL`], so a verb the table gains is
+    /// held to both lines the day it arrives.
+    #[test]
+    fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
+        for &verb in Verb::ALL {
+            let hover = super::verb_hover(verb);
+            let lines: Vec<&str> = hover.lines().collect();
+            assert_eq!(
+                lines.first().copied(),
+                Some(verb.meaning()),
+                "`{verb:?}`'s hover does not open on its meaning: {hover:?}"
+            );
+            let follows = lines.get(1).copied().unwrap_or_default();
+            assert_eq!(
+                lines.len(),
+                2,
+                "`{verb:?}`'s hover is not two lines: {hover:?}"
+            );
+            let listed = follows
+                .strip_prefix("Follows a tip that is ")
+                .and_then(|rest| rest.strip_suffix('.'))
+                .unwrap_or_else(|| {
+                    panic!("`{verb:?}`'s second line is not the shared form: {follows:?}")
+                });
+            let said: Vec<&str> = listed
+                .split("; ")
+                .map(|item| item.strip_prefix("or ").unwrap_or(item))
+                .collect();
+            let owed: Vec<&str> = verb
+                .states()
+                .iter()
+                .map(|&state| super::tip_state_words(state))
+                .collect();
+            assert!(!owed.is_empty(), "`{verb:?}` follows no state at all");
+            assert_eq!(
+                said, owed,
+                "`{verb:?}`'s second line is not its row set: {follows:?}"
+            );
+        }
+    }
 
     /// **A profile drawn on a frame, held unmoved, is the committed
     /// one**: the comparison carries the base's frame and traced faces,

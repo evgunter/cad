@@ -41,7 +41,7 @@ fn cylinder() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -52,7 +52,7 @@ fn sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -97,7 +97,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: core::f64::consts::FRAC_PI_6,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
     }
 }
 
@@ -121,8 +121,7 @@ fn torus() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -160,21 +159,25 @@ fn twin_net(
     .unwrap();
     let at = geom_core::Interval::from_f64;
     let form = match *surface {
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder { radius: at(radius) },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere { radius: at(radius) },
+        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
+            radius: at(radius.get()),
+        },
+        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
+            radius: at(radius.get()),
+        },
         Surface::Plane { .. } => CanonicalSurface::Plane,
         Surface::Cone { half_angle, .. } => CanonicalSurface::Cone {
             cos2: at(half_angle.cos()).powi(2),
             sin2: at(half_angle.sin()).powi(2),
         },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => CanonicalSurface::Torus {
-            major: at(major_radius),
-            minor: at(minor_radius),
-        },
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            CanonicalSurface::Torus {
+                major: at(major_radius),
+                minor: at(minor_radius),
+            }
+        }
         _ => panic!("the rows' charts are analytic"),
     };
     (net.curve().unwrap(), twin, form)
@@ -478,7 +481,10 @@ fn check_4(
 ) {
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
-    let (c, s) = (carrier.map_scalar(at), surface.map_scalar(at));
+    let (c, s) = (
+        carrier.map_scalar(geom_core::lift::Stated(at)),
+        surface.map_scalar(geom_core::lift::Stated(&at)),
+    );
     let image = projected::project(&c, None, &s, band).unwrap();
     span_memo::clear();
     let (_, before) = span_memo::counts();
@@ -511,9 +517,9 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.map_scalar(at));
+    let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
     let (o, e) = projected::chart_frame(&twin).unwrap();
-    let Curve3::Nurbs(n) = c.map_scalar(at) else {
+    let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
     };
     let twin_net = projected::framed_net(&n, o, &e);
@@ -533,7 +539,10 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
-    let (c, s) = (carrier.map_scalar(at), surface.map_scalar(at));
+    let (c, s) = (
+        carrier.map_scalar(geom_core::lift::Stated(at)),
+        surface.map_scalar(geom_core::lift::Stated(&at)),
+    );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (t0, t1) = (at(0.0), at(1.0));
     let boxed = image.chart_box(t0, t1);
@@ -619,7 +628,10 @@ fn trail(
     Vec<&'static str>,
 ) {
     let at = geom_core::Interval::from_f64;
-    let (c, s) = (carrier.map_scalar(at), surface.map_scalar(at));
+    let (c, s) = (
+        carrier.map_scalar(geom_core::lift::Stated(at)),
+        surface.map_scalar(geom_core::lift::Stated(&at)),
+    );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (read, recorded) = geom_core::k_stats::detached(|| {
         projected::run_projected_checks(
@@ -698,7 +710,10 @@ fn sym_decisions(
     };
     let ((read, decisions), _) = with_session(budget, || {
         let at = Sym::<f64>::from_f64;
-        let (c, s) = (carrier.map_scalar(at), surface.map_scalar(at));
+        let (c, s) = (
+            carrier.map_scalar(geom_core::lift::Stated(at)),
+            surface.map_scalar(geom_core::lift::Stated(&at)),
+        );
         let image = projected::project(&c, None, &s, band).unwrap();
         record(|| {
             projected::run_projected_checks(

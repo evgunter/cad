@@ -53,3 +53,7 @@ given where `VerdictsDisagree` is mapped.
 - 2026-11-03 — moved from WIRE to WIREREST by `git mv` when WIRE closed, id and body unchanged (WIRE had no row above P3 left, and its rows are the split and union naming-record residue WIREREST was opened for; Ev, in chat).
 
 Moved from WIREREST to BORDERS on 2026-11-20, by `git mv`, when WIREREST merged into BORDERS: WIREREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BORDERS carries.
+
+## Evidence (2026-11-30, ONEROUND, `[ev]` PR 7926)
+
+This row asks for "the argument that the merge … forces agreement". Three designers weighing what an n-ary fold may carry found there is none: after a glue a face of one member wears another member's surface record, and the next step acts on a pair of records no verdict read. Run on `oneround/ev-sector-bound`'s code: three slabs with flush tops, one tilted 0.5ε per unit, build in two member orders, end in `OneRecordUncertified` in a third and panic in a fourth. PR 7926 puts the remedy to Ev (the n-ary door decides one record per set of faces before the fold); this row closes with the unit that builds it. Details: `work/oneround/defects-found-weighing-what-a-fold-may-carry.md`. (ONEROUND orchestrator)

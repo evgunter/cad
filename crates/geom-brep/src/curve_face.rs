@@ -22,6 +22,11 @@
 //!   span takes the meetings and the windows' ends together
 //!   ([`Located::cuts`]), and asks which window a run reaches
 //!   ([`Located::undecided_over`]).
+//! - **A meeting's stretch** ([`stretch::stretch`]): the run of the span
+//!   about a meeting nowhere read off its cell, out to the first probe
+//!   read off. A reader of the span against the face's trim reads the pass
+//!   with each meeting carrying it ([`located_stretched`]): an end's
+//!   meeting takes its stretch.
 //!
 //! The pass is given no topology and no surface: the boundary is its
 //! spans, in the face's walk order, and its lone vertices, so it serves
@@ -36,8 +41,8 @@ use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
 /// boundary has left the span undecided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Door {
-    /// A line or a conic against a plane: the plane-crossing lane
-    /// ([`plane_crossing`]).
+    /// A line or a conic against a plane: the pose's plane arm and its
+    /// closed-form roots (`plane_crossing`'s rows).
     PlaneCrossing,
     /// A line against a cylinder, a cone, a sphere or a torus: the
     /// certified roots of the surface's residual along the line
@@ -53,8 +58,11 @@ pub enum Door {
     /// A spline span against an analytic face: the face's residual
     /// composed along the span (the ring composite).
     SplineComposite,
-    /// Any span against a spline face: enclosures on the span's pieces
-    /// and the surface's cells, a Krawczyk contraction for one meeting.
+    /// Any span against a spline face. [`cross()`] reads a line by the
+    /// signs of its two planes' residuals on the chart's Bernstein cells
+    /// ([`line_patch`]); the boolean's door reads any span by enclosures
+    /// on its pieces and the surface's cells, a Krawczyk contraction for
+    /// one meeting ([`spline_face`]).
     SplineFace,
     /// A spiric span against a plane: the section reduction, the line
     /// where the two planes meet read against the spiric's own torus
@@ -118,8 +126,9 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
         ),
         (Line | Circle | Ellipse | Nurbs, SurfaceKind::Nurbs | Approx) => built(
             Door::SplineFace,
-            "boxes of the span's parameter and the chart's, cleared past the band or \
-             proved one transverse meeting by a Krawczyk contraction",
+            "a line by the signs of its planes' residuals on the chart's Bernstein cells; \
+             any span by boxes of the span's parameter and the chart's, cleared past the \
+             band or proved one transverse meeting by a Krawczyk contraction",
         ),
         (Spiric, SurfaceKind::Nurbs | Approx) => unbuilt(
             Door::SplineFace,
@@ -248,7 +257,7 @@ pub enum OnBoundary<T: geom_core::Real> {
 }
 
 /// A meeting of the span with the face's boundary: its point, where it
-/// sits on the span, and where on the boundary.
+/// sits on the span, where on the boundary, and at a span end its stretch.
 #[derive(Clone, Copy, Debug)]
 pub struct BoundaryMeeting<T: geom_core::Real> {
     /// The point.
@@ -257,6 +266,10 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
     pub on_span: Hit<T>,
     /// Where it sits on the boundary.
     pub on_boundary: OnBoundary<T>,
+    /// The meeting's stretch along the span, where the pass read it
+    /// ([`located_stretched`]); `None` from a pass that reads no stretch
+    /// ([`read`], [`located`]).
+    pub stretch: Option<stretch::Stretch<T>>,
 }
 
 /// **Every meeting of a span with a face's boundary** ([`read`]), in the
@@ -341,7 +354,41 @@ pub fn located<T: Decide>(
     pass(span, edges, lone, band, true)
 }
 
+/// **The boundary pass, located, each meeting carrying its stretch**
+/// ([`located`], and [`stretch::stretch`] for each meeting): the pass a
+/// reader of the span against the face's trim reads, where an end's
+/// meeting takes its stretch (C5's curve × face clause). A pass read only
+/// for its meetings ([`read`], [`located`]) reads no stretch.
+pub fn located_stretched<T: Decide>(
+    span: &Span<'_, T>,
+    edges: &[(Point3<T>, Span<'_, T>)],
+    lone: &[Point3<T>],
+    band: Band,
+) -> Located<T> {
+    let mut pass = pass(span, edges, lone, band, true);
+    for i in 0..pass.reading.meetings.len() {
+        let m = pass.reading.meetings[i];
+        pass.reading.meetings[i].stretch = Some(stretch::stretch(span, edges, lone, &m, band));
+    }
+    pass
+}
+
 impl<T: Decide> Located<T> {
+    /// **The meetings read**, in the pass's order ([`read`]'s), each at a
+    /// span end with its stretch where the pass read them
+    /// ([`located_stretched`]).
+    #[must_use]
+    pub fn meetings(&self) -> &[BoundaryMeeting<T>] {
+        &self.reading.meetings
+    }
+
+    /// **The members not read**, each over its window, in the pass's
+    /// order.
+    #[must_use]
+    pub fn undecided(&self) -> &[Undecided<T>] {
+        &self.undecided
+    }
+
     /// **Where the span is cut**: each meeting's parameter strictly inside
     /// it, and each undecided window's two ends. No member crosses the
     /// open run between two cuts outside every window.
@@ -420,7 +467,7 @@ fn window_gap_past<T: Decide>(gap: T, speed: T, band: Band) -> bool {
 }
 
 /// A span's parameters, ascending.
-pub(crate) fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
+pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
     (t0.min(t1), t0.max(t1))
 }
 
@@ -428,7 +475,7 @@ pub(crate) fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
 /// parameter, at its least speed. The one widening a window takes, so a
 /// run past it by a gap in the zero band misses every meeting it holds.
 pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
-    T::from_f64(band.escalate()) / span.speeds().0.get()
+    band.escalate_width().at::<T>() / span.speeds().0.get()
 }
 
 /// **Where a window meets the span** (W3), the one reading of it: each
@@ -535,6 +582,7 @@ fn pass<T: Decide>(
             point,
             on_span,
             on_boundary,
+            stretch: None,
         }),
         Ok(None) => {}
         Err(refusal) => pass.undecided.push(Undecided {
@@ -587,6 +635,7 @@ fn pass<T: Decide>(
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),
+                stretch: None,
             }));
     }
     pass
@@ -682,7 +731,7 @@ fn carrier(refusal: geom::CarrierRefusal) -> BoundaryRefusal {
 ///
 /// [`Undecided`]: the stretch of the span the pose could not read, and
 /// its [`PoseRefusal`].
-pub fn pose<T: Decide>(
+pub fn pose<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -697,7 +746,7 @@ pub fn pose<T: Decide>(
 /// # Errors
 ///
 /// [`CrossRefusal`]: its windows, and the meetings outside them.
-pub fn cross<T: Decide>(
+pub fn cross<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -705,52 +754,44 @@ pub fn cross<T: Decide>(
     cross::cross(span, surface, band)
 }
 
-/// **How a spline span stands at one of its ends**, as [`composite::crossings`]
-/// reads it there, on the one margin it reads every piece end on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EndReading {
-    /// The span's end is definitely past the band, on this side of the
-    /// surface: no meeting is the end's.
-    Past(geom_core::Sign),
-    /// The span's end is not definitely past the band (within it, or in
-    /// its gap). A meeting of the span near that end is the end's and is
-    /// not among the crossings: it lies on the stretch from the end to
-    /// the parameter `until`, past which the span is definitely off the
-    /// surface. `until` is the end's own parameter where a located
-    /// crossing was decided at the end.
-    Within {
-        /// The far side of the end's stretch, a parameter of the span.
-        until: f64,
-    },
-}
-
-/// What [`composite::crossings`] reads of a span: its crossings strictly inside the
-/// span, and how it stands at each end (start, stop).
-#[derive(Clone, Debug)]
-pub struct SpanCrossings<T: geom_core::Real> {
-    /// The crossings strictly inside the span, ascending.
-    pub roots: Vec<T>,
-    /// The span's start and stop against the surface.
-    pub ends: [EndReading; 2],
-}
-
-pub use cross::{CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan};
+pub(crate) use cross::Held;
+pub use cross::{
+    Along, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind, OnChart,
+    OnSpan, OwnPlace, Place, Proposal, Selection, own_place,
+};
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
+pub use store::{Bounded, Candidates, StoreRefusal, Stored, StoresCrossing};
 
+pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
+pub mod stretch;
 // The conic rows' shared test oracles (test builds, and `topo`'s through
 // `test-support`).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 pub mod conic_oracle;
 pub mod conic_quadric;
 pub mod cross;
+#[cfg(test)]
+mod cull_rows;
+#[cfg(test)]
+mod door_reach_rows;
 pub mod ellipse_torus;
 pub mod end_root;
+#[cfg(test)]
+mod end_rule_rows;
+#[cfg(test)]
+mod line_clearance_fuzz;
+pub mod line_patch;
 pub mod line_quadric;
-pub mod plane_crossing;
+#[cfg(test)]
+pub(crate) mod plane_crossing;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;
@@ -760,6 +801,11 @@ mod review_rows;
 mod rows;
 pub mod spiric_plane;
 pub mod spline_face;
+mod store;
+#[cfg(test)]
+mod store_rows;
+#[cfg(test)]
+mod wall_rows;
 #[cfg(test)]
 mod window_fuzz;
 #[cfg(test)]

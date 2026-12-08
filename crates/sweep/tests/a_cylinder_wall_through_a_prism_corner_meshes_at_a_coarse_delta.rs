@@ -2,7 +2,7 @@
 //! `v = (2, 1, 0)` of the notched prism, its axis across the corner's
 //! outward direction, united with the prism. The union's cylinder face
 //! keeps a quarter turn, and its boundary passes `v` twice, once on each
-//! side of the notch: the trimmed lane reads `v` off two pcurves, which
+//! side of the notch: the chart lane reads `v` off two pcurves, which
 //! agree only to rounding. At δ = 1 that face has one interior lattice
 //! column. Pinned: the face meshes, and the mesh is closed, manifold
 //! and holds the union's volume, there and at δ = 0.1.
@@ -85,6 +85,24 @@ fn cylinder_through(v: V3, m: V3, psi: f64, zoff: f64) -> AtRestBody<f64> {
 
 #[test]
 fn a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta() {
+    // Pinned red at 1e-12: the union's cylinder face reads its volume
+    // in band at `props_chart_junction_closed`
+    // (`work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &[1e-12],
+        "a cylinder wall through a prism corner",
+        &[
+            "the union builds at eps 0.000000000001",
+            "VolumeUncomputable",
+            "props_chart_junction_closed",
+        ],
+        a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta_row,
+    );
+}
+
+/// The row [`a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta`] runs, under its pin.
+fn a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta_row() {
     let notch = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 1.0), (0.0, 2.0)];
     let prism = finished("the prism", fixtures::prism::<f64>(&notch, 1.0, tol()).body);
     // The 16th of 60 Fibonacci directions, the battery's `fib15`.

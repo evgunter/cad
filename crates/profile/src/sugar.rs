@@ -34,37 +34,7 @@ use geom_core::{Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, To
 
 use crate::validate::{FilletLeg, NoCornerReason, OverrunLegs};
 
-/// The sweep direction hint for [`bulge_from_center`] /
-/// the closing arc constructors: which way the arc winds about its
-/// center (a hint consumed by sugar — the stored sweep carries the same
-/// information as its sign).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ArcSweep {
-    /// Counterclockwise sweep (positive included angle; positive bulge).
-    Ccw,
-    /// Clockwise sweep (negative included angle; negative bulge).
-    Cw,
-}
-
-impl ArcSweep {
-    /// The other sense: the same arc traversed backwards.
-    #[must_use]
-    pub(crate) fn reversed(self) -> Self {
-        match self {
-            Self::Ccw => Self::Cw,
-            Self::Cw => Self::Ccw,
-        }
-    }
-
-    /// The sense as the literal ±1: `+1` counterclockwise, `−1`
-    /// clockwise.
-    pub(crate) fn sign<T: Real>(self) -> T {
-        match self {
-            Self::Ccw => T::one(),
-            Self::Cw => -T::one(),
-        }
-    }
-}
+pub use geom_core::ArcSweep;
 
 /// [`turn_side`] as a winding: a left turn rounds counter-clockwise.
 /// `None` on a turn decided Zero, as [`turn_side`].
@@ -1002,10 +972,8 @@ pub(crate) struct ArcCarrier<T: Real> {
     pub center: Point2<T>,
     /// Its radius, |corner − center|.
     pub radius: T,
-    /// +1 for a counterclockwise leg, −1 for a clockwise one.
-    pub turn: T,
-    /// The same sense as the authored hint (for re-emitting the trimmed
-    /// piece through `arc_to_center`).
+    /// The leg's sense, as authored (for re-emitting the trimmed piece
+    /// through `arc_to_center`).
     pub sweep: ArcSweep,
     /// The corner's angular coordinate on the carrier (radians).
     pub corner_angle: T,
@@ -1101,7 +1069,7 @@ fn enclosing_refusal<T: Real>(
 /// the offset intersections, the measured-spoke projection with its
 /// signed flip — takes ρ as given and never re-decides it.
 fn offset_radius<T: Real>(arc: &ArcCarrier<T>, sgn: T, radius: T) -> T {
-    arc.radius - sgn * arc.turn * radius
+    arc.radius - sgn * arc.sweep.sign::<T>() * radius
 }
 
 /// Which branch of a corner's offset construction a candidate centre
@@ -1127,7 +1095,7 @@ fn branch<T: Real>(leg_in: &Leg<T>, leg_out: &Leg<T>, o: Point2<T>) -> T {
 /// tolerance; the float of the exact boundary itself can land on the
 /// overrun side, which the window's fitting side keeps it off.
 pub(crate) fn exact_fit_reach<T: Real>(band: Band) -> T {
-    T::from_f64(0.5 * band.zero())
+    band.zero_width().times(geom_core::lit!(0.5)).at::<T>()
 }
 
 impl<T: Real> Leg<T> {
@@ -1139,7 +1107,7 @@ impl<T: Real> Leg<T> {
             (None, FilletLeg::Incoming) => corner - self.dir * setback,
             (None, FilletLeg::Outgoing) => corner + self.dir * setback,
             (Some(arc), side) => {
-                let turned = arc.turn * setback / arc.radius;
+                let turned = arc.sweep.sign::<T>() * setback / arc.radius;
                 let angle = match side {
                     FilletLeg::Incoming => arc.corner_angle - turned,
                     FilletLeg::Outgoing => arc.corner_angle + turned,
@@ -1162,7 +1130,7 @@ impl<T: Real> Leg<T> {
     ) -> (T, Point2<T>) {
         let dir = match self.arc {
             None => self.dir,
-            Some(arc) => left_normal(at - arc.center) * (arc.turn / arc.radius),
+            Some(arc) => left_normal(at - arc.center) * (arc.sweep.sign::<T>() / arc.radius),
         };
         let m = left_normal(dir) * sgn;
         let radius = match other.arc {
@@ -1174,7 +1142,7 @@ impl<T: Real> Leg<T> {
             // |P + r·m − c₂| = R₂ − σ·τ₂·r.
             Some(arc) => {
                 let w = at - arc.center;
-                let half = w.dot(m) + sgn * arc.turn * arc.radius;
+                let half = w.dot(m) + sgn * arc.sweep.sign::<T>() * arc.radius;
                 (arc.radius.powi(2) - w.norm_squared()) / (half + half)
             }
         };
@@ -1227,7 +1195,6 @@ impl<T: Real> Leg<T> {
                     arc: Some(ArcCarrier {
                         center,
                         radius,
-                        turn,
                         sweep,
                         corner_angle,
                     }),
@@ -1348,8 +1315,12 @@ impl<T: Real> Leg<T> {
                 let angle = to_tangent.y.atan2(to_tangent.x);
                 arc.radius
                     * match self.side {
-                        FilletLeg::Incoming => signed_swept(angle, arc.corner_angle, arc.turn),
-                        FilletLeg::Outgoing => signed_swept(arc.corner_angle, angle, arc.turn),
+                        FilletLeg::Incoming => {
+                            signed_swept(angle, arc.corner_angle, arc.sweep.sign::<T>())
+                        }
+                        FilletLeg::Outgoing => {
+                            signed_swept(arc.corner_angle, angle, arc.sweep.sign::<T>())
+                        }
                     }
             }
         }
@@ -1395,6 +1366,10 @@ impl<T: Real> Leg<T> {
         // at `Line2::circle_heights` would round it off by an ulp.
         let h = offset.side(arc.center);
         let foot = arc.center - normal * h;
+        // ρ's magnitude: the enclosing-class gate refuses only a
+        // definite Negative, so a ρ in band of zero reaches here at
+        // either sign, and the reading must be the same for both. `h`
+        // is a side no gate decided.
         match decide(
             Gate::FilletOffsetLineCircle,
             Margin::of(rho.abs() - h.abs()),
@@ -1563,8 +1538,11 @@ impl<T: Real> ArcCarrier<T> {
     {
         let rho1 = offset_radius(&self, sgn, radius);
         let rho2 = offset_radius(&other, sgn, radius);
-        let r1 = rho1.abs();
-        let r2 = rho2.abs();
+        // The offset circles' radii, as magnitudes: the enclosing-class
+        // gate refuses only a definite Negative, so a ρ in band of zero
+        // reaches here at either sign, and the clearances, the lever
+        // and the tangent centre below must read the same for both.
+        let (r1, r2) = (rho1.abs(), rho2.abs());
         let link = other.center - self.center;
         let dist_squared = link.norm_squared();
         let dist = dist_squared.sqrt();
@@ -1596,7 +1574,7 @@ impl<T: Real> ArcCarrier<T> {
         // law is linear in 1/|ρ₂|, so scale² is wanted as it stands.
         let scale_squared = dist_squared + rho1.powi(2) + rho2.powi(2);
         let least_lever = T::from_f64(LEVER_ULPS * f64::EPSILON) * other.radius * scale_squared
-            / (dist * T::from_f64(band.zero()));
+            / (dist * band.zero_width().at::<T>());
         // `other` is the OUTGOING leg at the one call site that reaches
         // here (`(Some(a), Some(b)) => a.offset_circles(b, ..)`, a being
         // the incoming leg's carrier), and the docs above say why the
@@ -1725,6 +1703,50 @@ mod tests {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
     }
 
+    /// **An offset radius in band of zero reads the same at either
+    /// sign** ([`Leg::offset_line_circle`]): the enclosing-class gate
+    /// refuses only a definite Negative, so `ρ = ±δ` both reach the
+    /// reading, with the offset line a part of ε from the circle's
+    /// centre. The reading takes `|ρ|`, so the two classify alike.
+    ///
+    /// Red with the margin spelled `ρ − |h|`: at `ρ = −0.4·ε`,
+    /// `h = 0.7·ε` it is `−1.1·ε`, past the band's zero, where
+    /// `ρ = +0.4·ε` reads `−0.3·ε`, inside it.
+    #[test]
+    fn an_offset_radius_in_band_of_zero_reads_alike_at_either_sign() {
+        let band = test_band();
+        let eps = band.zero();
+        let carrier = ArcCarrier {
+            center: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: ArcSweep::Ccw,
+            corner_angle: 0.0,
+        };
+        let leg = Leg {
+            dir: Vec2::new(0.0, 1.0),
+            arc: None,
+            len: 1.0,
+            arm: 1.0,
+            side: FilletLeg::Incoming,
+        };
+        for (part, reach) in [(0.4, 0.7), (0.2, 0.9), (0.45, 0.5)] {
+            let read = |sign: f64| {
+                // ρ = R − r = sign·part·ε; the offset line `x = reach·ε`.
+                let radius = 1.0 - sign * part * eps;
+                let corner = Point2::new(radius + reach * eps, 0.0);
+                let rho = offset_radius(&carrier, 1.0, radius);
+                assert!(rho * sign > 0.0 && rho.abs() < eps, "ρ = {rho:e}");
+                match leg.offset_line_circle(corner, 1.0, radius, carrier, band) {
+                    Ok(found) => format!("{} centres", found.centres.len()),
+                    Err(ArcTrimRefusal::Escalated(_)) => "escalated".to_owned(),
+                    Err(ArcTrimRefusal::NoCorner { reason }) => format!("{reason:?}"),
+                    Err(other) => format!("{other:?}"),
+                }
+            };
+            assert_eq!(read(1.0), read(-1.0), "ρ = ±{part}·ε, h = {reach}·ε");
+        }
+    }
+
     #[test]
     fn bulge_from_via_quarter_circle() {
         // Unit-circle quarter arc (1,0) → (0,1) through the apex.
@@ -1850,7 +1872,6 @@ mod tests {
         let carrier = ArcCarrier {
             center: centre,
             radius: 0.5,
-            turn: 1.0,
             sweep: ArcSweep::Ccw,
             corner_angle: 0.0,
         };

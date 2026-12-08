@@ -1,18 +1,24 @@
-//! **A cone against an oblique cylinder, another cone or a sphere on
-//! the section value** (C5): the pose decided once on closed-form margins
+//! **A cone against a cylinder, another cone or a sphere on the section
+//! value** (C5): the pose decided once on closed-form margins
 //! over the operation's region (a sphere's pair over the sphere's own
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
-//! region.
+//! region, save a coaxial cylinder's circles, which the closed form
+//! admits by their station's reach from the apex whether or not the
+//! region holds them (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
 //! positive); for two cones, whether their apexes are one point (their
 //! section is their shared rulings, which the value does not build: read
 //! where it was read before) and whether their axes are parallel with one
-//! aperture (the plane conic, likewise); for a cylinder, whether a
-//! generator runs along its axis (refused, [`SectionError::Pinched`]:
-//! the clearance has no divisor there); for a sphere, its radius positive
+//! aperture (the plane conic, likewise); for a cylinder, whether it
+//! shares the cone's axis (the coaxial circles,
+//! [`crate::cone_cylinder_section`]'s, read at the region's far side from
+//! the apex and listed in closed form, [`ClassCarrier::Closed`]), then
+//! whether a generator runs along its axis (refused,
+//! [`SectionError::Pinched`]: the clearance has no divisor there); for a
+//! sphere, its radius positive
 //! and whether its centre lies on the cone's axis (the coaxial circles,
 //! [`crate::cone_sphere_section`]'s, read where they were read before);
 //! then the **apex margin**, the partner's residual at the ruled cone's
@@ -54,13 +60,14 @@
 //! A loop the region holds whole claims its winding about both carriers:
 //! about the ruled cone where it is one sheet over the whole turn, and
 //! about the partner's axis as the sweep reads it, walking the loop's own
-//! cells ([`ruling::sweep_about`]).
+//! cells ([`ruling::sweep_about`]). A coaxial cylinder's circle claims
+//! both, whether or not the region holds it whole.
 //!
 //! Every component is the general rung's ([`ClassCarrier::General`]),
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
-//! lists. A crossing tangency is a node (C5), its arcs ending at it, one
-//! node-joined set; the apex on the partner is another. The ℝ³ march
+//! lists and a coaxial cylinder's circles. A crossing tangency is a node
+//! (C5), its arcs ending at it, one node-joined set; the apex on the partner is another. The ℝ³ march
 //! ends no branch at a node, so a section that lists a node is
 //! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
 
@@ -76,7 +83,7 @@ use super::{
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
-use crate::intersect::{SectionError, SectionRadius};
+use crate::intersect::SectionError;
 
 /// **The questions a cone pair's pose decides.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +93,6 @@ pub enum ConeDecision {
     ApertureSin,
     /// `kc_cone_aperture_cos`: its `cos α`, likewise.
     ApertureCos,
-    /// `kc_cylinder_radius`: the cylinder's radius definitely positive.
-    Radius,
     /// `kc_generator_along_axis`: `|d·â| − cos α` levered across the
     /// region, a generator along the cylinder's axis at `Zero`.
     GeneratorAlongAxis,
@@ -107,8 +112,6 @@ pub enum ConeDecision {
     /// `kc_apex_form`: the determinant of the cone's form on the
     /// partner's tangent plane at the apex, levered.
     ApexForm,
-    /// `kc_sphere_radius`: the sphere's radius definitely positive.
-    SphereRadius,
     /// `kc_sphere_on_axis`: the sphere's centre's distance from the
     /// cone's axis, the coaxial pose at `Zero`.
     SphereOnAxis,
@@ -129,7 +132,6 @@ impl ConeDecision {
         match self {
             Self::ApertureSin => "kc_cone_aperture_sin",
             Self::ApertureCos => "kc_cone_aperture_cos",
-            Self::Radius => "kc_cylinder_radius",
             Self::GeneratorAlongAxis => "kc_generator_along_axis",
             Self::ApexesApart => "kc_apexes_apart",
             Self::AxesParallel => "kc_axes_parallel",
@@ -137,7 +139,6 @@ impl ConeDecision {
             Self::ApexOnPartner => "kc_apex_on_partner",
             Self::PartnerApexOnCone => "kc_partner_apex_on_cone",
             Self::ApexForm => "kc_apex_form",
-            Self::SphereRadius => "kc_sphere_radius",
             Self::SphereOnAxis => "kc_sphere_on_axis",
             Self::SphereTangency => "kc_sphere_tangency",
             Self::SphereBetweenNappes => "kc_sphere_between_nappes",
@@ -151,7 +152,6 @@ impl ConeDecision {
         match self {
             Self::ApertureSin => "kc_cone_aperture_sin_floor",
             Self::ApertureCos => "kc_cone_aperture_cos_floor",
-            Self::Radius => "kc_cylinder_radius_floor",
             Self::GeneratorAlongAxis => "kc_generator_along_axis_floor",
             Self::ApexesApart => "kc_apexes_apart_floor",
             Self::AxesParallel => "kc_axes_parallel_floor",
@@ -159,7 +159,6 @@ impl ConeDecision {
             Self::ApexOnPartner => "kc_apex_on_partner_floor",
             Self::PartnerApexOnCone => "kc_partner_apex_on_cone_floor",
             Self::ApexForm => "kc_apex_form_floor",
-            Self::SphereRadius => "kc_sphere_radius_floor",
             Self::SphereOnAxis => "kc_sphere_on_axis_floor",
             Self::SphereTangency => "kc_sphere_tangency_floor",
             Self::SphereBetweenNappes => "kc_sphere_between_nappes_floor",
@@ -203,6 +202,9 @@ pub struct ConeRuledPose<T: Real> {
     stance: ConeStance<T>,
     /// A sphere partner's closed-form tangency, where one is decided.
     tangent: Option<SphereTangency<T>>,
+    /// A cylinder partner on the cone's axis: the circles it admits, the
+    /// one on the cone's `v > 0` nappe first ([`Self::coaxial_wall`]).
+    wall_circles: Option<Vec<geom::Curve3<T>>>,
     /// Each whole loop whose winding about the partner did not settle,
     /// by the margin that failed ([`Self::unclaimed_windings`]).
     unclaimed: Vec<&'static str>,
@@ -214,11 +216,17 @@ pub struct ConeRuledPose<T: Real> {
 pub enum ConeRead<T: Real> {
     /// The pose.
     Pose(ConeRuledPose<T>),
-    /// Two cones through one apex (their shared rulings), on parallel
-    /// axes with one aperture (a plane conic), or a sphere on the cone's
-    /// axis (two circles): read where they were read before.
-    Elsewhere,
+    /// A sphere on the cone's axis (its circles,
+    /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
+    /// apex or on parallel axes with one aperture, which no reading
+    /// classifies ([`CONES_UNCLASSIFIED`]).
+    Elsewhere(super::ClosedDoor<T>),
 }
+
+/// Why two cones the section value reads elsewhere are not classified.
+pub const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aperture on \
+                                      parallel axes, are classified by no reading of the \
+                                      section value";
 
 /// A cone's carrier read once: apex, unit axis, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
@@ -328,8 +336,7 @@ impl<T: Decide> ConeRuledPose<T> {
     /// # Errors
     ///
     /// [`SectionError::ConeAtTheBand`] or [`SectionError::DegenerateOperand`]
-    /// for an operand outside its convention, and
-    /// [`SectionError::RadiusEscalated`] for a radius in band;
+    /// for an operand outside its convention;
     /// [`SectionError::Pinched`] for a generator along the cylinder's
     /// axis, both cones' apexes on the other, or a degenerate form at the
     /// apex; [`SectionError::Escalated`] for a question in the band.
@@ -355,9 +362,7 @@ impl<T: Decide> ConeRuledPose<T> {
     ///
     /// # Errors
     ///
-    /// As [`Self::decide`]; a sphere's radius not definitely positive is
-    /// [`SectionError::DegenerateOperand`], or
-    /// [`SectionError::RadiusEscalated`] in band.
+    /// As [`Self::decide`].
     pub fn decide_sphere(
         a: &Surface<T>,
         b: &Surface<T>,
@@ -368,7 +373,7 @@ impl<T: Decide> ConeRuledPose<T> {
             (&Surface::Sphere { radius, .. }, Surface::Cone { .. }) => (a, radius),
             _ => return None,
         };
-        let ball = super::sphere_sweep_ball(sphere, radius, band);
+        let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
         Some(Self::decide_read(a, b, ball, band))
     }
 
@@ -379,7 +384,9 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
+        let sphere_door = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
         let mut tangent = None;
+        let mut circles = None;
         let mut sphere = |cone, s: &Surface<T>| -> Result<_, SectionError> {
             match Self::against_sphere(cone, s, region, band)? {
                 Some((ruled, apex, touch)) => {
@@ -392,17 +399,28 @@ impl<T: Decide> ConeRuledPose<T> {
         let (ruled_first, (ruled, apex)) = match (one, two) {
             (Some(cone), None) if matches!(b, Surface::Sphere { .. }) => match sphere(cone, b)? {
                 Some(read) => (true, read),
-                None => return Ok(ConeRead::Elsewhere),
+                None => return Ok(sphere_door(super::PairSide::First)),
             },
             (None, Some(cone)) if matches!(a, Surface::Sphere { .. }) => match sphere(cone, a)? {
                 Some(read) => (false, read),
-                None => return Ok(ConeRead::Elsewhere),
+                None => return Ok(sphere_door(super::PairSide::Second)),
             },
-            (Some(cone), None) => (true, Self::against_wall(cone, b, region, band)?),
-            (None, Some(cone)) => (false, Self::against_wall(cone, a, region, band)?),
+            (Some(cone), None) => {
+                circles = Self::coaxial_wall((a, cone.apex), b, region, band)?;
+                (true, Self::against_wall(cone, b, region, band)?)
+            }
+            (None, Some(cone)) => {
+                circles = Self::coaxial_wall((b, cone.apex), a, region, band)?;
+                (false, Self::against_wall(cone, a, region, band)?)
+            }
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
                 Some((first, ruled, apex)) => (first, (ruled, apex)),
-                None => return Ok(ConeRead::Elsewhere),
+                None => {
+                    return Ok(ConeRead::Elsewhere(super::ClosedDoor::Unclassified {
+                        which: "cone×cone",
+                        why: CONES_UNCLASSIFIED,
+                    }));
+                }
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };
@@ -419,8 +437,41 @@ impl<T: Decide> ConeRuledPose<T> {
             apex,
             stance,
             tangent,
+            wall_circles: circles,
             unclaimed: Vec::new(),
         }))
+    }
+
+    /// **A cylinder on the cone's axis**: its two circles where the closed
+    /// form ([`crate::cone_cylinder_section`], read at the region's far
+    /// side from the apex) decides it coaxial and admits their station
+    /// inside that reach, none where it decides it coaxial and the station
+    /// past it, and `None` where it routes the pose to the sweep. In band,
+    /// its rows escalate.
+    ///
+    /// The circles are admitted by that station reach, the closed form's
+    /// own admission, and **not by the region**: a circle the region's
+    /// ball does not hold is listed, whole and uncut, where the sibling
+    /// closed forms (plane × cylinder's loops, the cylinder pair's) drop
+    /// it or cut it. The offset lane asks the value over the old edge's
+    /// ball, which a large move leaves the moved circles outside, so the
+    /// region rule would refuse sections the lane builds today
+    /// (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
+    fn coaxial_wall(
+        (cone, apex): (&Surface<T>, Point3<T>),
+        wall: &Surface<T>,
+        region: ExtentBall<T>,
+        band: Band,
+    ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
+        let extent = region.lever_from(apex);
+        match crate::intersect::cone_cylinder_section(cone, wall, extent, band) {
+            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
+                Ok(Some(vec![c1, c2]))
+            }
+            Err(SectionError::BeyondOperandExtent { .. }) => Ok(Some(Vec::new())),
+            Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// **The cone's rulings against the sphere `ball`**, the apex margin
@@ -435,23 +486,6 @@ impl<T: Decide> ConeRuledPose<T> {
         let &Surface::Sphere { frame, radius } = ball else {
             unreachable!("`decide_sphere` pairs a cone with a sphere")
         };
-        match decide_reported(ConeDecision::SphereRadius.name(), Margin::of(radius), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => {}
-            Ok(_) => {
-                return Err(SectionError::RadiusNotPositive {
-                    radius: SectionRadius::Sphere,
-                });
-            }
-            Err(diag) => {
-                return Err(SectionError::RadiusEscalated {
-                    radius: SectionRadius::Sphere,
-                    diag,
-                });
-            }
-        }
         let c = frame.origin();
         let w = c - cone.apex;
         let h = w.dot(cone.axis);
@@ -463,11 +497,11 @@ impl<T: Decide> ConeRuledPose<T> {
         // Twice the charge at the larger of the two scales bounds the
         // charge at their sum.
         let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
-        let swing = geom_core::rounding_charge(at.max(radius)) * T::from_f64(2.0);
+        let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
         if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
             return Ok(None);
         }
-        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius), region);
+        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
         let apex = read_across(
             ConeDecision::ApexOnPartner,
             ruled.partner_residual(ruled.apex),
@@ -484,7 +518,12 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = rho * co - side * h * s;
-            let decided = read_across(ConeDecision::SphereTangency, g.abs() - radius, swing, band)?;
+            let decided = read_across(
+                ConeDecision::SphereTangency,
+                g.abs() - radius.get(),
+                swing,
+                band,
+            )?;
             match decided.sign {
                 Sign::Zero => {
                     let v = cone.axis * co + out * (side * s);
@@ -538,23 +577,6 @@ impl<T: Decide> ConeRuledPose<T> {
         let &Surface::Cylinder { frame, radius } = wall else {
             unreachable!("`decide` pairs a cone with a cylinder or a cone")
         };
-        match decide_reported(ConeDecision::Radius.name(), Margin::of(radius), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => {}
-            Ok(_) => {
-                return Err(SectionError::RadiusNotPositive {
-                    radius: SectionRadius::Cylinder,
-                });
-            }
-            Err(diag) => {
-                return Err(SectionError::RadiusEscalated {
-                    radius: SectionRadius::Cylinder,
-                    diag,
-                });
-            }
-        }
         let d = frame.axis();
         let along = d.dot(cone.axis).abs() - cone.sc.1;
         let lever = region.twice_lever_from(cone.apex);
@@ -577,7 +599,11 @@ impl<T: Decide> ConeRuledPose<T> {
         };
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let ruled = ruled(cone, Form::cylinder(axis, radius).with_slack(slack), region);
+        let ruled = ruled(
+            cone,
+            Form::cylinder(axis, radius.get()).with_slack(slack),
+            region,
+        );
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -891,6 +917,25 @@ pub(crate) fn cone_ruled<T: Decide>(
     };
     let unclaimed;
     let (arcs, found) = match pose.stance {
+        // The coaxial circles, winding about both axes.
+        ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
+            for circle in circles {
+                let ball = super::cylinders::closed_form_ball(circle);
+                if super::cylinders::placement(super::cylinders::Occupant::ball(ball), region, band)
+                    == RegionPlacement::Outside
+                {
+                    continue;
+                }
+                listed.push(SectionComponent::closed_form(
+                    ComponentShape::Loop,
+                    [true, true],
+                    Some(circle.eval(T::zero())),
+                    ClassCarrier::Closed(circle.clone()),
+                ));
+            }
+            unclaimed = Vec::new();
+            (Vec::new(), Found::Crossings)
+        }
         ConeStance::Sheets if pose.tangent.is_some() => {
             let Some(SphereTangency::Touches(points)) = &pose.tangent else {
                 return Err(SectionError::Pinched {

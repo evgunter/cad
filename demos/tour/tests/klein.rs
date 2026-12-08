@@ -138,8 +138,8 @@ mod verbs_gate_r1_probes {
         println!("klein wall 3: {joined:?}");
         assert!(
             wall3_pinned(&joined, &bulb_body, &top),
-            "wall 3 must refuse a seam of the loop meeting the bulb's neck cylinder in the band of \
-             its edge: {joined:?}"
+            "wall 3 must refuse the germ frame of a cone face of the bulb against a spline wall of \
+             the loop: {joined:?}"
         );
 
         let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
@@ -305,14 +305,10 @@ mod wall_gap_support {
             (4, 16),
             "four outer walls against four inner walls: {apart:?}"
         );
-        let window = |f, which| {
-            Side {
-                body: &body,
-                faces: vec![f],
-            }
-            .windows(which)
-            .expect("a wall has a window")
-        };
+        let geometric = pncad::topo::geometric(&body, tol)
+            .expect("tier 3's local battery passes the body the question is asked of");
+        let window =
+            |f, which| Side::windows_of(&geometric, vec![f], which).expect("a wall has a window");
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: Band::linear(tol).expect("the run's tolerance forms a band"),

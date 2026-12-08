@@ -197,7 +197,7 @@ fn a_bore_in_a_keyhole_creases_removed_sliver_goes_with_it_at_the_closed_form() 
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(geom::Surface::Cylinder { radius, .. }) if (radius - a).abs() < 1e-12
+                Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - a).abs() < 1e-12
             )
         })
         .map(|(k, _)| k)
@@ -213,7 +213,7 @@ fn a_bore_in_a_keyhole_creases_removed_sliver_goes_with_it_at_the_closed_form() 
     topo::validate_pseudomanifold(&out.body, &topo::ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("tier 3′, {e:?}"));
     sweep::test_support::assert_naming_totality(&body, &out, &creases, "keyhole bore");
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in &walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),
@@ -278,7 +278,7 @@ fn past_the_discs_radius_a_keyhole_crease_first_meets_the_support_screen() {
             assert!(
                 matches!(
                     body.face_surface(face),
-                    Ok(geom::Surface::Cylinder { radius, .. }) if (*radius - BR).abs() < 1e-12
+                    Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - BR).abs() < 1e-12
                 ),
                 "r 0.6: the face named is the disc's wall"
             );

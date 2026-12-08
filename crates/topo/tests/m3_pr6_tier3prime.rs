@@ -5,12 +5,14 @@
 //! Every promotion scenario tests BOTH directions: the boolean result
 //! is green under its carried contacts AND red (`UnrecordedContact`)
 //! when the declarations are withheld — the census never blesses
-//! (F1/F2) — with one exception. Where every touch is between
-//! vertices the boolean decided one point, it put them on one point
-//! key, and the census reads the key as structure: withheld, the result
-//! stays green, and the scenario pins the shared key instead. That
-//! exception is the design, ratified on PR 4793: the record is the
-//! lint's evidence, not the census's. Scenarios are generic over
+//! (F1/F2) — with one exception. Where the boolean decided two
+//! vertices one point, it put them on one point key, and the census
+//! reads the key as structure (ratified on PR 4793): withheld, a
+//! vertex touch stays green, and the scenario pins the shared key
+//! instead. A line overlap between two shared keys is no exception:
+//! the census infers no record from shared bounds (Ev, PR 5967,
+//! decision 3, which superseded PR 4793's reading of the shared ends),
+//! so withheld, it refuses unrecorded. Scenarios are generic over
 //! `T` (f64 ε rows via CI; the explicit Interval lane at the bottom,
 //! per suite convention).
 
@@ -63,7 +65,7 @@ fn assert_promoted<
     b: &BooleanBody<T>,
 ) {
     assert_eq!(
-        validate_pseudomanifold(&b.body, &b.contacts, Tol::witness()),
+        validate_pseudomanifold(&b.body, b.contacts(), Tol::witness()),
         Ok(())
     );
     let withheld =
@@ -77,9 +79,11 @@ fn assert_promoted<
     }
 }
 
-/// The keyed pair: 3′ passes with the carried contacts and without
-/// them, because each vertex-vertex record's two vertices sit on one
-/// point key, which the census reads as structure.
+/// The keyed pair: 3′ passes with the carried contacts. Withheld, each
+/// vertex-vertex touch still passes, its two vertices on one point key,
+/// which the census reads as structure, and each edge-edge overlap
+/// refuses unrecorded, the census inferring no record from its shared
+/// bounds.
 fn assert_keyed<
     T: topo::CertifiedPolicy
         + geom_core::CertifiedBounds
@@ -88,17 +92,39 @@ fn assert_keyed<
     b: &BooleanBody<T>,
 ) {
     assert_eq!(
-        validate_pseudomanifold(&b.body, &b.contacts, Tol::witness()),
+        validate_pseudomanifold(&b.body, b.contacts(), Tol::witness()),
         Ok(())
     );
-    for (x, y) in b.contacts.vertex_vertex() {
+    for (x, y) in b.contacts().vertex_vertex() {
         let key = |v| b.body.get_vertex(v).unwrap().point;
         assert_eq!(key(x), key(y), "a recorded vertex pair shares its key");
     }
+    let ordered = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let mut owed: Vec<_> = b
+        .contacts()
+        .edge_edge()
+        .map(|(x, y)| ordered(x, y))
+        .collect();
+    owed.sort();
+    let withheld = validate_pseudomanifold(&b.body, &ContactRecords::default(), Tol::witness())
+        .err()
+        .unwrap_or_default();
+    let mut refused: Vec<_> = withheld
+        .iter()
+        .map(|e| match e {
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a, b },
+                ..
+            } => Some(ordered(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    refused.sort();
     assert_eq!(
-        validate_pseudomanifold(&b.body, &ContactRecords::default(), Tol::witness()),
-        Ok(()),
-        "withheld, the touch reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        refused,
+        owed.into_iter().map(Some).collect::<Vec<_>>(),
+        "withheld, a vertex touch reads off its shared key (PR 4793), and each \
+         line overlap refuses unrecorded (Ev, PR 5967, decision 3): {withheld:?}"
     );
 }
 
@@ -115,7 +141,7 @@ fn corner_kiss_scenario<
     let a = finished_brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
     let b = finished_brick::<T>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
     let body = run_body(union as BoolOp<T>, &a, &b);
-    assert_eq!(body.contacts.vertex_vertex().count(), 1);
+    assert_eq!(body.contacts().vertex_vertex().count(), 1);
     assert_keyed(&body);
 }
 
@@ -127,8 +153,8 @@ fn corner_kiss_promoted() {
 /// Wedge touch / tangent edge (PR 4's diagonal edge-edge tie): two
 /// bricks sharing exactly one edge — the union assembly carries the
 /// two shared-endpoint v-v records and puts each pair on one key, and
-/// the census reads the full-length coincident-edge SEGMENT between
-/// the two shared keys as structure.
+/// the full-length coincident-edge SEGMENT between the two shared keys
+/// reads its edge-edge record.
 fn tangent_edge_scenario<
     T: topo::CertifiedPolicy
         + geom_core::CertifiedBounds
@@ -137,7 +163,8 @@ fn tangent_edge_scenario<
     let a = finished_brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
     let b = finished_brick::<T>((1.0, 2.0), (0.0, 1.0), (1.0, 2.0));
     let body = run_body(union as BoolOp<T>, &a, &b);
-    assert_eq!(body.contacts.vertex_vertex().count(), 2);
+    assert_eq!(body.contacts().vertex_vertex().count(), 2);
+    assert_eq!(body.contacts().edge_edge().count(), 1);
     assert_keyed(&body);
 }
 
@@ -163,10 +190,10 @@ fn skew_edges_scenario<
     let a = finished_brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0));
     let b = finished_brick::<T>((1.5, 3.5), (0.5, 2.5), (2.0, 4.0));
     let body = run_body(union as BoolOp<T>, &a, &b);
-    assert!(body.contacts.vertex_vertex().next().is_none());
-    assert!(body.contacts.vertex_face().next().is_none());
+    assert!(body.contacts().vertex_vertex().next().is_none());
+    assert!(body.contacts().vertex_face().next().is_none());
     assert_eq!(
-        validate_pseudomanifold(&body.body, &body.contacts, Tol::witness()),
+        validate_pseudomanifold(&body.body, body.contacts(), Tol::witness()),
         Ok(())
     );
     assert_eq!(
@@ -179,9 +206,9 @@ fn skew_edges_scenario<
         BooleanResult::Empty
     ));
     let sub = run_body(subtract as BoolOp<T>, &a, &b);
-    assert!(sub.contacts.is_empty());
+    assert!(sub.contacts().is_empty());
     assert_eq!(
-        validate_pseudomanifold(&sub.body, &sub.contacts, Tol::witness()),
+        validate_pseudomanifold(&sub.body, sub.contacts(), Tol::witness()),
         Ok(())
     );
 }
@@ -218,16 +245,16 @@ fn vertex_on_face_kiss_promoted() {
     let tilted = finished("the tilted cube", tilted, Tol::witness());
     let body = run_body(union as BoolOp<f64>, &tilted, &slab);
     assert_eq!(
-        body.contacts.kinds().count(),
-        body.contacts.vertex_face().count(),
+        body.contacts().kinds().count(),
+        body.contacts().vertex_face().count(),
         "{:?}",
-        body.contacts
+        body.contacts()
     );
     assert_eq!(
-        body.contacts.vertex_face().count(),
+        body.contacts().vertex_face().count(),
         1,
         "{:?}",
-        body.contacts
+        body.contacts()
     );
     assert_promoted(&body);
 }
@@ -251,15 +278,15 @@ fn edge_rest_scenario<
     // Two joined records: B's corner (1,0,2) on A's edge interior;
     // A's corner (2,0,2) on B's edge interior.
     assert_eq!(
-        body.contacts.vertex_edge().count(),
+        body.contacts().vertex_edge().count(),
         2,
         "{:?}",
-        body.contacts
+        body.contacts()
     );
     assert!(
-        body.contacts.vertex_vertex().next().is_none(),
+        body.contacts().vertex_vertex().next().is_none(),
         "{:?}",
-        body.contacts
+        body.contacts()
     );
     assert_promoted(&body);
 }
@@ -286,31 +313,31 @@ fn flush_rests_scenario<
     let slab = finished_brick::<T>((0.0, 4.0), (0.0, 4.0), (0.0, 1.0));
     let pillar = finished_brick::<T>((1.0, 2.0), (1.0, 2.0), (1.0, 3.0));
     let body = run_body(union as BoolOp<T>, &slab, &pillar);
-    assert!(body.contacts.is_empty());
+    assert!(body.contacts().is_empty());
     assert_eq!(
-        validate_pseudomanifold(&body.body, &body.contacts, Tol::witness()),
+        validate_pseudomanifold(&body.body, body.contacts(), Tol::witness()),
         Ok(())
     );
     assert_eq!(validate_geometric(&body.body, Tol::witness()), Ok(()));
 
     let corner = finished_brick::<T>((0.0, 1.0), (0.0, 1.0), (1.0, 3.0));
     // The join builds the corner-flush mate (the same frontier as the
-    // crosslap; `crosslap_rest.rs` holds the headline pins,
-    // `m5_s1_rest_zip.rs` the exact-volume row for this shape).
+    // crosslap; `stl/tests/crosslap_rest.rs` holds the headline pins,
+    // `stl/tests/m5_s1_rest_zip.rs` the exact-volume row for this shape).
     let glued = run_body(union as BoolOp<T>, &slab, &corner);
     assert!(
-        glued.contacts.vertex_vertex().next().is_none()
-            && glued.contacts.vertex_face().next().is_none(),
+        glued.contacts().vertex_vertex().next().is_none()
+            && glued.contacts().vertex_face().next().is_none(),
         "corner-flush REST records are consumed into seam structure"
     );
     assert_eq!(
-        validate_pseudomanifold(&glued.body, &glued.contacts, Tol::witness()),
+        validate_pseudomanifold(&glued.body, glued.contacts(), Tol::witness()),
         Ok(())
     );
     assert_eq!(validate_geometric(&glued.body, Tol::witness()), Ok(()));
     let sub = run_body(subtract as BoolOp<T>, &slab, &corner);
     assert_eq!(
-        validate_pseudomanifold(&sub.body, &sub.contacts, Tol::witness()),
+        validate_pseudomanifold(&sub.body, sub.contacts(), Tol::witness()),
         Ok(())
     );
 }
@@ -356,10 +383,10 @@ fn tier3_equivalence_scenario<
     let a = finished_brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0));
     let b = finished_brick::<T>((1.0, 3.0), (1.0, 3.0), (1.0, 3.0));
     let body = run_body(union as BoolOp<T>, &a, &b);
-    assert!(body.contacts.vertex_vertex().next().is_none());
+    assert!(body.contacts().vertex_vertex().next().is_none());
     assert_eq!(validate_geometric(&body.body, Tol::witness()), Ok(()));
     assert_eq!(
-        validate_pseudomanifold(&body.body, &body.contacts, Tol::witness()),
+        validate_pseudomanifold(&body.body, body.contacts(), Tol::witness()),
         Ok(())
     );
 }
@@ -381,7 +408,7 @@ fn tampered_declaration_is_stale() {
     let a = finished_brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
     let b = finished_brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
     let body = run_body(union as BoolOp<f64>, &a, &b);
-    let (real_a, real_b) = body.contacts.vertex_vertex().next().unwrap();
+    let (real_a, real_b) = body.contacts().vertex_vertex().next().unwrap();
     let wrong = body
         .body
         .vertices()
@@ -498,7 +525,7 @@ fn closure_kiss_vs_mover() {
         2.875
     );
     assert_eq!(
-        validate_pseudomanifold(&r.body, &r.contacts, Tol::witness()),
+        validate_pseudomanifold(&r.body, r.contacts(), Tol::witness()),
         Ok(())
     );
 
@@ -517,7 +544,7 @@ fn closure_kiss_vs_mover() {
         1.875
     );
     assert_eq!(
-        validate_pseudomanifold(&r.body, &r.contacts, Tol::witness()),
+        validate_pseudomanifold(&r.body, r.contacts(), Tol::witness()),
         Ok(())
     );
 
@@ -537,7 +564,7 @@ fn closure_kiss_vs_mover() {
         0.125
     );
     assert_eq!(
-        validate_pseudomanifold(&r.body, &r.contacts, Tol::witness()),
+        validate_pseudomanifold(&r.body, r.contacts(), Tol::witness()),
         Ok(())
     );
 }
@@ -553,7 +580,7 @@ fn closure_kiss_vs_second_toucher() {
     let toucher = finished_brick::<f64>((0.0, 1.0), (1.0, 2.0), (1.0, 2.0));
     match union(&base.body, &toucher, Tol::witness()) {
         Ok(BooleanResult::Body(r)) => {
-            let verdict = validate_pseudomanifold(&r.body, &r.contacts, Tol::witness());
+            let verdict = validate_pseudomanifold(&r.body, r.contacts(), Tol::witness());
             match verdict {
                 Ok(()) => {}
                 Err(errors) => {
@@ -610,7 +637,7 @@ fn closure_consumed_base_stays_certified() {
         18.0 - 0.125
     );
     assert_eq!(
-        validate_pseudomanifold(&r.body, &r.contacts, Tol::witness()),
+        validate_pseudomanifold(&r.body, r.contacts(), Tol::witness()),
         Ok(())
     );
 }

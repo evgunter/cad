@@ -4,7 +4,7 @@
 //! (`boolean::ops::record_classes`), deciding each pair's gap Zero
 //! first: a carried record lands unread on vertices the op kept, so a
 //! record whose two vertices are not one point refuses there as the
-//! caller's stale record and never moves a vertex; a record that holds
+//! operand's stale record and never moves a vertex; a record that holds
 //! rebinds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -13,8 +13,8 @@ use crate::common;
 
 use geom_core::{Point3, Tol};
 use topo::{
-    Body, BooleanError, BooleanInputs, BooleanOp, BooleanResult, Cell, Cited, Cites, Contact,
-    ContactRecords, VertexKey,
+    Body, BooleanError, BooleanOp, BooleanResult, Cell, Cited, Cites, Contact, ContactRecords,
+    VertexKey,
 };
 
 fn tol() -> Tol {
@@ -41,8 +41,9 @@ fn at(body: &Body<f64>, p: [f64; 3]) -> Vec<VertexKey> {
         .collect()
 }
 
-/// `base`, carrying the one vertex-vertex record `(x, y)`, united with a
-/// box far from it.
+/// `base`, holding the one vertex-vertex record `(x, y)` unconfirmed
+/// (`topo::test_support::unconfirmed`: no gate decided it), united with
+/// a box far from it.
 fn carried_union(
     base: &Body<f64>,
     x: VertexKey,
@@ -54,17 +55,15 @@ fn carried_union(
     )]
     .into_iter()
     .collect();
-    let base = topo::finish(base.clone(), tol()).unwrap();
+    let base = topo::test_support::unconfirmed::holding(
+        &topo::finish(topo::Built::of(base.clone()), tol()).unwrap(),
+        record,
+    );
     let far = common::finished("far", brick((10.0, 11.0), (10.0, 11.0), (0.0, 1.0)), tol());
-    let inputs = BooleanInputs {
-        records_a: record.carried(),
-        ..BooleanInputs::default()
-    };
     topo::boolean_op_with(
         BooleanOp::Union,
         &base,
         &far,
-        &inputs,
         topo::SweepStrategy::Realized,
         tol(),
     )
@@ -116,8 +115,8 @@ fn a_carried_vertex_pair_that_is_one_point_shares_a_key() {
     let Ok(BooleanResult::Body(r)) = carried_union(&base, a, b) else {
         panic!("the union builds");
     };
-    let [(x, y)] = r.contacts.vertex_vertex().collect::<Vec<_>>()[..] else {
-        panic!("the record survives: {:?}", r.contacts);
+    let [(x, y)] = r.contacts().vertex_vertex().collect::<Vec<_>>()[..] else {
+        panic!("the record survives: {:?}", r.contacts());
     };
     assert_eq!(
         key(&r.body, x),

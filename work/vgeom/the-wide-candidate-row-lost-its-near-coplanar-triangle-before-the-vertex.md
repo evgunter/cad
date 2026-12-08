@@ -69,3 +69,14 @@ What closes it: fixtures whose rays meet a near-coplanar triangle short
 of the aimed vertex, chosen for the class and not for a mesh accident (a
 fixture that states the triangle, so it does not move with a carrier's
 rounding), and both pins lifted.
+
+## The rows are gone (2026-11-30, `vgeom/pick-band`)
+
+`vgeom/pick-band` retires the pick's `t` intervals: crossings are
+ordered by the band at `K·ε`, and a near-coplanar triangle is met at a
+point of the triangle, with nothing divided by its slope. Both rows
+this item carries asked how one candidate's certified interval ordered
+against another's, which no longer exists, so that branch deletes them
+(and `RING_WIDE_CANDIDATE_T`, `TUBE_ARC_WIDE_CANDIDATE_T`,
+`RING_WIDE_CANDIDATE_CONDITIONING`). Nothing is left for this row to
+re-aim; it can close with that PR.

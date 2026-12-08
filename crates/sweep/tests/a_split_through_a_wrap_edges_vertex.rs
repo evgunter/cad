@@ -714,14 +714,7 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
                     ),
                 ] {
                     runs += 1;
-                    let got = boolean_op_with(
-                        op,
-                        first,
-                        second,
-                        &topo::BooleanInputs::default(),
-                        SweepStrategy::Realized,
-                        tol(),
-                    );
+                    let got = boolean_op_with(op, first, second, SweepStrategy::Realized, tol());
                     let got = match got {
                         Ok(_) if single_site => Err("builds: the single-site row's pin".into()),
                         Ok(out) => check(
@@ -798,18 +791,11 @@ fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> 
         (BooleanOp::Union, "A ∪ B", slab + above),
     ] {
         let what = format!("{what}: {name}");
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let got = match got {
             Ok(_) if held => Err("builds: the held row's pin".into()),
             Ok(out) => match out.body() {
-                Some(r) => sound(&r.body, &r.contacts, closed, &what),
+                Some(r) => sound(&r.body, r.contacts(), closed, &what),
                 None => Err(format!("no body where {closed} is kept")),
             },
             Err(BooleanError::JoinDesync { what }) if held && what == RING_ROLE_DESYNC => Ok(()),
@@ -887,10 +873,13 @@ fn a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound() {
 /// `|A − B| + |A ∩ B| = |A|` and `|A ∪ B| + |A ∩ B| = |A| + |B|`.
 ///
 /// Held as it stands: the bottom rim's arc is tangent to the sphere at
-/// the vertex too, and the crossing layer refuses it
+/// the vertex too. The crossing layer reads that touch at the arc's own
+/// end as the vertex's meeting, and the join refuses the one-site
+/// section loop it leaves (`SingleSiteSectionLoop`), typed, all three ops
+/// alike; a crossing layer that reads it as the arc's tangency refuses it
 /// `CurvedPierceUnsupported` before the ring reads anything
-/// (`work/tang/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`),
-/// all three ops alike. Where it builds, every check above binds.
+/// (`work/tang/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`).
+/// Where it builds, every check above binds.
 #[test]
 fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
     let radius = 3.0;
@@ -924,14 +913,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
         (BooleanOp::Intersect, "A ∩ B"),
         (BooleanOp::Union, "A ∪ B"),
     ] {
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let out = match got {
             Ok(out) => out,
             Err(BooleanError::CurvedPierceUnsupported {
@@ -942,6 +924,15 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
                 topo::readback::edge_carrier_kind(&a, edge),
                 Ok(geom::CurveKind::Circle)
             ) =>
+            {
+                held += 1;
+                continue;
+            }
+            // The rim's arc touches the sphere at its own end, the vertex:
+            // the crossing layer reads that end's meeting as the vertex's,
+            // and the join refuses the one-site section loop typed.
+            Err(BooleanError::Join(ref j))
+                if matches!(j.error(), JoinError::SingleSiteSectionLoop { .. }) =>
             {
                 held += 1;
                 continue;
@@ -963,7 +954,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
                 topo::validate_geometric(body, tol()).map_err(|e| format!("tier 3: {e:?}"))
             })
             .and_then(|()| {
-                topo::validate_pseudomanifold(body, &r.contacts, tol())
+                topo::validate_pseudomanifold(body, r.contacts(), tol())
                     .map_err(|e| format!("tier 3′: {e:?}"))
             });
         if let Err(e) = tiers {

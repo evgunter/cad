@@ -46,7 +46,7 @@ fn whole<T: Decide>(radius: f64, z: f64, up: bool) -> LoopEdge<T> {
         Curve3::circle(
             p(0.0, 0.0, z),
             v(0.0, 0.0, 1.0),
-            T::from_f64(radius),
+            geom_core::Size::fixture(T::from_f64(radius)),
             v(1.0, 0.0, 0.0),
         ),
         T::zero(),
@@ -175,7 +175,7 @@ fn far_patch<T: Decide>(
     let r = T::from_f64(radius);
     let rim = |z: f64, forward: bool| {
         LoopEdge::hand_built(
-            Curve3::circle(o + n * T::from_f64(z), n, r, x),
+            Curve3::circle(o + n * T::from_f64(z), n, geom_core::Size::fixture(r), x),
             T::zero(),
             T::from_f64(span),
             forward,

@@ -3,7 +3,7 @@
 //! moved clone is asked the verdict door's question
 //! (`topo::clearance::embedded`) before it is inserted. At `f64` the
 //! shell does not ask yet, and the rows that will pin it there wait on
-//! `work/embed/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+//! `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 //!
 //! - a vessel holding a coaxial void whose dilation reaches past the
 //!   eroded wall refuses `CavityCrosses` at `Interval` and at
@@ -111,7 +111,7 @@ fn box_with_void<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 /// `cavity` inserted into `dst`'s solid as a void, with the carried
 /// evidence the shell verb itself hands the door: the fixture puts it
 /// strictly inside.
-fn with_void<T: Decide>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
+fn with_void<T: geom_brep::ScalarLanes>(mut dst: Body<T>, cavity: Body<T>) -> Body<T> {
     let (solid, _) = dst.solids().next().expect("one solid");
     let evidence = VoidEvidence {
         shells: cavity
@@ -210,6 +210,62 @@ fn a_void_dilated_through_the_curved_wall_refuses_with_a_witness() {
     );
 }
 
+/// **A piece of an assembly whose cavity crosses its OWN wall refuses
+/// on its own faces, whichever piece is grafted first.** The
+/// vessel-with-void beside a brick, assembled in both orders: the brick
+/// through the vessel's wall (the two interiors overlap), and the brick
+/// far off (disjoint). The shell of the `⊔` is each piece's, so the
+/// brick's cavity is clear and the vessel's crosses itself as it does
+/// alone. Every case's witness is the vessel-alone witness carried
+/// through the graft. Red on a gate that refuses on a pair straddling
+/// the pieces (main's whole-body read did, brick first), and on one
+/// that reads only the first or only the last solid (no refusal in one
+/// of the orders).
+#[test]
+fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
+    let vessel: Body<Interval> = vessel_with_void();
+    let alone = coaxial_crossing("the vessel alone", &vessel, shell(vessel.clone(), 0.1));
+    let vessel = finished("the vessel", vessel, tol());
+    for (place, x) in [("through the wall", (0.5, 1.5)), ("far off", (5.0, 6.0))] {
+        let brick = finished(
+            "the brick",
+            brick::<Interval>(x, (0.7, 1.3), (-0.3, 0.3), tol()),
+            tol(),
+        );
+        for vessel_first in [false, true] {
+            let what = format!("the brick {place}, vessel first: {vessel_first}");
+            let mut join = topo::Assembled::<Interval>::new();
+            let mut graft = |piece| {
+                join.graft_finished(piece, None, tol())
+                    .unwrap_or_else(|e| panic!("{what}: the graft: {e:?}"))
+            };
+            let keys = if vessel_first {
+                let keys = graft(&vessel);
+                graft(&brick);
+                keys
+            } else {
+                graft(&brick);
+                graft(&vessel)
+            };
+            let joined = topo::finish_assembled(join, tol())
+                .unwrap_or_else(|e| panic!("{what}: the ⊔ finishes: {e:?}"));
+            let (face, other, _, _) = crossing(
+                &what,
+                topo::shell(
+                    &joined.body,
+                    <Interval as geom_core::Real>::from_f64(0.1),
+                    tol(),
+                ),
+            );
+            let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
+            let (mut got, mut want) = ([face, other], [carried(alone.0), carried(alone.1)]);
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "{what}: the witness is the vessel's own pair");
+        }
+    }
+}
+
 /// **The planar dumbbell's curved twin** — bulge −0.2 narrows the neck
 /// to 0.2 at `x = 2.5`, and two walls of 0.15 need 0.3 — refuses at
 /// `Interval` in the general offset door before the cavity is built, an
@@ -255,13 +311,11 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// **The box with a cylindrical void refuses at both scalars before
 /// the cavity gate**: its dilated void crosses the cavity's planar
 /// `x = 3.9` wall at an angle the planar `moved_walls_cross` reads, so
-/// `f64` refuses `OffsetsCross`. At `Interval` the walls' crossings along
-/// the cut line are ordered first (`shell_moved_wall_order`), and two of
-/// them read as an enclosure 1.5 m wide straddling the band's edge: the
-/// order escalates there, one read before the overlap
-/// (`shell_moved_walls_overlap`) would. The fold that ordered them kept
-/// its walk order over that straddle, a silent guess; the decided argmin
-/// refuses it (`work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`).
+/// both scalars refuse `OffsetsCross`. At `Interval` the walls'
+/// crossings along the cut line are ordered first
+/// (`shell_moved_wall_order`). The void's wall is one face, so no
+/// crossing straddles a band's edge: the order decides, and the overlap
+/// refuses as at `f64`.
 #[test]
 fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
     let at_f64 = shell(box_with_void::<f64>(), 0.1);
@@ -270,11 +324,12 @@ fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
         "at f64: {:?}",
         at_f64.err()
     );
-    match shell(box_with_void::<Interval>(), 0.1) {
-        Err(ShellError::Escalated { source })
-            if source.predicate == Some("shell_moved_wall_order") => {}
-        other => panic!("at Interval: {:?}", other.map(|_| ())),
-    }
+    let at_interval = shell(box_with_void::<Interval>(), 0.1);
+    assert!(
+        matches!(at_interval, Err(ShellError::OffsetsCross { .. })),
+        "at Interval: {:?}",
+        at_interval.map(|_| ())
+    );
 }
 
 /// **The planar dumbbell still refuses at the planar gate**, which
@@ -339,13 +394,10 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
     );
 
     let faces: Vec<FaceKey> = shelled.naming.inner.iter().map(|&(twin, _)| twin).collect();
-    let side = Side {
-        body: &shelled.body,
-        faces,
-    };
-    let windows = side
-        .windows(Which::First)
-        .expect("every cavity face has a window");
+    let geometric = topo::geometric(&shelled.body, tol())
+        .expect("tier 3's local battery passes the body the question is asked of");
+    let windows =
+        Side::windows_of(&geometric, faces, Which::First).expect("every cavity face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: geom_core::Band::linear(tol()).unwrap(),

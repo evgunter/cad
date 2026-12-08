@@ -25,7 +25,7 @@ type S = Sym<f64>;
 
 /// The square `[−1, 1]²` whose right side is an arc of bulge `b`, run
 /// counterclockwise, so a positive `b` turns it inward.
-fn section<T: Real>(b: T) -> Vec<ProfileLoop<T>> {
+fn section<T: geom_core::Decide>(b: T) -> Vec<ProfileLoop<T>> {
     let p = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
     vec![bulge_loop(vec![
         (p(-1.0, -1.0), T::zero()),
@@ -161,6 +161,94 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     );
 }
 
+/// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
+/// `above`.
+fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    loft_body::<T>(
+        &[section(below), section(above)],
+        &places,
+        1,
+        Tol::witness(),
+    )
+    .expect("the two arc-sided prisms loft")
+}
+
+/// **A loft cuts an arc of three sub-arcs at its joints and inside its
+/// sub-arcs, in the sections' scalar.** The lower section's arc sweeps
+/// `4·atan 2`, a convex bulge of three sub-arcs, and the upper's a half turn,
+/// two, so the wall's creases are `1/3`, `1/2` and `2/3`: the lower arc
+/// is cut at its own two joints (the part `k/m` of its sweep, the
+/// skin's) and once inside its middle sub-arc (`k + ½` and the angle
+/// from the middle), the upper at its joint and inside both sub-arcs.
+/// At `Sym`, with the lower bulge a parameter, the build cuts the same
+/// four walls and each wall's weights and poles re-value with the bulge
+/// to the `f64` build's at the other bulge. Red if either cut is not a
+/// function of the bulge, or the build refuses a section of three
+/// sub-arcs.
+#[test]
+fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
+    let (b0, b1, above) = (2.0, 2.1, 1.0);
+    let symbol = ParamSymbol::new(0xb21);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let wall = |lofted: &Lofted<f64>, q: usize| match lofted
+        .body
+        .face_surface(lofted.side_faces[0][1][q][0].expect("a wall"))
+        .expect("a described face")
+    {
+        Surface::Nurbs(n) => n.as_ref().clone(),
+        other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+    };
+    let built = loft_between::<f64>(b1, above);
+    let pieces = built.side_faces[0][1].len();
+    assert_eq!(pieces, 4, "creases at 1/3, 1/2 and 2/3 cut four walls");
+    let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
+    let (revalued, _) = with_session(budget, || {
+        let lofted = loft_between::<S>(S::param(symbol, b0), S::from_f64(above));
+        assert_eq!(lofted.side_faces[0][1].len(), pieces);
+        (0..pieces)
+            .map(|q| {
+                let face = lofted.side_faces[0][1][q][0].expect("a wall");
+                let wall = match lofted.body.face_surface(face).expect("a described face") {
+                    Surface::Nurbs(n) => n.as_ref().clone(),
+                    other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+                };
+                let weights: Vec<Option<f64>> = wall
+                    .weights()
+                    .iter()
+                    .map(|w| revalue(w.node(), &at_b1))
+                    .collect();
+                let poles: Vec<[Option<f64>; 3]> = wall
+                    .control()
+                    .iter()
+                    .map(|p| [p.x, p.y, p.z].map(|c| revalue(c.node(), &at_b1)))
+                    .collect();
+                (weights, poles)
+            })
+            .collect::<Vec<_>>()
+    });
+    let near = |got: Option<f64>, want: f64| got.is_some_and(|g| (g - want).abs() <= 1e-12);
+    for (q, (weights, poles)) in revalued.into_iter().enumerate() {
+        let want = wall(&built, q);
+        assert_eq!(weights.len(), want.weights().len(), "wall {q}");
+        for (i, (&got, &w)) in weights.iter().zip(want.weights()).enumerate() {
+            assert!(near(got, w), "wall {q} weight {i}: {got:?} against {w}");
+        }
+        for (i, (got, p)) in poles.iter().zip(want.control()).enumerate() {
+            assert!(
+                near(got[0], p.x) && near(got[1], p.y) && near(got[2], p.z),
+                "wall {q} pole {i}: {got:?} against {p:?}"
+            );
+        }
+    }
+}
+
 /// How many times each theorem was read, by its node.
 fn reads_per_theorem<N: Ord>(
     nodes: impl Iterator<Item = N>,
@@ -191,7 +279,7 @@ fn a_lofted_arc_walls_weight_carries_the_bulges_derivative() {
 
 /// The quadrilateral `(−1, −1), (1, −1), (h, 1), (−1, 1)`, run
 /// counterclockwise: every side a line, and only one corner moving.
-fn quad<T: Real>(h: T) -> Vec<ProfileLoop<T>> {
+fn quad<T: geom_core::Decide>(h: T) -> Vec<ProfileLoop<T>> {
     let corner = |x: T, y: f64| (Point2::new(x, T::from_f64(y)), T::zero());
     vec![bulge_loop(vec![
         corner(T::from_f64(-1.0), -1.0),
@@ -418,12 +506,74 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
     }
 }
 
+/// **A path sweep's profile that does not validate refuses as the
+/// profile, at every door.** A bowtie crosses itself, so the profile
+/// door refuses it; the path sweep has one profile and no section index,
+/// so the refusal is [`sweep::SkinError::Profile`] through
+/// `sweep_geometry` and through the sweep body at a projective scalar
+/// (`f64`, `Dual64`: the value channel's validation, then the guided
+/// one) and at an enclosure scalar (`Interval`), never a loft section's.
+#[test]
+fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door() {
+    use geom_core::{Dual64, Interval};
+    use sweep::{LoftError, ProfileRefusal, SkinError};
+    fn bowtie<T: geom_core::Decide>() -> Vec<ProfileLoop<T>> {
+        let corner = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+        vec![bulge_loop(vec![
+            corner(0.0, 0.0),
+            corner(1.0, 1.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+        ])]
+    }
+    fn swept<T: geom_core::Decide + topo::AtRestPolicy>() -> Result<(), LoftError>
+    where
+        ProfileLoop<T>: sweep::SectionLoop<T>,
+    {
+        sweep::test_support::sweep_body_construction::<T>(
+            &bowtie::<T>(),
+            SketchPlane::xy(),
+            &sweep::test_support::elbow_path(),
+            3,
+            1,
+            Tol::witness(),
+        )
+        .map(|_| ())
+    }
+    let invalid = |e: &SkinError| matches!(e, SkinError::Profile(ProfileRefusal::Invalid(_)));
+    let geometry = sweep::sweep_geometry(
+        &bowtie::<f64>(),
+        SketchPlane::xy(),
+        &sweep::test_support::elbow_path(),
+        3,
+        1,
+        Tol::witness(),
+    );
+    assert!(
+        geometry.as_ref().is_err_and(invalid),
+        "sweep_geometry: expected the swept profile's validation refusal, got {:?}",
+        geometry.map(|_| ())
+    );
+    for (scalar, got) in [
+        ("f64", swept::<f64>()),
+        ("Dual64", swept::<Dual64>()),
+        ("Interval", swept::<Interval>()),
+    ] {
+        assert!(
+            matches!(&got, Err(LoftError::Skin(e)) if invalid(e)),
+            "the sweep body at {scalar}: expected the swept profile's validation refusal, \
+             got {got:?}"
+        );
+    }
+}
+
 /// **What the enclosure skin cannot carry refuses typed.** A carrier's
 /// weights and knots are points at every scalar
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`):
 /// - an arc's weight `cos(Δ/2)` is an enclosure at `Interval`, from a
 ///   wide bulge or from rounding alone, so an arc section refuses at the
-///   carrier's door (`CarrierWeightNotAPoint`, until C6's S4/S5);
+///   carrier's door (`CarrierWeightNotAPoint`, until C6's S4/S5): a loft
+///   names the section holding it, and a path sweep its one profile;
 /// - four sections at v-degree 2 put a mean of their middle parameters
 ///   in the skin's knot vector: the fit encloses over a wide one (C6
 ///   S5c), and the skinned wall's carrier refuses it at its door
@@ -434,7 +584,11 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
 fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
     use geom_core::Interval;
     use geom_core::spline::SplineError;
-    use sweep::{LoftError, SkinError};
+    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
+    let weight = |e: &SegmentError| {
+        matches!(e, SegmentError::Structure(e)
+            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }))
+    };
     let places = [0.0, 1.0].map(|z| at_height(Interval::from_f64(z)));
     for (what, b) in [
         ("a wide bulge", {
@@ -446,11 +600,28 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
             Interval::from_f64(0.2),
         ),
     ] {
-        match loft_body::<Interval>(&[section(b), section(b)], &places, 1, Tol::witness()) {
-            Err(LoftError::Skin(SkinError::Structure(e)))
-                if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+        let square = quad(Interval::one());
+        match loft_body::<Interval>(&[square, section(b)], &places, 1, Tol::witness()) {
+            Err(LoftError::Skin(SkinError::Section {
+                section: 1,
+                source: ProfileRefusal::Segment(e),
+            })) if weight(&e) => {}
             other => panic!(
-                "{what}: expected section 0's arc refusal, got {:?}",
+                "{what}: expected section 1's arc refusal, got {:?}",
+                other.map(|_| ())
+            ),
+        }
+        match sweep::test_support::sweep_body_construction::<Interval>(
+            &section(b),
+            SketchPlane::xy(),
+            &sweep::test_support::elbow_path(),
+            3,
+            1,
+            Tol::witness(),
+        ) {
+            Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::Segment(e)))) if weight(&e) => {}
+            other => panic!(
+                "{what}: expected the swept profile's arc refusal, got {:?}",
                 other.map(|_| ())
             ),
         }
@@ -543,8 +714,10 @@ fn point_inputs_loft_in_t_at_interval() {
     }
 
     match at_interval(&[section(0.2), section(0.2)], &[0.0, 1.0], 1) {
-        Err(LoftError::Skin(SkinError::Structure(e)))
-            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+        Err(LoftError::Skin(SkinError::Section {
+            section: 0,
+            source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+        })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
         other => panic!(
             "an arc section: expected its weight's refusal, got {:?}",
             other.map(|_| ())
@@ -766,14 +939,10 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use sweep::{SketchSegment, SkinError, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
-    let line = segment_curve::<Interval>(
-        0,
-        SketchSegment::Line {
-            a: p(0.0, 0.0),
-            b: p(1.0, 0.0),
-        },
-        geom_core::Affine3::identity(),
-    )
+    let line = segment_curve::<Interval>(SketchSegment::Line {
+        a: p(0.0, 0.0),
+        b: p(1.0, 0.0),
+    })
     .expect("a line converts at Interval");
     let three = NonZeroUsize::new(3).expect("three");
     let quadratic = |w: f64| {
@@ -1016,15 +1185,17 @@ fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurfac
     let arc = |x: T| SketchSegment::Arc {
         a,
         b: e,
-        arc: Arc2::from_chord(a, e, x),
+        arc: Arc2::from_chord(a, e, x, geom_core::ArcSweep::Ccw),
     };
     let segs = [arc(b), SketchSegment::Line { a, b: e }, arc(b + b), arc(b)];
     let curves: Vec<geom::NurbsCurve3<T>> = segs
         .into_iter()
         .zip([0.0, 1.0, 2.0, 4.0])
-        .enumerate()
-        .map(|(i, (seg, z))| {
-            segment_curve(i, seg, at_height(T::from_f64(z)).placement()).expect("a section curve")
+        .map(|(seg, z)| {
+            let place = at_height(T::from_f64(z)).placement();
+            segment_curve(seg)
+                .expect("a section curve")
+                .map_points(|p| place.transform_point(p))
         })
         .collect();
     let compatible = make_compatible(&curves).expect("the strip is made compatible");
@@ -1238,4 +1409,59 @@ fn a_swept_stations_placement_re_values_with_its_start_frame() {
 /// Each parameter's one `f64`, `None` where it has none.
 fn points<T: geom_core::spline::SpanLocate>(params: &[T]) -> Vec<Option<f64>> {
     params.iter().map(|u| u.point_value()).collect()
+}
+
+/// **Point containment reads a loft's spline walls at a dual as at
+/// `f64`.** The arc-sided prism of [`section`] (bulge `0.2`), lofted at
+/// `Dual64` with every number a constant: every wall is a spline face,
+/// whose crossings are proposals the ray walk places on the value
+/// channel. Each point answers the `f64` build's answer, and that is the
+/// prism's own side: inside the unit square's extrusion, or past the
+/// arc's chord within its sagitta, between `z = 0` and `z = 1`.
+#[test]
+fn a_dual_lofts_point_containment_is_its_base_builds() {
+    use geom_core::{Band, Dual64};
+    use topo::SolidContainment::{In, Out};
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    let base = sweep::test_support::loft_body_construction::<f64>(
+        &[section(0.2), section(0.2)],
+        &[SketchPlane::xy(), at_height(1.0)],
+        1,
+        Tol::witness(),
+    )
+    .expect("the f64 loft builds");
+    let lift = Dual64::constant;
+    let dual = sweep::test_support::loft_body_construction::<Dual64>(
+        &[section(lift(0.2)), section(lift(0.2))],
+        &[SketchPlane::xy(), at_height(lift(1.0))],
+        1,
+        Tol::witness(),
+    )
+    .expect("the Dual64 loft builds");
+    // The arc's sagitta over its chord of 2 at bulge `b`: `b`.
+    for (q, want) in [
+        ((0.0, 0.0, 0.5), In),
+        ((0.6, -0.4, 0.3), In),
+        ((1.1, 0.0, 0.5), In),
+        ((1.3, 0.0, 0.5), Out),
+        ((0.0, 0.0, 1.5), Out),
+        ((-1.4, 0.2, 0.5), Out),
+    ] {
+        let at_base =
+            topo::point_in_solid(&base.body, Point3::new(q.0, q.1, q.2), band, Tol::witness());
+        assert!(
+            matches!(at_base, Ok(c) if c == want),
+            "{q:?} at f64: {at_base:?}"
+        );
+        let at_dual = topo::point_in_solid(
+            &dual.body,
+            Point3::new(lift(q.0), lift(q.1), lift(q.2)),
+            band,
+            Tol::witness(),
+        );
+        assert!(
+            matches!(at_dual, Ok(c) if c == want),
+            "{q:?} at Dual64: {at_dual:?}"
+        );
+    }
 }

@@ -155,7 +155,7 @@ impl Shape {
             tol(),
         );
         fixtures::describe_as_intersections(&mut b, tol());
-        topo::finish(b, tol()).unwrap_or_else(|e| panic!("{}: {e:?}", self.name))
+        topo::finish(topo::Built::of(b), tol()).unwrap_or_else(|e| panic!("{}: {e:?}", self.name))
     }
     /// Convex pieces: triangles fanned from the corner (each profile here
     /// is star-shaped from it), posed.
@@ -335,7 +335,7 @@ fn cube_parts(v: V3, f: [V3; 3], edge: bool) -> (AtRestBody<f64>, Vec<Half>) {
         planes.push((dir.map(|c| -c), -(base + lo[axis])));
         planes.push((dir, base + lo[axis] + SIDE));
     }
-    (topo::finish(body, tol()).unwrap(), planes)
+    (topo::finish(topo::Built::of(body), tol()).unwrap(), planes)
 }
 
 const IDENT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -397,7 +397,7 @@ fn pose_lines(a: &Shape, other: &Other, f: [V3; 3], what: &str) -> Vec<String> {
                 Ok(r) => {
                     let why = match &r {
                         Ok(res) => res.body().and_then(|bb| {
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
                                 .err()
                                 .map(|e| format!(" T3WHY {e:?}"))
                         }),
@@ -574,10 +574,6 @@ fn review_sixx_counter_reads_the_pr_pose() {
     assert_eq!(count(&a, &Other::Cube { edge: true }, frame(m, 1.0)).0, 6);
 }
 
-fn rest_rows(records: &topo::ContactRecords) -> Vec<topo::CarriedRecord<topo::VvContact>> {
-    records.carried().vv
-}
-
 /// **The nested plan at a shared vertex.** A pinch: a reflex wedge and a
 /// small one touching along the z-axis (two vertices at the top corner),
 /// cut by a cube whose corner sits there, crossing the reflex wedge six
@@ -611,9 +607,8 @@ fn review_sixx_pinch() {
     };
     eprintln!(
         "pinch contacts vv {}",
-        pinch.contacts.vertex_vertex().count()
+        pinch.contacts().vertex_vertex().count()
     );
-    let carried = rest_rows(&pinch.contacts);
     let pp: Vec<Vec<Half>> = ws.iter().flat_map(|w| w.pieces(IDENT, v)).collect();
     let va: f64 = pp.iter().map(|p| convex_volume(p)).sum();
     let mut found = Vec::new();
@@ -646,18 +641,6 @@ fn review_sixx_pinch() {
                 convex_volume(&all)
             })
             .sum();
-        let rows = topo::OperandRecords {
-            vv: carried.clone(),
-            ..Default::default()
-        };
-        let ab = topo::BooleanInputs {
-            records_a: rows.clone(),
-            ..Default::default()
-        };
-        let ba = topo::BooleanInputs {
-            records_b: rows,
-            ..Default::default()
-        };
         let p = &pinch.body;
         let (u, i, s) = (
             topo::BooleanOp::Union,
@@ -669,19 +652,18 @@ fn review_sixx_pinch() {
             topo::BooleanOp,
             &AtRestBody<f64>,
             &AtRestBody<f64>,
-            &topo::BooleanInputs,
             f64,
         ); 6] = [
-            ("pc U", u, p, &cube, &ab, va + vb - common),
-            ("pc I", i, p, &cube, &ab, common),
-            ("pc S", s, p, &cube, &ab, va - common),
-            ("cp U", u, &cube, p, &ba, va + vb - common),
-            ("cp I", i, &cube, p, &ba, common),
-            ("cp S", s, &cube, p, &ba, vb - common),
+            ("pc U", u, p, &cube, va + vb - common),
+            ("pc I", i, p, &cube, common),
+            ("pc S", s, p, &cube, va - common),
+            ("cp U", u, &cube, p, va + vb - common),
+            ("cp I", i, &cube, p, common),
+            ("cp S", s, &cube, p, vb - common),
         ];
-        for (tag, op, x, y, d, want) in runs {
+        for (tag, op, x, y, want) in runs {
             let run =
-                |x, y, tol| topo::boolean_op_with(op, x, y, d, topo::SweepStrategy::Realized, tol);
+                |x, y, tol| topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, tol);
             if std::env::var("SX_THREADS").is_ok_and(|t| t == "1") {
                 eprintln!("SXRUN pinch {what} {tag}");
             }
@@ -690,7 +672,7 @@ fn review_sixx_pinch() {
                 Ok(r) => {
                     let why = match &r {
                         Ok(res) => res.body().and_then(|bb| {
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
                                 .err()
                                 .map(|e| format!(" T3WHY {e:?}"))
                         }),

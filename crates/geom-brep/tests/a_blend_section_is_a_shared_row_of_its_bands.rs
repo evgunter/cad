@@ -37,8 +37,11 @@ impl Row<f64> {
     fn widened(&self, w: f64) -> Row<Interval> {
         let lift = |x: f64| Interval::from_bounds(x - w, x + w);
         Row {
-            walls: self.walls.clone().map(|s| s.map_scalar(lift)),
-            carrier: self.carrier.map_scalar(lift),
+            walls: self
+                .walls
+                .clone()
+                .map(|s| s.map_scalar(geom_core::lift::Stated(&lift))),
+            carrier: self.carrier.map_scalar(geom_core::lift::Stated(lift)),
             span: (lift(self.span.0), lift(self.span.1)),
         }
     }
@@ -60,15 +63,14 @@ fn junction(centre: Point3<f64>, big: f64, r: f64, heading: f64) -> Row<f64> {
         walls: [
             Surface::Cylinder {
                 frame: geom::Frame::new(spine, d, n),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                major_radius: big,
-                minor_radius: r,
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             },
         ],
-        carrier: Curve3::circle(spine, -d, r, n),
+        carrier: Curve3::circle(spine, -d, geom_core::Size::fixture(r), n),
         span: (0.0, FRAC_PI_2),
     }
 }
@@ -94,7 +96,7 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(
@@ -102,13 +104,13 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0 / angle.cos(),
+                radius: geom::Radius::fixture(1.0 / angle.cos(), geom_core::Tol::witness()),
             },
         ],
         carrier: Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         span,
@@ -128,7 +130,7 @@ fn cone_generator(before: f64, span: (f64, f64)) -> Row<f64> {
         walls: [
             Surface::Cone {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                half_angle: 30f64.to_radians(),
+                half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
             },
             Surface::Plane {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), along),
@@ -162,7 +164,7 @@ fn chamfer_junction(centre: Point3<f64>, big: f64, s: f64, heading: f64) -> Row<
             },
             Surface::Cone {
                 frame: geom::Frame::new(centre + up * (big - s), -up, n),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
         ],
         carrier: Curve3::line(on_plane, geom::stated_direction(g / len)),
@@ -213,7 +215,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        geom_core::test_support::fixture_lever(T::from_f64(1.0)),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(T::from_f64(1.0))),
         band(),
         geom_brep::NurbsLane::certified(),
     )

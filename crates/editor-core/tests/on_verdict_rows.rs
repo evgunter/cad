@@ -394,7 +394,7 @@ fn a_surface_covered_one_way_refuses_coincident_shell() {
     assert!(
         matches!(
             error_of(&ev, joined),
-            NodeErrorKind::Boolean(topo::BooleanError::CoincidentShell {
+            NodeErrorKind::Boolean { error, .. } if matches!(**error, topo::BooleanError::CoincidentShell {
                 operand: topo::Operand::A,
                 orientation: topo::ShellOrientation::Same,
                 ..

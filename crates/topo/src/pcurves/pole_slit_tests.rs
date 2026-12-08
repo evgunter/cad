@@ -57,7 +57,7 @@ fn slit_cap_with(
                         Vec3::unit_z(),
                         Vec3::unit_x(),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -78,7 +78,7 @@ fn slit_cap_with(
         carrier: Curve3::circle(
             Point3::new(0.0, 0.0, v0.sin()),
             Vec3::unit_z(),
-            v0.cos(),
+            geom_core::Size::fixture(v0.cos()),
             Vec3::unit_x(),
         ),
         param_start: t0,
@@ -141,7 +141,7 @@ fn slit_cap_with(
                 carrier: Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::unit_y(),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(-1.0, 0.0, 0.0),
                 ),
                 param_start: v0,
@@ -166,7 +166,7 @@ fn slit_cap_with(
                 carrier: Curve3::circle(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, -1.0, 0.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::unit_z(),
                 ),
                 param_start: 0.0,
@@ -347,7 +347,7 @@ pub(crate) fn cylinder_patch_turned(
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -365,7 +365,7 @@ pub(crate) fn cylinder_patch_turned(
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             param_start: t0,
@@ -401,7 +401,7 @@ pub(crate) fn cylinder_patch_turned(
     top_spec.carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, -1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     let top = body
@@ -450,7 +450,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                         Vec3::unit_z(),
                         Vec3::new(turn.cos(), turn.sin(), 0.0),
                     ),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },
@@ -468,7 +468,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, z),
                 Vec3::unit_z(),
-                z * alpha.tan(),
+                geom_core::Size::fixture(z * alpha.tan()),
                 Vec3::unit_x(),
             ),
             param_start: t0,
@@ -502,7 +502,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
     top_spec.carrier = Curve3::circle(
         Point3::new(0.0, 0.0, z1),
         Vec3::new(0.0, 0.0, -1.0),
-        z1 * alpha.tan(),
+        geom_core::Size::fixture(z1 * alpha.tan()),
         Vec3::new(-1.0, 0.0, 0.0),
     );
     let top = body
@@ -1090,7 +1090,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
     let circle = |center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| {
         Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
-            radius,
+            geom_core::Size::fixture(radius),
         ))
     };
     let p = |u: f64, v: f64| Point3::new(v.cos() * u.cos(), v.cos() * u.sin(), v.sin());
@@ -1109,7 +1109,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             FaceSurface::New {
                 surface: Surface::Sphere {
                     frame: geom::Frame::new(o, z, Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -1218,14 +1218,16 @@ fn a_one_edge_loops_split_closes_on_its_children() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (o, z, x) = (Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
-    let circle = |center: Point3<f64>, radius: f64| Curve3::circle(center, z, radius, x);
+    let circle = |center: Point3<f64>, radius: f64| {
+        Curve3::circle(center, z, geom_core::Size::fixture(radius), x)
+    };
     let lat: f64 = 0.5;
     let cases = [
         (
             "cylinder rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 1.0),
         ),
@@ -1233,7 +1235,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "sphere parallel",
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, lat.sin()), lat.cos()),
         ),
@@ -1241,8 +1243,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "torus parallel",
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 2.0),
         ),
@@ -1400,18 +1401,15 @@ fn a_split_of_an_edge_stated_periods_off_is_the_mints_and_closes() {
 /// on them, and each reads what the same body at zero periods reads:
 /// - `loop_windings` reads both faces of the cylinder patch 5, 6
 ///   and 10 periods below as it reads the twin's;
-/// - `chart_region_overlap` against the twin finds positive area on
-///   either face at 5 periods and on the patch's own face at 10;
+/// - `chart_region_overlap` of each face against the twin's reads what
+///   the twin's face reads against itself. Before the region reader took
+///   a harmonic corner as the meet of its two held values, the other
+///   face 6 and 10 periods below refused `TouchingBoundary`: its stated
+///   end `π − 6τ` (and `π − 10τ`) rounds as written, so the seat's corner
+///   read through the image's map sat ulps off `π` (8 ulp at 6) and the
+///   two loops' walls were no longer exactly collinear;
 /// - the slit cap's loop through the pole reads singular at 3 and 10
 ///   periods as at zero.
-///
-/// The other face 6 periods below refuses `TouchingBoundary`, and
-/// that refusal is rounding, measured: the carrier's stated end
-/// `π − 6τ` rounds as it is written, so its seat's corner reads
-/// `π` plus 4 ulp, the two loops' walls are no longer exactly
-/// collinear, and the overlap refuses as it does any near-flush
-/// seat. No branch decision enters it; at 5 periods the end happens
-/// to round back to `π`.
 #[test]
 fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -1422,6 +1420,16 @@ fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
         let s = body.proven_face(f).surface().unwrap().clone();
         super::loop_windings(body, f, &s, band)
     };
+    let twin_reads: Vec<_> = faces
+        .iter()
+        .map(|&f| crate::chart_region_overlap(&twin, f, &twin, f, band))
+        .collect();
+    assert!(
+        twin_reads
+            .iter()
+            .all(|read| *read == Ok(crate::ChartOverlap::PositiveArea)),
+        "the twin's faces each overlap themselves: {twin_reads:?}"
+    );
     for periods in [5.0, 6.0, 10.0] {
         let body = cylinder_patch_below(periods).unwrap();
         for &f in &faces {
@@ -1431,18 +1439,7 @@ fn a_body_stated_periods_off_reads_downstream_as_its_principal_twin() {
             .iter()
             .map(|&f| crate::chart_region_overlap(&body, f, &twin, f, band))
             .collect();
-        let expected = if periods == 5.0 {
-            [
-                Ok(crate::ChartOverlap::PositiveArea),
-                Ok(crate::ChartOverlap::PositiveArea),
-            ]
-        } else {
-            [
-                Ok(crate::ChartOverlap::PositiveArea),
-                Err(crate::ChartRegionError::TouchingBoundary),
-            ]
-        };
-        assert_eq!(overlaps, expected, "{periods} periods");
+        assert_eq!(overlaps, twin_reads, "{periods} periods");
     }
     let cap_bound = |periods: f64| {
         let (body, cap, _) = slit_cap_below(periods).unwrap();

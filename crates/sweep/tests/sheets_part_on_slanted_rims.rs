@@ -72,14 +72,7 @@ fn cut(body: &Body<f64>, tilt: f64, below: bool) -> Body<f64> {
 fn op(o: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Result<BooleanResult<f64>, BooleanError> {
     let a = topo::test_support::finished("a", a.clone(), tol());
     let b = topo::test_support::finished("b", b.clone(), tol());
-    boolean_op_with(
-        o,
-        &a,
-        &b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
+    boolean_op_with(o, &a, &b, SweepStrategy::Realized, tol())
 }
 
 /// The inner rod below `z = y·tan(t_a)` and the outer above
@@ -154,7 +147,7 @@ fn builds_at_its_closed_form((t_a, t_b): (f64, f64), ops: &[(BooleanOp, &str)]) 
             m.volume,
             m.volume_pad
         );
-        topo::validate_pseudomanifold(body, &res.contacts, tol())
+        topo::validate_pseudomanifold(body, res.contacts(), tol())
             .unwrap_or_else(|e| panic!("{what}: tier 3′: {e:?}"));
     }
 }
@@ -231,7 +224,7 @@ fn two_slanted_rims_tangent_on_the_ruling_build_at_their_touch() {
             let body = &res.body;
             topo::validate_geometric(body, tol())
                 .unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
-            topo::validate_pseudomanifold(body, &res.contacts, tol())
+            topo::validate_pseudomanifold(body, res.contacts(), tol())
                 .unwrap_or_else(|e| panic!("{what}: tier 3′: {e:?}"));
             let m = topo::test_support::pinned_volume(&what, body, tol());
             assert!(

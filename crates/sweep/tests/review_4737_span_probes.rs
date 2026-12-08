@@ -10,7 +10,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::{AtRestBody, BooleanInputs, BooleanOp, BooleanResult};
+use topo::{AtRestBody, BooleanOp, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -62,12 +62,12 @@ fn line(
 ) -> (String, Option<topo::BooleanBody<f64>>) {
     match r {
         Ok(BooleanResult::Body(b)) => {
-            let v = topo::validate_pseudomanifold(&b.body, &b.contacts, tol());
+            let v = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
             let v = match v {
                 Ok(()) => "t3p=ok".to_string(),
                 Err(es) => format!("t3p=ERR {es:?}"),
             };
-            (format!("records={:?} {v}", counts(&b.contacts)), Some(b))
+            (format!("records={:?} {v}", counts(b.contacts())), Some(b))
         }
         Ok(BooleanResult::Empty) => ("EMPTY".into(), None),
         Err(e) => (format!("REFUSED {e:?}"), None),
@@ -179,16 +179,11 @@ fn review_4737_span_battery() {
                 ("S", BooleanOp::Subtract),
                 ("U", BooleanOp::Union),
             ] {
-                let inputs = BooleanInputs {
-                    records_b: x.contacts.carried(),
-                    ..BooleanInputs::default()
-                };
                 let r = std::panic::catch_unwind(|| {
                     topo::boolean_op_with(
                         bop,
                         &plate,
                         &x.body,
-                        &inputs,
                         topo::SweepStrategy::Realized,
                         tol(),
                     )

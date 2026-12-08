@@ -196,7 +196,7 @@ fn bar_walls<T: Real + Bounds>(body: &Body<T>, section: Section, k: f64) -> Vec<
     body.faces()
         .filter(|(fk, _)| match (body.face_surface(*fk), section) {
             (Ok(geom::Surface::Cylinder { radius, .. }), Section::Round(a)) => {
-                (mid(*radius) - a).abs() < 1e-9 * k
+                (mid(radius.get()) - a).abs() < 1e-9 * k
             }
             (Ok(geom::Surface::Plane { frame, .. }), Section::Square(_)) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
@@ -274,7 +274,7 @@ fn assert_absorbed<
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),

@@ -125,20 +125,9 @@ fn main() {
     let (edge, flat, bowed, he_bowed) = {
         let mut found = None;
         for (ek, edge) in body.edges() {
-            let (Some(hp), Some(hm)) = (
-                body.get_half_edge(edge.he_plus),
-                body.get_half_edge(edge.he_minus),
-            ) else {
-                continue;
-            };
-            let sp = body
-                .get_face(body.get_loop(hp.parent_loop).unwrap().face)
-                .unwrap()
-                .surface;
-            let sm = body
-                .get_face(body.get_loop(hm.parent_loop).unwrap().face)
-                .unwrap()
-                .surface;
+            let (sp, sm) = topo::readback::edge_sides(&body, ek)
+                .expect("a live edge reads its two sides")
+                .surfaces();
             let spline = matches!(
                 body.get_curve_geom(edge.curve),
                 Some(topo::CurveGeom::Certified(c)) if matches!(c.carrier(), geom::Curve3::Nurbs(_))

@@ -64,7 +64,8 @@
 //! rim lift is exactly that. Passing the gate is not building: a second
 //! run meets the same corner and edge solves as the first, and an
 //! offset large enough to change the body's topology is not seen by
-//! them (`work/shell/axial-door-builds-a-strict-subset-when-the-caps-meeting-line-enters-the-tube.md`).
+//! them — [`meeting_lines_hold`] reads the one such change this door
+//! knows, before any corner is solved.
 //! A point `p` is read in axial coordinates
 //!
 //! ```text
@@ -193,8 +194,10 @@
 //! **The re-author's turned ends have door-built rows**: a revolved
 //! point whose ends the moved meridian caps turn about the axis — the
 //! klein elbow's equator seams (`torax_axial`, `verbs_shell`,
-//! `shell7_seam_corner`, `torax_interval`) and the two-arc lune's,
-//! which certifies at the attach layer (`torax_axial`).
+//! `shell7_seam_corner`, `torax_interval`). The two-arc lune's seam,
+//! cut by hand, is construction state since tier 3's check 12, so its
+//! `shell` row is retired; the partial revolve ends with the merge,
+//! which glues cocircular arcs' walls into one.
 //!
 //! **The near-tangent arms have door-built rows**, all on a dome over a
 //! cylinder (`shell_curved_mouth`, `sf2b_axial`): [`branch`]'s side of
@@ -207,13 +210,22 @@
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
 //! seam vertex (torus circle), a drum's collinear wall vertex
-//! (cylinder line), a frustum's collinear generator vertex (cone
-//! line) and a cap's collinear vertex (station line) all shell through
-//! `shell7_seam_corner`. A sphere's same-surface latitude (sphere
-//! circle) is door-built only by a partial revolve of cocircular arcs
-//! (the two-arc lune, `torax_axial`); a full revolve builds the arc run
-//! as one wall, so `shell7_seam_corner`'s two-arc sphere has its
-//! latitude cut through the Euler door. **No row at all**, written for correctness:
+//! (cylinder line) and a frustum's collinear generator vertex (cone
+//! line) all shell through `shell7_seam_corner`. A cap's collinear
+//! vertex (station line) is read only by this door on a body in
+//! construction state (`shell7_seam_corner`'s collinear-cap row): a
+//! vertex whose only surface is a plane has every face round it on
+//! that plane, which tier 3 refuses at rest (check 12), so `shell`'s
+//! finished operands never carry one. A sphere's same-surface vertex is
+//! carried by a finished operand only where the merge records its run as
+//! skipped (a period closed): the two-lune ball's poles, which `shell`
+//! hollows (`step-import`'s `poles_inside_a_seam_region`), and a
+//! sphere-circle vertex on the meridian-split side-cut ball's equator,
+//! which `shell` refuses earlier at the side cut's corner. No revolve
+//! builds a same-surface latitude (the partial revolve ends with the
+//! merge, which glues cocircular arcs' walls), so the sphere-circle arm
+//! has a direct-door row only: `shell7_seam_corner`'s two-arc sphere,
+//! its latitude cut through the Euler door. **No row at all**, written for correctness:
 //! the latitude posture's off-axis-centre refusal (no door-built
 //! operand carries a circle between two distinct non-torus,
 //! non-sphere charts with its centre off the axis; `torax_axial`
@@ -269,14 +281,23 @@
 //!   plane — but the rim edge between two of them reads backwards, and
 //!   the window's forward decision refuses it at the door
 //!   (`offset_axial_edge_window`, measured on `sf2b_r1_probes::r1p2`).
-//!   That is a local symptom of a global fact, not a clearance meter:
-//!   an offset whose moved caps' meeting line enters the tube changes
-//!   the body's topology while every corner and edge still solves, and
-//!   the door returns a body with the operand's census that is a strict
-//!   subset of the offset (filed:
-//!   `work/shell/axial-door-builds-a-strict-subset-when-the-caps-meeting-line-enters-the-tube.md`).
-//!   `shell` does not reach that pose — a cavity moves its caps inward —
-//!   but a direct call does.
+//!   That is a local symptom of a global fact, not a clearance meter.
+//! - **It does not build a body whose topology the offset changes.** Two
+//!   moved planes parallel to the axis that share no edge meet in a line
+//!   no corner or edge reads; an offset that carries it into another
+//!   region of a coaxial cylinder, sphere or torus — the fat klein elbow
+//!   grown until its caps meet inside the tube, or a thin one grown
+//!   until they meet beyond it — gives the true offset a new edge and a
+//!   second region on each plane, and the door refuses it
+//!   ([`ReplaceFaceError::TogetherAxialMeetingLine`],
+//!   [`meeting_lines_hold`]) rather than return the operand's topology, a
+//!   strict subset. It reads only that pair against those walls: a cone
+//!   wall, a meeting locus with a plane normal to the axis or a curved
+//!   wall in it, a third plane's cut that differs between the poses, and
+//!   any other change of the body's global topology are not seen, and a
+//!   line is skipped only where a third plane proven to support the
+//!   operand cuts it away. `shell` does not reach the pose it reads — a
+//!   cavity moves its caps inward — but a direct call does.
 //!
 //! # Conditioning
 //!
@@ -311,7 +332,7 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_restate::chart_moves;
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
-use crate::replace_face::ReplaceFaceError;
+use crate::replace_face::{ReplaceFaceError, Unmoved};
 use slotmap::SecondaryMap;
 
 /// The revolution axis every accepted surface shares, and the region
@@ -610,6 +631,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         .map(|(i, (face, _))| (*face, i))
         .collect();
     let chart_of = |face: FaceKey| chart_row.get(face).map(|&i| &charts[i].1);
+    meeting_lines_hold(body, &scope, &charts, &frame, band)?;
 
     // ---- Decide: every moved cone/cap edge's section reads. ----
     let mut cone_sections: std::collections::BTreeMap<EdgeKey, ConeCapSection<T>> =
@@ -883,7 +905,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -899,7 +923,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             band,
                         )
                     },
@@ -948,6 +974,319 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
     Ok(joins)
+}
+
+/// **No moved planes' meeting line changes its region against a curved
+/// wall.** Two planes parallel to the axis that share no edge meet in a
+/// line parallel to it that is no edge's image, so no corner or edge
+/// solve reads it; yet where the offset carries that line across a
+/// coaxial cylinder, sphere or torus — the fat klein elbow's two moved
+/// caps meeting inside its grown tube — the true offset gains an edge
+/// along it and a second region on each plane, and a body built with
+/// the operand's topology is a strict subset of it. So each such line is
+/// read against each wall, in the operand and moved, and an offset that
+/// moves it into another region refuses typed
+/// ([`ReplaceFaceError::TogetherAxialMeetingLine`]).
+///
+/// **A wall's regions.** The line meets a surface of revolution at
+/// `ρ = ρ_L` whatever its azimuth, so where it stands against a wall is
+/// a profile fact: which interval of `ρ` between the wall's BOUNDARY
+/// RADII — the radii at which a line parallel to the axis touches the
+/// surface — holds `ρ_L`. A cylinder or a sphere centred on the axis has
+/// one, its radius (inside or outside); a torus has two, `R − r` and
+/// `R + r` (its hole, its tube, beyond it), so a line that crosses the
+/// whole tube in one offset changes region though it misses the tube in
+/// both poses. A cone has none: every line parallel to the axis crosses
+/// it. "The same side in both poses" is the same count of boundary radii
+/// below `ρ_L`, each decided as the length `ρ_L − ρ_b`; one in band in
+/// either pose refuses too. The read is the wall's whole surface rather
+/// than its face, which is the offset's own reading: the moved charts
+/// are the extended surfaces the result is cut from.
+///
+/// **A line a third plane cuts away is skipped**, where that is proven:
+/// the third plane parallel to the axis SUPPORTS the operand
+/// ([`supports_scope`]), and the moved line stands definitely outside
+/// its moved material side. A plane that does not support the operand —
+/// a face of a notch in a non-convex section — proves nothing, since
+/// material can stand past its plane beyond its face; such a line is
+/// read. A plane's support is read when a pair first asks for it.
+///
+/// What it cannot see: a cone wall, a meeting locus with a plane normal
+/// to the axis or with a curved wall in it, a cut that differs between
+/// the poses, and the station planes' slab (a crossing outside it still
+/// refuses).
+fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    scope: &crate::offset_together::Scope,
+    charts: &[(FaceKey, MovedChart<T>)],
+    frame: &Frame<T>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    // One row per chart: a face of it, the chart, its operand
+    // constraint, and whether it moves.
+    let mut seen: SecondaryMap<SurfaceKey, ()> = SecondaryMap::new();
+    let mut rows: Vec<(FaceKey, &MovedChart<T>, Constraint<T>, bool)> = Vec::new();
+    for (face, c) in charts {
+        if seen.insert(c.old_key, ()).is_none() {
+            let old = classify(*face, &c.old, frame, band)?;
+            rows.push((*face, c, old, chart_moves(c.distance, band)?));
+        }
+    }
+    // Two charts sharing an edge meet along it, and the edge stage
+    // re-derives that line.
+    let mut adjacent: std::collections::BTreeSet<(SurfaceKey, SurfaceKey)> =
+        std::collections::BTreeSet::new();
+    for view in body.edge_views() {
+        if !scope.holds_edge(view.key()) {
+            continue;
+        }
+        let (fa, fb) = crate::readback::edge_sides_of(body, view.key(), view.record()).faces();
+        let (ka, kb) = (
+            body.proven_face(fa).record().surface,
+            body.proven_face(fb).record().surface,
+        );
+        adjacent.insert((ka.min(kb), ka.max(kb)));
+    }
+    // The planes parallel to the axis: each with its operand and moved
+    // `(m̂, c)`, whether it moves, and its material side (`+1` where its
+    // stored normal points out of the material).
+    let mut caps = Vec::new();
+    for &(face, c, old, moves) in &rows {
+        let (Constraint::AxisParallel { m: m0, c: c0 }, Constraint::AxisParallel { m, c: cn }) =
+            (old, c.constraint)
+        else {
+            continue;
+        };
+        let out = if body.proven_face(face).record().sense {
+            T::one()
+        } else {
+            -T::one()
+        };
+        caps.push((face, c, (m0, c0), (m, cn), moves, out));
+    }
+    // Each plane's support, read where a pair's cut first asks for it,
+    // with its decision's recording; and the planes the pair being read
+    // asked of.
+    let mut support: Vec<Option<(bool, geom_core::k_stats::Detached)>> =
+        caps.iter().map(|_| None).collect();
+    let mut asked: Vec<usize> = Vec::new();
+    let outcome = meeting_pairs(
+        body,
+        (scope, &rows, &caps),
+        &adjacent,
+        frame,
+        band,
+        (&mut support, &mut asked),
+    );
+    // **Where a support's escalation stays on the log.** An undecided
+    // support reads as no support, so its line is read. Where the pair
+    // that asked then refuses or escalates, a finer band could have
+    // proven the cut and skipped the line: the outcome may rest on the
+    // escalation, which stays. Where the stage holds, proving more
+    // supports only skips more lines, and a skipped line refuses
+    // nothing, so no outcome rests on it and it is spliced superseded.
+    for (k, read) in support.into_iter().enumerate() {
+        if let Some((_, log)) = read {
+            if outcome.is_err() && asked.contains(&k) {
+                geom_core::k_stats::splice(log);
+            } else {
+                geom_core::k_stats::splice_superseded(log);
+            }
+        }
+    }
+    outcome
+}
+
+/// One axis-parallel plane of [`meeting_lines_hold`]: a face of it, its
+/// chart, its operand and moved `(m̂, c)`, whether it moves, and its
+/// material side.
+type Cap<'c, T> = (
+    FaceKey,
+    &'c MovedChart<T>,
+    (Vec3<T>, T),
+    (Vec3<T>, T),
+    bool,
+    T,
+);
+
+/// [`meeting_lines_hold`]'s walk over the pairs of `caps`, reading each
+/// plane's support into `support` when a pair's cut first asks for it,
+/// and the planes the pair last read asked of into `asked`.
+#[allow(clippy::type_complexity)] // the stage's own rows, read once
+fn meeting_pairs<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (scope, rows, caps): (
+        &crate::offset_together::Scope,
+        &[(FaceKey, &MovedChart<T>, Constraint<T>, bool)],
+        &[Cap<'_, T>],
+    ),
+    adjacent: &std::collections::BTreeSet<(SurfaceKey, SurfaceKey)>,
+    frame: &Frame<T>,
+    band: Band,
+    (support, asked): (
+        &mut [Option<(bool, geom_core::k_stats::Detached)>],
+        &mut Vec<usize>,
+    ),
+) -> Result<(), ReplaceFaceError<T>> {
+    for (i, &(face_a, a, old_a, new_a, moves_a, _)) in caps.iter().enumerate() {
+        for &(face_b, b, old_b, new_b, moves_b, _) in &caps[i + 1..] {
+            asked.clear();
+            if adjacent.contains(&(a.old_key.min(b.old_key), a.old_key.max(b.old_key))) {
+                continue;
+            }
+            // An offset moves a plane parallel to itself, so one reading
+            // of the pair serves both poses. Parallel over the scope's
+            // reach, the pair meets in no line inside it.
+            let pair = CapPair::of(old_a.0, old_b.0, frame);
+            match crate::validate::decide_levered(
+                (
+                    "offset_axial_meeting_line",
+                    "offset_axial_meeting_line_straddle",
+                ),
+                pair.sine.abs(),
+                frame.region.reach_from(frame.axis.origin),
+                band,
+            ) {
+                Ok(Sign::Positive) => {}
+                Ok(_) => continue,
+                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            }
+            let foot_old = pair.foot((old_a.1, old_b.1), frame);
+            let foot_new = pair.foot((new_a.1, new_b.1), frame);
+            let rho_of = |(alpha, beta): (T, T)| Vec3::new(alpha, beta, T::zero()).norm();
+            let (rho_old, rho_new) = (rho_of(foot_old), rho_of(foot_new));
+            let on_line = frame.axis.origin + pair.e1 * foot_new.0 + pair.e2 * foot_new.1;
+            let mut cutters = Vec::new();
+            for (k, &(_, chart, (m0, c0), plane, _, out)) in caps.iter().enumerate() {
+                if chart.old_key == a.old_key || chart.old_key == b.old_key {
+                    continue;
+                }
+                asked.push(k);
+                let (supports, _) = support[k].get_or_insert_with(|| {
+                    geom_core::k_stats::detached(|| {
+                        supports_scope(body, scope.faces_in_scope(), (m0 * out, c0 * out), band)
+                    })
+                });
+                if *supports {
+                    cutters.push((plane, out));
+                }
+            }
+            if cut_away(on_line, cutters, band)? {
+                continue;
+            }
+            for &(wall, w, old_w, moves_w) in rows {
+                let (Some(before), Some(after)) = (Reach::of(old_w), Reach::of(w.constraint))
+                else {
+                    continue;
+                };
+                if !(moves_a || moves_b || moves_w) {
+                    continue;
+                }
+                let crossed = match (before.region(rho_old, band)?, after.region(rho_new, band)?) {
+                    (Ok(was), Ok(now)) if was == now => continue,
+                    // The boundary nearest the moved line on the side it
+                    // came from.
+                    (Ok(was), Ok(now)) if was < now => now - 1,
+                    (Ok(_), Ok(now)) => now,
+                    (_, Err(grazed)) | (Err(grazed), Ok(_)) => grazed,
+                };
+                return Err(ReplaceFaceError::TogetherAxialMeetingLine {
+                    caps: [face_a, face_b],
+                    wall,
+                    clearance: after.past(rho_new, crossed),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `point` stands definitely outside the material side of one of
+/// `planes`, each `(m̂, c)` with `+1` where `m̂` points out of the
+/// material.
+fn cut_away<T: Decide>(
+    point: Point3<T>,
+    planes: impl IntoIterator<Item = ((Vec3<T>, T), T)>,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
+    for ((m, c), out) in planes {
+        let past = (m.dot(vec_of(point)) - c) * out;
+        match decide("offset_axial_meeting_line_cut", Margin::of(past), band) {
+            Ok(Sign::Positive) => return Ok(true),
+            Ok(_) => {}
+            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+        }
+    }
+    Ok(false)
+}
+
+/// A coaxial wall's profile as a line parallel to the axis reads it,
+/// at `ρ = ρ_L` whatever its station: a cylinder's line `ρ = r`, or a
+/// sphere's or torus's circle centred `ρ_c` off the axis (`0` for a
+/// sphere) of radius `r`.
+#[derive(Clone, Copy)]
+enum Reach<T: Real> {
+    Radius(T),
+    Circle { rho_c: T, r: T },
+}
+
+impl<T: Decide> Reach<T> {
+    /// The wall's reach, for a kind that has one: a cone has none, every
+    /// line parallel to the axis crossing it.
+    fn of(wall: Constraint<T>) -> Option<Self> {
+        match wall {
+            Constraint::Wall(r) => Some(Self::Radius(r)),
+            Constraint::Ball { r, .. } => Some(Self::Circle {
+                rho_c: T::zero(),
+                r,
+            }),
+            Constraint::Torus { major, minor, .. } => Some(Self::Circle {
+                rho_c: major,
+                r: minor,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The line at `rho`'s REGION, counted out from the axis across the
+    /// wall's boundaries — the radii where a line parallel to the axis
+    /// touches it: inside a cylinder `0` and outside `1`; a circle's
+    /// hole `0` (nearer the axis than its centre, off it), its disc `1`,
+    /// beyond it `2`. `Err(b)` names boundary `b` (a circle's `0` the
+    /// inner, `1` the outer) where the line reads in band against it.
+    fn region(self, rho: T, band: Band) -> Result<Result<usize, usize>, ReplaceFaceError<T>> {
+        let side = |x: T| {
+            decide("offset_axial_meeting_line_side", Margin::of(x), band)
+                .map_err(|source| ReplaceFaceError::Escalated { source })
+        };
+        Ok(match self {
+            Self::Radius(r) => match side(rho - r)? {
+                Sign::Negative => Ok(0),
+                Sign::Positive => Ok(1),
+                Sign::Zero => Err(0),
+            },
+            Self::Circle { rho_c, r } => {
+                let off = rho - rho_c;
+                match (side(off.abs() - r)?, side(off)?) {
+                    (Sign::Negative, _) => Ok(1),
+                    (Sign::Positive, Sign::Negative) => Ok(0),
+                    (Sign::Positive, Sign::Positive) => Ok(2),
+                    (_, Sign::Negative) => Err(0),
+                    (_, Sign::Positive | Sign::Zero) => Err(1),
+                }
+            }
+        })
+    }
+
+    /// How far the line at `rho` stands past boundary `b`, positive
+    /// farther from the axis: `ρ_L` less the boundary's radius.
+    fn past(self, rho: T, b: usize) -> T {
+        match self {
+            Self::Radius(r) => rho - r,
+            Self::Circle { rho_c, r } if b == 0 => rho - rho_c + r,
+            Self::Circle { rho_c, r } => rho - rho_c - r,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1000,7 +1339,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// On a torn body — a face's surface or a vertex's point that does not
 /// resolve, a shell or loop walk that does not close — naming the
 /// record (D2 row 4): only a kernel bug reaches one.
-pub fn is_axial<T: Decide>(body: &Body<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
+pub fn is_axial<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
     let scope = crate::offset_together::Scope::whole(body);
     is_axial_in(body, &scope, band)
 }
@@ -1010,7 +1352,7 @@ pub fn is_axial<T: Decide>(body: &Body<T>, band: Band) -> Result<bool, ReplaceFa
 /// not a body of revolution and each of the two is one — so the door
 /// decision is read per solid and a solid's answer never depends on
 /// what stands beside it.
-pub(crate) fn is_axial_in<T: Decide>(
+pub(crate) fn is_axial_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,
@@ -1044,6 +1386,43 @@ pub(crate) fn is_axial_in<T: Decide>(
     Ok(true)
 }
 
+/// **Whether the plane `n·x = c` supports the scope**, `n` its unit
+/// outward normal and `faces` the scope's: every face reads a support
+/// along `n` ([`crate::cover::face_support_along`], an upper bound read
+/// off its boundary and its carrier's crest on it, never off a pruning
+/// cover), and the greatest less `c` decides `Zero` or `Negative`.
+///
+/// Anything else is no support: a face whose support is not read, no
+/// face, a `Positive`, and an indeterminate margin. The plane is then not
+/// proven to support the scope, the line it would cut away is read, and
+/// the door refuses where that line crosses a wall. A looser bound only
+/// proves fewer planes, so the bound's slack (an ellipse, spiric or
+/// spline edge's cover) refuses more, never cuts a line it should read.
+/// The decision's escalation is the caller's to keep or supersede
+/// ([`meeting_lines_hold`]).
+fn supports_scope<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    (n, c): (Vec3<T>, T),
+    band: Band,
+) -> bool {
+    let read: Option<Vec<T>> = faces
+        .into_iter()
+        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        .collect();
+    let Some(greatest) = read.and_then(|supports| supports.into_iter().reduce(T::max)) else {
+        return false;
+    };
+    matches!(
+        decide(
+            "offset_axial_meeting_line_support",
+            Margin::of(greatest - c),
+            band
+        ),
+        Ok(Sign::Zero | Sign::Negative)
+    )
+}
+
 /// The revolution axis of the solids `scope` names, read off the first
 /// curved chart in scope, and the region the scope occupies
 /// ([`ScopeRegion`]: its faces' covers' hull and its vertices), which
@@ -1051,7 +1430,7 @@ pub(crate) fn is_axial_in<T: Decide>(
 /// scope has no axis and is not this door's; a scope holding no face
 /// (an empty move set, a faceless body) names nothing to revolve and
 /// answers [`ReplaceFaceError::EmptyGroup`].
-fn axial_frame<T: Decide>(
+fn axial_frame<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
     band: Band,
@@ -1218,7 +1597,7 @@ fn classify<T: Decide>(
             if !sine(parallel(axis), origin, ALIGNMENT)? || !on_axis(origin)? {
                 return Err(not_axial("a cylinder that is not coaxial with the body"));
             }
-            Constraint::Wall(*radius)
+            Constraint::Wall(radius.get())
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -1247,23 +1626,24 @@ fn classify<T: Decide>(
             }
             Constraint::Ball {
                 h_c: frame.station(center),
-                r: *radius,
+                r: radius.get(),
             }
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), center, ALIGNMENT)? || !on_axis(center)? {
                 return Err(not_axial("a torus whose centre is off the body's axis"));
             }
             Constraint::Torus {
-                major: *major_radius,
+                major: major_radius,
                 h_c: frame.station(center),
-                minor: *minor_radius,
+                minor: minor_radius,
             }
         }
         other => {
@@ -1774,20 +2154,11 @@ fn cap_pair_corner<T: Decide>(
     let (rho_old, h_old) = old;
     let ((m0, c0), (m1, c1)) = caps;
 
-    // The caps' meeting line, in the cross-section basis (e1, e2). The
-    // pair's transversality is the sine between their cross-section
-    // normals, levered by the corner's own arms exactly as the profile
-    // pairs' is: the solve divides by it, so it is decided first.
-    let mp0 = m0 - frame.axis.dir.get() * m0.dot(frame.axis.dir.get());
-    let mp1 = m1 - frame.axis.dir.get() * m1.dot(frame.axis.dir.get());
-    let (n0, n1) = (mp0.norm(), mp1.norm());
-    // The divisors are certified UPSTREAM, not here: `m0`/`m1` are unit
-    // meridian normals whose axial component `classify` decided Zero at
-    // `offset_axial_axis_parallel` (levered by the body's own extent), so
-    // each cross-section projection keeps norm ~1 — a certified
-    // distance from zero this division stands on, cited rather than
-    // re-decided (one derivation, the module's own law).
-    let sine = (mp0.cross(mp1) / (n0 * n1)).dot(frame.axis.dir.get());
+    // The caps' meeting line. The pair's transversality is levered by
+    // the corner's own arms exactly as the profile pairs' is: the solve
+    // divides by it, so it is decided first.
+    let pair = CapPair::of(m0, m1, frame);
+    let sine = pair.sine;
     // Only Positive goes on; the typed refusal on Zero claims the caps
     // parallel, which only the arm from above proves, so the sine is read
     // at both bounds and a disagreement is in band and escalates.
@@ -1808,12 +2179,8 @@ fn cap_pair_corner<T: Decide>(
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
         }
     }
-    let e1 = mp0 / n0;
-    let e2 = frame.axis.dir.get().cross(e1);
-    let rhs0 = c0 - m0.dot(vec_of(frame.axis.origin));
-    let rhs1 = c1 - m1.dot(vec_of(frame.axis.origin));
-    let alpha = rhs0 / n0;
-    let beta = (rhs1 - alpha * mp1.dot(e1)) / (n1 * sine);
+    let (alpha, beta) = pair.foot((c0, c1), frame);
+    let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
     match decide("offset_axial_cap_line", Margin::of(rho_line), band) {
         // The caps still hold the axis: the pole arm's territory.
@@ -1907,6 +2274,55 @@ fn cap_pair_corner<T: Decide>(
         }
     }
     Ok(Some(p))
+}
+
+/// Two planes parallel to the axis, `m̂·x = c`, read in the axis's
+/// normal plane: each normal's projection off the axis, the
+/// cross-section basis `(e1, e2)` (`e1` along the first projection), and
+/// the SINE between the projections — the transversality of the line the
+/// planes meet in, a pure number for the caller to lever.
+///
+/// The divisors are certified UPSTREAM, not here: the normals are unit
+/// normals whose axial component `classify` decided Zero at
+/// `offset_axial_axis_parallel` (levered by the scope's own extent), so
+/// each projection keeps norm ~1 — a certified distance from zero these
+/// divisions stand on, cited rather than re-decided.
+struct CapPair<T: Real> {
+    m: (Vec3<T>, Vec3<T>),
+    n: (T, T),
+    e1: Vec3<T>,
+    e2: Vec3<T>,
+    /// The second projection along `e1`.
+    across: T,
+    sine: T,
+}
+
+impl<T: Real> CapPair<T> {
+    fn of(m0: Vec3<T>, m1: Vec3<T>, frame: &Frame<T>) -> Self {
+        let a = frame.axis.dir.get();
+        let mp0 = m0 - a * m0.dot(a);
+        let mp1 = m1 - a * m1.dot(a);
+        let (n0, n1) = (mp0.norm(), mp1.norm());
+        let e1 = mp0 / n0;
+        Self {
+            m: (m0, m1),
+            n: (n0, n1),
+            e1,
+            e2: a.cross(e1),
+            across: mp1.dot(e1),
+            sine: (mp0.cross(mp1) / (n0 * n1)).dot(a),
+        }
+    }
+
+    /// Where the planes at offsets `(c0, c1)` meet: the foot of their
+    /// line on the axis's normal plane, as `(α, β)` in `(e1, e2)`. The
+    /// caller has decided [`Self::sine`] nonzero: the foot divides by it.
+    fn foot(&self, (c0, c1): (T, T), frame: &Frame<T>) -> (T, T) {
+        let o = vec_of(frame.axis.origin);
+        let alpha = (c0 - self.m.0.dot(o)) / self.n.0;
+        let beta = (c1 - self.m.1.dot(o) - alpha * self.across) / (self.n.1 * self.sine);
+        (alpha, beta)
+    }
 }
 
 /// Two profile curves' TRANSVERSALITY — the sine of the angle at which
@@ -2172,6 +2588,37 @@ fn tie<T: Decide>(vertex: VertexKey) -> ReplaceFaceError<T> {
 // The edge
 // ---------------------------------------------------------------------
 
+/// **A moved rim's section refusal, as its edge's**: every escalation
+/// the section carries, a constructor's frame among them
+/// ([`geom_brep::SectionError::escalation`]), an escalation; a torus's
+/// own standing, a degenerate torus; and each other cause, a typed
+/// refusal of the edge naming why the moved cap has no two ovals.
+fn rim_section_refused<T: Decide>(
+    edge: EdgeKey,
+    error: geom_brep::SectionError,
+) -> ReplaceFaceError<T> {
+    let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialEdge { edge, what };
+    if let Some(source) = error.escalation() {
+        return ReplaceFaceError::Escalated { source };
+    }
+    match error {
+        geom_brep::SectionError::RoutesToGeneralRung { .. }
+        | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
+            "a rim whose moved cap stands at or past the torus wall's inner equator, or \
+             out of its reach — the section there is a node, one folded loop or \
+             nothing, not two ovals",
+        ),
+        geom_brep::SectionError::Spiric(geom::SpiricInvalid::ThroughAxis) => refuse(
+            "a rim whose moved cap the kernel reads both off the torus wall's axis and \
+             through it",
+        ),
+        _ => refuse(
+            "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
+             against",
+        ),
+    }
+}
+
 /// The moved edge's carrier: its KIND and conventional frame carried
 /// from the operand, its position taken from the corner solves. The
 /// caller reads both endpoints back onto it and meters the result, and
@@ -2195,6 +2642,8 @@ fn mint_carrier<T: Decide>(
     let (ca, cb) = charts;
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialEdge { edge, what };
     let translate = |delta: Vec3<T>| crate::replace_face::translate_curve(old, delta);
+    // A latitude's refusals name the edge and its first chart's move.
+    let latitude = (edge, ca.distance);
 
     // A SEAM is not an intersection of two surfaces — the two are the
     // same surface — so it moves under that chart's OWN offset map.
@@ -2214,9 +2663,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            let seam_frame = seam.frame();
-            let (axis, u_ref) = (seam_frame.axis(), seam_frame.u_ref());
-            return Ok(latitude_circle(frame, p_start, axis, u_ref));
+            return latitude_circle(latitude, frame, p_start, seam.frame(), band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2262,10 +2709,8 @@ fn mint_carrier<T: Decide>(
                 let radius = circle.radius();
                 let off = cc.distance(center);
                 match decide("offset_axial_seam_concentric", Margin::of(off), band) {
-                    Ok(Sign::Zero) => Ok(Curve3::Circle(geom::Circle::new(
-                        *seam_frame,
-                        radius + ca.distance,
-                    ))),
+                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                        .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a sphere seam that is not a great circle about the sphere's own centre",
                     )),
@@ -2284,21 +2729,20 @@ fn mint_carrier<T: Decide>(
             (
                 Surface::Torus {
                     frame: torus_frame,
-                    major_radius,
+                    ring,
                     ..
                 },
                 Curve3::Circle(circle),
             ) => {
+                let major_radius = ring.major_radius();
                 let seam_frame = &circle.frame();
                 let cc = seam_frame.origin();
                 let center = torus_frame.origin();
                 let radius = circle.radius();
-                let off = tube_centre_offset(frame, cc, center, *major_radius);
+                let off = tube_centre_offset(frame, cc, center, major_radius);
                 match decide("offset_axial_seam_meridian", Margin::of(off), band) {
-                    Ok(Sign::Zero) => Ok(Curve3::Circle(geom::Circle::new(
-                        *seam_frame,
-                        radius + ca.distance,
-                    ))),
+                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                        .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a torus seam that is neither a latitude circle nor a meridian circle \
                          about the tube's own centre",
@@ -2419,29 +2863,7 @@ fn mint_carrier<T: Decide>(
 
     if let Some((wall, cap)) = wall_and_cap {
         // Each refusal the section arm can return names its own cause.
-        let section_refused = |error: geom_brep::SectionError| match error {
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::Spiric(geom::SpiricInvalid::Escalated(source)) => {
-                ReplaceFaceError::Escalated { source }
-            }
-            geom_brep::SectionError::DegenerateTorus(refusal) => {
-                ReplaceFaceError::DegenerateTorus { edge, refusal }
-            }
-            geom_brep::SectionError::RoutesToGeneralRung { .. }
-            | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
-                "a rim whose moved cap stands at or past the torus wall's inner equator, or \
-                 out of its reach — the section there is a node, one folded loop or \
-                 nothing, not two ovals",
-            ),
-            geom_brep::SectionError::Spiric(geom::SpiricInvalid::ThroughAxis) => refuse(
-                "a rim whose moved cap the kernel reads both off the torus wall's axis and \
-                 through it",
-            ),
-            _ => refuse(
-                "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
-                 against",
-            ),
-        };
+        let section_refused = |error| rim_section_refused(edge, error);
         // The section's curves, with the torus's two named by the side
         // of the cap's trace of the axis each stands on: `plus` on the
         // `+a × n` side, for the torus's own axis `a` and the cap's
@@ -2596,14 +3018,12 @@ fn mint_carrier<T: Decide>(
         }
         Curve3::Circle(circle_5) => {
             let circle = circle_5.frame();
-            let carrier_frame = circle;
-            let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            Ok(latitude_circle(frame, p_start, axis, u_ref))
+            latitude_circle(latitude, frame, p_start, circle, band)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2713,10 +3133,7 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
-                ReplaceFaceError::Escalated { source }
-            }
+            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
             _ => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
@@ -2842,18 +3259,56 @@ fn latitude_posture<T: Decide>(
 /// parameterization's sense — and takes the moved corner's own station
 /// and radius. The posture is [`latitude_posture`]'s to decide; this
 /// is only the mint.
-fn latitude_circle<T: Real>(
+///
+/// The radius is a norm, minted ([`geom_core::Size::new`]): a corner on
+/// the axis is a circle collapsed to a point
+/// ([`ReplaceFaceError::MovedCircleCollapses`]), and a corner with no
+/// finite station is past the range
+/// ([`ReplaceFaceError::MovedCircleBeyondRange`]), each at the move
+/// `distance`. A corner whose station is not a number has a radius of no
+/// sign, which escalates as a moved circle's radius does
+/// ([`crate::replace_face::moved_radius`], `offset_moved_radius`), and
+/// is never told as past the range.
+fn latitude_circle<T: Decide>(
+    (edge, distance): (EdgeKey, T),
     frame: &Frame<T>,
     p_start: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
-) -> Curve3<T> {
-    Curve3::circle(
-        frame.axis.foot(p_start),
-        axis,
-        frame.radial(p_start).norm(),
-        u_ref,
-    )
+    seam: geom::Frame<T>,
+    band: Band,
+) -> Result<Curve3<T>, ReplaceFaceError<T>> {
+    let norm = frame.radial(p_start).norm();
+    let radius = geom_core::Size::new(norm).map_err(|refusal| match refusal {
+        geom_core::SizeRefusal::Zero { .. } => {
+            ReplaceFaceError::MovedCircleCollapses { edge, distance }
+        }
+        // Poison decides no sign: the moved radius's own decision reads
+        // it, and escalates.
+        geom_core::SizeRefusal::NaN => match crate::replace_face::moved_radius(norm, band) {
+            Err(unmoved) => unmoved.refused(edge, distance),
+            Ok(_) => unreachable!("a radius of poison decides no sign"),
+        },
+        refusal => ReplaceFaceError::MovedCircleBeyondRange {
+            edge,
+            distance,
+            refusal,
+        },
+    })?;
+    Ok(Curve3::Circle(geom::Circle::new(
+        seam.with_origin(frame.axis.foot(p_start)),
+        radius,
+    )))
+}
+
+/// A seam circle on `frame` at its moved `radius`, the radius decided
+/// first ([`crate::replace_face::moved_radius`]); [`Unmoved::Collapses`]
+/// where it is decided not positive.
+fn moved_seam<T: Decide>(
+    frame: &geom::Frame<T>,
+    radius: T,
+    band: Band,
+) -> Result<Curve3<T>, Unmoved> {
+    let radius = crate::replace_face::moved_radius(radius, band)?;
+    Ok(Curve3::Circle(geom::Circle::new(*frame, radius)))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the
@@ -3092,7 +3547,7 @@ fn keep_turn<T: Decide>(
         Err(geom_brep::BranchMiss::Undecided(source)) => {
             Err(ReplaceFaceError::Escalated { source })
         }
-        Err(geom_brep::BranchMiss::OnMark) => Err(ReplaceFaceError::TogetherAxialEdge {
+        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::TogetherAxialEdge {
             edge,
             what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
                        old one: it sits half a turn out, or the carrier is too slow for half a \
@@ -3111,10 +3566,10 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let (origin, normal) = (frame.origin(), frame.axis());
             geom::plane_offset(origin, normal, p)
         }
-        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - *radius,
+        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - radius.get(),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            p.distance(center) - *radius
+            p.distance(center) - radius.get()
         }
         // The double cone's elevation about the frame's own axis line
         // (`frame.axis.dir` is the cone's axis up to sign, and the
@@ -3130,7 +3585,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                *half_angle,
+                half_angle.get(),
                 None,
                 p,
             )
@@ -3141,14 +3596,15 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // and certify an edge it never measured.
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = carrier_frame.origin();
             let rho = frame.radial(p).norm();
             let h = frame.station(p) - frame.station(center);
-            Vec3::new(rho - *major_radius, h, T::zero()).norm() - *minor_radius
+            Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
         // No edge is moved with a spindle sheet (the offset door mints
         // none), and the meter answers poison rather than a zero that
@@ -3585,7 +4041,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         for side in [cube.mefs[2].face, cube.mefs[3].face] {
             body.get_face_mut(side).expect("a cube wall").surface = wall;
@@ -4439,7 +4895,7 @@ mod tests {
         let carrier = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.5,
+            geom_core::Size::fixture(1.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let moved = reauthor(edge, &carrier, (p_start, p_end), EdgeKey::default(), band())
@@ -4526,7 +4982,7 @@ mod keep_turn_rows {
                     let carrier = Curve3::circle(
                         Point3::new(f(0.0), f(0.0), f(0.0)),
                         Vec3::new(f(0.0), f(0.0), f(1.0)),
-                        f(2.0),
+                        geom_core::Size::fixture(f(2.0)),
                         Vec3::new(f(1.0), f(0.0), f(0.0)),
                     );
                     // A unit added to both spans keeps the forward decision
@@ -4571,8 +5027,7 @@ mod keep_turn_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         };
         let (floor, ceiling) = param_speeds(&carrier)
@@ -4662,7 +5117,7 @@ mod frame_extent_rows {
         }
         let torus = body.solids().map(|(k, _)| k).next().unwrap();
         let top = match sphere {
-            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius,
+            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
         let seed = body.mvfs(top, true).unwrap();
@@ -4681,7 +5136,7 @@ mod frame_extent_rows {
     fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -4734,13 +5189,13 @@ mod frame_extent_rows {
     }
 
     /// **A face with no cover poisons the region's bound from above.** The
-    /// sphere's radius is no finite number, so its face has no cover and
+    /// sphere's centre is no finite point, so its face has no cover and
     /// the region reads poison from above, which every margin levered at
     /// it escalates; skipping the face would read the torus's
     /// 2.5.
     #[test]
     fn a_scoped_face_with_no_cover_poisons_the_frame() {
-        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, 10.0), f64::NAN));
+        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, f64::NAN), 1.0));
         let band = Band::linear(Tol::witness()).unwrap();
         let scope = crate::offset_together::Scope::of_solids(&body, &solids);
         let frame = axial_frame(&body, &scope, band).unwrap();
@@ -4803,7 +5258,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(
             FaceKey::default(),
@@ -4990,12 +5445,221 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(FaceKey::default(), &wall, &frame, band);
         assert!(
             matches!(got, Err(ReplaceFaceError::TogetherNotAxial { .. })),
             "the wall whose axis stands 50·ε off the frame's at the scope is not coaxial"
+        );
+    }
+}
+
+/// **A latitude's radius is minted** ([`latitude_circle`]): past the
+/// float range it refuses as a limit at every scalar (at `Interval` the
+/// norm of a corner at `(MAX, MAX)` is `[1.3e154, ∞]`, whose own width is
+/// not poison), and through a corner on the axis it collapses.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod latitude_radius_rows {
+    use super::*;
+
+    fn latitude_at<T: Decide>(x: f64) -> Result<Curve3<T>, ReplaceFaceError<T>> {
+        let (zero, one) = (T::zero(), T::one());
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::new(zero, zero, zero),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: None,
+                vertices: Vec::new(),
+            },
+        };
+        let x = T::from_f64(x);
+        latitude_circle(
+            (EdgeKey::default(), one),
+            &frame,
+            Point3::new(x, x, one),
+            geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+            Band::linear(Tol::witness()).expect("the witness band"),
+        )
+    }
+
+    /// **A latitude past the float range refuses as one, typed**: its
+    /// radius, the corner's distance from the axis, is no size, a limit
+    /// beside the collapse (`MovedCircleBeyondRange`), at `f64` and at
+    /// `Interval` (`[MAX, ∞]`). Mutant: the mint skipped (the radius
+    /// stored raw) cannot compile; the refusal mapped to `Escalated`
+    /// reads red here.
+    #[test]
+    fn a_latitude_past_the_float_range_refuses_beyond_the_range() {
+        let max = f64::MAX;
+        let got = latitude_at::<f64>(max);
+        assert!(
+            matches!(
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
+            ),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(max);
+        assert!(
+            matches!(
+                got,
+                Err(ReplaceFaceError::MovedCircleBeyondRange {
+                    refusal: geom_core::SizeRefusal::Unbounded { .. },
+                    ..
+                })
+            ),
+            "Interval: {got:?}"
+        );
+        let control = latitude_at::<geom_core::Interval>(0.5);
+        assert!(
+            matches!(control, Ok(Curve3::Circle(_))),
+            "the control: {control:?}"
+        );
+    }
+    /// **A latitude through a corner of no number escalates**: its radius
+    /// is poison, which decides no sign, so the moved radius's decision
+    /// escalates (`offset_moved_radius`), as `moved_radius` does, and is
+    /// not told as past the range. Red with poison mapped to
+    /// `MovedCircleBeyondRange`.
+    #[test]
+    fn a_latitude_through_a_corner_of_no_number_escalates() {
+        let escalates = |predicate: Option<&str>| predicate == Some("offset_moved_radius");
+        let got = latitude_at::<f64>(f64::NAN);
+        assert!(
+            matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(f64::NAN);
+        assert!(
+            matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
+            "Interval: {got:?}"
+        );
+    }
+
+    /// **A latitude through a corner on the axis collapses** (claim 3's
+    /// zero): its radius is zero, which the mint refuses, and the circle
+    /// is a point, `MovedCircleCollapses`. It stored a radius-zero circle
+    /// before the mint closed the zero end.
+    #[test]
+    fn a_latitude_through_a_corner_on_the_axis_collapses() {
+        let got = latitude_at::<f64>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "f64: {got:?}"
+        );
+        let got = latitude_at::<geom_core::Interval>(0.0);
+        assert!(
+            matches!(got, Err(ReplaceFaceError::MovedCircleCollapses { .. })),
+            "Interval: {got:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_route_rows {
+    use super::*;
+
+    /// **A moved rim's frame escalation is the edge's escalation**
+    /// ([`rim_section_refused`]): an ellipse's or a spiric's frame whose
+    /// length the band left open escalates, carrying its margin, where it
+    /// fell to "no longer a ring torus"; a frame decided degenerate is
+    /// that typed refusal. Red against the route reading the section's and
+    /// the spiric's `Escalated` alone.
+    #[test]
+    fn a_moved_rims_frame_escalation_is_the_edges_escalation() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let diag =
+            geom_core::k_stats::decide("spiric_frame", geom_core::Margin::of(5e-9_f64), band)
+                .unwrap_err();
+        let frame = |error| geom_core::OrthonormalizeError {
+            axis: geom_core::OrthoAxis::V,
+            error,
+        };
+        for escalated in [
+            geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+            geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+        ] {
+            match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
+                ReplaceFaceError::Escalated { source } => {
+                    assert_eq!(source.predicate, Some("spiric_frame"));
+                }
+                other => panic!("a frame escalation escalates: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            rim_section_refused::<f64>(
+                EdgeKey::default(),
+                geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                    geom_core::UnitVec3Error::Degenerate
+                )))
+            ),
+            ReplaceFaceError::TogetherAxialEdge { .. }
+        ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod support_rows {
+    use super::supports_scope;
+    use crate::test_support_fixtures::sphere_cap;
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A curved face's crest decides the support.** The unit ball
+    /// below `z = 0.6`: its rim disc reaches `0.8` along `x`, its sphere
+    /// cap `1`, at the equator inside the cap. The plane `x = 1` supports
+    /// it; `x = 0.9` does not, though the disc alone would say it does;
+    /// and a plane between the two in the band's indeterminate zone is
+    /// not proven to.
+    #[test]
+    fn a_sphere_caps_crest_decides_which_planes_support_it() {
+        let (body, _) = sphere_cap(0.6, Tol::witness());
+        let faces = || body.faces().map(|(k, _)| k).collect::<Vec<_>>();
+        let x = Vec3::unit_x();
+        assert!(
+            supports_scope(&body, faces(), (x, 1.0), band()),
+            "x = 1 is the ball's support along x"
+        );
+        assert!(
+            !supports_scope(&body, faces(), (x, 0.9), band()),
+            "x = 0.9 cuts the cap's equator, yet reads a support"
+        );
+        let between = 1.0 - 0.5 * (band().zero() + band().escalate());
+        assert!(
+            !supports_scope(&body, faces(), (x, between), band()),
+            "x = {between}, in the band's indeterminate zone of the crest, reads a support"
+        );
+    }
+
+    /// **A face whose support is not read proves nothing.** The unit
+    /// cylinder about `z` through a lone vertex reaches past any plane
+    /// along `y`; even `y = 100` is not proven to support it.
+    #[test]
+    fn a_face_whose_support_is_not_read_supports_nothing() {
+        let (body, face) = crate::cover::face_support_rows::lone_vertex_face(Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        });
+        assert!(
+            !supports_scope(&body, [face], (Vec3::unit_y(), 100.0), band()),
+            "a lone-vertex cylinder reads supported by y = 100"
         );
     }
 }

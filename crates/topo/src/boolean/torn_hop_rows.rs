@@ -204,7 +204,7 @@ fn the_sphere_trim_panics_on_a_torn_curve() {
             (
                 &geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Point3::origin(),
                 1.0,
@@ -233,7 +233,7 @@ fn the_sphere_trim_panics_on_a_torn_curve() {
 fn the_sphere_region_panics_on_a_torn_curve() {
     use crate::sphere_region::sphere_face_region;
     let (mut body, face) = cyl_sheet();
-    let ask = |b: &Body<f64>| sphere_face_region(b, face, None).map(|r| r.is_some());
+    let ask = |b: &Body<f64>| sphere_face_region(b, face).map(|r| r.is_some());
     assert!(ask(&body).is_ok(), "the sound sheet answers");
     let he = outer_members(&body, face)[0];
     let named = drop_curve(&mut body, he);
@@ -390,7 +390,12 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
     }
     assert!(
         matches!(
-            super::reduce::gate_maximal_faces(&body, super::Operand::A, band()),
+            super::reduce::gate_maximal_faces(
+                &body,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness()
+            ),
             Err(super::BooleanError::NonMaximalFaces { .. })
         ),
         "planar faces on one key are not maximal"
@@ -404,7 +409,14 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
             ROW_FOUR,
             OPERATORS_KEEP_LINKS,
         ],
-        |b| super::reduce::gate_maximal_faces(b, super::Operand::A, band()),
+        |b| {
+            super::reduce::gate_maximal_faces(
+                b,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness(),
+            )
+        },
     );
 }
 

@@ -393,7 +393,7 @@ fn settle_reach(
     );
     // A symmetric 2×2's eigenvalues; the least magnitude is its least
     // singular value.
-    let (mean, spread) = (0.5 * (a + c), (0.5 * (a - c)).hypot(b));
+    let (mean, spread) = (0.5 * (a + c), libm::hypot(0.5 * (a - c), b));
     let sigma = (mean - spread).abs().min((mean + spread).abs());
     let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
     (reach.is_finite() && reach > 0.0).then_some(reach)

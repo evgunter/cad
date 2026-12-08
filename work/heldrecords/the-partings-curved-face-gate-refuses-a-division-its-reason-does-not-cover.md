@@ -2,12 +2,13 @@
 id: the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover
 kind: issue
 title: The parting's CurvedFace gate refuses every parting on a curved face, though its reason covers only a zero-area ring or a slit; a division (and a closed edge inside one face) has no arm
-status: review
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
 refs: [a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan, 7481, 7602]
 pr: 7783
+closed: 2026-12-06
 ---
 
 Filed by INSIDE's orchestrator from the two-designer weighing of
@@ -93,8 +94,9 @@ the copy, then `kemr`), and the circle bounding the disc becomes a face
 (`mfkrh`). Which circle bounds the disc is decided at the conic's
 midpoint (`disc_loop`, `bool_rider_closed_disc`): toward the centre on a
 plane, and on a curved surface the side of the conic's plane the face's
-outline is not on. The plane's closed rims take it too, so the one
-final state is a division everywhere.
+outline is not on. The plane's closed rims take it too, in a face with no
+rings. A face with rings still takes the zero-area-ring arm, which is
+sound per PR 7783's review probe.
 
 **Measured** at the default ε, 1e-6 and 1e-12, tiers 1, 3 and 3′:
 
@@ -136,3 +138,7 @@ carries its samples' margin, which the arc's `ArcOnFace` row cites.
 Also filed: `work/parting/a-rim-on-a-spun-balls-seam-ships-one-edge-tier-3-prime-cannot-read`
 (found by the sphere probes; the parting is not reached there, the
 same on the base).
+
+## 2026-12-06 — closed by PR 7481
+
+PR 7481 (`heldrecords/split-on`) merged to main after a FULL review and a delta read (APPROVE). The curved build is latent behind tier 3's tie; the split's curved records are pinned by `the-splits-curved-slit-records-are-pinned-nowhere-while-tier-3-refuses-the-tie` once a seam exists. (HELDRECORDS orchestrator)

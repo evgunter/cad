@@ -671,11 +671,10 @@ pub enum TouchUnread {
     /// A face's outward normal at the touch point refuses the whole
     /// reading, carrying the abort's row
     /// ([`crate::face_normal::NormalAtError::standing`]): the point read
-    /// off the face's surface, the kernel's fault, or a torus outside the
-    /// ring convention, an invalid input. An abort.
+    /// off the face's surface, or the kernel's fault. An abort.
     ///
     /// Not iterated (it carries no default row): the samples list its
-    /// rows ([`crate::face_normal::NORMAL_INVALID_INPUTS`]).
+    /// one row, `NormalAbort::KernelFault`.
     #[cfg_attr(any(test, feature = "test-support"), strum(disabled))]
     NormalFault(crate::face_normal::NormalAbort),
     /// The topology around the touch did not read. The census runs only
@@ -2267,6 +2266,24 @@ impl<T: Decide> Cone<T> {
         self.reads_given(q, given, rd)
     }
 
+    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
+    /// by their bounds' departures ([`Cone::reads_given`]).
+    pub(crate) fn reads_tied_departed(
+        &self,
+        q: Point3<T>,
+        given: &[(usize, Sign)],
+        departed: &[usize],
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        let rd = self.reading(band);
+        debug_assert_ne!(
+            self.closes(rd),
+            Some(false),
+            "a gathered cone closes by construction"
+        );
+        self.reads_given_departed(q, given, departed, rd)
+    }
+
     /// **[`Cone::reads_over`], `q`'s side of some sectors' faces given**:
     /// for each `(k, side)` of `given`, `q`'s side of sector `k`'s face
     /// as that face's own reading decided it (positive in front of the
@@ -2278,7 +2295,12 @@ impl<T: Decide> Cone<T> {
     /// refused over the slack, the given sign, its crossing placed by
     /// [`Cone::crossing`] at `q`'s distance from the plane taken on that
     /// side; where it decided another sign, nothing
-    /// ([`Unsettled::Contradicted`]). Where the cone's own reading puts
+    /// ([`Unsettled::Contradicted`]), unless the sector is one of
+    /// `departed`, whose given side is where the bound `q` stands for
+    /// goes past the vertex (`boolean::sectors::departure_side`): that
+    /// reads the bound's curve, which the cone's point at the bound's
+    /// reach can stand across from, so it is taken as a side given in
+    /// band is. Where the cone's own reading puts
     /// `q` on a sector's plane strictly inside it, that sector's side was
     /// given and taken, and every other sector, given or not, is certified
     /// off `q` by the cone's own reading (its plane decided away from `q`,
@@ -2300,6 +2322,18 @@ impl<T: Decide> Cone<T> {
         given: &[(usize, Sign)],
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
+        self.reads_given_departed(q, given, &[], rd)
+    }
+
+    /// [`Cone::reads_given`], the sides of the sectors `departed` given
+    /// by their bounds' departures.
+    pub(crate) fn reads_given_departed(
+        &self,
+        q: Point3<T>,
+        given: &[(usize, Sign)],
+        departed: &[usize],
+        rd: Reading<T>,
+    ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
         // does not depend on the sectors' order; each with whether the
@@ -2316,10 +2350,13 @@ impl<T: Decide> Cone<T> {
             .map(|(k, s)| {
                 let read = self.settle_side(s, q, rd);
                 let decided_off = matches!(read, Ok(Sign::Positive | Sign::Negative));
-                let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read) {
-                    (None, read) => (read, true),
-                    (Some(&(_, side)), Ok(sign)) if sign == side => (Ok(side), true),
-                    (Some(&(_, side)), read @ (Ok(Sign::Zero) | Err(_))) => {
+                // A given side is taken where the cone's own reading did not
+                // decide its sign, or a departure gave it.
+                let taken = departed.contains(&k) || !decided_off;
+                let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read, taken) {
+                    (None, read, _) => (read, true),
+                    (Some(&(_, side)), Ok(sign), _) if sign == side => (Ok(side), true),
+                    (Some(&(_, side)), read, true) => {
                         let place = s.place(p, q, rd).ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
@@ -2335,7 +2372,9 @@ impl<T: Decide> Cone<T> {
                         let off = decided_off || place == Some(Place::Outside);
                         return Ok(((against, false), off));
                     }
-                    (Some(_), Ok(_)) => {
+                    // Not taken: the cone's own reading decided the other
+                    // sign.
+                    (Some(_), _, false) => {
                         return Err(Unread::Side {
                             sector: k,
                             why: Unsettled::Contradicted,
@@ -2487,7 +2526,7 @@ impl<T: Decide> Cone<T> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or(T::from_computed(rd.band.zero()) + rd.slack());
+        let zero = reach.unwrap_or(rd.band.zero_width().at::<T>() + rd.slack());
         let at = |t: T| q + (w - q) * t;
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
@@ -2581,10 +2620,15 @@ impl<T: Decide> Link<T> {
                 geom_brep::ExtentBall::point(p).lever(),
                 geom_core::Lever::max,
             );
-        let ball = wedges()
+        // No wedge fills no ball; a cleared sector's poison stays poison.
+        let near = wedges()
             .map(|&(a, b)| to_segment(p, (a, b)))
-            .chain(sectors.iter().filter_map(|s| s.face.clear))
-            .fold(reach.length(), |r, l| r.min(l));
+            .reduce(T::min)
+            .unwrap_or_else(T::zero);
+        let ball = sectors
+            .iter()
+            .filter_map(|s| s.face.clear)
+            .fold(near, T::min);
         let (sectors, faces) = sectors.into_iter().map(|s| (s.sector, s.face)).unzip();
         Ok(Self {
             cone: Cone::of(p, sectors)?,
@@ -2765,7 +2809,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -2842,7 +2889,10 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
         let surface = face
             .surface()
@@ -2899,9 +2949,9 @@ impl<T: Decide> FaceSector<T> {
             }
         }
         let radius = radius.ok_or(TouchUnread::Corrupt)?;
-        let far = crate::cover::face_reach_from(body, f, p, band)
+        let far = crate::cover::face_ball_about(body, f, p, band)
             .map_err(|_| TouchUnread::Corrupt)?
-            .length();
+            .radius();
         for length in [radius, far] {
             if !geom_core::is_finite_length(length) || geom_core::is_zero_length(length, length) {
                 return Err(TouchUnread::ChordScale);
@@ -3457,7 +3507,10 @@ impl<T: Decide> Link<T> {
     ///
     /// The [`TouchUnread`] a sector's build refused with: a curved face
     /// or edge at the vertex is [`crate::CurvedUnread::Unreadable`].
-    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread> {
+    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let p = position(body, v)?;
         let mut sectors = Vec::new();
         for f in body.faces_of_vertex(v).ok_or(TouchUnread::Corrupt)? {
@@ -3485,7 +3538,10 @@ impl<T: Decide> Link<T> {
         e: EdgeKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if !crate::census::edge_is_line(body, e) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -3524,7 +3580,10 @@ impl<T: Decide> Link<T> {
         f: FaceKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::of(
             p,
             FaceSector::of_body_face(body, f, p, &[Hold::Inside], band)?,
@@ -4071,13 +4130,13 @@ impl<T: Decide> Round<T> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                Some(Self::sphere(center, radius, sense))
+                Some(Self::sphere(center, radius.get(), sense))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis_unit());
                 Some(Self::cylinder(
                     geom::Line { origin, dir: axis },
-                    radius,
+                    radius.get(),
                     sense,
                 ))
             }
@@ -6021,6 +6080,24 @@ mod tests {
         }
     }
 
+    /// **The link's ball reaches its nearest wedge's far side, and no
+    /// farther**: one face up `z` whose wedges run `(3, 0, 0)–(0, 4, 0)`,
+    /// 2.4 from the origin, and `(0, 4, 0)–(−5, 0, 0)`, `20/√41` from it,
+    /// fills the ball of radius 2.4 and no larger. Red against a ball
+    /// read from the wedges' farthest end (5), or any radius past the
+    /// nearer segment.
+    #[test]
+    fn the_links_ball_reaches_its_nearest_wedge() {
+        let link = of_fans(
+            O,
+            &[(
+                v(0.0, 0.0, 1.0),
+                vec![p(3.0, 0.0, 0.0), p(0.0, 4.0, 0.0), p(-5.0, 0.0, 0.0)],
+            )],
+        );
+        close(link.ball, 2.4, "the ball's radius");
+    }
+
     /// `link` with its faces in reverse order.
     fn reversed(link: Link<f64>) -> Link<f64> {
         let mut faces = link.into_faces();
@@ -6624,6 +6701,23 @@ mod tests {
                 "given {given:?} against a decided side"
             );
         }
+        // A departure's side is taken against a decided side: the floor's
+        // crossing read on the given side, behind the floor in, on it on
+        // the floor.
+        let departed = |given: Sign| {
+            cone.reads_given_departed(p(-1.0, 0.3, 0.5), &[(0, given)], &[0], plain)
+                .ok()
+        };
+        assert_eq!(
+            departed(Sign::Negative),
+            Some(Material::In),
+            "a departure behind the floor against a decided side"
+        );
+        assert_eq!(
+            departed(Sign::Zero),
+            Some(Material::On(0)),
+            "a departure on the floor against a decided side"
+        );
         let in_band = 0.3 * band.zero();
         assert_eq!(
             cone.reads_given(p(-1.0, 0.3, in_band), &[], plain).ok(),

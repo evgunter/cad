@@ -260,7 +260,8 @@ fn boxes_within(boxes: &[([f64; 3], [f64; 3])], planes: &[([f64; 3], f64)]) -> f
 
 /// `body` as a boolean operand: the at-rest gate's finished body.
 pub(crate) fn finished(what: &str, body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).unwrap_or_else(|e| panic!("{what} is not a finished body: {e:?}"))
+    topo::finish(topo::Built::of(body), tol())
+        .unwrap_or_else(|e| panic!("{what} is not a finished body: {e:?}"))
 }
 
 /// One run of an op: its tag, its result and the oracle's volume.
@@ -1234,7 +1235,7 @@ fn a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies() 
             "{op}: the certificate"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
             Ok(()),
             "{op}: tier 3′"
         );

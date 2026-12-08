@@ -2,9 +2,9 @@
 
 `sweep` turns a `profile::ValidatedProfile` into a closed B-rep solid
 (faces on stored surfaces, edges on stored curves, glued by half-edges)
-and blends the edges of one. The sweep verbs are extrude, revolve, loft
-and path sweep, all driving `topo`'s certified Euler operators over one
-shared lowering. The blend family is the constant-radius rolling-ball
+and blends the edges of one. The sweep verbs are extrude, revolve, loft,
+station sweep and path sweep, all driving `topo`'s certified Euler
+operators over one shared lowering. The blend family is the constant-radius rolling-ball
 fillet and the equal-setback chamfer: one validity battery run over the
 inputs before any surface is minted, one table of analytic arms, one
 in-place composition surgery that splits the supports along stored
@@ -23,13 +23,17 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Concern | Module |
 |---|---|
 | Extrude: translational sweep along the sketch normal; caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
-| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `chain.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
-| Loft and path sweep bodies: extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
+| The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
+| Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
-| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions | `crates/sweep/src/swept.rs` |
+| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
-| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex` | `crates/sweep/src/blend/battery.rs` |
+| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
+| The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
+| The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
 | Analytic arms: sheet derivation, `BlendArm`, chamfer strip and frustum, corner ball | `crates/sweep/src/blend/arms.rs` |
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
@@ -37,7 +41,7 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Predicate 2's reach: every band against every face of the body that is not a support of its chain, in any shell, before any mutation | `crates/sweep/src/blend/reach.rs` |
 | The carve that takes a feature wholly inside a straight band's material, removed or filled: the grouping into features, and the walk that removes one | `crates/sweep/src/blend/consume.rs` |
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
-| A junction between links on different supports: its feet and section, the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
+| A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
 
 ## The band's reach (predicate 2)
@@ -270,7 +274,11 @@ sub-arc joints, below.
 A station inside a run has no entity in the body: a cap carries the run as
 one rim edge, as the wall is one face (`docs/DESIGN.md`, maximal edges),
 and a partial revolve's run of on-axis segments is one axis edge. It
-stays in the profile, where `ProfileVertexRef` names it.
+stays in the profile, where `ProfileVertexRef` names it. A half turn's
+caps are one plane facing one way across each axis edge, so the revolve
+ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
+faces), reported on its key bundle: the axis edges lie inside that cap,
+and a meridian that meets its twin at a pole is joined to it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
@@ -309,10 +317,39 @@ outside the carrier ladder's inventory), so a translated polygon's slab
 walls stay distinct though coplanar. At v-degree 2 or more one wall
 spans every section, its sections interior knots of a smooth net.
 
-## The path sweep's frame `[sweep.frame]`
+## The exact path sweep
 
-A path sweep places the same section at `n` stations sampled at
-uniform shares of the path's parameter, and the frame each station
+`path_sweep` carries a profile rigidly along a planar chain of legs
+written in the section's own coordinates: a line leg is an extrude
+along the station's normal, and a turn a partial revolve about an axis
+in the station's plane (an arc leg's axis through its centre; a
+corner's through the path, an arc of radius zero). The body is one
+Euler construction: one start lamina, then per slab an extrude's or a
+partial revolve's struts and walls swept from the ring the previous
+slab left, and one end cap. No joint face is minted and nothing is
+glued. Consecutive line legs are one slab, and so are consecutive turns
+about one axis, so no two walls of consecutive slabs share a curved
+surface.
+
+Walls collapse into runs along the path as they do around the section.
+A line segment sweeps a plane on a line leg and, perpendicular to a
+turn's axis, a plane annulus on the turn; two such walls of consecutive
+slabs both hold the segment and the station's normal, so they are one
+plane, and the sweep never splits the first off: the next slab's wall
+closes the stretch it left in the seed face. Every other joint between
+slabs is G1, the two walls sharing the station's normal as a tangent.
+On a turn the joint is a meridian of its wall, off the axis of a torus
+or a cone, where the tangent jet certificate's drift has no argument;
+the joint is the near row of the later wall's chart and the far row of
+the earlier one's by construction, and is stated as that shared row,
+whose certificate reads the contact class over the whole row. The
+module docs (`crates/sweep/src/path_sweep.rs`) give the construction
+step by step and what it refuses.
+
+## The station sweep's frame `[sweep.frame]`
+
+A station sweep (`sweep_body`) places the same section at `n` stations
+sampled at uniform shares of the path's parameter, and the frame each station
 takes is the author's start frame carried along the path by parallel
 transport: the rotation-minimizing frame, which turns about no tangent.
 The author owns the start placement and nothing else; the carry is the
@@ -556,8 +593,9 @@ the crescent its tangent faces open, and a rim's rolls in a wedge.
 
 **A3-2 — a valence-4 seam vertex is not a corner.** Where a chart seam
 (the `u = 0` meridian of a revolved wall) crosses an otherwise smooth
-latitude rim, the vertex has valence four: two rim arcs carrying one
-support pair and two co-surface seam meridians with dihedral zero. The
+latitude rim, the vertex has valence four: the rim's two ends there
+(one closed edge's, or two arcs') carrying one support pair, and two
+co-surface seam meridians with dihedral zero. The
 surface is smooth through it, with no wedge and no ball-rest
 configuration, so no end rule applies. A chain ending there refuses
 `BlendError::UnbuiltEnd(UnbuiltEnd::Seam { vertex })`, whose recourse is
@@ -569,7 +607,7 @@ recourse must be true at every site its tag can fire**.
 rim whole, every arc the seam split it into), and the closed-rim
 surgery serves it on either material side: it takes that multi-link
 closed chain as one annulus (`AnnulusRim::crossings`, one
-`SeamCrossing` per arc, each side's support several faces of one
+`AnnulusSeam` per arc, each side's support several faces of one
 surface), removing material on a convex rim and adding it on a concave
 one, so the sentence conditions on nothing. A pole-touching body with
 merged caps (`merge_coplanar_faces` — the repair every boolean consumer
@@ -632,8 +670,8 @@ the three edges to round one way; at a vertex where they mix, the ODD
 edge being the one that rounds unlike the other two, one requested edge
 and the other two alone end as below.
 
-- *All three* — the corner patch (`BandEnd::Patch`, the battery's
-  private per-end verdict): the ball at rest (a sphere octant), or the
+- *All three* — the corner patch (`BandEnd::Patch`, the band-end
+  model's per-end verdict, private to the blend module): the ball at rest (a sphere octant), or the
   chamfer's plane through the three feet. Uniform convexity only; the
   mixed corner below rides on the same verdict.
 - *One* — the CUT-OFF: the band ends in the end face's plane section of
@@ -646,7 +684,7 @@ and the other two alone end as below.
   and covered by the fill on the concave side; the two unrequested
   edges end at the feet; the old vertex goes. The ruled
   band's cut-off below ends the same way at its caps.
-- *Two* — the MITRE (`BandEnd::Mitre`, and past it `BandEnd::Overrun`): each
+- *Two* — the MITRE (`BandEnd::Turn`, its run-out `TurnRunOut::Mitre`, and past it `TurnRunOut::Overrun`): each
   band is cut off by the other band's support, the two regions overlap,
   and the bands meet along their intersection — a line for a chamfer, a
   planar ellipse for a fillet (two cylinders of one radius tangent to
@@ -771,12 +809,12 @@ Naming is the turn's: `Mitre { vertex }`, `TurnFoot { vertex }`, the
 overrun's `EndArc` and its `FootVertex` on `E`.
 
 Chain G1 (predicate 4) is a classifier at a junction of two plane–plane
-links: Zero, one band through a joint; definite, two chain ends at a
+links: Zero, one band through the junction; definite, two chain ends at a
 turn; sliver, escalated. Tangency is what lets one band run through a
 junction, not a condition on the request. It keeps its name and its
 place in the order, and still refuses at a junction involving a curved
 link where it reads a definite turn. Where a tangent junction joins
-links on different supports (a line into an arc of a rounded outline)
+links on two support pairs (a line into an arc of a rounded outline)
 it reads the BANDS as well: the two links' bands at the junction share
 one section. Two balls' margin is the distance between their section
 centres; two chamfers' the larger distance between their feet on one
@@ -795,8 +833,8 @@ the two mates splits at the mate foot, a strut reaches the host foot,
 each link's trims are cut and its arc excised, and the strut's `kev`
 re-bases the split piece into the SECTION between the two feet: the
 ball's circle, or the chamfer's generator. Each link keeps its own band
-face, and the section is described as the shared row of the two bands'
-charts (a cylinder's transverse circle, a torus's meridian; a strip's
+face, except that links joined across a cut share one (below). The
+section is described as the shared row of the two bands' charts (a cylinder's transverse circle, a torus's meridian; a strip's
 line, a cone's generator, along which the strip is the cone's tangent
 plane; `geom_brep::analytic_shared_row`); a section whose row does not
 certify at the scalar refuses `UnsupportedGeometry` at its link. At
@@ -841,20 +879,38 @@ included. An annulus rim sharing a support
 with a mixed rim refuses `UnsupportedChain` with the sequential
 recourse
 (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`).
-A run of two links on one support pair
-inside such a chain and a chain sharing no one face refuse
-`UnsupportedChain`. The section is named `BandSection { vertex }`,
-after the junction vertex it replaces.
+A support is its stored surface record, and one junction verdict
+(`battery::SupportPairs`) says whether two consecutive links lie on one
+support pair or two; predicate 4's band reading, the closed and open
+doors (`junction::admit_chain`, over `junction::admit`) and the reach's
+sections all read it, and the
+shape (`junction::shape`) is read for both: two faces with a host
+between them. Two consecutive links on one support pair inside such a
+chain, on two faces of one record, put the band across the cut between
+them, at rest a curved record's period cut, and the band carries on
+through it as the annulus's crosses its seams: the strut's `kev`
+re-bases the split mate piece into the cut and a `kef` of that piece
+merges the two links' band sectors (`junction::carry_through`, the
+annulus's move too), so a run of links across cuts is ONE band face,
+its surface charted once and seamed opposite the run's middle
+(`junction::band_chart`) and named among the `bands` by the run's
+edges (`junction::name_run`, `band_mixed_chain_across_a_cut`); a
+crossing is a junction with no section. Both carves pass a junction by
+its passage through one dispatch (`junction::pass`). On the same two faces (a
+pinch) the links refuse `UnsupportedChain`, as does a chain sharing no
+one face. The section is named `BandSection { vertex }`, after the
+junction vertex it replaces.
 
 **An open chain of mixed links** — a run of an outline's lines and arcs
 ending at cut-offs, turns or corners — is carved by the planar band
 below, a junction being one more station of each support beside the
-corner, the joint, the cut-off and the turn: on the face its two links
+corner, the cut-off and the turn: on the face its two links
 share, a plane, a strut out to the host foot; on each link's other
 support, the foot on the edge between the two, split there. Each link
 keeps its own band face, a torus or frustum link's trims are its
 circles, and the junction's moves are the closed rim's, one home for
-both carves (`blend/junction.rs`). A torus or frustum link is carved
+both carves (`blend/junction.rs`); a run across cuts keeps one band
+face, as on the closed rim. A torus or frustum link is carved
 only between two junctions; a torus at an end refuses
 `UnsupportedChain`, since its cut-off is a circle only in a plane
 through its axis
@@ -865,7 +921,10 @@ before it reads a corner at its end.
 A straight link's two ends put their feet on each trimline in order,
 metered before any mutation under `fillet3_cut_off_feet` where one is a
 junction. A torus or frustum link's strips are metered within its own window, as a
-mixed rim's link is, and a joint inside an open mixed chain refuses. A
+mixed rim's link is. Two consecutive links on one support pair meet
+as inside a closed mixed chain: across the cut between two faces of
+one surface the band carries on as one face (`junction::carry_through`),
+and on the same two faces (a pinch) they refuse `UnsupportedChain`. A
 request that stops where its edge runs on smoothly into one it does not
 name refuses `UnbuiltEnd::RunOut` at the battery, whatever the arm of the
 link that stops there, its recourse naming the whole smooth run
@@ -1070,20 +1129,26 @@ CONCAVE ruled band — the material-adding side, the fill covering the region
 under the arc — is pinned through the extrude door too: a rod's section
 standing on a block's top edge (the sunk rod,
 `crates/sweep/tests/review_fillet_h7_r1_probes.rs`, `ΔV = +2·A·L`). The
-`CylinderCylinderCylinder` consumer — two parallel cylinders unioned at
-a common ruling — has no body yet: the union refuses at the boolean's
-curved-pierce door, and so does a block ∪ cylinder at its join lane;
-that is the boolean's ground, not the band's.
+`CylinderCylinderCylinder` consumer is a pair of parallel rods meeting
+along a common ruling, on either side, each through either door. The
+waist (the extrude of the two circles' major arcs, or `rod ∪ rod`) has
+concave creases, and its bands add the region under the waist between
+the two rods' arcs and the ball, at `ΔV = +2·A·L`. The lens (the
+extrude of the two minor arcs, or `rod ∩ rod`) has convex creases, and
+its bands remove the lens's tips, at `ΔV = −2·A·L`
+(`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`).
 
 ## Conventions every sweep keeps
 
-Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
+Moved from DESIGN `[topology]` on 2026-10-17. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
 
-- **The minimal sphere at rest is V2/E2/F2**: tier 2's valence-1 ban
-  makes a one-band wire sweep unrepresentable, so axis-touching full
-  revolves sweep two π-bands and poles have valence 2. The split is
-  owed only by CURVED walls, whose pole or apex must keep valence 2. A
-  full revolve emits each PLANAR wall as one face: a disc's centre is
+- **The minimal sphere at rest is V2/E1/F1**: one face, one meridian,
+  two pole vertices. A full revolve sweeps every wall in one band, so a
+  CURVED wall's meridian is its seam, a wrap edge, and where that wall
+  reaches the axis its pole or apex is the edge's tip, of valence 1,
+  the loop walking the edge out and back (`docs/DESIGN.md`
+  [topology], the seam clause and tiers 2 and 3). A full revolve emits
+  each PLANAR wall as one face with no meridian: a disc's centre is
   interior to the face, not a vertex, and no revolve returns two
   adjacent faces on one plane.
 - **A sweep's carriers come from its frames** (`docs/DESIGN.md`

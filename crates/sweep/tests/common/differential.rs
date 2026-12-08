@@ -265,7 +265,7 @@ pub fn judged_within(
 /// accept a round that only just meets the pinned resolution:
 /// - an enclosure that met it is held to [`resolution_pad`], the widest
 ///   the resolution admits;
-/// - one that stopped short of it (at the work wall on a fine ε,
+/// - one that stopped short of it (at the budget on a fine ε,
 ///   `work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`)
 ///   has no ceiling of that kind, whose premise is that every face met
 ///   the resolution. It reads [`Verdict::Unmet`] where the checks pass,
@@ -366,6 +366,29 @@ pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
     topo::test_support::pinned_len(tol) * area / 2.0
 }
 
+/// **`body` measured at the resolution `budget`'s claim needs**: the
+/// pinned resolution, and where a fixed ceiling is narrower than what it
+/// met (a resolution is read over the whole surface, so its half-width is
+/// at most `len·A/2`, [`resolution_pad`]), again at the length that holds
+/// the half-width to that ceiling over the body's area, never finer than
+/// ε. A row's claim is the question its measurement asks.
+fn claimed(
+    body: &topo::AtRestBody<f64>,
+    tol: Tol,
+    budget: Budget,
+) -> Result<topo::MassMeasurement<f64>, topo::MassPropsError> {
+    let pinned = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))?;
+    match budget {
+        Budget::Fixed(ceiling)
+            if pinned.stop == topo::Stop::Met && pinned.enclosure.volume_pad > ceiling =>
+        {
+            let len = (2.0 * ceiling / pinned.enclosure.surface_area).max(tol.eps());
+            topo::mass_properties(body, tol, topo::test_support::resolution(len))
+        }
+        _ => Ok(pinned),
+    }
+}
+
 /// [`judged`], with `extra` one more condition a `SOUND` line needs and
 /// `budget` the enclosure it accepts ([`Budget::verdict`]).
 fn judge(
@@ -402,7 +425,7 @@ fn judge(
             },
             Some(bb) => {
                 let t2 = topo::validate_closed(&bb.body).is_ok();
-                let t3 = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol).is_ok();
+                let t3 = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).is_ok();
                 let cert = topo::validate_geometric_certificate(&bb.body, tol).is_ok();
                 let far = finished(
                     "the far brick",
@@ -415,12 +438,8 @@ fn judge(
                     tol,
                 );
                 let operand = topo::union(&bb.body, &far, tol).is_ok();
-                match topo::mass_properties(
-                    &bb.body,
-                    tol,
-                    topo::test_support::pinned_resolution(tol),
-                )
-                .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
+                match claimed(&bb.body, tol, budget)
+                    .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
                 {
                     Ok((v, pad, stop)) => {
                         let checks = t2 && t3 && cert && operand && extra;
@@ -748,7 +767,7 @@ impl NtPrism {
     /// The prism as an operand.
     pub fn body(&self, tol: Tol) -> AtRestBody<f64> {
         topo::finish(
-            topo::test_support::prism::<f64>(&self.profile, self.h, tol).body,
+            topo::Built::of(topo::test_support::prism::<f64>(&self.profile, self.h, tol).body),
             tol,
         )
         .expect("a near-tangent prism is a valid operand")
@@ -816,7 +835,7 @@ pub fn nt_cube(v: V3, m: V3, tol: Tol) -> AtRestBody<f64> {
         },
         tol,
     );
-    topo::finish(cube, tol).expect("a mapped cube is a valid operand")
+    topo::finish(topo::Built::of(cube), tol).expect("a mapped cube is a valid operand")
 }
 
 /// The near-tangent census's prisms, by name.
@@ -1088,7 +1107,8 @@ pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, 
 
 /// **Every sphere-, cylinder-, torus- and sheet-face triangle of `mesh`
 /// winds outward.** A triangle's normal, as the mesh winds it, must
-/// point the way its face's outward normal does at its centroid: off the
+/// point the way its face's outward normal does at each of its corners
+/// that has one (a spindle sheet's apex has none): off the
 /// sphere's centre, off the cylinder's axis, or off the centre of the
 /// meridian circle through it on a torus or a spindle sheet (across the
 /// axis on a lemon), reversed on a `sense: false` face. A
@@ -1096,7 +1116,7 @@ pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, 
 /// out, is a closed manifold mesh that [`mesh::validate::check_mesh`]
 /// passes; this is the geometry it does not read. Faces on other
 /// surfaces are not read. It spells the outward direction itself rather
-/// than calling the mesher's `TrimmedFace::outward` on purpose: it is
+/// than calling the mesher's `validate::folded` on purpose: it is
 /// the independent oracle the mesher's census is checked against, and
 /// it reads every face the mesh has, curved-lane faces included.
 pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
@@ -1115,16 +1135,8 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             // Out from the point's meridian circle's centre, `R` along
             // the point's own radial direction: across the axis on a
             // lemon sheet, where `R < 0`.
-            geom::Surface::Torus {
-                frame,
-                major_radius,
-                ..
-            }
-            | geom::Surface::Spindle {
-                frame,
-                major_radius,
-                ..
-            } => {
+            ref s @ (geom::Surface::Torus { frame, .. } | geom::Surface::Spindle { frame, .. }) => {
+                let (major_radius, _) = s.revolved_radii();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let w = p - center;
                 let radial = w - axis * w.dot(axis);
@@ -1132,21 +1144,33 @@ pub fn assert_outward(label: &str, body: &Body<f64>, mesh: &mesh::Mesh) {
             }
             _ => None,
         };
+        if radial(Point3::origin()).is_none() {
+            continue;
+        }
         for tri in &patch.triangles {
             let [a, b, c] = tri.map(|i| mesh.positions[i as usize]);
-            let centroid = Point3::new(
-                (a.x + b.x + c.x) / 3.0,
-                (a.y + b.y + c.y) / 3.0,
-                (a.z + b.z + c.z) / 3.0,
-            );
-            let Some(out) = radial(centroid) else { break };
-            let out = if face.sense { out } else { -out };
             let normal = (b - a).cross(c - a);
+            let mut read = false;
+            for p in [a, b, c] {
+                let out = radial(p).expect("a surface read above");
+                // A spindle sheet's apex, on the axis, has no direction out.
+                if !(out.x.is_finite() && out.y.is_finite() && out.z.is_finite()) {
+                    continue;
+                }
+                read = true;
+                let out = if face.sense { out } else { -out };
+                assert!(
+                    normal.dot(out) > 0.0,
+                    "{label}: face {:?} has a triangle {tri:?} wound against it at {p:?} \
+                     (cosine {})",
+                    patch.face,
+                    normal.dot(out) / (normal.norm() * out.norm())
+                );
+            }
             assert!(
-                normal.dot(out) > 0.0,
-                "{label}: face {:?} has a triangle {tri:?} wound against it (cosine {})",
-                patch.face,
-                normal.dot(out) / (normal.norm() * out.norm())
+                read,
+                "{label}: face {:?} has a triangle {tri:?} with no corner off the axis",
+                patch.face
             );
         }
     }

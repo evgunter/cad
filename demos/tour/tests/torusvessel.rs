@@ -10,7 +10,7 @@ mod the_sectioned_vessel {
     use pncad::geom_core::Tol;
 
     /// **The sectioned vessel meshes to its own volume.** Its cavity's
-    /// torus wall is bounded by spirics and meshes on the trimmed lane's
+    /// torus wall is bounded by spirics and meshes on the chart lane's
     /// torus row; the mesh passes `check_mesh` and encloses the hollow's
     /// measured volume to within its chordal deficit, `δ` times its area
     /// (`mesh::validate::check_volume`), which a cavity wall meshed as its
@@ -24,7 +24,8 @@ mod the_sectioned_vessel {
         pncad::mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("the sectioned vessel's mesh: {e:?}"));
         let props = pncad::topo::mass_properties(
-            &pncad::topo::finish(body, tol).expect("the sectioned vessel is a finished body"),
+            &pncad::topo::finish(pncad::topo::Built::of(body), tol)
+                .expect("the sectioned vessel is a finished body"),
             tol,
             demo_tour::printed(),
         )
