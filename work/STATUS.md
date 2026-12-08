@@ -2513,7 +2513,7 @@ prefix `tesslane/`; tag `(TESSLANE orchestrator)`.
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
 | P1 | `a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it` | issue | M | open | A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet |  |  |
-| P1 | `a-shallow-frustum-walks-into-a-fold` | issue | M | open | a shallow frustum whose rims take different chord counts refuses FoldedTriangle on the walk at N = 8 |  |  |
+| P1 | `a-shallow-frustum-walks-into-a-fold` | issue | M +design | open | a shallow frustum whose rims take different chord counts refuses FoldedTriangle on the walk at N = 8 |  |  |
 | P1 | `a-singular-vertexs-chart-point-is-moved-by-the-mesh` | issue | E | parked | a loop vertex decided to be the chart's singular point has its chart point moved onto the singular row by the mesh (trimmed::on_their_rows), a second place for a joint's chart point | a-joint-on-the-singular-set-holds-the-line-it-walks |  |
 | P1 | `the-crease-arms-retire-once-no-carrier-carries-a-c0-knot` | issue | M | parked | every reader's crease arm retires once no face or edge carrier carries a C⁰ knot at rest | tier-3-refuses-a-carrier-with-an-interior-c0-knot |  |
 | P1 | `consider-emitting-the-rim-only-cap-instead-of-normalizing-it` | issue | H | deferred | TABLED (Ev): consider (E) — teach the lanes an interior pole — instead of (N)'s one seamed form |  |  |
@@ -2524,7 +2524,7 @@ prefix `tesslane/`; tag `(TESSLANE orchestrator)`.
 | P2 | `a-small-rim-inherits-its-cones-column-count` | issue | M | open | a cone face's small rim is chorded at the face's column count: 20,000 chord points on a rim of radius 2e-8 m |  |  |
 | P2 | `a-sphere-pole-copy-and-two-nodes-of-one-meridian-would-wind-tangent` | issue | M | open | A pole copy and two lattice nodes of one meridian would make a resolved triangle whose normal is tangent to the sphere; unmeasured |  |  |
 | P2 | `a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat` | issue | M | open | A thin cap clipped by a third face meshes nearly flat |  |  |
-| P2 | `a-thin-torus-less-a-box-folds-past-its-rim-chord` | issue | M | open | a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim |  |  |
+| P2 | `a-thin-torus-less-a-box-folds-past-its-rim-chord` | issue | M +design | open | a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim |  |  |
 | P2 | `how-few-pieces-a-turn-the-angular-cap-can-allow` | issue | M +design | open | How few pieces a turn the angular cap can allow: 8 has no derived reason, and the least N the structure tolerates is not measured |  |  |
 | P2 | `mesh-walk-refuses-a-face-holding-a-lone-ring` | issue | M | open | mesh's loop walk refuses a whole face holding a lone-vertex ring as EmptyLoop, though the ring bounds no area (topo's FaceView::area_loops reads past it) |  |  |
 | P2 | `pole-identification-lets-eps-choose-between-two-meshes-of-a-cone-face` | issue | M | open | A vertex the band places ON a cone's apex at one ε and OFF it at another is meshed two ways at one δ: the guard DESIGN says pole identification owes is not built |  |  |
