@@ -11509,10 +11509,13 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// coplanar, and at `Interval` the plane through one holds the other to
 /// the band (`injective`'s `Banded`), read by its value. Red for the rod
 /// where two shared lines get a plane through them only as one value
-/// (65,527 splits at `1e-6`). Red for the torus where a touching split
-/// halves the larger box before the cell a quarter turn round: two
-/// cells' boxes are alike to a rounding, set by their length, and the
-/// walk slices the tube along its length (65,533 splits).
+/// (65,527 splits at `1e-6`). Red for the torus where two cells, one on
+/// each half, are parted only along the torus's axis and only by their
+/// profile: their boxes, read in the world's axes, mix the run round the
+/// major circle into every component, and so do the partials a cell's
+/// support is otherwise read off; the walk slices the tube along its
+/// length (65,533 splits). Read in the carrier's own frame along its
+/// axis (`clearance`'s `Revolved`), they part at the first halvings.
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
