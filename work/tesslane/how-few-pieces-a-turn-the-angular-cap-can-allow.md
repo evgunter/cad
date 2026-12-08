@@ -151,3 +151,11 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 | 5 | 45 | the same three cells, the same answers |
 
 **The diff:** 6 and 5 agree cell for cell, and differ from 8 only at δ 0.2 at 1e-7 from the pole, in all three ops. The 1e-3 row is green at every N. Raising site, from the instrumented log: those three cells end in **`TrimmedFace::attempt` at the end of its fold budget** (32 rounds; the folds left are at chart (3.1466, 1.5697), beside the pole at v = π/2). The nine cells refused at 8 end in that budget (δ 2e-2) or in `mid_cure` (δ 5e-2, 5e-3), the same at all three N. *Shows:* the pole-circle class's one new red below 8 is the sphere arm's fold cure at δ 0.2, the coarse cell joining the three that refuse at 8 already. It arrives at 6, and 5 adds nothing to this row. **Rounds at N = 8** (measured, the per-face counter with each cell's label written beside it): the δ 0.2 cell at 1e-7 takes 2 rounds and 4 points in all three ops, so it is far from the budget at 8 and exhausts it at 6. The nine cells red at 8 take 28 (δ 5e-2, 750 points), 32 (δ 2e-2, 1937) and 31 (δ 5e-3, 866). At 1e-3 the most is 12 rounds (δ 5e-2). *Does not show:* why a coarser lattice beside the pole turns a 2-round cure into one that does not converge.
+
+### What the traces say about "5 is expected"
+
+- **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
+- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Under the rule above ("a refusal the lane cannot cure"), that is a width of the torus arm, and it holds N above 5. Its width is not derived.
+- **The natural N = 4 refusal on the bored ball is the join's**, not the walk's (trace 1): `join::held`, splitting a quarter-turn side of a torus face.
+- **6 adds only the pole-circle cell at δ 0.2** (trace 5): its fold cure takes 2 rounds at 8 and exhausts the budget at 6, in a class that already refuses at 8 at three finer δ. 5 adds nothing to that row.
+- **A walked shallow frustum folds at N = 8** (trace 3, filed `a-shallow-frustum-walks-into-a-fold`). This is a defect reachable today, not a width.
