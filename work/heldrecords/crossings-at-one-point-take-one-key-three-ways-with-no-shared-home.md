@@ -75,3 +75,13 @@ The two vertices `divide` minted at a crossing are joined by the parting
 not a tier 3′ defect. It was a second key that was minted and then fused
 away. That mint is retired by `split_edge_onto` taking the vertex the split
 lands on (PR 8734).
+
+## 2026-12-08 — the landings' pins
+
+The review's mutant M2 sends all three callers back to bits-mints, and
+each caller has a row that goes red under it. The split's is
+`a_keel_wrapped_at_both_ends_splits_as_a_ring::a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip`,
+read through the split's result. The slit's two are read at the door,
+because after `part_riders` the two vertices are one:
+`boolean::slit::spline_rider::a_division_lands_each_crossing_on_the_key_it_joins`
+and `…::an_end_resting_on_a_boundary_edge_divides_it_on_its_key`.
