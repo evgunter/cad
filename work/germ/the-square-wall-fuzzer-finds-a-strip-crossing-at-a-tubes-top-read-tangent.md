@@ -182,3 +182,10 @@ crossing at a tube circle's top", R 0.04634372730460257, r
 R-tan at `Degeneracy { tangent: 0.006751481953659544, top:
 4.9059168394371966e-9 }`, `Tangent("section_torus_square_wall_fold_half")`.
 The base run (main `89b6255c7`, another seed) passed.
+## 2026-12-07 — another seed, on main `8eb91f270`
+
+Hosted probe run 47888600239 (`heldrecords/crossings-one-key-base-te-default`,
+default eps): `the_square_wall_arm_agrees_with_the_traced_section` found 2
+mismatches, both `Tangent("section_torus_square_wall_fold_half")` at a strip
+crossing at a tube circle's top. Reproduce with
+`CAD_FUZZ_SEED=0x33e7dacf19b10ad1 CAD_FUZZ_EFFORT=1`.

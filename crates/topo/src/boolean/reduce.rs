@@ -7319,7 +7319,10 @@ fn split_at<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// [`split_at`], the new vertex holding `at`'s bits where it is `Some`
-/// ([`Body::split_edge_onto`]).
+/// ([`Body::split_edge_at`]). `x` holds no key at `at`: it is the other
+/// operand's vertex or a crossing read against it, and the result's
+/// vertex-vertex record ties the two operands' keys
+/// (`ops::record_classes`).
 #[allow(clippy::too_many_arguments)]
 fn split_logged<T: Decide + crate::props::AtRestPolicy>(
     x: &mut Body<T>,
@@ -7333,7 +7336,7 @@ fn split_logged<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<VertexKey, BooleanError> {
     let created = match at {
         None => x.split_edge(edge, t, tol),
-        Some(p) => x.split_edge_onto(edge, t, p, tol),
+        Some(p) => x.split_edge_at(edge, t, p, tol),
     }
     .map_err(|source| BooleanError::CrossingInsertion {
         operand: x_is,

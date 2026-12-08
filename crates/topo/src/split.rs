@@ -79,7 +79,9 @@ pub struct SplitEdgeCreated {
     /// The new interior vertex (`emanating` = `he_plus`, the second
     /// child's plus half).
     pub vertex: VertexKey,
-    /// The new point: the carrier evaluated at the split parameter.
+    /// The new vertex's point: minted at the carrier's point at the
+    /// split parameter, or at the bits the caller gave, or the key of
+    /// the vertex the split landed on.
     pub point: PointKey,
     /// The new (second-child) edge, new vertex → old end.
     pub new_edge: EdgeKey,
@@ -99,6 +101,16 @@ pub struct SplitEdgeCreated {
     pub killed_curve: Option<CurveKey>,
 }
 
+/// Where a split's new vertex sits.
+enum Landing<T: geom_core::Real> {
+    /// A key of its own at the carrier's point at the split parameter.
+    Carrier,
+    /// A key of its own holding these bits.
+    Bits(Point3<T>),
+    /// The point key of this vertex.
+    Held(VertexKey),
+}
+
 impl<T: Decide> Body<T> {
     /// The door [`Construct::split_edge`](crate::construction::Construct::split_edge) forwards to;
     /// documented there.
@@ -111,15 +123,16 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, None, tol)
+        self.split_edge_minting(edge, t, Landing::Carrier, tol)
     }
 
     /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex holding `at`'s own
-    /// bits rather than `carrier(t)`'s: the split lands on a point the
-    /// caller already holds (another vertex's), and the two must read
-    /// one point. Both children certify against `at`, so a point off
-    /// the carrier past the band refuses as any endpoint would.
-    pub(crate) fn split_edge_onto(
+    /// bits rather than `carrier(t)`'s, on a point key of its own: `at`
+    /// is a point the op read and this body holds on no key (the other
+    /// operand's vertex, or a crossing it computed). Both children
+    /// certify against `at`, so a point off the carrier past the band
+    /// refuses as any endpoint would.
+    pub(crate) fn split_edge_at(
         &mut self,
         edge: EdgeKey,
         t: T,
@@ -129,7 +142,27 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, Some(at), tol)
+        self.split_edge_minting(edge, t, Landing::Bits(at), tol)
+    }
+
+    /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex on `onto`'s point
+    /// key: the split lands on a point this body already holds, so the
+    /// two vertices are one point by structure (`crates/topo/README.md`
+    /// tier 3′, vertices an op knows to be one point share one point
+    /// key), and no key is minted. Both children certify against
+    /// `onto`'s point, so a point off the carrier past the band refuses
+    /// as any endpoint would.
+    pub(crate) fn split_edge_onto(
+        &mut self,
+        edge: EdgeKey,
+        t: T,
+        onto: VertexKey,
+        tol: Tol,
+    ) -> Result<SplitEdgeCreated, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        self.split_edge_minting(edge, t, Landing::Held(onto), tol)
     }
 
     /// What a child of a split edge describes. The restriction
@@ -261,7 +294,7 @@ impl<T: Decide> Body<T> {
         &mut self,
         edge: EdgeKey,
         t: T,
-        at: Option<Point3<T>>,
+        landing: Landing<T>,
         tol: Tol,
     ) -> Result<SplitEdgeCreated, EulerOpError>
     where
@@ -310,7 +343,14 @@ impl<T: Decide> Body<T> {
         let (u, v) = (hp_data.start, hm_data.start);
         let p_u = self.linked_vertex_point(u, EntityId::HalfEdge(hp.key()), "start");
         let p_v = self.linked_vertex_point(v, EntityId::HalfEdge(hm.key()), "start");
-        let p_new = at.unwrap_or_else(|| curve.carrier().eval(t));
+        let (p_new, held) = match landing {
+            Landing::Carrier => (curve.carrier().eval(t), None),
+            Landing::Bits(at) => (at, None),
+            Landing::Held(onto) => {
+                let at = self.resolve_vertex_point(onto, Arg("onto"))?;
+                (at, Some(self.vertices[onto].point))
+            }
+        };
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
@@ -363,7 +403,7 @@ impl<T: Decide> Body<T> {
         // Minting order (documented above): point, curve1, curve2,
         // vertex, edge, he_plus, he_minus.
         let provenance = Provenance::SplitEdge { edge };
-        let point = self.add_point(p_new);
+        let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);
         let second_curve = self.add_curve(cert2);
         let w = self.add_vertex(
@@ -770,5 +810,79 @@ mod tests {
             body
         };
         assert_eq!(deep_snapshot(&build()), deep_snapshot(&build()));
+    }
+
+    /// **A split onto a held vertex lands on its point key** and mints
+    /// none: a cube and a brick whose corner rests on the cube's edge
+    /// `(0,0,0)–(1,0,0)` at `(0.5, 0, 0)`, grafted into one body. The
+    /// edge split onto that corner holds the corner's key, both children
+    /// certified against its point; a vertex that does not resolve
+    /// refuses typed, and a corner off the carrier past the band refuses
+    /// at certification, each leaving the body untouched.
+    #[test]
+    fn a_split_onto_a_held_vertex_lands_on_its_key() {
+        let tol = Tol::witness();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let c =
+            crate::test_support_fixtures::brick::<f64>((0.0, 0.5), (-1.0, 0.0), (-1.0, 0.0), tol);
+        crate::graft_disjoint_all_keyed(&mut body, &c).unwrap();
+        let at = |body: &Body<f64>, p: [f64; 3]| -> Vec<VertexKey> {
+            body.vertices()
+                .filter(|(_, v)| {
+                    let r = body.points[v.point];
+                    [r.x, r.y, r.z] == p
+                })
+                .map(|(k, _)| k)
+                .collect()
+        };
+        let [tip] = at(&body, [0.5, 0.0, 0.0])[..] else {
+            panic!("the brick's one corner on the cube's edge")
+        };
+        let [far] = at(&body, [0.5, -1.0, -1.0])[..] else {
+            panic!("the brick's far corner")
+        };
+        let edge = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let mut ends = [u, v].map(|x| {
+                    let r = body.points[body.vertices[x].point];
+                    [r.x, r.y, r.z]
+                });
+                ends.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                ends == [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+            })
+            .expect("the cube's edge along x");
+        let before = deep_snapshot(&body);
+        let dead = VertexKey::default();
+        assert_eq!(
+            body.split_edge_onto(edge, 0.5, dead, tol),
+            Err(EulerOpError::Argument(crate::euler::BadArgument::Stale {
+                role: "onto",
+                key: crate::EntityId::Vertex(dead),
+            })),
+            "a vertex that does not resolve refuses typed"
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "body changed on a dead vertex"
+        );
+        assert!(
+            body.split_edge_onto(edge, 0.5, far, tol).is_err(),
+            "a corner a metre off the carrier refuses"
+        );
+        assert_eq!(deep_snapshot(&body), before, "body changed on a refusal");
+        let points = body.points().count();
+        let created = body.split_edge_onto(edge, 0.5, tip, tol).unwrap();
+        assert_eq!(
+            created.point, body.vertices[tip].point,
+            "lands on the corner's key"
+        );
+        assert_eq!(body.vertices[created.vertex].point, created.point);
+        assert_eq!(body.points().count(), points, "no point minted");
+        assert_eq!(validate(&body), Ok(()));
     }
 }
