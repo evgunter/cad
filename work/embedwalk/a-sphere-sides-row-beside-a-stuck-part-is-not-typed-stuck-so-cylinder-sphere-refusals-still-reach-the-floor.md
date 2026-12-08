@@ -2,10 +2,12 @@
 id: a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor
 kind: issue
 title: A sphere face's row beside a part stuck at a vertex is not typed stuck (its poses may read a smaller cell), so the Cylinder/Sphere departure refusals of the gate still spend minutes before they refuse
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-07
 priority: P0
 cost: M
+pr: 8749
 ---
 
 
@@ -50,3 +52,45 @@ side is read by, is not known.
 - Otherwise the lineage is another shape, which the sibling row
   `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck`
   or `a-failed-local-certificate-answers-split-with-no-ground` may hold.
+
+## Measured (EMBEDWALK, 2026-12-07)
+
+Traced on main with the departure probe (`embedwalk/sphere-probe`,
+`clearance::embedded` of each op's solids at the gate's budget). Both
+rows measured refuse for another cause. A sphere's row beside a stuck
+part does not occur in either.
+
+- **The tube through the ball**: every op, to depth 14 (run
+  47904538468), and `A ∖ B` to the floor (run 47914614481: 12,889
+  splits and 1,932 s for each solid). No part is `Structural` at any
+  depth. Along the shared edge, both faces are presented by their rows
+  (`Form::Row`, the edge no circle). A plane through the cell signs
+  them apart at a rate of about 0.6 each. `parts` levers that rate at
+  the pair's extent, and the extent is `0` to `1.1e-16`: the ball's cap
+  is bounded by that one closed edge, so its run from it is a rounding.
+  That is `work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`,
+  and the measurement is added there. The ∩ asks and `A ∖ B` read it.
+  ∪ and `B ∖ A` read extents of 1.8 and 2.9 and had not refused by
+  depth 14.
+- **The ringed wall**: four ops to depth 14 (run 47929651305). The
+  ∩ and `B ∖ A` asks refuse after 381 to 442 splits on Sphere/Cylinder
+  pairs whose extent is `0` or `2.8e-17`, the same cause. The few
+  `Structural` parts are a sphere beside a `Local` cylinder, or both
+  stuck, and never a row.
+- **`cylinder_sphere_frame`**: not traced.
+- **Where a sphere case would fire**: a census build typed a sphere's
+  row along an edge no pose reads (a non-circle). It panics wherever
+  that makes a pair stuck together that was not stuck before, and it fired on no ask over `sweep` and `topo`, fast
+  and slow (9,546 tests, run 47929801481).
+
+## Closed (2026-12-07, PR 8749)
+
+The sphere-row shape is not what costs the measured asks, so nothing
+is typed here. A narrower sphere guard was built and tested, then
+withdrawn: it fired on no ask (PR 8749's body has the account). The
+minutes are the near-zero extent of a face bounded by one closed
+spline edge. Two rows carry them:
+`work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`
+(the extent) and
+`work/embedwalk/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`
+(the walk).

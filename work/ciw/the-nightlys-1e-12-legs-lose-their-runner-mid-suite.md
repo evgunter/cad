@@ -77,3 +77,18 @@ re-runs). In flight each time: `cylinder_sphere_frame::a_ball_across_a_cylinder_
 `verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume`.
 So a lane cannot take a per-test 1e-12 slow-set reading of `sweep`
 on `probe.yml` either.
+
+## 2026-12-07 — sweep's 1e-12 slow set on `probe.yml`, main `8eb91f270`
+
+Lane `heldrecords/crossings-one-key` (PR 8734) ran sweep's slow set at
+1e-12 on base and head alike, and got no verdict either way.
+- With every row (runs 47897961921 and 47897971710), nextest stopped after
+  7–8 of 4325 rows. `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned`
+  took SIGKILL at about 1850 s, and its neighbours took SIGTERM:
+  `a_ball_across_a_cylinder_wall_in_two_loops`,
+  `a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord`
+  and `a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op`.
+- With those four filtered out (runs 47915855461 and 47915859878), both
+  runners lost communication with the server about 65 minutes in.
+
+The fast set at 1e-12 runs green in about 90 s (3068 rows).
