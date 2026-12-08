@@ -197,11 +197,13 @@ pub enum DecisionSite {
     CrossingCylinders,
     /// A split's ON verdict: at a vertex whose neighbourhood leaves it
     /// with two or more runs on one side, so pieces of one side touch
-    /// there; or of an operand edge lying in the plane, so one side
-    /// touches itself along the two edges a slit or a pinch makes of it.
-    /// A line's row is the worse of its two ends' verdicts; a curved
-    /// edge's is the margin the within-band reader decided its pose's
-    /// `Lies` by.
+    /// there; at a vertex with one run that its side holds inside one of
+    /// that side's section faces, so the side touches itself there; or of
+    /// an operand edge lying in the plane, so one side touches itself
+    /// along the two edges a slit, a pinch or a curved keel's two pieces
+    /// make of it. A line's row is the worse of its two ends' verdicts; a
+    /// curved edge's is the margin the within-band reader decided its
+    /// pose's `Lies` by.
     SplitOn,
     /// The blend battery's turn whose two bands' feet on its third edge
     /// are one point (`fillet3_turn_feet_gap` and
@@ -488,6 +490,46 @@ impl<R> Cited<R> {
     pub const fn new(record: R, cites: Cites) -> Self {
         Self { record, cites }
     }
+}
+
+/// **The edge–edge record of edges `a` and `b` of `body`**, citing row
+/// `row` of the producing op's own list ([`Backing::Decided`]): two
+/// coincident edges an op minted and decided. `None` where the two are
+/// one edge.
+pub(crate) fn decided_edge_pair<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    [a, b]: [crate::entity::EdgeKey; 2],
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    decided_contact(body, Cell::Edge(a), Cell::Edge(b), row)
+}
+
+/// **The vertex–face record of `vertex` on `face` of `body`**, citing
+/// row `row` of the producing op's own list: a vertex an op decided lies
+/// inside a face it does not bound. `None` where it bounds it.
+pub(crate) fn decided_vertex_on_face<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    vertex: crate::entity::VertexKey,
+    face: crate::entity::FaceKey,
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    decided_contact(body, Cell::Vertex(vertex), Cell::Face(face), row)
+}
+
+/// The record of cells `x` and `y` of `body`, citing row `row` of the
+/// producing op's own list, the one constructor behind
+/// [`decided_edge_pair`] and [`decided_vertex_on_face`]. `None` where the
+/// pair is no record ([`crate::Contact::new`]: one cell, or one bounding
+/// the other).
+fn decided_contact<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    x: Cell,
+    y: Cell,
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    crate::Contact::new(body, x, y)
+        .ok()
+        .map(|pair| Cited::new(pair, Cites::decided(row)))
 }
 
 impl<R> core::ops::Deref for Cited<R> {
