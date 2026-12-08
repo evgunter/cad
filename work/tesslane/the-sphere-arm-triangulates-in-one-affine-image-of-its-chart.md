@@ -26,3 +26,7 @@ Found by PR 8331's review (TESSLANE, branch `tesslane/near-pole-circle`, MAJOR 3
 - A3, affine, the metric read at the polygon's most pole-ward latitude instead of its middle one: 0 of 72, every cell folds; the metric that squares the cells near the pole makes slivers over the rest of the face.
 
 **What the cure is.** A plane for the sphere arm that is right at both poles: the cone's development machinery (bowed sides, sector boxes, runs, the developed merge), generalised to a map with two singular points. Once it holds, the fold budget goes back to what the lane's other faces need (at most three rounds before this unit's cover, `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`).
+
+## The 72-cell map cannot report how a sizing change moves it (2026-12-08)
+
+Found weighing `how-few-pieces-a-turn-the-angular-cap-can-allow`. `spheres_crossing_off_every_edge::a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges` asserts its map cell by cell and panics at the first red one, so at 6 pieces a turn it names one cell (1e-7 from the pole, a ∪ b, δ 0.2: `FoldedTriangle`, face 5v1; run 47922534014) and the other 71 are unread. The row collects every cell and reports the map, so a sizing change shows which cells moved.

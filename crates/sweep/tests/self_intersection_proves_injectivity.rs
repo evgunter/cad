@@ -5300,17 +5300,17 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
         rod_less_a_tilted_slab(z).into_body(),
         rod_less_a_tilted_slab(z).into_body(),
     );
-    // How many certificates read a face through a corner, at each
-    // scalar. At `f64` one coarse cell of the rod's wall, holding the two
-    // seam rulings and the arc, is read at a corner of two of them with
-    // the third beside it (`injective::beside_wall`), so the walk does not
-    // split it into the cells it read through a corner before; at
-    // `Interval` no cell is read so.
-    assert_eq!(
-        (float.cornered, interval.cornered),
-        (13, 18),
-        "the corners are read through"
-    );
+    // Not a count: how many certificates read a corner follows the split
+    // rule's order of axes, which the turn rule moves (13 and 18 before
+    // it, 10 and 10 under it, 12 and 14 under a floor a hair higher).
+    // None, with the corner presentation withdrawn, is what this row
+    // guards.
+    for (what, cornered) in [("f64", float.cornered), ("Interval", interval.cornered)] {
+        assert!(
+            cornered > 0,
+            "the corners are read through at {what}: {cornered}"
+        );
+    }
 }
 
 /// **A rod taller than a turn holds too** ([`rod_less_a_tilted_slab`]
@@ -11384,4 +11384,81 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The tube door's full torus about `y`, `R = 2`, tube radius `minor`:
+/// two half-tube faces sharing both latitude seams, the inner and the
+/// outer equator.
+fn tube_torus(minor: f64) -> Body<f64> {
+    sweep::tube_along_arc::<f64>(
+        sweep::test_support::tube_frame(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            tol(),
+        ),
+        2.0,
+        sweep::TubeWindow::Full,
+        minor,
+        tol(),
+    )
+    .expect("the torus builds")
+    .body
+    .into_body()
+}
+
+/// A rod of radius `r` and length 1 along `z`: two half-cylinder faces
+/// sharing both seam lines, and two caps.
+fn thin_rod(r: f64) -> Body<f64> {
+    let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: 1.0,
+        side: sweep::ExtrudeSide::Along,
+    };
+    extrude(&profile, depth, tol()).unwrap().body.into_body()
+}
+
+/// **A tube thin against its length is embedded**, its two half-tube
+/// faces read across both seams they share: a torus thin against its
+/// major circle (the shelled torus's cavity at a wall a micrometre short
+/// of its tube), and a rod thin against its length, each with its seams
+/// a half turn apart and in its stored pose. The thin ones are a
+/// thousand ε round: a micrometre at the default ε, and as thin against
+/// the band at every ε the nightly runs, where a radius of ε itself does
+/// not build. A cell of a half tube holds both seams as opposite sides
+/// until it is cut between them, and no presentation reads such a cell;
+/// cut across, a long cell near both seams certifies under the plane
+/// through them, the torus's equator plane or the plane through the rod's
+/// two seam lines. Red where a touching pair is halved by metres alone:
+/// the length is the longer axis until a cell is about as long as the
+/// tube is round, and the walk cuts slices of the tube until the pair
+/// budget runs out (the torus at `1e-6`: 65,533 splits, none certified);
+/// and red for the rod where two parallel shared lines have no plane
+/// through them (65,527 splits at `1e-6`).
+#[test]
+fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
+    let thin = 1e3 * tol().eps();
+    let tori = [1e-2, thin].map(|r| (format!("the torus of tube radius {r:e}"), tube_torus(r), 2));
+    let rods = [thin].map(|r| (format!("the rod of radius {r:e}"), thin_rod(r), 4));
+    for (what, body, faces) in tori.into_iter().chain(rods) {
+        assert_eq!(
+            body.faces().count(),
+            faces,
+            "{what}: two half tubes, and a rod's caps"
+        );
+        let report = embedding(&body);
+        println!(
+            "[thintube] {what}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{what} is embedded: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
 }
