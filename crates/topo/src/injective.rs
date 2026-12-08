@@ -43755,6 +43755,7 @@ mod presentation_rows {
             read: 0,
             other: 1,
             on: OnShared::Both,
+            lens: false,
         };
         reading_in(s, b, false, c, band())
     }
