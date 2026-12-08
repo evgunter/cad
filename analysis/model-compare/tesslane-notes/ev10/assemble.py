@@ -21,6 +21,14 @@ def block(L,O):
 
 {forev(f'round3-{L}.md')}
 
+**After round 4 (shown the traces, not {O}'s reply):**
+
+{forev(f'round4-{L}.md')}
+
+**After round 5 (shown {O}'s round 4 reply):**
+
+{forev(f'round5-{L}.md')}
+
 </details>
 """
 body=head+"\n"+block('A','B')+"\n"+block('B','A')+"""

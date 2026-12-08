@@ -1,4 +1,4 @@
-**Two things to decide, both in the diff: the `MAX_ANGULAR_TURNS` clause of `crates/mesh/README.md`. Two designers weighed it over three rounds and agree on both. N does not move in this PR.**
+**Two things to decide, both in the diff: the `MAX_ANGULAR_TURNS` clause of `crates/mesh/README.md`. Two designers weighed it over five rounds (two of them on measurements taken after this PR opened) and agree on both. N does not move in this PR.**
 
 On PR 8683 you asked what the reason for 8 was, and said to look at decreasing it. 8 has no derived reason. The designers' answer is that N should not be picked at all, by an agent or by eye: it is computed from what the lanes need. By reading that gave **5**. The traces found a refusal at 5; both designers read it as a defect that 8 reaches too, not a need, and a measurement now running decides between 5 and 6 (below).
 
@@ -10,7 +10,7 @@ What you would see is little: at 6, 82 of the tour's 83 STLs keep their triangle
 
 *The alternative:* yes, a round thing owes a minimum look. Then N stays a chosen number (8, or one you pick from frames), the clause says it is a look, and `[tolerance.chordal]` gains its first angular criterion. Both designers lean against: it is a display promise inside the certified mesher, and if you want it, it is the viewer's to make.
 
-**2. Does a width hold N up only where a wider piece gives a wrong mesh, or a refusal the lane cannot cure?** Recommended: yes.
+**2. Does a width hold N up only where a wider piece gives a wrong mesh or a refusal its lane cannot cure, and not where some body reaches that refusal at every N?** Recommended: yes.
 
 Each lane that needs a piece of a turn narrower than some width states it, as a named constant beside the lane with its reason, and N is the least count, three or more, whose piece is under all of them. The question is what counts as needing.
 
@@ -27,7 +27,8 @@ Each lane that needs a piece of a turn narrower than some width states it, as a 
 *The alternative:* a width counts wherever a wider piece can fold a triangle, cured or not. Then the curing arm's boundary triangles count too (they reach a little over one piece), and N is 6 today, and 7 if the boundary clearance goes to half a step as planned. (With the traces both rules give 6 today; they differ in why, and in whether the clearance moves it.) For it: no face leans on the fold cure by design. Against it: N then follows another lane's constant, and the mesh is finer than any promise asks. Each designer began on one side of this, they crossed in round 1, and met on the recommendation in round 2.
 
 **What this PR does not do.** It does not change N, and nothing in it merges until you answer.
-- The clause in the diff predates the traces (they are in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`). The designers are settling its wording with the added clause; the diff will be updated then.
+- The clause in the diff is the wording both designers signed after the traces (which are in `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`). It names the one width stated today, the walk's quarter turn, and leaves which width binds to the code that computes N.
+- The cure of the rim-chord fold is its own design question, over two lanes, and may touch the README's bullet on the lattice keeping clear of the boundary. It will be weighed by designers and come to you separately if it is yours.
 - After your answer, the unit that states the widths, computes N and makes the count pins follow it stacks on this branch, and the two merge together, as the cap's did.
 
 **Measured so far** (hosted, every row of `mesh` and `sweep`, with only N changed): at 6, one refusal beyond main's, a sphere face with a circle 1e-7 from its pole, which looks like a filed defect's class (untraced); at 5 in `mesh`, one refusal, the torus face above (`sweep` at 5 is running); at 4 and 3, faces refuse and one lays no lattice. Two rows that bound a thin body's meshed volume move at every N below 8; they pin a measurement, not a promise, and belong to the thin-body row (`work/tesslane/a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it.md`). The tables are in the row named above.
