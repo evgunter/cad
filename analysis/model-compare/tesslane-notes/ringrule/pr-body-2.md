@@ -1,4 +1,4 @@
-**Not mergeable as it stands (2026-12-08, 06:20Z); the fix is in hand.** Two things, both this PR's:
+**Not mergeable as it stands (2026-12-08, 06:18Z); the fix is in hand.** Two things, both this PR's:
 
 - **Hosted CI is red on `ec75117cf4a`**: the new plate row does not validate at the ε 1e-6 row (`small_holes_far_from_the_planar_charts_origin_mesh`: the hole of radius 3e-6 escalates `VertexSeparation` there). The implementer had run the default ε only.
 - **The review's one MAJOR, demonstrated:** anchoring the sum at the loop's first point loses the exact zero of a retraced ring. Summed about the chart origin a retraced loop cancels exactly; about its first point it does not, so a loop of no area reads a rounding sign. The reviewer measured 370 of 380 retraced rings reading nonzero, 194 of them refusing on the planar lane where main meshes all, and the suite's own retraced-ring face accepted at five of fourteen δ on the chart lane where main refuses at all fourteen. The reviewer found no valid face that refuses (3462 tessellations of thin slots, spiked and many-sided holes).
