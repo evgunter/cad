@@ -167,3 +167,9 @@
   - The call: each span end strictly inside the other edge must be a confirmed vertex–edge record, else it refuses EdgeSpanEndUnrecorded. Reading the ends out of the edge–edge record would infer a tie (PR 8574).
   - Any EdgeSpanEndUnrecorded on a valid body is a door row under heldrecords, not a gate loosening.
   - Added: a mutant that skips the span-middle sides on a partial overlap.
+- 2026-12-08 (orchestrator): EdgeSpan: PR 8750 is open into `embedgate/gate` (head 99278ef9a).
+  - Census, named groups: EdgeSpan 26 → 0. 8 tests now build (spec 4.1 met) and 3 move to EdgeFace.
+  - 15 tests (flush prisms on one line) now refuse EmbeddingUncertified at piece keys, typed; they are filed as `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line`.
+  - EdgeSpanEndUnrecorded is 0 everywhere, so no door rows are needed.
+  - No test goes built → refused.
+  - Dual Opus review: A session_01BJC3B1qZWn43zCLg1ztCVm, B session_01BJC3B3vQGf1PaRLHxpwK3p.
