@@ -406,7 +406,7 @@ pub struct SplitReduction<T: Real> {
 /// ([`on_lines`]); and each operand vertex decided ON at a margin
 /// whose neighbourhood leaves fewer than two runs on a side, with that
 /// margin, which a side holding it inside one of its section faces
-/// records a touch of ([`finish::Sides::on_vertex_contacts`]).
+/// records a touch of ([`finish::Sides::minted_contacts`]).
 #[derive(Debug)]
 pub struct ReducedRows {
     rows: Vec<crate::Coincidence>,
@@ -1255,7 +1255,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         // crossing's vertex was minted on the plane, so no margin
         // decided it. One run is a cut, not a touch, unless its side's
         // section face runs on round it, which the finish reads
-        // (`finish::Sides::on_vertex_contacts`).
+        // (`finish::Sides::minted_contacts`).
         match (runs.len() >= 2, on_margins.get(v)) {
             (true, Some(&margin)) => {
                 split_on_row(&mut coincidences, v, margin);
@@ -1561,19 +1561,14 @@ where
         <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
     )
     .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
-    // The coincident edge pairs the split minted, each recorded on the
-    // side holding it, citing the operand edge ON the plane.
+    // What the split minted on the plane, each recorded on the side
+    // holding it, citing the operand cell's ON row.
     let sides = finish::Sides {
         above: above.as_ref(),
         below: below.as_ref(),
         naming: &naming,
     };
-    let mut minted = sides
-        .minted_contacts(&mints, &mut coincidences)
-        .map_err(|d| SplitError::from(SplitFinishError::Desync(d)))?;
-    // Each one-run ON vertex a side holds inside one of its section
-    // faces, recorded on that side.
-    sides.on_vertex_contacts(&mints.one_run, &mut coincidences, band, &mut minted)?;
+    let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
             crate::Built::of(body).recording(records).recording(minted),

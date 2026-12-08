@@ -187,7 +187,9 @@ fn a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side() {
 /// copies onto the other side, so the plate's edge–edge record has no
 /// image there, and the census refuses the pair
 /// (`work/cleavetail/the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key.md`,
-/// `design: true`). Pinned red at every ε on that refusal.
+/// `design: true`). Pinned red at every ε on that refusal. With the plate
+/// finished bare the below side's census refuses first, its pinch
+/// unrecorded, which is not the pinned stop.
 #[test]
 fn the_census_passes_on_each_split_sides_records() {
     test_utils::pinned_red::row(
@@ -214,14 +216,14 @@ fn the_census_passes_on_each_split_sides_records_row() {
             panic!("split {what}: a side is empty");
         };
         assert_eq!(
-            topo::FinishedBody::records(&body).len(),
-            records,
-            "split {what}: the plate's records carried onto it"
-        );
-        assert_eq!(
             validate_pseudomanifold(&body, topo::FinishedBody::records(&body), tol),
             Ok(()),
             "split {what}: the census passes on the side's records"
+        );
+        assert_eq!(
+            topo::FinishedBody::records(&body).len(),
+            records,
+            "split {what}: the plate's records carried onto it"
         );
     }
 }

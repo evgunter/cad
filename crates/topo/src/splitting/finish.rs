@@ -221,8 +221,7 @@ mod raw {
 /// slits' coincident edge pairs, and the operand's line edges lying in
 /// the plane, along which a pinch's two copies run
 /// ([`Sides::minted_contacts`]); and the operand vertices decided ON
-/// with one run on a side, which a section face can hold
-/// ([`Sides::on_vertex_contacts`]).
+/// with one run on a side, which a section face can hold.
 #[derive(Debug)]
 pub(in crate::splitting) struct PlaneMints {
     pub(in crate::splitting) coincident: Vec<Coincident>,
@@ -309,21 +308,55 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
 }
 
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **The records of what the split minted on the plane** (`mints`),
+    /// each on the side that holds it, citing its `SplitOn` row, added to
+    /// `rows` where none cited it yet: the coincident edge pairs
+    /// ([`Self::edge_pairs`]) and the one-run ON vertices a side holds
+    /// inside a section face ([`Self::one_run_vertices`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SplitFinishError::Desync`] from the edge pairs;
+    /// [`SplitFinishError::OnVertexUnplaced`] from the vertices.
+    pub(in crate::splitting) fn minted_contacts(
+        &self,
+        PlaneMints {
+            coincident,
+            on_lines,
+            one_run,
+        }: &PlaneMints,
+        rows: &mut Vec<crate::Coincidence>,
+        band: geom_core::Band,
+    ) -> Result<SplitContacts, SplitFinishError> {
+        let mut out = self
+            .edge_pairs(coincident, on_lines, rows)
+            .map_err(SplitFinishError::Desync)?;
+        self.one_run_vertices(one_run, rows, band, &mut out)?;
+        Ok(out)
+    }
+
     /// **The records of the operand vertices decided ON that a side holds
     /// inside one of its section faces** (`one_run`, each with the margin
-    /// that decided it): a vertex whose neighbourhood leaves one run on a
-    /// side mints no null edge, so where the side's section face runs on
-    /// round it (a pit's apex, with material on both sides of the plane
-    /// there) the side touches itself at the vertex. Each such vertex is
-    /// recorded on its side, a vertex–face record citing its `SplitOn`
-    /// row, added to `rows`. A vertex on a section face's boundary, or
-    /// outside every one, is no touch the cut made.
+    /// that decided it), pushed onto `out`: a vertex whose neighbourhood
+    /// leaves one run on a side mints no null edge, so where the side's
+    /// section face runs on round it (a pit's apex, with material on both
+    /// sides of the plane there) the side touches itself at the vertex.
+    /// Each is recorded on its side, a vertex–face record citing its
+    /// `SplitOn` row, added to `rows`.
+    ///
+    /// Only a vertex placed inside a section face is read here. One placed
+    /// on a vertex of a section face it does not bound lands on that
+    /// vertex's point key, a structural sharing that needs no record. Every
+    /// other placement records nothing, and whether a one-run ON verdict
+    /// that only places the cut is a coincidence at all is
+    /// `work/borders/a-split-records-an-on-vertex-only-where-it-leaves-two-runs.md`'s
+    /// question.
     ///
     /// # Errors
     ///
     /// [`SplitFinishError::OnVertexUnplaced`] where a section face's
     /// containment door refuses the vertex.
-    pub(in crate::splitting) fn on_vertex_contacts(
+    fn one_run_vertices(
         &self,
         one_run: &[(VertexKey, geom_core::MarginDiag)],
         rows: &mut Vec<crate::Coincidence>,
@@ -358,8 +391,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                     let record = crate::coincidence::decided_vertex_on_face(body, v, face, row)
                         .unwrap_or_else(|| {
                             unreachable!(
-                                "vertex {v:?} bounds {face:?}, a face it was read inside, \
-                                 off that face's boundary"
+                                "vertex {v:?} bounds {face:?}, a face it was read inside, off that \
+                             face's boundary"
                             )
                         });
                     match side {
@@ -387,13 +420,10 @@ impl<'a, T: Real> Sides<'a, T> {
     /// # Errors
     ///
     /// [`FinishDesync::CoincidentUnheld`] for a pair no side holds.
-    pub(in crate::splitting) fn minted_contacts(
+    fn edge_pairs(
         &self,
-        PlaneMints {
-            coincident,
-            on_lines,
-            ..
-        }: &PlaneMints,
+        coincident: &[Coincident],
+        on_lines: &[super::OnLine],
         rows: &mut Vec<crate::Coincidence>,
     ) -> Result<SplitContacts, FinishDesync> {
         let mut out = SplitContacts::default();
@@ -405,7 +435,7 @@ impl<'a, T: Real> Sides<'a, T> {
                     continue;
                 };
                 let row = super::split_on_row(rows, line.edge, line.margin);
-                let record = crate::boolean::records::decided_edge_pair(body, [a, b], row)
+                let record = crate::coincidence::decided_edge_pair(body, [a, b], row)
                     .ok_or(FinishDesync::CoincidentOneCell { edges: [a, b] })?;
                 let list = match side {
                     PlaneSide::Above => &mut out.above,
@@ -446,7 +476,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 if body.get_edge(a).is_none() || body.get_edge(b).is_none() {
                     continue;
                 }
-                let record = crate::boolean::records::decided_edge_pair(body, [a, b], pair.row)
+                let record = crate::coincidence::decided_edge_pair(body, [a, b], pair.row)
                     .ok_or(FinishDesync::CoincidentOneCell { edges: pair.edges })?;
                 let list = match side {
                     PlaneSide::Above => &mut out.above,
@@ -1288,7 +1318,8 @@ pub enum SplitFinishError {
     },
     /// The containment door refused to place an operand vertex decided
     /// ON the plane, with one run on its side, against a section face of
-    /// that side ([`Sides::on_vertex_contacts`]).
+    /// that side ([`Sides::minted_contacts`]). No input that reaches it
+    /// has been found.
     OnVertexUnplaced {
         /// The vertex.
         vertex: VertexKey,
@@ -1296,6 +1327,17 @@ pub enum SplitFinishError {
         face: FaceKey,
         /// The door's refusal.
         error: crate::contain::ContainError,
+    },
+    /// A curved operand edge lying in the plane on one loop of a section
+    /// polygon is faced on the polygon's other loop by more than one
+    /// curved edge on its segment (`keel_pairs`): two arcs on one pair of
+    /// end keys are not one curve, so which of them lies over the keel is
+    /// not read. No input that reaches it has been found.
+    KeelPartnerAmbiguous {
+        /// The operand edge in the plane, in the scratch body's keys.
+        keel: EdgeKey,
+        /// The curved edges facing it on the other loop.
+        facing: Vec<EdgeKey>,
     },
     /// A side, sorted into its solids, is not a finished body
     /// ([`crate::AtRestPolicy::finish`], the gate the Boolean's result
@@ -1644,7 +1686,14 @@ impl SplitFinishError {
             Self::OnVertexUnplaced { .. } => write!(
                 f,
                 "a corner of the body lying in the cut, its faces all on one side, could not \
-                 be placed against the cut face around it. Recourse: {}",
+                 be placed against a cut face on its side. Recourse: {}",
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
+            Self::KeelPartnerAmbiguous { .. } => write!(
+                f,
+                "a curved edge lying in the cut meets more than one curved edge of the cut \
+                 running between the same two corners, so which one lies along it is not \
+                 read. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::SlitHoming { error, .. } => error.render_as(
@@ -2139,25 +2188,42 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
 
 /// **The coincident pairs along a curved keel**: a curved operand edge
 /// lying in the plane (`rows`' `Lies` reading), closed or open, on one
-/// loop of a completed section, faced on that polygon's other loop by the
-/// one curved edge there on its segment ([`crate::census::segment_key`]:
-/// copies of a vertex share its point key). Where the loops of one role
-/// face the keel with two distinct edges, two pieces of that side touch
-/// along them, each holding its own copy of the keel: a pair owed an
-/// edge–edge record citing the keel's row, as a slit's two edges are
-/// ([`Sides::minted_contacts`]). A keel faced by two edges on one loop is
-/// a slit's tree edge, whose pair [`super::join`] reads.
+/// loop of a completed area section, faced on that polygon's other loop
+/// by the one curved edge there on its segment
+/// ([`crate::census::segment_key`]: copies of a vertex share its point
+/// key). Where the loops of one role face the keel with two distinct
+/// edges, two pieces of that side touch along them, each holding its own
+/// copy of the keel: a pair owed an edge–edge record citing the keel's
+/// row, as a slit's two edges are ([`Sides::minted_contacts`]). A slit
+/// trace's section is the join's to pair ([`super::join::CoincidentPair`]),
+/// and is not read here.
+///
+/// The pairing is by structure: the two loops trace one polygon, and the
+/// facing edge is the other loop's one curved edge between the keel's
+/// end keys. More than one such edge refuses
+/// ([`SplitFinishError::KeelPartnerAmbiguous`], [`facing_edge`]). The
+/// record it makes is read again at the side's gate, whose census
+/// refuses one it does not confirm.
 ///
 /// # Errors
 ///
-/// [`FinishDesync::Unresolved`] on a torn loop or edge.
+/// [`SplitFinishError::Desync`] ([`FinishDesync::Unresolved`]) on a torn
+/// loop, edge or vertex; [`SplitFinishError::KeelPartnerAmbiguous`];
+/// [`SplitFinishError::ArcNotReadInPlane`] from the keel's row
+/// ([`super::ReducedRows::edge_on`]).
 fn keel_pairs<T: Real>(
     body: &Body<T>,
     completed: &[CompletedSection],
     rows: &mut super::ReducedRows,
 ) -> Result<Vec<Coincident>, SplitFinishError> {
-    // Each curved edge of loop `l`, with its segment key and an end.
-    let curved = |l| -> Result<Vec<(EdgeKey, [crate::PointKey; 2], VertexKey)>, SplitFinishError> {
+    // An edge's two ends, read typed.
+    let ends = |edge: EdgeKey| -> Result<[VertexKey; 2], SplitFinishError> {
+        body.edge_vertices(edge)
+            .map(<[_; 2]>::from)
+            .ok_or_else(|| unresolved(EntityId::Edge(edge)))
+    };
+    // Each curved edge of loop `l`, with its segment key.
+    let curved = |l| -> Result<Vec<(EdgeKey, [crate::PointKey; 2])>, SplitFinishError> {
         let mut out = Vec::new();
         for he in body
             .loop_halves(l)
@@ -2167,33 +2233,35 @@ fn keel_pairs<T: Real>(
                 .get_half_edge(he)
                 .ok_or_else(|| unresolved(EntityId::HalfEdge(he)))?
                 .edge;
-            let (a, _) = body
-                .edge_vertices(edge)
-                .ok_or_else(|| unresolved(EntityId::Edge(edge)))?;
-            if !crate::census::edge_is_line(body, edge) && !out.iter().any(|&(e, _, _)| e == edge) {
-                out.push((edge, crate::census::edge_segment_key(body, edge), a));
+            if crate::census::edge_is_line(body, edge) || out.iter().any(|&(e, _)| e == edge) {
+                continue;
             }
+            let mut points = Vec::with_capacity(2);
+            for v in ends(edge)? {
+                points.push(
+                    body.get_vertex(v)
+                        .ok_or_else(|| unresolved(EntityId::Vertex(v)))?
+                        .point,
+                );
+            }
+            out.push((edge, crate::census::segment_key([points[0], points[1]])));
         }
         Ok(out)
     };
-    let mut facing: std::collections::BTreeMap<(EdgeKey, bool), (VertexKey, Vec<EdgeKey>)> =
+    let mut facing: std::collections::BTreeMap<(EdgeKey, bool), Vec<EdgeKey>> =
         std::collections::BTreeMap::new();
     for section in completed {
+        if matches!(section.kind, SectionKind::Slit { .. }) {
+            continue;
+        }
         let [above, below] = [section.above_loop, section.below_loop].map(curved);
         let (above, below) = (above?, below?);
         for (keels, other, other_above) in [(&above, &below, false), (&below, &above, true)] {
-            for &(keel, key, at) in keels.iter().filter(|(e, _, _)| rows.lies.contains_key(e)) {
-                let [(over, _, _)] = other
-                    .iter()
-                    .filter(|&&(e, k, _)| k == key && e != keel)
-                    .copied()
-                    .collect::<Vec<_>>()[..]
-                else {
+            for &(keel, key) in keels.iter().filter(|(e, _)| rows.lies.contains_key(e)) {
+                let Some(over) = facing_edge(keel, key, other)? else {
                     continue;
                 };
-                let (_, edges) = facing
-                    .entry((keel, other_above))
-                    .or_insert((at, Vec::new()));
+                let edges = facing.entry((keel, other_above)).or_default();
                 if !edges.contains(&over) {
                     edges.push(over);
                 }
@@ -2201,17 +2269,42 @@ fn keel_pairs<T: Real>(
         }
     }
     let mut pairs = Vec::new();
-    for ((keel, _), (at, edges)) in facing {
+    for ((keel, _), edges) in facing {
         for (i, &a) in edges.iter().enumerate() {
             for &b in &edges[i + 1..] {
                 pairs.push(Coincident {
                     edges: [a, b],
-                    row: rows.edge_on(keel, [at, at], false)?,
+                    row: rows.edge_on(keel, ends(keel)?, false)?,
                 });
             }
         }
     }
     Ok(pairs)
+}
+
+/// **The curved edge of `other` that faces `keel`** (segment key `key`)
+/// across its section polygon ([`keel_pairs`]): the one other than the
+/// keel on its segment, `None` where there is none.
+///
+/// # Errors
+///
+/// [`SplitFinishError::KeelPartnerAmbiguous`] where there is more than
+/// one: two arcs on one pair of end keys are not one curve.
+fn facing_edge(
+    keel: EdgeKey,
+    key: [crate::PointKey; 2],
+    other: &[(EdgeKey, [crate::PointKey; 2])],
+) -> Result<Option<EdgeKey>, SplitFinishError> {
+    let facing: Vec<EdgeKey> = other
+        .iter()
+        .filter(|&&(e, k)| k == key && e != keel)
+        .map(|&(e, _)| e)
+        .collect();
+    match facing[..] {
+        [] => Ok(None),
+        [over] => Ok(Some(over)),
+        _ => Err(SplitFinishError::KeelPartnerAmbiguous { keel, facing }),
+    }
 }
 
 /// The section faces of `side`, in section order.
@@ -4342,5 +4435,44 @@ mod half_space_rows {
         assert_eq!(side, PlaneSide::Above);
         assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
         assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+    }
+}
+
+/// **A keel faced by two curved edges on its segment refuses**
+/// ([`facing_edge`]).
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod keel_facing {
+    use super::{SplitFinishError, facing_edge};
+    use crate::PointKey;
+    use crate::entity::EdgeKey;
+    use slotmap::{KeyData, SlotMap};
+
+    /// Two point keys, and four edge keys: the keel and three others.
+    fn keys() -> ([PointKey; 2], [EdgeKey; 4]) {
+        let mut points: SlotMap<PointKey, ()> = SlotMap::with_key();
+        let [p, q] = [(); 2].map(|()| points.insert(()));
+        let edges = [1u64, 2, 3, 4].map(|k| EdgeKey::from(KeyData::from_ffi(k)));
+        (crate::census::segment_key([p, q]), edges)
+    }
+
+    /// One edge on the keel's segment faces it; none faces nothing; the
+    /// keel itself on the other loop is not its own partner; two on its
+    /// segment refuse, naming both. Red where the pairing takes the first
+    /// of two arcs on one pair of end keys, or skips them silently.
+    #[test]
+    fn a_keel_faced_by_two_arcs_on_its_segment_refuses() {
+        let (key, [keel, a, b, off]) = keys();
+        assert!(matches!(facing_edge(keel, key, &[(a, key)]), Ok(Some(e)) if e == a));
+        assert!(matches!(
+            facing_edge(keel, key, &[(keel, key), (off, [key[0]; 2])]),
+            Ok(None)
+        ));
+        match facing_edge(keel, key, &[(a, key), (off, [key[1]; 2]), (b, key)]) {
+            Err(SplitFinishError::KeelPartnerAmbiguous { keel: k, facing }) => {
+                assert_eq!((k, facing), (keel, vec![a, b]));
+            }
+            other => panic!("two arcs on the keel's segment: {other:?}"),
+        }
     }
 }

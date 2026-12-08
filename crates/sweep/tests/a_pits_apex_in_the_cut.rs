@@ -36,11 +36,13 @@ fn pit() -> (topo::AtRestBody<f64>, Point3<f64>) {
 /// 0.4 and 0.9: the wall above; 2.2: below) and two azimuths. Each split
 /// returns one `SplitOn` row, the apex's; the side holding the wall holds
 /// one vertex–face record citing it, the apex on that side's section face,
-/// and the other side none; both pass tier 3′ against their records.
+/// and the other side none; both pass tier 3′ against their records, and
+/// with the wall's side's records withheld its tier 3′ finds the apex as
+/// `UnrecordedContact { VertexOnFace }`.
 ///
-/// Red where the split leaves the touch unrecorded: the wall's side holds
-/// no record, and its tier 3′ finds `UnrecordedContact { VertexOnFace }`
-/// at the apex.
+/// Red where the split leaves the touch unrecorded: the wall's side's
+/// tier 3′ on its records finds `UnrecordedContact { VertexOnFace }` at
+/// the apex.
 #[test]
 fn a_pits_apex_on_its_sides_section_face_is_recorded() {
     let (body, apex) = pit();
@@ -55,6 +57,33 @@ fn a_pits_apex_on_its_sides_section_face_is_recorded() {
             let plane = topo::test_support::split_plane(apex, n, tol());
             let cut = topo::split(&body, &plane, tol())
                 .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
+            let (wall, other) = if gamma < core::f64::consts::FRAC_PI_2 {
+                (&cut.above, &cut.below)
+            } else {
+                (&cut.below, &cut.above)
+            };
+            let (SplitPart::Body(wall), SplitPart::Body(other)) = (wall, other) else {
+                panic!("{what}: a side is empty");
+            };
+            for (side, b) in [("the wall's side", wall), ("the other side", other)] {
+                assert_eq!(
+                    validate_pseudomanifold(b, FinishedBody::records(b), tol()),
+                    Ok(()),
+                    "{what}: {side}'s tier 3′ on its records"
+                );
+            }
+            let bare = validate_pseudomanifold(wall, &topo::ContactRecords::default(), tol());
+            assert!(
+                bare.as_ref().is_err_and(|f| f.iter().any(|f| matches!(
+                    f,
+                    topo::ValidationError::UnrecordedContact {
+                        contact: topo::CensusContact::VertexOnFace { .. },
+                        ..
+                    }
+                ))),
+                "{what}: the wall's side's tier 3′ with its records withheld finds no \
+                 unrecorded vertex on a face: {bare:?}"
+            );
             let [row] = cut.coincidences.as_slice() else {
                 panic!(
                     "{what}: the split's rows {:?}, not the apex's one",
@@ -65,14 +94,6 @@ fn a_pits_apex_on_its_sides_section_face_is_recorded() {
                 row.site == DecisionSite::SplitOn && row.cells[1] == RowCell::Tool,
                 "{what}: the row {row:?}"
             );
-            let (wall, other) = if gamma < core::f64::consts::FRAC_PI_2 {
-                (&cut.above, &cut.below)
-            } else {
-                (&cut.below, &cut.above)
-            };
-            let (SplitPart::Body(wall), SplitPart::Body(other)) = (wall, other) else {
-                panic!("{what}: a side is empty");
-            };
             let records = FinishedBody::records(wall);
             let [record] = records.rows() else {
                 panic!("{what}: the wall's side records {records:?}, not the apex's one");
@@ -99,13 +120,6 @@ fn a_pits_apex_on_its_sides_section_face_is_recorded() {
                 "{what}: the other side records {:?}",
                 FinishedBody::records(other)
             );
-            for (side, b) in [("the wall's side", wall), ("the other side", other)] {
-                assert_eq!(
-                    validate_pseudomanifold(b, FinishedBody::records(b), tol()),
-                    Ok(()),
-                    "{what}: {side}'s tier 3′"
-                );
-            }
         }
     }
 }

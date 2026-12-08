@@ -373,10 +373,12 @@ fn a_round_keel_in_the_plane_reads_the_side_it_is_read_from_row() {
 /// curved reading alone, `CensusUndecidable { MayOverlap }` between the
 /// two pieces' curved faces
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
-/// The side under the keel holds no record and passes tier 3′.
+/// With the side's records withheld, tier 3′ finds the pair as
+/// `UnrecordedContact { EdgeEdgeOverlap }`, so the record is what clears
+/// it. The side under the keel holds no record and passes tier 3′.
 ///
-/// Red where the split records no pair: the V's side holds no record and
-/// tier 3′ finds `UnrecordedContact { EdgeEdgeOverlap }` on the keel.
+/// Red where the split records no pair: tier 3′ on the V's side's records
+/// finds `UnrecordedContact { EdgeEdgeOverlap }` on the keel.
 #[test]
 fn a_curved_keels_two_copies_are_recorded_on_the_vs_side() {
     for (keel, s, body) in [0.0, 0.6, -0.6]
@@ -405,13 +407,6 @@ fn a_curved_keels_two_copies_are_recorded_on_the_vs_side() {
                 panic!("{what}: a side is empty");
             };
             let records = topo::FinishedBody::records(&v_side);
-            assert!(
-                matches!(
-                    records.rows(),
-                    [r] if matches!(r.kind(), topo::ContactKind::EdgeEdge(..))
-                ),
-                "{what}: the V's side records {records:?}, not the keel's one edge pair"
-            );
             let findings = topo::validate_pseudomanifold(&v_side, records, tol())
                 .expect_err("the census reads the two pieces' curved faces as undecidable");
             assert!(
@@ -422,8 +417,28 @@ fn a_curved_keels_two_copies_are_recorded_on_the_vs_side() {
                         ..
                     }
                 )),
-                "{what}: the V's side's tier 3′ finds more than the census's curved \
-                 reading: {findings:?}"
+                "{what}: the V's side's tier 3′ on its records finds more than the census's \
+                 curved reading: {findings:?}"
+            );
+            let bare =
+                topo::validate_pseudomanifold(&v_side, &topo::ContactRecords::default(), tol());
+            assert!(
+                bare.as_ref().is_err_and(|f| f.iter().any(|f| matches!(
+                    f,
+                    ValidationError::UnrecordedContact {
+                        contact: topo::CensusContact::EdgeEdgeOverlap { .. },
+                        ..
+                    }
+                ))),
+                "{what}: the V's side's tier 3′ with its records withheld finds no unrecorded \
+                 edge pair: {bare:?}"
+            );
+            assert!(
+                matches!(
+                    records.rows(),
+                    [r] if matches!(r.kind(), topo::ContactKind::EdgeEdge(..))
+                ),
+                "{what}: the V's side records {records:?}, not the keel's one edge pair"
             );
             assert!(
                 topo::FinishedBody::records(&under).is_empty(),

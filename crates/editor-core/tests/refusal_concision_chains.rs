@@ -1004,7 +1004,7 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            CellOffItsSide, ResultInvalid, OnVertexUnplaced,
+            CellOffItsSide, ResultInvalid, OnVertexUnplaced, KeelPartnerAmbiguous,
             ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
@@ -3176,6 +3176,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 vertex,
                 face,
                 error: topo::ContainError::RayExhausted(LoopKey::default()),
+            },
+        ),
+        (
+            "KeelPartnerAmbiguous",
+            F::KeelPartnerAmbiguous {
+                keel: edge,
+                facing: vec![edge, edge],
             },
         ),
         (
