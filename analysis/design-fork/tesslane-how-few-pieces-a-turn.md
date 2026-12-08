@@ -47,3 +47,7 @@ Round 3 replies (both about 01:15Z; files `...-round3-A.md`, `...-round3-B.md`):
 - Tokens after round 3: A 232,961 total; B 157,931 total.
 
 **Reconciliation ends: an AGREED recommendation, after three rounds** (round 1 crossed, round 2 met in substance, round 3 confirmed with no one moving). The rule: a width holds N up only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. The binding width: a walked cylinder face's quarter turn (`trimmed::walk_face`). The expected value: N = 5, likely, pending the traces. Mapping (unchanged from the dispatch record above): A = Fable 5.2, B = Opus 5.5.
+
+## Round 4 (2026-12-08T02:00Z), reopened by measurement after the `[ev]` PR (8752) opened
+
+The traces lane (an implementer, Opus 5.5, session_01BJC3B4J3mf6vsB9KZ8qE1K) pushed traces 1 to 4 (`tesslane/pieces-a-turn-traces` @ 5a592e7c391). The walked cylinder's quarter turn is confirmed as a width (folds at 4, not reachable at 5), but a chart-arm torus face (a torus less a box) refuses naturally at N = 5 with its fold cure exhausted, and takes no round at 6 or 8. Dispatched: both designers (the same agents resumed by SendMessage, after a container restart), identical text (`...-round4-question.md`): the lane's section whole and the row it filed. Asked: what moves; whether the torus refusal is a width or a defect of the cure and what measurement decides; the value; the clause; Ev's questions. PR 8752's body was corrected first (by reading 5, traced 6).
