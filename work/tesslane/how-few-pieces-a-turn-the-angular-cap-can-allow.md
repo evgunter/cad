@@ -290,6 +290,50 @@ A first pass counted feet at a chord's end as inside (a sampled foot lands a hai
 
 *Shows:* the designers' expectation holds on every body read. T2 is zero on every face that meshes right today and nonzero on the frustum, the ring and the filled hole (and on the thin D prism, which refuses today). T1 and T0 alone do not separate them: T1 fires on right cylinders (7d's cross-tube triangle) and on right plates' straight sides (the dovetail), and T0 fires on about half of all pairs. *Does not show:* the slow set, `sweep`, faces of other kinds, or a non-conic curved edge in quantity (192 non-conic pairs in the ci set, none firing).
 
+**7i, further** (measured, main `653174760`, debug; the same hook with the fold dots logged, a torus pass, and scratch tests, none committed).
+
+*The read.* `validate::folded` itself, ties included, on (chord start, chord end, point), with the chord in its own loop direction on the face (the face on its left). A corner with no finite outward normal (a cone's apex) is passed as having no normal. **"Nearest" and "the face's side" are taken in 3-space, not in the unrolling.** The foot is the 3-D curve's nearest point, and the side is the sign of (P − F)·(outward(F) × tangent(F)).
+
+- **The frustum by height** (radii 0.95 and 1, δ 0.0728: 40° chords on the large rim, 45° on the small, N = 8):
+  - h 0.0225: T2 1 (the point at 180°), main refuses `FoldedTriangle` on the cone.
+  - h 0.0231: T2 1, main refuses `FoldedTriangle`.
+  - h 0.0240: T2 0, main meshes clean.
+  - At 0.0231 the fold read is strict, not a tie: dots −1.73e-4, −1.73e-4 at the chord's corners and +2.27e-4 at the point, bound 1.2e-15.
+  - Computed, not run: the unrolled chords cross only while 0.95 > cos(20°·sin α), that is h < 0.0228. **So at h 0.0231 an unrolled lens would not fire while main refuses. The 3-space T2 fires there, consistent with the designers' 0.0234 for the read in space.**
+- **T2's firings on walked faces are strict folds, never ties.** The frustum cone (P1, h 0.01) reads chord-corner dots −0.0032 to −0.0057, h 0.0225 reads −4.9e-4, h 0.0231 reads −1.7e-4; bounds about 1.2e-15. All other T2 firings in this batch are on planes.
+- **The crowned dovetail** (the slot's bottom an arc of bulge ±0.1; +0.1 adds material, the arc rising into the slot, signed volume 2.680 against the plain slot's 2.650 at δ 0.01): T1 4, **T2 0**, at δ 1e9 and 0.01, both bulge signs, N = 8 and N = 5. Main meshes clean at all of them. The plain dovetail: T1 8 (straight sides), T2 0, meshes clean.
+- **A hole tangent to the outer loop (a pinch).**
+  - The extrude door refuses both pinches (`profile` `NonSimple`, `Touch`).
+  - Through a boolean: the disc of radius 1 less a rod of radius 0.2 centred at (0.8, 0), tangent inside the rim at (1, 0).
+    - At N = 8, δ 1e9 and 0.1: **T2 4, all exact ties.** Two hole points lie on the outer chords' lines, e.g. (0.941, 0.141) on (1, 0) → (0.707, 0.707). Dots about 1e-17 against a bound of 1.4e-15. Main refuses `UnresolvedWinding` on the top face.
+    - At δ 0.01: T2 0, and main returns a mesh that fails `check_mesh` with `NonManifoldEdge { count: 4 }`. The body itself has an edge four faces meet at the tangent line, so whether that mesh is wrong is not settled here.
+    - At N = 5: δ 1e9 refuses `Triangulation` (T2 4, ties at (0.9, ±0.173) on the 72° chords); δ 0.1 and 0.01 return the same non-manifold mesh, with T2 0.
+  - The square plate less a rod tangent to its side refuses at the boolean (`EdgeInFace`, `Tangent`).
+- **Hand splits** (`Body::split_edge`, as 7f did for the frustum, N = 8):
+  - **The 7g disc (hole at 0.97)**, its two outer circles split at 22.5°: at δ 1e9, 1 and 0.1 it meshes clean, signed volume 0.2920, no triangle covering the hole's centre, T2 0. **The hole is present.**
+  - **The 7a ring**, its outer rim split at 135°, 180° and 225°: at δ 0.0728 and 0.075 it meshes clean, signed volume 1.0066, T2 0.
+- **N = 5** (the constant changed locally):
+
+| body | N = 8: T2, main | N = 5: T2, main |
+|---|---|---|
+| P1 frustum, δ 0.0728 and 0.075 | 3, `FoldedTriangle` | 3, `FoldedTriangle` |
+| 7a ring, δ 0.0728 and 0.075 | 3, `Triangulation` | 3, `Triangulation` |
+| 7g disc, hole 0.97, δ 1e9 and 1 | 16, wrong (`MismatchedWinding`) | 12, wrong |
+| the same, δ 0.1 | 16, wrong | 12, wrong |
+| the same, δ 0.01 | 0, clean | 0, clean |
+| 7g disc, **hole 0.90**, δ 1e9 | 0, clean | **12, wrong** (`MismatchedWinding`: the pentagon's chord passes 0.809 from the axis) |
+| plain cylinder, δ 1e9, 0.1, 0.03, 0.01 | 0, clean (8, 8, 13, 23 chords) | 0, clean (5, 7, 13, 23) |
+| plate with a round hole, three δ | 0, clean | 0, clean |
+| dovetail, crowned dovetail | 0, clean | 0, clean |
+
+- **The `mesh` ci set at N = 5:** 1916 calls, 223 tests, 7288 plane, cylinder and cone faces. T0 9,591,166; T1 156; **T2 4**, the same thin D prism as at N = 8, a refusal row. Straight T1 6,016. Its red rows are the count pins, the volume row and the fold rows the N = 5 runs above already named, plus `the_eps_inventory_is_pinned` (the hook's own tolerances).
+- **The torus as a control** (the rule is not asked there; read separately):
+  - The 7e cells at N = 8: tube 0.1, box 0.85 (refuses `FoldedTriangle`): T0 540, T1 16, T2 0. Tube 0.25, box 0.5 (meshes clean): T0 432, T1 12, T2 0. **T2 does not see the thin torus's fold**, which is a lattice node past a rim chord, not a boundary point.
+  - Over the ci set at N = 5, torus faces read T2 1,369 in 26 tests, nearly all bodies that mesh right (the donuts, `genus::donut_tessellates_the_torus` 40, `r2_mesh7_probes::every_donut_split_meshes_and_measures_as_the_donut` 270). Many are ties at a corner on the tube's top or bottom circle (dot 0.0), e.g. a chord of one of the tube's own (minor) circles, (1.524, −0.155, 0) → (1.524, 0.155, 0), against a point on the tube's bottom circle across the hole, (−0.165, −0.5, −1.993), dots 0.586, 0.586, 0.0.
+  - **The 3-space lens does not transfer to the torus.**
+
+*Shows:* on planes, cylinders and cones the 3-space T2 is zero on every face that meshes right in this batch, at N = 8 and N = 5. It is nonzero on every one that meshes wrong or refuses by a crossed chord: the frustum to h 0.0231, the ring, both filled-hole discs, and the pinch at coarse δ (as ties). An unrolled reading would miss the frustum between h 0.0228 and 0.0234. The pinch's fine-δ non-manifold mesh is not seen by T2, and may be the body's own topology. *Does not show:* the slow set, `sweep`, the ci set's torus faces at N = 8.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
