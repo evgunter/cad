@@ -250,9 +250,10 @@ pub enum TessellateError {
         allowance: f64,
     },
     /// A face's constrained triangulation could not be built. Either
-    /// the CDT rejected a point or a boundary constraint (a non-finite or
-    /// out-of-range chart coordinate, a side crossing another: corrupt
-    /// geometry surfaced as a typed error), or, on the chart lane, a
+    /// the CDT rejected a point (a non-finite or out-of-range chart
+    /// coordinate) or a boundary constraint (a side crossing another:
+    /// corrupt geometry, or a valid body's chorded loops where δ is
+    /// coarse beside a curve), or, on the chart lane, a
     /// point the mesher placed entered at an existing vertex or sat on a
     /// boundary side or a crease link. The lane merges and moves no
     /// point (`crates/mesh/README.md` `[mesh.sizing]`): its lattice

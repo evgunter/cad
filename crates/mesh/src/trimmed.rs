@@ -2967,10 +2967,10 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm: a
 /// ring bounds the face from inside and winds the other way
 /// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops and nothing the triangulation needs: the even-odd
-/// reading is blind to a side's direction, so a ring wound either way
-/// meshes the same, and the check refuses a face whose loops contradict
-/// each other rather than mesh it as though they did not.
+/// the body's loops: the even-odd fill is blind to a side's direction,
+/// and a ring wound with its outer loop would refuse only after it, as
+/// loops whose fill does not bound the face (`region::classify_faces`),
+/// under words for another cause.
 ///
 /// `None` where a loop's signed area reads neither way (exactly zero,
 /// or poisoned): it has no orientation. Whether such loops bound a
