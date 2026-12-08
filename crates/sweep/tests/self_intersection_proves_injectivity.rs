@@ -11256,6 +11256,123 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
     }
 }
 
+
+/// REVIEW PROBE (reviewer A): variants of the pencil flap.
+fn review_flapped<T: Scalar>(
+    cut: (f64, f64, f64),
+    (o, d, a): (f64, f64, f64),
+    high: bool,
+) -> (Body<T>, FaceKey, FaceKey) {
+    use geom_brep::EdgeCurveSpec;
+    use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+    use topo::test_support::plane;
+    let mut body = pencil_cut::<T>(cut, false).expect("the cut splits").into_body();
+    let face_of = |body: &Body<T>, he| {
+        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+            .unwrap()
+            .face
+    };
+    let wall = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| matches!(surface(&body, f), Surface::Cylinder { .. }))
+        .unwrap();
+    let seam = body
+        .edges()
+        .find(|(_, e)| face_of(&body, e.he_plus) == wall && face_of(&body, e.he_minus) == wall)
+        .unwrap()
+        .0;
+    let (va, vb) = body.edge_vertices(seam).unwrap();
+    let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let y = |v| mid(point(v).y);
+    let v = if (y(va) > y(vb)) == high { va } else { vb };
+    let cap = |body: &Body<T>, f: FaceKey| matches!(surface(body, f), Surface::Plane { .. });
+    let h = body
+        .edges()
+        .flat_map(|(_, e)| [e.he_plus, e.he_minus])
+        .find(|&he| body.get_half_edge(he).unwrap().start == v && cap(&body, face_of(&body, he)))
+        .unwrap();
+    let p = point(v);
+    let (px, py, pz) = (mid(p.x), mid(p.y), mid(p.z));
+    let r = (px * px + pz * pz).sqrt();
+    let (out, along) = ((px / r, pz / r), (-pz / r, px / r));
+    let at = |o: f64, d: f64, a: f64| {
+        Point3::new(
+            T::from_f64(px + o * out.0 + a * along.0),
+            T::from_f64(py - d),
+            T::from_f64(pz + o * out.1 + a * along.1),
+        )
+    };
+    let (a0, a1) = (at(-0.3, 0.3, 0.0), at(o, d, a));
+    let fan = MevSite::Fan { he1: h, he2: h };
+    let strut0 = body.mev_line(fan, a0, tol()).unwrap();
+    let strut1 = body.mev_line(fan, a1, tol()).unwrap();
+    let flap = body
+        .mef(
+            MefSite::Chords { he1: strut0.he_minus, he2: strut1.he_minus },
+            EdgeCurveSpec::line_between(a0, a1),
+            FaceSurface::New { surface: plane(&[a0, p, a1], tol()), sense: true },
+            tol(),
+        )
+        .unwrap()
+        .face;
+    (body, wall, flap)
+}
+
+#[test]
+fn review_a_pencil_flap_variants_never_hold() {
+    let mut held = Vec::new();
+    for cut in [(1.0, 0.4, 0.7), (1.02, 0.5, 0.7), (0.97, 0.3, 1.3)] {
+        for strut in [
+            (0.2, 0.3, 0.1),
+            (0.2, 0.3, -0.1),
+            (0.2, 0.3, 0.0),
+            (0.01, 0.3, 0.02),
+            (0.01, 0.3, -0.02),
+            (0.3, 0.01, 0.05),
+        ] {
+            for scalar in ["f64", "Interval"] {
+                for mirror in [false, true] {
+                    let what = format!("{cut:?} {strut:?} {scalar} mirror {mirror}");
+                    let got = std::panic::catch_unwind(|| {
+                        fn run<T: Scalar>(
+                            body: &Body<T>,
+                            pair: Vec<FaceKey>,
+                        ) -> (BoundReport<Witness>, BoundReport<Witness>) {
+                            let of = sheet(body, "ScaffoldAtRest");
+                            (
+                                injective_on(&of, Some(pair), BUDGET),
+                                injective_on(&of, None, BUDGET),
+                            )
+                        }
+                        if scalar == "f64" {
+                            let (b, w, f) = review_flapped::<f64>(cut, strut, true);
+                            let b = if mirror { mirrored_generically(&b) } else { b };
+                            let (p, all) = run(&b, vec![w, f]);
+                            (class(&p.verdict), class(&all.verdict))
+                        } else {
+                            let (b, w, f) = review_flapped::<Interval>(cut, strut, true);
+                            let b = if mirror { mirrored_generically(&b) } else { b };
+                            let (p, all) = run(&b, vec![w, f]);
+                            (class(&p.verdict), class(&all.verdict))
+                        }
+                    });
+                    match got {
+                        Ok((p, all)) => {
+                            println!("[review flap] {what}: pair {p} | whole {all}");
+                            if p == "Holds" || all == "Holds" {
+                                held.push(what);
+                            }
+                        }
+                        Err(_) => println!("[review flap] {what}: PANIC (build)"),
+                    }
+                }
+            }
+        }
+    }
+    assert!(held.is_empty(), "held: {held:?}");
+}
+
 // ------------------------------------- a short ruling between two corners
 
 /// `winding_rows`' band: the radius-½ rod about `z` over `z ∈ [−1, 1]`,
