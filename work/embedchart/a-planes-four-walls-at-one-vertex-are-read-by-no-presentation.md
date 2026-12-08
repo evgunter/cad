@@ -8,6 +8,7 @@ closed: 2026-12-08
 priority: P2
 cost: H
 branch: embedchart/plane-four-walls-land
+pr: 8776
 refs: [a-corner-whose-two-edges-are-both-on-the-shared-cell-is-read-on-no-chart, a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run, two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order]
 ---
 

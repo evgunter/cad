@@ -1982,3 +1982,6 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - `corner_read` / `unread_corners`, read by `beside_curve`, therefore no longer type such a vertex `Structural` at once: it is presented, or `Local` where a cell does not read it, and splits deeper.
   - `unsigned_against` is unchanged (it reads only `Reading::Conic`).
   - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
+- 2026-12-08 — **EMBEDCHART's four-walls reading lands in PR 8776** (`embedchart/plane-four-walls-land`, row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, closed), the reading logged parked on 2026-12-07 above, merged with PR 8747's.
+  - Unchanged from the parked reading: `beside_wall`'s 3-or-4-wall arm, `unread_corners`' `beside_read`, and `graph_read`'s walls-beside told by `beside_leave`. The change is additive: no reading this track's code chose before chooses differently.
+  - Measured with 8747: wall + cap hold at `Interval` in all 10 poses; topo's injective suite 504 / 504.
