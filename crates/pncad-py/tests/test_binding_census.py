@@ -4219,6 +4219,7 @@ MEMBERS_BOUND_AS = {
     "TessellateError::SelfTouchingTrimLoop": "TessellateError.variant",
     "TessellateError::PinchWedge": "TessellateError.variant",
     "TessellateError::BoundaryBoundsNoRegion": "TessellateError.variant",
+    "TessellateError::ChordedLoopsDoNotBoundFace": "TessellateError.variant",
     "TessellateError::Band": "TessellateError.variant",
     "TessellateError::TrimLoopOrientation": "TessellateError.variant",
     "TessellateError::FoldedTriangle": "TessellateError.variant",

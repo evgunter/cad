@@ -2,12 +2,14 @@
 id: a-hole-inside-an-outer-chords-lens-is-filled-and-nothing-refuses
 kind: issue
 title: A small hole wholly inside an outer chord's lens is meshed filled on its planar faces: tessellate returns Ok with a mesh that is not the body's
-status: dispatched
+status: closed
 opened: 2026-12-08
 priority: P1
 cost: E
 refs: [8761]
 branch: tesslane/a-ring-outside-its-face-refuses
+closed: 2026-12-08
+pr: 8771
 ---
 
 
@@ -47,3 +49,7 @@ Tier: single review, FULL, Fable 5.2. The claim to falsify is that it refuses no
 ## Band (the orchestrator, 2026-12-08)
 
 P1. It is a wrong answer returned as `Ok`, which is P0's "a live wrong answer" in kind; it is banded with `a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it` (P1), the other mesh that goes wrong silently only where a feature is smaller than δ. If the viewer's or the export's δ reaches a hole's size on ordinary parts, it is P0.
+
+## Closed (2026-12-08, PR 8771)
+
+`region::require_fill_bounds_face` refuses `ChordedLoopsDoNotBoundFace` where two sides traversed once have the fill on different hands, read last in each lane; the disc plate's hole, a hole in a crescent's concave arc, the cone pocket and an obliquely cut cylinder's pocket (the reviewer's witness: the chart lane had the same silent wrong mesh on a cylinder face) refuse at the coarse δ and mesh at the fine ones (`crates/mesh/tests/a_ring_outside_its_face_refuses.rs`). It mends nothing; the cure is the chord-pass rule of `[ev]` PR 8761 (`a-shallow-frustum-walks-into-a-fold`). What the reviews found beside it is `the-planar-lane-reads-no-ring-orientation`.
