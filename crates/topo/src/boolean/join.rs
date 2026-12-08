@@ -2194,11 +2194,12 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
 /// The sites are vertices, and a vertex lies within the band of its
 /// edges' carriers but not on them: each edge's endpoints are pinned to
 /// its carrier within ε (`geom_brep::certify`), and a split may land on
-/// a vertex's point (`Body::split_edge_at`, `Body::split_edge_onto`). A site `δ` off the
-/// conic across it moves the margin by `δ cot ψ`, so between two sites
-/// the reading is uncertain by [`off_conic_slack`]: [`travel`] decides
-/// it against that slack. Metres: a metre vector projected across a
-/// metre radius, over a unit tangent projected the same way.
+/// a vertex's point (`Body::split_edge_at`, `Body::split_edge_onto`). A
+/// site `δ` off the conic across it moves the margin by `δ cot ψ`, so
+/// between two sites the reading is uncertain by [`off_conic_slack`]:
+/// [`travel`] decides it against that slack. Metres: a metre vector
+/// projected across a metre radius, over a unit tangent projected the
+/// same way.
 fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T> {
     let frame = from.frame();
     Margin::levered_inv(
