@@ -2735,9 +2735,9 @@ where
             }
             return ControlFlow::Continue(());
         }
-        // The injectivity question halves a cell along its length in
-        // metres; every other question keeps the relative rule its
-        // receipts were taken under.
+        // The injectivity question halves a cell by the touching rule
+        // ([`Axes::Metric`]); every other question keeps the relative rule
+        // its receipts were taken under.
         let axes = if self.injective {
             Axes::Metric
         } else {
@@ -5379,15 +5379,84 @@ enum Axes {
     /// The axis of greatest relative width against the root window: the
     /// distance test's rule ([`split`]).
     Relative,
-    /// The axis of greatest extent in metres at the cell's centre: a
-    /// touching pair's, whose certificates fail on what the surface does
-    /// along its length, not across a narrow strip. Where the chart
-    /// collapses in the cell — an axis whose speed at one of the cell's
-    /// nine stations is under an eighth of its most, as at a cone's apex
-    /// — the relative rule instead: there the length across shrinks with
-    /// the length along, so metres alone would only ever halve toward
-    /// the collapse and never narrow the turn the certificates need.
+    /// A touching pair's rule. Where the cell's chart line turns a
+    /// [`TURN_FLOOR`] or more along one axis only, that axis, whatever its
+    /// metres: this outranks the collapse rule below. Else, where the
+    /// chart collapses in the cell — an axis whose speed at one of the
+    /// cell's nine stations is under an eighth of its most, as at a
+    /// cone's apex — the relative rule: there the length across shrinks
+    /// with the length along, so metres alone would only ever halve
+    /// toward the collapse and never narrow the turn the certificates
+    /// need. Else the axis of greatest extent in metres at the cell's
+    /// centre, since the certificates mostly fail on what the surface
+    /// does along its length, not across a narrow strip.
     Metric,
+}
+
+/// **The turn along one axis alone that a touching cell is halved on
+/// first**, in radians ([`Axes::Metric`], [`turned_axis`]): a tenth
+/// short of a quarter turn.
+///
+/// A touching pair is read across its shared side by the sign of a
+/// separator's derivative over the whole cell, and the face leaves the
+/// separator along its heading at that side. Where the chart line across
+/// turns a quarter turn it runs square to that heading, so the
+/// derivative can vanish in the cell, and halving the other axis never
+/// narrows that turn. A half tube thin against its length is the case
+/// that needs it: its cell holds both of the face's seams as opposite
+/// sides, which no presentation reads (`injective`'s `zero_of`), and
+/// metres would halve it along its length until it is about as long as
+/// the tube is round. Cut between its seams, it is read along its length
+/// under the plane through them.
+///
+/// Why short of a quarter turn: halving a whole-turn chart lands a cell
+/// on exactly a quarter turn, where a floor at a quarter turn would be
+/// decided by the rounding of [`turn_of`]'s reading. The floor is set
+/// between the eighth and the quarter turns that whole-turn halvings
+/// land on, so none of their cells sits near it. A chart short of a
+/// whole turn lands cells elsewhere: the nearest above the floor read
+/// about 0.955 of a quarter turn, some 6% over it (an arc spine short of
+/// a full turn, the S-duct, a windowed tube's caps), and the nearest
+/// below it 0.81. Either side is sound, since an axis choice decides
+/// nothing; only the cost moves.
+///
+/// It does not reach every cell holding two shared sides opposite each
+/// other. Where they are less than the floor apart across, as on a narrow
+/// sector of a tube, metres still choose
+/// (`work/embedwalk/a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length.md`).
+const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
+
+/// A chart line's unit direction from its derivative's enclosure, read
+/// at its midpoints; `None` where it does not normalise (a collapsed
+/// side).
+fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
+    let [x, y, z] = [d.x, d.y, d.z].map(|c| geom::mid_param(c.lo(), c.hi()));
+    let n = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
+    let unit = [x / n, y / n, z / n];
+    unit.iter().all(|c| c.is_finite()).then_some(unit)
+}
+
+/// **How far a chart line turns** over three directions along it, at its
+/// two ends and its midpoint: the two angles between them, summed. It
+/// chooses an axis and decides nothing, so it reads at `f64`; a line
+/// with a direction that does not normalise turns `0`, and the metric
+/// rule's own collapse reading takes it.
+fn turn_of(ds: [Option<[f64; 3]>; 3]) -> f64 {
+    let angle = |a: [f64; 3], b: [f64; 3]| {
+        Real::acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0))
+    };
+    match ds {
+        [Some(a), Some(b), Some(c)] => angle(a, b) + angle(b, c),
+        _ => 0.0,
+    }
+}
+
+/// The axis a cell is halved on by its turn alone (`true` for `v`): the
+/// one that turns [`TURN_FLOOR`] or more where the other does not;
+/// `None` where both do or neither does.
+fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
+    let (u, v) = (tu >= TURN_FLOOR, tv >= TURN_FLOOR);
+    (u != v).then_some(v)
 }
 
 /// The axis `cell` of `root` is halved on: `true` for `v`.
@@ -5396,23 +5465,26 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
             let stations = |(lo, hi): (f64, f64)| [lo, geom::mid_param(lo, hi), hi];
+            let jets =
+                stations(cell.u).map(|u| stations(cell.v).map(|v| root.surface.point_jet(u, v)));
             let (mut u_least, mut u_most) = (f64::INFINITY, 0.0f64);
             let (mut v_least, mut v_most) = (f64::INFINITY, 0.0f64);
-            for u in stations(cell.u) {
-                for v in stations(cell.v) {
-                    let j = root.surface.point_jet(u, v);
-                    let (su, sv) = (j.du.norm().hi(), j.dv.norm().hi());
-                    (u_least, u_most) = (u_least.min(su), u_most.max(su));
-                    (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
-                }
+            for j in jets.iter().flatten() {
+                let (su, sv) = (j.du.norm().hi(), j.dv.norm().hi());
+                (u_least, u_most) = (u_least.min(su), u_most.max(su));
+                (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
+            }
+            // The `u` line at the middle `v` station, and the `v` line at
+            // the middle `u` one.
+            let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
+            let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
+            if let Some(axis_v) = turned_axis(tu, tv) {
+                return axis_v;
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
                 cell.relative(root)
             } else {
-                let j = root.surface.point_jet(
-                    geom::mid_param(cell.u.0, cell.u.1),
-                    geom::mid_param(cell.v.0, cell.v.1),
-                );
+                let j = &jets[1][1];
                 (
                     j.du.norm().hi() * (cell.u.1 - cell.u.0),
                     j.dv.norm().hi() * (cell.v.1 - cell.v.0),
@@ -5456,8 +5528,7 @@ const LEAN: f64 = 2.0;
 /// reading presents them. One axis only: cut on both, the corner is at
 /// the four quarters' common corner, and each quarter holds the face
 /// opposite it across a vertex alone. The axis is the one halving
-/// would take ([`Axes::Metric`]), so the cell still narrows along its
-/// length.
+/// would take ([`Axes::Metric`]).
 fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
     let (axis, (lo, hi)) = if axis_v {
         (Axis::V, cell.v)
@@ -5524,8 +5595,8 @@ fn split_by<T: Real>(
     }
 }
 
-/// **A cell paired with itself, split**: the cell halved on its
-/// metrically longer axis ([`Axes::Metric`]), and the three pairs of its
+/// **A cell paired with itself, split**: the cell halved on the axis the
+/// touching rule takes ([`Axes::Metric`]), and the three pairs of its
 /// halves — each against itself and the two against each other. `None`
 /// where the axis cannot be bisected.
 fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3]> {
@@ -10025,5 +10096,62 @@ mod loop_hull_rows {
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
+    }
+}
+
+/// **The turn rule's readings** ([`turn_of`], [`turned_axis`]): what a
+/// touching cell is halved on by its turn alone.
+#[cfg(test)]
+mod turn_rows {
+    use super::{Interval, Vec3, direction, turn_of, turned_axis};
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+
+    /// The unit direction at `a` radians round a circle, as a derivative.
+    fn at(a: f64) -> Option<[f64; 3]> {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        direction(Vec3::new(p(-a.sin()), p(a.cos()), p(0.0)))
+    }
+
+    /// A circle's arc turns its angle, read to rounding; a line, none.
+    #[test]
+    fn an_arc_turns_its_angle_and_a_line_none() {
+        for (span, what) in [
+            (FRAC_PI_4, "an eighth turn"),
+            (FRAC_PI_2, "a quarter turn"),
+            (PI, "a half turn"),
+        ] {
+            let t = turn_of([at(0.0), at(span / 2.0), at(span)]);
+            assert!((t - span).abs() < 1e-12, "{what} reads {t}");
+        }
+        let line = turn_of([at(0.3), at(0.3), at(0.3)]);
+        assert!(line.abs() < 1e-12, "a line turns nothing: {line}");
+    }
+
+    /// A direction that does not normalise (a collapsed side) turns the
+    /// line nothing, and the metric rule's collapse reading takes it.
+    #[test]
+    fn a_collapsed_direction_turns_nothing() {
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let none = direction(Vec3::new(zero, zero, zero));
+        assert!(none.is_none(), "a zero derivative has no direction");
+        assert_eq!(turn_of([at(0.0), none, at(PI)]), 0.0);
+    }
+
+    /// The axis that alone turns a quarter turn is halved, whichever it
+    /// is; where both turn so or neither does, metres choose. A quarter
+    /// turn as read, rounding and all, reaches the floor, and an eighth
+    /// turn does not.
+    #[test]
+    fn the_axis_that_alone_turns_a_quarter_turn_is_halved() {
+        let quarter = turn_of([at(0.0), at(FRAC_PI_4), at(FRAC_PI_2)]);
+        let eighth = turn_of([at(0.0), at(FRAC_PI_4 / 2.0), at(FRAC_PI_4)]);
+        assert_eq!(turned_axis(quarter, 0.0), Some(false), "u alone turns");
+        assert_eq!(turned_axis(eighth, quarter), Some(true), "v alone turns");
+        assert_eq!(turned_axis(quarter, PI), None, "both turn: metres choose");
+        assert_eq!(
+            turned_axis(eighth, 0.0),
+            None,
+            "neither turns: metres choose"
+        );
     }
 }

@@ -724,7 +724,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
-    // The mesh walk's undeclared-pole guard, import-door half: a
+    // The undeclared-pole state, import-door half: a
     // sphere truncated 9e-8 rad below its pole, so its top rim's
     // vertices sit 0.9e-9 m from a chart pole no vertex declares.
     // `poleguard.rs` states the route argument (any authoring of the

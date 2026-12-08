@@ -711,7 +711,7 @@ fn front_door(
 /// legal-operand check, measures its closed-form volume
 /// (`differential::outcome`), holds each named point by the op's set
 /// algebra, and either meshes into a mesh `check_mesh` passes or refuses
-/// the conic trim the trimmed lanes have no arm for. T1's ∪ and
+/// the conic trim the chart lanes have no arm for. T1's ∪ and
 /// cone ∖ box keep the lune as a ring on the cone face, which the mesh
 /// refuses typed.
 #[test]

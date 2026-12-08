@@ -1,50 +1,32 @@
-//! **A curved face whose loop has NO RIM**, and what makes such a loop
-//! bound a face — measured on every chart kind the walk has one for.
+//! **A curved face whose loop has NO RIM**, and what the chart lane's
+//! domain read answers for it, on every chart kind.
 //!
-//! A rim-free loop is all meridians, so it gets no u-extent from a rim
-//! row: the walk's band arm derives the whole width from the columns its
-//! iso-side OPENINGS carry, and an opening's column belongs to its EDGE.
-//! Two openings on two distinct edges therefore bound a domain and one
-//! edge's openings bound nothing —
-//! [`mesh::TessellateError::SingleColumnCurvedFace`] is that premise
-//! refused, and this file is the class it covers:
+//! A rim-free loop is all meridians. Two meridians on two distinct
+//! columns that meet at the chart's poles bound a domain (the ball's
+//! bands, the rimless lune); a loop on one column bounds nothing, and
+//! its lift winds the chart or stores nothing to read:
 //!
-//! * **no junction on the chart axis, so one opening** — a torus face
-//!   bounded by one meridian circle, and a cylinder face bounded by one
-//!   generator. Neither chart has a pole for a meridian to end on;
-//!   nothing can move the column, and the loop is a single iso side.
+//! * **no junction on the chart axis** — a torus face bounded by one
+//!   meridian circle, and a cylinder face bounded by one generator.
+//!   Neither chart has a pole for a meridian to end on: the torus's lift
+//!   winds the chart once (`DomainUnread { OuterOpen }`), and the
+//!   cylinder's stores no row (`Gap`).
 //! * **one edge's openings** — the one-face cone whose loop is a single
-//!   generator from the apex (one opening), which states that edge's
-//!   column, bitwise. The one-face sphere whose loop is a single seam
-//!   walked both ways is not in the class: its two ends are the chart's
-//!   poles, so its chart image is empty and the walk places the seam's
-//!   two traversals a period apart, the one-face ball
-//!   (`the_one_face_ball.rs`).
+//!   generator from the apex, which stores no row and refuses `Gap`. The
+//!   one-face sphere whose loop is a single seam walked both ways is not
+//!   in the class: its two ends are the chart's poles, and its lift
+//!   places the seam's two traversals a period apart (the one-face ball,
+//!   `the_one_face_ball.rs`).
 //! * **the positive controls**, which must still mesh: the ball's two
-//!   pole-to-pole bands and the rimless lune, whose two openings stand on
-//!   two edges, and the spur-wearing cap in
+//!   pole-to-pole bands and the rimless lune, and the spur-wearing cap in
 //!   `loops_the_meridian_guard_admits.rs`, whose loop carries a rim.
 //!
-//! Two members are NOT refused by the guard, and each is rowed for what
-//! answers instead: a slit bounded by two COINCIDENT edges satisfies the
-//! premise, but its loop stores no lift for the band's columns and cannot
-//! be minted one, so it refuses before the walk opens a column
+//! Two members are rowed for what answers: a slit bounded by two
+//! COINCIDENT edges stores no lift and cannot be minted one
 //! (`work/tesslie/two-coincident-edges-open-two-columns-that-are-one.md`),
-//! and the sphere cut along a whole great circle is taken by a door in
-//! front of the walk. The second one first:
-//!
-//! One member of the class is refused earlier and by another door: the
-//! sphere cut along a whole great circle through both poles is tier-3
-//! VALID, and props' branch door (`require_one_chart_branch`) refuses it
-//! `UnsupportedCurvedShape` because a meridian arc of it carries a pole
-//! mid-edge. It is rowed here because the guard's premise would also
-//! refuse it, and which door answers first is a fact worth pinning.
-//!
-//! Without the guard each refusing row answers with a hole where the face
-//! is: the cross-face census catches it where debug assertions run, and
-//! `tessellate` returns `Ok` with an empty patch where they do not
-//! (`work/tesslane/rim-free-loop-on-a-poleless-chart-meshes-as-a-hole.md` has
-//! both measurements). The bodies come through the Euler doors.
+//! and the sphere cut along a whole great circle through both poles,
+//! tier-3 VALID, whose meridian arc carries a pole mid-edge: its lift
+//! winds the chart. The bodies come through the Euler doors.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -247,9 +229,9 @@ fn first_face_on(body: &Body<f64>, kind: SurfaceKind) -> topo::FaceKey {
         .expect("the body carries a face of that kind")
 }
 
-/// Both doors `curved::iso_rectangle_shape` routes by, on the first
-/// face of `kind` — the measurement that says the refusal below is this
-/// lane's to make and not a door's.
+/// Both props doors (`require_iso_rectangle`, `require_one_chart_branch`)
+/// on the first face of `kind` — the measurement that says the refusal
+/// below is the domain read's and not a door's.
 fn doors(body: &Body<f64>, kind: SurfaceKind) -> (bool, bool) {
     let band = Band::linear(Tol::witness()).unwrap();
     let (fk, f) = body
@@ -265,88 +247,96 @@ fn doors(body: &Body<f64>, kind: SurfaceKind) -> (bool, bool) {
     )
 }
 
-/// `tessellate` refuses `body` with the single-column arm, naming the
-/// first face on a `kind` surface and that kind — and both doors in front
-/// of the walk admitted the face, so the refusal is the walk's.
-fn assert_refuses_single_column(name: &str, body: &Body<f64>, kind: SurfaceKind, delta: f64) {
+/// `tessellate` refuses `body` at the lift's door, naming the first face
+/// on a `kind` surface with the cause `cause` accepts — and both props
+/// doors admit the face, so the refusal is the domain read's.
+fn assert_refuses_at_the_lifts_door(
+    name: &str,
+    body: &Body<f64>,
+    kind: SurfaceKind,
+    delta: f64,
+    cause: fn(&topo::pcurves::RingPlacementError) -> bool,
+) {
     assert_eq!(
         doors(body, kind),
         (true, true),
-        "{name}: both doors admit, so the walk is what refuses"
+        "{name}: both props doors admit the face"
     );
-    assert_eq!(
-        mesh::tessellate(body, delta, Tol::witness()).map(|_| ()),
-        Err(mesh::TessellateError::SingleColumnCurvedFace {
-            face: first_face_on(body, kind),
-            surface: kind,
-        }),
-        "{name}"
+    let got = mesh::tessellate(body, delta, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(&got, Err(mesh::TessellateError::DomainUnread { face, cause: c })
+            if *face == first_face_on(body, kind) && cause(c)),
+        "{name}: {got:?}"
     );
+}
+
+/// The cause of a loop that winds its chart.
+fn winds(c: &topo::pcurves::RingPlacementError) -> bool {
+    matches!(c, topo::pcurves::RingPlacementError::OuterOpen { .. })
+}
+
+/// The cause of a face that stores no chart row.
+fn stores_none(c: &topo::pcurves::RingPlacementError) -> bool {
+    matches!(c, topo::pcurves::RingPlacementError::Gap(_))
 }
 
 /// **No junction on the chart axis: the torus and the cylinder.** A
 /// torus chart's axis misses the surface and a cylinder chart's axis lies
-/// inside it, so no junction of either loop can be at one: every
-/// consecutive pair of meridians continues a single iso side, the loop
-/// opens exactly one, and nothing can move its column. The torus member
-/// is the one the row was filed on (both of its faces are in this state,
-/// and the first in arena order is what the fold answers for); the
-/// cylinder member is the same statement one chart down, and it is where
-/// the count guard behind the walk (`polygon.len() < 3`) used to answer
-/// `MissingEntity` for it.
+/// inside it, so no junction of either loop can be at one. The torus's
+/// loop, minted, winds its chart once (`OuterOpen`); the cylinder's
+/// stores no row (`Gap`).
 ///
 /// Neither body is tier-3 valid, and neither could be: a torus cut along
 /// one circle is an annulus, which needs two loops, and a cylinder with
 /// no rim is unbounded. `tessellate` does not re-validate, so the Euler
 /// doors and any caller that meshes without validating reach this.
 #[test]
-fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column() {
-    for (name, body, kind) in [
+fn a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door() {
+    let torus: fn(&topo::pcurves::RingPlacementError) -> bool = winds;
+    let cylinder: fn(&topo::pcurves::RingPlacementError) -> bool = stores_none;
+    for (name, body, kind, cause) in [
         (
             "torus bounded by one meridian circle",
             torus_on_one_meridian_circle(),
             SurfaceKind::Torus,
+            torus,
         ),
         (
             "cylinder bounded by one generator",
             one_seam_cylinder(),
             SurfaceKind::Cylinder,
+            cylinder,
         ),
     ] {
         assert!(not_valid_but_for_joins(&body), "{name} is not tier-3 valid");
-        assert_refuses_single_column(name, &body, kind, 0.05);
+        assert_refuses_at_the_lifts_door(name, &body, kind, 0.05, cause);
     }
 }
 
-/// **One edge's column, turning at the apex: the one-seam cone.** It
-/// opens ONE iso side: its apex is the start of `travs[0]`, which opens
-/// whatever the run rule says, and its far junction is off the axis and
-/// continues. Its loop is all spurs, but its far tip is no singular
-/// point of the chart, so it is no wrap strip, and its one opening states
-/// the edge's column.
+/// **One edge, turning at the apex: the one-seam cone.** Its loop is the
+/// edge down and back, and its far tip is no singular point of the
+/// chart, so the lift has no turn there to place the return by: the
+/// face refuses at the lift's door.
 #[test]
-fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_single_column() {
+fn a_rim_free_loop_that_turns_at_a_pole_along_its_own_edge_refuses_at_the_lifts_door() {
     let body = one_seam_cone();
     assert!(
         not_valid_but_for_joins(&body),
         "the one-seam cone is not tier-3 valid"
     );
-    assert_refuses_single_column("one-seam cone", &body, SurfaceKind::Cone, 0.05);
+    assert_refuses_at_the_lifts_door("one-seam cone", &body, SurfaceKind::Cone, 0.05, stores_none);
 }
 
-/// **The one-seam sphere is the wrap strip once its rows are minted**: a
+/// **The one-seam sphere meshes as the ball once its rows are minted**: a
 /// record of what `tessellate` does today with a body outside its
 /// contract, not a guarantee. The body is the one-face ball with its
 /// edge's description left unwritten, so it is not tier-2 valid: the edge
 /// is no wrap edge, and its two valence-1 ends are strut tips
-/// (`ScaffoldingStrutVertex`). Its loop's chart image is empty and its
-/// tips are the two poles, so the walk reads it as the strip, whose period
-/// is the loop's stored lift; built through the Euler doors, it stores
-/// none, and the walk refuses it as the trimmed lane refuses a loop with no
-/// lift. Minted (`topo::mint_pcurves`), the lift turns the face a whole
-/// turn round each pole, the walk places the edge's two traversals a
-/// period apart (`the_one_face_ball.rs`), and the body meshes as the unit
-/// ball.
+/// (`ScaffoldingStrutVertex`). Built through the Euler doors, it stores
+/// no lift and refuses `Gap`. Minted (`topo::mint_pcurves`), the lift
+/// turns the face a whole turn round each pole and places the edge's two
+/// traversals a period apart (`the_one_face_ball.rs`), and the body
+/// meshes as the unit ball.
 #[test]
 fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
     let mut body = one_seam_sphere();
@@ -364,7 +354,7 @@ fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
             Err(mesh::TessellateError::DomainUnread { cause, .. })
                 if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))
         ),
-        "the unminted one-seam sphere stores no lift for the strip to read: {unminted:?}"
+        "the unminted one-seam sphere stores no lift for the lane to read: {unminted:?}"
     );
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the one-seam sphere's rows mint");
     common::check_mesh_acceptance(&body, 0.05, Some((4.0 * PI / 3.0, 4.0 * PI)));
@@ -376,25 +366,13 @@ fn the_one_seam_sphere_is_the_wrap_strip_once_its_rows_are_minted() {
 ///
 /// Two distinct edges on ONE great-circle carrier between the same two
 /// pole vertices (`mvfs` + `mev` + `mef Chords` with the same
-/// `arc_of_circle` twice, V2 / E2 / F2). Both poles are junctions, so both
-/// traversals open — two openings on two EDGE KEYS — and
-/// [`mesh::TessellateError::SingleColumnCurvedFace`]'s premise is
-/// satisfied. The two edges state the same column, so a walk of it would
-/// have zero width. The rung the guard is missing is one that can tell
-/// two coincident edges from two distinct ones; comparing the openings'
-/// `u_raw` bitwise would do it and would need no ε, but it is a
-/// coordinate comparison and not the loop's incidence, so it is not this
-/// guard's shape. Rowed and filed:
-/// `work/tesslie/two-coincident-edges-open-two-columns-that-are-one.md`.
+/// `arc_of_circle` twice, V2 / E2 / F2). The two edges state the same
+/// column, so the face has zero width
+/// (`work/tesslie/two-coincident-edges-open-two-columns-that-are-one.md`).
 ///
-/// The cylinder twin is NOT in this state: with no pole, both junctions
-/// are continuations, the loop opens one iso side, and the guard refuses
-/// it. The residue is the sphere's and the cone's.
-///
-/// The walk's band reads its columns off the loop's lift, and this body,
-/// built through the Euler doors, stores none: it refuses
+/// Built through the Euler doors, the body stores no lift: it refuses
 /// [`mesh::TessellateError::DomainUnread`] (a lift gap) in every profile,
-/// before the zero-width walk can mesh as a hole or panic at the census.
+/// before a zero-width face can mesh as a hole or panic at the census.
 /// Nor can it be minted: the mint's turn at each pole between two edges
 /// leaving along one direction has no decided width
 /// (`SingularMiss::EdgesCoincide`), so no lift exists for any lane to read.
@@ -477,12 +455,12 @@ fn not_valid_but_for_joins(body: &Body<f64>) -> bool {
 /// arc, beside the two arcs the join would take into one closed edge
 /// (check 11; the half-arcs are what this row meshes). The Euler doors
 /// state it all the same, and `tessellate` does not re-validate:
-/// props' branch door says what the walk cannot read and `tessellate`
-/// answers `UnsupportedCurvedShape`, ahead of the walk. The recourse is
-/// to state the poles as vertices, which turns each face into the
-/// two-column band the lane meshes.
+/// props' branch door refuses the face, and `tessellate` refuses it at
+/// the lift's door, its loop winding the chart (`OuterOpen`). The
+/// recourse is to state the poles as vertices, which turns each face
+/// into a lune the chart lane meshes.
 #[test]
-fn a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk() {
+fn a_hemisphere_pair_refuses_at_the_lifts_door() {
     use geom_brep::chart_singularity::Singularity;
     let body = sphere_on_one_great_circle();
     let arcs: Vec<topo::EdgeKey> = body.edges().map(|(edge, _)| edge).collect();
@@ -516,10 +494,7 @@ fn a_hemisphere_pair_is_refused_at_the_branch_door_not_by_the_walk() {
     );
     let got = mesh::tessellate(&body, 0.05, Tol::witness()).map(|_| ());
     assert!(
-        matches!(
-            got,
-            Err(mesh::TessellateError::UnsupportedCurvedShape { .. })
-        ),
+        matches!(&got, Err(mesh::TessellateError::DomainUnread { cause, .. }) if winds(cause)),
         "{got:?}"
     );
 }
