@@ -22800,7 +22800,7 @@ mod presentation_rows {
         match read(&[1]) {
             Ok(Presentation::Of(q)) => {
                 assert!(
-                    matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(2)] && a.on_edges),
+                    matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)] && a.on_edges),
                     "the short side shared is the zero side, on its edge"
                 );
                 let image = q.whole();
@@ -22816,12 +22816,12 @@ mod presentation_rows {
         }
         assert!(
             matches!(read(&[0]), Ok(Presentation::Of(q))
-                if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(1)])),
+                if matches!(&q.zero, Zero::Side(Side::YLo, a) if a.edges == [edge(1)])),
             "a long side shared is the zero side"
         );
         assert!(
             matches!(read(&[2]), Ok(Presentation::Of(q))
-                if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(3)])),
+                if matches!(&q.zero, Zero::Side(Side::YLo, a) if a.edges == [edge(3)])),
             "the other long side shared is the zero side"
         );
         assert!(
@@ -22861,7 +22861,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &triangle, cell, &end, &[1]),
-                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(2)])
+                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)])
             ),
             "a sliver triangle's short side is a strip's end"
         );
@@ -22889,7 +22889,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &splayed, cell, &end, &[1]),
-                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(2)] && !a.on_edges)
+                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)] && !a.on_edges)
             ),
             "a short side read past its end is not on its edge"
         );
@@ -23312,7 +23312,7 @@ mod presentation_rows {
             let got = present_plane(&piece, &[shared], &[], band());
             if presented {
                 assert!(
-                    matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(2)])),
+                    matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)])),
                     "{what}: presented, its short side the zero"
                 );
             } else {
@@ -23343,7 +23343,7 @@ mod presentation_rows {
                     assert!(
                         matches!(
                             present_in(&plane, &b, cell, &holding(&[0, 1, 2], &[2, 3]), &[1]),
-                            Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo | Side::YLo, a) if a.edges == [edge(2)])
+                            Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)])
                         ),
                         "w = {w:e}, turned {turn}, half-size {half:e}: the short side is the zero side"
                     );
@@ -28781,8 +28781,13 @@ mod presentation_rows {
             ) else {
                 panic!("{hx} {hy}: both faces are presented");
             };
-            let runs = |q: &Presented<'_>, side| matches!(&q.zero, Zero::Curve(s, c) if *s == side && c.run.is_some());
-            if !(runs(&qx, Side::XHi) && runs(&qy, Side::XLo)) {
+            for (q, side, what) in [(&qx, Side::XHi, "inside"), (&qy, Side::XLo, "outside")] {
+                if let Zero::Curve(s, _) = &q.zero {
+                    assert_eq!(*s, side, "{hx} {hy}: the face {what} the circle");
+                }
+            }
+            let runs = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.run.is_some());
+            if !(runs(&qx) && runs(&qy)) {
                 continue;
             }
             let slope = |g: Option<(Psi, On)>| match g {
