@@ -206,3 +206,11 @@
   - lint green;
   - kernel: the gate's known 15 rows, nothing new;
   - mesh: the 3 known gate rows.
+- 2026-12-08 (orchestrator): PR 8750 merged into `embedgate/gate` at 194158ca5f.
+- 2026-12-08 (orchestrator): EdgeFace: PR 8781 is open into `embedgate/gate` (head 8fcf841e1).
+  - A confirmed EF record is read as a slit: a two-use rim of no loop, with ends named by records only.
+  - The sides are now read at the gate (`slit_sides` via `edge_in_own_face`).
+  - Census, ci profile: red 20 → 18; EdgeFace 2 → 0.
+  - Census, named groups: EdgeFace 8 → 0. 2 build, 3 move to EdgeFaceOnTiedEdge (P2) and 4 to Uncertified/Departure at a shared vertex (P1). None goes built → refused. EdgeFaceEndUnrecorded = AcrossRim = 0.
+  - Deviations: several cells of one record refuse EdgeFace; a slit running on past a rim vertex refuses Departure (filed).
+  - Dual Opus review: A session_01BJC3B1UfQnoz2et13j7xSm, B session_01BJC3B2At7eBjVpZxMF1AVb.
