@@ -1,11 +1,13 @@
 ---
 id: a-thin-torus-less-a-box-folds-past-its-rim-chord
 kind: issue
-title: "a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim"
+title: a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim
 status: open
 opened: 2026-12-08
 priority: P2
 cost: M
+design: true
+refs: [8761]
 ---
 
 
@@ -41,3 +43,15 @@ The outer half (v from −π/2 to π/2) never folds this way: its rim-chord tria
 
 - `a-shallow-frustum-walks-into-a-fold`: the same geometry (a point past a rim's chord), but on the walk, which refuses with no cure. Here the chart arm's cure does not converge.
 - `a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta`: that row's body (R 10, r 0.5, its corner brick, built here with `join::tests::revolved`) meshed on this tree at δ 30, 3 and 1 with no fold round. That is not a reproduction of that row's branch, so whether it is this class is open.
+
+## Weighed (2026-12-08): the cure, design fork 11, `[ev]` PR 8761
+
+Two designers weighed this row and `a-shallow-frustum-walks-into-a-fold` together over six rounds and agree (`docs/DESIGN-FORK-LOG.md`, row 8761). The mesh draws a rim as chords; the sliver between a chord and its arc, the chord's *lens*, is inside the face's chart and outside the mesh's boundary, and nothing in the mesher represents it. The cure adds to two ratified `[mesh.sizing]` bullets, so it waits on Ev (`design: true` until PR 8761 is answered):
+
+- **The chord pass** (this is the frustum's cure). On a plane, cylinder or cone face, on any lane, a boundary point that stands past a chord of the same face, by the one fold read, with its foot strictly inside the chord, has that chord cut at the foot, until none does; every face is read against the same chords and the cuts of a round are applied together. Those faces unroll flat, so such a point is a boundary that crosses itself, which no lane can mesh.
+- **The lane's own point** (this is the torus's cure). A point the lane placed that the triangulation joins to a boundary chord it stands past is taken out for good and the face triangulated again; no point is added. The centre cure cannot converge there (the centre is past the same chord, nearer the rim) and is kept only for a fold with no boundary side.
+- **What is left**, a triangle of boundary points alone wound against its face, refuses at once under its own variant, its chords the cause and δ the lever.
+
+Left to the unit by both designers: the variant's name; the budgets of the removal rounds and of the cut pass; whether a correction tries its other free side once a point is barred; how a foot within rounding of a chord's end is decided (an aligned rim must not be cut by a rounding). To measure before building: the cuts made over the suites (none expected on a body that meshes today); the removal on the 12 faces that take fold rounds and on the 72-cell pole map; corrections left refused by a barred point; the cut pass on a planar face with two arcs bowing into it and at a tangent corner. Docs that change with the code: `FoldedTriangle`'s doc and Display text ("a finer δ may clear it" is untrue of the frustum), `trimmed.rs`'s census comment, "gets a point inside it" and "indices only grow", `chords.rs`'s "a pure function of", and `planar.rs`'s comment calling a crossing constraint "corrupt input geometry", which a valid ring reaches (trace 7a).
+
+Not in the signed text, a designer's note with no witness body: the sphere may belong beside the three surfaces (computed on one meridian only).
