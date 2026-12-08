@@ -68,20 +68,20 @@ The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh n
 
 **What the measurement says and does not.** No N below 8 passes clean: 6 has one refusal (a sphere face with a circle 1e-7 from its pole, at δ 0.2) and two thin bodies whose coarse mesh encloses a volume far from the body's; 5 adds a refusal on the bored ball at δ 1e9; at 4 and 3 a face lays no lattice and a split makes no pieces. Whether each is the lanes holding a premise at 8 that could be lifted, or a floor, is not known: none is read past its message. The tour says N is barely read at the δ a picture is made at.
 
-## Weighed (2026-12-08): N is computed; by reading 5, and the traces below say 6
+## Weighed (2026-12-08): N is computed, and 5 is expected once two fold defects are cured
 
 Two designers weighed it (three rounds; the record is PR 8752's body and `docs/DESIGN-FORK-LOG.md`) and agree:
 
 - **N is computed, not chosen, and is not a look.** `[tolerance.chordal]` gives the certified mesher no angular criterion, so the only reading of N the text allows is the fewest pieces the lanes are correct at.
 - **The rule for what holds N up.** A lane states a width, as a named constant beside it, only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. A fold a lane cures by adding a point is a corrected first guess, as `[mesh.sizing]` treats a step. N is the least count, three or more, whose piece is under every stated width.
-- **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so 5 was expected, by reading. The traces confirm the width and find it is not the one that binds: a torus face's fold cure runs out at 5 ("What the traces say", below).
+- **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so 5 is expected. The traces confirm that width; the refusal they found at 5, a torus face whose fold cure runs out, is a defect that 8 reaches too (trace 6) and states none.
 - Nobody rewrites a lane only to bring N down.
 
 Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and the rule above.
 
 **The five traces the designers asked for are run** ("Traces", below). What is still owed before the number moves:
 
-- Whether the torus face's refusal at N = 5 (a torus less a box; the fold cure's points walk onto a rim side 80° wide and never clear it) is a width the torus arm should state, or a defect of the cure that 8 also reaches on another shape or δ. Its width is not derived.
+- The rim-chord fold cured in both lanes: `a-shallow-frustum-walks-into-a-fold` (the walk, no cure) and `a-thin-torus-less-a-box-folds-past-its-rim-chord` (the chart arm, whose cure walks onto the rim). The torus face's refusal at N = 5 is the second of these arriving sooner (trace 6: a thin torus reaches it at 8 once the box's plane moves), so it states no width, and by the designers' condition the expected value is 5. A smaller N meets both more often, so they are mended first.
 - `sweep` at N = 5 hosted (run 47951951380), read against main's 27 and the three rows above.
 - Why a coarser lattice beside a sphere's pole turns a two-round cure into one that does not converge (the pole-circle cell at δ 0.2, at 6 and 5).
 
