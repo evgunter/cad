@@ -42,9 +42,10 @@ both seams as opposite sides of its chart rectangle. `injective`'s
 `zero_of` presents one zero side or two adjacent ones, and answers
 `Err(Unpresented::Local)` for two opposite ones. That was demonstrated
 for the half torus by `[trace2]` on the same branch: 5,410 two-edge
-pairs, both faces `Err(Local)`. The quarter-turn floor in
-`clearance.rs`'s `split_axis` (`QUARTER_TURN`) cuts such a cell between
-its seams only where that axis turns a quarter turn or more. 20° does
+pairs, both faces `Err(Local)`. The turn floor in
+`clearance.rs`'s `split_axis` (`TURN_FLOOR`, 0.9 of a quarter turn) cuts
+such a cell between its seams only where that axis alone turns that
+much or more. 20° does
 not reach that, so `Axes::Metric` halves the cell along its length until
 it is about as long as the sector is wide.
 

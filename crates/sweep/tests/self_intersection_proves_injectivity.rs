@@ -5277,15 +5277,14 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
         rod_less_a_tilted_slab(z).into_body(),
         rod_less_a_tilted_slab(z).into_body(),
     );
-    // A floor, not a count, as the oblique cut's: more certificates read
-    // a corner where the walk splits finer, and the count follows the
-    // split rule's order of axes, which the turn rule moves (13 and 18
-    // before it, 10 and 10 under it, 12 and 14 under a floor a hair
-    // higher). Fewer (none, with the corner presentation withdrawn) is
-    // what this row guards.
+    // Not a count: how many certificates read a corner follows the split
+    // rule's order of axes, which the turn rule moves (13 and 18 before
+    // it, 10 and 10 under it, 12 and 14 under a floor a hair higher).
+    // None, with the corner presentation withdrawn, is what this row
+    // guards.
     for (what, cornered) in [("f64", float.cornered), ("Interval", interval.cornered)] {
         assert!(
-            cornered >= 10,
+            cornered > 0,
             "the corners are read through at {what}: {cornered}"
         );
     }

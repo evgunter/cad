@@ -5284,7 +5284,12 @@ enum Axes {
 /// on exactly a quarter turn, where a floor at a quarter turn would be
 /// decided by the rounding of [`turn_of`]'s reading. The floor is set
 /// between the eighth and the quarter turns that whole-turn halvings
-/// land on, so no such cell sits near it.
+/// land on, so none of their cells sits near it. A chart short of a
+/// whole turn lands cells elsewhere: the nearest above the floor read
+/// about 0.955 of a quarter turn, some 6% over it (an arc spine short of
+/// a full turn, the S-duct, a windowed tube's caps), and the nearest
+/// below it 0.81. Either side is sound, since an axis choice decides
+/// nothing; only the cost moves.
 ///
 /// It does not reach every cell holding two shared sides opposite each
 /// other. Where they are less than the floor apart across, as on a narrow
