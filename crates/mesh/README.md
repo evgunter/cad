@@ -136,26 +136,30 @@ defined:
   angular window, in turns: (N + 1)/N², with N = `PIECES_PER_TURN`.
   N is computed, not chosen: the least count, three or more, whose
   piece is narrower than every width a lane states it needs, each a
-  named constant beside its lane. A lane states a width where a wider
-  piece gives a wrong mesh or a refusal it cannot cure; a fold it
-  cures with a point is a corrected first guess (`[mesh.sizing]`). One
-  binds: a walked cylinder face's triangle lies within one piece, and
-  is wound into the face at a corner a quarter turn round from the
-  middle of a short opposite side (`[mesh.winding]`). Three is the
-  floor: a closed rim has to be a polygon, and a vertex seen at both
-  ends of a period has lattice lines between its copies. N is not a
-  measure of how round a thing looks; the certified mesher has no
-  angular criterion (`[tolerance.chordal]`). Among the widths that
-  keep a whole turn at N pieces, this one puts every whole Nth of a
-  turn furthest from a count's edge, 1/(N + 1) of a piece. It is
-  applied once, in `sizing::turn_step`, the lesser of a theorem's
-  step and that fraction of a turn. An edge's carrier counts its
-  chords over that width (`sizing::turn_count`). A face's row answers
-  it as the width on an angle's axis (`AnalyticRow::width`): the
-  lattice counts its columns and rows over it
-  (`AnalyticRow::axis_count`), a chord schedule's pieces take their
-  width from it, and a cone's rows are laid from it. A step function
-  returns its theorem's step and nothing else.
+  named constant beside its lane. A lane states a width where a piece
+  wider than it gives a wrong mesh or a refusal the lane cannot cure.
+  A fold the lane cures with a point is a corrected first guess
+  (`[mesh.sizing]`). A refusal some body reaches at every N is a
+  defect of its lane, not a width: a triangle on a rim chord whose
+  third corner lies past the chord folds at any width. Stated today:
+  the walk's quarter turn. A walked cylinder face's triangle lies
+  within one piece, and is wound into its face at a corner a quarter
+  turn or more round from the middle of the opposite side
+  (`trimmed::walk_face`; `[mesh.winding]`). Three is the floor: a
+  closed rim has to be a polygon, and a vertex seen at both ends of a
+  period has lattice lines between its copies. N is not a measure of
+  how round a thing looks; the certified mesher has no angular
+  criterion (`[tolerance.chordal]`). Among the widths that keep a
+  whole turn at N pieces, this one puts every whole Nth of a turn
+  furthest from a count's edge, 1/(N + 1) of a piece. It is applied
+  once, in `sizing::turn_step`, the lesser of a theorem's step and
+  that fraction of a turn. An edge's carrier counts its chords over
+  that width (`sizing::turn_count`). A face's row answers it as the
+  width on an angle's axis (`AnalyticRow::width`): the lattice counts
+  its columns and rows over it (`AnalyticRow::axis_count`), a chord
+  schedule's pieces take their width from it, and a cone's rows are
+  laid from it. A step function returns its theorem's step and
+  nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
