@@ -68,20 +68,20 @@ The first pass's seven N = 4 rows with a chord segment on one triangle (a mesh n
 
 **What the measurement says and does not.** No N below 8 passes clean: 6 has one refusal (a sphere face with a circle 1e-7 from its pole, at δ 0.2) and two thin bodies whose coarse mesh encloses a volume far from the body's; 5 adds a refusal on the bored ball at δ 1e9; at 4 and 3 a face lays no lattice and a split makes no pieces. Whether each is the lanes holding a premise at 8 that could be lifted, or a floor, is not known: none is read past its message. The tour says N is barely read at the δ a picture is made at.
 
-## Weighed (2026-12-08): N is computed; by reading 5, and the traces below say 6
+## Weighed (2026-12-08): N is computed, and 5 is expected once two fold defects are cured
 
 Two designers weighed it (three rounds; the record is PR 8752's body and `docs/DESIGN-FORK-LOG.md`) and agree:
 
 - **N is computed, not chosen, and is not a look.** `[tolerance.chordal]` gives the certified mesher no angular criterion, so the only reading of N the text allows is the fewest pieces the lanes are correct at.
 - **The rule for what holds N up.** A lane states a width, as a named constant beside it, only where a wider piece gives a wrong mesh or a refusal the lane cannot cure. A fold a lane cures by adding a point is a corrected first guess, as `[mesh.sizing]` treats a step. N is the least count, three or more, whose piece is under every stated width.
-- **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so 5 was expected, by reading. The traces confirm the width and find it is not the one that binds: a torus face's fold cure runs out at 5 ("What the traces say", below).
+- **The width that binds:** the walked cylinder face's quarter turn (above). The cap is 86.4° at N = 5 and 112.5° at 4, so 5 is expected. The traces confirm that width; the refusal they found at 5, a torus face whose fold cure runs out, is a defect that 8 reaches too (trace 6) and states none.
 - Nobody rewrites a lane only to bring N down.
 
 Ev's two questions are on PR 8752: whether a coarse mesh owes anyone a look, and the rule above.
 
 **The five traces the designers asked for are run** ("Traces", below). What is still owed before the number moves:
 
-- Whether the torus face's refusal at N = 5 (a torus less a box; the fold cure's points walk onto a rim side 80° wide and never clear it) is a width the torus arm should state, or a defect of the cure that 8 also reaches on another shape or δ. Its width is not derived.
+- The rim-chord fold cured in both lanes: `a-shallow-frustum-walks-into-a-fold` (the walk, no cure) and `a-thin-torus-less-a-box-folds-past-its-rim-chord` (the chart arm, whose cure walks onto the rim). The torus face's refusal at N = 5 is the second of these arriving sooner (trace 6: a thin torus reaches it at 8 once the box's plane moves), so it states no width, and by the designers' condition the expected value is 5. A smaller N meets both more often, so they are mended first.
 - `sweep` at N = 5 hosted (run 47951951380), read against main's 27 and the three rows above.
 - Why a coarser lattice beside a sphere's pole turns a two-round cure into one that does not converge (the pole-circle cell at δ 0.2, at 6 and 5).
 
@@ -154,7 +154,21 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
-- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Under the rule above ("a refusal the lane cannot cure"), that is a width of the torus arm, and it holds N above 5. Its width is not derived.
+- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Trace 6 reads it: it is not a width of the torus arm but a rim-chord fold (a third corner past the chord's line), which a thin torus less a box reaches at N = 8 already (`a-thin-torus-less-a-box-folds-past-its-rim-chord`). A smaller N reaches it sooner, but it does not hold N up.
 - **The natural N = 4 refusal on the bored ball is the join's**, not the walk's (trace 1): `join::held`, splitting a quarter-turn side of a torus face.
 - **6 adds only the pole-circle cell at δ 0.2** (trace 5): its fold cure takes 2 rounds at 8 and exhausts the budget at 6, in a class that already refuses at 8 at three finer δ. 5 adds nothing to that row.
 - **A walked shallow frustum folds at N = 8** (trace 3, filed `a-shallow-frustum-walks-into-a-fold`). This is a defect reachable today, not a width.
+
+### 6. A thin torus at N = 8
+
+The hypothesis tested, from the orchestrator: the N = 5 torus refusal is not a width but a rim-chord class in the chart arm. A triangle on a rim chord of width w is wound against the face when its third corner lies farther from the axis than the chord's midpoint, R·cos(w/2). The cure's point then lands nearer the rim and walks onto it. A thin tube (r/R under about 0.136) should then reach it at N = 8. Measured on main `ecb3bc6ad` at N = 8 with the trace 1 instrumentation, plain `crate::tessellate`, and a scratch test (not committed) that also printed every CDT triangle of the first attempt.
+
+- **The torus less the box x ≥ 0.5** (`join::tests::less_box`), r = 0.25, 0.2, 0.15, 0.136, 0.12, 0.1, 0.05, δ 1e9 and 1: all 14 cells mesh closed, with no fold round on either torus face. As stated, the prediction fails.
+- **The inequality as stated does not decide the fold; its projection does.** At N = 5, r 0.25, all six rim triangles of the inner face have ρ > R·cos(w/2) (0.7835 > 0.7660, w 80°, third corner at v 150°), and only two fold. Those two have their third corner at the chord's middle azimuth. The other four are 25.2° off it, and ρ·cos φ = 0.709 < 0.766. At N = 8 (c = 0.5, r 0.1 and 0.05) every inner rim triangle has ρ > R·cos(w/2), yet none folds: the third corners sit about 23° off the chords' middles. **ρ·cos φ > R·cos(w/2)** agreed with the fold read on every rim triangle of every traced cell (6/6, 10/10 ×3, 12/12).
+- **Moving the box plane does reach it at N = 8.** A sweep over the brick's x ≥ c (17 values from −0.6 to 0.95; r 0.1, 0.05, 0.02):
+  - r = 0.1 refuses `FoldedTriangle` on the inner face at c = 0.55, 0.8 and 0.85; r = 0.05 at c = 0.85; r = 0.02 nowhere.
+  - At r = 0.1, c = 0.85: raised by `mid_cure` after 18 rounds and 216 points, and the cure's points walk onto both rims (within about 1e-8 by round 18), as at N = 5. All 12 inner rim triangles fold. The first has w 49.4°, φ 1.7°, ρ 0.929 against R·cos(w/2) 0.909.
+  - Filed as `a-thin-torus-less-a-box-folds-past-its-rim-chord`. It is not added to `a-shallow-frustum-walks-into-a-fold`: the geometry is shared, but there the walk refuses with no cure, and here the chart arm's cure does not converge.
+- **The bored ball's N = 4 join fold (trace 1)**, computed from the logged chart points, not run: the two folded pieces are not on a rim chord. Their side opposite the third corner joins two split feet on the torus's inner equator (v = π, radius 0.95, 45° apart; R·cos(w/2) = 0.878 there). The third corner is at radius 1.00, 67.5° off that side's middle: ρ·cos φ = 0.383. This face's sense is reversed (its outward normal is the chart's −N), so "past the chord" is the axis side, and 0.383 < 0.878 is on it. This is consistent with the projected test with the sense folded in, but it was not checked against the fold read triangle by triangle.
+
+*Shows:* the hypothesis's mechanism holds once φ is in it. A third corner past the rim chord's line, which on a thin torus is a matter of where lattice columns land against rim chord points, folds the face, and the cure walks onto the rim. It is reachable at N = 8, so the N = 5 refusal is this class arriving sooner, not a width a smaller N alone opens. *Does not show:* a bound on which c and r reach it (the sweep is 17 planes), or whether the chart arm would cure it by placing its point off the chord's line.

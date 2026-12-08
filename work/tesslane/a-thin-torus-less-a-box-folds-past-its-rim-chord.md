@@ -1,0 +1,41 @@
+---
+id: a-thin-torus-less-a-box-folds-past-its-rim-chord
+kind: issue
+title: "a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim"
+status: open
+opened: 2026-12-08
+priority: P2
+cost: M
+---
+
+
+Found by the pieces-a-turn traces (`how-few-pieces-a-turn-the-angular-cap-can-allow`, "Traces", 6). A valid body refuses at today's N = 8: a defect reachable now.
+
+## The body
+
+The circle ((1, −r), (1, r)) of bulge 1 revolved a full turn about `y` (a torus of major radius 1, tube r; `join::tests::revolved`), less `sweep::test_support::brick` over x ∈ (c, 2), y ∈ (−2, 2), z ∈ (−2, 2) (`topo::boolean::subtract`, both operands `finished`). `join::tests::less_box` is c = 0.5.
+
+## What it answers
+
+Measured on main `ecb3bc6ad` (N = 8, default ε, debug), `crate::tessellate`, a scratch test not committed, δ 1e9 and δ 1 alike:
+
+| r | c that refuse `FoldedTriangle` (face 5v1, the inner half) | c that mesh |
+|---|---|---|
+| 0.1 | 0.55, 0.8, 0.85 | −0.6, −0.3, 0 to 0.45, 0.6 to 0.75 |
+| 0.05 | 0.85 | the rest of that list |
+| 0.02 | none | all of that list |
+
+At c = 0.5, every r from 0.25 down to 0.05 meshes with no fold round. c = 0.9 panics in the scratch test's `unwrap` of the boolean or its body (not read further); at c = 0.95, r = 0.1 refuses on face 1v7 (not traced).
+
+Traced at r = 0.1, c = 0.85: the chart arm's fold cure (`TrimmedFace::attempt`) runs 18 rounds and adds 216 points. The 19th attempt meets `UnresolvedWinding`, which `trimmed::mid_cure` renames `FoldedTriangle`. Each round's points land nearer the rims v = π/2 and 3π/2; by round 18 they are within about 1e-8 of them. At N = 5 the same face of r = 0.25, c = 0.5 does this in 31 rounds (`join::tests::every_lane_reads_the_pieces_of_its_split`, red there).
+
+## Why (computed from the traced chart points)
+
+On the inner half (v from π/2 to 3π/2), a triangle with a side on a rim chord of chart width w and its third corner at radius ρ, φ in azimuth from the chord's middle, is wound against the face exactly when **ρ·cos φ > R·cos(w/2)**: its third corner lies past the chord's line, seen down the axis. That test agreed with the fold read on every rim triangle of every traced cell: N = 5, r 0.25: 6 of 6 (2 fold); N = 8, r 0.25, 0.1, 0.05 at c 0.5: 10 of 10 each (none fold); N = 8, r 0.1 at c 0.85: 12 of 12 (all fold). At c = 0.85 the first fold has w 49.4°, φ 1.7°, third corner at v 225°: 0.929·cos 1.7° = 0.929 > cos 24.7° = 0.909. At c = 0.5 the third corners sit about 23° off the chords' middles and none crosses, though ρ > R·cos(w/2) for every one. So whether a body folds turns on where the lattice's columns fall against the rim's chord points. The cure's point lands inside the folded triangle, nearer the rim, and folds again.
+
+The outer half (v from −π/2 to π/2) never folds this way: its rim-chord triangles all have ρ·cos φ > R·cos(w/2), and that is its correct side.
+
+## Not the same as
+
+- `a-shallow-frustum-walks-into-a-fold`: the same geometry (a point past a rim's chord), but on the walk, which refuses with no cure. Here the chart arm's cure does not converge.
+- `a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta`: that row's body (R 10, r 0.5, its corner brick, built here with `join::tests::revolved`) meshed on this tree at δ 30, 3 and 1 with no fold round. That is not a reproduction of that row's branch, so whether it is this class is open.
