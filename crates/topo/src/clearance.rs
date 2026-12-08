@@ -621,7 +621,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
-                (&w.named.vertices, &w.named.edges),
+                (&w.named.vertices, &w.named.edges, &w.named.slits),
             ));
         }
         self
@@ -4477,6 +4477,8 @@ pub(crate) fn posed_extents_holding(
 struct Named {
     vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
     edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
+    slits: BTreeSet<EdgeKey>,
 }
 
 /// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
@@ -4510,6 +4512,9 @@ pub(crate) struct PointTies {
     /// Each pair of line edges a record ties along part of one line, with
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
+    /// Each line edge a record ties along part of a planar face's
+    /// interior, with the face and the two vertices that end the overlap.
+    slits: Vec<crate::rest_facts::SlitTie>,
 }
 
 impl PointTies {
@@ -4569,6 +4574,7 @@ impl PointTies {
             resting,
             punctures,
             spans: records.spans.clone(),
+            slits: records.slits.clone(),
         }
     }
 
@@ -4595,6 +4601,7 @@ impl PointTies {
         self.resting
             .keys()
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(self.slits.iter().map(|s| &s.edge))
             .any(|&e| bounds_face(body, e, face))
     }
 
@@ -4887,6 +4894,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             .resting
             .keys()
             .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(ties.slits.iter().map(|s| &s.edge))
             .copied()
             .filter(|&ek| on_face(ek))
             .collect();
@@ -4913,7 +4921,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 cuts,
             })
         };
-        let pieces = Pieces::of(ties, &pieced, line_of)?;
+        let slits: Vec<_> = ties.slits.iter().filter(|s| s.face == face).collect();
+        if !slits.is_empty() && !plane {
+            return None;
+        }
+        let mut start = pieced.clone();
+        start.extend(slits.iter().map(|s| s.edge));
+        let pieces = Pieces::of(ties, &start, line_of)?;
         if ties.punctures.contains_key(&face) && !plane {
             return None;
         }
@@ -5121,7 +5135,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // A face a tie cuts lists no walk of its outer loop: its rim's
         // pieces are no rows of the loop's lift.
         out.outer = outer
-            .filter(|o| !o.is_empty() && pieced.is_empty())
+            .filter(|o| !o.is_empty() && pieced.is_empty() && slits.is_empty())
             .and_then(|o| {
                 o.iter()
                     .map(|&he| {
@@ -5147,6 +5161,65 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             punctured.insert(name);
             named.vertices.entry(name).or_default().insert(own);
             pts.push(at);
+        }
+        // Each slit of the face: the part of a line edge a record ties along
+        // its interior, read as rims of no loop, one piece of the edge each,
+        // with a use each way, one for each side of the face along it
+        // ([`PointTies::slits`]). Each end is a vertex the face already
+        // names, a puncture or a vertex of its rim, and any cut between them
+        // is one too. A slit from rim to rim divides nothing: the body keeps
+        // the face whole, and the question reads the face on both sides of
+        // the slit as one face, sharing the slit's pieces with the edge's
+        // own faces as it shares a rim.
+        for slit in &slits {
+            let line = pieces.lined.get(&slit.edge)?;
+            let at = |v: VertexKey| line.names.iter().position(|&n| n == ties.class(v));
+            let (x, y) = (at(slit.ends[0])?, at(slit.ends[1])?);
+            let (x, y) = (x.min(y), x.max(y));
+            if x == y
+                || !out.vertices.contains_key(&line.names[x])
+                || !out.vertices.contains_key(&line.names[y])
+            {
+                return None;
+            }
+            for c in &line.cuts {
+                if line.names[x + 1..y].contains(&c.name) {
+                    out.vertices.entry(c.name).or_insert(c.at);
+                    named.vertices.entry(c.name).or_default().insert(c.own);
+                    pts.push(c.at);
+                }
+            }
+            for k in x..y {
+                let (least, piece, _) = pieces.class(slit.edge, k);
+                let read = pieces.lined.get(&least)?;
+                let key = piece_key(body, least, piece)?;
+                if out.edges.iter().any(|r| r.key == key) {
+                    return None;
+                }
+                named.edges.entry(key).or_default().insert(slit.edge);
+                named.slits.insert(key);
+                // A use each way: the face lies on both sides of the slit.
+                // No reading of a planar face takes a side from a rim's uses
+                // (its chart curve is the carrier's, its presentation the
+                // carrier's plane), so this states the face's shape and
+                // decides nothing a single use would not.
+                let side = |plus| Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                };
+                out.edges.push(Rim {
+                    key,
+                    stated: None,
+                    arc: Some((
+                        read.carrier.clone(),
+                        (read.bounds[piece], read.bounds[piece + 1]),
+                    )),
+                    ends: [read.names[piece], read.names[piece + 1]],
+                    uses: vec![side(true), side(false)],
+                });
+            }
         }
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out, named))

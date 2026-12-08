@@ -208,6 +208,20 @@ pub(crate) struct RecordTies {
     /// two pieces over the span as one shared edge
     /// (`clearance::PointTies::spans`).
     pub(crate) spans: Vec<SpanTie>,
+    /// **Each line edge a record ties along part of a planar face's
+    /// interior**, with the two vertices that end the overlap: the
+    /// question reads the overlap as a slit of the face, a rim of no loop
+    /// with a use each way (`clearance::PointTies::slits`).
+    pub(crate) slits: Vec<SlitTie>,
+}
+
+/// A line edge a record ties along part of a planar face's interior, and
+/// the two vertices that end the overlap ([`RecordTies::slits`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SlitTie {
+    pub(crate) edge: EdgeKey,
+    pub(crate) face: FaceKey,
+    pub(crate) ends: [VertexKey; 2],
 }
 
 /// Two line edges a record ties along part of one line, and the two
@@ -321,7 +335,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     ) where
         T: geom_core::Decide,
     {
-        if !ties.vertices.is_empty() || !ties.on_edges.is_empty() || !ties.on_faces.is_empty() {
+        if !ties.vertices.is_empty()
+            || !ties.on_edges.is_empty()
+            || !ties.on_faces.is_empty()
+            || !ties.slits.is_empty()
+        {
             let wedges = crate::WedgeReach::new(body, band);
             let at = |v: VertexKey| -> Vec<FaceKey> {
                 body.half_edges
@@ -348,6 +366,19 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 let mut faces = at(v);
                 faces.push(f);
                 self.keep_runs_at(body, &wedges, v, &faces);
+            }
+            // A slit's face runs from its ends, as at a vertex tie, and
+            // from the edge, as a face does from an edge of its own.
+            for slit in &ties.slits {
+                for v in slit.ends {
+                    let mut faces = at(v);
+                    faces.push(slit.face);
+                    self.keep_runs_at(body, &wedges, v, &faces);
+                }
+                if let Some(curve) = body.edge(slit.edge).and_then(|e| e.certified()) {
+                    let run = wedges.run_from_edge(slit.face, curve.carrier(), curve.params());
+                    self.keep_edge_run(slit.face, slit.edge, run);
+                }
             }
         }
         self.records = ties;
