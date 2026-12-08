@@ -308,8 +308,9 @@ pub enum TessellateError {
     /// the sag of a chord beside it can land outside its outer loop's
     /// polygon, or inside another ring's, where the fill meshes its
     /// inside as face. A finer δ chords the loops closer to the curves
-    /// and is the lever. A planar face whose ring is wound with its
-    /// outer loop refuses [`Self::TrimLoopOrientation`] instead.
+    /// and is the lever. Where this is read on a planar face whose ring
+    /// is wound with its outer loop, the face refuses
+    /// [`Self::TrimLoopOrientation`] instead.
     ChordedLoopsDoNotBoundFace {
         /// The face whose chorded loops do not bound it.
         face: FaceKey,

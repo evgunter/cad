@@ -2972,10 +2972,11 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm: a
 /// ring bounds the face from inside and winds the other way
 /// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops: the even-odd fill is blind to a side's direction,
-/// and a ring wound with its outer loop would refuse only after it, as
-/// loops whose fill does not bound the face (`region::classify_faces`),
-/// under words for another cause.
+/// the body's loops: the even-odd fill is blind to a side's direction.
+/// On this lane it runs before the fill, so it is what names such a ring;
+/// without it, a ring wound with its outer loop and filled as a hole would
+/// be refused only at the accept, by the fill's hand
+/// (`region::require_fill_bounds_face`), under words for another cause.
 ///
 /// `None` where a loop's signed area reads neither way (exactly zero,
 /// or poisoned): it has no orientation. Whether such loops bound a

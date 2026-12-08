@@ -40,8 +40,9 @@ fn reversed(w: &[[f64; 2]]) -> Vec<[f64; 2]> {
 /// **A ring wound with its outer loop refuses `TrimLoopOrientation`**,
 /// the chart lane's name for loops that contradict each other, whichever
 /// way the two run: the fill holes it all the same, so its sides have
-/// the inside on the other hand from the outer loop's. Red where the
-/// lane reads the ring's area by another rule, or names it as chords.
+/// the inside on the other hand from the outer loop's. It pins the name:
+/// red where the lane reports the failed hand under the chord words, or
+/// does not read the hand at all.
 #[test]
 fn a_ring_wound_with_its_outer_loop_refuses_as_orientation() {
     let ring = [[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]];

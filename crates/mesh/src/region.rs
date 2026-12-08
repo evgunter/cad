@@ -202,6 +202,8 @@ pub(crate) fn require_fill_bounds_face(
     };
     let mut hand = None;
     for &(p, q) in &sides.traversed {
+        // A side traversed more than once is not read; the notch row
+        // (`planar::fill_rows`) is what guards this filter.
         if crossings.get(&side_key(p, q)) != Some(&1) {
             continue;
         }
@@ -213,7 +215,7 @@ pub(crate) fn require_fill_bounds_face(
         // The loops are closed, so the fill is the parity of a path's
         // crossings whatever the path, and it differs across a side of
         // odd count.
-        debug_assert_ne!(
+        assert_ne!(
             on_left,
             kept(e.rev().face()),
             "face {face:?}: a side of count 1"
