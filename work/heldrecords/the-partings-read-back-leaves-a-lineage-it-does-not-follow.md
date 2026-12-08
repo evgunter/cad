@@ -84,3 +84,21 @@ parting). Neither reads the piece as a rider, so neither refused.
 `LineageUnread` stays a typed defect: the `finish_output` row is a
 reading (each stage keeps a survivor's key), not a type, and a stage
 that one day mints a surviving key on an input cell would reach it.
+
+## 2026-12-08 — after review: one read-back value, and a check on every Boolean
+
+The parting writes its mints into the op's one read-back
+(`ops.rs` `ReadBack`), which roots every cell through them before
+reading it. The joins after the parting (`Remerge::fold`) take that
+value, so no reading after a parting can leave its lineage out.
+`ReadBack::debug_every_cell_reads_back` asserts, where debug
+assertions are on, that every live edge and face reads back at the
+parting's entry and exits: the inventory's "keeps a survivor's key"
+rows are checked on every Boolean in every suite. The remerge's
+composition is pinned below the door
+(`ops::join_row_rows::the_joins_after_the_parting_read_its_twin_as_the_edge_it_parted`).
+A door witness would be a twin along a curved floor's ruling left at a
+degree-2 vertex, which is the V-keel along a revolved cylinder's ruling.
+That pose refuses upstream today
+(`a-keel-along-a-revolved-cylinders-ruling-refuses-at-the-revolves-seam`,
+`a-keel-on-a-revolves-seam-ruling-refuses-a-classification-invariant`).
