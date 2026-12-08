@@ -122,3 +122,9 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - Review tier after the cut: single FULL on Fable 5.2.
   - The lane's 20 probe branches are deleted.
 - 2026-12-08 — `cavity-cost` dispatched to Opus 5.5 as the one local lane (load 4.9) for the P1 `the-shells-cavity-ask-costs-seconds-…`. Its brief: trace the 30–60 ms per cell, fix the cost only in EMBEDWALK's territory, change no verdict. It builds on a copy of the warm target; the sphere target stays with the paused 8769 lane. Tier: single FULL on Fable 5.2.
+- 2026-12-08 — `cavity-cost` reported PR 8782. It changes `injective.rs` only, with the seam announced.
+  - **The cause:** the certificate's `present` is 99% of a cell's time. On torus and spiric carriers that goes to `wall_told` and `copy_misses`, which re-evaluate 64 chart pieces on each of about 100 whole-turn copies.
+  - **The fix:** each piece is evaluated once and shifted per copy. Torus and spiric cavities run 2.7–4.9× faster; the cone wedge is untouched (its cost is `graph_read`, now an EMBED P2 row). The repeated presentations are also filed for EMBED, as a P2 row.
+  - **No verdict moved:** the shadow probe found zero mismatches, and the red sets match main's. The unit is closed.
+  - Review dispatched: Fable 5.2, single FULL, CI-only. Its focus: whether the shift equals re-evaluation at both scalars.
+  - Probe branches deleted. The cavity target (28 GB) is kept until the review returns.
