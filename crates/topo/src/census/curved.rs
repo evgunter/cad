@@ -1617,4 +1617,46 @@ mod tests {
         );
         assert_eq!(pass(&across), (Some(Some(false)), vec![]), "a crossing");
     }
+
+    /// PROBE (review census-log): the in-band triple contact of
+    /// `a_meeting_of_two_curves_that_are_not_one_is_no_overlap`, read the
+    /// way `census::curved_overlap` reads it for ∖'s
+    /// `no_unjoined_coincidence` (its errors vec thrown away): how many
+    /// escalations reach the enclosing bracket's log?
+    #[test]
+    fn probe_review_curved_overlap_escalation_on_the_log() {
+        use core::f64::consts::{FRAC_PI_4, PI};
+        let e = ellipse(2.0, 1.0, Vec3::unit_x());
+        let theta = FRAC_PI_4;
+        let p = e.eval(theta);
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let speed = d1.norm();
+        let unit = d1 / speed;
+        let bend = (d2 - unit * d2.dot(unit)) / (speed * speed);
+        let radius = 1.0 / bend.norm();
+        let centre = p + bend * (radius * radius);
+        let osculating = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            (p - centre) / radius,
+        );
+        let key = |k: u64| -> crate::geometry::PointKey {
+            slotmap::KeyData::from_ffi(k | 1 << 32).into()
+        };
+        let held = |curve: Curve3<f64>, span: (f64, f64), end: u64| {
+            let ends = Some([(key(1), p), (key(end), curve.eval(span.1))]);
+            Read { ends, ..read(curve, span) }
+        };
+        let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
+        let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
+        let (met, log) = geom_core::k_stats::detached(|| {
+            interior_meeting(&Body::new(), &ellipse_arc, &circle_arc, band(), &mut Vec::new())
+        });
+        let esc: Vec<_> = log.recorded().escalations.iter().map(|x| x.source.predicate).collect();
+        let cp = log.recorded().verdicts.iter().filter(|v| v.predicate.starts_with("curve_pair")).count();
+        println!("PROBE met.is_none={} escalations_on_log={:?} curve_pair_verdicts={}", met.is_none(), esc, cp);
+        assert!(met.is_none());
+        assert!(!esc.is_empty(), "PROBE-RED: the in-band reading left no escalation on the node's log");
+    }
 }
