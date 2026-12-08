@@ -53,3 +53,24 @@ measured: every logged `meet` caller over the corpus, `f64` against
 `Interval`, with the vectors compared per predicate. The parked
 `work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md`
 is the same class from the build-record side.
+
+## 2026-12-08 — the escalation side (PR 8751's delta review)
+
+- **`Ok` ⇒ superseded is a blanket rule at the census.** `topo`'s
+  `meet_unlogged` drops a meeting's escalations wherever `meet` returns
+  `Ok` (`k_stats::unlogged_but_escalations`, F49), on the reading that
+  every meeting an `Ok` reports is decided. That is measured for two
+  predicates only (`curve_carrier_piece_clear_by`,
+  `curve_pair_walk_held_end`); `k_stats::splice_superseded`'s doc puts
+  the argument per site, and no row pins it across `meet`. A future
+  curve-pair site that defaults on an escalation and still returns `Ok`
+  would have it dropped silently at the census. What curve-pair owes
+  is the contract: an `Ok` rests on no escalation it raised.
+- **On main, `meet` splices live escalations on a clear.**
+  `geom-brep/src/curve_pair/span.rs` `Span::clear_by` splices its piece
+  walk's whole record (`k_stats::splice`) where the ball clears, the
+  walk's in-band escalations among them, and supersedes it only where
+  it does not. A clear is a decided answer, so every logged caller of
+  `meet` outside the census hands the subdivision driver escalations it
+  cannot act on: refining the box does not change an answer that
+  already decided.

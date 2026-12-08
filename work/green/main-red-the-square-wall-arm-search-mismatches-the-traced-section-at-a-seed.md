@@ -46,7 +46,7 @@ And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set pr
 On this PR's gate (the PR edits `crates/topo/src/boolean/mod.rs`;
 nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
 `0xd941cd11ef9eae20` (one mismatch), `0xc4952a5d04486d58`,
-`0x44c53677ecc6ce62` and `0x62e1f6aa9ba5c8de`. Red as well on that
+`0x44c53677ecc6ce62`, `0x62e1f6aa9ba5c8de` and `0xcdb1c05b14d42ffc`. Red as well on that
 PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
 ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
 that base.
