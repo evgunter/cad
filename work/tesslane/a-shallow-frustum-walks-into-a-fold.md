@@ -31,6 +31,10 @@ At δ 0.0728 the large rim is chorded in 9 pieces of 40° and the small rim in 8
 
 The trace also built a split-edge witness (`Body::split_edge` on both rims: small rim at 40° and 42°, large rim at 44°; h 0.02, r₁ 0.9) that refuses the same way at δ 1e9 and 0.1.
 
+## The same boundary on a flat ring (2026-12-08, trace 7a)
+
+The polygon (0.5, 0), (0.95, 0), (0.95, 0.3), (1, 0.3), (1, 0.5), (0.5, 0.5) revolved a full turn puts a flat annulus between rims of radius 0.95 and 1. On main `72fd64ee6` (N = 8), it refuses **`Triangulation`** on the annulus at δ 0.0728 and 0.075, raised in `planar::triangulate_chart` where `try_add_constraint` answers empty. The rims there are a 9-gon and an 8-gon, and three of the 8-gon's points lie outside the 9-gon: the two loops cross. The rims' counts differ at 15 other δ of a 40-point sweep without crossing (an n-chord rim of radius 1 reaches inside 0.95 only for n ≤ 9). So the defect is the boundary: two rims chorded independently can cross, whichever lane meets them. The walk reads the crossing as a fold, the planar lane as a crossing constraint.
+
 ## Not measured
 
 Whether the chart lane would mesh the face (forcing it off the walk is a source edit), and which hosted suite rows hold a frustum shallow enough to reach this.

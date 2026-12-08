@@ -162,6 +162,33 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 
 **6b. `a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta`.** Its body was built with that row's own construction: the `sweep` test's `torus(10, 0.5)`, less `brick((0.2, 50), (−0.115, 50), (0.065, 50))`, both `finished`. On main `c8db2d2be` at N = 8 it meshes at δ 30, 3 and 1, with no fold round on either torus face (measured, instrumented). That row's refusal does not reproduce on main, so its class cannot be read from it here. Noted on that row.
 
+### 7. A flat shoulder ring, the N = 5 torus's columns, the frustum's three points
+
+All runs at N = 8 on main `72fd64ee6` unless stated, through a scratch test (not committed) with the planar lane's `Triangulation` sites, `walk_face` and the chart arm's window, column count and rows instrumented.
+
+**7a. A flat shoulder ring.** The polygon (0.5, 0), (0.95, 0), (0.95, 0.3), (1, 0.3), (1, 0.5), (0.5, 0.5) was revolved a full turn about `y` (`split_rulings::turned`): a tube whose outer wall steps out at y 0.3 through a flat annulus (face 6v1) between a rim of radius 0.95 (shared with the cylinder below) and one of radius 1 (shared with the cylinder above). `mesh::tessellate` ran over the frustum's 40-point δ sweep plus δ 0.0728 and 0.075. Measured:
+- 39 of 42 cells mesh closed.
+- δ 0.0728 (both copies) and δ 0.075 refuse **`Triangulation { face: 6v1 }`**. It is raised in `planar::triangulate_chart` where `try_add_constraint` answers empty: a boundary segment crosses another constraint.
+- At those δ the annulus's loops are 9 points on the large rim (every 40°) and 8 on the small (every 45°). Three small-rim points lie outside the large rim's 9-gon (a point-in-polygon test on the traced loop): one at the middle of a large-rim chord and two 5° off a chord's middle. 0.95·cos 0° and 0.95·cos 5° = 0.9464 both exceed the chord's 1·cos 20° = 0.9397.
+- The two rims' counts differ at 15 other δ (71/69 down to 10/9), and none crosses or refuses. Computed: an n-chord large rim reaches inside the small one only when cos(π/n) < 0.95, so n ≤ 9.
+
+*Shows:* the prediction holds. The planar lane refuses this boundary typed, and it is the boundary that folds the frustum's walk at the same δ. *Does not show:* any other ratio of rim radii.
+
+**7b. The N = 5 torus's columns** (R 1, r 0.25, less x ≥ 0.5, built with the `sweep` test's `torus`; N = 5, δ 1e9). Measured:
+- On the inner face 5v1 the u window is 50.34° to 309.66° (span 259.31°).
+- `axis_count` gives **4 columns** and `repeat_columns` leaves 4, so they are **64.83° wide**, with interior nodes at 115.17°, 180° and 244.83°.
+- The rim's points are at 60°, 140°, 220° and 300° (three chords of 80°, middles at 100°, 180° and 260°).
+- The lattice rows are v 150° and 210°.
+- So the outer nodes are **15.17° off** their chords' middles. Trace 6's "25.2° off" was an arithmetic slip of mine: the traced third corner −115.2° against the chord middle −100° is 15.2°, with ρ·cos φ = 0.756 < 0.766 (corrected above). The fold test's 6-of-6 agreement was computed from the chart points and stands.
+
+Why 50.34° and not the reader's 48.2°: the window is read from the trim polygon's points (`trimmed`, the `(u0, u1)` extent), not from the curve. The box's section curve reaches its least u (48.19°, where ρ = 0.75 at v 180°) between chord points. Its points stand at v 150° and 210°, where ρ = 0.7835 and acos(0.5/0.7835) = 50.35°. The window is neither 48.2° nor 70.4°.
+
+**7c. The frustum at δ 0.0728** (trace 3's body: (0.5, 0), (0.95, 0), (1, 0.01), (1, 0.5), (0.5, 0.5)). From the walk's traced polygon: large-rim points every 40° (0° to 360°), small-rim points every 45°. In the development (sin α = 0.981, s₁/s₂ = 0.95, computed), a small-rim point at φ from a large chord's middle lies past it when 0.95·cos(0.981·φ) > cos(0.981·20°) = 0.9420:
+- the points at 180° (φ 0, 0.950) and at 135° and 225° (φ 5°, 0.9465) are past their chords: three folds;
+- 90° and 270° (φ 10°, 0.936) are not, and 0° and 45°/315° are not (0° is shared; 315° is 15° off).
+
+`walk_face` returns at its first fold, the one at 225° (chord 200° → 240°), so the other two are computed, not raised. The other faces: the outer cylinder wall (5v1) and the inner bore (3v1) entered the walk, and both planar annuli entered the planar lane (4v1 with loops of 9 and 8, 7v1 with 8 and 8). None raised an instrumented refusal before the cone's fold ended the call. Whether each would have completed is not read: the faces are meshed in an order the log does not fix, and the call returns at the first refusal.
+
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
@@ -175,7 +202,7 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 The hypothesis tested, from the orchestrator: the N = 5 torus refusal is not a width but a rim-chord class in the chart arm. A triangle on a rim chord of width w is wound against the face when its third corner lies farther from the axis than the chord's midpoint, R·cos(w/2). The cure's point then lands nearer the rim and walks onto it. A thin tube (r/R under about 0.136) should then reach it at N = 8. Measured on main `ecb3bc6ad` at N = 8 with the trace 1 instrumentation, plain `crate::tessellate`, and a scratch test (not committed) that also printed every CDT triangle of the first attempt.
 
 - **The torus less the box x ≥ 0.5** (`join::tests::less_box`), r = 0.25, 0.2, 0.15, 0.136, 0.12, 0.1, 0.05, δ 1e9 and 1: all 14 cells mesh closed, with no fold round on either torus face. As stated, the prediction fails.
-- **The inequality as stated does not decide the fold; its projection does.** At N = 5, r 0.25, all six rim triangles of the inner face have ρ > R·cos(w/2) (0.7835 > 0.7660, w 80°, third corner at v 150°), and only two fold. Those two have their third corner at the chord's middle azimuth. The other four are 25.2° off it, and ρ·cos φ = 0.709 < 0.766. At N = 8 (c = 0.5, r 0.1 and 0.05) every inner rim triangle has ρ > R·cos(w/2), yet none folds: the third corners sit about 23° off the chords' middles. **ρ·cos φ > R·cos(w/2)** agreed with the fold read on every rim triangle of every traced cell (6/6, 10/10 ×3, 12/12).
+- **The inequality as stated does not decide the fold; its projection does.** At N = 5, r 0.25, all six rim triangles of the inner face have ρ > R·cos(w/2) (0.7835 > 0.7660, w 80°, third corner at v 150°), and only two fold. Those two have their third corner at the chord's middle azimuth. The other four are 15.2° off it (trace 7b reads why), and ρ·cos φ = 0.756 < 0.766. At N = 8 (c = 0.5, r 0.1 and 0.05) every inner rim triangle has ρ > R·cos(w/2), yet none folds: the third corners sit about 23° off the chords' middles. **ρ·cos φ > R·cos(w/2)** agreed with the fold read on every rim triangle of every traced cell (6/6, 10/10 ×3, 12/12).
 - **Moving the box plane does reach it at N = 8.** A sweep over the brick's x ≥ c (17 values from −0.6 to 0.95; r 0.1, 0.05, 0.02):
   - r = 0.1 refuses `FoldedTriangle` on the inner face at c = 0.55, 0.8 and 0.85; r = 0.05 at c = 0.85; r = 0.02 nowhere.
   - At r = 0.1, c = 0.85: raised by `mid_cure` after 18 rounds and 216 points, and the cure's points walk onto both rims (within about 1e-8 by round 18), as at N = 5. All 12 inner rim triangles fold. The first has w 49.4°, φ 1.7°, ρ 0.929 against R·cos(w/2) 0.909.
