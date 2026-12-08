@@ -9585,7 +9585,7 @@ fn witness_pad<T: Real>(band: Band) -> T {
 /// A face of a pair whose extent along a line does not read: its operand
 /// and why ([`witness_span`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct UnreadFace {
+pub(in crate::boolean) struct UnreadFace {
     operand: Operand,
     what: &'static str,
 }
