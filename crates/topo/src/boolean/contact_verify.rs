@@ -281,17 +281,18 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     )
 }
 
-/// The cap on the table's lever arms ([`tangent_table`]): `reach`'s
-/// diameter, or the locus's extent over `[t0, t1]` where there is none.
+/// The cap on the table's lever arms ([`tangent_table`]): the locus's
+/// extent over `[t0, t1]`, which its samples span, or the larger of it
+/// and `reach`'s diameter where the caller names the ball the verdict is
+/// used over. Either way the cap is from above over what the verdict is
+/// consumed on.
 fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     reach: Option<geom_brep::ExtentBall<T>>,
 ) -> geom_core::Lever<T> {
-    reach.map_or_else(
-        || geom_brep::edge_extent_sup(carrier, t0, t1),
-        geom_brep::ExtentBall::diameter,
-    )
+    let locus = geom_brep::edge_extent_sup(carrier, t0, t1);
+    reach.map_or(locus, |reach| locus.max(reach.diameter()))
 }
 
 /// **Whether the table's in-band reading `diag` is a bend that changes
@@ -357,9 +358,9 @@ enum Claim {
 }
 
 /// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
-/// its lever arms capped at `reach`'s diameter where the caller names the
-/// ball the verdict is used over, and at the locus's own extent where it
-/// does not.
+/// its lever arms capped at the locus's extent, or at `reach`'s diameter
+/// where that is larger and the caller names the ball the verdict is used
+/// over ([`table_extent`]).
 ///
 /// A pass whose only unsettled reading is the curvature drift between
 /// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
@@ -391,9 +392,8 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     if !tangent_certificate_lane(carrier, s1, s2) {
         return TangentVerdict::NotCertifiable(Uncertified::OutsideLane);
     }
-    // The extent from above capping every lever arm the schedule uses:
-    // the ball the verdict is used over where the caller names one, and
-    // the locus's own otherwise. Without it a planar carrier's curvature
+    // The extent from above capping every lever arm the schedule uses
+    // ([`table_extent`]). Without it a planar carrier's curvature
     // lever arm is `f64::MAX` and every angular margin reads definite at a
     // lever no configuration is consumed over; from above, because the
     // parallel reading's Zero is what verifies the contact.
