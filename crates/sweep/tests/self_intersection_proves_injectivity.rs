@@ -5008,20 +5008,16 @@ fn a_ruling_across_united<T: Scalar>(turn: f64) -> topo::AtRestBody<T> {
 }
 
 /// **A wall and a cap sharing two arcs of one ellipse at a straight
-/// angle hold at `f64`** ([`a_ruling_across_united`], turned `0.3` and
-/// `0.5`), as built, turned about a generic axis, a hundred units off,
-/// moved off the dyadic grid and mirrored across a generic plane: the
-/// wall's corner of the two arcs is read as the ellipse on through their
-/// vertex with nothing past the shared cell, and the graph over the
-/// ellipse parts it from the cap. Red if a corner whose two edges are
-/// both shared is read on no chart.
-///
-/// At `Interval` every pose refuses `Uncertified { Departure }` on the
-/// wall and the cap: the lifted ellipses' frames are brackets, never one
-/// conic, so the wall reads its corner as one run of the two arcs, and
-/// the cap's corner has four walls, which nothing reads
-/// (`work/embedchart/a-planes-four-walls-at-one-vertex-are-read-by-no-presentation.md`):
-/// red when it is read, and then the pin goes.
+/// angle hold** ([`a_ruling_across_united`], turned `0.3` and `0.5`), at
+/// both scalars, as built, turned about a generic axis, a hundred units
+/// off, moved off the dyadic grid and mirrored across a generic plane.
+/// The wall's corner of the two arcs is read as one run through their
+/// vertex, and the cap, pinched there with four walls (the two arcs and
+/// the two lines where the prism's faces leave it), is read as that run
+/// with each line told by how it leaves the vertex onto the cap's side.
+/// Red if a corner whose two edges are both shared is read on no chart,
+/// or if a corner of two with straight walls beside that end at its
+/// vertex is read by no presentation.
 #[test]
 fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
     use geom_core::{Affine3, Vec3};
@@ -5055,22 +5051,132 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
         ));
         for (what, float, twin) in poses {
             assert_holds(&what, &injective(&float, None, BUDGET), &float);
-            let at_interval = injective(&twin, None, BUDGET).verdict;
-            let BoundVerdict::Refused(EngineRefusal::Uncertified {
-                a,
-                b,
-                arm: CertificateArm::Departure,
-                ..
-            }) = at_interval
-            else {
-                panic!("{what} at Interval: refuses uncertified: {at_interval:?}")
-            };
-            let kinds = [surface(&twin, a), surface(&twin, b)];
-            assert!(
-                matches!(kinds, [Surface::Cylinder { .. }, Surface::Plane { .. }]),
-                "{what} at Interval: the wall and the cap: {kinds:?}"
-            );
+            assert_holds(&what, &injective(&twin, None, BUDGET), &twin);
         }
+    }
+}
+
+/// **A flap through the pinched cap at its vertex never holds**, at
+/// either scalar. On [`a_ruling_across_united`] turned `0.3`, the cap
+/// holds four walls at the vertex `V` where the prism's edge leaves the
+/// rod's wall: the ellipse's two arcs and the two lines of the prism's
+/// faces. From `V`, on a prism face, hangs a triangle on two struts,
+/// one `0.3` above the cap and `0.3` along it into one of its sectors,
+/// between the arc and the line, the other as far below and back, so
+/// the flap crosses the cap along a segment `0.01` long from `V`, and
+/// the crossing is found only at the vertex. The flap shares `V` alone with the
+/// cap, which is read there as the ellipse through `V` with the lines
+/// beside it. Red if the cap is certified at its pinched vertex against
+/// a face that passes through it there.
+#[test]
+fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
+    fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
+        use geom_brep::EdgeCurveSpec;
+        use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+        use topo::test_support::plane;
+
+        let turn = 0.3_f64;
+        let mut body = a_ruling_across_united::<T>(turn).into_body();
+        let (s, c) = turn.sin_cos();
+        let v_at = [c, s, 0.5 + 0.2 * c];
+        let point = |body: &Body<T>, v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        let v = body
+            .vertices()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let p = point(&body, k);
+                let d = [mid(p.x) - v_at[0], mid(p.y) - v_at[1], mid(p.z) - v_at[2]];
+                d.iter().map(|x| x * x).sum::<f64>() < 1e-12
+            })
+            .expect("the cap's pinched vertex");
+        let face_of = |body: &Body<T>, he| {
+            body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face
+        };
+        let normal_z = |body: &Body<T>, f: FaceKey| match surface(body, f) {
+            Surface::Plane { frame } => Some(mid(frame.axis().z).abs()),
+            _ => None,
+        };
+        let starts: Vec<_> = body
+            .edges()
+            .flat_map(|(_, e)| [e.he_plus, e.he_minus])
+            .filter(|&he| body.get_half_edge(he).unwrap().start == v)
+            .collect();
+        let cap = starts
+            .iter()
+            .map(|&he| face_of(&body, he))
+            .find(|&f| normal_z(&body, f).is_some_and(|z| z > 0.5))
+            .expect("the cap");
+        let h = starts
+            .iter()
+            .copied()
+            .find(|&he| normal_z(&body, face_of(&body, he)).is_some_and(|z| z < 0.5))
+            .expect("a prism face at the vertex");
+        // Into the sector between the arc and the line: 67.5 degrees from
+        // the inward radial toward the rod's tangent.
+        let (inward, tangent) = ((-c, -s), (-s, c));
+        let (ci, si) = (67.5_f64.to_radians().cos(), 67.5_f64.to_radians().sin());
+        let d = (
+            ci * inward.0 + si * tangent.0,
+            ci * inward.1 + si * tangent.1,
+        );
+        // On the cap's plane `0.3` along `d` and `0.3` above it, and
+        // through the point `0.01` along `d` to as far below it.
+        let at = |along: f64, dz: f64| {
+            let (x, y) = (v_at[0] + along * d.0, v_at[1] + along * d.1);
+            Point3::new(
+                T::from_f64(x),
+                T::from_f64(y),
+                T::from_f64(0.5 + 0.2 * x + dz),
+            )
+        };
+        let p = point(&body, v);
+        let (a0, a1) = (at(0.3, 0.3), at(2.0 * 0.01 - 0.3, -0.3));
+        let fan = MevSite::Fan { he1: h, he2: h };
+        let strut0 = body.mev_line(fan, a0, tol()).unwrap();
+        let strut1 = body.mev_line(fan, a1, tol()).unwrap();
+        let flap = body
+            .mef(
+                MefSite::Chords {
+                    he1: strut0.he_minus,
+                    he2: strut1.he_minus,
+                },
+                EdgeCurveSpec::line_between(a0, a1),
+                FaceSurface::New {
+                    surface: plane(&[a0, p, a1], tol()),
+                    sense: true,
+                },
+                tol(),
+            )
+            .unwrap()
+            .face;
+        topo::mint_pcurves(&mut body, tol()).unwrap();
+        (body, cap, flap)
+    }
+    let (body, cap, flap) = flapped::<f64>();
+    let (twin, tc, tf) = flapped::<Interval>();
+    let (of, twin_of) = (
+        sheet(&body, "ScaffoldAtRest"),
+        sheet(&twin, "ScaffoldAtRest"),
+    );
+    for (scalar, report) in [
+        ("f64", injective_on(&of, Some(vec![cap, flap]), BUDGET)),
+        (
+            "Interval",
+            injective_on(&twin_of, Some(vec![tc, tf]), BUDGET),
+        ),
+    ] {
+        println!(
+            "[pinched flap] {scalar}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        assert!(
+            !matches!(report.verdict, BoundVerdict::Holds),
+            "{scalar}: the flap passes through the cap: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
     }
 }
 
