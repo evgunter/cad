@@ -154,7 +154,7 @@ The 12 at every N are 10 sphere faces and 2 cone faces (the most is `reach_probe
 ### What the traces say about "5 is expected"
 
 - **The walked cylinder's quarter turn is real** (trace 2, measured): it folds at N = 4 and cannot at N = 5.
-- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Under the rule above ("a refusal the lane cannot cure"), that is a width of the torus arm, and it holds N above 5. Its width is not derived.
+- **It is not what binds.** At N = 5 a natural body, a torus (R 1, r 0.25) less the box x ≥ 0.5, refuses `FoldedTriangle` at δ 1e9 and δ 1 without the test switch (trace 1). The chart arm's fold cure runs 31 rounds and then refuses; the same face takes no round at 6 or 8 (traces 1 and 4). Trace 6 reads it: it is not a width of the torus arm but a rim-chord fold (a third corner past the chord's line), which a thin torus less a box reaches at N = 8 already (`a-thin-torus-less-a-box-folds-past-its-rim-chord`). A smaller N reaches it sooner, but it does not hold N up.
 - **The natural N = 4 refusal on the bored ball is the join's**, not the walk's (trace 1): `join::held`, splitting a quarter-turn side of a torus face.
 - **6 adds only the pole-circle cell at δ 0.2** (trace 5): its fold cure takes 2 rounds at 8 and exhausts the budget at 6, in a class that already refuses at 8 at three finer δ. 5 adds nothing to that row.
 - **A walked shallow frustum folds at N = 8** (trace 3, filed `a-shallow-frustum-walks-into-a-fold`). This is a defect reachable today, not a width.
