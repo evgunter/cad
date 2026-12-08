@@ -162,3 +162,16 @@ What moved:
 **AGREED after eleven rounds.** The two README additions are A's round 10 texts, which both sign. The `[ev]` PR 8761 was updated at 03:17Z: the README (commit `3dc6a4b6471`), the fork-log row's reconciliation and to-Ev cells (`c3447973c17`), and the body, which now carries each designer's final For Ev whole and each first report, labels only. The count (7i) is out; the body says it is being counted and that a count against the expectation brings the text back to the designers.
 
 Orchestrator's errors this fork, for the readout: the `[ev]` PR was opened after round 6 while three measurements were still out, and one of them (7e) overturned its first addition within hours; a hold note went on the body at once. The commit `3dc6a4b6471` names a fork-log change it does not carry (a script failed between the two edits); the next commit says so.
+
+## Round 12 (sent 2026-12-08T04:35Z; replies `...-round12-A.md`, `...-round12-B.md`): reopened by the count
+
+The agreement of round 11 stood for the rule and was reopened for one sentence by the lane's count (7i and its follow-ups, landed as PR 8770 and PR 8772): on the frustum at height 0.0231 main refuses with a strict fold and the lens test read in space fires, while the unrolled chords cross only below 0.0228, so the signed reason sentence ("such a face unrolls flat, so … the chorded boundary crosses itself, or its loops no longer nest") is not true of that face.
+
+Dispatched: both designers, resumed. Shown: the same file (`tesslane-fork11-round12/for-both.md`): five questions and the lane's three reports whole. Tokens as the harness reports them after the round: A 177,378, B 308,189.
+
+What moved:
+- **Both AMEND the reason sentence, and both put "read in space" into the text.** They wrote different sentences. B: the crossing argument for the plane; on a cylinder or cone the chords leave the surface; and the list of three surfaces rests on the count, stated as a count. A: a geometric reason (in the unrolling the point is past the chord or only just inside it, and just inside it the only triangle the chord can take is the fold), marked likely, computed to leading order and measured on one frustum.
+- **Ties, five pieces a turn, the torus control: both STAND.** Both: at five the lens is deeper and the filled hole more frequent, which bears on PR 8752's order (the `region.rs` refusal before N moves), not on this text. Both: a rule for a torus or sphere would be a different test.
+- Both ask that the disc less a tangent rod at a fine δ (meshed with a non-manifold edge where four faces meet) get its own look.
+
+Round 13 (`...-round13-questions.md`, sent 04:38Z): each shown the other's round 12 reply whole; one text for the reason.
