@@ -83,10 +83,11 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
 - **Account identifiers stay off GitHub** (Ev, #355): no email addresses or
   personal identifiers in issues, PRs, comments, commits or committed
   files — with the exception of Ev's own public identity, the account
-  `evgunter` and the address `evgunter@gmail.com`, which signs every commit
-  already and is the contact address `.github/workflows/nightly.yml`
-  publishes. Hazards around the rest of the merge-only workflow:
-  `memories/git-workflow.md`.
+  `evgunter` and the address `evgunter@gmail.com`, the contact address
+  `.github/workflows/nightly.yml` publishes. Agents commit under the
+  session's default identity (`Claude <noreply@anthropic.com>`); nothing
+  requires a commit to carry Ev's. Hazards around the rest of the
+  merge-only workflow: `memories/git-workflow.md`.
 
 ## Working style
 
