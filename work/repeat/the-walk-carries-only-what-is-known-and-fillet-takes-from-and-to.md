@@ -16,7 +16,7 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 
 ## What changes
 
-- **The state.** A tip is one of five shapes plus `Closed`: plain point, written bearing over a plain point, leg end, corner, continued. The entry is one value, `start(p)`, replacing `Open`, `.at` and `.to`. The two shapes with no incoming bearing are the start's by type: only `start(p)` and a director on it construct them. That is what is known so far about the position, the incoming bearing and the outgoing bearing (unbound / continued / written). The outgoing mode lives in the type, and `DynTip` has exactly these arms.
+- **The state.** A tip is one of five shapes plus `Closed`: plain point, the start's absolute bearing, leg end, an absolute bearing at a leg end, a relative bearing. The outgoing bearing is unbound, absolute (`.angle`, `.toward`) or relative (`.tangent()`, `.cusp()`, `.turn(δ)`, an `along` tangent point), bounded by the incoming slot (`Outgoing<Absent>` = {Unbound, Absolute}); the joint (smooth, reversed, corner) is a value of the bearing. The entry is one value, `start(p)`, replacing `Open`, `.at` and `.to`. The two shapes with no incoming bearing are the start's by type: only `start(p)` and a director on it construct them. The outgoing mode lives in the type, and `DynTip` has exactly these arms.
 - **The walk carries that state and nothing else.** These are deleted from the types, not left empty:
   - `Walk::pending` and `Pending`;
   - `Walk::resolve` and `Walk::land`;
