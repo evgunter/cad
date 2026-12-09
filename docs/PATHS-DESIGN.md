@@ -269,10 +269,10 @@ bearing-taking by its mode (§2 Fillet). Every leg ends at a leg end.
   (§2a item 6): `End` takes its departure from the bound direction
   and derives its end direction, `arc_onto` takes its end direction
   from its target (`Point(p, dir)`, `Start(dir)` or
-  `StartArrivesTangent`) and derives its departure;
-  {tangent-both + r} =
-  the fillet family (§ below), which alone inserts an arc tangent
-  to two carriers at their virtual corner.
+  `StartArrivesTangent`) and derives its departure. An arc
+  tangent at both ends is not an arc leg: it is a fillet (§2
+  Fillet), which takes a radius and fits the arc to both sides at
+  their virtual corner.
 - **NURBS legs** — specified here, not built: `ProfileLoop` has no
   NURBS segment to lower to, so they wait on the segment vocabulary
   (PROFILES-V2 VQ7). Rigid authored data (clamped, w > 0, the PR 3
