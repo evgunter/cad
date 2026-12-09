@@ -34,12 +34,13 @@
 //!   stretch of the span, the quotient rule `C′ = (A′ − C·w′)/w` on the
 //!   stretch's homogeneous controls (the
 //!   convex-hull property boxes `A′`, `w′`, `w` and `C`), so a rational
-//!   image is read as a polynomial one is.
+//!   image is read as a polynomial one is; at a point, the derivative
+//!   there from either side (`point_rate`).
 //!
 //! **Typed refusals** ([`NoSpeedBound`]): a span with no forward bracket
 //! (`NotASpan`); a net read past its
-//! domain (`OutsideDomain`), or one with a stretch of no positive width
-//! or weight (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
+//! domain (`OutsideDomain`), or one with a stretch of no positive weight
+//! (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
 //! closed form off its regime (`OffRegime`: a spiric off the two-oval
 //! regime, a focal section with `|β|` not decidedly below 1); a projected
 //! piece whose lever off the chart's singular set does not decide
