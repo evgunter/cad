@@ -113,7 +113,13 @@ fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
     let (host, i) = instance(doc("cut-of-a-placed-instance-host"), part);
     let (host, t) = tool(host);
     let (host, placed) = put(host, fixture::stood(i));
-    let (host, cut) = put(host, Node::Subtract { from: placed.into(), tool: t.into() });
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: placed.into(),
+            tool: t.into(),
+        },
+    );
     let host = set_product(&host, cut);
     let rows = unproven(&host, &opts);
     eprintln!("{rows:#?}");
@@ -137,7 +143,13 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
             vec![ivar],
         ))),
     );
-    let (host, cut) = put(host, Node::Subtract { from: picked.into(), tool: t.into() });
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: picked.into(),
+            tool: t.into(),
+        },
+    );
     let host = set_product(&host, cut);
     let rows = unproven(&host, &opts);
     eprintln!("{rows:#?}");
