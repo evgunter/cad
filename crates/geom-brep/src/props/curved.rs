@@ -412,9 +412,7 @@ pub fn iso_rectangle_sides<T: Decide>(
 ) -> Result<Vec<IsoFamily>, PropsError> {
     if let Some(chart) = IsoChart::of(surface) {
         for e in outer {
-            if !chart.reads(&e.carrier) {
-                return Err(chart.kind_refusal(e, band));
-            }
+            chart.admits(e, band)?;
         }
     }
     match *surface {
@@ -472,15 +470,38 @@ pub fn iso_rectangle_sides<T: Decide>(
 }
 
 /// **The carrier kinds each iso parse reads**, and the refusal every
-/// other kind gets: a line or a circle on a cylinder or a cone, a circle
-/// on a sphere or a torus (a spindle reads as a torus). The one home of
-/// each parse's non-iso arm and of [`require_iso_rectangle`]'s first
+/// other kind gets: a line or a circle on a cylinder or a cone
+/// ([`RuledChart`]), a circle on a sphere or a torus ([`RoundChart`];
+/// a spindle reads as a torus). Each family's `read` is the one home of
+/// its parses' carrier match and of [`require_iso_rectangle`]'s first
 /// pass, which asks it of every edge before any parse decides anything,
 /// so a face carrying a carrier of no iso kind is decided no rectangle
 /// wherever its loop starts, rather than escalating on an earlier edge
-/// in band.
+/// in band. A read answers the carrier in the family's own type, so a
+/// parse matches only the kinds it reads.
+///
+/// **The refusal.**
+///
+/// - A kind that lies on such a surface (an ellipse on a cylinder or a
+///   cone, a curved cut; a spiric on a torus) is outside the inventory:
+///   [`PropsError::NotIsoRectangle`], or [`PropsError::Unimplemented`]
+///   for a spline or a periodic curve, which no parse has a reading of
+///   whatever it lies on.
+/// - A kind that lies on no such surface (a line or an ellipse on a
+///   sphere or a torus, whose plane sections are circles or no conic; a
+///   spiric off its torus) is data that contradicts itself unless it is
+///   within band of the surface. That is decided on the refusing path,
+///   by the edge's greatest distance from the surface over nine points
+///   of its span ([`off_surface_or`]).
 #[derive(Clone, Copy)]
 enum IsoChart<T: Real> {
+    Ruled(RuledChart<T>),
+    Round(RoundChart<T>),
+}
+
+/// The cylinder and the cone: generators (lines) and rims (circles).
+#[derive(Clone, Copy)]
+enum RuledChart<T: Real> {
     Cylinder {
         origin: Point3<T>,
         axis: Vec3<T>,
@@ -492,11 +513,15 @@ enum IsoChart<T: Real> {
         sin_a: T,
         cos_a: T,
     },
+}
+
+/// The sphere and the torus: rims and meridians, every one a circle.
+#[derive(Clone, Copy)]
+enum RoundChart<T: Real> {
     Sphere {
         center: Point3<T>,
         radius: T,
     },
-    /// A torus or a spindle: `major` is signed on the lemon.
     Torus {
         center: Point3<T>,
         axis: Vec3<T>,
@@ -505,184 +530,216 @@ enum IsoChart<T: Real> {
     },
 }
 
+/// A carrier a [`RuledChart`] reads.
+enum Ruled<T: Real> {
+    Line(geom::Line<T>),
+    Circle(geom::Circle<T>),
+}
+
 impl<T: Real> IsoChart<T> {
-    /// The parse `surface` is read by; `None` on a plane or a spline
-    /// chart, which the door answers by its own arms.
     fn of(surface: &Surface<T>) -> Option<Self> {
         match *surface {
-            Surface::Cylinder { frame, radius } => Some(Self::Cylinder {
+            Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder {
                 origin: frame.origin(),
                 axis: frame.axis(),
                 radius: radius.get(),
-            }),
-            Surface::Cone { frame, half_angle } => Some(Self::Cone {
+            })),
+            Surface::Cone { frame, half_angle } => Some(Self::Ruled(RuledChart::Cone {
                 apex: frame.origin(),
                 axis: frame.axis(),
                 sin_a: half_angle.sin(),
                 cos_a: half_angle.cos(),
-            }),
-            Surface::Sphere { frame, radius } => Some(Self::Sphere {
+            })),
+            Surface::Sphere { frame, radius } => Some(Self::Round(RoundChart::Sphere {
                 center: frame.origin(),
                 radius: radius.get(),
-            }),
+            })),
             Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
                 let (major_radius, minor_radius) = surface.revolved_radii();
-                Some(Self::Torus {
+                Some(Self::Round(RoundChart::Torus {
                     center: frame.origin(),
                     axis: frame.axis(),
                     major: major_radius,
                     minor: minor_radius,
-                })
+                }))
             }
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 
-    /// Whether this parse reads `carrier`'s kind as a rim or a meridian.
-    fn reads(self, carrier: &Curve3<T>) -> bool {
-        matches!(
-            (self, carrier),
-            (
-                Self::Cylinder { .. } | Self::Cone { .. },
-                Curve3::Line(_) | Curve3::Circle(_)
-            ) | (Self::Sphere { .. } | Self::Torus { .. }, Curve3::Circle(_))
-        )
+    /// Whether the chart reads `e`'s carrier, and its refusal if not.
+    fn admits(self, e: &LoopEdge<T>, band: Band) -> Result<(), PropsError>
+    where
+        T: Decide,
+    {
+        match self {
+            Self::Ruled(chart) => chart.read(e, band).map(drop),
+            Self::Round(chart) => chart.read(e, band).map(drop),
+        }
     }
 
-    /// The point `p`'s distance from the surface: from the cylinder
-    /// and the sphere, `|‖w‖ − R|` for its offset `w` from the axis or
-    /// the centre, read through [`geom_core::radius_gap`] (the zero form
-    /// for a point built at the radius); from the cone (both nappes),
-    /// `|ρ·cos α − |h|·sin α|`; from the torus,
-    /// `|√((ρ − R)² + h²) − r|`, `ρ` and `h` the point's radius and height
-    /// about the axis (about the apex on the cone).
+    /// The point `p`'s distance from the surface ([`RuledChart::distance`],
+    /// [`RoundChart::distance`]).
+    #[cfg(test)]
     fn distance(self, p: Point3<T>) -> T {
-        let about = |o: Point3<T>, axis: Vec3<T>| {
-            let w = p - o;
-            let h = w.dot(axis);
-            (w - axis * h, h)
-        };
-        let wall = |w: Vec3<T>, radius: T| w.radius_gap(radius).abs();
+        match self {
+            Self::Ruled(chart) => chart.distance(p),
+            Self::Round(chart) => chart.distance(p),
+        }
+    }
+}
+
+/// `p`'s offset from the line through `o` along `axis`, split into its
+/// radial vector and its height along `axis`.
+fn about_axis<T: Real>(p: Point3<T>, o: Point3<T>, axis: Vec3<T>) -> (Vec3<T>, T) {
+    let w = p - o;
+    let h = w.dot(axis);
+    (w - axis * h, h)
+}
+
+/// `|‖w‖ − R|`, read through [`geom_core::radius_gap`] (the zero form
+/// for a point built at the radius).
+fn wall_gap<T: Real>(w: Vec3<T>, radius: T) -> T {
+    w.radius_gap(radius).abs()
+}
+
+impl<T: Real> RuledChart<T> {
+    /// The point `p`'s distance from the surface: from the cylinder
+    /// `|‖w‖ − R|` for its offset `w` from the axis ([`wall_gap`]); from
+    /// the cone (both nappes), `|ρ·cos α − |h|·sin α|`, `ρ` and `h` the
+    /// point's radius and height about the axis from the apex.
+    fn distance(self, p: Point3<T>) -> T {
         match self {
             Self::Cylinder {
                 origin,
                 axis,
                 radius,
-            } => wall(about(origin, axis).0, radius),
+            } => wall_gap(about_axis(p, origin, axis).0, radius),
             Self::Cone {
                 apex,
                 axis,
                 sin_a,
                 cos_a,
             } => {
-                let (w, h) = about(apex, axis);
+                let (w, h) = about_axis(p, apex, axis);
                 (w.norm() * cos_a - h.abs() * sin_a).abs()
             }
-            Self::Sphere { center, radius } => wall(p - center, radius),
+        }
+    }
+
+    /// `e`'s carrier as a generator or a rim candidate, or the refusal
+    /// its kind gets ([`IsoChart`]).
+    fn read(self, e: &LoopEdge<T>, band: Band) -> Result<Ruled<T>, PropsError>
+    where
+        T: Decide,
+    {
+        match e.carrier {
+            Curve3::Line(line) => Ok(Ruled::Line(line)),
+            Curve3::Circle(circle) => Ok(Ruled::Circle(circle)),
+            Curve3::Ellipse(..) => Err(PropsError::NotIsoRectangle {
+                what: match self {
+                    Self::Cylinder { .. } => {
+                        "cylinder boundary carries an ellipse arc (curved cut) — route through \
+                         topo::mass_properties, whose quadrature lane consumes the stored \
+                         pcurves this key-free pass cannot see"
+                    }
+                    Self::Cone { .. } => {
+                        "cone boundary carries an ellipse arc (a tilted-section cut) — not a \
+                         rim or a generator, so this iso parse has no reading of it \
+                         (`cone_face_closed_form` measures such a face by its vector area)"
+                    }
+                },
+            }),
+            Curve3::Nurbs(_) | Curve3::Periodic(_) => Err(PropsError::Unimplemented),
+            Curve3::Spiric { .. } => Err(off_surface_or(
+                |p| self.distance(p),
+                e,
+                PropsError::Unimplemented,
+                band,
+            )),
+        }
+    }
+}
+
+impl<T: Real> RoundChart<T> {
+    /// The point `p`'s distance from the surface: from the sphere
+    /// `|‖w‖ − R|` for its offset `w` from the centre ([`wall_gap`]);
+    /// from the torus `|√((ρ − R)² + h²) − r|`, `ρ` and `h` the point's
+    /// radius and height about the axis.
+    fn distance(self, p: Point3<T>) -> T {
+        match self {
+            Self::Sphere { center, radius } => wall_gap(p - center, radius),
             Self::Torus {
                 center,
                 axis,
                 major,
                 minor,
             } => {
-                let (w, h) = about(center, axis);
+                let (w, h) = about_axis(p, center, axis);
                 (((w.norm() - major).powi(2) + h.powi(2)).sqrt() - minor).abs()
             }
         }
     }
 
-    /// The refusal an edge of a kind this parse does not read gets.
-    ///
-    /// - A kind that lies on such a surface (an ellipse on a cylinder or
-    ///   a cone, a curved cut; a spiric on a torus; a line where only
-    ///   circles bound a torus is not one) is outside the inventory:
-    ///   [`PropsError::NotIsoRectangle`], or [`PropsError::Unimplemented`]
-    ///   for a spline or a periodic curve, which this parse has no
-    ///   reading of whatever it lies on.
-    /// - A kind that lies on no such surface (a line or an ellipse on a
-    ///   sphere or a torus, whose plane sections are circles or no
-    ///   conic; a spiric off its torus) is data that contradicts itself
-    ///   unless it is within band of the surface. That is decided here,
-    ///   on the refusing path, by the edge's greatest distance from the
-    ///   surface over nine points of its span
-    ///   (`props_carrier_on_surface`): a decided miss is
-    ///   [`PropsError::OffSurface`]; an edge the band cannot tell from
-    ///   the surface escalates; one within band keeps its kind's class.
-    ///   Nine points are a lower bound on the distance, so a miss is
-    ///   sound and a reading of zero is the kind's class, as it was
-    ///   before the distance was read. A sample whose distance is poison
-    ///   poisons the margin ([`Real::max`] propagates it), and the
-    ///   decision answers [`PropsError::Escalated`] with the poisoned
-    ///   margin as its diagnostic: no reading of where the edge lies is
-    ///   made of a carrier that names no finite point.
-    ///
-    /// A kind the parse reads has no refusal here, and reaching this
-    /// with one is the parse's own defect.
-    fn kind_refusal(self, e: &LoopEdge<T>, band: Band) -> PropsError
+    /// `e`'s carrier circle, or the refusal its kind gets ([`IsoChart`]).
+    fn read(self, e: &LoopEdge<T>, band: Band) -> Result<geom::Circle<T>, PropsError>
     where
         T: Decide,
     {
-        let not_iso = |what| PropsError::NotIsoRectangle { what };
+        let not_circle = match self {
+            Self::Sphere { .. } => "sphere boundary edge is not a circle",
+            Self::Torus { .. } => "torus boundary edge is not a circle",
+        };
         let class = match (self, &e.carrier) {
-            (Self::Cylinder { .. } | Self::Cone { .. }, Curve3::Line(_) | Curve3::Circle(_))
-            | (Self::Sphere { .. } | Self::Torus { .. }, Curve3::Circle(_)) => {
-                unreachable!(
-                    "every caller hands a carrier the chart does not read ([`IsoChart::reads`]): \
-                     a parse's non-line, non-circle arm, or a carrier `reads` refused"
-                )
-            }
-            (Self::Cylinder { .. }, Curve3::Ellipse(..)) => {
-                return not_iso(
-                    "cylinder boundary carries an ellipse arc (curved cut) — route through \
-                     topo::mass_properties, whose quadrature lane consumes the stored pcurves \
-                     this key-free pass cannot see",
-                );
-            }
-            (Self::Cone { .. }, Curve3::Ellipse(..)) => {
-                return not_iso(
-                    "cone boundary carries an ellipse arc (a tilted-section cut) — not a rim \
-                     or a generator, so this iso parse has no reading of it \
-                     (`cone_face_closed_form` measures such a face by its vector area)",
-                );
-            }
-            (_, Curve3::Nurbs(_) | Curve3::Periodic(_)) => return PropsError::Unimplemented,
+            (_, Curve3::Circle(circle)) => return Ok(*circle),
+            (_, Curve3::Nurbs(_) | Curve3::Periodic(_)) => return Err(PropsError::Unimplemented),
             // A spiric rim of a hollowed torus wall lies on the torus and
             // is neither rim nor meridian.
             (Self::Torus { .. }, Curve3::Spiric { .. }) => {
-                return not_iso("torus boundary edge is not a circle");
+                return Err(PropsError::NotIsoRectangle { what: not_circle });
             }
-            (
-                Self::Cylinder { .. } | Self::Cone { .. } | Self::Sphere { .. },
-                Curve3::Spiric { .. },
-            ) => PropsError::Unimplemented,
-            (Self::Sphere { .. }, Curve3::Line(_) | Curve3::Ellipse(..)) => {
-                not_iso("sphere boundary edge is not a circle")
-            }
-            (Self::Torus { .. }, Curve3::Line(_) | Curve3::Ellipse(..)) => {
-                not_iso("torus boundary edge is not a circle")
+            (Self::Sphere { .. }, Curve3::Spiric { .. }) => PropsError::Unimplemented,
+            (_, Curve3::Line(_) | Curve3::Ellipse(..)) => {
+                PropsError::NotIsoRectangle { what: not_circle }
             }
         };
-        // Nine points of the span, `t0` and eight steps of an eighth of
-        // it, stepped in `T`. `Real::max` propagates poison, so a sample
-        // that evaluates to no finite point poisons the margin, and the
-        // decision's poison arm answers it (escalated, the poisoned
-        // margin its diagnostic) rather than the fold dropping it.
-        let step = (e.t1 - e.t0) / T::from_f64(8.0);
-        let mut t = e.t0;
-        let mut miss = T::zero();
-        for _ in 0..=8 {
-            miss = miss.max(self.distance(e.carrier.eval(t)));
-            t = t + step;
-        }
-        match require_zero(
-            "props_carrier_on_surface",
-            Margin::of(miss),
-            band,
-            Premise::OnSurface,
-        ) {
-            Ok(()) => class,
-            Err(off) => off,
-        }
+        Err(off_surface_or(|p| self.distance(p), e, class, band))
+    }
+}
+
+/// `class` for an edge within band of its surface, by its greatest
+/// distance from it (`distance`) over nine points of its span
+/// (`props_carrier_on_surface`): a decided miss is
+/// [`PropsError::OffSurface`]; an edge the band cannot tell from the
+/// surface escalates. Nine points are a lower bound on the distance, so
+/// a miss is sound and a reading of zero is the kind's class. A sample
+/// whose distance is poison poisons the margin ([`Real::max`] propagates
+/// it), and the decision answers [`PropsError::Escalated`] with the
+/// poisoned margin as its diagnostic: no reading of where the edge lies
+/// is made of a carrier that names no finite point.
+fn off_surface_or<T: Decide>(
+    distance: impl Fn(Point3<T>) -> T,
+    e: &LoopEdge<T>,
+    class: PropsError,
+    band: Band,
+) -> PropsError {
+    // Nine points of the span, `t0` and eight steps of an eighth of it,
+    // stepped in `T`.
+    let step = (e.t1 - e.t0) / T::from_f64(8.0);
+    let mut t = e.t0;
+    let mut miss = T::zero();
+    for _ in 0..=8 {
+        miss = miss.max(distance(e.carrier.eval(t)));
+        t = t + step;
+    }
+    match require_zero(
+        "props_carrier_on_surface",
+        Margin::of(miss),
+        band,
+        Premise::OnSurface,
+    ) {
+        Ok(()) => class,
+        Err(off) => off,
     }
 }
 
@@ -967,8 +1024,7 @@ fn linear_rims_at_extremes<T: Decide, L: RimLevel<T>>(
     b: &LinearBoundary<T, L>,
     band: Band,
 ) -> Result<(), PropsError> {
-    let (lo, hi) = min_max(&b.levels)?;
-    match unanimous_rim_side(b, (lo, hi), band) {
+    match unanimous_rim_side(b, L::extremes(&b.levels)?, band) {
         Ok(_) | Err(PropsError::DegenerateFace) => Ok(()),
         Err(e) => Err(e),
     }
@@ -1197,10 +1253,9 @@ trait RimLevel<T: Real>: Copy {
     /// A difference in the level's own units as a point deviation.
     fn meter(d: T, arms: Self::Arms) -> Margin<T>;
 
-    /// The face's extreme levels `(lo, hi)` lifted into this
-    /// representation, `cosines` the ones carried beside `levels`
-    /// ([`LinearBoundary::cosines`]).
-    fn ends(levels: &[T], cosines: &[T], lo_hi: (T, T)) -> (Self, Self);
+    /// The face's two extreme levels in this representation, their
+    /// primaries the extent `(lo, hi)` folded over `levels`'.
+    fn extremes(levels: &[Self]) -> Result<(Self, Self), PropsError>;
 }
 
 /// Cylinder/cone: the level is the axial/slant arc length `v` itself,
@@ -1237,8 +1292,9 @@ impl<T: Real> RimLevel<T> for LengthLevel<T> {
         Margin::of(d)
     }
 
-    fn ends(_: &[T], _: &[T], (lo, hi): (T, T)) -> (Self, Self) {
-        (Self(lo), Self(hi))
+    fn extremes(levels: &[Self]) -> Result<(Self, Self), PropsError> {
+        let (lo, hi) = min_max(levels.iter().map(|l| l.0))?;
+        Ok((Self(lo), Self(hi)))
     }
 }
 
@@ -1263,23 +1319,24 @@ impl<T: Real> RimLevel<T> for UnitLevel<T> {
         Margin::levered(d, arms.level)
     }
 
-    /// Each extreme's cosine is the one carried beside the level at it,
-    /// selected by sine; the interval scalar hulls the cosines of levels
-    /// its sines cannot tell apart, which near a pole are one latitude's.
-    fn ends(levels: &[T], cosines: &[T], (lo, hi): (T, T)) -> (Self, Self) {
-        let (Some((&s0, rest)), Some(&c0)) = (levels.split_first(), cosines.first()) else {
-            unreachable!("the extent (lo, hi) was folded over these levels, so there is one")
+    /// Each extreme's cosine is the one its level carries, selected by
+    /// sine; the interval scalar hulls the cosines of levels its sines
+    /// cannot tell apart, which near a pole are one latitude's.
+    fn extremes(levels: &[Self]) -> Result<(Self, Self), PropsError> {
+        let Some((&first, rest)) = levels.split_first() else {
+            return Err(empty_boundary());
         };
+        let (lo, hi) = min_max(levels.iter().map(|l| l.0))?;
         let at = |toward: T| {
-            let (mut s, mut c) = (s0, c0);
-            for (&si, &ci) in rest.iter().zip(&cosines[1..]) {
-                // `≤ 0` when `si` is at least as far toward the extreme.
-                let d = (si - s) * toward;
-                (s, c) = (d.select_le_zero(si, s), d.select_le_zero(ci, c));
-            }
-            c
+            rest.iter()
+                .fold(first, |at, &l| {
+                    // `≤ 0` when `l` is at least as far toward the extreme.
+                    let d = (l.0 - at.0) * toward;
+                    Self(d.select_le_zero(l.0, at.0), d.select_le_zero(l.1, at.1))
+                })
+                .1
         };
-        (Self(lo, at(T::one())), Self(hi, at(-T::one())))
+        Ok((Self(lo, at(T::one())), Self(hi, at(-T::one()))))
     }
 }
 
@@ -1377,31 +1434,12 @@ impl<T> RimArms<T, Lever<T>> {
 }
 
 /// **Whether a rim level is one of the face's two extremes**, for
-/// [`require_rims_at_extremes`], on two axes:
-///
-/// * **the metric.** A `Unit` pair's deviation is the CHORD
-///   `√(Δs² + Δc²)` between the two directions, at `arms.level`.
-///   Deciding the two components separately decides a different
-///   quantity (it admits a pair up to `√2` further apart). **On both
-///   `Unit` kinds that chord IS the distance a point moves**: on the
-///   torus the Hausdorff distance between the two rim circles, on the
-///   sphere the direction separation at `R` (~the geodesic rim
-///   separation). The sphere's pair carries its `cos v` for exactly
-///   this — an axial-only `(sin v, 0)` pair shrinks by `cos v̄`
-///   toward the poles and merges genuinely distinct near-polar rims
-///   in the ACCEPTING direction (retired audit note N7). The
-///   retirement is the CHORD's: the sphere's `props_rim_side` and
-///   `props_face_extent` margins still meter axial sine differences
-///   and understate near the poles in the refusing direction — open
-///   as audit note N8, deliberately untouched here.
-/// * **the lever.** The chord is metered at [`RimArms::level`], which
-///   on the torus is `minor`. Metering it at `major` overstates by
-///   `major / minor` — audit note N1, now retired: the arms are
-///   separate fields, so the azimuthal margins keep `major` without
-///   the level margin borrowing it.
-///
-/// The NEARER extreme is what is decided (`props_rim_level`), so a rim
-/// sitting exactly on one extreme is not made to escalate by the other.
+/// [`require_rims_at_extremes`]: the gap to the NEARER extreme
+/// ([`RimLevel::gap`]), metered per kind ([`RimLevel::meter`]) and
+/// decided as `props_rim_level`, so a rim sitting exactly on one extreme
+/// is not made to escalate by the other. A [`UnitLevel`] gap is the
+/// direction chord at [`RimArms::level`] (the sphere's `R`, the torus's
+/// `minor`), which on both kinds is the distance a point moves.
 fn level_coincides_as<T: Decide, L: RimLevel<T>>(
     level: L,
     (lo, hi): (L, L),
@@ -1460,16 +1498,18 @@ fn level_coincides_as<T: Decide, L: RimLevel<T>>(
 ///
 /// `ends` are the two extreme levels in the SAME representation the
 /// rims carry ([`RimLevel`]) — the torus's from its anchor meridian's
-/// stored span, the linearly-leveled kinds' from `min_max`. Every
+/// stored span, the linearly-leveled kinds' from
+/// [`RimLevel::extremes`]. Every
 /// decision below is [`level_coincides_as`].
 ///
 /// **The margin is not always exactly zero.** On the ordinary
-/// `Length`-leveled domain it is: `min_max` folds the rim levels
-/// among the rest, so each rim's own level IS one of the extremes and
-/// the difference is bitwise 0. A `Unit` pair's margin carries a
-/// rounding-scale second-component residual even then (the lift
-/// recomputes the extreme's cosine from its sine, the rim reads its
-/// own off stored data). It is a different expression whenever a
+/// [`LengthLevel`] domain it is: [`RimLevel::extremes`] folds the rim
+/// levels among the rest, so each rim's own level IS one of the
+/// extremes and the difference is bitwise 0. A [`UnitLevel`] margin can
+/// carry a rounding-scale cosine residual even then: the extreme
+/// carries the cosine of the level the sine fold selected, which may be
+/// a meridian end's reading of the rim's latitude rather than the rim's
+/// own. It is a different expression whenever a
 /// MERIDIAN endpoint sets `lo` or `hi` — then the margin is the rim's
 /// disagreement with that endpoint, a real quantity this predicate
 /// decides. That case is subsumed upstream: a rim wobbled a nanometre
@@ -1495,47 +1535,34 @@ fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
 /// A linearly-leveled face's boundary, parsed once — **and the
 /// metering choice that goes with it**.
 ///
-/// The rims and levels are the parse; `arms` and `cosines` are the
-/// decisions about *how a level is compared*, and they live here
-/// because S81 was two sites making that decision independently and
-/// drifting apart. The flux lane and [`boundary_material_sign`] each
-/// need all four, and a kind's lever arms are not a thing two callers
-/// may each choose: change a kind's arms here and both move.
+/// The rims and levels are the parse; `arms` and the level type `L`
+/// are the decisions about *how a level is compared*, and they live
+/// here so no two callers choose a kind's metering apart: change a
+/// kind's arms here and every reader moves.
 struct LinearBoundary<T: Real, L: RimLevel<T>> {
     /// The face's rims, in traversal order.
     rims: Vec<Rim<T, L>>,
     /// Every level the face's boundary touches — rim levels, meridian
     /// ENDPOINT levels and, on the sphere, each meridian arc's
-    /// span-derived pole extremes — the list [`min_max`] folds.
-    levels: Vec<T>,
+    /// span-derived pole extremes — the list [`RimLevel::extremes`]
+    /// folds. A sphere level carries the latitude cosine read where the
+    /// level is found (a rim's `r_c/R`, a meridian end's distance from
+    /// the axis over `R`, a pole's zero): a cosine completed from the
+    /// sine as `√(1 − s²)` carries `√(2u)` near a pole.
+    levels: Vec<L>,
     /// The kind's lever arms ([`RimArms`]).
     arms: L::Arms,
-    /// On the sphere, each level's latitude cosine, beside it in
-    /// `levels` and read where the level is found (a rim's `r_c/R`, a
-    /// meridian end's distance from the axis over `R`, a pole's zero):
-    /// a cosine completed from the sine as `√(1 − s²)` carries `√(2u)`
-    /// near a pole. Empty for the cylinder and the cone, whose levels
-    /// are lengths.
-    cosines: Vec<T>,
     /// Each edge's iso family, in loop order: what the parse certified
     /// it to be, a meridian (`U`) or a rim (`V`).
     sides: Vec<IsoFamily>,
 }
 
-impl<T: Decide, L: RimLevel<T>> LinearBoundary<T, L> {
-    /// The face's extreme levels `(lo, hi)` lifted into the rims' own
-    /// [`RimLevel`] representation ([`RimLevel::ends`]).
-    fn ends(&self, lo_hi: (T, T)) -> (L, L) {
-        L::ends(&self.levels, &self.cosines, lo_hi)
-    }
-}
-
 /// `s_f` from `rim`'s level and the face's level range: the interior
 /// lies toward the opposite extreme, read off the signed offset
-/// `lo + hi − 2v` (positive when the rim sits at `lo`). Metered by the
-/// level's own dimension ([`RimLevel`]) — bare for `Length` (meters
-/// already), `× arms.level` for the dimensionless `Unit` primary
-/// component. The offset reads ONE rim and the face's own extent, so
+/// `lo + hi − 2v` (positive when the rim sits at `lo`), `v` the level's
+/// primary coordinate. Metered by the level's own dimension
+/// ([`RimLevel::meter`]) — bare for a [`LengthLevel`] (meters already),
+/// `× arms.level` for a [`UnitLevel`]'s dimensionless sine. The offset reads ONE rim and the face's own extent, so
 /// nothing about which rim a loop walk hands over first reaches it.
 ///
 /// Returns the **discrete** sign, definite by construction: a definite
@@ -1575,10 +1602,11 @@ fn rim_side<T: Decide, L: RimLevel<T>>(
 /// orientation.
 fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     b: &LinearBoundary<T, L>,
-    (lo, hi): (T, T),
+    ends: (L, L),
     band: Band,
 ) -> Result<Option<Sign>, PropsError> {
-    require_rims_at_extremes(&b.rims, b.ends((lo, hi)), b.arms, band)?;
+    require_rims_at_extremes(&b.rims, ends, b.arms, band)?;
+    let (lo, hi) = (ends.0.primary(), ends.1.primary());
     // Every rim's side, read as one ladder that checks its answers agree
     // ([`climb_agreeing`]). Agreement is symmetric, so "every rim agrees
     // with some rim" is one statement about the SET and does not depend
@@ -1700,11 +1728,11 @@ fn cylinder_chart<T: Decide>(
         for rim in &b.rims {
             rims.push((rim.level.0, rim.d_u_sign.unit::<T>() * rim.dt.get()));
         }
-        levels.extend(b.levels);
+        levels.extend(b.levels.iter().map(|l| l.0));
         spans.push((first_rim, length - length_before));
     }
     let windings = cylinder_windings(origin, axis.get(), radius, loops, &rims, &spans, band)?;
-    let (lo, hi) = min_max(&levels)?;
+    let (lo, hi) = min_max(levels.iter().copied())?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
         return Err(PropsError::NotIsoRectangle {
@@ -2211,11 +2239,16 @@ fn cylinder_boundary<T: Decide>(
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
     let mut rims = Vec::new();
-    let mut levels: Vec<T> = Vec::new();
+    let mut levels = Vec::new();
     let mut sides = Vec::with_capacity(edges.len());
+    let chart = RuledChart::Cylinder {
+        origin,
+        axis: axis.get(),
+        radius,
+    };
     for e in edges {
-        match e.carrier {
-            Curve3::Line(ref line) => {
+        match chart.read(e, band)? {
+            Ruled::Line(line) => {
                 // Incidence at the true distance from the cylinder over
                 // the span: the ends' radial residuals, and how far the
                 // segment sags inside between them ([`radial_sag`]).
@@ -2241,11 +2274,11 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::Inventory,
                 )?;
-                levels.push((e.p0() - origin).dot(axis.get()));
-                levels.push((e.p1() - origin).dot(axis.get()));
+                levels.push(LengthLevel((e.p0() - origin).dot(axis.get())));
+                levels.push(LengthLevel((e.p1() - origin).dot(axis.get())));
                 sides.push(IsoFamily::U);
             }
-            Curve3::Circle(conic_k) => {
+            Ruled::Circle(conic_k) => {
                 let (center, n_c, u_c) =
                     (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
@@ -2269,11 +2302,7 @@ fn cylinder_boundary<T: Decide>(
                 // within rounding of it at all four.
                 let Some(s) = s.nonzero() else {
                     let v_c = n_c.cross(u_c);
-                    let seat = IsoChart::Cylinder {
-                        origin,
-                        axis: axis.get(),
-                        radius,
-                    };
+                    let seat = chart;
                     let miss = [u_c, v_c, -u_c, -v_c]
                         .into_iter()
                         .map(|d| seat.distance(center + d * r_c))
@@ -2324,19 +2353,8 @@ fn cylinder_boundary<T: Decide>(
                     r_c,
                     band,
                 )?);
-                levels.push(v);
+                levels.push(LengthLevel(v));
                 sides.push(IsoFamily::V);
-            }
-            Curve3::Ellipse(..)
-            | Curve3::Nurbs(_)
-            | Curve3::Spiric { .. }
-            | Curve3::Periodic(_) => {
-                return Err(IsoChart::Cylinder {
-                    origin,
-                    axis: axis.get(),
-                    radius,
-                }
-                .kind_refusal(e, band));
             }
         }
     }
@@ -2346,25 +2364,24 @@ fn cylinder_boundary<T: Decide>(
         rims,
         levels,
         arms: RimArms::lengths(radius),
-        cosines: Vec::new(),
         sides,
     })
 }
 
 /// Fold a nonempty level list to (min, max).
-fn min_max<T: Real>(levels: &[T]) -> Result<(T, T), PropsError> {
-    let Some((&first, rest)) = levels.split_first() else {
-        return Err(PropsError::NotIsoRectangle {
-            what: "curved face with an empty boundary",
-        });
+fn min_max<T: Real>(levels: impl IntoIterator<Item = T>) -> Result<(T, T), PropsError> {
+    let mut levels = levels.into_iter();
+    let Some(first) = levels.next() else {
+        return Err(empty_boundary());
     };
-    let mut lo = first;
-    let mut hi = first;
-    for &l in rest {
-        lo = lo.min(l);
-        hi = hi.max(l);
+    Ok(levels.fold((first, first), |(lo, hi), l| (lo.min(l), hi.max(l))))
+}
+
+/// The refusal a face whose boundary holds no level gets.
+fn empty_boundary() -> PropsError {
+    PropsError::NotIsoRectangle {
+        what: "curved face with an empty boundary",
     }
-    Ok((lo, hi))
 }
 
 // ---------------------------------------------------------------------
@@ -2660,7 +2677,7 @@ fn cone_loops<T: Decide>(
 /// sides of the apex cross it ([`PropsError::NappeSpanning`]), and slants
 /// all at the apex bound nothing ([`PropsError::DegenerateFace`]).
 fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
-    let (lo, hi) = min_max(ends)?;
+    let (lo, hi) = min_max(ends.iter().copied())?;
     match (
         classify_as("props_cone_nappe", Margin::of(lo), band, PropsCheck::Exact)?,
         classify_as("props_cone_nappe", Margin::of(hi), band, PropsCheck::Exact)?,
@@ -3853,19 +3870,25 @@ fn cone_boundary<T: Decide>(
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
     let mut rims = Vec::new();
-    let mut levels: Vec<T> = Vec::new();
+    let mut levels = Vec::new();
     let mut generators = false;
     let mut sides = Vec::with_capacity(edges.len());
+    let chart = RuledChart::Cone {
+        apex,
+        axis: axis.get(),
+        sin_a,
+        cos_a,
+    };
     for e in edges {
-        match e.carrier {
-            Curve3::Line(geom::Line { dir, .. }) => {
+        match chart.read(e, band)? {
+            Ruled::Line(geom::Line { dir, .. }) => {
                 generators = true;
                 require_cone_generator(apex, axis, sin_a, cos_a, dir, e, band)?;
-                levels.push((e.p0() - apex).dot(axis.get()) / cos_a);
-                levels.push((e.p1() - apex).dot(axis.get()) / cos_a);
+                levels.push(LengthLevel((e.p0() - apex).dot(axis.get()) / cos_a));
+                levels.push(LengthLevel((e.p1() - apex).dot(axis.get()) / cos_a));
                 sides.push(IsoFamily::U);
             }
-            Curve3::Circle(circle) => {
+            Ruled::Circle(circle) => {
                 let (center, n_c) = (circle.frame().origin(), circle.axis());
                 let r_c = circle.radius();
                 let s = require_cone_circle(
@@ -3893,20 +3916,8 @@ fn cone_boundary<T: Decide>(
                     r_c,
                     band,
                 )?);
-                levels.push(v);
+                levels.push(LengthLevel(v));
                 sides.push(IsoFamily::V);
-            }
-            Curve3::Ellipse(..)
-            | Curve3::Nurbs(_)
-            | Curve3::Spiric { .. }
-            | Curve3::Periodic(_) => {
-                return Err(IsoChart::Cone {
-                    apex,
-                    axis: axis.get(),
-                    sin_a,
-                    cos_a,
-                }
-                .kind_refusal(e, band));
             }
         }
     }
@@ -3917,7 +3928,6 @@ fn cone_boundary<T: Decide>(
         rims,
         levels,
         arms,
-        cosines: Vec::new(),
         sides,
     };
     if !generators && !b.rims.is_empty() {
@@ -3951,7 +3961,7 @@ fn cone_apex_level<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<(), PropsError> {
-    let (lo, hi) = min_max(&b.levels)?;
+    let (LengthLevel(lo), LengthLevel(hi)) = LengthLevel::extremes(&b.levels)?;
     if classify_as(
         "props_rim_only_extent",
         Margin::of(hi - lo),
@@ -3968,7 +3978,7 @@ fn cone_apex_level<T: Decide>(
         unreachable!("a unanimous direction is read off at least one rim")
     };
     require_rim_only_closed(edges, du, b.arms.azimuth, band)?;
-    b.levels.push(T::zero());
+    b.levels.push(LengthLevel(T::zero()));
     Ok(())
 }
 
@@ -4050,14 +4060,13 @@ fn span_sum<T: Real, L>(rims: &[Rim<T, L>]) -> Option<Extent<T>> {
 }
 
 /// The cone's azimuthal lever arm: the first rim's own radius
-/// `|v|·sin α` (cone rims are `Length`-leveled, so the arm meters only
-/// the `Δu` margin of [`require_rim_only_closed`]).
+/// `|v|·sin α` (cone levels are lengths and read no arm, so this meters
+/// only the `Δu` margin of [`require_rim_only_closed`]).
 ///
 /// **The `T::one()` fallback is never metered against.** It is
 /// reachable — [`cone_boundary`] computes the arm before it knows
 /// whether there is a rim — but the fold that reads it runs only on a
-/// non-empty rim list, and [`unanimous_rim_side`] reads no arm on an
-/// empty one.
+/// non-empty rim list.
 fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
     rims.first()
         .map_or(T::one(), |rim| rim.level.0.abs() * sin_a)
@@ -5614,7 +5623,7 @@ fn sphere_meridian_span_levels<T: Decide>(
     arm: Lever<T>,
     axis: Vec3<T>,
     n_c: Vec3<T>,
-    (levels, cosines): (&mut Vec<T>, &mut Vec<T>),
+    levels: &mut Vec<UnitLevel<T>>,
     band: Band,
 ) -> Result<(), PropsError> {
     for (m, extreme) in sphere_meridian_pole_margins(e, center, radius, axis, n_c, band)? {
@@ -5633,8 +5642,7 @@ fn sphere_meridian_span_levels<T: Decide>(
         // is refused upstream by certification before this parse.
         match decide("props_meridian_pole", Margin::levered(m, arm), band) {
             Ok(Sign::Positive | Sign::Zero) | Err(_) => {
-                levels.push(extreme);
-                cosines.push(T::zero());
+                levels.push(UnitLevel(extreme, T::zero()));
             }
             Ok(Sign::Negative) => {}
         }
@@ -5658,7 +5666,7 @@ fn sphere_boundary<T: Decide>(
     band: Band,
 ) -> Result<LinearBoundary<T, UnitLevel<T>>, PropsError> {
     let mut rims = Vec::new();
-    let (mut levels, mut cosines): (Vec<T>, Vec<T>) = (Vec::new(), Vec::new());
+    let mut levels = Vec::new();
     // A point's latitude, its sine and cosine each off its own offset
     // from the centre: along the axis, and out from it.
     let latitude = |p: Point3<T>| {
@@ -5671,9 +5679,7 @@ fn sphere_boundary<T: Decide>(
     };
     let mut sides = Vec::with_capacity(edges.len());
     for e in edges {
-        let Curve3::Circle(conic_k) = e.carrier else {
-            return Err(IsoChart::Sphere { center, radius }.kind_refusal(e, band));
-        };
+        let conic_k = RoundChart::Sphere { center, radius }.read(e, band)?;
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis());
         let r_c = conic_k.radius();
@@ -5716,8 +5722,7 @@ fn sphere_boundary<T: Decide>(
                 // distinct near-polar rims.
                 let level = UnitLevel(sin_v, cos_v);
                 rims.push(Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?);
-                levels.push(sin_v);
-                cosines.push(cos_v);
+                levels.push(level);
                 sides.push(IsoFamily::V);
             }
             None => {
@@ -5755,8 +5760,7 @@ fn sphere_boundary<T: Decide>(
                 }
                 for p in [e.p0(), e.p1()] {
                     let (sin_p, cos_p) = latitude(p);
-                    levels.push(sin_p);
-                    cosines.push(cos_p);
+                    levels.push(UnitLevel(sin_p, cos_p));
                 }
                 // The arc's extent is its stored span's, not its
                 // endpoints': fold in the pole latitude(s) the span
@@ -5770,22 +5774,18 @@ fn sphere_boundary<T: Decide>(
                     arm,
                     axis.get(),
                     n_c,
-                    (&mut levels, &mut cosines),
+                    &mut levels,
                     band,
                 )?;
                 sides.push(IsoFamily::U);
             }
         }
     }
-    // Sphere levels are latitude SINES; the rims carry the full
-    // `(sin v, cos v)` direction pair, so each level carries its cosine
-    // beside it, read where it is found ([`LinearBoundary::ends`]).
     // Metered at the sphere radius, which is also its azimuthal arm.
     Ok(LinearBoundary {
         rims,
         levels,
         arms: RimArms::uniform(radius, arm),
-        cosines,
         sides,
     })
 }
@@ -6083,13 +6083,14 @@ fn torus_chart<T: Decide>(
         // Every edge is certified rim or meridian first, so a face this
         // inventory has no arm for refuses as itself.
         let mut pieces: Vec<TorusPiece<T>> = Vec::with_capacity(edges.len());
-        let mut first_rim_dir = None;
+        // The loop's first rim: its direction and its level.
+        let mut first_rim = None;
         let classified = torus_classify(center, axis.get(), major, minor, tube_arm, edges, band)?;
         for (edge, e) in classified.into_iter().zip(edges.iter()) {
             let step = match edge {
                 TorusEdge::Rim(rim) => {
-                    first_rim_dir.get_or_insert(rim.d_u_sign);
                     let UnitLevel(sin_v, cos_v) = rim.level;
+                    first_rim.get_or_insert((rim.d_u_sign, rim.level));
                     let sign = rim.d_u_sign.unit::<T>();
                     let step = TorusStep::Rim {
                         sin_v,
@@ -6136,13 +6137,13 @@ fn torus_chart<T: Decide>(
             let rims_alone = pieces
                 .iter()
                 .all(|p| matches!(p.step, TorusStep::Rim { .. }));
-            if let (Some(dir), true) = (first_rim_dir, rims_alone) {
+            if let (Some(first), true) = (first_rim, rims_alone) {
                 sheet_tip_closure(
                     center,
                     axis.get(),
                     (major, minor),
                     &mut pieces,
-                    dir,
+                    first,
                     side,
                     held,
                     band,
@@ -6211,7 +6212,7 @@ fn torus_chart<T: Decide>(
             .iter()
             .map(|&(angle, turns, du)| (angle + Period::angle().times(turns - base), du))
             .collect();
-        let (lo, hi) = min_max(&lifted.iter().map(|&(v, _)| v).collect::<Vec<_>>())?;
+        let (lo, hi) = min_max(lifted.iter().map(|&(v, _)| v))?;
         let anchor = lo + (hi - lo) * half;
         let (f_m, g_m) = (f(anchor), g(anchor));
         let (flux, area) = lifted
@@ -6275,19 +6276,20 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
 /// the apex's level, against the rims' whole turn, climbing to it and
 /// back by the tube turn between the rims' level and the apex's. That
 /// apex must be a tip the image dropped (`held`): a reading whose apex
-/// holds none winds the chart as no boundary does.
+/// holds none winds the chart as no boundary does. The climb starts
+/// from the loop's first rim, handed in with its direction.
 #[allow(clippy::too_many_arguments)]
 fn sheet_tip_closure<T: Decide>(
     center: Point3<T>,
     axis: Vec3<T>,
     (major, minor): (T, T),
     pieces: &mut [TorusPiece<'_, T>],
-    dir: NonzeroSign,
+    (dir, UnitLevel(sin_v, cos_v)): (NonzeroSign, UnitLevel<T>),
     side: ApexSide,
     held: &[Point3<T>],
     band: Band,
 ) -> Result<(), PropsError> {
-    let (Some(last), Some(first)) = (pieces.len().checked_sub(1), pieces.first()) else {
+    let Some(last) = pieces.len().checked_sub(1) else {
         return Ok(());
     };
     let up = (dir == NonzeroSign::Positive) == (side == ApexSide::Left);
@@ -6310,9 +6312,6 @@ fn sheet_tip_closure<T: Decide>(
     if !own {
         return Err(PropsError::LoopsWindChart);
     }
-    let TorusStep::Rim { sin_v, cos_v, .. } = first.step else {
-        unreachable!("the one caller hands a loop whose every piece is a rim")
-    };
     let mut turn = T::zero();
     for p in pieces.iter() {
         if let TorusStep::Rim { du, .. } = p.step {
@@ -6787,15 +6786,13 @@ fn torus_classify<'a, T: Decide>(
 ) -> Result<Vec<TorusEdge<'a, T>>, PropsError> {
     let mut classified: Vec<TorusEdge<T>> = Vec::with_capacity(edges.len());
     for e in edges {
-        let Curve3::Circle(conic_k) = e.carrier else {
-            return Err(IsoChart::Torus {
-                center,
-                axis,
-                major,
-                minor,
-            }
-            .kind_refusal(e, band));
-        };
+        let conic_k = RoundChart::Torus {
+            center,
+            axis,
+            major,
+            minor,
+        }
+        .read(e, band)?;
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis_unit());
         let r_c = conic_k.radius();
@@ -7170,7 +7167,7 @@ mod rim_level_review_probe {
     use super::*;
     use geom_core::Tol;
 
-    /// **The metric is the chord** (S81). A `Unit` rim level whose two
+    /// **The metric is the chord** (S81). A [`UnitLevel`] whose two
     /// components are each inside the coincidence band of an extreme but
     /// whose CHORD is not is not at that extreme.
     ///
@@ -7749,14 +7746,18 @@ mod ruling_on_wall_rows {
                 let charts = [
                     (
                         "cylinder",
-                        IsoChart::Cylinder {
+                        IsoChart::Ruled(RuledChart::Cylinder {
                             origin: c,
                             axis,
                             radius,
-                        },
+                        }),
                         c + x * r + axis * lit(0.7),
                     ),
-                    ("sphere", IsoChart::Sphere { center: c, radius }, c + x * r),
+                    (
+                        "sphere",
+                        IsoChart::Round(RoundChart::Sphere { center: c, radius }),
+                        c + x * r,
+                    ),
                 ];
                 for (name, chart, p) in charts {
                     let d = geom_core::k_stats::decide_reported(
@@ -7803,17 +7804,17 @@ mod ruling_on_wall_rows {
                     let cases = [
                         (
                             "cylinder",
-                            IsoChart::Cylinder {
+                            IsoChart::Ruled(RuledChart::Cylinder {
                                 origin: c,
                                 axis,
                                 radius,
-                            },
+                            }),
                             c + w + axis * 0.37,
                             w.norm(),
                         ),
                         (
                             "sphere",
-                            IsoChart::Sphere { center: c, radius },
+                            IsoChart::Round(RoundChart::Sphere { center: c, radius }),
                             c + w,
                             ((c + w) - c).norm(),
                         ),
