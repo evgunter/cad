@@ -2,10 +2,11 @@
 id: msolve6-part-reach-double-evaluation
 kind: issue
 title: A caller that solves and then evaluates resolves each mated part twice: PartReach's own cache beside the evaluation's
-status: open
+status: dispatched
 opened: 2026-09-12
 priority: P1
 cost: D
+branch: msolve/solve-off-the-evaluation
 ---
 
 
@@ -46,3 +47,35 @@ evaluation through the cache per part) and not the reach per
 `preview_gesture` tick (construction only; its comment says so).
 
 Moved from `work/issues/` to `work/msolve/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Re-cut (2026-12-09, MSOLVE orchestrator)
+
+`PartReach`, `mate_reach` and `MateReach` were retired in INTENT's
+`fefb320a43` ("the edit door takes no reach"), so the finding no
+longer reads as written. The class it names likely survives in a new
+form. `mate::solve_document` is now `eval::solve_document_at`: a whole
+nominal `evaluate` of the document followed by `SolvedPoses::of(doc,
+&evaluation)`. A caller that calls `solve_document` and then evaluates
+the same document under the same options therefore pays a **whole
+evaluation** twice, and the old cost was only a part's reach. A caller
+with an `Evaluation` in hand can read its poses with
+`SolvedPoses::of`, which `refactor.rs` and `mate/seat.rs` already do.
+
+**The unit.** Sweep every caller of `solve_document`,
+`solve_document_at` and their façade re-exports, in editor-core, the
+viewer, pncad-py and demos/tour. Give each hit one of three
+dispositions:
+
+- (a) it evaluates the same document under the same options nearby,
+  so it reads `SolvedPoses::of` off that one evaluation;
+- (b) it needs only the poses, so one evaluation is all it pays and
+  it stays;
+- (c) the second evaluation differs (other options, other document,
+  other scalar), so it stays, with the reason.
+
+Each disposition is a line in the PR body. No new API unless a site
+cannot reach its evaluation. If the sweep finds no hit of kind (a),
+the row closes on the sweep alone.
+
+Tier: single STYLE review on Fable 5.2. The change is call-site
+plumbing, and each hit can be read and believed.
