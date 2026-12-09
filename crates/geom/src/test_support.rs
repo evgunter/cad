@@ -14,6 +14,7 @@
 
 pub mod collapsed;
 pub mod held_arc;
+pub mod walls;
 
 use crate::datum::ANALYTIC_DATA_MAX;
 use crate::{Curve3, CurveKind, Surface, SurfaceKind};

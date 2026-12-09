@@ -6,63 +6,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::{NurbsSurface, SurfaceInversionRefusal};
+use geom::SurfaceInversionRefusal;
+use geom::test_support::walls::{closed_wall, flat_wall_of_cells, folded_wall, tent_wall};
 use geom_core::Point3;
-use geom_core::spline::KnotVector;
-
-/// A hairpin: the cubic profile from `(0, 0)` out along `x` and back to
-/// `(0.3, gap)` above its start, extruded along `y`. Its two sheets stand
-/// `gap` apart, far nearer than a step of the projection's seed grid.
-fn folded_wall(gap: f64) -> NurbsSurface<f64> {
-    let profile = [(0.0, 0.0), (3.0, 0.0), (1.5, gap), (0.3, gap)];
-    let mut control = Vec::new();
-    for (x, z) in profile {
-        for y in [0.0, 1.0] {
-            control.push(Point3::new(x, y, z));
-        }
-    }
-    NurbsSurface::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        control,
-        vec![1.0; 8],
-    )
-    .unwrap()
-}
-
-/// The whole unit cylinder over `z ∈ [0, 1]` in four rational quadratic
-/// quarter arcs: closed along `u`, its seam the ruling at azimuth 0.
-fn closed_wall() -> NurbsSurface<f64> {
-    let w = core::f64::consts::FRAC_1_SQRT_2;
-    let ring = [
-        (1.0, 0.0),
-        (1.0, 1.0),
-        (0.0, 1.0),
-        (-1.0, 1.0),
-        (-1.0, 0.0),
-        (-1.0, -1.0),
-        (0.0, -1.0),
-        (1.0, -1.0),
-        (1.0, 0.0),
-    ];
-    let (mut control, mut weights) = (Vec::new(), Vec::new());
-    for (j, (x, y)) in ring.into_iter().enumerate() {
-        for z in [0.0, 1.0] {
-            control.push(Point3::new(x, y, z));
-            weights.push(if j % 2 == 1 { w } else { 1.0 });
-        }
-    }
-    let ku = vec![
-        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-    ];
-    NurbsSurface::new(
-        KnotVector::clamped(ku, 2).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        control,
-        weights,
-    )
-    .unwrap()
-}
 
 /// **On a folded wall the door answers the sheet the point is on, and
 /// both sheets once the radius reaches the other.** A point of the upper
@@ -176,4 +122,156 @@ fn a_point_off_the_wall_has_no_foot_within_the_radius() {
             "a radius of {radius} is refused"
         );
     }
+}
+
+/// **A point of a wall is its own foot at every radius, and a wider
+/// radius loses no foot.** A point of the hairpin's upper sheet has
+/// three feet: itself, the lower sheet's point under it, and the fold's
+/// tip, where the distance is stationary too. Within a radius that holds
+/// the whole wall in one cell (3 and 5 metres) all three are answered.
+///
+/// Red against: a cell answered by wherever Newton lands from its centre
+/// (from the whole wall's centre it runs to the tip, and the point's own
+/// foot and the lower sheet's are lost with nothing unsettled), and a
+/// cell cut only until it is no wider than the radius.
+#[test]
+fn an_on_wall_point_is_its_own_foot_at_every_radius() {
+    let wall = folded_wall(0.02);
+    let p = wall.eval(0.7, 0.5);
+    let mut seen = 0;
+    for r in [1e-8, 0.01, 0.1, 1.0, 3.0, 5.0] {
+        let got = wall.invert_within(p, r).unwrap();
+        assert!(got.unsettled.is_empty(), "r = {r}: {got:?}");
+        assert!(
+            got.feet
+                .iter()
+                .any(|f| f.distance <= 1e-12 && (f.u - 0.7).abs() <= 1e-9),
+            "r = {r}: the point is its own foot: {:?}",
+            got.feet
+        );
+        assert!(
+            got.feet.len() >= seen,
+            "r = {r}: a wider radius lost a foot: {:?}",
+            got.feet
+        );
+        seen = got.feet.len();
+    }
+    assert_eq!(seen, 3, "the point, the lower sheet under it and the tip");
+}
+
+/// **A foot farther than the radius is no answer, though its cell is
+/// read.** The lower sheet under a point of the upper one is a foot
+/// `d` away. Within `0.99·d` the answer is the point alone; within
+/// `1.01·d` it is both.
+///
+/// Red against: every foot Newton reaches kept (the lower sheet's cell
+/// survives the discard at the smaller radius, its hull being nearer
+/// than its foot).
+#[test]
+fn a_foot_past_the_radius_is_not_an_answer() {
+    let wall = folded_wall(0.02);
+    let p = wall.eval(0.8, 0.3);
+    let both = wall.invert_within(p, 0.04).unwrap();
+    let d = both.feet.iter().map(|f| f.distance).fold(0.0_f64, f64::max);
+    assert!(both.feet.len() == 2 && d > 0.01, "the fixture: {both:?}");
+    let near = wall.invert_within(p, 0.99 * d).unwrap();
+    assert!(
+        near.feet.len() == 1 && near.feet[0].distance <= 1e-12 && near.unsettled.is_empty(),
+        "within less than the lower sheet's distance: {near:?}"
+    );
+    let far = wall.invert_within(p, 1.01 * d).unwrap();
+    assert_eq!(far.feet.len(), 2, "within more: {far:?}");
+}
+
+/// **Feet a ten-thousandth of the chart apart are two answers.** Over a
+/// parabolic trough `z = x²`, a point on its axis a little past the
+/// focus has three feet: the trough's bottom, where the distance is
+/// greatest, and one either side of it, `2.5e-3` of the chart away.
+///
+/// Red against: feet merged within a thousandth of the chart (one or two
+/// answers).
+#[test]
+fn feet_a_little_apart_in_the_chart_are_each_an_answer() {
+    use geom::NurbsSurface;
+    use geom_core::spline::KnotVector;
+    // `z = x²` over `x ∈ [−1, 1]` as a quadratic, extruded along `y`.
+    let mut control = Vec::new();
+    for (x, z) in [(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)] {
+        for y in [0.0, 1.0] {
+            control.push(Point3::new(x, y, z));
+        }
+    }
+    let wall = NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 6],
+    )
+    .unwrap();
+    // The feet beside the bottom are at `x² = h − ½`.
+    let x0 = 5e-3_f64;
+    let p = Point3::new(0.0, 0.5, 0.5 + x0 * x0);
+    let got = wall.invert_within(p, 0.6).unwrap();
+    let mut us: Vec<f64> = got.feet.iter().map(|f| f.u).collect();
+    us.sort_by(f64::total_cmp);
+    assert!(
+        got.unsettled.is_empty()
+            && us.len() == 3
+            && (us[0] - (0.5 - 0.5 * x0)).abs() <= 1e-5
+            && (us[1] - 0.5).abs() <= 1e-5
+            && (us[2] - (0.5 + 0.5 * x0)).abs() <= 1e-5,
+        "three feet, {x0} apart in x: {got:?}"
+    );
+}
+
+/// **A wall of many cells costs what survives, not what it has.** A flat
+/// bicubic of 260 × 260 knot cells, more than the door's budget of
+/// cells: a point of it has one foot within a small radius, and the
+/// blocks of cells far from the point are discarded whole.
+///
+/// Red against: every knot cell restricted and counted (the budget is
+/// spent before the first foot, after tens of seconds).
+#[test]
+fn a_wall_of_many_cells_is_answered_by_what_survives() {
+    let wall = flat_wall_of_cells(260);
+    let p = Point3::new(0.4321, 0.6789, 0.0);
+    let got = wall.invert_within(p, 1e-8).unwrap();
+    let [foot] = got.feet.as_slice() else {
+        panic!("one foot: {got:?}");
+    };
+    assert!(
+        got.unsettled.is_empty()
+            && foot.distance <= 1e-12
+            && (foot.u - 0.4321).abs() <= 1e-9
+            && (foot.v - 0.6789).abs() <= 1e-9,
+        "{got:?}"
+    );
+}
+
+/// **A foot on a crease is not read, and is not passed over in
+/// silence.** A point above the ridge of a tent, nearer the ridge than
+/// either panel's own foot of it: its foot is on the ridge, where the
+/// distance is stationary on neither side. The door reads no foot and
+/// reports the cells beside the ridge
+/// (`work/sectarms/a-wall-image-refuses-a-carrier-along-a-crease-of-its-wall.md`).
+/// On a panel, off the ridge, the foot is read.
+///
+/// Red against: a cell beside the ridge proved empty on its partial's
+/// sign (no foot and nothing unsettled: the wall reads as farther than
+/// the radius).
+#[test]
+fn a_foot_on_a_crease_is_reported_unsettled() {
+    let wall = tent_wall(0.25);
+    let above = Point3::new(0.5, 0.5, 0.25 + 1e-9);
+    let got = wall.invert_within(above, 1e-8).unwrap();
+    assert!(
+        got.feet.is_empty() && !got.unsettled.is_empty(),
+        "the ridge's foot: {got:?}"
+    );
+    let on_panel = wall.eval(0.3, 0.5);
+    let got = wall.invert_within(on_panel, 1e-8).unwrap();
+    assert!(
+        got.feet.len() == 1 && got.unsettled.is_empty(),
+        "a panel's foot: {got:?}"
+    );
 }

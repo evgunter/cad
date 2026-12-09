@@ -695,6 +695,12 @@ pub enum SsiError {
         /// What is missing, in the caller's terms.
         what: &'static str,
     },
+    /// A spline wall's image of the carrier stopped before there was an
+    /// image to certify: where on the carrier, why, and the length the
+    /// reading turned on ([`crate::WallImageStop`]). (A traced carrier
+    /// off its wall is located instead, at every parameter it stands off
+    /// at: `certify::located_image_refusal`.)
+    WallImage(crate::WallImageStop),
     /// Limb 2 has no certified net of the carrier over a span of its
     /// interval ([`crate::CarrierEnclosureRefusal`]): the carrier's
     /// kind and the span, from the one door every composite reads a
@@ -1219,6 +1225,7 @@ impl core::fmt::Display for SsiError {
             Self::UnsupportedCertificate { what } => {
                 write!(f, "ssi: {what}")
             }
+            Self::WallImage(stop) => write!(f, "ssi: {stop}"),
             Self::CarrierEnclosure(r) => write!(f, "ssi: {r}"),
             Self::CarrierDomain(r) => write!(f, "ssi: {r}"),
             Self::ChartRow { source } => write!(
@@ -1473,6 +1480,16 @@ impl SsiError {
             Self::CertificateLimb { limb, .. } => limb
                 .check()
                 .recourse(RefusedArm::SignCertain(None), reading),
+            // A carrier off its wall ends as limb 1's refusal of it does;
+            // an ambiguous branch in the tolerance's own lever; a seam in
+            // "not yet".
+            Self::WallImage(crate::WallImageStop::OffWall { .. }) => SsiLimb::OnLocus
+                .check()
+                .recourse(RefusedArm::SignCertain(None), reading),
+            Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
+                crate::AMBIGUOUS_BRANCH_ENDING.to_owned()
+            }
+            Self::WallImage(crate::WallImageStop::ClosedSide { .. }) => NOT_YET_ENDING.to_owned(),
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.ending(OneArcDoor::Search, reading),
             Self::TubeStraddles { verdict, .. } => {
@@ -2440,20 +2457,11 @@ impl crate::carrier_image::ImageLane for SsiError {
     fn foot(t: f64, _node: u32, last_distance: f64) -> Self {
         Self::FootPointInconclusive { t, last_distance }
     }
-    // Limb 1's reading of the foot there: the trace's limb refusal
-    // carries no parameter of its own.
-    fn off_wall(_t: f64, read: Self) -> Self {
+    fn stop(stop: crate::WallImageStop) -> Self {
+        Self::WallImage(stop)
+    }
+    fn unread(read: Self) -> Self {
         read
-    }
-    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
-        Self::UnsupportedCertificate {
-            what: crate::carrier_image::AMBIGUOUS_BRANCH,
-        }
-    }
-    fn closed_side(_t: f64) -> Self {
-        Self::UnsupportedCertificate {
-            what: crate::carrier_image::CLOSED_SIDE,
-        }
     }
     fn fit() -> Self {
         Self::UnsupportedCertificate {
@@ -5210,7 +5218,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 49;
+    const ARMS: usize = 50;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5266,6 +5274,7 @@ mod ending_tests {
             SsiError::PairRowTangent => 46,
             SsiError::DegenerateCone { .. } => 47,
             SsiError::CarrierDomain(_) => 48,
+            SsiError::WallImage(_) => 49,
         }
     }
 
@@ -5613,6 +5622,25 @@ mod ending_tests {
                     hi: 1.0e300 + 1.0e285,
                     fault: crate::CarrierDomainFault::Merge,
                 }),
+            ),
+            (
+                "wall image, off the wall",
+                SsiError::WallImage(crate::WallImageStop::OffWall {
+                    t: 0.3,
+                    distance: 1.0e-3,
+                    margin: MarginDiag::value(1.0e-3),
+                }),
+            ),
+            (
+                "wall image, ambiguous branch",
+                SsiError::WallImage(crate::WallImageStop::AmbiguousBranch {
+                    t: 0.5,
+                    apart: 7.8e-9,
+                }),
+            ),
+            (
+                "wall image, closed side",
+                SsiError::WallImage(crate::WallImageStop::ClosedSide { t: 0.25 }),
             ),
             (
                 "chart speed",

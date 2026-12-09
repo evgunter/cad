@@ -2663,7 +2663,8 @@ impl Located {
 /// trace, the residual lane and the incidence lane): its miss past its
 /// cap ([`SsiLimb::ImageMiss`], decided or escalated), or limb 1's
 /// reading of a foot the carrier stands off past the band
-/// ([`SsiLimb::OnLocus`], `carrier_image`'s `OffWall`). Either may be
+/// ([`SsiLimb::OnLocus`], or `carrier_image`'s `OffWall` as a lane
+/// carries it, [`crate::WallImageStop::OffWall`]). Either may be
 /// the carrier's own fault (one no net encloses, one off the partner),
 /// so what the partner's limbs 1 and 2 refuse of the carrier alone
 /// stands first, and the image's reading stands where they hold. Any
@@ -2685,7 +2686,7 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
         } | SsiError::CertificateEscalated {
             limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
             ..
-        }
+        } | SsiError::WallImage(crate::WallImageStop::OffWall { .. })
     ) {
         return missed;
     }

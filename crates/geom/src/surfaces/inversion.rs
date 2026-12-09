@@ -7,52 +7,85 @@
 //! from the nearest point of a fixed seed grid. On a wall folded closer
 //! than the grid's step that is the wrong sheet's as often as not, and on
 //! a closed wall's seam it is one of two chart points with nothing to say
-//! which. This door does not choose. It subdivides the chart and
-//! **discards a cell only where its control hull is farther from the
-//! point than the radius**, which is sound: a rational piece with
-//! positive weights lies in the hull of its control points, the hull of
-//! a sub-rectangle's control points is read by blossoming the piece in
-//! interval arithmetic (so it encloses the exact sub-net), and the
-//! distance to the hull's box is bounded below by its largest gap along
-//! an axis, read outward. No region that holds a point of the surface
-//! within the radius is ever discarded.
+//! which. This door does not choose. It subdivides the chart and reads
+//! each cell's piece of the surface as its Bernstein net, restricted in
+//! interval arithmetic (`geom_core::spline::SpanRow::restrict`), so every
+//! reading below encloses the exact piece.
 //!
-//! What survives is answered by Newton ([`NurbsSurface::project_from_seed`])
-//! from each surviving leaf's centre. A foot within the radius is an
-//! answer; feet that agree in the chart are one answer. The surviving
-//! leaves that touch one another in the chart are a **patch**: one
-//! stretch of the surface within the radius of the point. A leaf Newton
-//! does not settle from, in a patch no foot was found in, is reported
-//! ([`SurfaceInversion::unsettled`]), never dropped: that patch may hold
-//! a foot the answer lacks. Beside a foot of its own patch such a leaf
-//! is that foot's surroundings (a point near a focal line of a tightly
-//! curved surface leaves them round its foot). An empty answer with
-//! nothing unsettled means no point of the surface is within the
-//! radius.
+//! - **Discarded.** A cell whose control hull is farther from the point
+//!   than the radius holds no point of the surface within it: a rational
+//!   piece with positive weights lies in the hull of its control points,
+//!   and the distance to the hull's box is bounded below by its largest
+//!   gap along an axis, read outward. A block of knot cells is discarded
+//!   whole on the box of the control points active over it, before any
+//!   of its cells is restricted.
+//! - **Proved empty.** A cell over which one chart partial of the squared
+//!   distance keeps a sign holds no stationary point of the distance, and
+//!   no foot clamped to a side unless it touches the side the distance
+//!   falls toward. A side is an end of the chart or a knot line the
+//!   surface is only continuous across.
+//! - **Proved to hold one foot at most.** A cell over which the squared
+//!   distance's chart Hessian is positive definite: the distance is
+//!   convex on it, so it has one least point there, stationary or clamped.
+//!   Away from every side, a Hessian whose determinant keeps either sign
+//!   does the same for stationary points. Newton
+//!   ([`NurbsSurface::project_from_seed`]) from such a cell's centre that
+//!   lands in the cell has found that foot, and the cell is settled. One
+//!   that lands elsewhere has found some other cell's foot, which says
+//!   nothing of this one, and the cell is cut again.
+//! - **The floor.** A cell none of the above settles is cut until it is
+//!   no wider in space than [`INVERT_FLOOR`] of the radius, or no wider
+//!   in the chart than feet are told apart ([`INVERT_SAME_FOOT`]), or
+//!   [`INVERT_DEPTH`] deep. There it is answered by Newton alone: a foot
+//!   reached within the cell stands for whatever feet the cell holds,
+//!   which lie that near it. Nothing proves it is the only one.
+//!
+//! **What an answer establishes.** The cells that survive the discard
+//! and touch one another in the chart are a **patch**: one stretch of the
+//! surface within the radius of the point. With
+//! [`SurfaceInversion::unsettled`] empty, every foot within the radius
+//! that lies in a proved cell is among the feet, each floor cell has its
+//! foot or lies in a patch one was read in, and every patch a floor cell
+//! lies in holds a foot. So no stretch of the surface within the radius
+//! goes unanswered, and an empty answer means no foot is within the
+//! radius. A floor cell Newton does not settle from, in a patch with a
+//! foot, is not reported: it is that foot's surroundings (a point near a
+//! focal line or a collapsed side of the surface leaves them round its
+//! foot), and it may hold a foot of its own the answer lacks, within the
+//! radius of the one read. In a patch with no foot it is reported, never
+//! dropped. A surface that is only continuous across a knot line has feet
+//! on the line that are stationary on neither side; those are not read,
+//! and the cells beside them are reported.
 //!
 //! Structure is `f64` (C6): which cells are cut and where Newton starts.
-//! The discard is decided on enclosures. The feet are the projection's,
-//! at the caller's scalar.
+//! What is discarded or proved is decided on enclosures. The feet are the
+//! projection's, at the caller's scalar.
 
-use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Real};
+use geom_core::interval::{dot, norm_sq};
+use geom_core::spline::Span;
+use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Real, SpanLocate};
 
-use crate::surfaces::{NurbsSurface, SurfaceProjection};
+use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceWindow};
 
 /// The most halvings of a knot-span cell, both directions together
 /// (D9). Each cut goes across the direction the cell runs farther
-/// along, so a leaf is the cell's longer run halved this many times at
-/// the least.
+/// along.
 pub const INVERT_DEPTH: u32 = 64;
 
-/// The most cells one inversion reads (D9). A radius wide enough to hold
-/// more of the surface than this many cells resolve is refused
+/// The most cells one inversion keeps (D9): the blocks and cells that
+/// survive the discard. A radius wide enough to hold more of the surface
+/// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
 pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
-/// answer (D9): Newton reaches one foot from neighbouring leaves to a few
+/// answer (D9): Newton reaches one foot from neighbouring cells to a few
 /// ulps of the parameter, far inside this.
 pub const INVERT_SAME_FOOT: f64 = 1e-9;
+
+/// The share of the radius a cell that is not proved is cut down to in
+/// space before Newton alone answers it (module docs, D9).
+pub const INVERT_FLOOR: f64 = 1.0 / 1024.0;
 
 /// Every foot of a point on a surface within a radius
 /// ([`NurbsSurface::invert_within`]).
@@ -63,9 +96,12 @@ pub struct SurfaceInversion<T: Real> {
     /// same chart point. In the order the subdivision reached them, which
     /// is fixed by the surface and the point (D9).
     pub feet: Vec<SurfaceProjection<T>>,
-    /// The centres of surviving leaves Newton did not settle from, in a
-    /// patch of surviving leaves (module docs) that holds no foot. Where
-    /// this is not empty the feet may not be all of them.
+    /// The centres of the floor cells Newton did not settle from, in a
+    /// patch of surviving cells that holds no foot (module docs). Where
+    /// this is not empty a stretch of the surface within the radius has
+    /// no answer. Where it is empty the answer is what the module docs
+    /// say it establishes, which is not that no floor cell hides a
+    /// second foot.
     pub unsettled: Vec<(f64, f64)>,
 }
 
@@ -77,12 +113,14 @@ pub enum SurfaceInversionRefusal {
         /// The radius asked.
         radius: f64,
     },
-    /// The point or the surface's net is not finite where it was read.
+    /// The point or the surface's net is not finite where it was read,
+    /// or a piece of the net could not be restricted to its cell.
     NotFinite,
-    /// More cells survived than [`INVERT_MAX_CELLS`]: the radius holds
-    /// too much of the surface for this door.
+    /// More blocks and cells survived the discard than
+    /// [`INVERT_MAX_CELLS`]: the radius holds too much of the surface
+    /// for this door, or a stretch of it no cell is proved on.
     Budget {
-        /// The cells read.
+        /// The cells that had survived.
         cells: usize,
     },
 }
@@ -101,8 +139,8 @@ impl core::fmt::Display for SurfaceInversionRefusal {
             ),
             Self::Budget { cells } => write!(
                 f,
-                "a point inversion read {cells} cells of the surface and more survive: the \
-                 radius holds too much of the surface to answer every foot"
+                "a point inversion kept {cells} cells of the surface within its radius and more \
+                 survive: the radius holds too much of the surface to answer every foot"
             ),
         }
     }
@@ -117,34 +155,64 @@ fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
-/// One direction of a cell: its knot span and the parameter interval cut
-/// from it.
+/// A nonempty knot span of one chart direction: its index, its outer
+/// ends, and whether each end is a side (module docs): an end of the
+/// chart, or a knot the surface is only continuous across.
+#[derive(Clone, Copy)]
+struct KnotCell {
+    span: usize,
+    a: f64,
+    b: f64,
+    side: (bool, bool),
+}
+
+/// One direction's nonempty spans.
+fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
+    let degree = knots.degree();
+    let runs: Vec<(Interval, usize)> = knots
+        .runs()
+        .map(|(k, m)| (Interval::from_certified(k), m))
+        .collect();
+    let mut last = 0usize;
+    runs.windows(2)
+        .filter_map(|pair| {
+            let ((k0, m0), (k1, m1)) = (pair[0], pair[1]);
+            last += m0;
+            let (a, b) = (Bounds::lo(k0), Bounds::hi(k1));
+            (a < b).then_some(KnotCell {
+                span: last - 1,
+                a,
+                b,
+                side: (m0 >= degree, m1 >= degree),
+            })
+        })
+        .collect()
+}
+
+/// One direction of a cell: the knot cell it is cut from and the
+/// parameter interval cut.
 #[derive(Clone, Copy)]
 struct Cut {
-    span: usize,
+    of: KnotCell,
     a: f64,
     b: f64,
 }
 
-/// A direction's blossom of the `degree + 1` points active on `span`, at
-/// `count` arguments `b` and the rest `a`: a control point of the piece
-/// restricted to `[a, b]`.
-fn blossom(points: &[Hom], knots: &[Interval], degree: usize, cut: Cut, count: usize) -> Hom {
-    let mut d = points.to_vec();
-    for r in 1..=degree {
-        let arg = point(if r <= count { cut.b } else { cut.a });
-        for j in (r..=degree).rev() {
-            let i = cut.span + j - degree;
-            let (lo, hi) = (knots[i], knots[i + degree + 1 - r]);
-            let alpha = (arg - lo) / (hi - lo);
-            let beta = point(1.0) - alpha;
-            let before = d[j - 1];
-            for (x, b) in d[j].iter_mut().zip(before) {
-                *x = beta * b + alpha * *x;
-            }
-        }
+impl Cut {
+    /// Whether each end of the cut is a side of the surface.
+    fn sides(self) -> (bool, bool) {
+        (
+            self.of.side.0 && self.a == self.of.a,
+            self.of.side.1 && self.b == self.of.b,
+        )
     }
-    d[degree]
+}
+
+/// What the subdivision still holds: a block of knot cells (index ranges
+/// into each direction's), or one cell of a knot cell.
+enum Held {
+    Block(core::ops::Range<usize>, core::ops::Range<usize>),
+    Cell(Cut, Cut, u32),
 }
 
 /// The largest gap along an axis between `p` and the box `[lo, hi]`,
@@ -159,17 +227,195 @@ fn gap(p: [Interval; 3], lo: [f64; 3], hi: [f64; 3]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// The box of enclosed points: its lower and upper corners, `None`
+/// where a coordinate is not finite.
+fn bounding(points: impl Iterator<Item = [Interval; 3]>) -> Option<([f64; 3], [f64; 3])> {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for q in points {
+        for c in 0..3 {
+            let (a, b) = (Bounds::lo(q[c]), Bounds::hi(q[c]));
+            if !(a.is_finite() && b.is_finite()) {
+                return None;
+            }
+            lo[c] = lo[c].min(a);
+            hi[c] = hi[c].max(b);
+        }
+    }
+    Some((lo, hi))
+}
+
+/// **The Bernstein net of a window's piece over `u × v`**, homogeneous:
+/// `net[k][l]`, restricted along `u` and then along `v`
+/// ([`geom_core::spline::SpanRow::restrict`]). `None` where the blossom
+/// door refuses.
+fn restricted<T: Real>(
+    win: SurfaceWindow<'_, T>,
+    lifted: &[Hom],
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<Vec<Vec<Hom>>> {
+    let (pu, pv) = (win.span_u().degree(), win.span_v().degree());
+    let channels = |span: Span<'_>, cells: &[Hom], (a, b): (f64, f64)| {
+        let mut out: Vec<Hom> = vec![[Interval::zero(); 4]; cells.len()];
+        for c in 0..4 {
+            let row: Vec<Interval> = cells.iter().map(|h| h[c]).collect();
+            let cut = span
+                .with_window(&row)?
+                .restrict((point(a), point(b)))
+                .ok()?;
+            for (slot, x) in out.iter_mut().zip(cut) {
+                slot[c] = x;
+            }
+        }
+        Some(out)
+    };
+    let along_u = (0..=pv)
+        .map(|j| {
+            let column: Vec<Hom> = (0..=pu).map(|i| lifted[win.row(i) + j]).collect();
+            channels(win.span_u(), &column, u)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (0..=pu)
+        .map(|k| {
+            let row: Vec<Hom> = along_u.iter().map(|column| column[k]).collect();
+            channels(win.span_v(), &row, v)
+        })
+        .collect()
+}
+
+/// The hull of a Bernstein net's forward differences of order
+/// `(du, dv)`, each scaled to the partial derivative it is a control
+/// point of (in the cell's own unit parameters): an enclosure of that
+/// partial of the piece over the cell. Zero past the degree.
+fn partial(net: &[Vec<Hom>], du: usize, dv: usize) -> Hom {
+    let (pu, pv) = (net.len() - 1, net[0].len() - 1);
+    if du > pu || dv > pv {
+        return [Interval::zero(); 4];
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let falling = |p: usize, d: usize| (0..d).map(|i| (p - i) as f64).product::<f64>();
+    let scale = point(falling(pu, du) * falling(pv, dv));
+    // The binomial signs of a forward difference of order at most two.
+    let stencil = |d: usize| -> &'static [f64] {
+        match d {
+            0 => &[1.0],
+            1 => &[-1.0, 1.0],
+            _ => &[1.0, -2.0, 1.0],
+        }
+    };
+    let mut hull: Option<Hom> = None;
+    for k in 0..=pu - du {
+        for l in 0..=pv - dv {
+            let mut d = [Interval::zero(); 4];
+            for (i, si) in stencil(du).iter().enumerate() {
+                for (j, sj) in stencil(dv).iter().enumerate() {
+                    let weight = point(si * sj);
+                    for c in 0..4 {
+                        d[c] = d[c] + weight * net[k + i][l + j][c];
+                    }
+                }
+            }
+            let d = d.map(|x| scale * x);
+            hull = Some(match hull {
+                None => d,
+                Some(h) => [0, 1, 2, 3].map(|c| h[c].enclosure_hull(d[c])),
+            });
+        }
+    }
+    hull.unwrap_or([Interval::zero(); 4])
+}
+
+/// What a cell's enclosures prove of the feet it holds (module docs).
+#[derive(Clone, Copy, PartialEq)]
+enum Proved {
+    /// No foot.
+    Empty,
+    /// One foot at most.
+    One,
+    /// Nothing.
+    Nothing,
+}
+
+/// What the Bernstein net of a cell proves of the feet of `target` in
+/// it: with `h = S − target`, the partials of `½|h|²` in the cell's unit
+/// parameters, `h·h_s` and `h·h_t`, and its Hessian
+/// `h_a·h_b + h·h_ab`, each enclosed over the cell. `h` is the hull of
+/// the net's own points; its partials follow from the homogeneous
+/// net's by the quotient rule, `h·w = N − target·w`.
+fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, bool)) -> Proved {
+    // The net about the target, `(N − target·w, w)`.
+    let about: Vec<Vec<Hom>> = net
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|n| {
+                    [
+                        n[0] - target[0] * n[3],
+                        n[1] - target[1] * n[3],
+                        n[2] - target[2] * n[3],
+                        n[3],
+                    ]
+                })
+                .collect()
+        })
+        .collect();
+    let split = |g: Hom| ([g[0], g[1], g[2]], g[3]);
+    let hull = |points: &mut dyn Iterator<Item = Interval>| {
+        points
+            .reduce(Interval::enclosure_hull)
+            .unwrap_or_else(Interval::zero)
+    };
+    let cells = || about.iter().flatten();
+    let w = hull(&mut cells().map(|g| g[3]));
+    let h = [0, 1, 2].map(|c| hull(&mut cells().map(|g| g[c] / g[3])));
+    let (gs, ws) = split(partial(&about, 1, 0));
+    let (gt, wt) = split(partial(&about, 0, 1));
+    let (gss, wss) = split(partial(&about, 2, 0));
+    let (gst, wst) = split(partial(&about, 1, 1));
+    let (gtt, wtt) = split(partial(&about, 0, 2));
+    let two = point(2.0);
+    let hs = [0, 1, 2].map(|c| (gs[c] - h[c] * ws) / w);
+    let ht = [0, 1, 2].map(|c| (gt[c] - h[c] * wt) / w);
+    let hss = [0, 1, 2].map(|c| (gss[c] - two * hs[c] * ws - h[c] * wss) / w);
+    let hst = [0, 1, 2].map(|c| (gst[c] - hs[c] * wt - ht[c] * ws - h[c] * wst) / w);
+    let htt = [0, 1, 2].map(|c| (gtt[c] - two * ht[c] * wt - h[c] * wtt) / w);
+    // A partial that keeps a sign: the distance falls toward one end of
+    // that direction all over the cell, and a foot can only be clamped
+    // to that end, where it is a side.
+    let falls_to_no_side = |f: Interval, (low, high): (bool, bool)| {
+        (Bounds::lo(f) > 0.0 && !low) || (Bounds::hi(f) < 0.0 && !high)
+    };
+    if falls_to_no_side(dot(&h, &hs), su) || falls_to_no_side(dot(&h, &ht), sv) {
+        return Proved::Empty;
+    }
+    let h11 = norm_sq(&hs) + dot(&h, &hss);
+    let h12 = dot(&hs, &ht) + dot(&h, &hst);
+    let h22 = norm_sq(&ht) + dot(&h, &htt);
+    let det = h11 * h22 - h12.powi(2);
+    let convex = Bounds::lo(det) > 0.0 && Bounds::lo(h11) > 0.0;
+    let regular = Bounds::lo(det) > 0.0 || Bounds::hi(det) < 0.0;
+    let sided = su.0 || su.1 || sv.0 || sv.1;
+    if convex || (regular && !sided) {
+        Proved::One
+    } else {
+        Proved::Nothing
+    }
+}
+
 impl<T: CertifiedBounds> NurbsSurface<T> {
     /// **Every foot of `p` on this surface within `radius` of it**
-    /// (module docs): the chart is subdivided, a cell discarded only
-    /// where its control hull is farther from `p` than `radius`, and
-    /// each surviving leaf answered by Newton from its centre.
+    /// (module docs, which say what an answer establishes): the chart is
+    /// subdivided, a cell discarded only where its control hull is
+    /// farther from `p` than `radius`, and each surviving cell cut until
+    /// it is proved to hold no foot, or one at most that Newton from its
+    /// centre reaches in it, or is at the floor.
     ///
     /// # Errors
     ///
     /// [`SurfaceInversionRefusal`]: a radius that is no finite positive
     /// length, a point or a net that is not finite, or more surviving
     /// cells than [`INVERT_MAX_CELLS`].
+    #[allow(clippy::too_many_lines)]
     pub fn invert_within(
         &self,
         p: Point3<T>,
@@ -186,137 +432,163 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         {
             return Err(SurfaceInversionRefusal::NotFinite);
         }
-        let knots = |values: &geom_core::spline::Knots<T>| -> Vec<Interval> {
-            values
-                .runs()
-                .flat_map(|(k, m)| core::iter::repeat_n(lift(k), m))
-                .collect()
-        };
-        let (ku, kv) = (knots(self.knot_values_u()), knots(self.knot_values_v()));
         let (p_u, p_v) = (self.knot_values_u().degree(), self.knot_values_v().degree());
         let (_, nv) = self.control_counts();
-        let net: Vec<Hom> = self
+        let points: Vec<[Interval; 3]> = self
             .control()
+            .iter()
+            .map(|q| [lift(q.x), lift(q.y), lift(q.z)])
+            .collect();
+        let lifted: Vec<Hom> = points
             .iter()
             .zip(self.weights())
             .map(|(q, w)| {
                 let w = lift(*w);
-                [lift(q.x) * w, lift(q.y) * w, lift(q.z) * w, w]
+                [q[0] * w, q[1] * w, q[2] * w, w]
             })
             .collect();
-        // The spans of positive width, each cut to its outer ends.
-        let spans = |k: &[Interval], degree: usize| -> Vec<Cut> {
-            (degree..k.len() - degree - 1)
-                .filter_map(|span| {
-                    let (a, b) = (Bounds::lo(k[span]), Bounds::hi(k[span + 1]));
-                    (a < b).then_some(Cut { span, a, b })
-                })
-                .collect()
-        };
-        let (su, sv) = (spans(&ku, p_u), spans(&kv, p_v));
-        let width = |cuts: &[Cut]| match (cuts.first(), cuts.last()) {
+        let (su, sv) = (
+            knot_cells(self.knot_values_u()),
+            knot_cells(self.knot_values_v()),
+        );
+        let width = |cells: &[KnotCell]| match (cells.first(), cells.last()) {
             (Some(first), Some(last)) => last.b - first.a,
             _ => 0.0,
         };
         let same = (INVERT_SAME_FOOT * width(&su), INVERT_SAME_FOOT * width(&sv));
-        let mut stack: Vec<(Cut, Cut, u32)> = Vec::new();
-        for cu in su.iter().rev() {
-            for cv in sv.iter().rev() {
-                stack.push((*cu, *cv, 0));
-            }
-        }
         let mut out = SurfaceInversion {
             feet: Vec::new(),
             unsettled: Vec::new(),
         };
+        if su.is_empty() || sv.is_empty() {
+            return Ok(out);
+        }
+        let mut stack = vec![Held::Block(0..su.len(), 0..sv.len())];
         let mut cells = 0usize;
         // The surviving leaves: each one's chart rectangle, and whether
-        // Newton settled from its centre.
+        // it is settled.
         let mut leaves: Vec<([f64; 4], bool)> = Vec::new();
-        while let Some((cu, cv, depth)) = stack.pop() {
+        while let Some(held) = stack.pop() {
+            let (cu, cv, depth) = match held {
+                Held::Block(iu, iv) => {
+                    // The control points active over the block's knot
+                    // cells: the block's piece of the surface lies in
+                    // their hull.
+                    let rows = su[iu.start].span - p_u..=su[iu.end - 1].span;
+                    let columns = sv[iv.start].span - p_v..=sv[iv.end - 1].span;
+                    let Some((lo, hi)) = bounding(
+                        rows.flat_map(|i| columns.clone().map(move |j| i * nv + j))
+                            .map(|at| points[at]),
+                    ) else {
+                        return Err(SurfaceInversionRefusal::NotFinite);
+                    };
+                    if gap(target, lo, hi) > radius {
+                        continue;
+                    }
+                    cells += 1;
+                    if cells > INVERT_MAX_CELLS {
+                        return Err(SurfaceInversionRefusal::Budget { cells });
+                    }
+                    // The far half first, so the near one is read next
+                    // and the order of the feet is the chart's.
+                    if iu.len() == 1 && iv.len() == 1 {
+                        let cut = |of: KnotCell| Cut {
+                            of,
+                            a: of.a,
+                            b: of.b,
+                        };
+                        stack.push(Held::Cell(cut(su[iu.start]), cut(sv[iv.start]), 0));
+                    } else if iu.len() >= iv.len() {
+                        let half = iu.start + iu.len() / 2;
+                        stack.push(Held::Block(half..iu.end, iv.clone()));
+                        stack.push(Held::Block(iu.start..half, iv));
+                    } else {
+                        let half = iv.start + iv.len() / 2;
+                        stack.push(Held::Block(iu.clone(), half..iv.end));
+                        stack.push(Held::Block(iu, iv.start..half));
+                    }
+                    continue;
+                }
+                Held::Cell(cu, cv, depth) => (cu, cv, depth),
+            };
+            let net = self
+                .window(cu.of.span, cv.of.span)
+                .and_then(|win| restricted(win, &lifted, (cu.a, cu.b), (cv.a, cv.b)))
+                .ok_or(SurfaceInversionRefusal::NotFinite)?;
+            let cartesian = |h: &Hom| [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
+            let Some((lo, hi)) = bounding(net.iter().flatten().map(cartesian)) else {
+                return Err(SurfaceInversionRefusal::NotFinite);
+            };
+            if gap(target, lo, hi) > radius {
+                continue;
+            }
             cells += 1;
             if cells > INVERT_MAX_CELLS {
                 return Err(SurfaceInversionRefusal::Budget { cells });
             }
-            // The cell's control box: its sub-net by blossoming, `u` on
-            // each active column and then `v`.
-            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-            // Three corners of the sub-net, at their middles: how far
-            // the cell runs along each chart direction.
-            let mut corners = [[0.0_f64; 3]; 3];
-            for k in 0..=p_u {
-                let column: Vec<Hom> = (0..=p_v)
-                    .map(|j| {
-                        let active: Vec<Hom> = (0..=p_u)
-                            .map(|i| net[(cu.span + i - p_u) * nv + (cv.span + j - p_v)])
-                            .collect();
-                        blossom(&active, &ku, p_u, cu, k)
-                    })
-                    .collect();
-                for l in 0..=p_v {
-                    let h = blossom(&column, &kv, p_v, cv, l);
-                    for c in 0..3 {
-                        let x = h[c] / h[3];
-                        let (a, b) = (Bounds::lo(x), Bounds::hi(x));
-                        if !(a.is_finite() && b.is_finite()) {
-                            return Err(SurfaceInversionRefusal::NotFinite);
-                        }
-                        lo[c] = lo[c].min(a);
-                        hi[c] = hi[c].max(b);
-                        let corner = match (k, l) {
-                            (0, 0) => Some(0),
-                            (k, 0) if k == p_u => Some(1),
-                            (0, l) if l == p_v => Some(2),
-                            _ => None,
-                        };
-                        if let Some(corner) = corner {
-                            corners[corner][c] = 0.5 * (a + b);
-                        }
-                    }
-                }
-            }
-            if gap(target, lo, hi) > radius {
+            let rectangle = [cu.a, cu.b, cv.a, cv.b];
+            let what = proved(&net, target, cu.sides(), cv.sides());
+            if what == Proved::Empty {
+                leaves.push((rectangle, true));
                 continue;
             }
+            let (mu, mv) = (crate::mid_param(cu.a, cu.b), crate::mid_param(cv.a, cv.b));
+            let cuts_u = cu.a < mu && mu < cu.b && cu.b - cu.a > same.0;
+            let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1;
             let diagonal = (0..3).map(|c| hi[c] - lo[c]).fold(0.0, f64::max);
-            let (mu, mv) = (0.5 * (cu.a + cu.b), 0.5 * (cv.a + cv.b));
-            let cuts_u = cu.a < mu && mu < cu.b;
-            let cuts_v = cv.a < mv && mv < cv.b;
-            // The cut goes across the direction the cell runs farther
-            // along, so a long thin cell is not cut along its length.
-            let run = |to: usize| {
-                (0..3)
-                    .map(|c| (corners[to][c] - corners[0][c]).abs())
-                    .fold(0.0, f64::max)
-            };
-            let along_u = if cuts_u && cuts_v {
-                run(1) >= run(2)
-            } else {
-                cuts_u
-            };
-            if diagonal <= radius || depth >= INVERT_DEPTH || !(cuts_u || cuts_v) {
-                let settled = self.project_from_seed(p, mu, mv);
-                leaves.push(([cu.a, cu.b, cv.a, cv.b], settled.is_ok()));
-                if let Ok(foot) = settled {
-                    let d = Bounds::lo(foot.distance);
+            let floor =
+                depth >= INVERT_DEPTH || !(cuts_u || cuts_v) || diagonal <= INVERT_FLOOR * radius;
+            if what == Proved::One || floor {
+                // A proved cell's foot lies in it; a floor cell's within
+                // what the chart tells apart of it.
+                let slack = if what == Proved::One {
+                    (0.0, 0.0)
+                } else {
+                    same
+                };
+                let within =
+                    |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
+                let landed = self.project_from_seed(p, mu, mv).ok().filter(|foot| {
+                    within(foot.u, (cu.a, cu.b), slack.0) && within(foot.v, (cv.a, cv.b), slack.1)
+                });
+                if let Some(foot) = &landed {
                     let known = out
                         .feet
                         .iter()
                         .any(|f| (f.u - foot.u).abs() <= same.0 && (f.v - foot.v).abs() <= same.1);
-                    if d <= radius && !known {
-                        out.feet.push(foot);
+                    if Bounds::lo(foot.distance) <= radius && !known {
+                        out.feet.push(foot.clone());
                     }
                 }
-                continue;
+                if landed.is_some() || floor {
+                    leaves.push((rectangle, landed.is_some()));
+                    continue;
+                }
             }
+            // The cut goes across the direction the cell runs farther
+            // along, so a long thin cell is not cut along its length.
+            let corner = |k: usize, l: usize| {
+                cartesian(&net[k][l]).map(|x| crate::mid_param(Bounds::lo(x), Bounds::hi(x)))
+            };
+            let origin = corner(0, 0);
+            let run = |to: [f64; 3]| {
+                (0..3)
+                    .map(|c| (to[c] - origin[c]).abs())
+                    .fold(0.0, f64::max)
+            };
+            let along_u = if cuts_u && cuts_v {
+                run(corner(p_u, 0)) >= run(corner(0, p_v))
+            } else {
+                cuts_u
+            };
             // The far half first, so the near one is read next and the
             // order of the feet is the chart's.
             if along_u {
-                stack.push((Cut { a: mu, ..cu }, cv, depth + 1));
-                stack.push((Cut { b: mu, ..cu }, cv, depth + 1));
+                stack.push(Held::Cell(Cut { a: mu, ..cu }, cv, depth + 1));
+                stack.push(Held::Cell(Cut { b: mu, ..cu }, cv, depth + 1));
             } else {
-                stack.push((cu, Cut { a: mv, ..cv }, depth + 1));
-                stack.push((cu, Cut { b: mv, ..cv }, depth + 1));
+                stack.push(Held::Cell(cu, Cut { a: mv, ..cv }, depth + 1));
+                stack.push(Held::Cell(cu, Cut { b: mv, ..cv }, depth + 1));
             }
         }
         out.unsettled = unanswered(&leaves, &out.feet);
@@ -324,7 +596,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     }
 }
 
-/// The centres of the leaves Newton did not settle from whose patch
+/// The centres of the floor cells Newton did not settle from whose patch
 /// holds no foot (module docs): the patches are the runs of `leaves`
 /// whose rectangles touch, and a foot is a patch's where its chart point
 /// lies in one of the patch's leaves.

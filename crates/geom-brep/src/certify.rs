@@ -5248,6 +5248,8 @@ fn stated_refusal<T: Real>(
             SsiLimb::HullValueChart | SsiLimb::ImageMiss => missed(NOT_A_SAMPLE, Some(margin)),
             _ => gap(LaneGap::Envelope),
         },
+        // The wall's image stopped: no image, so no envelope to read.
+        PcurveCertifyError::WallImage(_) => gap(LaneGap::Envelope),
         PcurveCertifyError::FittedEscalated {
             decision: SsiDecision::Limb(_) | SsiDecision::Trace(_),
             cause,
@@ -5415,6 +5417,7 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::IsoUnsupported { .. }
         | PcurveCertifyError::ChartRow { .. }
         | PcurveCertifyError::FittedLimb { .. }
+        | PcurveCertifyError::WallImage(_)
         | PcurveCertifyError::FittedCertificate { .. }
         | PcurveCertifyError::CarrierDomain(_)
         | PcurveCertifyError::CarrierEnclosure(_)

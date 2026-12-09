@@ -11,14 +11,14 @@
 //!   at `Interval`.
 //! - A line and a degree-1 spline on a flat bilinear wall follow their
 //!   chains' images and keep them. Nor does a line a few ε off that wall
-//!   take a knot: its feet's miss is its standoff, which no finer image
-//!   lowers.
+//!   take a knot: the image's miss is read on the wall, against the foot
+//!   path, and the carrier's standoff from the wall is no part of it.
 //! - The threshold: a line on the uneven wall whose chain misses by 0.6
 //!   of the image's share of the band keeps its chain, one at 1.6 of it
 //!   takes a knot.
 //! - A miss beside a standoff across the wall takes a knot where it
-//!   passes a quarter of the standoff: the miss is read on the wall, the
-//!   standoff apart from it.
+//!   passes the image's share of the band, whatever the standoff: the
+//!   miss is read on the wall, the standoff apart from it.
 //! - A carrier's knots are the image's: a polyline's corner is a break
 //!   of its cubic image, a carrier above cubic is imaged at its own
 //!   degree, and a periodic carrier on its clamped view's knots.
@@ -26,6 +26,10 @@
 //!   on, stays on the sheet of a folded wall it started on, and where it
 //!   crosses a wall's knot line the image breaks with its foot on the
 //!   line, at any fraction of the span.
+//! - The entry and the band: a carrier off its wall, two sheets within
+//!   the band, a seam crossed, a side overrun within the band and past
+//!   it, a crease under the carrier, and what each lane's refusal
+//!   carries of them.
 //! - A pair's image is the single image refined onto the union of the
 //!   two charts' knots, and the image is one per scalar.
 
@@ -40,6 +44,9 @@ use super::{LaneGap, Pcurve, PcurveCache, PcurveCertifyError, minted_refusal};
 use crate::FittedLane;
 use crate::carrier_image::IMAGE_DEGREE;
 use crate::recourse::Reading;
+use geom::test_support::walls::{
+    apex_wall, closed_wall, folded_wall, tent_wall, valley_over_floor,
+};
 
 /// The unit cylinder over `z ∈ [−½, ½]` through `1.2` rad from `x̂`, in
 /// two rational quadratic sub-arcs: its `u = ½` knot line is the joint.
@@ -402,18 +409,18 @@ fn the_threshold_is_the_images_share_at_interval() {
     the_threshold_is_the_images_share(FittedLane::<Interval>::certified());
 }
 
-/// **A miss beside a standoff takes a knot where it passes the
-/// standoff's share.** A line 0.9 ε off the uneven wall, across it, whose
-/// chain misses its foot path by 0.3 ε along the wall. The miss is read
-/// on the wall, between the image's point and the carrier's foot, apart
-/// from the standoff; its allowance is the larger of the image's share
-/// of the band (ε/16) and a quarter of the standoff (0.225 ε), and
-/// 0.3 ε is past it: the image takes a knot.
+/// **A miss beside a standoff takes a knot where it passes the image's
+/// share of the band.** A line 0.9 ε off the uneven wall, across it,
+/// whose chain misses its foot path by 0.3 ε along the wall. The miss is
+/// read on the wall, between the image's point and the carrier's foot,
+/// apart from the standoff; its allowance is the image's share of the
+/// band (ε/16) whatever the standoff, and 0.3 ε is past it: the image
+/// takes a knot.
 ///
 /// Red against: the miss read as how far the carrier's distance from the
 /// image's point exceeds its standoff, as norms
 /// (`√(0.9² + 0.3²) − 0.9 ≈ 0.05` ε, under the share: the chain is
-/// kept), and a standoff share of a half (0.45 ε).
+/// kept), and an allowance of half the standoff (0.45 ε).
 fn a_miss_beside_a_standoff_takes_a_knot<T: geom_core::Certifies>(lane: FittedLane<T>) {
     let l = uneven_line_at(0.3);
     let r = core::f64::consts::FRAC_1_SQRT_2;
@@ -448,40 +455,6 @@ fn a_miss_beside_a_standoff_takes_a_knot_at_f64() {
 #[test]
 fn a_miss_beside_a_standoff_takes_a_knot_at_interval() {
     a_miss_beside_a_standoff_takes_a_knot(FittedLane::<Interval>::certified());
-}
-
-/// The whole unit cylinder over `z ∈ [0, 1]` in four rational quadratic
-/// quarter arcs: closed along `u`, its seam the ruling at azimuth 0.
-fn closed_wall() -> NurbsSurface<f64> {
-    let w = core::f64::consts::FRAC_1_SQRT_2;
-    let ring = [
-        (1.0, 0.0),
-        (1.0, 1.0),
-        (0.0, 1.0),
-        (-1.0, 1.0),
-        (-1.0, 0.0),
-        (-1.0, -1.0),
-        (0.0, -1.0),
-        (1.0, -1.0),
-        (1.0, 0.0),
-    ];
-    let (mut control, mut weights) = (Vec::new(), Vec::new());
-    for (j, (x, y)) in ring.into_iter().enumerate() {
-        for z in [0.0, 1.0] {
-            control.push(Point3::new(x, y, z));
-            weights.push(if j % 2 == 1 { w } else { 1.0 });
-        }
-    }
-    let ku = vec![
-        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-    ];
-    NurbsSurface::new(
-        KnotVector::clamped(ku, 2).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        control,
-        weights,
-    )
-    .unwrap()
 }
 
 /// The largest distance between `carrier` and `wall`'s point at `image`
@@ -574,37 +547,13 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
         assert!(
             matches!(
                 across,
-                Err(PcurveCertifyError::FittedCertificate {
-                    limb: None,
-                    what: crate::carrier_image::CLOSED_SIDE,
-                    ..
-                })
+                Err(PcurveCertifyError::WallImage(
+                    crate::WallImageStop::ClosedSide { .. }
+                ))
             ),
             "an arc over {span:?} crosses the seam and is refused as that: {across:?}"
         );
     }
-}
-
-/// A hairpin: the cubic profile from `(0, 0)` out along `x` and back to
-/// `(0.3, gap)` above its start, extruded along `y`. Its two sheets stand
-/// `gap` apart, far nearer than a step of the projection's seed grid,
-/// and its return runs slower than its way out, so the grid's points on
-/// the two sheets do not face each other.
-fn folded_wall(gap: f64) -> NurbsSurface<f64> {
-    let profile = [(0.0, 0.0), (3.0, 0.0), (1.5, gap), (0.3, gap)];
-    let mut control = Vec::new();
-    for (x, z) in profile {
-        for y in [0.0, 1.0] {
-            control.push(Point3::new(x, y, z));
-        }
-    }
-    NurbsSurface::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        control,
-        vec![1.0; 8],
-    )
-    .unwrap()
 }
 
 /// **The foot path stays on the sheet of a folded wall its carrier lies
@@ -1072,21 +1021,30 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
     }
 }
 
-/// **An arc starting within the band short of a seam is imaged.** The
-/// circle of [`closed_wall`] from an azimuth `1e-15` to `1e-10` rad
-/// short of the seam, through it and on to 1 rad: the carrier's first
-/// point is on the far side of the seam by less than the band, where the
-/// wall's nearest point by any seed is at `u = 1`. The path is entered
-/// at the arc's middle and followed back to its start, whose foot is the
-/// seam's own at `u = 0`, within the band of the carrier, so the image
-/// holds the whole arc to the band.
+/// **An arc starting short of a seam is pressed against it while the
+/// band holds it, and past the band is a crossing** (C2). The circle of
+/// [`closed_wall`] from an azimuth short of the seam, through it and on
+/// to 1 rad: the carrier's first point is on the far side of the seam,
+/// where the wall's nearest point by any seed is at `u = 1`. The path is
+/// entered at the arc's middle and followed back to its start, pressed
+/// against the seam's side `u = 0` from where it lands on it.
+///
+/// - A start within the band of the seam (from `1e-15` rad to 0.9 of the
+///   band's far edge) is imaged, the image held at `u = 0` and the
+///   carrier within the band of it; within a tenth of the band's zero,
+///   within the zero.
+/// - A start past the band's far edge is the carrier crossing the seam,
+///   refused as that, at the mint's lane too.
 ///
 /// Red against: the path started at the wall's nearest point to the
 /// carrier's start (`u = 1`: the path stalls against that side, and with
 /// a share of the carrier's standoff allowed the image, 0.96 m off the
-/// arc, came back `Ok`).
+/// arc, came back `Ok`), and a path with no break where it lands on the
+/// side (a start half the band's zero to nine of them short of the seam
+/// misses past the cap).
 #[test]
-fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
+fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
     let wall = closed_wall();
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
@@ -1094,52 +1052,43 @@ fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
         geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
-    let lane = FittedLane::<f64>::certified();
-    let within = 0.1 * band().zero();
-    for short in [1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10] {
+    let (zero, far) = (band().zero(), band().escalate());
+    let within = [1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10]
+        .into_iter()
+        .filter(|short| *short < 0.9 * far)
+        .chain([0.05, 0.5, 1.0, 2.0, 5.0].map(|k| k * zero))
+        .chain([0.9 * far]);
+    for short in within {
         let span = (-short, 1.0);
-        let got = lane.general_image(&circle, span, &wall, band());
-        if short > within {
-            // A start farther short of the seam than the band holds is
-            // an arc across it: refused as that, or, read in the band,
-            // imaged from `u = 0` as the nearer starts are, or refused
-            // on the corner where its foot path lands on the side
-            // (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-            // Never an image off the arc.
-            match got {
-                Err(
-                    PcurveCertifyError::FittedCertificate {
-                        limb: None,
-                        what: crate::carrier_image::CLOSED_SIDE,
-                        ..
-                    }
-                    | PcurveCertifyError::FittedCertificate {
-                        limb: Some(crate::ssi::SsiLimb::ImageMiss),
-                        ..
-                    },
-                ) => {}
-                Ok(image) => {
-                    let gap = image_gap(&circle, span, &wall, &image);
-                    assert!(
-                        gap <= band().escalate(),
-                        "an arc starting {short:e} rad short of the seam, imaged: {gap:e} m off"
-                    );
-                }
-                Err(e) => panic!(
-                    "an arc starting {short:e} rad short of the seam crosses it or is imaged: \
-                     {e:?}"
-                ),
-            }
-            continue;
-        }
-        let image = got
+        let image = carrier_image(&circle, span, &wall, band())
             .unwrap_or_else(|e| panic!("an arc starting {short:e} rad short of the seam: {e:?}"));
         let gap = image_gap(&circle, span, &wall, &image);
         let start = image.eval(span.0).x;
+        let held = if short <= 0.1 * zero { zero } else { far };
         assert!(
-            gap <= band().zero() && start <= 1e-9,
-            "an arc starting {short:e} rad short of the seam is held to the band from \
-             u = 0: {gap:e} m off, starting at u = {start}"
+            gap <= held && start <= 1e-9,
+            "an arc starting {short:e} rad short of the seam is held to the band from u = 0: \
+             {gap:e} m off, starting at u = {start}"
+        );
+    }
+    for short in [1.1 * far, 2.0 * far, 100.0 * far] {
+        let span = (-short, 1.0);
+        let got = carrier_image(&circle, span, &wall, band());
+        let Err(ImageRefusal::ClosedSide { t }) = got else {
+            panic!("an arc starting {short:e} rad short of the seam crosses it: {got:?}")
+        };
+        assert!(
+            t < 0.0 && t >= -short,
+            "refused where the carrier passes the seam by more than the band: t = {t:e}"
+        );
+        let minted = FittedLane::<f64>::certified().general_image(&circle, span, &wall, band());
+        assert!(
+            matches!(
+                minted,
+                Err(PcurveCertifyError::WallImage(crate::WallImageStop::ClosedSide { t: at }))
+                    if at == t
+            ),
+            "the mint's lane carries the crossing and where: {minted:?}"
         );
     }
 }
@@ -1174,7 +1123,7 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
             .map(|i| image.eval(f64::from(i) / 64.0).x)
             .fold(f64::INFINITY, f64::min);
         assert!(
-            miss <= 1e-3 * gap && lowest > 0.5,
+            miss <= band().escalate() && lowest > 0.5,
             "{dense} cuts: the image is the upper sheet's: {miss:e} m off the carrier, u down \
              to {lowest}"
         );
@@ -1191,12 +1140,15 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
 ///   side: the wall does not close across it) is entered inside and
 ///   refused where its path leaves the band, just past the side, as
 ///   off the wall and not as crossing a closed side. The
-///   refusal lists the chain's feet past the side and the farthest of
-///   them, the line's end, 0.3 m out.
+///   refusal lists the chain's parameters past the side, and its
+///   distance is the wall's where the path left the band, just past the
+///   band's far edge.
 ///
 /// Red against: a path whose feet are not held to the band (the second
-/// line is not refused where it leaves the wall), and a path entered at
-/// its span's start (the first refusal names the start).
+/// line is not refused where it leaves the wall), a path entered at
+/// its span's start (the first refusal names the start), and a distance
+/// taken from the feet read past the first one off (0.3 m, the line's
+/// end's).
 #[test]
 fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
     use crate::carrier_image::{ImageRefusal, carrier_image};
@@ -1236,9 +1188,9 @@ fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
         "refused where the path leaves the band past the side: {past:e} m past it"
     );
     assert!(
-        all.len() >= 2 && all.iter().all(|t| *t > 0.8) && (distance - 0.3).abs() <= 1e-12,
-        "every foot listed is past the side, the farthest the line's end: {all:?}, \
-         {distance:e} m"
+        all.len() >= 2 && all.iter().all(|t| *t > 0.8) && (distance - past).abs() <= 1e-12,
+        "every parameter listed is past the side, and the distance is the wall's where the \
+         path left the band, not the line's end's: {all:?}, {distance:e} m"
     );
 }
 
@@ -1279,4 +1231,544 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
         t == 0.5 && (apart - sheets).abs() <= 1e-3 * sheets,
         "refused at the entry with the sheets' distance: t = {t}, {apart:e} m"
     );
+}
+
+/// **A line overrunning an open side within the band is imaged to the
+/// side, and past the band is off the wall** (C2). A line in
+/// [`flat_wall`] from `x = 0.2` out past its side `x = 1`, along `x` and
+/// on a diagonal: where it overruns the side by a tenth of the band's
+/// zero up to 0.9 of its far edge, its path is pressed against the side
+/// from where it lands, the image breaks there, and the carrier is
+/// within the band of the image. Past the far edge it is off the wall
+/// where it leaves the band, by a distance between the band's far edge
+/// and its overrun.
+///
+/// Red against: a path with no break where it lands on a side (an
+/// overrun of half the band's zero to nine of them misses past the
+/// cap), and a foot pressed against a side refused inside the band.
+#[test]
+fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let wall = flat_wall();
+    let (zero, far) = (band().zero(), band().escalate());
+    let lines = [
+        (
+            "along x",
+            Vec3::new(1.0, 0.0, 0.0),
+            Point3::new(0.2, 0.0, 0.5),
+        ),
+        (
+            "diagonal",
+            Vec3::new(1.0, 0.0, 0.5),
+            Point3::new(0.2, 0.0, 0.3),
+        ),
+    ];
+    for (name, along, from) in lines {
+        let line = Curve3::line(from, geom::stated_direction(along * (1.0 / along.norm())));
+        // The line's length to the side, and its speed across it.
+        let (reach, across) = (0.8 * along.norm(), 1.0 / along.norm());
+        for over in [
+            0.1 * zero,
+            0.5 * zero,
+            zero,
+            3.0 * zero,
+            0.5 * far,
+            0.9 * far,
+        ] {
+            let span = (0.0, reach + over / across);
+            let image = carrier_image(&line, span, &wall, band())
+                .unwrap_or_else(|e| panic!("{name}, {over:e} m past the side: {e:?}"));
+            let gap = image_gap(&line, span, &wall, &image);
+            let end = image.eval(span.1);
+            assert!(
+                gap <= far && end.x == 1.0,
+                "{name}, {over:e} m past the side: the image ends on the side, the carrier \
+                 within the band of it: {gap:e} m off, ending at u = {}",
+                end.x
+            );
+        }
+        for over in [1.1 * far, 2.0 * far, 100.0 * far] {
+            let span = (0.0, reach + over / across);
+            let got = carrier_image(&line, span, &wall, band());
+            let Err(ImageRefusal::OffWall { t, distance, .. }) = got else {
+                panic!("{name}, {over:e} m past the side, is off the wall: {got:?}")
+            };
+            assert!(
+                t > reach && distance >= far && distance <= over + 1e-15,
+                "{name}, {over:e} m past the side: refused past it at the wall's distance \
+                 there: t = {t}, {distance:e} m"
+            );
+        }
+    }
+}
+
+/// **A line along a seam is one image, on the side it runs on** (C2).
+/// A ruling of [`closed_wall`] at an azimuth on the seam, and off it to
+/// either side by lengths from far inside the band's zero to five of
+/// them: at the path's entry the wall has two chart points within the
+/// band, the ruling's own and the seam's far side, which are one stretch
+/// of the wall and one foot. The image holds the line to the band.
+///
+/// Red against: the two sides of a seam read as two branches (a ruling
+/// one to five zeros off the seam is an ambiguous branch), and a foot on
+/// a closed side beside another read as a crossing (a ruling on the seam
+/// is refused as crossing it).
+#[test]
+fn a_line_along_a_seam_is_one_image() {
+    use crate::carrier_image::carrier_image;
+    let wall = closed_wall();
+    let zero = band().zero();
+    let offsets = [
+        0.0,
+        1e-12,
+        1e-10,
+        1e-9,
+        5e-9,
+        0.5 * zero,
+        2.0 * zero,
+        5.0 * zero,
+    ];
+    for azimuth in offsets.into_iter().flat_map(|a| [a, -a]) {
+        let line = Curve3::line(
+            Point3::new(azimuth.cos(), azimuth.sin(), 0.1),
+            geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        );
+        let span = (0.0, 0.8);
+        let image = carrier_image(&line, span, &wall, band())
+            .unwrap_or_else(|e| panic!("a ruling {azimuth:e} rad off the seam: {e:?}"));
+        let gap = image_gap(&line, span, &wall, &image);
+        assert!(
+            gap <= band().zero(),
+            "a ruling {azimuth:e} rad off the seam is held to the band: {gap:e} m off"
+        );
+    }
+}
+
+/// **A line touching a closed wall at its seam is off the wall, not a
+/// crossing** (C2). The tangent to [`closed_wall`] at its seam's point,
+/// touching at the middle of its span: either way from there it leaves
+/// the wall, and no point of the wall is within the band of it.
+///
+/// Red against: a foot off the carrier on a closed side read as the
+/// carrier crossing that side whether or not the wall is still under it.
+#[test]
+fn a_tangent_at_a_seam_is_off_the_wall() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let line = Curve3::line(
+        Point3::new(1.0, 0.0, 0.5),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    for span in [(-0.25, 0.25), (0.0, 0.25), (-0.25, 0.0)] {
+        let got = carrier_image(&line, span, &closed_wall(), band());
+        let Err(ImageRefusal::OffWall { distance, all, .. }) = got else {
+            panic!("the tangent over {span:?} is off the wall: {got:?}")
+        };
+        assert!(
+            distance >= band().escalate() && distance <= 0.25 && !all.is_empty(),
+            "over {span:?}: {distance:e} m, at {all:?}"
+        );
+    }
+}
+
+/// **The band's door is what refuses a carrier leaving the wall, not how
+/// finely a step is halved.** A line through [`flat_wall`] at a slant so
+/// shallow that it is twice the band's far edge off the wall at each
+/// end: it is off the wall.
+///
+/// Red against: a door a hundred times the band wide (the line is
+/// imaged).
+#[test]
+fn a_line_leaving_the_band_by_twice_its_edge_is_off_the_wall() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let e = band().escalate();
+    let length = (0.36_f64 + 16.0 * e * e).sqrt();
+    let line = Curve3::line(
+        Point3::new(0.2, -2.0 * e, 0.5),
+        geom::stated_direction(Vec3::new(0.6, 4.0 * e, 0.0) * (1.0 / length)),
+    );
+    let got = carrier_image(&line, (0.0, length), &flat_wall(), band());
+    let Err(ImageRefusal::OffWall { distance, .. }) = got else {
+        panic!("a line two far edges off the wall at its ends: {got:?}")
+    };
+    assert!(
+        distance >= e && distance <= 2.0 * e + 1e-15,
+        "refused at the wall's distance where it left the band: {distance:e} m"
+    );
+}
+
+/// A carrier across the upper sheet of `wall`, a [`folded_wall`], from
+/// `u = 0.8` back to `u = 0.55`.
+fn fold_carrier(wall: &NurbsSurface<f64>) -> Curve3<f64> {
+    let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
+    let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
+    Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()))
+}
+
+/// **The entry reads a second sheet as ambiguous within its radius and
+/// its threshold, and not past them** (C2). [`fold_carrier`] on a wall
+/// folded to twice the band's zero is an ambiguous branch: the sheets
+/// are farther apart than the zero and nearer than the band's far edge.
+/// On a wall folded to three far edges the lower sheet is past the
+/// entry's radius, and the carrier is imaged on its own.
+///
+/// Red against: an ambiguity threshold of twice the zero or of half the
+/// far edge (the first wall is imaged), and an entry radius of a hundred
+/// far edges (the second is ambiguous).
+#[test]
+fn the_entry_reads_two_sheets_as_ambiguous_only_within_its_radius() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let near = folded_wall(2.0 * band().zero());
+    let got = carrier_image(&fold_carrier(&near), (0.0, 1.0), &near, band());
+    assert!(
+        matches!(got, Err(ImageRefusal::AmbiguousBranch { .. })),
+        "sheets twice the zero apart: {got:?}"
+    );
+    let far = folded_wall(3.0 * band().escalate());
+    let carrier = fold_carrier(&far);
+    let image = carrier_image(&carrier, (0.0, 1.0), &far, band())
+        .unwrap_or_else(|e| panic!("the far sheet is past the entry's radius: {e:?}"));
+    let gap = image_gap(&carrier, (0.0, 1.0), &far, &image);
+    assert!(gap <= band().escalate(), "{gap:e} m off");
+}
+
+/// **A crease of the wall within the band of the carrier's sheet is not
+/// passed over** (C2). A line on the floor of [`valley_over_floor`],
+/// under the valley's crease, which hangs twice the band's zero above
+/// it: the crease is a point of another sheet within the band, a foot
+/// the inversion does not read (it is stationary on neither panel) and
+/// reports as unsettled. The image refuses as a foot not read, and so
+/// does the chart foot of the point; it is not imaged on the floor as
+/// though the floor were the wall's one sheet there. With the valley a
+/// millimetre up, the line is imaged.
+///
+/// The crease is a second sheet within the band, so the refusal owed is
+/// an ambiguous branch
+/// (`work/sectarms/a-wall-image-refuses-a-carrier-along-a-crease-of-its-wall.md`).
+///
+/// Red against: an entry, or a chart foot, that reads the inversion's
+/// feet and not what it left unsettled (the line is imaged, the point
+/// has one foot).
+#[test]
+fn a_crease_within_the_band_of_the_carriers_sheet_is_not_passed_over() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let line = Curve3::line(
+        Point3::new(0.5, 0.1, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let span = (0.0, 0.8);
+    let hung = valley_over_floor(2.0 * band().zero());
+    let got = carrier_image(&line, span, &hung, band());
+    assert!(
+        matches!(got, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
+        "a crease within the band over the entry: {got:?}"
+    );
+    let foot = crate::edge_nurbs::chart_foot(line.eval(0.4), &hung, band());
+    assert!(
+        matches!(
+            foot,
+            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. })
+        ),
+        "the chart foot of a point under the crease: {foot:?}"
+    );
+    let clear = valley_over_floor(1e-3);
+    let image = carrier_image(&line, span, &clear, band())
+        .unwrap_or_else(|e| panic!("the valley a millimetre up: {e:?}"));
+    let gap = image_gap(&line, span, &clear, &image);
+    assert!(gap <= band().zero(), "{gap:e} m off");
+    let feet = crate::edge_nurbs::chart_foot(line.eval(0.4), &clear, band()).unwrap();
+    assert_eq!(feet.len(), 1, "one foot under a valley a millimetre up");
+}
+
+/// The least distance from `p` to `wall` near the chart points of a
+/// dense sweep of `u` at `p`'s own `v`: the nearest of 20001 samples,
+/// settled by the projection from it. An upper bound on the wall's
+/// distance, and the distance where the sweep's nearest sample is in the
+/// nearest foot's basin.
+fn swept_distance(wall: &NurbsSurface<f64>, p: Point3<f64>, v: f64) -> f64 {
+    let (u, d) = (0..=20000)
+        .map(|i| f64::from(i) / 20000.0)
+        .map(|u| (u, wall.eval(u, v).distance(p)))
+        .fold((0.0, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a });
+    wall.project_from_seed(p, u, v)
+        .map_or(d, |foot| foot.distance.min(d))
+}
+
+/// **A refusal as off the wall carries the wall's distance, not a lost
+/// path's** (C2). A carrier through 513 points of [`folded_wall`] round
+/// its tip, folded to a micrometre and to two nanometres: the cubic
+/// through them cuts the tip's corner, which is sharper than their
+/// spacing. However the image answers, where it refuses the carrier as
+/// off the wall the distance it carries is no more than the wall's
+/// distance there by an independent sweep, and at every parameter it
+/// lists the wall is farther than the band's zero.
+///
+/// Red against: the feet past the first one off the band followed from
+/// it and the largest of their distances reported (0.99 m: the far end
+/// of the other sheet).
+#[test]
+fn a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    for gap in [1e-6, 2e-9] {
+        let wall = folded_wall(gap);
+        let points: Vec<Point3<f64>> = (0..=512)
+            .map(|i| wall.eval(0.1 + 0.8 * f64::from(i) / 512.0, 0.5))
+            .collect();
+        let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
+        match carrier_image(&carrier, (0.0, 1.0), &wall, band()) {
+            Ok(image) => {
+                let off = image_gap(&carrier, (0.0, 1.0), &wall, &image);
+                assert!(
+                    off <= band().escalate(),
+                    "gap {gap:e}: imaged {off:e} m off"
+                );
+            }
+            Err(ImageRefusal::OffWall {
+                t, distance, all, ..
+            }) => {
+                let truth = swept_distance(&wall, carrier.eval(t), 0.5);
+                assert!(
+                    distance <= truth * (1.0 + 1e-6) + 1e-12,
+                    "gap {gap:e}: off the wall by {distance:e} m at t = {t}, where the wall \
+                     is {truth:e} m away"
+                );
+                for at in all {
+                    let truth = swept_distance(&wall, carrier.eval(at), 0.5);
+                    assert!(
+                        truth > band().zero(),
+                        "gap {gap:e}: listed as off the wall at t = {at}, {truth:e} m from it"
+                    );
+                }
+            }
+            Err(ImageRefusal::AmbiguousBranch { .. } | ImageRefusal::Foot { .. }) => {}
+            Err(e) => panic!("gap {gap:e}: {e:?}"),
+        }
+    }
+}
+
+/// **A carrier along a crease of its wall, or through a collapsed side,
+/// is refused as a foot not read: pinned as it reads** (C2,
+/// `work/sectarms/a-wall-image-refuses-a-carrier-along-a-crease-of-its-wall.md`).
+/// On [`tent_wall`], a line along the ridge is imaged where it lies on
+/// the ridge exactly, and refused where it stands above the ridge by a
+/// twentieth or a half of the band's far edge: its foot is on the ridge,
+/// stationary on neither panel, which the inversion does not read. On
+/// [`apex_wall`], a line from the apex up the triangle's middle is
+/// refused beside the apex, where every `v` is the one point.
+///
+/// Each of these carriers lies within the band of its wall and is owed
+/// an image. The row holds the refusal to its type, so that the day it
+/// is imaged the row says so.
+#[test]
+fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let e = band().escalate();
+    let tent = tent_wall(0.1);
+    let ridge = |lift: f64| {
+        Curve3::line(
+            Point3::new(0.5, 0.1, 0.1 + lift),
+            geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+        )
+    };
+    let on = carrier_image(&ridge(0.0), (0.0, 0.8), &tent, band());
+    assert!(on.is_ok(), "on the ridge: {on:?}");
+    for lift in [0.05 * e, 0.5 * e] {
+        let got = carrier_image(&ridge(lift), (0.0, 0.8), &tent, band());
+        assert!(
+            matches!(got, Err(ImageRefusal::Foot { .. })),
+            "{lift:e} m above the ridge: {got:?}"
+        );
+    }
+    let up = Curve3::line(
+        Point3::new(0.0, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let got = carrier_image(&up, (0.0, 0.9), &apex_wall(), band());
+    assert!(
+        matches!(got, Err(ImageRefusal::Foot { .. })),
+        "from the apex: {got:?}"
+    );
+}
+
+/// A closed cubic through 12 points of a loop in [`flat_wall`]'s plane,
+/// centred at `x = centre`: inside the wall at `0.5`, and out across its
+/// side `x = 0` round the middle of its period at `0.25`.
+fn flat_loop(centre: f64) -> geom::PeriodicNurbs3<f64> {
+    let points: Vec<Point3<f64>> = (0..12)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 12.0;
+            Point3::new(centre + 0.3 * a.cos(), 0.0, 0.5 + 0.25 * a.sin())
+        })
+        .collect();
+    geom::PeriodicNurbs3::interpolate(&points).unwrap()
+}
+
+/// **A periodic carrier is entered at the middle of its period,
+/// whichever interval of it is asked for** (C2). A loop in
+/// [`flat_wall`], over a fifth of its period that does not hold the
+/// period's middle: the path is entered at the middle, walked to the
+/// interval and imaged there, the carrier within the band of it. The
+/// same loop moved so that it runs out across the wall's side round the
+/// middle of its period, over the same interval, which lies on the
+/// wall: the entry is the carrier's, so it is refused as off the wall
+/// there, at the period's middle.
+///
+/// Red against: the entry taken at the middle of the interval asked for
+/// (the second loop is imaged over an interval of it, and two edges on
+/// one loop enter at different points of it).
+#[test]
+fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let wall = flat_wall();
+    let inside = flat_loop(0.5);
+    let period = inside.period();
+    let span = (0.05 * period, 0.25 * period);
+    let carrier = Curve3::Periodic(Arc::new(inside));
+    let image = carrier_image(&carrier, span, &wall, band())
+        .unwrap_or_else(|e| panic!("an interval short of the period's middle: {e:?}"));
+    let gap = image_gap(&carrier, span, &wall, &image);
+    assert!(gap <= band().zero(), "{gap:e} m off");
+    let out = flat_loop(0.25);
+    let period = out.period();
+    let span = (0.05 * period, 0.25 * period);
+    let carrier = Curve3::Periodic(Arc::new(out));
+    assert!(
+        (0..=16)
+            .map(|i| carrier.eval(span.0 + (span.1 - span.0) * f64::from(i) / 16.0))
+            .all(|p| p.x > 0.05 && p.x < 0.95 && p.z > 0.05 && p.z < 0.95),
+        "the fixture: the interval asked for lies on the wall"
+    );
+    let got = carrier_image(&carrier, span, &wall, band());
+    let Err(ImageRefusal::OffWall { t, .. }) = got else {
+        panic!("a loop off the wall at the middle of its period: {got:?}")
+    };
+    assert!(
+        t == 0.5 * period,
+        "refused at the entry, the period's middle: t = {t} of a period of {period}"
+    );
+}
+
+/// **A round that still misses at the cap is refused, whatever the miss
+/// reads.** No span that can take a knot, the rounds spent, or the
+/// knots: each is the cap. There a miss of half the band's zero, inside
+/// the band and past the image's share of it, is refused in limb 2's
+/// words.
+///
+/// The cap's verdict is held here on the two functions that decide it,
+/// not on a carrier: a foot path that still misses after every round has
+/// a corner that is no break, and each corner a path has (a knot of the
+/// carrier, a knot line of the wall, a landing on a side) is one.
+///
+/// Red against: an image kept at the cap where its miss is within the
+/// band.
+#[test]
+fn a_miss_at_the_cap_is_refused_inside_the_band() {
+    use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, at_cap, capped};
+    assert!(capped(0, 3, 10), "no span can take a knot");
+    assert!(capped(2, IMAGE_ROUNDS, 10), "the rounds are spent");
+    assert!(capped(2, 3, IMAGE_KNOTS - 1), "the knots are spent");
+    assert!(!capped(2, 3, IMAGE_KNOTS - 2), "a round within every cap");
+    let refusal = at_cap::<f64>(0.5 * band().zero(), band());
+    assert!(
+        matches!(
+            refusal,
+            ImageRefusal::Miss(
+                crate::ssi::SsiError::CertificateLimb {
+                    limb: crate::ssi::SsiLimb::ImageMiss,
+                    ..
+                } | crate::ssi::SsiError::CertificateEscalated {
+                    limb: crate::ssi::SsiLimb::ImageMiss,
+                    ..
+                }
+            )
+        ),
+        "{refusal:?}"
+    );
+}
+
+/// **Every lane's refusal carries where the image stopped and the
+/// length it turned on** (C2). The mint's lane, rest's and the trace's,
+/// each on a line a millimetre off [`flat_wall`], [`fold_carrier`] on a
+/// wall folded within the band and an arc across [`closed_wall`]'s seam:
+/// the carrier's parameter with the wall's distance, the sheets'
+/// distance, or neither. An ambiguous branch ends in the tolerance's
+/// lever, not "not yet": it is the input at this tolerance, and no
+/// feature is missing.
+///
+/// Red against: a lane that maps the refusal to a class named in words
+/// (`Unsupported`, a fitted certificate ending "not yet"), with no
+/// parameter and no length.
+#[test]
+fn every_lane_carries_where_an_image_stopped() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::{PlaneNurbsRefusal, WallImageStop};
+    let off = (
+        Curve3::line(
+            Point3::new(0.2, 1e-3, 0.5),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        ),
+        (0.0, 0.6),
+        flat_wall(),
+    );
+    let folded = folded_wall(band().escalate());
+    let ambiguous = (fold_carrier(&folded), (0.0, 1.0), folded);
+    let crossing = (
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        (-0.5, 0.5),
+        closed_wall(),
+    );
+    let holds = |stop: WallImageStop, case: usize| match (case, stop) {
+        (0, WallImageStop::OffWall { t, distance, .. }) => {
+            t == 0.3 && (distance - 1e-3).abs() <= 1e-12
+        }
+        (1, WallImageStop::AmbiguousBranch { t, apart }) => {
+            t == 0.5 && apart > band().zero() && apart <= band().escalate()
+        }
+        (2, WallImageStop::ClosedSide { t }) => t > -0.5 && t < 0.5,
+        _ => false,
+    };
+    for (case, (carrier, span, wall)) in [off, ambiguous, crossing].into_iter().enumerate() {
+        let minted = FittedLane::<f64>::certified().general_image(&carrier, span, &wall, band());
+        let Err(PcurveCertifyError::WallImage(stop)) = minted else {
+            panic!("case {case}, the mint: {minted:?}")
+        };
+        assert!(holds(stop, case), "case {case}, the mint: {stop:?}");
+        let rest =
+            crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()));
+        let Err(PlaneNurbsRefusal::WallImage(at_rest)) = rest else {
+            panic!("case {case}, rest: {rest:?}")
+        };
+        assert!(
+            at_rest == stop,
+            "case {case}: rest's is the mint's: {at_rest:?}"
+        );
+        let traced = carrier_image(&carrier, span, &wall, band())
+            .map_err(ImageRefusal::into_lane::<crate::ssi::SsiError>);
+        let Err(crate::ssi::SsiError::WallImage(at_trace)) = traced else {
+            panic!("case {case}, the trace: {traced:?}")
+        };
+        assert!(at_trace == stop, "case {case}: the trace's is the mint's");
+        let endings = [
+            PcurveCertifyError::WallImage(stop).ending(Reading::Build),
+            PlaneNurbsRefusal::WallImage(stop).ending(Reading::Build),
+            crate::ssi::SsiError::WallImage(stop).ending(Reading::Build),
+        ];
+        assert!(
+            endings.iter().all(|e| *e == endings[0]),
+            "case {case}: one ending at every lane: {endings:?}"
+        );
+        match case {
+            1 => assert_eq!(endings[0], crate::AMBIGUOUS_BRANCH_ENDING),
+            2 => assert_eq!(endings[0], geom_core::NOT_YET_ENDING),
+            _ => assert!(
+                endings[0] != geom_core::NOT_YET_ENDING,
+                "a carrier off its wall is not a missing feature: {}",
+                endings[0]
+            ),
+        }
+    }
 }

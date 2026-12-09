@@ -2617,6 +2617,12 @@ pub enum PcurveCertifyError {
         /// What the classifier saw of its value.
         margin: geom_core::MarginDiag,
     },
+    /// The wall's image of the locus stopped before there was an image
+    /// to certify: where on the carrier, why, and the length the reading
+    /// turned on ([`crate::WallImageStop`]). A carrier off its wall, two
+    /// sheets of the wall the tolerance does not tell apart, or a seam
+    /// the image does not cross yet.
+    WallImage(crate::WallImageStop),
     /// The fitted lane's SSI certificate, or its image producer,
     /// refused structurally, **flattened to its actionable parts** rather
     /// than nested whole: which limb, why, the number measured, and the
@@ -2861,6 +2867,10 @@ impl PcurveCertifyError {
                  certificate limb exceeded ε (limb residual {margin:e} m)",
                 limb.name()
             ),
+            Self::WallImage(stop) => write!(
+                f,
+                "pcurve certification: the wall's image of the locus stopped — {stop}"
+            ),
             Self::CarrierDomain(refusal) => {
                 write!(f, "pcurve certification: {}", refusal.payload())
             }
@@ -3008,6 +3018,19 @@ impl PcurveCertifyError {
                 PcurveCheck::MapResidual,
                 RefusedArm::SignCertain(Some(*margin)),
             ),
+            // A carrier off its wall is limb 1's decided refusal, as the
+            // certificate's own is; an ambiguous branch and a seam end
+            // as the SSI door ends them.
+            Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => {
+                match PcurveCheck::of_fitted_limb(SsiLimb::OnLocus) {
+                    Some(check) => Decision::Check(check, RefusedArm::SignCertain(Some(*margin))),
+                    None => Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
+                        limb: SsiLimb::OnLocus,
+                        margin: *margin,
+                    }),
+                }
+            }
+            Self::WallImage(stop) => Decision::Ssi(crate::ssi::SsiError::WallImage(*stop)),
             Self::FittedLimb { limb, margin } => {
                 match PcurveCheck::of_fitted_limb(*limb) {
                     Some(check) => Decision::Check(check, RefusedArm::SignCertain(Some(*margin))),
@@ -3649,26 +3672,11 @@ impl crate::carrier_image::ImageLane for PcurveCertifyError {
             ending: FittedEnding::FootUnsettled,
         }
     }
-    // Limb 1's reading of the foot there, as the fitted door refuses a
-    // carrier off its chart.
-    fn off_wall(_t: f64, read: crate::ssi::SsiError) -> Self {
+    fn stop(stop: crate::WallImageStop) -> Self {
+        Self::WallImage(stop)
+    }
+    fn unread(read: crate::ssi::SsiError) -> Self {
         ssi_refusal(read)
-    }
-    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
-        Self::FittedCertificate {
-            limb: None,
-            what: crate::carrier_image::AMBIGUOUS_BRANCH,
-            magnitude: None,
-            ending: FittedEnding::NotYet,
-        }
-    }
-    fn closed_side(_t: f64) -> Self {
-        Self::FittedCertificate {
-            limb: None,
-            what: crate::carrier_image::CLOSED_SIDE,
-            magnitude: None,
-            ending: FittedEnding::NotYet,
-        }
     }
     fn fit() -> Self {
         Self::FittedCertificate {
@@ -5392,6 +5400,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
             return PcurveCertifyError::FittedLimb { limb, margin };
         }
         E::UnsupportedCertificate { what } => (None, what, None, FittedEnding::NotYet),
+        E::WallImage(stop) => return PcurveCertifyError::WallImage(stop),
         E::CarrierEnclosure(refusal) => return PcurveCertifyError::CarrierEnclosure(refusal),
         E::CarrierDomain(refusal) => return PcurveCertifyError::CarrierDomain(refusal),
         // Exhaustive BY VARIANT rather than by catch-all: a new

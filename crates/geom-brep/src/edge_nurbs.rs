@@ -272,6 +272,10 @@ pub enum PlaneNurbsRefusal {
         /// The refused class, named.
         what: &'static str,
     },
+    /// The wall's image of the carrier stopped: where on the carrier,
+    /// why, and the length the reading turned on
+    /// ([`crate::WallImageStop`]).
+    WallImage(crate::WallImageStop),
     /// The lane was called with operands another door traces: a
     /// caller's routing mistake, ended as the SSI door ends its own
     /// ([`SsiError::WrongLane`]).
@@ -676,6 +680,14 @@ impl PlaneNurbsRefusal {
             // The SSI door's refusals the lane carries, ended there.
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
+            // A carrier off its wall is limb 1's decided refusal, as
+            // [`Self::Limb`] is; an ambiguous branch and a seam end as
+            // the SSI door ends them.
+            Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => Decision::Check(
+                SsiLimb::OnLocus.check(),
+                RefusedArm::SignCertain(Some(*margin)),
+            ),
+            Self::WallImage(stop) => Decision::Ssi(SsiError::WallImage(*stop)),
             Self::WrongLane { expected } => Decision::Ssi(SsiError::WrongLane { expected }),
             Self::Tube(t) => Decision::Ssi(t.ssi()),
             // An SSI refusal no producer of this lane returns: the lane's
@@ -826,6 +838,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
             ),
             Self::Unsupported { what } => {
                 write!(f, "outside the spline Intersection lane: {what}")
+            }
+            Self::WallImage(stop) => {
+                write!(f, "the wall's image of the edge's carrier stopped: {stop}")
             }
             Self::WrongLane { expected } => {
                 write!(
@@ -2923,6 +2938,7 @@ impl AnalyticRung3Refusal {
             | crate::PcurveCertifyError::IsoUnsupported { .. }
             | crate::PcurveCertifyError::ChartRow { .. }
             | crate::PcurveCertifyError::FittedLimb { .. }
+            | crate::PcurveCertifyError::WallImage(_)
             | crate::PcurveCertifyError::FittedCertificate { .. }
             | crate::PcurveCertifyError::CarrierDomain(_)
             | crate::PcurveCertifyError::FittedEscalated { .. }
@@ -3160,8 +3176,12 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// foot; [`PlaneNurbsRefusal::PcurveFit`] when the interpolation
 /// refuses; [`PlaneNurbsRefusal::Limb`] with [`SsiLimb::ImageMiss`]
 /// where the image still missed the foot path past its cap, carrying the
-/// miss; or
-/// whatever `per_sample` returns.
+/// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
+/// the carrier's parameter and the length it turned on: the carrier off
+/// the wall past the band, several sheets of the wall within the band
+/// of it, or a seam it crosses ([`crate::WallImageStop`]); or whatever
+/// `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// refuse of the carrier stands before a miss or a carrier off the wall.
 pub(crate) fn chart_image<T, F>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3182,10 +3202,7 @@ where
             // rule.
             (e @ (ImageRefusal::Miss(_) | ImageRefusal::OffWall { .. }), Some(partner)) => {
                 refusal(crate::ssi::certify::partner_before_image_miss(
-                    match e {
-                        ImageRefusal::OffWall { read, .. } => *read,
-                        other => other.into_lane(),
-                    },
+                    e.into_lane(),
                     carrier,
                     params,
                     partner,
@@ -3238,20 +3255,11 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
             last_distance,
         }
     }
-    // Limb 1's reading of the foot there, as the lane's own limb 1
-    // refuses a carrier off its wall.
-    fn off_wall(_t: f64, read: SsiError) -> Self {
+    fn stop(stop: crate::WallImageStop) -> Self {
+        Self::WallImage(stop)
+    }
+    fn unread(read: SsiError) -> Self {
         refusal(read)
-    }
-    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
-        Self::Unsupported {
-            what: crate::carrier_image::AMBIGUOUS_BRANCH,
-        }
-    }
-    fn closed_side(_t: f64) -> Self {
-        Self::Unsupported {
-            what: crate::carrier_image::CLOSED_SIDE,
-        }
     }
     fn fit() -> Self {
         Self::PcurveFit
@@ -3266,9 +3274,11 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
 /// the point, by the all-answers inversion
 /// (`geom::NurbsSurface::invert_within`, the door the wall's image of a
 /// carrier is entered through, [`crate::carrier_image`]). A point on a
-/// seam the wall closes across has two; a point on a wall folded closer
-/// than the band has one a sheet; a point the wall does not hold within
-/// the band has none.
+/// seam the wall closes across has two; a point between two sheets of a
+/// wall folded closer than the band has one on each sheet that holds a
+/// foot of it within the band, which is one where the fold is nearer
+/// than the chart tells two feet apart; a point the wall does not hold
+/// within the band has none.
 ///
 /// Its consumer is the pcurve mint's rim arms, which need to know WHERE
 /// on the chart an edge's endpoint lands rather than assuming it lands
@@ -3441,6 +3451,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
             }
         }
         SsiError::UnsupportedCertificate { what } => PlaneNurbsRefusal::Unsupported { what },
+        SsiError::WallImage(stop) => PlaneNurbsRefusal::WallImage(stop),
         SsiError::ChartSpeed(r) => PlaneNurbsRefusal::ChartSpeed(r),
         SsiError::CarrierEnclosure(r) => PlaneNurbsRefusal::CarrierEnclosure(r),
         SsiError::CarrierDomain(r) => PlaneNurbsRefusal::CarrierDomain(r),
