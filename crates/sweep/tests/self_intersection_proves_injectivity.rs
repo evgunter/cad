@@ -10883,8 +10883,9 @@ const STEEP_CUT_BELOW: SplitCone = ((1.0, 0.0, 1.0), (0.75, 0.7, 8.0 * 0.53), fa
 /// with no line arm on a cone, and with the rectangle's side exchanged.
 ///
 /// Finer than `1e-11` the `Interval` legs are held to what they read at
-/// `1e-12` ([`Fine`]): as built, turned and far out refused `Departure`,
-/// mirrored not built, skipped and printed.
+/// `1e-12` ([`Fine`]): as built, turned and far out refused `Departure`
+/// across an edge of the other face and a plane, mirrored not built,
+/// skipped and printed.
 #[test]
 fn a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone() {
     use Fine::{Departure, Unbuilt};
@@ -10895,9 +10896,20 @@ fn a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone() {
         assert_eq!(body.faces().count(), 3, "{what}");
         assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
         assert_eq!(door_class(&body), "Embedded", "{what} at f64");
-        if let Some(class) = twin_class(STEEP_CUT_BELOW, pose, fine) {
-            assert_eq!(class, "Embedded", "{what} at Interval");
-        }
+        let Some(at_interval) = twin(STEEP_CUT_BELOW, pose, fine) else {
+            continue;
+        };
+        let want = if tol().eps() >= 1e-11 {
+            "Embedded"
+        } else {
+            "Uncertified Departure other x plane across an edge"
+        };
+        assert_eq!(
+            door_class(&at_interval),
+            want,
+            "{what} at Interval, ε = {:e}",
+            tol().eps()
+        );
     }
 }
 

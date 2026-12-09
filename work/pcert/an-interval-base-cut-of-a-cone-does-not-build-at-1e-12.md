@@ -51,6 +51,18 @@ certify, no wrong answer.
 and `a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded`
 hold an `Interval` leg to "unbuilt, embedded or refused" and say so;
 at `1e-11` and coarser an unbuilt twin fails them.
+`a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone` holds
+each of its `Interval` legs to one reading at `ε` finer than `1e-11`
+(`Fine`): as built, turned and far out `Uncertified Departure other x
+plane across an edge`, mirrored unbuilt (skipped, printed); at `1e-11`
+and coarser every leg `Embedded`.
+
+GREEN's closed rows
+`main-red-three-embedding-suite-rows-at-1e-6-and-1e-12-on-2f92f7ad` and
+`main-red-the-near-flat-off-grid-cone-cuts-far-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin`
+re-pinned `Interval` legs of these cone cuts that moved at 1e-12. They
+may share the steep cut's cause, PR 7609's narrower rigid frame (below).
+That is unsure: neither was bisected to it here.
 
 ## 2026-12-09 — the steep cut's turned leg builds (GREEN `green/cone-rim`)
 

@@ -49,7 +49,22 @@ valid margin, `1.397e-6`, inside the band `[1e-6, 1e-5]` (probes
 48260382409, 48267965077): the charge PR 8579 added, read at a real
 number the coarse band cannot decide and the finer bands do. That is
 the band refusing as it should, no wrong answer, so the row pins it at
-ε ≥ 1e-6 (this PR) and no fix row is filed.
+ε 1e-6 alone, by its margin to three figures and its band
+(`crate::common::escalation::in_band_on`), so a poisoned (`Invalid`)
+charge, the red this row was opened for, fails the pin. No fix row is
+filed.
+
+**The 1e-6 row was red before 8579 too, untracked.** In nightlies
+47483587819, 47580649805 and 47599050292 it stopped at the minted
+edge's description, `DescriptionUncertified { Escalated { check:
+Transversality } }` on `curved_nurbs_transversality` at a valid margin
+of `2.92e-6` in the same band. Since 8579 the union stops earlier, at
+the sector side's charge. The pin replaces an untracked in-band refusal
+with an earlier one, both honest.
+
+**Its cost at 1e-12** (1375 s alone, near the nightly's 1800 s per-test
+cap) is evidence on SSIEDGE's cost row, and the row starts first in the
+1e-12 legs.
 
 **The escalation.** The nightlies' junit bracket it: at `277805638c`
 (run 47599050292) the row passed at the default ε in 474 s; at

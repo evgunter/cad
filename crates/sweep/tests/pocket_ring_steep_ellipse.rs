@@ -643,7 +643,11 @@ fn miss(
 /// valid margin ([`crate::common::escalation::in_band_on`]), rather than
 /// building. The same shape as `pinch_faces_tessellate`'s
 /// `REFUSES_AT_1E6`.
-const REFUSES_AT_1E6: (f64, &str, &str) = (70.0, "bool_pierce_sector_side_curved", "MEASURE");
+const REFUSES_AT_1E6: (f64, &str, &str) = (
+    70.0,
+    "bool_pierce_sector_side_curved",
+    "3.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
+);
 
 /// **The poses the chord order paired wrongly build sound**, save the
 /// θ = 70° mirrored pose at ε = 1e-6, which escalates typed

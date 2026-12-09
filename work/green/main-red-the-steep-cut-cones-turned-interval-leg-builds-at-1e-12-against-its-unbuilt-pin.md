@@ -42,8 +42,9 @@ share the cause.
 
 Re-pinned to what main reads (test only). At ε 1e-12 the `Interval`
 leg turned now builds, and reads what the legs as built and far out
-read: `Uncertified Departure` (other × plane, across an edge), with the
-three faces of the `f64` body. The mirrored leg is still unbuilt (its
+read: `Uncertified Departure other x plane across an edge`, now pinned
+as that whole class. The probe counted three faces, as the `f64` body
+has. The mirrored leg is still unbuilt (its
 image's rows refuse the pcurve `Envelope` at a margin of `1.81e-12`).
 Measured on main `345203dda5` by a diagnostic probe of all four legs
 (48257689222; scratch ref `green/cone-rim-probe2`). The row now pins
