@@ -1,0 +1,58 @@
+## a_cone_apex_on_an_edge::an_edge_along_the_axis_holds_a_quarter_of_the_cones_top: asks 189, Embedded 160, refused 29
+   5 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along)+Point(XLo) near_v=1+ || planes n=1 (None,At(Negative)
+   5 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Err(Local) | Plane:Side(YLo,Along) near_v=[]
+   5 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Err(Local) | Plane:Side(YLo,Along) near_v=1+
+   4 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Side(YLo,Along) | Cone:None near_v=1+ || planes n=1 
+   3 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Point(XLo)+Side(YLo,Along) | Cone:Err(Local) near_v=1+
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:None | Plane:Point(XLo)+Side(YLo,Along) near_v=1+ || planes n=1 (None,At(Negative)
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Err(Local) | Plane:Side(YLo,Along)+Point(XLo) near_v=1+
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along) near_v=1+ || planes n=1 (None,At(Negative)
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Point(XLo)+Side(YLo,Along) | Cone:None near_v=1+ || planes n=1 
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Side(YLo,Along) | Cone:Err(Local) near_v=[]
+## a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge: asks 9, Embedded 5, refused 4
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Side(YLo,Along) | Cone:None near_v=[] || planes n=1 
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Side(YLo,Along)+Point(XLo) | Cone:None near_v=1+ || planes n=1 
+## a_plane_through_a_cones_apex::a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms: asks 117, Embedded 113, refused 4
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:Side(YHi,Along) near_v=[] || planes n=0 
+## a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms: asks 117, Embedded 115, refused 2
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   1 x Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: k, b: k })
+## a_ring_on_a_cone_face::a_box_edge_through_a_cone_wall_crosses_it_at_the_rings_corners: asks 90, Embedded 90, refused 0
+## review_5956_r1_probes::r1_a_cone_on_a_cylinder: asks 413, Embedded 403, refused 10
+   6 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=1+ || planes n=1 (None,None)
+   2 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cylinder:Err(Structural(Vertices([v | Plane:Err(Local) near_v=1+
+   1 x Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: k, b: k })
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:Side(YHi,Along) near_v=1+ || planes n=1 (None,None)
+## review_5956_r1_probes::r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking: asks 7, Embedded 5, refused 2
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+## review_5956_r1_probes::r1_apex_down: asks 834, Embedded 814, refused 20
+   8 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YLo,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=1+ || planes n=1 (None,None)
+   3 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YLo,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   3 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   2 x Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: k, b: k }) || Cone:Side(XHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   2 x Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: k, b: k }) || Cone:Err(Local) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || ZL last
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:Side(YLo,Along) near_v=[] || planes n=0 
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:None near_v=[] || planes n=0 
+## review_5956_r1_probes::r1_other_half_angles: asks 1640, Embedded 1608, refused 32
+   10 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   7 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XLo,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   6 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=1+ || planes n=1 (None,None)
+   3 x Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: k, b: k })
+   2 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   2 x Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: k, b: k }) || Cone:Err(Local) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || ZL last
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:Side(YHi,Along) near_v=1+ || planes n=1 (None,None)
+## review_5956_r1_probes::r1_partial_windows: asks 3260, Embedded 3151, refused 109
+   45 x Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: k, b: k })
+   27 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XLo,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   20 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:None | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   4 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along) near_v=1+ || planes n=1 (None,At(Negative)
+   4 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(XHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   4 x Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: k, b: k })
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along) near_v=[] || planes n=1 (None,At(Negative)
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=1+ || planes n=1 (None,None)
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Cone:Side(YHi,Along) | Plane:Side(YLo,Along)+Side(YLo,Along) near_v=[] || planes n=0 
+   1 x Refused(Uncertified { a: k, b: k, shared: Vertex(k), arm: Departure }) || Plane:Side(YLo,Along)+Side(YLo,Along) | Cone:Side(YHi,Along) near_v=1+ || planes n=1 (None,None)

@@ -1,0 +1,147 @@
+       START [         ] (1/9) sweep::all a_cone_apex_meets_a_vertex::a_small_box_whose_side_holds_the_wrap_seam_builds_every_op
+   [4 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(9v1) Edge(EdgeKey(9v1)) Departure depth=40 a=u(4.71238898038469, 4.718524903536232) v(-0.3049750532084579, -0.3046279835657235) b=u(0.14941406250000014, 0.15000000000000013) v(0.0966796875, 0.097265625)
+  PRES FaceKey(2v1) Cone u(4.71238898038469, 4.718524903536232) v(-0.3049750532084579, -0.3046279835657235) [x(4.71238898038469, 4.718524903536232) y(-0.3049750532084579, -0.3046279835657235) None] | FaceKey(9v1) Plane u(0.14941406250000014, 0.15000000000000013) v(0.0966796875, 0.097265625) [x(0.0, 0.0017086808218455276) y(0.0, 0.003095431745681815) Point(XLo, YLo, VertexKey(5v1))] [x(0.0, 0.0021514082357473947) y(0.0, 0.0022178350386722954) Side(YLo, Along (..))] ; ex=[4] ey=[2] near_v=[VertexKey(5v1)]
+  PLANES n=1 ["Linear { n: Vec3 { x: [-0.7065724748267205,-0.7065724748267205], y: [-0.12288051523985642,-0.12288051523985628], z: [0.6968900320650531,0.6968900320650533] }, q: Point3 { x: [0.0,0.0], y: [0.8499999999999998,0.8500000000000001], z: [-0.0264490471062698,-0.026449047106269784] } } -> (None, Some(At(Negative, [0.5420842137925562,0.5420842137925638])))"]
+TMPGATE f64 faces=8 {"Ok": 8} zl=[13, 0] secs=0.15 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(9v1)), arm: Departure }) d/r/s=340/1/316
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(4v5) Edge(EdgeKey(9v1)) Departure depth=40 a=u(4.71238898038469, 4.715456941960461) v(-0.3048015183870907, -0.3046279835657235) b=u(0.14941406250000014, 0.15000000000000013) v(-0.09751517214849584, -0.09710190578746038)
+  PRES FaceKey(2v1) Cone u(4.71238898038469, 4.715456941960461) v(-0.3048015183870907, -0.3046279835657235) [x(4.71238898038469, 4.715456941960461) y(-0.3048015183870907, -0.3046279835657235) None] | FaceKey(4v5) Plane u(0.14941406250000014, 0.15000000000000013) v(-0.09751517214849584, -0.09710190578746038) [x(0.0, 0.002129806775041268) y(0.0, 0.0013360161848660096) Side(YLo, Along (..))] ; ex=[4] ey=[1] near_v=[VertexKey(5v1)]
+  PLANES n=1 ["Linear { n: Vec3 { x: [-0.7073737830949509,-0.7073737830949509], y: [0.12274142206044095,0.1227414220604411], z: [-0.6961011954454023,-0.696101195445402] }, q: Point3 { x: [0.0,0.0], y: [0.8499999999999998,0.8500000000000001], z: [-0.0264490471062698,-0.026449047106269784] } } -> (None, Some(At(Negative, [0.7068396784207399,0.706839678420743])))"]
+TMPGATE f64 faces=5 {"Ok": 5} zl=[9, 0] secs=0.17 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v5), shared: Edge(EdgeKey(9v1)), arm: Departure }) d/r/s=299/1/289
+   [4 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(9v1) Edge(EdgeKey(9v1)) Departure depth=40 a=u(4.71238898038469, 4.715456941960461) v(-0.3468048345493543, -0.34641016151377546) b=u(0.14882812500000014, 0.15000000000000013) v(-0.0234375, -0.0228515625)
+  PRES FaceKey(2v1) Cone u(4.71238898038469, 4.715456941960461) v(-0.3468048345493543, -0.34641016151377546) [x(4.71238898038469, 4.715456941960461) y(-0.3468048345493543, -0.34641016151377546) None] | FaceKey(9v1) Plane u(0.14882812500000014, 0.15000000000000013) v(-0.0234375, -0.0228515625) [x(0.0, 0.0018330327784408468) y(0.0, 0.010672073467064844) Point(XLo, YLo, VertexKey(5v1))] [x(0.0, 0.0029736443038875676) y(0.0, 0.0026240615628785394) Side(YLo, Along (..))] ; ex=[4] ey=[2] near_v=[VertexKey(5v1)]
+  PLANES n=1 ["Linear { n: Vec3 { x: [-0.7068719002941567,-0.7068719002941567], y: [-0.3536707920420231,-0.3536707920420227], z: [0.6125757809699104,0.6125757809699108] }, q: Point3 { x: [0.0,0.0], y: [0.8499999999999999,0.8500000000000002], z: [-0.08660254037844385,-0.08660254037844381] } } -> (None, Some(At(Negative, [0.6125757809699058,0.6125757809699116])))"]
+TMPGATE f64 faces=8 {"Ok": 8} zl=[3, 0] secs=0.11 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(9v1)), arm: Departure }) d/r/s=217/1/192
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(4v5) Edge(EdgeKey(9v1)) Departure depth=40 a=u(4.71238898038469, 4.715456941960461) v(-0.3468048345493543, -0.34641016151377546) b=u(0.14941406250000014, 0.15000000000000013) v(0.022528498410181116, 0.023205080756887708)
+  PRES FaceKey(2v1) Cone u(4.71238898038469, 4.715456941960461) v(-0.3468048345493543, -0.34641016151377546) [x(4.71238898038469, 4.715456941960461) y(-0.3468048345493543, -0.34641016151377546) None] | FaceKey(4v5) Plane u(0.14941406250000014, 0.15000000000000013) v(0.022528498410181116, 0.023205080756887708) [x(0.0, 0.0024414062499999896) y(0.0, 0.0016914558667668045) Side(YLo, Along (..))] ; ex=[4] ey=[1] near_v=[VertexKey(5v1)]
+  PLANES n=1 ["Linear { n: Vec3 { x: [-0.7073415840840461,-0.7073415840840461], y: [0.35343595014707796,0.3534359501470784], z: [-0.6121690228761207,-0.6121690228761203] }, q: Point3 { x: [0.0,0.0], y: [0.8499999999999999,0.8500000000000002], z: [-0.08660254037844385,-0.08660254037844381] } } -> (None, Some(At(Negative, [0.7068719002941549,0.7068719002941585])))"]
+TMPGATE f64 faces=5 {"Ok": 5} zl=[6, 0] secs=0.14 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(4v5), shared: Edge(EdgeKey(9v1)), arm: Departure }) d/r/s=201/1/190
+   [1 Embedded asks]
+        PASS [   3.121s] (1/9) sweep::all a_cone_apex_meets_a_vertex::a_small_box_whose_side_holds_the_wrap_seam_builds_every_op
+       START [         ] (2/9) sweep::all a_cone_apex_meets_a_vertex::an_edge_through_the_apex_builds_box_first
+   [7 Embedded asks]
+        PASS [   1.583s] (2/9) sweep::all a_cone_apex_meets_a_vertex::an_edge_through_the_apex_builds_box_first
+       START [         ] (3/9) sweep::all a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds
+   [23 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v5)/FaceKey(10v1) Edge(EdgeKey(7v1)) Departure depth=40 a=u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653) b=u(0.2214843750000001, 0.2250000000000001) v(-2.704687500000003, -2.698828125000003)
+  PRES FaceKey(4v5) Cone u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653) Err(Local) | FaceKey(10v1) Plane u(0.2214843750000001, 0.2250000000000001) v(-2.704687500000003, -2.698828125000003) [x(0.0, 0.005828412731856956) y(0.0, 0.007878703904382141) Point(XLo, YLo, VertexKey(5v1))] [x(0.0, 0.001372311125201586) y(0.0, 0.0015167248245674518) Side(YLo, Along (..))] ; ex=[2] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[10, 0] secs=0.08 verdict=Refused(Uncertified { a: FaceKey(4v5), b: FaceKey(10v1), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=254/1/223
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v3)/FaceKey(7v1) Edge(EdgeKey(20v1)) Departure depth=40 a=u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653) b=u(0.22148437499999998, 0.22499999999999998) v(-2.704687500000003, -2.698828125000003)
+  PRES FaceKey(6v3) Cone u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653) Err(Local) | FaceKey(7v1) Plane u(0.22148437499999998, 0.22499999999999998) v(-2.704687500000003, -2.698828125000003) [x(0.0, 0.005828412731856933) y(0.0, 0.007878703904382391) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.0013723111252015906) y(0.0, 0.0015167248245674951) Side(YLo, Along (..))] ; ex=[2] ey=[3] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[10, 0] secs=0.09 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) d/r/s=254/1/223
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v3)/FaceKey(4v5) Edge(EdgeKey(7v1)) Departure depth=40 a=u(0.2179687500000001, 0.2250000000000001) v(2.697092293791199, 2.702076818827972) b=u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653)
+  PRES FaceKey(2v3) Plane u(0.2179687500000001, 0.2250000000000001) v(2.697092293791199, 2.702076818827972) [x(0.0, 0.0023653824750953607) y(0.0, 0.0003340040462163458) Side(YLo, Along (..))] | FaceKey(4v5) Cone u(-5e-324, 0.0007669903939428204) v(-2.592571477274625, -2.589759577624653) Err(Local) ; ex=[1] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 19] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(4v5), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=142/1/136
+   [24 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(8v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653) b=u(0.22148437499999998, 0.22499999999999998) v(2.395898437500005, 2.402343750000005)
+  PRES FaceKey(2v1) Cone u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653) Err(Local) | FaceKey(8v1) Plane u(0.22148437499999998, 0.22499999999999998) v(2.395898437500005, 2.402343750000005) [x(0.0, 0.0025028331152200465) y(0.0, 0.001359074450595272) Side(YLo, Along (..))] [x(0.0, 0.0003568965085682996) y(0.0, 0.004718471368721688) Point(XLo, YLo, VertexKey(5v1))] ; ex=[3] ey=[0] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[10, 0] secs=0.09 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=262/1/231
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v1)/FaceKey(10v3) Edge(EdgeKey(19v1)) Departure depth=40 a=u(0.2214843750000001, 0.2250000000000001) v(2.395898437500005, 2.402343750000005) b=u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653)
+  PRES FaceKey(6v1) Plane u(0.2214843750000001, 0.2250000000000001) v(2.395898437500005, 2.402343750000005) [x(0.0, 0.0003568965085706902) y(0.0, 0.004718471368721573) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.002502833115220731) y(0.0, 0.0013590744505953508) Side(YLo, Along (..))] | FaceKey(10v3) Cone u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653) Err(Local) ; ex=[3] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[9, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(10v3), shared: Edge(EdgeKey(19v1)), arm: Departure }) d/r/s=273/1/242
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(1v7)/FaceKey(2v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(0.2179687500000001, 0.2250000000000001) v(-2.4020768188279735, -2.3970922937912) b=u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653)
+  PRES FaceKey(1v7) Plane u(0.2179687500000001, 0.2250000000000001) v(-2.4020768188279735, -2.3970922937912) [x(0.0, 0.0023653824750957033) y(0.0, 0.0003340040462164058) Side(YLo, Along (..))] | FaceKey(2v1) Cone u(6.282418316785645, 6.283185307179587) v(-2.592571477274625, -2.589759577624653) Err(Local) ; ex=[1] ey=[3] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 19] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(1v7), b: FaceKey(2v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=150/1/143
+   [10 Embedded asks]
+        PASS [  16.019s] (3/9) sweep::all a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds
+       START [         ] (4/9) sweep::all a_cone_apex_on_an_edge::an_edge_across_the_apex_holds_half_the_cones_top
+   [24 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v3)/FaceKey(7v1) Edge(EdgeKey(20v1)) Departure depth=40 a=u(-5e-324, 0.0030679615757712815) v(-0.5198407697195657, -0.5192769510973102) b=u(0.22324218749999997, 0.22499999999999998) v(-0.4117187499999996, -0.4097656249999996)
+  PRES FaceKey(6v3) Cone u(-5e-324, 0.0030679615757712815) v(-0.5198407697195657, -0.5192769510973102) Err(Local) | FaceKey(7v1) Plane u(0.22324218749999997, 0.22499999999999998) v(-0.4117187499999996, -0.4097656249999996) [x(0.0, 0.0010982284992627502) y(0.0, 0.0011663923280965376) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.002033946600130547) y(0.0, 0.005631094214909092) Side(YLo, Along (..))] ; ex=[1] ey=[3] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[6, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) d/r/s=295/1/270
+   [25 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(8v1) Edge(EdgeKey(10v1)) Departure depth=40 a=u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5187131324750547) b=u(0.22324218749999997, 0.22499999999999998) v(0.10830078125000023, 0.10942382812500023)
+  PRES FaceKey(4v3) Cone u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5187131324750547) Err(Local) | FaceKey(8v1) Plane u(0.22324218749999997, 0.22499999999999998) v(0.10830078125000023, 0.10942382812500023) [x(0.9956203551442936, 0.9996306950036238) y(0.0, 0.0010518008495489309) Side(YLo, Along (..))] ; ex=[4] ey=[0] near_v=[]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[8, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(8v1), shared: Edge(EdgeKey(10v1)), arm: Departure }) d/r/s=274/1/247
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v3)/FaceKey(6v1) Edge(EdgeKey(21v1)) Departure depth=40 a=u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5187131324750547) b=u(0.2232421875000003, 0.2250000000000003) v(0.10830078125000023, 0.10942382812500023)
+  PRES FaceKey(3v3) Cone u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5187131324750547) Err(Local) | FaceKey(6v1) Plane u(0.2232421875000003, 0.2250000000000003) v(0.10830078125000023, 0.10942382812500023) [x(0.9956203551442948, 0.9996306950036233) y(0.0, 0.00105180084954816) Side(YLo, Along (..))] ; ex=[2] ey=[3] near_v=[]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[8, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(3v3), b: FaceKey(6v1), shared: Edge(EdgeKey(21v1)), arm: Departure }) d/r/s=292/1/265
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(6v1) Edge(EdgeKey(10v1)) Departure depth=40 a=u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5192769510973102) b=u(0.22412109375000008, 0.2250000000000001) v(-0.10980762113533281, -0.10879274761527291)
+  PRES FaceKey(4v3) Cone u(6.280117345603816, 6.283185307179587) v(-0.5198407697195657, -0.5192769510973102) Err(Local) | FaceKey(6v1) Plane u(0.22412109375000008, 0.2250000000000001) v(-0.10980762113533281, -0.10879274761527291) [x(0.0, 0.002441406249999592) y(0.0, 0.00169145586676617) Side(YLo, Along (..))] ; ex=[4] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[5, 10] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(10v1)), arm: Departure }) d/r/s=155/1/148
+   [33 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v5)/FaceKey(10v1) Edge(EdgeKey(7v1)) Departure depth=40 a=u(-5e-324, 0.0030679615757712815) v(-0.6366723166542945, -0.635981782688292) b=u(0.2232421875000003, 0.2250000000000003) v(-0.6011718749999999, -0.5992187499999999)
+  PRES FaceKey(4v5) Cone u(-5e-324, 0.0030679615757712815) v(-0.6366723166542945, -0.635981782688292) Err(Local) | FaceKey(10v1) Plane u(0.2232421875000003, 0.2250000000000003) v(-0.6011718749999999, -0.5992187499999999) [x(0.0, 0.0007560483870976947) y(0.0, 0.0012275113158555801) Point(XLo, YLo, VertexKey(5v1))] [x(0.0, 0.0023717300755506654) y(0.0, 0.003523412110327981) Side(YLo, Along (..))] ; ex=[2] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[3, 0] secs=0.11 verdict=Refused(Uncertified { a: FaceKey(4v5), b: FaceKey(10v1), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=286/1/261
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v3)/FaceKey(7v1) Edge(EdgeKey(20v1)) Departure depth=40 a=u(-5e-324, 0.0030679615757712815) v(-0.6366723166542942, -0.6359817826882918) b=u(0.22324218749999997, 0.22499999999999998) v(-0.6011718749999999, -0.5992187499999999)
+  PRES FaceKey(6v3) Cone u(-5e-324, 0.0030679615757712815) v(-0.6366723166542942, -0.6359817826882918) Err(Local) | FaceKey(7v1) Plane u(0.22324218749999997, 0.22499999999999998) v(-0.6011718749999999, -0.5992187499999999) [x(0.0, 0.0007560483870976054) y(0.0, 0.0012275113158558128) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.0023717300755508857) y(0.0, 0.003523412110328387) Side(YLo, Along (..))] ; ex=[2] ey=[3] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[3, 0] secs=0.11 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) d/r/s=286/1/261
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v3)/FaceKey(4v5) Edge(EdgeKey(7v1)) Departure depth=40 a=u(0.2232421875000003, 0.2250000000000003) v(0.5982421875000008, 0.6000000000000009) b=u(-5e-324, 0.0015339807878856407) v(-0.6366723166542945, -0.635981782688292)
+  PRES FaceKey(2v3) Plane u(0.2232421875000003, 0.2250000000000003) v(0.5982421875000008, 0.6000000000000009) [x(0.0, 0.0039062499999992406) y(0.0, 0.0019531249999999595) Side(YLo, Along (..))] | FaceKey(4v5) Cone u(-5e-324, 0.0015339807878856407) v(-0.6366723166542945, -0.635981782688292) Err(Local) ; ex=[1] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 19] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(4v5), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=148/1/142
+   [24 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(8v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(6.280117345603816, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918) b=u(0.22324218749999997, 0.22499999999999998) v(0.29921875000000064, 0.30146484375000066)
+  PRES FaceKey(2v1) Cone u(6.280117345603816, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918) Err(Local) | FaceKey(8v1) Plane u(0.22324218749999997, 0.22499999999999998) v(0.29921875000000064, 0.30146484375000066) [x(0.0, 0.0023717300755490495) y(0.0, 0.003875753321360742) Side(YLo, Along (..))] [x(0.0, 0.0007918074324329907) y(0.0, 0.0010284554267981157) Point(XLo, YLo, VertexKey(5v1))] ; ex=[3] ey=[0] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[3, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=273/1/246
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v1)/FaceKey(10v3) Edge(EdgeKey(19v1)) Departure depth=40 a=u(0.2232421875000003, 0.2250000000000003) v(0.29921875000000064, 0.30146484375000066) b=u(6.280117345603816, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918)
+  PRES FaceKey(6v1) Plane u(0.2232421875000003, 0.2250000000000003) v(0.29921875000000064, 0.30146484375000066) [x(0.0, 0.0007918074324335469) y(0.0, 0.0010284554267979223) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.002371730075550233) y(0.0, 0.003875753321361419) Side(YLo, Along (..))] | FaceKey(10v3) Cone u(6.280117345603816, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918) Err(Local) ; ex=[3] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[3, 0] secs=0.11 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(10v3), shared: Edge(EdgeKey(19v1)), arm: Departure }) d/r/s=269/1/242
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(1v7)/FaceKey(2v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(0.22324218750000008, 0.2250000000000001) v(-0.30000000000000127, -0.29824218750000125) b=u(6.281651326391701, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918)
+  PRES FaceKey(1v7) Plane u(0.22324218750000008, 0.2250000000000001) v(-0.30000000000000127, -0.29824218750000125) [x(0.0, 0.003906249999999493) y(0.0, 0.0019531249999997146) Side(YLo, Along (..))] | FaceKey(2v1) Cone u(6.281651326391701, 6.283185307179587) v(-0.6366723166542942, -0.6359817826882918) Err(Local) ; ex=[1] ey=[3] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 7] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(1v7), b: FaceKey(2v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=140/1/133
+   [33 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v5)/FaceKey(10v1) Edge(EdgeKey(7v1)) Departure depth=40 a=u(-5e-324, 0.0015339807878856407) v(-0.9003906250000004, -0.8994140625000004) b=u(0.2214843750000002, 0.2250000000000002) v(-0.9312500000000004, -0.9292968750000004)
+  PRES FaceKey(4v5) Cone u(-5e-324, 0.0015339807878856407) v(-0.9003906250000004, -0.8994140625000004) Err(Local) | FaceKey(10v1) Plane u(0.2214843750000002, 0.2250000000000002) v(-0.9312500000000004, -0.9292968750000004) [x(0.0, 0.001496944797037054) y(0.0, 0.0029819031609180867) Point(XLo, YLo, VertexKey(5v1))] [x(0.0, 0.0011866636507062275) y(0.0, 0.004553131823784468) Side(YLo, Along (..))] ; ex=[2] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[2, 0] secs=0.09 verdict=Refused(Uncertified { a: FaceKey(4v5), b: FaceKey(10v1), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=231/1/206
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v3)/FaceKey(7v1) Edge(EdgeKey(20v1)) Departure depth=40 a=u(-5e-324, 0.0015339807878856407) v(-0.9003906250000007, -0.8994140625000007) b=u(0.22148437499999998, 0.22499999999999998) v(-0.9312500000000004, -0.9292968750000004)
+  PRES FaceKey(6v3) Cone u(-5e-324, 0.0015339807878856407) v(-0.9003906250000007, -0.8994140625000007) Err(Local) | FaceKey(7v1) Plane u(0.22148437499999998, 0.22499999999999998) v(-0.9312500000000004, -0.9292968750000004) [x(0.0, 0.0014969447970370048) y(0.0, 0.002981903160918275) Point(XLo, YLo, VertexKey(12v1))] [x(0.0, 0.0011866636507062947) y(0.0, 0.004553131823784692) Side(YLo, Along (..))] ; ex=[2] ey=[3] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[2, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(6v3), b: FaceKey(7v1), shared: Edge(EdgeKey(20v1)), arm: Departure }) d/r/s=231/1/206
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v3)/FaceKey(4v5) Edge(EdgeKey(7v1)) Departure depth=40 a=u(0.2232421875000002, 0.2250000000000002) v(0.9263782428458165, 0.9294228634059961) b=u(-5e-324, 0.0015339807878856407) v(-0.9003906250000004, -0.8994140625000004)
+  PRES FaceKey(2v3) Plane u(0.2232421875000002, 0.2250000000000002) v(0.9263782428458165, 0.9294228634059961) [x(0.0, 0.0039062499999991075) y(0.0, 0.001691455866766245) Side(YLo, Along (..))] | FaceKey(4v5) Cone u(-5e-324, 0.0015339807878856407) v(-0.9003906250000004, -0.8994140625000004) Err(Local) ; ex=[1] ey=[2] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 19] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(2v3), b: FaceKey(4v5), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=144/1/138
+   [24 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(8v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007) b=u(0.22148437499999998, 0.22499999999999998) v(0.6271484375000013, 0.6293945312500013)
+  PRES FaceKey(2v1) Cone u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007) Err(Local) | FaceKey(8v1) Plane u(0.22148437499999998, 0.22499999999999998) v(0.6271484375000013, 0.6293945312500013) [x(0.9958583076515344, 0.999972737370188) y(0.0, 0.003367171646871216) Side(YLo, Along (..))] ; ex=[3] ey=[0] near_v=[]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[2, 0] secs=0.09 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(8v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=237/1/212
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(6v1)/FaceKey(10v3) Edge(EdgeKey(19v1)) Departure depth=40 a=u(0.2214843750000002, 0.2250000000000002) v(0.6271484375000013, 0.6293945312500013) b=u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007)
+  PRES FaceKey(6v1) Plane u(0.2214843750000002, 0.2250000000000002) v(0.6271484375000013, 0.6293945312500013) [x(0.9958583076515347, 0.999972737370188) y(0.0, 0.0033671716468708047) Side(YLo, Along (..))] | FaceKey(10v3) Cone u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007) Err(Local) ; ex=[3] ey=[1] near_v=[]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[2, 0] secs=0.10 verdict=Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(10v3), shared: Edge(EdgeKey(19v1)), arm: Departure }) d/r/s=235/1/210
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(1v7)/FaceKey(2v1) Edge(EdgeKey(8v1)) Departure depth=40 a=u(0.2232421875000003, 0.2250000000000003) v(-0.6294228634059966, -0.6263782428458169) b=u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007)
+  PRES FaceKey(1v7) Plane u(0.2232421875000003, 0.2250000000000003) v(-0.6294228634059966, -0.6263782428458169) [x(0.0, 0.0039062499999991613) y(0.0, 0.0016914558667664161) Side(YLo, Along (..))] | FaceKey(2v1) Cone u(6.281651326391701, 6.283185307179587) v(-0.9003906250000007, -0.8994140625000007) Err(Local) ; ex=[1] ey=[3] near_v=[VertexKey(5v1)]
+TMPGATE f64 faces=4 {"Ok": 4} zl=[4, 19] secs=0.07 verdict=Refused(Uncertified { a: FaceKey(1v7), b: FaceKey(2v1), shared: Edge(EdgeKey(8v1)), arm: Departure }) d/r/s=155/1/149
+   [10 Embedded asks]
+        PASS [  50.026s] (4/9) sweep::all a_cone_apex_on_an_edge::an_edge_across_the_apex_holds_half_the_cones_top
+       START [         ] (5/9) sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+   [10 Embedded asks]
+        PASS [   0.508s] (5/9) sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+       START [         ] (6/9) sweep::all a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_needle_apex_refuses_the_hyperbola
+   [1 Embedded asks]
+        PASS [   0.562s] (6/9) sweep::all a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_needle_apex_refuses_the_hyperbola
+       START [         ] (7/9) sweep::all review_5956_r1_probes::r3_seeded_random_apex_poses_never_panic_or_mislead
+   [212 Embedded asks]
+        PASS [  11.067s] (7/9) sweep::all review_5956_r1_probes::r3_seeded_random_apex_poses_never_panic_or_mislead
+       START [         ] (8/9) sweep::all review_5956_r2_probes::r2_partial_cones
+   [42 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.95 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(13v3), b: FaceKey(14v1) }) d/r/s=25217/1/28775
+   [90 Embedded asks]
+TMPGATE f64 faces=5 {"Ok": 5} zl=[0, 0] secs=0.19 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(6v3) }) d/r/s=5286/1/7380
+   [1 Embedded asks]
+TMPGATE f64 faces=5 {"Ok": 5} zl=[0, 0] secs=0.19 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(1v1), b: FaceKey(6v3) }) d/r/s=5286/1/7380
+   [296 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.36 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v1), b: FaceKey(12v1) }) d/r/s=7480/1/11039
+   [99 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.82 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(2v1), b: FaceKey(12v1) }) d/r/s=37996/1/65515
+   [2 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.44 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(12v1) }) d/r/s=44851/1/49268
+   [10 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.37 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v1), b: FaceKey(12v1) }) d/r/s=7645/1/11340
+   [58 Embedded asks]
+        PASS [  33.626s] (8/9) sweep::all review_5956_r2_probes::r2_partial_cones
+       START [         ] (9/9) sweep::all review_5956_r2_probes::r2_partial_over_a_half_turn_never_panics
+   [51 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.78 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(2v1), b: FaceKey(12v1) }) d/r/s=37996/1/65515
+   [2 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.43 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(12v1) }) d/r/s=44851/1/49268
+   [10 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.37 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v1), b: FaceKey(12v1) }) d/r/s=7645/1/11340
+   [114 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.35 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(10v1), b: FaceKey(12v1) }) d/r/s=7480/1/11039
+   [92 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=0.94 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(13v3), b: FaceKey(14v1) }) d/r/s=25217/1/28775
+   [90 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.02 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(4v1), b: FaceKey(12v1) }) d/r/s=34432/1/37484
+   [12 Embedded asks]
+TMPGATE f64 faces=6 {"Ok": 6} zl=[0, 0] secs=1.16 verdict=Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: FaceKey(2v1), b: FaceKey(10v1) }) d/r/s=31023/1/34993
+   [48 Embedded asks]
+        PASS [  28.208s] (9/9) sweep::all review_5956_r2_probes::r2_partial_over_a_half_turn_never_panics
