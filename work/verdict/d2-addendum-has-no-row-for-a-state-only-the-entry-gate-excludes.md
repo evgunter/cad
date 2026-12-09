@@ -2,12 +2,12 @@
 id: d2-addendum-has-no-row-for-a-state-only-the-entry-gate-excludes
 kind: issue
 title: design: the D2 addendum has no row for a state no input reaches because only the door's whole-body entry gate excludes it
-status: open
+status: closed
 opened: 2026-09-30
 priority: P3
-cost: M
-design: true
+cost: C
 refs: [D262]
+closed: 2026-12-09
 ---
 
 Filed by TOPO's fix pass on PR 3532. **Design text, so Ev's call**:
@@ -59,3 +59,14 @@ Row 0 answers first in each case: the arms above that could take a
 type change have (PR 3532 moved the adjacency test's surface lookup
 into the kind census's resolved record), and what is left reads a key
 from a back-pointer no type proves live.
+
+## Closed (VERDICT triage, 2026-12-09)
+
+Settled by Ev's ruling on PR 4006 (2026-10-04, `work/topo/log.md`),
+now in `[failure.taxonomy]`: row 4 covers "a failed read through a
+record of a body that every door keeps tier-1-valid", and a torn body
+is a kernel bug answered by `unreachable!`. That is this row's second
+candidate, adopted and widened. The code followed:
+`crates/topo/src/merge_faces.rs`'s `merge_kind` resolves through
+`proven_face` (`crates/topo/src/live.rs`), which panics on a miss and
+is pinned by `a_torn_adjacency_lookup_panics_naming_its_key`.
