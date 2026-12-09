@@ -5,7 +5,6 @@ title: design - a rim through a node whose cap the partner wall crosses (a bore'
 status: open
 opened: 2026-11-30
 priority: P1
-design: true
 ---
 
 
@@ -55,7 +54,7 @@ reflex foot's material is a union at the rim and not an intersection.
 The third pose is a touch at a point with no crossing, which wants a
 contact record and no node.
 
-## The design (2026-12-09)
+## The design (decided by Ev, PR 8818, 2026-12-09)
 
 **What the node reads.** It reads each operand's vertex as a star: the edges leaving the node and the face corners between them.
 - An edge in the walls' common tangent plane takes its class against the partner's material from its sector. This is `bool_node_edge_sector`, the read the node pass already makes.
