@@ -7,8 +7,8 @@
 
 use crate::fixture;
 use editor_core::{
-    Bodies, CheckEvidence, CheckId, ChecksConfig, DocEdit, DocumentId, FindingSubject, Node,
-    Operand, ProfileDoc, RecipeNodeId, Unreplayed, VarId, apply,
+    Bodies, CheckEvidence, ChecksConfig, DocEdit, DocumentId, FindingSubject, Node, Operand,
+    ProfileDoc, RecipeNodeId, Unreplayed, VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
@@ -147,7 +147,7 @@ fn census_rows_between_copies(
             "the bolt's foot on the plate's top, decided at rest: {f:?}"
         );
         assert_eq!(
-            (residual.replay.clone(), quieting.is_none()),
+            (residual.replay, quieting.is_none()),
             (Unreplayed::ThroughAPart, true),
             "the row's cells are the part's pieces: left through the part, offering no \
              assertion: {f:?}"
