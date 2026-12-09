@@ -1348,6 +1348,15 @@ pub mod test_support {
     /// kernel's own defect. Two refusals of one decision carry one key: a
     /// coincidence's key drops what its door read of the declaration, and
     /// a definite arm carries its decision's (D4 ¶1 (iv): one story).
+    ///
+    /// The defect flag reads the build ending's words for
+    /// [`geom_core::KERNEL_DEFECT_ENDING`], not
+    /// [`crate::BooleanError::refusal`]: [`geom_core::ladder::Aborts`] holds
+    /// a definite finding with its move and a caller's invalid input beside
+    /// the kernel's own defect, and the harness asks only the last. The
+    /// words are no second decision: a finding's ending and its standing
+    /// render one [`geom_brep::recourse::End`], whose defect arm renders
+    /// that constant at a build.
     pub fn offer_key(err: &crate::BooleanError) -> (String, bool) {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
         let decision = decision_key;

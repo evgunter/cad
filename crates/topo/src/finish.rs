@@ -2123,6 +2123,63 @@ pub(crate) mod standing_tests {
         }
     }
 
+    /// **An enclosure straddling the band's edge stands as the ladder
+    /// keeps it**: such a margin is no reading wholly in band
+    /// ([`geom_core::ladder::in_band`], a reader's test for whether a
+    /// tighter band alone may decide it, which a straddle's lower end
+    /// keeps from saying), yet a ladder keeps it in band, row 1
+    /// ([`geom_core::ladder::Kept::of`]): it is not poisoned, and a
+    /// smaller tolerance or a move reaches it. A tie read so stands
+    /// typed; the containment door's margin and straddle read so are
+    /// samples of [`a_finding_stands_as_its_ending_reads`]
+    /// (`test_support_samples`' `contain_errors`, `edge`). Red where the
+    /// tie reads the straddle as a fault.
+    #[test]
+    fn an_enclosure_straddling_the_band_edge_stands_as_the_ladder_keeps_it() {
+        use geom_core::ladder::Kept;
+        let band = Band::new(1e-9, 1e-8).expect("a well-formed band");
+        let straddle = Indeterminate {
+            margin: MarginDiag::enclosure(5e-9, 2e-8),
+            band,
+            predicate: Some("t"),
+            terminal_sliver: false,
+        };
+        assert!(!geom_core::ladder::in_band(&straddle));
+        assert!(matches!(Kept::of(straddle), Kept::InBand(_)));
+        let tie = ValidationError::TiedVertexUnread {
+            vertex: VertexKey::default(),
+            edges: [EdgeKey::default(), EdgeKey::default()],
+            cause: TieRefused::InBand(straddle),
+        };
+        assert!(
+            matches!(tie.refusal(), Ok(Refusal::Margin(m)) if m.margin == straddle.margin),
+            "a tie"
+        );
+    }
+
+    /// Whether a finding standing `standing` agrees with the class its
+    /// words end in, `ending` ([`ends`]): a defect aborts, and a way
+    /// through (not yet, a last resort, a sized tolerance or a lever)
+    /// stands typed.
+    fn ending_agrees(ending: Option<Ends>, standing: Result<Refusal, Aborts>) -> bool {
+        match ending {
+            Some(Ends::Defect) => standing == Err(Aborts),
+            Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever) => standing.is_ok(),
+            None => true,
+        }
+    }
+
+    /// **Where `finding`'s standing and its words at rest part**, for a
+    /// row over samples an engine builds, whose names this module may not
+    /// spell (`scripts/gates/engine-leaves.sh`): its words and standing,
+    /// or `None` where they agree ([`a_finding_stands_as_its_ending_reads`]'s
+    /// rule, with no listed exemption).
+    pub(crate) fn ending_disagrees(finding: &ValidationError) -> Option<String> {
+        let words = finding.render(geom_brep::recourse::Reading::AtRest);
+        let standing = finding.refusal();
+        (!ending_agrees(ends(&words), standing)).then(|| format!("{standing:?}: {words}"))
+    }
+
     /// **A finding's standing agrees with its ending, both ways**: one
     /// whose words at rest end in a defect aborts, and one whose words
     /// offer a way through (not yet, a last resort, a sized tolerance or
@@ -2148,13 +2205,10 @@ pub(crate) mod standing_tests {
             {
                 used.push(*pattern);
             }
-            let agrees = match ending {
-                Some(Ends::Defect) => standing == Err(Aborts),
-                Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever) => {
-                    standing.is_ok() || listed.is_some()
-                }
-                None => true,
-            };
+            // A listed finding may abort though its words offer a way
+            // through; none may stand typed beside a defect ending.
+            let agrees = ending_agrees(ending, standing)
+                || (listed.is_some() && !matches!(ending, Some(Ends::Defect)));
             if !agrees {
                 wrong.push(format!("{name} {ending:?} {standing:?}: {words}"));
             }

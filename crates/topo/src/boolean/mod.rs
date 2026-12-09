@@ -144,8 +144,6 @@ mod fan;
 mod fate;
 mod finish;
 mod fragments;
-#[cfg(test)]
-mod gate_standing_rows;
 mod glue;
 #[cfg(test)]
 mod glued_pair_rows;
@@ -4779,13 +4777,18 @@ pub enum BooleanError {
     /// every finding, each read through its family. The operands are
     /// finished bodies, so no finding is carried in from an operand:
     /// each is a defect in what the door built, a wrong verdict of the
-    /// validator's own, or a reading in band its family's lever reaches.
+    /// validator's own, a reading in band its family's lever reaches, or
+    /// a reading the kernel has not built an act for.
     ///
     /// Its standing is its findings' ([`crate::NotFinished::refusal`],
-    /// `[tolerance]`'s structural act refused at the result's gate): a
-    /// reading in band is the operands' ill-conditioning, a Zero with no
-    /// act built is unbuilt, and any definite finding is a kernel fault,
-    /// whatever stands beside it.
+    /// `[tolerance]`'s structural act refused at the result's gate), each
+    /// finding standing as its ending at rest reads: any finding that
+    /// aborts (a definite one, a defect) makes it an abort, whatever
+    /// stands beside it; else any unbuilt one (a Zero with no act built,
+    /// a kernel limit, a reading not yet made) makes it unbuilt, row 2;
+    /// else readings in band are the operands' ill-conditioning, row 1,
+    /// ranked by the binding margin where each offers a tolerance;
+    /// else it is unsettled.
     ResultInvalid {
         /// The finish's findings.
         findings: crate::NotFinished,
@@ -5448,12 +5451,16 @@ impl BooleanError {
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).
     /// A variant raised only after the reduction (the join's output stage,
-    /// the finish and the gates) reaches none of them.
+    /// the finish and the gates) reaches none of them; its standing is
+    /// what it is to the Boolean's caller, and a gate refusal's is its
+    /// findings' ([`Self::ResultInvalid`]).
     ///
     /// # Errors
     ///
     /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel fault,
-    /// or a payload no ladder reads, which is not split by cause; and each
+    /// or the coplanar merge's refusal, which no ladder reads and which is
+    /// not split by cause ([`Self::Merge`]); a gate refusal any of whose
+    /// findings aborts ([`crate::NotFinished::refusal`]); and each other
     /// payload's own aborts.
     pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         use geom_brep::ladder::{Aborts, Refusal};

@@ -25,6 +25,7 @@ crates/step-export/src/lib.rs build 1
 crates/step-import/src/error.rs at_rest 1
 crates/step-import/src/error.rs build 1
 crates/step-import/src/error.rs import 1
+crates/topo/src/boolean/edge_join.rs build 1
 crates/topo/src/boolean/ops.rs build 1
 crates/topo/src/boolean/refusal_routes.rs build 4
 crates/topo/src/chart_region.rs build 1
@@ -38,6 +39,6 @@ crates/topo/src/splitting/finish.rs at_rest 1
 crates/topo/src/splitting/mod.rs build 1
 crates/topo/src/tied_vertex.rs at_rest 1
 crates/topo/src/validate.rs at_rest 23
-crates/topo/src/validate.rs build 5
+crates/topo/src/validate.rs build 4
 crates/viewer/src/lib.rs at_rest 1
 crates/viewer/src/pane/features.rs at_rest 1

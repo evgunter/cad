@@ -367,6 +367,13 @@ fn contain_errors() -> Vec<ContainError> {
         margin: MarginDiag::value(-5e-9),
         ..value
     };
+    // An enclosure straddling the band's edge: not wholly in band
+    // (`geom_core::ladder::in_band`), yet kept in band by a ladder
+    // (`geom_core::ladder::Kept::of`), so it stands typed, not a fault.
+    let edge = Indeterminate {
+        margin: MarginDiag::enclosure(5e-9, 2e-8),
+        ..value
+    };
     // Each ending form a site can raise: the valued tighten (or the lever
     // alone where the margin gives none), the lever with the
     // unreadable-margin note, and a straddle of two bounds. The span rule
@@ -388,10 +395,12 @@ fn contain_errors() -> Vec<ContainError> {
             Escalation::Margin => vec![
                 escalated(decision, escalation, value),
                 escalated(decision, escalation, poisoned),
+                escalated(decision, escalation, edge),
             ],
-            Escalation::Straddle => {
-                vec![escalated(decision, escalation, poisoned)]
-            }
+            Escalation::Straddle => vec![
+                escalated(decision, escalation, poisoned),
+                escalated(decision, escalation, edge),
+            ],
         })
         .collect();
     v.extend([
@@ -1960,7 +1969,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     // reads every arm.
     let shell = ShellKey::default();
     let aimed_pair = || {
-        Box::new(crate::boolean::AimedPair {
+        Box::new(crate::side_reader::AimedPair {
             shell,
             aimed: face,
             aim: "(0.5, 0.5, 0.5)".to_owned(),
@@ -1993,10 +2002,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             shell,
             source: MassPropsError::RingOnCurvedFace { face },
         },
-        crate::ShellClassifyError::Ray {
-            shell,
-            source: crate::solid_contain::PointInSolidError::RayExhausted,
-        },
         crate::ShellClassifyError::Band {
             error: band_errors()[0],
         },
@@ -2006,15 +2011,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::ShellRoleUndecided { solid, error },
         ));
     }
-    for reading in [
-        crate::OrientationUnread::Pair(aimed_pair()),
-        crate::OrientationUnread::Ray(crate::solid_contain::PointInSolidError::RayExhausted),
-    ] {
-        s.push((
-            label("OrientationUndecided", &reading),
-            ValidationError::OrientationUndecided { solid, reading },
-        ));
-    }
+    // `OrientationUnread::Ray` and `ShellClassifyError::Ray` are sampled
+    // by no row here: `scripts/gates/engine-leaves.sh` reads a `::Ray`
+    // path as the splitting engine's `LoopDecision::Ray`. Each delegates
+    // to `PointInSolidError::refusal`.
+    let reading = crate::OrientationUnread::Pair(aimed_pair());
+    s.push((
+        label("OrientationUndecided", &reading),
+        ValidationError::OrientationUndecided { solid, reading },
+    ));
     s.push((
         "NoDihedralArm/Negative".to_owned(),
         ValidationError::NoDihedralArm {
@@ -2050,22 +2055,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 face,
                 point: geom_brep::chart_singularity::Singularity::North,
                 reading,
-            },
-        ));
-    }
-    for reading in [
-        crate::boolean::JoinReading::Crease(diag()),
-        crate::boolean::JoinReading::Carrier(diag()),
-        crate::boolean::JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
-        crate::boolean::JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
-        crate::boolean::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
-            geom_brep::PcurveCertifyError::IntervalNotForward,
-        )),
-    ] {
-        s.push((
-            label("JoinUndecidedAtRest", &reading),
-            ValidationError::JoinUndecidedAtRest {
-                undecided: crate::boolean::JoinUndecided { vertex, reading },
             },
         ));
     }

@@ -604,15 +604,27 @@ impl Answer {
 ///
 /// Every operation in both operand orders, the differences both ways:
 /// each operation answers alike in either operand order, and none ends
-/// in a kernel fault. Every pose but one builds in all six cells, at the
-/// closed forms, or refuses in all six with one kind of refusal.
+/// in a kernel fault at the offsets read here. Ten zeros off, which this
+/// row does not read, every *one cap* cell ends in the join's in-band
+/// escalation, which aborts
+/// (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`).
+/// Every pose but one builds in all six cells, at the closed forms, or
+/// refuses in all six with one kind of refusal.
 ///
 /// That one is *one cap* from the crossings' band edge to `√(2Kε)`: the
 /// rim bulges `d²/2` out of `A`'s wall between its two crossings, so a
-/// result that keeps `B`'s cap keeps a lune that thin, in band, and the
-/// result's gate refuses it typed, as the operands' ill-conditioning
-/// (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A` and `B ∖ A` keep
-/// it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and build.
+/// result that keeps `B`'s cap keeps a lune that thin, and the result's
+/// gate refuses it (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A`
+/// and `B ∖ A` keep it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not
+/// and build. The refusal stands as the lune's width reads: at four of
+/// the five offsets (15 and 40 zeros, `0.03` and `0.3·√escalate`) the
+/// width reads Zero, which no act built reads, so it stands unbuilt
+/// (row 2, `Refusal::Limit`); at `√escalate` it reads in band, the
+/// operands' ill-conditioning, ranked by its margin (row 1). At the
+/// band edge `√(2Kε)` itself the cells answer by operand order, `A ∪ B`
+/// building where `B ∪ A` refuses, the one exception to "alike", which
+/// the row does not read
+/// (`work/embedcorner/the-lune-at-the-band-edge-answers-by-operand-order.md`).
 ///
 /// **Listed apart, two poses that answer by operand order**
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
@@ -773,6 +785,23 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                         [lune, lune, Built, Built, Built, lune],
                         "{cut}: the cells that keep the lune refuse it, the others build"
                     );
+                    // In band at `√escalate`, Zero at every other offset.
+                    let in_band = roots == Some(1.0);
+                    for (op, r, _) in &cells {
+                        let Err(e) = r else {
+                            continue;
+                        };
+                        let standing = e.refusal();
+                        assert!(
+                            if in_band {
+                                matches!(standing, Ok(geom_core::ladder::Refusal::Margin(_)))
+                            } else {
+                                standing == Ok(geom_core::ladder::Refusal::Limit)
+                            },
+                            "{cut}, {op}: the lune stands as its width reads \
+                             (in band: {in_band}): {standing:?}"
+                        );
+                    }
                     lunes += 1;
                 }
                 Owes::Alike => assert!(

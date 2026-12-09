@@ -5858,6 +5858,13 @@ impl ValidationError {
     /// tolerance moves ([`geom_core::ladder::Kept::of`]); where its words
     /// end in a defect instead, the arm's decision says so itself.
     ///
+    /// **Where a payload's ladder standing and its words part, the words
+    /// decide**: a payload's own `refusal()` that a climb reads to keep or
+    /// stop is that climb's control, and where its class and the ending
+    /// the finding renders at rest disagree (a mass property's spanning
+    /// nappe, a chart region with no outline), the finding stands as its
+    /// ending reads. Each such arm follows its ending, not its ladder.
+    ///
     /// Row 2 is spelled [`Refusal::Limit`] until the ladder carries its own
     /// arm (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
     /// Exhaustive at every level: no arm, the finding's or a payload's,
@@ -5896,21 +5903,9 @@ impl ValidationError {
             Self::RingNestingUndecided { source, .. } => classify_contain(source).2,
             Self::CensusUnsupported { cause, .. } => classify_census_cause(cause).2,
             Self::ChartSingularityUndecided { reading, .. } => reading.end().standing(rest),
-            // A chart image's own refusal ends at rest as the join's did
-            // at a build, in the image's words; the join's ladder reads
-            // past it as a control.
-            Self::JoinUndecidedAtRest { undecided } => match &undecided.reading {
-                crate::boolean::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
-                    e.standing(Reading::Build)
-                }
-                crate::boolean::JoinReading::Regularity(_)
-                | crate::boolean::JoinReading::Crease(_)
-                | crate::boolean::JoinReading::Carrier(_)
-                | crate::boolean::JoinReading::CarrierUnwalked(_)
-                | crate::boolean::JoinReading::ChartClass(
-                    geom_brep::IsoFamilyRefusal::Undecided(_),
-                ) => undecided.refusal(),
-            },
+            // A chart image's own refusal stands as its words read
+            // (`JoinUndecided::at_rest_refusal`).
+            Self::JoinUndecidedAtRest { undecided } => undecided.at_rest_refusal(),
             Self::TiedVertexUnread { cause, .. } => cause.refusal(),
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
@@ -5927,6 +5922,11 @@ impl ValidationError {
             },
             // A decision of the finding's own, through its one ending.
             Self::SliverDihedral { check, cause, .. } => check.end(cause).standing(rest),
+            // Its Zero is a size the model chose, an arm too short or a gap
+            // too narrow, which the decision's move lever opens, so it
+            // stands as that sized decision; a tie's Zero
+            // (`TieRefused::Narrow(TieGap::Zero)`) is two sides within the
+            // zero of each other, which no act built reads, so unbuilt.
             Self::NoDihedralArm { verdict, .. } => {
                 geom_brep::recourse::End::Sized(geom_brep::DIHEDRAL_ARM, verdict.arm())
                     .standing(rest)

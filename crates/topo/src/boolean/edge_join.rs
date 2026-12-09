@@ -260,7 +260,9 @@ impl JoinUndecided {
                 JoinEscalation::Margin(diag)
             }
             JoinReading::CarrierUnwalked(why) => JoinEscalation::Unwalked(*why),
-            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => JoinEscalation::Image,
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
+                JoinEscalation::Image(e)
+            }
         }
     }
 
@@ -271,7 +273,7 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_) | JoinEscalation::Image => None,
+            JoinEscalation::Unwalked(_) | JoinEscalation::Image(_) => None,
         }
     }
 
@@ -288,7 +290,23 @@ impl JoinUndecided {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             JoinEscalation::Unwalked(why) => Ok(why.refusal()),
-            JoinEscalation::Image => Err(geom_core::ladder::Aborts),
+            JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
+        }
+    }
+
+    /// **What this refusal is to a caller of a door over a body at
+    /// rest** (`ValidationError::JoinUndecidedAtRest`): a chart image's own
+    /// refusal stands as the image's words end it at a build, which the
+    /// finding renders, the join's ladder reading past it as a control
+    /// ([`Self::refusal`]); every other reading as [`Self::refusal`].
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
+    pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
+        match self.escalation() {
+            JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
+            JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }
     }
 }
@@ -300,7 +318,7 @@ enum JoinEscalation<'a> {
     /// A spline carrier's piece walk that could not run.
     Unwalked(geom::PieceWalkRefusal),
     /// An image's chart class refused.
-    Image,
+    Image(&'a geom_brep::PcurveCertifyError),
 }
 
 /// The question an undecided join asks ([`JoinRefusal::Undecided`]).
@@ -3569,5 +3587,55 @@ mod pair_carrier {
             ((0, 0), (0, 0)),
             "the bend is a corner of the chord in both key orders, and check 11 reads it alike"
         );
+    }
+}
+
+/// **A join undecided at rest stands as its words read, on every
+/// reading** (`ValidationError::JoinUndecidedAtRest`): the agreement
+/// row's rule (`finish::standing_tests::ending_disagrees`) over each arm
+/// of [`JoinReading`], built here because the samples beside the row may
+/// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
+/// where an arm's standing parts from its ending: a margin in band, an
+/// unwalked carrier, a chart class undecided or a chart image refused.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod at_rest_standing {
+    use super::{JoinReading, JoinUndecided};
+    use crate::ValidationError;
+    use geom_core::{Band, Indeterminate, MarginDiag};
+
+    #[test]
+    fn a_join_undecided_at_rest_stands_as_its_words_read() {
+        let diag = Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
+            predicate: Some("t"),
+            terminal_sliver: false,
+        };
+        let readings = [
+            JoinReading::Regularity(diag),
+            JoinReading::Crease(diag),
+            JoinReading::Carrier(diag),
+            JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
+            JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
+            JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
+                geom_brep::PcurveCertifyError::IntervalNotForward,
+            )),
+        ];
+        let wrong: Vec<String> = readings
+            .into_iter()
+            .filter_map(|reading| {
+                let finding = ValidationError::JoinUndecidedAtRest {
+                    undecided: JoinUndecided {
+                        vertex: crate::entity::VertexKey::default(),
+                        reading: reading.clone(),
+                    },
+                };
+                crate::finish::standing_tests::ending_disagrees(&finding)
+                    .map(|why| format!("{reading:?} {why}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }
