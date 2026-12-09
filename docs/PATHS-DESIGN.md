@@ -59,8 +59,8 @@ bearing bound or not.
 - **`Directed`** — position and outgoing bearing known. It is the
   only state the bearing-taking legs and `fillet(Ahead, …)`
   consume: their data leave their departure free, so they depart
-  along the bound bearing. The bearing has two modes, distinguished
-  by type by what it depends on (below): **absolute** (`.angle`,
+  along the bound bearing. The bearing has two modes, each its own
+  type, named for what the bearing depends on (below): **absolute** (`.angle`,
   `.toward`, the entry's director; the incoming bearing does not
   matter) and **relative** (`.tangent()`, `.cusp()`, `.turn(δ)`;
   fixed from the incoming bearing). The self-aiming legs, whose
@@ -1071,7 +1071,7 @@ start((0, 0)).toward(0, 1).line(2)              // spine
 … .line_to(tip).arc_onto(StartArrivesTangent)   // D: corner at the tip, cap tangent at the entry
 ```
 
-The upper bump ends at the waist heading `(−15, −8)/17`; the lower
+The upper bump ends at the waist with end direction `(−15, −8)/17`; the lower
 bump's derived departure there is `(15, −8)/17`, a sharp corner turning
 about 124°, and both bumps keep clear of the spine between their ends.
 With the loop entered elsewhere, the lower bump is
@@ -1562,10 +1562,10 @@ The same day Ev ruled on what else a step may read:
 | `.turn(δ)` | leg end → Directed (relative bearing, corner joint) | the bearing turned by δ from the incoming one; it gives the same ray as `.angle(incoming + δ)`, not the same mode; `turn(0)` refuses → `.tangent()`; `turn(±π)` hits the reverse class |
 | `.cusp()` | leg end → Directed (relative, reversed) | `.tangent()` reversed: the departure is the reverse of the incoming tangent, and the declared cusp is emitted (§4 item 1); ill-typed on plain points |
 | `.toward(dx, dy)` | Point → Directed | §2a item 5 — the exact director: same slot as `.angle`, ray stored verbatim |
-| `line(len)` | Directed → leg end | the straight bearing-taking leg: it departs along the bound angle. After `.tangent()` at an `along` fillet's tangent point it measures from that point. After `.tangent()` it continues the incoming leg's run, and the joint `.tangent()` declares is a constructed tangent joint (§4 item 4); chained, it mints the declared tangent joints of a straight run said on more vertices than it has corners — the loft vertex-budget shape. |
+| `line(len)` | Directed → leg end | the straight bearing-taking leg: it departs along the bound bearing. After `.tangent()` at an `along` fillet's tangent point it measures from that point. After `.tangent()` it continues the incoming leg's run, and the joint `.tangent()` declares is a constructed tangent joint (§4 item 4); chained, it mints the declared tangent joints of a straight run said on more vertices than it has corners — the loft vertex-budget shape. |
 | `line_to(target)` from a Directed tip | Directed (absolute or relative bearing) → leg end; `Start` → complete loop | the CHECKED straight leg to a point: the departure is the bound ray (after `.tangent()` at an `along` fillet's tangent point, the arrival line), and the target says where the leg stops. The bearing is already known, so nothing is inferred from the target's position — the kernel CHECKS the target lies on the bound ray (`lands_on_ray`, §2: on a run of such legs it reads the line bound where the run's direction was bound, never re-anchored at an accepted vertex) within ε_input, metered as the target's own lateral displacement from that ray (no lever: the datum is a point), and refuses `ContinuationTargetOffRay` past the band. The emitted vertex IS the authored target (§4 item 3), never its projection. `Start` is the structural CLOSER: it mints no vertex — the entry is already one — and runs the SEAM check unchanged, refusing `SeamTurnWithinTolerance` when the seam is undeclared and zero-turn; `Start.arrives_tangent()` is the target that DECLARES it (§6, PQ4) and inverts that verdict. After `.tangent()` (a smooth joint) the zero-turn joint is the one `.tangent()` CONSTRUCTS (2026-09-02), so it enters the loop's constructed joints (`ConstructedLoop::constructed_joints`); after `.cusp()` it is the declared cusp; after `.angle`/`.toward`/`.turn` the joint is a corner, examined by the junction check at this leg |
 | `nurbs_in_place(len1, …)` / `nurbs(curve)` | Directed → leg end | legs; the NURBS pair awaits the segment vocabulary (VQ7) |
-| `arc_to(spec)` | Point → leg end (Bulge/Via/Center); Directed → leg end (all modes) | the sharp arc leg over the `ArcData` family; admissibility = the state-keyed trait matrix: the self-aiming modes from a Point, and from a Directed tip checked (derived departure against the bound bearing, `DepartureOffDirection`); the bearing-taking modes from a Directed tip, absolute or relative; `End{p}` is the arc to `p` leaving along the bound angle; `p: Start` closes |
+| `arc_to(spec)` | Point → leg end (Bulge/Via/Center); Directed → leg end (all modes) | the sharp arc leg over the `ArcData` family; admissibility = the state-keyed trait matrix: the self-aiming modes from a Point, and from a Directed tip checked (derived departure against the bound bearing, `DepartureOffDirection`); the bearing-taking modes from a Directed tip, absolute or relative; `End{p}` is the arc to `p` leaving along the bound bearing; `p: Start` closes |
 | `arc_onto(target)` | Point \| Directed → leg end (`Point(p, dir)`); → complete loop (`Start(dir)`, `StartArrivesTangent`) | §2a item 6 — `End`'s mirror: the arc to the target's point whose END tangent is the target's direction; departure derived and junction-checked, and from a Directed tip checked against the bound bearing (`DepartureOffDirection`); `StartArrivesTangent` supplies `Start`'s direction |
 | `fillet(from, r, to)` | consumed per `from`, yielded per `to` (rows below) | §2 Fillet — the one fillet verb; every piece it owns (RunIn, Arc, and for `ends_at`, the arc arrivals and `along(Start)` RunOut) is drawn at this step |
 | `from`: `Ahead` | consumes Directed (absolute or relative) | line incoming: the ray along the bound bearing (ray extension off a leg end under `.tangent()`) |
