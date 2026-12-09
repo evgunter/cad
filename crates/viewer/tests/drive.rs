@@ -55,7 +55,7 @@ mod driven {
         );
         assert!(
             driver.dump().contains("Profile 2"),
-            "and the feature tree on screen shows it"
+            "and the recipe graph on screen shows it"
         );
     }
 
@@ -102,13 +102,13 @@ mod driven {
         driver.click("×", 2).expect("another row removed");
         driver.settle().expect("settles");
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
-            // The tree row, by the prefix its fresh tag follows.
+            // The profile's graph box, by the prefix its fresh tag follows.
             let row = driver
                 .screen()
                 .iter()
                 .filter(|landed| landed.text.starts_with("\"Profile 1\" ("))
                 .find_map(|landed| landed.visible().map(|rect| rect.center()))
-                .expect("the profile's tree row is on screen");
+                .expect("the profile's graph box is on screen");
             driver
                 .click_at(row, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
                 .expect("the profile is selected");

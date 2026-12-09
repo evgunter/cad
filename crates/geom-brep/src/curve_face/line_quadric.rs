@@ -128,7 +128,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         }
     };
     Ok(Some(match pose {
-        Pose::Lies => Ok(CircleRoots::On(crate::roots::OnCarrier)),
+        Pose::Lies(_) => Ok(CircleRoots::On(crate::roots::OnCarrier)),
         Pose::Apart => Ok(CircleRoots::Miss),
         Pose::Tangent(_) => Err(Unsettled::Tangency),
         Pose::Through(apex) => Ok(Roots::<T, 2>::all([apex.at, apex.at]).widen()),
@@ -978,7 +978,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let lies = || super::pose::within(&span, &surface, band);
     match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
-        Ok(ConeRead::Lies | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
+        Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
         // The apex or its spread in band: refused as the rung refused it.
         Ok(ConeRead::ApexUndecided {

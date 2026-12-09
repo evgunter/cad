@@ -65,6 +65,21 @@ use crate::validate::{
     StaleDeclaration, ValidationError, WedgeCheck,
 };
 
+/// The faces at `(index in BoxWall::ALL, margin)`, as a box refusal
+/// reports them.
+fn past_walls(walls: &[(usize, f64)]) -> crate::PastWalls {
+    crate::PastWalls::new(
+        walls
+            .iter()
+            .map(|&(i, m)| crate::PastWall {
+                wall: crate::BoxWall::ALL[i],
+                margin: geom_core::MarginDiag::value(m),
+            })
+            .collect(),
+    )
+    .expect("a sample reaches past a face")
+}
+
 fn band() -> Band {
     Band::new(1e-9, 1e-8).expect("a well-formed band")
 }
@@ -1763,13 +1778,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     s.push((
         "OutsideSessionBox".into(),
         ValidationError::OutsideSessionBox {
-            margin: geom_core::MarginDiag::value(-2.5e3),
+            walls: past_walls(&[(0, -2.5e3)]),
         },
     ));
     s.push((
         "SessionBoxUnshown".into(),
         ValidationError::SessionBoxUnshown {
-            margin: geom_core::MarginDiag::value(-75.0),
+            walls: past_walls(&[(1, -75.0), (4, -3.0)]),
         },
     ));
     for (label, why, cause) in session_box_uncovered_causes() {

@@ -73,34 +73,20 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
 fn both_lanes_named(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> RealizedBody {
     let a = &finished("operand A", a.clone(), Tol::witness());
     let b = &finished("operand B", b.clone(), Tol::witness());
-    let realized = boolean_op_with(
-        op,
-        a,
-        b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Realized,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{op:?} (realized): {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
-    let idealized = boolean_op_with(
-        op,
-        a,
-        b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Idealized,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{op:?} (idealized): {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let realized = boolean_op_with(op, a, b, SweepStrategy::Realized, Tol::witness())
+        .unwrap_or_else(|e| {
+            panic!(
+                "{op:?} (realized): {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+    let idealized = boolean_op_with(op, a, b, SweepStrategy::Idealized, Tol::witness())
+        .unwrap_or_else(|e| {
+            panic!(
+                "{op:?} (idealized): {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let made = RealizedBody::of(realized).unwrap_or_else(|| panic!("{op:?} (realized): a body"));
     let rb = &made.body;
     let ib = idealized.body().expect("a body").body.clone().into_body();
@@ -311,7 +297,6 @@ fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
         BooleanOp::Subtract,
         &a,
         &pair,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -609,15 +594,8 @@ fn a_ball_straddling_a_notched_walls_carrier_builds() {
         (BooleanOp::Subtract, &slab, &ball, Some(v_slab)),
         (BooleanOp::Subtract, &ball, &slab, Some(v_ball)),
     ] {
-        let out = boolean_op_with(
-            op,
-            x,
-            y,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("{op:?}: refused {e:?}"));
+        let out = boolean_op_with(op, x, y, SweepStrategy::Realized, Tol::witness())
+            .unwrap_or_else(|e| panic!("{op:?}: refused {e:?}"));
         match (out.body(), want) {
             (Some(b), Some(w)) => {
                 assert_eq!(

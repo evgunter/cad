@@ -1088,8 +1088,9 @@ pub enum ValidationError {
     /// runs; the box's own reads (each face's cover and its placed
     /// extremes) decide on the geometry first (`crate::session_box`).
     OutsideSessionBox {
-        /// The box's extent less the points' reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the points reach past, with the box's
+        /// extent less their reach toward it.
+        walls: crate::PastWalls,
     },
     /// The body's cover reaches definitely past the session box
     /// (`session_box_reach`) and no point known to lie on it does: the
@@ -1102,8 +1103,9 @@ pub enum ValidationError {
     /// show it past.
     /// Reported alone, as [`Self::OutsideSessionBox`] is.
     SessionBoxUnshown {
-        /// The box's extent less the cover's reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the cover reaches past, with the box's
+        /// extent less its reach toward it.
+        walls: crate::PastWalls,
     },
     /// A face of the body has no cover, so the session box cannot bound
     /// its region, and no point known to lie on the body is past the box.
@@ -2407,13 +2409,15 @@ pub enum ValidationError {
         /// Where the touch was read, as coordinates.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge, on carriers whose closed-form tangent line runs strictly
-    /// through both faces' interiors, with the solid's material in the
-    /// crescent between them (a bore tangent to a face from inside).
-    /// Such a line carries two coincident cusp edges, wedge 0, one per
-    /// cusp, and this body has none there: a defect of the body, which
-    /// no contact record answers for.
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid on carriers whose
+    /// closed-form tangent locus runs strictly through both faces'
+    /// interiors, with the solid's material in the crescent between them
+    /// (a bore tangent to a face from inside). Such a locus carries two
+    /// coincident cusp edges, wedge 0, one per cusp, and this body has
+    /// none there: a defect of the body, which no contact record answers
+    /// for. Found by the same-solid sweep for a pair that shares no edge
+    /// and no record, and read so by the confirm of a face–face record
+    /// naming the pair.
     CuspEdgesMissing {
         /// One face through the line.
         a: FaceKey,
@@ -2423,13 +2427,15 @@ pub enum ValidationError {
         /// read after "at" in the message.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge and no record touch along the closed-form tangent line both
-    /// their carriers derive, with their outward normals agreeing there,
-    /// or agreeing at one sample and opposing at another
-    /// (`contact::TangentRuling`). The solid's material then lies on both
-    /// sides of a face along the line: a defect of the body, which no
-    /// contact record answers for. The sibling of
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid touch along the
+    /// closed-form tangent locus both their carriers derive, with their
+    /// outward normals agreeing there, or agreeing at one sample and
+    /// opposing at another (`contact::TangentRuling`). The solid's
+    /// material then lies on both sides of a face along the locus: a
+    /// defect of the body, which no contact record answers for. Found by
+    /// the same-solid sweep for a pair that shares no edge and no record,
+    /// and read so by the confirm of a face–face record naming the pair.
+    /// The sibling of
     /// [`Self::CuspEdgesMissing`], whose crescent both materials hold.
     MaterialOnBothSides {
         /// One face through the line.
@@ -3398,6 +3404,67 @@ impl UncoveredCause {
     }
 }
 
+/// The subject of [`ValidationError::CensusEscalated`] on a pose.
+pub(crate) const BODY_TOUCH_SUBJECT: &str = "whether two parts of the body touch";
+
+/// The subject of [`ValidationError::CensusEscalated`] on a
+/// span-precision predicate ([`crate::census::is_span_precision`]).
+pub(crate) const SPAN_OVERLAP_SUBJECT: &str = "whether two long straight edges on one line overlap";
+
+/// The subject of a contact certifier's escalation
+/// ([`ContactRefusal::Escalated`]).
+pub(crate) const FACES_TOUCH_SUBJECT: &str = "whether the faces touch";
+
+/// [`ValidationError::CensusEscalated`]'s subject and recourse: two long
+/// edges' ends read past their rounding are the precision limit, whose
+/// recourse is no move apart; any other pose's is [`too_close`].
+///
+/// The recourse is one [`geom_brep::recourse::End`], which the finding's
+/// standing reads too ([`ValidationError::refusal`]).
+fn census_escalated_words(
+    cause: &Indeterminate,
+) -> (&'static str, geom_brep::recourse::End<'static>) {
+    if crate::census::is_span_precision(cause.predicate) {
+        (
+            SPAN_OVERLAP_SUBJECT,
+            geom_brep::recourse::End::Text(
+                format!("Recourse: {}", crate::census::SPAN_PRECISION_RECOURSE).into(),
+                Ok(Refusal::InBand),
+            ),
+        )
+    } else {
+        (BODY_TOUCH_SUBJECT, too_close(&cause.margin))
+    }
+}
+
+/// **The recourse the census ends an in-band reading with**, its
+/// family's own: [`ValidationError::CensusEscalated`]'s, and the contact,
+/// chart-region and containment classifiers' on their escalations.
+pub(crate) fn census_escalation_recourse(
+    escalation: &crate::CensusEscalation,
+) -> Cow<'static, str> {
+    use crate::CensusDecision as D;
+    let diag = escalation.cause;
+    match escalation.decision {
+        D::Touch | D::SpanOverlap => at_rest(census_escalated_words(&diag).1).into(),
+        D::FacesTouch => classify_contact_lane(&ContactRefusal::Escalated { diag })
+            .1
+            .into(),
+        D::RegionsOverlap => classify_chart_region(&ChartRegionError::Escalated(diag)).1,
+        D::Containment {
+            decision,
+            escalation,
+        } => {
+            classify_contain(&ContainError::Escalated {
+                decision,
+                escalation,
+                diag,
+            })
+            .1
+        }
+    }
+}
+
 /// The ending of a margin the band could not decide, where a coincidence
 /// between two things has an object to declare: the shared menu
 /// ([`geom_core::COINCIDENCE_RECOURSE`], which
@@ -3455,21 +3522,6 @@ fn cycles_nest_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'
 /// own, so a margin read is the scalar's limit.
 fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
     own_close(margin, undecided_scalar_end(margin))
-}
-
-/// [`ValidationError::CensusEscalated`]'s ending: two long edges' ends
-/// read past their rounding are the edges' length against the
-/// tolerance, whose lever is shorter edges; any other escalation is a
-/// coincidence too close to call ([`too_close`]).
-fn census_escalated_end(cause: &Indeterminate) -> geom_brep::recourse::End<'static> {
-    if crate::census::is_span_precision(cause.predicate) {
-        geom_brep::recourse::End::Text(
-            format!("Recourse: {}", crate::census::SPAN_PRECISION_RECOURSE).into(),
-            Ok(Refusal::InBand),
-        )
-    } else {
-        too_close(&cause.margin)
-    }
 }
 
 /// A hole against its face's outline: the lever of check 9's contact
@@ -4683,7 +4735,11 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
         ChartRegionError::Escalated(diag) => {
             let end = too_close(&diag.margin);
             return (
-                geom_core::undecided!("their overlap").into(),
+                format!(
+                    concat!("{}", geom_core::undecided!()),
+                    crate::chart_region::OVERLAP_SUBJECT
+                )
+                .into(),
                 end.clone().render(Reading::AtRest).into(),
                 end.standing(Reading::AtRest),
             );
@@ -4739,12 +4795,12 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
     (why.into(), recourse.into(), e.refusal())
 }
 
-fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str, Standing) {
+fn classify_contact_lane(e: &ContactRefusal) -> (Cow<'static, str>, &'static str, Standing) {
     match e {
         // A contact site's recourse has no tolerance arm
         // (`CONTACT_RECOURSE`): the faces are moved apart or together.
         ContactRefusal::Escalated { .. } => (
-            "whether the faces touch is too close to call",
+            format!("{FACES_TOUCH_SUBJECT} is too close to call").into(),
             crate::contact::CONTACT_RECOURSE_MARKED,
             Ok(Refusal::InBand),
         ),
@@ -4756,7 +4812,8 @@ fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str, Sta
             ..
         } => (
             "the kernel cannot yet check a contact between faces of these kinds, and holds a \
-             record of one on its citation",
+             record of one on its citation"
+                .into(),
             NOT_YET_ENDING,
             Ok(Refusal::Limit),
         ),
@@ -4767,7 +4824,7 @@ fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str, Sta
             reach: crate::contact::ContactReach::Unread,
             ..
         } => (
-            "the kernel read this contact and could not decide it",
+            "the kernel read this contact and could not decide it".into(),
             crate::contact::UNREAD_CONTACT_RECOURSE,
             // A declared contact's lever, or an operation's defect: the
             // refusal does not carry which source the record had.
@@ -4796,7 +4853,7 @@ fn classify_census_cause(
         CensusUnsupportedCause::ChartRegion(e) => classify_chart_region(e),
         CensusUnsupportedCause::ContactLane(e) => {
             let (why, recourse, standing) = classify_contact_lane(e);
-            (why.into(), recourse.into(), standing)
+            (why, recourse.into(), standing)
         }
         // Each renders its standing's ending, so stands by that ending
         // (`geom_core::ladder::Ending::standing`): a meeting whose ladder
@@ -4953,19 +5010,15 @@ impl ValidationError {
         use geom_brep::recourse::{read_at, undecided_at};
         let ended = |ending: Option<String>| ending.map(|e| format!(". {e}")).unwrap_or_default();
         match self {
-            Self::OutsideSessionBox { margin } => write!(
+            Self::OutsideSessionBox { walls } => write!(
                 f,
-                "the body reaches {} m past the {SESSION_BOX_EXTENT:e} m session box, which no \
-                 coordinate of a model may exceed (D4 ¶4). {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Outside(walls.clone())
             ),
-            Self::SessionBoxUnshown { margin } => write!(
+            Self::SessionBoxUnshown { walls } => write!(
                 f,
-                "the kernel's bound on the body's faces reaches {} m past the \
-                 {SESSION_BOX_EXTENT:e} m session box, and no point it reads on the body does: \
-                 the body may lie inside the box or past it, and a tighter bound, or a point read \
-                 on such a face, is not built yet. {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Unshown(walls.clone())
             ),
             Self::SessionBoxUncovered { cause, .. } => {
                 let (cause, recourse) = cause.words();
@@ -5558,28 +5611,15 @@ impl ValidationError {
             ),
             // Two long edges' ends read past their rounding: the
             // precision limit, whose recourse is no move apart.
-            Self::CensusEscalated { cause }
-                if crate::census::is_span_precision(cause.predicate) =>
-            {
+            Self::CensusEscalated { cause } => {
+                let (subject, recourse) = census_escalated_words(cause);
                 write!(
                     f,
-                    concat!(
-                        geom_core::undecided!(
-                            "whether two long straight edges on one line overlap"
-                        ),
-                        ". {}"
-                    ),
-                    at_rest(census_escalated_end(cause))
+                    concat!("{}", geom_core::undecided!(), ". {}"),
+                    subject,
+                    at_rest(recourse)
                 )
             }
-            Self::CensusEscalated { cause } => write!(
-                f,
-                concat!(
-                    geom_core::undecided!("whether two parts of the body touch"),
-                    ". {}"
-                ),
-                at_rest(census_escalated_end(cause))
-            ),
             Self::CensusUnsupported { subject, cause } => {
                 let (why, recourse, _) = classify_census_cause(cause);
                 write!(
@@ -5948,7 +5988,7 @@ impl ValidationError {
             Self::PinchCornerEscalated { source, .. } => {
                 pinch_corner_end(&source.margin).standing(rest)
             }
-            Self::CensusEscalated { cause } => census_escalated_end(cause).standing(rest),
+            Self::CensusEscalated { cause } => census_escalated_words(cause).1.standing(rest),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
                 Merge::Escalated { diag, .. } | Merge::KeptBoundaryOffFace { diag, .. } => {
                     Ok(Refusal::Margin(*diag))
@@ -11692,7 +11732,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             carried,
             arrivals,
-            first_row,
         } = assembled;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
@@ -11715,7 +11754,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             &carried,
             |records| crate::census::census_and_certify(&body, records, band, tol, Some(region)),
             &|solid| arrivals.get(&solid).copied(),
-            first_row,
         );
         let joined = arrivals
             .values()
@@ -11727,6 +11765,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // away is the bar ([`crate::census::RecordedAtRest::records`]).
         let mut records = carried;
         records.extend(recorded.records.rows().iter().cloned());
+        // The census numbers the rows it hands back from 0 and the
+        // arrivals' records cite their arrival, so every row a record
+        // cites is one of them.
+        if let Some(k) = records.cites_past(recorded.rows.len()) {
+            unreachable!(
+                "a `⊔`'s record cites row {k}, though its census returns {}",
+                recorded.rows.len()
+            );
+        }
         Ok(crate::finish::Censused {
             body: Self {
                 body,
@@ -21111,20 +21158,51 @@ pub mod unconfirmed {
                 .map(|(f, _)| f)
                 .unwrap()
         };
-        let mut records = kiss.body.records().clone();
-        records.extend([Cited::new(
-            Contact::new(
-                &kiss.body,
-                Cell::Face(face_at_x(0.0)),
-                Cell::Face(face_at_x(2.0)),
-            )
-            .unwrap(),
-            Cites::decided(7),
-        )]);
-        AtRestBody {
-            records,
-            ..kiss.body.clone()
-        }
+        holding_a_faces_record(&kiss.body, face_at_x(0.0), face_at_x(2.0), 7)
+    }
+
+    /// `finished` holding a record of its faces `a` and `b` touching,
+    /// citing row `row`, unread.
+    fn holding_a_faces_record(
+        finished: &AtRestBody<f64>,
+        a: FaceKey,
+        b: FaceKey,
+        row: u32,
+    ) -> AtRestBody<f64> {
+        let touch = Contact::new(finished, Cell::Face(a), Cell::Face(b)).unwrap();
+        holding(
+            finished,
+            [Cited::new(touch, Cites::decided(row))]
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    /// Two unit blocks `3ε` apart across `x = 1`, finished bare, holding
+    /// a record of their facing faces touching: past the zero band and
+    /// inside the escalation edge, so the census reads it in band.
+    #[must_use]
+    pub fn blocks_holding_an_in_band_record(tol: Tol) -> crate::AtRestBody<f64> {
+        let gap = 1.0 + 3.0 * tol.eps();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = brick::<f64>((gap, gap + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+        let face_at = |b: &crate::Body<f64>, x: f64| {
+            b.faces()
+                .find(|(_, f)| {
+                    matches!(
+                        b.get_surface(f.surface),
+                        Ok(geom::Surface::Plane { frame })
+                            if frame.axis().x.abs() == 1.0 && frame.origin().x == x
+                    )
+                })
+                .map(|(k, _)| k)
+                .unwrap()
+        };
+        let near = face_at(&body, 1.0);
+        let far = keys.face(face_at(&block, gap)).unwrap();
+        let finished = crate::finish(crate::Built::of(body), tol).unwrap();
+        holding_a_faces_record(&finished, near, far, 0)
     }
 
     /// Whether `findings` are the one false record, refused.

@@ -57,7 +57,7 @@ use crate::fixture;
 use editor_core::{
     CancelToken, CanonicalSegment, CapEnd, EntityKey, Entry, EvalOptions, Evaluation, Formula,
     LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, evaluate,
+    RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
@@ -102,7 +102,7 @@ fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
     let resolved = program.resolve::<f64>(&env).expect("the corpus resolves");
     let mut loops = Vec::new();
     let mut replay = Vec::new();
-    for steps in &resolved {
+    for steps in &resolved.loops {
         let (lp, record) = profile::replay_recording(steps, tol()).expect("the corpus replays");
         loops.push(lp.into_loop());
         replay.push(record);
@@ -143,7 +143,8 @@ fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
         .collect();
     Records {
         structure: ProfileStructure { replay, canonical },
-        steps: resolved,
+        steps: resolved.loops,
+        written: resolved.written,
         verts,
         canonical_loop,
     }
@@ -155,6 +156,8 @@ fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
 struct Records {
     structure: ProfileStructure,
     steps: Vec<Vec<Step<f64>>>,
+    /// Where each kernel loop and step was written.
+    written: WrittenAt,
     /// Per loop, per vertex: where it sits and whether the segment
     /// LEAVING it is stored as an arc. Segment `k` leaves vertex `k`.
     verts: Vec<Vec<(Point2<f64>, bool)>>,
@@ -194,6 +197,7 @@ impl Records {
 fn edges_by_step(
     program: &ProfileProgram,
     structure: &ProfileStructure,
+    written: &WrittenAt,
     loop_: u32,
     steps: usize,
     what: &str,
@@ -201,7 +205,7 @@ fn edges_by_step(
     (0..steps)
         .map(|step| {
             program
-                .profile_edges_of(structure, loop_, step as u32)
+                .profile_edges_of(structure, written, loop_, step as u32)
                 .unwrap_or_else(|e| panic!("{what} loop {loop_} step {step}: {e}"))
         })
         .collect()
@@ -212,7 +216,8 @@ fn edges_by_step(
 ///
 /// What this can catch is narrower than it reads, and the profile
 /// side's `assert_spans_partition` documents why: contiguity and cover
-/// are what `Core::step_spans` makes true by construction. Here it is
+/// are what reading the spans off the walk's schedule makes true by
+/// construction. Here it is
 /// also a statement about the DOOR — that the refs it mints are its
 /// loop's own and that no step's span was dropped or duplicated on the
 /// way through the permutation check — which the profile-side row
@@ -237,15 +242,16 @@ fn assert_partition(r: &Records, per_step: &[Vec<CanonicalSegment>], li: usize, 
 fn assert_refuses_off_the_program(
     program: &ProfileProgram,
     structure: &ProfileStructure,
+    written: &WrittenAt,
     loops: usize,
     steps: usize,
 ) {
     assert_eq!(
-        program.profile_edges_of(structure, 0, steps as u32),
+        program.profile_edges_of(structure, written, 0, steps as u32),
         Err(StepSegmentsError::NoSuchStep { steps })
     );
     assert_eq!(
-        program.profile_edges_of(structure, loops as u32, 0),
+        program.profile_edges_of(structure, written, loops as u32, 0),
         Err(StepSegmentsError::NoSuchLoop { loops })
     );
 }
@@ -326,8 +332,9 @@ fn every_corpus_step_is_answered_and_the_answers_partition_the_loop() {
             answered_nodes += 1;
             let r = records(&d.doc, program);
             for li in 0..r.verts.len() {
-                let steps = r.structure.replay[li].steps.len();
-                let per_step = edges_by_step(program, &r.structure, li as u32, steps, d.name);
+                let steps = r.structure.replay[li].step_count;
+                let per_step =
+                    edges_by_step(program, &r.structure, &r.written, li as u32, steps, d.name);
                 assert_partition(&r, &per_step, li, d.name);
                 answered += per_step.len();
                 loops_seen += 1;
@@ -335,8 +342,9 @@ fn every_corpus_step_is_answered_and_the_answers_partition_the_loop() {
             assert_refuses_off_the_program(
                 program,
                 &r.structure,
+                &r.written,
                 program.loops.len(),
-                r.structure.replay[0].steps.len(),
+                r.structure.replay[0].step_count,
             );
         }
     }
@@ -447,8 +455,8 @@ fn assert_steps_bound_their_walls(id: &str, points: Vec<(f64, f64)>, want: Perm)
     let placement = pv.validated.plane().placement();
     let place = |p: Point2<f64>| placement.transform_point(geom_core::Point3::new(p.x, p.y, 0.0));
 
-    let steps = r.structure.replay[0].steps.len();
-    let per_step = edges_by_step(program, &r.structure, 0, steps, id);
+    let steps = r.structure.replay[0].step_count;
+    let per_step = edges_by_step(program, &r.structure, &r.written, 0, steps, id);
     assert_partition(&r, &per_step, 0, id);
     let mut walls = BTreeSet::new();
     for (step, edges) in per_step.iter().enumerate() {
@@ -737,16 +745,16 @@ fn assert_sections_bound_their_walls(
                  is written to be"
             );
             let n = r.verts[li].len();
-            let steps = r.structure.replay[li].steps.len();
-            let per_step = edges_by_step(program, &r.structure, li as u32, steps, id);
+            let steps = r.structure.replay[li].step_count;
+            let per_step = edges_by_step(program, &r.structure, &r.written, li as u32, steps, id);
             for (step, edges) in per_step.iter().enumerate() {
-                let span = r.structure.replay[li].steps[step];
+                let owned: Vec<usize> = r.structure.replay[li].owned(step).collect();
                 assert_eq!(
                     edges.len(),
-                    span.iter().count(),
+                    owned.len(),
                     "{id}: section {si} loop {li} step {step} answers one ref per segment"
                 );
-                for (e, s) in edges.iter().zip(span.iter()) {
+                for (e, &s) in edges.iter().zip(&owned) {
                     let ends = [r.verts[li][s].0, r.verts[li][(s + 1) % n].0];
                     // The slabs section `si` bounds: the one below it
                     // and the one above it.
@@ -1050,7 +1058,7 @@ fn canonical_segment_inverts_segment_everywhere() {
     for n in 1..=9u32 {
         for reversed in [false, true] {
             let a = editor_core::eval::LoopAnchor {
-                program_loop: 0,
+                kernel_loop: 0,
                 reversed,
                 len: n,
             };
@@ -1150,9 +1158,13 @@ enum Claim {
     /// An entry verb: it seeds the chain at this authored point and
     /// produces no segment of its own.
     Seeds(Point2<f64>),
-    /// A tip-state verb — a direction, a declared tangency, opening a
-    /// fillet — which produces no segment.
+    /// A tip-state verb — a direction, a declared tangency, a binder
+    /// resolving a corner — which owns no segment.
     Binds,
+    /// A `fillet`: it owns its arc and, where the run into it is drawn,
+    /// the straight run before it, though the step that resolves its
+    /// corner fills them.
+    Rounds,
     /// The step's LAST segment arrives at this authored point.
     EndsAt(Point2<f64>),
     /// The step targets `Start`: its last segment arrives at vertex 0.
@@ -1185,17 +1197,16 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         None => Claim::Unread,
     };
     match step {
-        // Only the ENTRY `at` seeds; on a fillet arrival the same verb
-        // resolves the corner and emits, and what it ends at is the
-        // trimmed tangency rather than the anchor it authored.
+        // Only the ENTRY `at` seeds; a later one binds an arrival anchor,
+        // and the pieces a corner it resolves fills are the fillet's.
         Step::At(p) if j == 0 => Claim::Seeds(*p),
-        Step::At(_) => Claim::Unread,
-        Step::Angle(_)
+        Step::At(_)
+        | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
         | Step::Cusp
-        | Step::Turn(_)
-        | Step::Fillet { .. } => Claim::Binds,
+        | Step::Turn(_) => Claim::Binds,
+        Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
         Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
             of_target(t)
@@ -1216,19 +1227,32 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
     }
 }
 
+/// Whether `step` opens a fillet, whose resolution the record holds a
+/// decision for.
+fn opens_a_fillet(step: &Step<f64>) -> bool {
+    matches!(
+        step,
+        Step::Fillet { .. }
+            | Step::FilletArc { .. }
+            | Step::ArcFillet { .. }
+            | Step::ArcFilletArc { .. }
+    )
+}
+
 /// How many steps of each shape one walk reached, so a row can refuse
 /// to pass on a corpus that stopped containing the cases it is about.
 #[derive(Default, Debug)]
 struct Tally {
     seeds: usize,
     binds: usize,
+    rounds: usize,
     ends_at: usize,
     closes: usize,
     straight: usize,
     carrier: usize,
     unread: usize,
-    /// Steps credited with TWO OR MORE segments — a fillet's trimmed
-    /// leg, its arc and its arrival, the `k != 1` case.
+    /// Steps credited with TWO OR MORE segments — a fillet's run in
+    /// and its arc, the `k != 1` case.
     multi: usize,
     /// Steps credited with at least one ARC segment.
     arcs: usize,
@@ -1279,9 +1303,29 @@ fn assert_attribution(
                 tally.binds += 1;
                 assert!(
                     edges.is_empty(),
-                    "{what} step {j} ({:?}) binds tip state and emits nothing, but \
+                    "{what} step {j} ({:?}) binds tip state and owns nothing, but \
                      the door credited it with {edges:?}",
                     step.verb()
+                );
+            }
+            Claim::Rounds => {
+                tally.rounds += 1;
+                // The record holds one fillet decision per fillet, in
+                // program order: one corner is open at a time.
+                let fillet = steps[..j].iter().filter(|s| opens_a_fillet(s)).count();
+                let fit_in = r.structure.replay[li].fillets[fillet].fit_in;
+                let shapes: Vec<bool> = edges.iter().map(|e| verts[seg(e)].1).collect();
+                assert!(
+                    match shapes[..] {
+                        [false, true] => true,
+                        // A run in at a `Zero` fit is not drawn, except
+                        // where it trails a bound arrival.
+                        [true] => fit_in != geom_core::Sign::Positive,
+                        _ => false,
+                    },
+                    "{what} step {j} is a fillet whose run in fits {fit_in:?}: it owns its \
+                     arc, after the straight run into it where that fits; the door credited \
+                     it with {edges:?}, arcs {shapes:?}"
                 );
             }
             Claim::EndsAt(p) => {
@@ -1405,8 +1449,14 @@ fn every_corpus_step_is_answered_against_its_own_authored_geometry() {
             };
             let r = records(&d.doc, program);
             for li in 0..r.verts.len() {
-                let per_step =
-                    edges_by_step(program, &r.structure, li as u32, r.steps[li].len(), d.name);
+                let per_step = edges_by_step(
+                    program,
+                    &r.structure,
+                    &r.written,
+                    li as u32,
+                    r.steps[li].len(),
+                    d.name,
+                );
                 assert_attribution(&r, li, &per_step, d.name, &mut tally);
             }
         }
@@ -1414,6 +1464,7 @@ fn every_corpus_step_is_answered_against_its_own_authored_geometry() {
     for (what, got) in [
         ("an entry verb", tally.seeds),
         ("a state-binding verb", tally.binds),
+        ("a fillet", tally.rounds),
         ("an arrival at an authored point", tally.ends_at),
         ("a close", tally.closes),
         ("a length-authored leg", tally.straight),
@@ -1457,7 +1508,7 @@ fn a_line_to_step_is_answered_with_the_segment_that_ends_where_it_says() {
             continue;
         };
         let edges = program
-            .profile_edges_of(&r.structure, 0, j as u32)
+            .profile_edges_of(&r.structure, &r.written, 0, j as u32)
             .expect("the door answers");
         assert_eq!(
             edges.len(),
@@ -1482,6 +1533,157 @@ fn a_line_to_step_is_answered_with_the_segment_that_ends_where_it_says() {
 // 4. The refusals
 // ------------------------------------------------------------------
 
+/// **The door reads the kernel's records through the written address
+/// map.** One written loop is drawn as two kernel loops, an outer
+/// pentagon and a quadrilateral hole, and its first three steps are
+/// drawn again in each: kernel steps 3..6 of the pentagon draw written
+/// steps 0..2. A written step is answered with every segment a kernel
+/// step drawing it drew, in both kernel loops; a door that read a
+/// written step as a kernel one would answer written step 0 with the
+/// entry's empty span in one loop. The two kernel loops differ in
+/// length, so a door reading kernel loop 1's records at its written
+/// loop's index reads the pentagon's six-step record against a
+/// five-step map and refuses.
+#[test]
+fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
+    let origin = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (kdoc, kernel) = on_frame(
+        ProfileDoc::empty_derived("written-map-kernel", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![
+            vec![(0.0, 0.0), (6.0, 0.0), (8.0, 4.0), (3.0, 7.0), (-2.0, 4.0)],
+            vec![(2.0, 2.0), (4.0, 2.0), (4.0, 4.0), (2.0, 4.0)],
+        ],
+    );
+    let Some(Node::Profile(kernel)) = kdoc.node(kernel) else {
+        panic!("the kernel's profile node is a program");
+    };
+    let r = records(&kdoc, kernel);
+    // Each kernel loop is `at`, its legs and the closing leg, kernel
+    // step `i ≥ 1` drawing kernel segment `i − 1`.
+    for (k, n) in [(0, 6), (1, 5)] {
+        let spans: Vec<(usize, usize)> = (r.structure.replay[k].spans())
+            .expect("each step's pieces lie together")
+            .iter()
+            .map(|s| (s.start(), s.end()))
+            .collect();
+        let want: Vec<(usize, usize)> = (0..n).map(|i| (i.max(1) - 1, i)).collect();
+        assert_eq!(
+            spans, want,
+            "kernel loop {k} is the {n}-step polygon the map below is written over"
+        );
+    }
+    // The written program: one loop of four steps (a triangle's `at`,
+    // two legs and the closing leg).
+    let (wdoc, written) = on_frame(
+        ProfileDoc::empty_derived("written-map-written", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]],
+    );
+    let Some(Node::Profile(written)) = wdoc.node(written) else {
+        panic!("the written profile node is a program");
+    };
+    let map = WrittenAt::new(
+        vec![4],
+        vec![
+            (0, Vec::new(), vec![0, 1, 2, 0, 1, 2]),
+            (0, Vec::new(), vec![0, 1, 2, 0, 1]),
+        ],
+    )
+    .expect("every kernel step names one of the written loop's four steps");
+    // Per written step, the (kernel loop, kernel segment) pairs it drew.
+    let answered = |step: u32| -> BTreeSet<(usize, usize)> {
+        written
+            .profile_edges_of(&r.structure, &map, 0, step)
+            .unwrap_or_else(|e| panic!("written step {step}: {e}"))
+            .iter()
+            .map(|e| {
+                let k = (0..2)
+                    .find(|&k| r.canonical_loop[k] == e.loop_index)
+                    .unwrap_or_else(|| panic!("{e:?} names a canonical loop no kernel loop is"));
+                (k, r.prog(k, e))
+            })
+            .collect()
+    };
+    for (step, want) in [
+        (0, vec![(0, 2), (1, 2)]),
+        (1, vec![(0, 0), (0, 3), (1, 0), (1, 3)]),
+        (2, vec![(0, 1), (0, 4), (1, 1)]),
+        // The closing leg: a step of the written loop no kernel step
+        // draws, under a map made for this program.
+        (3, vec![]),
+    ] {
+        assert_eq!(
+            answered(step),
+            want.into_iter().collect::<BTreeSet<_>>(),
+            "written step {step} is answered with the segments of every kernel step drawing it"
+        );
+    }
+    assert_eq!(
+        written.profile_edges_of(&r.structure, &map, 0, 4),
+        Err(StepSegmentsError::NoSuchStep { steps: 4 }),
+        "a step past the written loop is refused at the written loop's length"
+    );
+}
+
+/// **A record and its map from another program refuse**, though they
+/// agree with each other: the map counts the written loop's steps, and
+/// the program authors a different count. A record carried over an
+/// edit that added a step is the case; answering it would name
+/// segments of the program before the edit.
+#[test]
+fn a_record_and_map_of_another_program_refuse_together() {
+    let origin = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (before, square) = on_frame(
+        ProfileDoc::empty_derived("stale-map-before", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![vec![(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]],
+    );
+    let Some(Node::Profile(square)) = before.node(square) else {
+        panic!("the profile node is a program");
+    };
+    let stale = records(&before, square);
+    let (after, pentagon) = on_frame(
+        ProfileDoc::empty_derived("stale-map-after", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![vec![
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 1.0),
+            (2.0, 2.0),
+            (0.0, 2.0),
+        ]],
+    );
+    let Some(Node::Profile(pentagon)) = after.node(pentagon) else {
+        panic!("the profile node is a program");
+    };
+    let want = Err(StepSegmentsError::RecordShape {
+        loop_: 0,
+        authored: 6,
+        recorded: 5,
+    });
+    assert_eq!(
+        pentagon.profile_edges_of(&stale.structure, &stale.written, 0, 0),
+        want.clone(),
+        "the per-step door refuses the square's record and map for the pentagon"
+    );
+    assert_eq!(
+        pentagon
+            .segment_radii(&stale.structure, &stale.written, 0)
+            .map(|v| v.len()),
+        want.map(|_: Vec<CanonicalSegment>| 0),
+        "and so does the per-edge door"
+    );
+}
+
 /// **A structure record that orders no loops refuses typed.**
 ///
 /// The anchor the door answers through is read off the record's own
@@ -1500,14 +1702,15 @@ fn a_record_without_exactly_one_outer_loop_refuses() {
         panic!("the profile node is a program");
     };
     ev.value(profile).expect("evaluates");
-    let mut no_outer = records(&doc, program).structure;
+    let r = records(&doc, program);
+    let mut no_outer = r.structure.clone();
     no_outer.canonical.loops[0].role = profile::LoopRole::Hole;
     assert_eq!(
-        program.profile_edges_of(&no_outer, 0, 0),
+        program.profile_edges_of(&no_outer, &r.written, 0, 0),
         Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
     );
     assert_eq!(
-        program.segment_radii(&no_outer, 0),
+        program.segment_radii(&no_outer, &r.written, 0),
         Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
     );
 }
@@ -1543,7 +1746,7 @@ fn a_record_that_is_not_this_programs_refuses_rather_than_naming_segments() {
         canonical: CanonicalStructure { loops: Vec::new() },
     };
     assert_eq!(
-        program.profile_edges_of(&empty, 0, 0),
+        program.profile_edges_of(&empty, &r.written, 0, 0),
         Err(StepSegmentsError::NoRecord { loop_: 0 })
     );
 
@@ -1551,9 +1754,9 @@ fn a_record_that_is_not_this_programs_refuses_rather_than_naming_segments() {
     // step index would then be about somebody else's program.
     let authored = r.steps[0].len();
     let mut short = r.structure.clone();
-    short.replay[0].steps.pop();
+    short.replay[0].step_count -= 1;
     assert_eq!(
-        program.profile_edges_of(&short, 0, 0),
+        program.profile_edges_of(&short, &r.written, 0, 0),
         Err(StepSegmentsError::RecordShape {
             loop_: 0,
             authored,
@@ -1561,14 +1764,16 @@ fn a_record_that_is_not_this_programs_refuses_rather_than_naming_segments() {
         })
     );
 
-    // A span that reaches past the loop's last segment. The step count
-    // is left alone, so the shape check passes and this is the arm that
-    // fires.
+    // A piece past the loop's last segment. The step count is left
+    // alone, so the shape check passes and this is the arm that fires.
     let mut off = r.structure.clone();
-    let last = off.replay[0].steps.len() - 1;
-    off.replay[0].steps[last] = profile::StepSpan::new(0, n + 1);
+    let last = off.replay[0].step_count - 1;
+    off.replay[0].pieces.push(profile::Piece {
+        step: last,
+        role: profile::PieceRole::Leg,
+    });
     assert_eq!(
-        program.profile_edges_of(&off, 0, last as u32),
+        program.profile_edges_of(&off, &r.written, 0, last as u32),
         Err(StepSegmentsError::SpanOffTheLoop {
             step: last as u32,
             end: n + 1,
@@ -1700,7 +1905,7 @@ fn assert_arcs_are_answered(id: &str, side: profile::ArcSide, radii: &[f64], wan
         }
     );
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .unwrap_or_else(|e| panic!("{id}: the door answers: {e}"));
     assert_eq!(
         answer.len(),
@@ -1812,7 +2017,7 @@ fn a_carrier_loop_is_answered_at_every_edge() {
     };
     let r = records(&doc, program);
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let segments: Vec<u32> = answer.iter().map(|(e, _)| e.segment).collect();
     assert_eq!(
@@ -1883,30 +2088,30 @@ fn a_step_with_several_radii_answers_each_of_them() {
     );
 }
 
-/// Which authored step EMITTED a segment — the step whose recorded
-/// span contains it, which is a different question from which step's
-/// radius drew it and is the whole reason the emission record exists.
-fn emitter_of(r: &Records, segment: u32) -> usize {
-    let segment = segment as usize;
+/// Which authored step of loop 0 OWNS the canonical segment `edge`: the
+/// step its piece names.
+fn owner_of(r: &Records, edge: &CanonicalSegment) -> usize {
+    r.structure.replay[0].pieces[r.prog(0, edge)].step
+}
+
+/// The span of loop 0's segments step `step` owns.
+fn span(r: &Records, step: usize) -> profile::StepSpan {
     r.structure.replay[0]
-        .steps
-        .iter()
-        .position(|s| s.start() <= segment && segment < s.end())
-        .unwrap_or_else(|| panic!("segment {segment} is in some step's span"))
+        .spans()
+        .expect("each step's pieces lie together")[step]
 }
 
 /// **A `fillet(r)`'s radius reaches the wall its arc drew**, though
-/// the step it is authored on emitted no segment at all.
+/// the step that resolves its corner fills it.
 ///
-/// `fillet` is a tip-state binder: it holds the radius and its
-/// recorded span is EMPTY, and the arc it opens is emitted by the
-/// ARRIVAL step, which holds no radius of its own. So the pairing
-/// cannot come from the spans, and it does not: the replay records
-/// which segment each authored radius drew as it emits, and the door
-/// reads that. The row measures the answer against the extruded
-/// solid — the answered edge's wall is a cylinder at the authored
-/// radius — so a door crediting the arc to the arrival step, or
-/// shifting the segment by one, names a plane here and reds.
+/// `fillet` holds the radius and owns its run in and its arc, which
+/// the ARRIVAL step fills. Its span holds both, so the pairing cannot
+/// come from the span alone, and it does not: the replay records which
+/// segment each authored radius drew, and the door reads that. The row
+/// measures the answer against the extruded solid — the answered
+/// edge's wall is a cylinder at the authored radius — so a door
+/// answering the run in, or shifting the segment by one, names a plane
+/// here and reds.
 #[test]
 fn a_fillets_radius_reaches_its_arcs_wall() {
     let radius = len(0.5);
@@ -1956,14 +2161,19 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
+    assert_eq!(
+        span(&r, 4).len(),
+        2,
+        "the fixture's fillet owns its run in and its arc: {}",
+        span(&r, 4)
+    );
     assert!(
-        r.structure.replay[0].steps[4].is_empty(),
-        "the fixture's fillet is the binder shape this row is about: it emitted \
-         {}",
-        r.structure.replay[0].steps[4]
+        span(&r, 6).len() == 1,
+        "and the far-end arrival that fills them owns only its own leg: {}",
+        span(&r, 6)
     );
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let [(edge, expr)] = answer[..] else {
         panic!("one radius, one arc, one pair — got {answer:?}");
@@ -1973,21 +2183,10 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
         radius,
         "the pair carries the fillet's own spelling"
     );
-    let emitter = emitter_of(&r, edge.segment);
-    assert_ne!(
-        emitter, 4,
-        "the arc it names was emitted by the ARRIVAL step and credited to the \
-         BINDER, which is why the credit cannot be read off a span"
-    );
-    let LoopProgram::Chain(steps) = &program.loops[0] else {
-        panic!("the fixture is a chain");
-    };
-    assert!(
-        LoopProgram::Chain(vec![steps[emitter].clone()])
-            .step_radii()
-            .is_empty(),
-        "and that arrival step holds no radius of its own: {:?}",
-        steps[emitter]
+    assert_eq!(
+        owner_of(&r, &edge),
+        4,
+        "the arc it names is the fillet's own piece"
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall, so it is not the arc's"));
@@ -2010,10 +2209,10 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
 /// **A closed chain whose fillet arc is authored by the ARRIVAL
 /// step** — the one shape of the finding nothing pinned.
 ///
-/// `fillet_arc(r, spec)` emits the fillet arc AND the arrival spec's
+/// `fillet_arc(r, spec)` owns the fillet arc AND the arrival spec's
 /// arc, so its span is longer than one segment and the old "one
 /// radius, one segment" rule dropped it. Here the arrival is a `Via`
-/// close: the fillet arc is credited to the arrival step and carries
+/// close: the fillet arc is credited to the fused step and carries
 /// `r`, and the `Via` arc carries nothing, because a through-point is
 /// not a radius argument. The filed row could not author this shape
 /// inside its budget — its attempts refused `NoCornerForFillet` — and
@@ -2074,18 +2273,18 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
     };
     let r = records(&doc, program);
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let [(edge, expr)] = answer[..] else {
         panic!("one of the step's two arcs was drawn by a radius — got {answer:?}");
     };
     assert_eq!(written(&doc, *expr), radius);
-    let emitter = emitter_of(&r, edge.segment);
+    let owner = owner_of(&r, &edge);
     assert!(
-        r.structure.replay[0].steps[emitter].len() > 1,
-        "one step emitted the fillet arc AND the Via arc — telling those two apart \
-         is what this row is about, and step {emitter} emitted {}",
-        r.structure.replay[0].steps[emitter]
+        owner == 3 && span(&r, owner).len() > 1,
+        "the fused step 3 owns the fillet arc AND the Via arc — telling those two \
+         apart is what this row is about, and step {owner} owns {}",
+        span(&r, owner)
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall"));
@@ -2145,7 +2344,7 @@ fn the_per_edge_door_refuses_where_the_map_does() {
     };
     let r = records(&doc, program);
     assert_eq!(
-        program.segment_radii(&r.structure, 1),
+        program.segment_radii(&r.structure, &r.written, 1),
         Err(StepSegmentsError::NoSuchLoop { loops: 1 })
     );
     let empty = ProfileStructure {
@@ -2153,14 +2352,14 @@ fn the_per_edge_door_refuses_where_the_map_does() {
         canonical: CanonicalStructure { loops: Vec::new() },
     };
     assert_eq!(
-        program.segment_radii(&empty, 0),
+        program.segment_radii(&empty, &r.written, 0),
         Err(StepSegmentsError::NoRecord { loop_: 0 })
     );
     let mut short = r.structure.clone();
-    let authored = short.replay[0].steps.len();
-    short.replay[0].steps.pop();
+    let authored = short.replay[0].step_count;
+    short.replay[0].step_count -= 1;
     assert_eq!(
-        program.segment_radii(&short, 0),
+        program.segment_radii(&short, &r.written, 0),
         Err(StepSegmentsError::RecordShape {
             loop_: 0,
             authored,
@@ -2170,16 +2369,17 @@ fn the_per_edge_door_refuses_where_the_map_does() {
 }
 
 /// **A radius emission that does not describe this program refuses
-/// typed**, in the two ways it can be wrong, and the sentence each
+/// typed**, in the three ways it can be wrong, and the sentence each
 /// refusal writes is read once here.
 ///
 /// The record arrives as a second argument, so nothing in the types
 /// says it belongs to this program. An emission crediting a segment
 /// the loop does not have would mint an out-of-range
 /// [`CanonicalSegment`]; one crediting an argument the step it names
-/// does not hold — a different role, or a step past the end of the
-/// program — would pair an edge with somebody else's expression, or
-/// with none. Both refuse where they are read, and neither guesses.
+/// does not hold — a different role — would pair an edge with
+/// somebody else's expression, and one crediting a step past the steps
+/// the record holds has no written step to read an argument at. Each
+/// refuses where it is read, and none guesses.
 ///
 /// The RENDERING is compared whole rather than by substrings,
 /// because the way this sentence went wrong was a duplicated word:
@@ -2211,7 +2411,7 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
     off.replay[0].radii[0].segment = n;
     let step = off.replay[0].radii[0].step as u32;
     assert_eq!(
-        program.segment_radii(&off, 0),
+        program.segment_radii(&off, &r.written, 0),
         Err(StepSegmentsError::EmissionOffTheLoop {
             step,
             arg: editor_core::StepArg::CarrierRadius,
@@ -2223,7 +2423,7 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
     );
     assert_eq!(
         program
-            .segment_radii(&off, 0)
+            .segment_radii(&off, &r.written, 0)
             .expect_err("it refuses")
             .to_string(),
         format!(
@@ -2237,7 +2437,7 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
     let mut role = r.structure.clone();
     role.replay[0].radii[0].role = profile::RadiusRole::Carrier2;
     assert_eq!(
-        program.segment_radii(&role, 0),
+        program.segment_radii(&role, &r.written, 0),
         Err(StepSegmentsError::RadiusNotAnArgument {
             step,
             arg: editor_core::StepArg::CarrierRadius2,
@@ -2245,7 +2445,7 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
     );
     assert_eq!(
         program
-            .segment_radii(&role, 0)
+            .segment_radii(&role, &r.written, 0)
             .expect_err("it refuses")
             .to_string(),
         format!(
@@ -2254,18 +2454,19 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
         )
     );
 
-    // A step past the end of the program, which is the same answer:
-    // the record names an argument this program does not hold. The
-    // STEP-COUNT guard cannot see it — the record's own step list is
-    // the right length, and only the emission is wrong.
+    // A step past the end of the record's steps, which no step drew,
+    // so it has no written step to hold an argument at. The STEP-COUNT
+    // guard cannot see it — the record's own step list is the right
+    // length, and only the emission is wrong.
     let mut gone = r.structure.clone();
-    let past = gone.replay[0].steps.len();
+    let past = gone.replay[0].step_count;
     gone.replay[0].radii[0].step = past;
     assert_eq!(
-        program.segment_radii(&gone, 0),
-        Err(StepSegmentsError::RadiusNotAnArgument {
-            step: past as u32,
-            arg: editor_core::StepArg::CarrierRadius,
+        program.segment_radii(&gone, &r.written, 0),
+        Err(StepSegmentsError::EmissionOffTheSteps {
+            loop_: 0,
+            step: past,
+            steps: past,
         })
     );
 }
@@ -2361,7 +2562,7 @@ fn assert_rotated_arcs_are_answered(id: &str, side: profile::ArcSide, want_rever
     let c = &r.structure.canonical.loops[0];
     assert_eq!(c.reversed, want_reversed, "{id}: the winding case");
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .unwrap_or_else(|e| panic!("{id}: the door answers: {e}"));
     assert_eq!(answer.len(), 2, "{id}: two arc steps, two answers");
     let radii = [1.0, 0.25];
@@ -2473,7 +2674,8 @@ fn every_attached_radius_was_keyed_first() {
                     anchor.len,
                     "{name}: canonical loop {ci} has one slot per segment"
                 );
-                let fed: Vec<&editor_core::VarId> = program.loops[anchor.program_loop as usize]
+                let written = pv.written.loops()[anchor.kernel_loop as usize].loop_();
+                let fed: Vec<&editor_core::VarId> = program.loops[written as usize]
                     .step_radii()
                     .into_iter()
                     .map(|(_, e)| e)
@@ -2665,15 +2867,13 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
     );
 }
 
-/// **A one-radius FUSED step attaches to its fillet arc**, on a step
-/// whose own span is empty.
+/// **A one-radius FUSED step attaches to its fillet arc**, one of the
+/// two arcs it owns.
 ///
 /// `arc_fillet(spec, r)` authors an incoming arc carrier AND opens a
-/// fillet off it in one act, and the step is a BINDER: its recorded
-/// span is EMPTY, and the incoming arc, the fillet arc and the
-/// arrival leg are all emitted by later steps, which hold no radius
-/// of their own. The emission record is what pairs the radius with
-/// the one of those segments it drew.
+/// fillet off it in one act: it owns the incoming arc and the fillet
+/// arc, which a later step fills. The emission record is what pairs
+/// the radius with the one of those segments it drew.
 ///
 /// The fixture's incoming spec is a BULGE, which bears no radius role
 /// at all — so the step holds exactly one radius and the row is about
@@ -2737,22 +2937,23 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
-    assert!(
-        r.structure.replay[0].steps[1].is_empty(),
-        "the fused step is the binder shape this row is about: it emitted {}",
-        r.structure.replay[0].steps[1]
+    assert_eq!(
+        span(&r, 1).len(),
+        2,
+        "the fused step owns its incoming arc and its fillet arc: {}",
+        span(&r, 1)
     );
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let [(edge, expr)] = answer[..] else {
         panic!("the step's one radius drew one arc — got {answer:?}");
     };
     assert_eq!(written(&doc, *expr), radius);
-    assert_ne!(
-        emitter_of(&r, edge.segment),
+    assert_eq!(
+        owner_of(&r, &edge),
         1,
-        "and the step that drew it is not the step that emitted it"
+        "and the step whose radius drew it owns it"
     );
     let got = wall_radius(&ev, ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{edge:?} names no cylindrical wall"));
@@ -2778,7 +2979,7 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
 /// carrier, the fillet off it and the arrival arc carrier in one act,
 /// each from its own argument — and, because a `Radius` arrival binds
 /// its anchor and its director on later steps, ALL THREE arcs are
-/// emitted by a step that holds no radius at all. Every wall is
+/// filled by a step that holds no radius at all. Every wall is
 /// measured against the extruded solid, so a record that swapped the
 /// incoming and arrival roles, or shifted a segment by one, stamps two
 /// walls with the wrong expression and reds here.
@@ -2840,13 +3041,15 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
         panic!("carries a profile");
     };
     let r = records(&doc, program);
-    assert!(
-        r.structure.replay[0].steps[4].is_empty(),
-        "the fused step emitted {} — the `Radius` arrival's binders emit its arcs",
-        r.structure.replay[0].steps[4]
+    assert_eq!(
+        span(&r, 4).len(),
+        3,
+        "the fused step owns its three arcs, though the `Radius` arrival's binders \
+         fill them: {}",
+        span(&r, 4)
     );
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     assert_eq!(answer.len(), 3, "three radii, three arcs — got {answer:?}");
     for ((edge, expr), want) in answer.iter().zip([2.0, 0.25, 3.0]) {
@@ -2884,9 +3087,9 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
 
 /// A closed chain with a `fillet(r)` BINDER, authored from a vertex
 /// that is not its lexicographic minimum ((0,0) is not vertex 0) and,
-/// under `s = -1` (a mirror in y), REVERSED as well. The binder's arc
-/// is emitted by the far-end arrival, so the emission record is the
-/// only thing pairing it.
+/// under `s = -1` (a mirror in y), REVERSED as well. The fillet owns
+/// its run in and its arc, which the far-end arrival fills, so the
+/// emission record is the only thing pairing the radius with the arc.
 fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let radius = len(0.5);
@@ -2924,21 +3127,22 @@ fn assert_rotated_fillet_is_answered(id: &str, s: f64, want_reversed: bool) {
     let r = records(&row.doc, program);
     let c = &r.structure.canonical.loops[0];
     assert_eq!(c.reversed, want_reversed, "{id}: the winding case");
-    assert!(
-        r.structure.replay[0].steps[3].is_empty(),
-        "{id}: the binder emitted nothing"
+    assert_eq!(
+        span(&r, 3).len(),
+        2,
+        "{id}: the fillet owns its run in and its arc"
     );
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .unwrap_or_else(|e| panic!("{id}: the door answers: {e}"));
     let [(edge, expr)] = answer[..] else {
         panic!("{id}: one binder, one arc, one pair — got {answer:?}");
     };
     assert_eq!(written(&row.doc, *expr), radius);
-    assert_ne!(
-        emitter_of(&r, edge.segment),
+    assert_eq!(
+        owner_of(&r, &edge),
         3,
-        "{id}: credited to the binder, emitted elsewhere"
+        "{id}: credited to the fillet, which owns it"
     );
     let got = wall_radius(&row.ev, row.ext, &pv.pieces, edge)
         .unwrap_or_else(|| panic!("{id}: {edge:?} names no cylindrical wall — the neighbour"));
@@ -3016,7 +3220,7 @@ fn a_reversed_via_closes_fillet_arc_reaches_its_wall() {
     let c = &r.structure.canonical.loops[0];
     assert!(c.reversed, "the mirrored chain is clockwise");
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let [(edge, expr)] = answer[..] else {
         panic!("one radius — got {answer:?}");
@@ -3093,7 +3297,7 @@ fn an_exact_fit_closing_fillet_arc_reaches_its_wall() {
         .collect();
     assert_eq!(rec, vec![(3, profile::RadiusRole::Fillet, 2)]);
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     let [(edge, expr)] = answer[..] else {
         panic!("one radius — got {answer:?}");
@@ -3152,7 +3356,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
     let pv = row.profile_value();
     let r = records(&row.doc, program);
     let answer = program
-        .segment_radii(&r.structure, 0)
+        .segment_radii(&r.structure, &r.written, 0)
         .expect("the door answers");
     assert_eq!(answer.len(), 2, "two radii, two arcs — got {answer:?}");
     for (edge, expr) in &answer {
@@ -3202,35 +3406,39 @@ fn a_carrier_loops_record_is_checked_at_the_same_doors_a_chains_is() {
         }],
     );
     let program = row.program();
-    let structure = records(&row.doc, program).structure;
+    let r = records(&row.doc, program);
+    let structure = r.structure.clone();
     let segments = structure.canonical.loops[0].segments.len();
     assert_eq!(segments, 4, "the split loop has four segments");
     assert_eq!(
         program
-            .segment_radii(&structure, 0)
+            .segment_radii(&structure, &r.written, 0)
             .expect("the door answers")
             .len(),
         segments,
         "and every one of them is answered at the loop's one radius"
     );
 
-    // Step 0's span cut wrong — a record of a DIFFERENT program with
-    // the right step count, which is what `profile_edges_of`'s span
-    // bound exists to refuse.
+    // Step 0 owning pieces past the loop — a record of a DIFFERENT
+    // program with the right step count, which is what
+    // `profile_edges_of`'s segment bound exists to refuse.
     let mut short = structure.clone();
-    short.replay[0].steps[0] = profile::StepSpan::new(0, segments + 3);
+    let extra = short.replay[0].pieces[0];
+    short.replay[0].pieces.extend([extra; 3]);
     let want = Err(StepSegmentsError::SpanOffTheLoop {
         step: 0,
-        end: segments + 3,
+        end: segments + 1,
         segments,
     });
     assert_eq!(
-        program.profile_edges_of(&short, 0, 0),
+        program.profile_edges_of(&short, &r.written, 0, 0),
         want.map(|()| Vec::new()),
         "the per-step door refuses a span off the loop"
     );
     assert_eq!(
-        program.segment_radii(&short, 0).map(|v| v.len()),
+        program
+            .segment_radii(&short, &r.written, 0)
+            .map(|v| v.len()),
         want.map(|()| 0),
         "and so does the per-edge radius door, through the same walk"
     );
@@ -3244,7 +3452,7 @@ fn a_carrier_loops_record_is_checked_at_the_same_doors_a_chains_is() {
         segment: 0,
     });
     assert_eq!(
-        program.segment_radii(&emitting, 0),
+        program.segment_radii(&emitting, &r.written, 0),
         Err(StepSegmentsError::CarrierRecordsEmissions {
             loop_: 0,
             emissions: 1,
@@ -3331,7 +3539,8 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
                 &LoopProgram::Chain(vec![step]),
             )
             .resolve::<f64>(&written.var_env(), 0)
-            .expect("a literal spec resolves");
+            .expect("a literal spec resolves")
+            .0;
             let wire = match &resolved[0] {
                 Step::ArcTo(w) => w,
                 Step::FilletArc { spec, .. } => spec,
