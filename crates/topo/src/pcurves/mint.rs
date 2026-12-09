@@ -280,9 +280,9 @@ impl PcurveMintError {
                  them: the body changed after its rows were completed. Recourse: finish the \
                  body, which completes its rows, and report the op that returned it"
             ),
-            Self::Unminted { face } => write!(
+            Self::Unminted { .. } => write!(
                 f,
-                "face {face:?} stores no pcurve although its chart mints them and every one \
+                "a face stores no pcurve although its chart mints them and every one \
                  derives and certifies: the body was not finished after it was built or \
                  edited. Recourse: finish the body, which completes its rows, and report the \
                  op that returned it"

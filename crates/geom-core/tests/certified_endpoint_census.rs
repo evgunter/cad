@@ -832,7 +832,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        335,
+        341,
         117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -863,8 +863,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
-         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, and an arc's outer ends \
-         (`graph_pieces`, `present_curved_as`). \
+         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
+         (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), and a \
+         lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
+         end. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \

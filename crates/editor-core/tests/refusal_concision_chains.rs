@@ -181,8 +181,6 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     ("Blend/SurgeryInvariant", "at face FaceKey"),
-    // work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md
-    ("Split/Finish/Merge", "merge_coplanar_faces"),
     // work/chrome/unowned-viewer-refusals-short-of-the-shape-guard.md
     (
         "Naming/SplitLineage",
@@ -214,12 +212,6 @@ pub(crate) const ADMISSIONS: &[Admission<'static>] = &[
         row: "Revolve/SmoothJoinRefuted",
         span: "EdgeKey(null)",
         filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
-    // A merge refusal names its edge by key.
-    Admission {
-        row: "Split/Finish/Merge",
-        span: "EdgeKey(null)",
-        filed: "work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
     },
     // A document named by its hex id: the reference loop.
     Admission {
@@ -286,8 +278,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/ZeroDirection",
     // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
     "Profile/InconsistentArc",
-    // work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md
-    "Split/Finish/Merge",
     // work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md
     "Revolve/PinnedRunStation",
     // work/hone/reach-refusals-short-of-the-shape-guard.md
