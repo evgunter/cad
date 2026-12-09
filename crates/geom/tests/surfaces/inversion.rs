@@ -275,3 +275,51 @@ fn a_foot_on_a_crease_is_reported_unsettled() {
         "a panel's foot: {got:?}"
     );
 }
+
+/// **A wall far longer than the radius, and no wider than it, is
+/// answered.** A half cylinder of radius `r = 1.25e-11` m, a metre long,
+/// and the point half a radius inside its arc at mid-length, read within
+/// `r / 1.25`: one foot, on the arc's middle, half a radius away. Along
+/// its length the chart tells cells apart no finer than a nanometre, a
+/// hundred times the radius, and across it the wall is as wide as the
+/// radius, so a cell is cut along each direction only while it runs
+/// farther than the floor that way.
+///
+/// Red against: a cell at its floor only where its whole box is under
+/// the floor (the strips a nanometre long are cut across down to the
+/// chart's floor, and the door refuses on its budget).
+#[test]
+fn a_wall_far_longer_than_the_radius_is_answered() {
+    use geom_core::spline::KnotVector;
+    let r = 1.25e-11_f64;
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for (x, y, w) in [
+        (0.0, -r, 1.0),
+        (r, -r, s),
+        (r, 0.0, 1.0),
+        (r, r, s),
+        (0.0, r, 1.0),
+    ] {
+        for z in [0.0, 1.0] {
+            control.push(Point3::new(x, y, z));
+            weights.push(w);
+        }
+    }
+    let wall = geom::NurbsSurface::new(ku, kv, control, weights).unwrap();
+    let found = wall
+        .invert_within(Point3::new(0.5 * r, 0.0, 0.5), r / 1.25)
+        .expect("the door answers");
+    assert!(found.unsettled.is_empty(), "nothing unsettled: {found:?}");
+    let [foot] = found.feet.as_slice() else {
+        panic!("one foot: {found:?}")
+    };
+    assert!(
+        (foot.u - 0.5).abs() < 1e-9
+            && (foot.v - 0.5).abs() < 1e-9
+            && (foot.distance / (0.5 * r) - 1.0).abs() < 1e-6,
+        "the foot is the arc's middle, half a radius away: {foot:?}"
+    );
+}

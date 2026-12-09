@@ -508,19 +508,20 @@ fn the_stand_off_is_decided_on_the_runs_band() {
         for (moved, (dr, dy)) in [("the partner", (1.0, 0.0)), ("the wall", (0.0, 1.0))] {
             for &(k, expected) in *ladder {
                 let read = against(k * eps * dr, k * eps * dy);
-                // The sphere's arc with the wall 0.75 ε or 1.25 ε off it,
-                // at ε = 1e-12: the arc's foot path lands on the wall's side
-                // short of each end and runs along it, and the image
-                // misses that corner past its share of the band
+                // The sphere's arc with the wall 0.75 ε off it, at
+                // ε = 1e-12: the arc's foot path lands on the wall's side
+                // short of each end and runs along it. The image breaks
+                // at the landing and holds the path, and limb 3 does not
+                // link its tube along the side
                 // (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
                 let corner = eps <= 1e-12
                     && *s < 1.0
-                    && k <= 1.25
+                    && k < 1.0
                     && dy != 0.0
                     && matches!(
                         read,
-                        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
-                            limb: SsiLimb::ImageMiss,
+                        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc {
+                            cause: crate::ssi::OneArcRefusal::Unlinked,
                             ..
                         }))
                     );

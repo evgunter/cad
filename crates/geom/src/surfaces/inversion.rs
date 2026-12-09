@@ -33,10 +33,12 @@
 //!   lands in the cell has found that foot, and the cell is settled. One
 //!   that lands elsewhere has found some other cell's foot, which says
 //!   nothing of this one, and the cell is cut again.
-//! - **The floor.** A cell none of the above settles is cut until it is
-//!   no wider in space than [`INVERT_FLOOR`] of the radius, or no wider
-//!   in the chart than feet are told apart ([`INVERT_SAME_FOOT`]), or
-//!   [`INVERT_DEPTH`] deep. There it is answered by Newton alone: a foot
+//! - **The floor.** A cell none of the above settles is cut, across the
+//!   chart direction it runs farther along in space, until along each
+//!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
+//!   is no wider in the chart than feet are told apart
+//!   ([`INVERT_SAME_FOOT`]), or it is [`INVERT_DEPTH`] deep. There it is
+//!   answered by Newton alone: a foot
 //!   reached within the cell stands for whatever feet the cell holds,
 //!   which lie that near it. Nothing proves it is the only one.
 //!
@@ -533,11 +535,35 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 continue;
             }
             let (mu, mv) = (crate::mid_param(cu.a, cu.b), crate::mid_param(cv.a, cv.b));
-            let cuts_u = cu.a < mu && mu < cu.b && cu.b - cu.a > same.0;
-            let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1;
-            let diagonal = (0..3).map(|c| hi[c] - lo[c]).fold(0.0, f64::max);
-            let floor =
-                depth >= INVERT_DEPTH || !(cuts_u || cuts_v) || diagonal <= INVERT_FLOOR * radius;
+            // How far the cell runs in space along each chart direction:
+            // its net's longest control polygon that way, which is no
+            // shorter than any of its iso-curves.
+            let point = |k: usize, l: usize| {
+                cartesian(&net[k][l]).map(|x| crate::mid_param(Bounds::lo(x), Bounds::hi(x)))
+            };
+            let step = |a: [f64; 3], b: [f64; 3]| {
+                (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>().sqrt()
+            };
+            let run_u = (0..=p_v)
+                .map(|l| {
+                    (0..p_u)
+                        .map(|k| step(point(k, l), point(k + 1, l)))
+                        .sum::<f64>()
+                })
+                .fold(0.0, f64::max);
+            let run_v = (0..=p_u)
+                .map(|k| {
+                    (0..p_v)
+                        .map(|l| step(point(k, l), point(k, l + 1)))
+                        .sum::<f64>()
+                })
+                .fold(0.0, f64::max);
+            // A direction is cut while the chart tells the halves apart
+            // and the cell runs farther along it than the floor.
+            let small = INVERT_FLOOR * radius;
+            let cuts_u = cu.a < mu && mu < cu.b && cu.b - cu.a > same.0 && run_u > small;
+            let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1 && run_v > small;
+            let floor = depth >= INVERT_DEPTH || !(cuts_u || cuts_v);
             if what == Proved::One || floor {
                 // A proved cell's foot lies in it; a floor cell's within
                 // what the chart tells apart of it.
@@ -567,17 +593,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             }
             // The cut goes across the direction the cell runs farther
             // along, so a long thin cell is not cut along its length.
-            let corner = |k: usize, l: usize| {
-                cartesian(&net[k][l]).map(|x| crate::mid_param(Bounds::lo(x), Bounds::hi(x)))
-            };
-            let origin = corner(0, 0);
-            let run = |to: [f64; 3]| {
-                (0..3)
-                    .map(|c| (to[c] - origin[c]).abs())
-                    .fold(0.0, f64::max)
-            };
             let along_u = if cuts_u && cuts_v {
-                run(corner(p_u, 0)) >= run(corner(0, p_v))
+                run_u >= run_v
             } else {
                 cuts_u
             };
