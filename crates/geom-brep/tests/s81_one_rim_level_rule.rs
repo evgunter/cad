@@ -9,7 +9,7 @@
 //! `level_coincides_as`, at the arm the level's own dimension names; no
 //! flux arm groups rims any longer.
 //!
-//! **Which arm won: `minor`, the exact one.** A `RimLevel::Unit` pair
+//! **Which arm won: `minor`, the exact one.** A `UnitLevel` pair
 //! on the torus is a pair of MINOR-circle directions; the point
 //! deviation an angular difference between them induces is that
 //! difference at the minor radius, because that is the radius the
