@@ -30,3 +30,8 @@ A `design` question: weigh with two designers before it goes to Ev. Not blocking
 
 ## Weighed (2026-12-06)
 Two Opus designers both recommend keeping `fillet` and giving a line fillet's open arrival its own lattice states. Full fusion (`fillet(r, side)`) is the named alternative. Put to Ev on the `[ev]` PR from branch `repeat/ev-an-open-corner-is-a-lattice-state`.
+
+## Ruled (2026-12-08)
+Ev, in chat: the walk carries the tip's lattice state and nothing else, so no state records a piece owed to a later step. One verb, `fillet(from, r, to)`, replaces `fillet`, `fillet_arc`, `arc_fillet`, `arc_fillet_arc`, the arrival binders, the far-end `.to(p)` and the seam `.to(Start)`. `from` is `Ahead` or an incoming arc spec. `to` is the arrival in full: `Line::along(dp)`, `Line::ends_at(p, dir)`, `Arc::Center`, `Arc::Radius`, `Arc::Via`. `arc_onto` carries its direction in its target.
+
+This retires the arrival states, the `ArcOnto*` states, `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival` and `FarEndAnchorWithoutFillet`. The seam fillet no longer retrims the first piece: it draws its own straight to the entry point, so `SeamRetrimsArcFirstSide` retires too. Written into `docs/PATHS-DESIGN.md` (§2, §2a items 4 and 6, §2c amendment, §3) on `[ev]` PR 8631.
