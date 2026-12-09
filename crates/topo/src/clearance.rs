@@ -565,6 +565,11 @@ impl<T: CertifiedBounds> Windows<'_, T> {
 #[doc(hidden)]
 pub type WindowRect = (FaceKey, (f64, f64), (f64, f64));
 
+/// A capped window's cap, `(face, north, outset)` ([`Windows::caps`]).
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub type WindowCap = (FaceKey, bool, f64);
+
 /// A face's hull of every loop on each axis with no period, `(face,
 /// [u, v])` ([`Windows::loops`]); `None` on a periodic axis.
 #[cfg(any(test, feature = "test-support"))]
@@ -611,6 +616,32 @@ impl<T: Real> Windows<'_, T> {
     #[doc(hidden)]
     pub fn rects(&self) -> Vec<WindowRect> {
         self.of.iter().map(|w| (w.face, w.u, w.v)).collect()
+    }
+
+    /// **Each capped window's cap**, by face: `(face, north, outset)`,
+    /// whether the pole is the window's north one and the outset in
+    /// metres ([`Cap`]).
+    #[doc(hidden)]
+    pub fn caps(&self) -> Vec<WindowCap> {
+        self.of
+            .iter()
+            .filter_map(|w| w.cap.map(|c| (w.face, c.north, c.outset)))
+            .collect()
+    }
+
+    /// **The cell `(u, v)` of `face`'s window as the walk reads it, and
+    /// its image alone**: `(enclosure, image)`, the two one value but in
+    /// a cell whose `v` reaches its window's capped pole. `None` for a
+    /// face with no window here.
+    #[doc(hidden)]
+    pub fn cell_enclosures(
+        &self,
+        face: FaceKey,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<(Point3<Interval>, Point3<Interval>)> {
+        let w = self.of.iter().find(|w| w.face == face)?;
+        Some((Cell::on(w, u, v).enc, enclosure(&w.surface, u, v)))
     }
 
     /// **Each window's hull of every loop of its face** on each axis
@@ -3637,6 +3668,9 @@ fn poisoned(sep: Interval) -> bool {
 #[derive(Debug, Clone)]
 struct Window<'b, T: Real> {
     face: FaceKey,
+    /// The cap outset a sphere face's window reaching one pole asks of
+    /// its cells ([`Cap`]); `None` on every other window.
+    cap: Option<Cap>,
     /// What the window is of its face, which says who reads a cell's
     /// region.
     region: Region,
@@ -3664,6 +3698,19 @@ struct Window<'b, T: Real> {
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
+}
+
+/// **A sphere window's cap outset**: the window holds every point of its
+/// face once each cell whose `v` reaches the window's end at the pole is
+/// read widened by `outset` metres ([`crate::cover::PeriodicChartWindow`],
+/// "a sphere"). That cell's image holds the pole, since the window ends
+/// past it ([`full_latitude`]); the outset holds the face's cap about it.
+#[derive(Debug, Clone, Copy)]
+struct Cap {
+    /// Whether the pole is the north one, at the window's `v` high end.
+    north: bool,
+    /// The cap's reach from the pole, in metres.
+    outset: f64,
 }
 
 /// **A window of a side read through a motion.**
@@ -3745,6 +3792,9 @@ impl RegionMemo {
         let key = cell_key(side_b, index, c);
         if let Some(&known) = self.seen.get(&key) {
             return known;
+        }
+        if c.capped {
+            return CellRegion::Undecided;
         }
         let region = match w.region {
             Region::Whole => CellRegion::Inside,
@@ -3907,10 +3957,21 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   nappe, and on it halving `u` never narrows the enclosure (each
 ///   azimuth's generator meets its opposite's), so no subdivision could
 ///   decide anything. `u` takes the whole turn; a cone whose `cos α`
-///   straddles zero has no finite window.
-/// - **Sphere**: latitude has an interior extremum (a cap's boundary is
-///   one circle while the region reaches the pole), so both coordinates
-///   take their canonical ranges.
+///   straddles zero has no finite window. (The sphere's cap outset would
+///   serve a face reaching the apex the same way.)
+/// - **Sphere**: latitude is `asin` of an affine function of position,
+///   so over a face it peaks on the boundary or at a pole. Where the face
+///   is the side of its one loop that the loop bounds in the chart, `v`
+///   takes the latitude its boundary's chart images span, widened by the
+///   meridian's slack and clamped to the canonical sheet, ended past each
+///   pole it reaches ([`full_latitude`]). `u` takes their azimuth, widened
+///   by the slack on a floor radius; where the window reaches one pole it
+///   carries a cap outset in metres ([`Cap`]), and **the window, with
+///   each cell whose `v` reaches that pole widened by the outset, holds
+///   the face** ([`crate::cover::PeriodicChartWindow`], "a sphere"). A
+///   face reaching both poles takes the whole turn in `u`; any other face,
+///   a cap whose loop winds among them, takes the canonical ranges. Every
+///   other carrier's outset is zero.
 /// - **Torus**: both coordinates are periodic, so no box bounds either.
 ///   The boundary's stored chart images do, where the face is the side
 ///   of its one loop that the loop bounds in the chart: the window is
@@ -3982,9 +4043,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     };
     let superset = |u, v| (u, v, Region::Trimmed);
     let allowance = measured_allowance(body, f);
-    // The chart window a torus, sheet or cylinder face's boundary
-    // reads, in the channels its carrier reads; `None` off those.
+    // The chart window a torus, sheet, cylinder or sphere face's
+    // boundary reads, in the channels its carrier reads; `None` off
+    // those.
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
+    let mut cap = None;
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -4019,7 +4082,33 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             };
             superset(full_turn(), v)
         }
-        Surface::Sphere { .. } => superset(full_turn(), full_latitude()),
+        Surface::Sphere { .. } => {
+            let whole = (full_turn(), full_latitude());
+            let (u, v) = chart().map_or(whole, |w| {
+                let [south, north] = w.poles;
+                let (Some(u), Some(v)) = (w.u, w.v.and_then(|v| lifted_ends((v.lo, v.hi)))) else {
+                    return whole;
+                };
+                let (lo, hi) = full_latitude();
+                let v = (
+                    if south { lo } else { v.0.max(lo) },
+                    if north { hi } else { v.1.min(hi) },
+                );
+                let u = within_turn(u.lo, u.hi);
+                if u.1 - u.0 >= injective::TURN {
+                    return (u, v);
+                }
+                match w.outset.map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
+                    None => (u, v),
+                    Some(Some(outset)) if south != north => {
+                        cap = Some(Cap { north, outset });
+                        (u, v)
+                    }
+                    Some(_) => (full_turn(), v),
+                }
+            });
+            superset(u, v)
+        }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
@@ -4081,6 +4170,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     }
     Ok(Window {
         face,
+        cap,
         region,
         surface: surface.with_rect_memo(),
         placed,
@@ -4958,23 +5048,66 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
 /// One cell of a window: a sub-rectangle of its carrier parameters,
 /// and its enclosure on the carrier, taken once when the cell is made
 /// and read by every step that measures the cell.
+///
+/// **`enc` holds every point of the face the cell stands for**: its
+/// image, and, in a cell whose `v` reaches its window's capped pole
+/// ([`Cap`]), the cap about that pole, the image's box widened by the
+/// outset. A cell is made only of its window ([`Cell::on`]), so no
+/// reader of a cell reads its image without the cap: the distance
+/// test, the boxes and diameters, the support test's hulls
+/// ([`Hull::of`] reads a capped cell as its box) and the balls the
+/// local readings are taken in all read `enc`.
 #[derive(Debug, Clone, Copy)]
 struct Cell {
     u: (f64, f64),
     v: (f64, f64),
     enc: Point3<Interval>,
+    /// Whether `enc` holds a cap: such a cell is never read
+    /// [`CellRegion::Outside`] ([`RegionMemo::ask`]), since the cap's
+    /// points are none of its image's.
+    capped: bool,
 }
 
 impl Cell {
     fn of<T: Real>(w: &Window<'_, T>) -> Self {
-        Self::on(&w.surface, w.u, w.v)
+        Self::on(w, w.u, w.v)
     }
 
-    fn on(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Self {
+    fn on<T: Real>(w: &Window<'_, T>, u: (f64, f64), v: (f64, f64)) -> Self {
+        let image = enclosure(&w.surface, u, v);
+        let cap = w.cap.filter(|cap| {
+            if cap.north {
+                v.1 == w.v.1
+            } else {
+                v.0 == w.v.0
+            }
+        });
+        let Some(cap) = cap else {
+            return Self {
+                u,
+                v,
+                enc: image,
+                capped: false,
+            };
+        };
+        let pad = Interval::from_bounds(-cap.outset, cap.outset);
+        Self {
+            u,
+            v,
+            enc: Point3::new(image.x + pad, image.y + pad, image.z + pad),
+            capped: true,
+        }
+    }
+
+    /// A cell of `surface` alone, read by no window: the rows that
+    /// measure a carrier's enclosures.
+    #[cfg(test)]
+    fn bare(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Self {
         Self {
             u,
             v,
             enc: enclosure(surface, u, v),
+            capped: false,
         }
     }
 
@@ -5229,6 +5362,9 @@ impl Hull {
     }
 
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
+        if c.capped {
+            return Self::Box(c.enc);
+        }
         let Some(net) = surface.spline_chart() else {
             let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
             let point = |x: f64| Interval::from_bounds(x, x);
@@ -5560,7 +5696,7 @@ fn split_by<T: Real>(
         if !(lo < mid && mid < hi) {
             return None;
         }
-        let on = |u, v| Cell::on(&root.surface, u, v);
+        let on = |u, v| Cell::on(root, u, v);
         let (first, second) = if axis_v {
             (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
         } else {
@@ -5593,7 +5729,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
     if !(lo < mid && mid < hi) {
         return None;
     }
-    let on = |u, v| Cell::on(&w.surface, u, v);
+    let on = |u, v| Cell::on(w, u, v);
     let (p, q) = if axis_v {
         (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
     } else {
@@ -8145,7 +8281,7 @@ mod support_rows {
     fn a_cells_support_holds_its_points_and_is_narrower_than_its_box() {
         let s = quarter(middle_weight());
         for u in [(0.0, 1.0), (0.25, 0.5), (0.6, 0.65)] {
-            let cell = Cell::on(&s, u, (0.0, 1.0));
+            let cell = Cell::bare(&s, u, (0.0, 1.0));
             let hull = Hull::of(&s, cell);
             assert!(matches!(hull, Hull::Net(_)), "a certified net is read");
             let (um, vm) = (0.5 * (u.0 + u.1), 0.5);
@@ -8238,7 +8374,7 @@ mod support_rows {
                 ((0.30, 0.35), v, true),
                 ((0.0, core::f64::consts::FRAC_PI_2), (v.0, v.0 + 0.5), false),
             ] {
-                let cell = Cell::on(&s, u, v);
+                let cell = Cell::bare(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
                     matches!(hull, Hull::Jet { .. }),
@@ -8296,7 +8432,7 @@ mod support_rows {
             (true, trv(core::f64::consts::FRAC_1_SQRT_2)),
         ] {
             let s = quarter(middle);
-            let cell = Cell::on(&s, (0.25, 0.5), (0.0, 1.0));
+            let cell = Cell::bare(&s, (0.25, 0.5), (0.0, 1.0));
             let hull = Hull::of(&s, cell);
             assert_eq!(
                 matches!(hull, Hull::Box(_)),
@@ -9556,7 +9692,7 @@ mod seated_windows {
         let cell_v = (-0.05, 0.05);
         let region = |placed: (&crate::Body<f64>, crate::FaceKey), motion| {
             let w = super::window_of(placed.0, placed.1, Which::First, motion).unwrap();
-            let cell = super::Cell::on(&w.surface, cell_u, cell_v);
+            let cell = super::Cell::on(&w, cell_u, cell_v);
             super::RegionMemo::at(band).ask(false, 0, &w, cell)
         };
         let here = region((&moved, moved_face), None);
@@ -9915,7 +10051,7 @@ mod lens_pencil_rows {
         let cell = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
             Cell::on(
-                &w.surface,
+                w,
                 clamp((u - h, u + h), w.u),
                 clamp((v - h, v + h), w.v),
             )
