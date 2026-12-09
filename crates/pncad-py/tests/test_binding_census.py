@@ -3219,6 +3219,9 @@ NOT_BOUND = {
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
+    # `BlendError::Size`'s payload, which the blend's tag (`size`)
+    # already names at the Python seam.
+    "BlendSizeRefusal": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
