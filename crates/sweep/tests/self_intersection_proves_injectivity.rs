@@ -7782,6 +7782,99 @@ fn a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex() {
     }
 }
 
+/// A whole cone of base radius `r` and height `h`, its apex up at
+/// `(0, h, 0)`, cut through the apex by the plane turned `delta` past the
+/// one tangent to it along the ruling at azimuth `psi`: the plane meets
+/// the wall on two rulings about that one, a sliver `2·√(2δ/(sin 2α))`
+/// wide in azimuth for a small `delta` (`α` the half-angle), and `above`
+/// is the side holding the sliver.
+fn cut_past_a_graze(r: f64, h: f64, delta: f64, psi: f64, above: bool) -> SplitCone {
+    let graze = core::f64::consts::FRAC_PI_2 - (r / h).atan();
+    ((r, 0.0, h), (h, graze + delta, psi), above)
+}
+
+/// **A cone cut through its apex past a graze is embedded where its
+/// plane holds both rulings**: [`cut_past_a_graze`] on the unit 45° cone
+/// and on one off the dyadic grid, a thousandth past the graze (the
+/// sliver about `0.13` wide) and a twentieth (about `0.9`), each side, in
+/// every [`SplitPose`], at both scalars. Each side's plane face holds
+/// both rulings and the apex, and the cone's cells at and beside the
+/// apex are signed off it by the plane's carrier, the sine at which each
+/// ruling leaves it read in its centred form (`n·Φ_v` is the small
+/// difference of the ruling's axial and radial parts, which a box's
+/// enclosure reads apart).
+///
+/// Red, `Uncertified` at the apex on the departure arm, where that sine
+/// is read off the box alone.
+#[test]
+fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
+    use topo::clearance::Embedding;
+    let mut failed = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
+        for delta in [1e-3, 0.05] {
+            for above in [true, false] {
+                let cut = cut_past_a_graze(r, h, delta, 0.7, above);
+                for pose in SPLIT_POSES {
+                    let what = format!(
+                        "the cone {grid} cut {delta} past a graze, {} side, {pose:?}",
+                        if above { "the sliver's" } else { "the other" }
+                    );
+                    let read = |r: Result<topo::clearance::EmbeddingReport, SplitConeRefusal>| {
+                        r.map(|t| (t.verdict, t.receipt))
+                    };
+                    let float = read(
+                        try_split_cone::<f64>(cut, pose)
+                            .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                    );
+                    let twin = read(
+                        try_split_cone::<Interval>(cut, pose)
+                            .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                    );
+                    println!("[apex planes] {what}: f64 {float:?} | Interval {twin:?}");
+                    for (scalar, got) in [("f64", &float), ("Interval", &twin)] {
+                        if !matches!(got, Ok((Embedding::Embedded, _))) {
+                            failed.push(format!("{what} at {scalar}: {got:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
+}
+
+/// **Two slivers through one another across a cone's apex cross**: the
+/// sliver side of [`cut_past_a_graze`] (a thousandth past, on the unit
+/// 45° cone) and a copy turned `0.3` about the ruling the sliver is
+/// centred on, grafted in as a solid of its own: the two walls cross
+/// along that ruling from the apex out, where the plane's carrier signs
+/// each sliver's own cells. At both scalars. Red if it reads `Embedded`.
+#[test]
+fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
+    use geom_core::{Affine3, Vec3};
+    use topo::clearance::Embedding;
+    fn folded<T: Scalar>() -> Body<T> {
+        let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+        let cut = cut_past_a_graze(1.0, 1.0, 1e-3, psi, true);
+        let mut folded = try_split_cone::<T>(cut, SplitPose::AsBuilt).expect("the sliver is cut");
+        let ruling = Vec3::new(alpha.sin() * psi.cos(), -alpha.cos(), alpha.sin() * psi.sin());
+        let turn = Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), ruling, 0.3);
+        let rigid = geom_core::test_support::rigid(&turn, tol()).map_scalar(T::from_f64);
+        let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
+        topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+        folded
+    }
+    let float = door(&folded::<f64>(), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    let twin = door(&folded::<Interval>(), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    for (scalar, report) in [("f64", &float), ("Interval", &twin)] {
+        println!("[apex planes] two slivers through one another at {scalar}: {report:?}");
+        assert!(
+            !matches!(report.verdict, Embedding::Embedded),
+            "the two slivers are not embedded at {scalar}: {report:?}"
+        );
+    }
+}
+
 // ------------------------------- the ask ends at its first finding
 
 /// **A plate whose void touches its top**: the box `(0, 3) × (0, 2) ×
