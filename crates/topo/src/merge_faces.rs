@@ -4203,10 +4203,10 @@ mod tests {
             glued.retain(|&(_, k)| k == host_key);
             assert_eq!(glued, vec![(membrane_key, host_key)]);
             separate_undeclared(&mut body, &glued);
-            // The plug and its host lie at z = 1: the glue reads their
+            // The plug and its host lie at z = 0: the glue reads their
             // cells against the record it keeps.
             for k in [host_key, membrane_key] {
-                *body.surface_mut(k).expect("a live key") = flat_plane_at(1.0);
+                *body.surface_mut(k).expect("a live key") = flat_plane_at(0.0);
             }
             if !membrane_first {
                 glued = vec![(host_key, membrane_key)];
@@ -4256,14 +4256,11 @@ mod tests {
             })
             .expect("the seed face has a neighbour");
         body.kef(victim).expect("the seed face is absorbed");
-        let host = body
-            .faces()
-            .map(|(k, _)| k)
-            .find(|&k| {
-                let outer = body.get_face(k).expect("live").outer;
-                body.get_loop(outer).expect("live").face == k && k != cube.mefs[0].face
-            })
-            .expect("a live face to host the ring");
+        // The bottom cap hosts the ring: the `kef` absorbs the seed (the
+        // top cap) into a side, so the bottom is the cap left on one
+        // plane, and the glue's class reading reads the plug and its
+        // host there.
+        let host = cube.mefs[0].face;
         let host_he = {
             let outer = body.get_face(host).expect("live").outer;
             let crate::entity::LoopBoundary::Cycle { first } =
@@ -4277,10 +4274,10 @@ mod tests {
             &mut body,
             host_he,
             &[
-                geom_core::Point3::new(0.25, 0.25, 1.0),
-                geom_core::Point3::new(0.75, 0.25, 1.0),
-                geom_core::Point3::new(0.75, 0.75, 1.0),
-                geom_core::Point3::new(0.25, 0.75, 1.0),
+                geom_core::Point3::new(0.25, 0.25, 0.0),
+                geom_core::Point3::new(0.25, 0.75, 0.0),
+                geom_core::Point3::new(0.75, 0.75, 0.0),
+                geom_core::Point3::new(0.75, 0.25, 0.0),
             ],
             tol,
         )

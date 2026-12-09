@@ -911,8 +911,12 @@ failure-output = "immediate-final"
 #    0.47 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64
 #    0.87 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval
 #    4.31 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64
+# A fold step's class reading: three slabs through two Boolean steps
+# (fastest of two alone, this box, dev profile):
+#    0.27 s  topo::all a_glued_class_is_read_whole::a_fold_step_reads_the_faces_it_moves_against_the_kept_record
 default-filter = """
 not (
+  (binary_id(topo::all) & test(=a_glued_class_is_read_whole::a_fold_step_reads_the_faces_it_moves_against_the_kept_record)) |
   (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh))) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64))) |
   (binary_id(sweep::all) & test(=bool1_r1_probes::near_coplanar_notch_floor_outcome_table)) |

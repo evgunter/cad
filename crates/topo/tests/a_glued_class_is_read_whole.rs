@@ -269,16 +269,10 @@ fn a_fold_step_reads_the_faces_it_moves_against_the_kept_record() {
         finished("a slab", prism_z::<f64>(&profile, 0.0, 1.0, tol).body, tol)
     };
     let blocks = [slab(0.0, 1.0), slab(1.0, 2.0), slab(2.0, 32.0)];
-    let inputs: Vec<topo::MemberInputs> = (0..3)
-        .map(|rank| topo::MemberInputs {
-            rank,
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = blocks
         .iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| topo::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| topo::NaryMember { body, rank })
         .collect();
     let run = topo::nary_boolean(
         topo::NaryOp::Union,
