@@ -1720,21 +1720,19 @@ fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_ban
         geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
     );
     let got = carrier_image(&line, (0.0, 0.8), &wall, band());
-    let Err(ImageRefusal::Miss(
-        crate::ssi::SsiError::CertificateLimb {
+    let margin = match got {
+        Err(ImageRefusal::Miss(crate::ssi::SsiError::CertificateLimb {
             limb: crate::ssi::SsiLimb::ImageMiss,
             margin,
-        }
-        | crate::ssi::SsiError::CertificateEscalated {
+        })) => margin,
+        Err(ImageRefusal::Miss(crate::ssi::SsiError::CertificateEscalated {
             limb: crate::ssi::SsiLimb::ImageMiss,
-            cause: geom_core::Indeterminate { margin, .. },
-        },
-    )) = got
-    else {
-        panic!(
+            cause,
+        })) => cause.margin,
+        other => panic!(
             "refused at the cap on its miss: {:?}",
-            got.map(|image| image.control().len())
-        )
+            other.map(|image| image.control().len())
+        ),
     };
     let miss = geom_core::test_support::upper(margin);
     assert!(
