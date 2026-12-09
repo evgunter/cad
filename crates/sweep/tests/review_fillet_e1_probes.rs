@@ -1,6 +1,7 @@
 //! **The blend doors' size** — rows on the one mint both doors run
-//! on the request's radius or setback (`Size::given`, refusing
-//! `BlendError::Size`), written against the public doors and the public
+//! on the request's radius or setback (`Size::given`), and on the band
+//! decision that follows it (`fillet3_size`), both refusing
+//! `BlendError::Size`, written against the public doors and the public
 //! refusal type only.
 //!
 //! 1. **The preamble order** — the size is minted BEFORE the
@@ -11,20 +12,28 @@
 //!    both doors: the mint's, its kind named (zero, negative, NaN,
 //!    unbounded) and its value told as given, and texts that differ
 //!    only in the verb prefix `V1` attaches.
-//! 3. **The certified scalar** — at `Interval` an enclosure at or below
+//! 3. **The band** — a positive size the band decides zero refuses at
+//!    both doors with the reading and the band it was judged by, and one
+//!    in band escalates at the door; neither reaches a predicate that
+//!    would blame the body.
+//! 4. **The certified scalar** — at `Interval` an enclosure at or below
 //!    zero at every point, and a poisoned one, refuse at the mint; one
-//!    that straddles zero is a size, passes the door, and meets the
-//!    battery's predicates on the band.
-//! 4. **Nothing is metered first** — at the recording scalar, a size
-//!    the mint refuses leaves the `k_stats` sink EMPTY: the refusal is a
-//!    fact about the request and no predicate fires before it. Runs only
-//!    under `--features probe`.
+//!    that straddles zero is a size the band cannot sign, and escalates
+//!    at the door whatever geometry it was asked of — including requests
+//!    whose answer never read the size's sign (a smooth seam edge, one
+//!    arc of a rim, no edges), which read `Size` for it.
+//! 5. **Nothing is metered first** — at the recording scalar, a size
+//!    the mint refuses leaves the `k_stats` sink EMPTY, and a size the
+//!    band refuses meters `fillet3_size` alone. Runs only under
+//!    `--features probe`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{SizeRefusal, Tol};
+use geom_core::{Band, MarginDiag, Sign, SizeRefusal, Tol};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendKind};
+use sweep::blend::{
+    BlendDecision, BlendError, BlendKind, BlendSite, BlendSizeRefusal, FILLET3_SIZE_RECOURSE,
+};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::cube;
 use topo::{Body, EdgeKey};
@@ -101,7 +110,14 @@ fn both_doors_mint_one_refusal_for_one_value_that_is_no_size() {
         assert!(matches!(f.verb, BlendKind::Fillet), "{f:?}");
         assert!(matches!(c.verb, BlendKind::Chamfer), "{c:?}");
         match (&f.error, &c.error) {
-            (BlendError::Size { refusal: fr }, BlendError::Size { refusal: cr }) => {
+            (
+                BlendError::Size {
+                    refusal: BlendSizeRefusal::Size(fr),
+                },
+                BlendError::Size {
+                    refusal: BlendSizeRefusal::Size(cr),
+                },
+            ) => {
                 assert_eq!(fr, cr, "one refusal at both doors at {size}");
                 assert!(
                     refuses_as_given(size, fr),
@@ -131,57 +147,109 @@ fn both_doors_mint_one_refusal_for_one_value_that_is_no_size() {
     }
 }
 
-/// **CHARACTERIZATION — a positive size under the band's zero reaches
-/// a false-fact refusal at both doors.** The mint's rule is `> 0`, not
-/// `> ε`, so a size the band cannot tell from zero passes it and the
-/// battery meters it: predicate 1's margin is `r − r²/arm`, which
-/// saturates at `r` on a plane, so at `r = 1e-12` (three decades under
-/// the band's zero) the fillet classifies `Zero` and the caller reads
-/// "radius 1e-12 m exceeds the curvature headroom of [a plane] —
-/// reduce the fillet radius", false in both halves; the chamfer reads
-/// `DependentNormals` about an orthonormal cube corner, the levered
-/// `|det|·d` the `Size` doc names.
+/// **A positive size the band decides zero refuses at the door, at both
+/// doors, naming what it was judged by.** The mint admits it (it is
+/// above zero), and `fillet3_size` decides it zero on the run's band:
+/// the refusal carries that reading and that band, and ends on the
+/// size's lever. It reaches no predicate that quotes the size, so the
+/// fillet does not read predicate 1's headroom sentence (`r − r²/arm`
+/// saturates at `r` on a plane) and the chamfer does not read the
+/// levered corner determinant (`|det|·d`) as dependent normals.
 ///
-/// This row pins that behaviour AS IT IS so the class is measured
-/// rather than remembered. It is the witness that flips when
-/// `work/verdict/blend-size-gate-unmetered-under-epsilon.md` is taken:
-/// whichever way that unit decides (meter the size against the band,
-/// or keep `> 0` and narrow the promise), this row goes red and is
-/// rewritten to the decided behaviour.
+/// Mutant: the door minting without the band decision reds both doors
+/// (`RadiusHeadroom`, `UnbuiltEnd::DependentNormals`).
 #[test]
-fn a_positive_size_under_epsilon_reads_a_false_fact_at_both_doors_today() {
+fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
     let t = Tol::witness();
+    let band = Band::linear(t).expect("the run's band forms");
     let body = sweep::test_support::finished("body", cube::<f64>(1.0, t), t);
     let edges = all_edges(&body);
-    let size = 1e-12;
+    let size = band.zero() / 1e3;
 
-    let f = fillet_edges(&body, &edges, size, t).expect_err("today a sub-band radius refuses");
-    assert!(
-        matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == size),
-        "today the fillet meters predicate 1 at {size} m: {f:?}"
+    let f = fillet_edges(&body, &edges, size, t).expect_err("no radius under the band's zero");
+    let c = chamfer_edges(&body, &edges, size, t).expect_err("no setback under the band's zero");
+    for (door, e) in [("fillet", &f.error), ("chamfer", &c.error)] {
+        let BlendError::Size {
+            refusal: BlendSizeRefusal::Band(margin),
+        } = e
+        else {
+            panic!("{door}: the band refuses {size} at the door: {e:?}")
+        };
+        assert_eq!(margin.predicate, "fillet3_size", "{door}: {margin:?}");
+        assert_eq!(margin.sign, Sign::Zero, "{door}: {margin:?}");
+        assert_eq!(
+            margin.reading,
+            MarginDiag::value(size),
+            "{door}: {margin:?}"
+        );
+        assert_eq!(
+            margin.band, band,
+            "{door}: judged on the run's band: {margin:?}"
+        );
+    }
+    let (ft, ct) = (
+        f.render(geom_brep::recourse::Reading::Build),
+        c.render(geom_brep::recourse::Reading::Build),
     );
-    let ft = f.render(geom_brep::recourse::Reading::Build);
-    assert!(
-        ft.contains("curvature headroom") && ft.contains("reduce the fillet radius"),
-        "and reads the headroom sentence a plane cannot owe: {ft}"
+    assert_eq!(
+        ft.strip_prefix("fillet: "),
+        ct.strip_prefix("chamfer: "),
+        "after the verb prefix the two doors read the same sentence"
     );
+    assert!(
+        ft.contains("the requested radius or setback is not larger than the run's zero")
+            && ft.contains("fillet3_size decided zero")
+            && ft.contains(FILLET3_SIZE_RECOURSE),
+        "the refusal names the size, what judged it, and its lever: {ft}"
+    );
+    assert!(
+        !ft.contains("curvature headroom"),
+        "and no fact about the body: {ft}"
+    );
+}
 
-    let c = chamfer_edges(&body, &edges, size, t).expect_err("today a sub-band setback refuses");
-    assert!(
-        matches!(
-            c.error,
-            BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::DependentNormals { .. })
-        ),
-        "today the chamfer reads the levered corner determinant at {size} m: {c:?}"
-    );
+/// **A size in band escalates at the door**, at both doors, as
+/// `fillet3_size` over the chain: the band cannot tell it from zero, nor
+/// call it one.
+#[test]
+fn a_size_in_band_escalates_at_both_doors() {
+    let t = Tol::witness();
+    let band = Band::linear(t).expect("the run's band forms");
+    let body = sweep::test_support::finished("body", cube::<f64>(1.0, t), t);
+    let edges = all_edges(&body);
+    let size = (band.zero() + band.escalate()) / 2.0;
+    for (door, r) in [
+        ("fillet", fillet_edges(&body, &edges, size, t).map(|_| ())),
+        ("chamfer", chamfer_edges(&body, &edges, size, t).map(|_| ())),
+    ] {
+        let e = r.expect_err("no blend of a size in band");
+        assert!(
+            matches!(
+                &e.error,
+                BlendError::Escalated {
+                    site: BlendSite::Chain,
+                    decision: BlendDecision::Size,
+                    source,
+                } if source.predicate == Some("fillet3_size")
+                    && source.margin == MarginDiag::value(size)
+            ),
+            "{door}: the size escalates at the door: {:?}",
+            e.error
+        );
+        let text = e.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.contains(FILLET3_SIZE_RECOURSE),
+            "{door}: the escalation leads with the size's lever: {text}"
+        );
+    }
 }
 
 /// The mint at the CERTIFIED scalar: enclosures, not points.
 mod certified {
     use super::all_edges;
-    use geom_core::{Interval, SizeRefusal, Tol};
+    use geom_core::{Band, Interval, MarginDiag, Sign, SizeRefusal, Tol};
     use sweep::blend::build::fillet_edges;
-    use sweep::blend::{BlendDecision, BlendError};
+    use sweep::blend::{BlendDecision, BlendError, BlendSizeRefusal};
     use sweep::chamfer::chamfer_edges;
     use sweep::test_support::cube;
 
@@ -209,7 +277,10 @@ mod certified {
             let f = fillet_edges(&body, &edges, size, t).expect_err("no size");
             let c = chamfer_edges(&body, &edges, size, t).expect_err("no size");
             for (door, e) in [("fillet", &f.error), ("chamfer", &c.error)] {
-                let BlendError::Size { refusal } = e else {
+                let BlendError::Size {
+                    refusal: BlendSizeRefusal::Size(refusal),
+                } = e
+                else {
                     panic!("{door} at {what}: the mint refuses it: {e:?}")
                 };
                 let kind_is = match what {
@@ -224,197 +295,238 @@ mod certified {
         }
     }
 
-    /// **A size whose enclosure straddles zero passes the door and meets
-    /// the battery on the band.** The doors' bracket read (`lo() > 0`)
-    /// refused it as not definitely positive; the mint admits it, since
-    /// it is not at or below zero at every point (DESIGN `[sizes]`). It
-    /// then meets the first predicate that reads it on the band, whose
-    /// margin is in band, and escalates there: the fillet at predicate 1
-    /// (`fillet3_radius_headroom`, which saturates at `r` on a cube's
-    /// planes), the chamfer at its corner (`fillet3_corner_independence`,
-    /// `|det|·d`).
-    ///
-    /// Mutant: the door reading its bracket's low end (`lo() > 0`) beside
-    /// the mint reds both doors (`Size`).
+    /// **A positive enclosure the band decides zero refuses at the
+    /// door**, carrying the enclosure as read — never one end of it.
     #[test]
-    fn a_straddling_size_passes_the_door_and_escalates_at_the_battery() {
+    fn a_positive_enclosure_under_the_bands_zero_refuses_at_both_doors() {
         let t = Tol::witness();
-        let body = sweep::test_support::finished(
-            "body",
-            cube::<geom_core::Interval>(1.0, Tol::witness()),
-            t,
-        );
+        let band = Band::linear(t).expect("the run's band forms");
+        let body = sweep::test_support::finished("body", cube::<Interval>(1.0, t), t);
         let edges = all_edges(&body);
-        let size = Interval::from_bounds(-1e-3, 1e-3);
-        let f = fillet_edges(&body, &edges, size, t).expect_err("no fillet of an unsided radius");
-        let c =
-            chamfer_edges(&body, &edges, size, t).expect_err("no chamfer of an unsided setback");
-        assert!(
-            matches!(
-                &f.error,
-                BlendError::Escalated {
-                    decision: BlendDecision::RadiusHeadroom,
-                    source,
-                    ..
-                } if source.predicate == Some("fillet3_radius_headroom")
-            ),
-            "fillet: predicate 1 reads the straddling radius in band: {:?}",
-            f.error
-        );
-        assert!(
-            matches!(
-                &c.error,
-                BlendError::Escalated {
-                    decision: BlendDecision::CornerIndependence,
-                    source,
-                    ..
-                } if source.predicate == Some("fillet3_corner_independence")
-            ),
-            "chamfer: the corner's `|det|·d` reads the straddling setback in band: {:?}",
-            c.error
-        );
+        let (lo, hi) = (band.zero() / 1e4, band.zero() / 1e3);
+        let size = Interval::from_bounds(lo, hi);
+        for (door, r) in [
+            ("fillet", fillet_edges(&body, &edges, size, t).map(|_| ())),
+            ("chamfer", chamfer_edges(&body, &edges, size, t).map(|_| ())),
+        ] {
+            let e = r.expect_err("no blend under the band's zero");
+            let BlendError::Size {
+                refusal: BlendSizeRefusal::Band(margin),
+            } = e.error
+            else {
+                panic!("{door}: the band refuses the enclosure: {:?}", e.error)
+            };
+            assert_eq!(margin.sign, Sign::Zero, "{door}: {margin:?}");
+            assert_eq!(
+                margin.reading,
+                MarginDiag::enclosure(lo, hi),
+                "{door}: the enclosure as read: {margin:?}"
+            );
+        }
     }
 
-    /// **CHARACTERIZATION — a chamfer's straddling setback meets the
-    /// battery where its geometry does, and is named by it.** The
-    /// fillet's straddling radius escalates at predicate 1 (above); a
-    /// chamfer has no predicate 1, so its straddle reaches whatever
-    /// reads the setback first, and that reading blames the geometry for
-    /// an undecided size:
-    ///
-    /// - the cube's corner at `[−1e-3, 1e-3]` escalates
-    ///   `CornerIndependence` (`|det|·d` in band);
-    /// - the same corner at `[−1e-12, 1e-12]` reads `|det|·d` decided
-    ///   zero: `UnbuiltEnd::DependentNormals`, about orthonormal normals;
-    /// - a rod's closed rim, of one arc or three, refuses
-    ///   `UnsupportedGeometry` (the rim and its trim not separated);
-    /// - one arc of a three-arc rim refuses `UnbuiltEnd::Seam`;
-    /// - a smooth seam edge returns the input, as at any size.
-    ///
-    /// Deciding the setback against the band at the chamfer's door would
-    /// answer `work/verdict/blend-size-gate-unmetered-under-epsilon.md`'s
-    /// open question for the chamfer, so these standings are pinned as
-    /// they are and filed there; the row is rewritten with that answer.
-    #[test]
-    fn a_straddling_setbacks_standings_today() {
-        use geom_core::{Arc2, Bounds, Point2, Real};
+    /// A unit rod of `n` arcs, extruded one unit up the z axis.
+    fn rod(n: usize, t: Tol) -> <Interval as topo::AtRestPolicy>::Finished {
+        use geom_core::{Arc2, Point2, Real};
         use profile::{Profile, RawLoop, Segment, SketchPlane};
-        let t = Tol::witness();
         let c = Interval::from_f64;
-        let rod = |n: usize| {
-            let arcs = (0..n)
-                .map(|k| {
-                    let a = core::f64::consts::TAU * k as f64 / n as f64;
-                    (
-                        Point2::new(c(a.cos()), c(a.sin())),
-                        Segment::Arc(Arc2 {
-                            centre: Point2::new(c(0.0), c(0.0)),
-                            radius: c(1.0),
-                            sweep: c(core::f64::consts::TAU / n as f64),
-                        }),
-                    )
-                })
-                .collect::<Vec<_>>();
-            let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(arcs)])
-                .validate(t)
-                .expect("a disc");
-            let body = sweep::extrude(
-                &profile,
-                sweep::Extrusion::Distance {
-                    depth: c(1.0),
-                    side: sweep::ExtrudeSide::Along,
-                },
-                t,
-            )
-            .expect("the rod extrudes")
-            .body
-            .into_body();
-            sweep::test_support::finished("the rod", body, t)
-        };
-        let z_of = |body: &topo::Body<Interval>, v| {
-            topo::readback::vertex_point(body, v)
-                .expect("a live vertex")
-                .z
-                .lo()
-        };
-        let top_rim = |body: &topo::Body<Interval>| -> Vec<topo::EdgeKey> {
-            body.edges()
-                .map(|(e, _)| e)
-                .filter(|&e| {
-                    let (u, v) = body.edge_vertices(e).expect("live");
-                    z_of(body, u) == 1.0 && z_of(body, v) == 1.0
-                })
-                .collect()
-        };
-        let seam = |body: &topo::Body<Interval>| -> topo::EdgeKey {
-            body.edges()
-                .map(|(e, _)| e)
-                .find(|&e| {
-                    let (u, v) = body.edge_vertices(e).expect("live");
-                    z_of(body, u) != z_of(body, v)
-                })
-                .expect("a seam ruling")
-        };
+        let arcs = (0..n)
+            .map(|k| {
+                let a = core::f64::consts::TAU * k as f64 / n as f64;
+                (
+                    Point2::new(c(a.cos()), c(a.sin())),
+                    Segment::Arc(Arc2 {
+                        centre: Point2::new(c(0.0), c(0.0)),
+                        radius: c(1.0),
+                        sweep: c(core::f64::consts::TAU / n as f64),
+                    }),
+                )
+            })
+            .collect::<Vec<_>>();
+        let profile = Profile::new(SketchPlane::xy(), vec![RawLoop::new(arcs)])
+            .validate(t)
+            .expect("a disc");
+        let body = sweep::extrude(
+            &profile,
+            sweep::Extrusion::Distance {
+                depth: c(1.0),
+                side: sweep::ExtrudeSide::Along,
+            },
+            t,
+        )
+        .expect("the rod extrudes")
+        .body
+        .into_body();
+        sweep::test_support::finished("the rod", body, t)
+    }
+
+    fn z_of(body: &topo::Body<Interval>, v: topo::VertexKey) -> f64 {
+        use geom_core::Bounds;
+        topo::readback::vertex_point(body, v)
+            .expect("a live vertex")
+            .z
+            .lo()
+    }
+
+    /// The rod's top rim: every edge with both ends at z = 1.
+    fn top_rim(body: &topo::Body<Interval>) -> Vec<topo::EdgeKey> {
+        body.edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                z_of(body, u) == 1.0 && z_of(body, v) == 1.0
+            })
+            .collect()
+    }
+
+    /// One of the rod's seam rulings: an edge whose ends differ in z.
+    fn seam(body: &topo::Body<Interval>) -> topo::EdgeKey {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (u, v) = body.edge_vertices(e).expect("live");
+                z_of(body, u) != z_of(body, v)
+            })
+            .expect("a seam ruling")
+    }
+
+    /// **A setback or radius whose enclosure straddles zero is decided at
+    /// the door, whatever geometry it was asked of.** The mint admits
+    /// it, since it is not at or below zero at every point (DESIGN
+    /// `[sizes]`); `fillet3_size` then reads it on the band. A wide
+    /// straddle the band cannot sign escalates as the size, and a
+    /// straddle inside the band's zero is decided zero — so no predicate
+    /// downstream reads an unsided size and blames the geometry for it:
+    /// not the cube's corner (`|det|·d`), and not a rod's closed rim
+    /// (the rim and its trim not separated).
+    ///
+    /// The door decides first for every request, so requests whose
+    /// answer never read the size's sign read `Size` too; those are
+    /// pinned in [`answers_that_never_read_the_sizes_sign_read_size`].
+    ///
+    /// Mutant: the door minting without the band decision reds every
+    /// row (the fillet at predicate 1, the chamfer at the geometry that
+    /// reads the setback first).
+    #[test]
+    fn a_straddling_size_is_decided_at_the_door_whatever_the_geometry() {
+        let t = Tol::witness();
+        let band = Band::linear(t).expect("the run's band forms");
         let wide = Interval::from_bounds(-1e-3, 1e-3);
-        let tight = Interval::from_bounds(-1e-12, 1e-12);
+        let tight = Interval::from_bounds(-band.zero() / 1e3, band.zero() / 1e3);
 
         let cube = sweep::test_support::finished("the cube", cube::<Interval>(1.0, t), t);
-        let edges = all_edges(&cube);
-        let e = chamfer_edges(&cube, &edges, wide, t).expect_err("no chamfer");
-        assert!(
-            matches!(
-                e.error,
-                BlendError::Escalated {
-                    decision: BlendDecision::CornerIndependence,
-                    ..
-                }
-            ),
-            "the cube at a wide straddle: {:?}",
-            e.error
-        );
-        let e = chamfer_edges(&cube, &edges, tight, t).expect_err("no chamfer");
-        assert!(
-            matches!(
-                e.error,
-                BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::DependentNormals { .. })
-            ),
-            "the cube at a tight straddle: {:?}",
-            e.error
-        );
-
-        let one = rod(1);
-        let e = chamfer_edges(&one, &top_rim(&one), wide, t).expect_err("no chamfer");
-        assert!(
-            matches!(e.error, BlendError::UnsupportedGeometry { .. }),
-            "a one-arc closed rim: {:?}",
-            e.error
-        );
-        let three = rod(3);
+        let one = rod(1, t);
+        let three = rod(3, t);
         let rim = top_rim(&three);
-        let e = chamfer_edges(&three, &rim, wide, t).expect_err("no chamfer");
-        assert!(
-            matches!(e.error, BlendError::UnsupportedGeometry { .. }),
-            "a three-arc closed rim: {:?}",
-            e.error
-        );
-        let e = chamfer_edges(&three, &rim[..1], wide, t).expect_err("no chamfer");
-        assert!(
-            matches!(
-                e.error,
-                BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::Seam { .. })
-            ),
-            "one arc of a three-arc rim: {:?}",
-            e.error
-        );
-        let faces = three.faces().count();
-        let built = chamfer_edges(&three, &[seam(&three)], wide, t)
-            .expect("a smooth seam edge is no request for a band");
-        assert_eq!(
-            built.body.faces().count(),
-            faces,
-            "a smooth seam edge returns the input"
-        );
-        assert!(built.blend_faces.is_empty(), "and carves no band");
+        let requests = [
+            ("the cube", &cube, all_edges(&cube)),
+            ("a one-arc closed rim", &one, top_rim(&one)),
+            ("a three-arc closed rim", &three, rim),
+        ];
+        for (what, body, edges) in requests {
+            let edges = &edges;
+            for (door, wide_r, tight_r) in [
+                (
+                    "fillet",
+                    fillet_edges(body, edges, wide, t).map(|_| ()),
+                    fillet_edges(body, edges, tight, t).map(|_| ()),
+                ),
+                (
+                    "chamfer",
+                    chamfer_edges(body, edges, wide, t).map(|_| ()),
+                    chamfer_edges(body, edges, tight, t).map(|_| ()),
+                ),
+            ] {
+                let e = wide_r.expect_err("no blend of an unsided size");
+                assert!(
+                    matches!(
+                        &e.error,
+                        BlendError::Escalated {
+                            decision: BlendDecision::Size,
+                            source,
+                            ..
+                        } if source.predicate == Some("fillet3_size")
+                            && source.margin == MarginDiag::enclosure(-1e-3, 1e-3)
+                    ),
+                    "{door} on {what}, a wide straddle escalates as the size: {:?}",
+                    e.error
+                );
+                let e = tight_r.expect_err("no blend of a size under the band's zero");
+                assert!(
+                    matches!(
+                        &e.error,
+                        BlendError::Size {
+                            refusal: BlendSizeRefusal::Band(margin),
+                        } if margin.sign == Sign::Zero
+                    ),
+                    "{door} on {what}, a straddle inside the band's zero is decided zero: {:?}",
+                    e.error
+                );
+            }
+        }
+    }
+
+    /// **The door decides the size before any answer that never read
+    /// its sign.** A smooth seam edge returns the input at a size, one
+    /// arc of a three-arc rim is refused at its seam end at any size,
+    /// and an empty request returns the input; none of these reads the
+    /// size's sign. The door decides the size first all the same, as the
+    /// mint refuses a zero before the repeated-edge gate and any
+    /// geometry, so each reads `Size`: escalated at a wide straddle,
+    /// decided zero at a straddle inside the band's zero and at a
+    /// positive size under it.
+    ///
+    /// Mutant: the door minting without the band decision reds every
+    /// row (the seam edge and the empty request return the input, the
+    /// one arc refuses its seam end).
+    #[test]
+    fn answers_that_never_read_the_sizes_sign_read_size() {
+        let t = Tol::witness();
+        let band = Band::linear(t).expect("the run's band forms");
+        let wide = Interval::from_bounds(-1e-3, 1e-3);
+        let tight = Interval::from_bounds(-band.zero() / 1e3, band.zero() / 1e3);
+        let under = Interval::from_bounds(band.zero() / 1e4, band.zero() / 1e3);
+        let three = rod(3, t);
+        let requests = [
+            ("a smooth seam edge", vec![seam(&three)]),
+            ("one arc of a three-arc rim", top_rim(&three)[..1].to_vec()),
+            ("no edges", Vec::new()),
+        ];
+        for (what, edges) in &requests {
+            for (size_is, size, escalates) in [
+                ("a wide straddle", wide, true),
+                ("a straddle inside the band's zero", tight, false),
+                ("a positive size under the band's zero", under, false),
+            ] {
+                for (door, r) in [
+                    ("fillet", fillet_edges(&three, edges, size, t).map(|_| ())),
+                    ("chamfer", chamfer_edges(&three, edges, size, t).map(|_| ())),
+                ] {
+                    let e = r.expect_err("the door decides the size first");
+                    let reads_size = if escalates {
+                        matches!(
+                            &e.error,
+                            BlendError::Escalated {
+                                decision: BlendDecision::Size,
+                                ..
+                            }
+                        )
+                    } else {
+                        matches!(
+                            &e.error,
+                            BlendError::Size {
+                                refusal: BlendSizeRefusal::Band(margin),
+                            } if margin.sign == Sign::Zero
+                        )
+                    };
+                    assert!(
+                        reads_size,
+                        "{door} on {what} at {size_is} reads the size: {:?}",
+                        e.error
+                    );
+                }
+            }
+        }
     }
 
     /// **An enclosure clear of zero passes the door** — whatever the
@@ -435,8 +547,15 @@ mod certified {
         ] {
             if let Err(e) = r {
                 assert!(
-                    !matches!(e.error, BlendError::Size { .. }),
-                    "{door}: a positive enclosure is a size: {e:?}"
+                    !matches!(
+                        e.error,
+                        BlendError::Size { .. }
+                            | BlendError::Escalated {
+                                decision: BlendDecision::Size,
+                                ..
+                            }
+                    ),
+                    "{door}: a positive enclosure clear of the band is a size: {e:?}"
                 );
             }
         }
@@ -492,5 +611,36 @@ mod recorded {
             !k_stats::take_samples().is_empty(),
             "the positive control must meter something, or the rows above prove nothing"
         );
+    }
+
+    /// **A size the band refuses meters `fillet3_size` and nothing
+    /// else**: the band decision is the first thing either door meters,
+    /// and its refusal stops the request before any predicate that
+    /// quotes the size.
+    #[test]
+    fn a_size_the_band_refuses_meters_the_size_alone() {
+        let t = Tol::witness();
+        let band = geom_core::Band::linear(t).expect("the run's band forms");
+        let body = sweep::test_support::finished("body", cube::<Probe>(1.0, Tol::witness()), t);
+        let edges = all_edges(&body);
+        let size = band.zero() / 1e3;
+        for door in ["fillet", "chamfer"] {
+            k_stats::start_recording();
+            let e = match door {
+                "fillet" => fillet_edges(&body, &edges, Probe(size), t).map(|_| ()),
+                _ => chamfer_edges(&body, &edges, Probe(size), t).map(|_| ()),
+            }
+            .expect_err("a size under the band's zero refuses");
+            let samples = k_stats::take_samples();
+            assert!(
+                matches!(e.error, BlendError::Size { .. }),
+                "{door} at {size}: {e:?}"
+            );
+            assert_eq!(
+                samples.iter().map(|s| s.predicate).collect::<Vec<_>>(),
+                ["fillet3_size"],
+                "{door} at {size}: the size alone is metered"
+            );
+        }
     }
 }

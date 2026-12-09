@@ -44,7 +44,7 @@ arm 3 crates/geom-brep/src/pcurve_cache/closed_bound.rs
 arm 1 crates/geom-brep/src/pcurve_cache/patch.rs
 arm 11 crates/geom-brep/src/pcurve_cache/projected.rs
 ball 1 crates/geom-brep/src/pcurve_cache/projected.rs
-arm 10 crates/geom-brep/src/props/curved.rs
+arm 7 crates/geom-brep/src/props/curved.rs
 whole 10 crates/geom-brep/src/props/curved.rs
 ball 3 crates/geom-brep/src/props/quad/rotational.rs
 arm 1 crates/geom-brep/src/row_contact.rs

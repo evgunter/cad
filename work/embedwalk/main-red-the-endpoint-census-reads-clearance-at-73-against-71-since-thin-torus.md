@@ -34,3 +34,11 @@ The two new reads are among the 53 that do not ask `is_certified()`.
 Find the two reads 8722 added in `clearance.rs`. Ask `is_certified()` at
 each one, or argue it safe at its site. Then move the row to 73 and add the
 reads to that row's prose.
+
+## 2026-12-09: the numbers after PR 8821
+
+PR 8821 (`embedsmooth/lift-corners`) removes `clearance::corner_or_map`
+and its 6 endpoint reads, and moves the roster's `clearance.rs` row to
+65 with them. Once it lands the census reads `clearance.rs` at 67
+against that roster's 65: the same 2 over the pin, this row's, not
+re-pinned by 8821. The fix above then moves the row to 67.
