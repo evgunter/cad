@@ -193,3 +193,111 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
         "the cut's census over the seat reports the one meeting"
     );
 }
+
+// ---- review/atrest-cutcopy-R1 probes ----
+
+/// The seat's own edits, in `d`: what [`seat_part`] writes before it
+/// assembles.
+fn seat_edits(d: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (d, plate) = block(d, [0.0; 2], 1.0, 0.2);
+    let (d, plate) = put(d, fixture::stood(plate));
+    let (d, bolt) = block(d, [0.0; 2], 0.2, 1.0);
+    let (d, bolt) = fixture::slid(d, plate, bolt, [0.0, 0.0, 0.2]);
+    (d, bolt, plate)
+}
+
+/// Every `unproven-coincidence` finding between two copies: its first
+/// copy's var, and why its row was left.
+fn copies_rows(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> Vec<(VarId, VarId, Unreplayed)> {
+    let ev = run(doc, opts);
+    let report = editor_core::run_checks(
+        doc,
+        &ev,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    report
+        .findings
+        .iter()
+        .filter(|f| f.check == CheckId::UnprovenCoincidence)
+        .filter_map(|f| {
+            let FindingSubject::Copies { a, b } = f.subject else {
+                return None;
+            };
+            let CheckEvidence::UnprovenCoincidence { residual, .. } = &f.evidence else {
+                panic!("{f:?}")
+            };
+            Some((a.var, b.var, residual.replay.clone()))
+        })
+        .collect()
+}
+
+/// R1 probe A: the viewer's `finding_node` reads a `Copies` subject by
+/// `landed.operation_of(a.var)` and calls `None` unreachable
+/// (`crates/viewer/src/frame.rs`). Red where the finding this PR now
+/// returns names a var the host does not resolve.
+#[test]
+fn probe_a_copies_subject_resolves_in_the_host() {
+    let (store, part) = seat_part("probe-a-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(doc("probe-a-host"), part);
+    let (host, t) = tool(host);
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: placed.into(),
+            tool: t.into(),
+        },
+    );
+    let host = set_product(&host, cut);
+    let rows = copies_rows(&host, &opts);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (a, b, _) = &rows[0];
+    assert!(
+        host.operation_of(*a).is_some() && host.operation_of(*b).is_some(),
+        "the Checks window's finding_node premise: a={:?} b={:?}",
+        host.operation_of(*a),
+        host.operation_of(*b)
+    );
+}
+
+/// R1 probe B: a host whose first edits are the part's own (a fork of
+/// it) mints the part's var ids, so the part's reads resolve in the
+/// host, to the host's own unrelated bodies.
+#[test]
+fn probe_b_a_host_forked_from_the_part_shares_its_var_ids() {
+    let part_doc = {
+        let (d, bolt, plate) = seat_edits(doc("probe-b-part"));
+        let (d, seat) = assembled(d, &[bolt, plate]);
+        (set_product(&d, seat), bolt, plate)
+    };
+    let (host, hbolt, hplate) = seat_edits(doc("probe-b-host"));
+    assert_eq!(
+        (host.output(hbolt, 0), host.output(hplate, 0)),
+        (part_doc.0.output(part_doc.1, 0), part_doc.0.output(part_doc.2, 0)),
+        "premise: the same edits mint the same ids"
+    );
+    let mut store = fixture::resolver::PartStore::default();
+    let part = store.insert(part_doc.0, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(host, part);
+    let (host, t) = tool(host);
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: placed.into(),
+            tool: t.into(),
+        },
+    );
+    let host = set_product(&host, cut);
+    let rows = copies_rows(&host, &opts);
+    assert_eq!(
+        rows.iter().map(|r| r.2.clone()).collect::<Vec<_>>(),
+        vec![Unreplayed::ThroughAPart],
+        "the cut's census row over the part's seat, in a host that shares the part's ids: {rows:?}"
+    );
+}
