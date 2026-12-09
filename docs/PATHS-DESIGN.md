@@ -42,15 +42,11 @@ PROFILES-V2's.
 
 The tip's typestate is what is known so far about its position,
 about its incoming bearing and about its outgoing bearing (stated in
-full below). By whether the outgoing bearing is bound, the states
-are below. The
-position is known in every one: a chain begins with the entry value
-**`start(p)`**, which yields a plain point at `p`. The plain point
-is the start's alone: no step after the entry yields one, so a tip
-without an incoming bearing (the plain point, and the absolute
-bearing `start(p).angle(θ)` puts over it) occurs only at the start.
-Every later tip is a leg end, or a leg end with an absolute or a
-relative outgoing bearing.
+full below). The states below are grouped by whether the outgoing
+bearing is set. The position is known in every one: a chain begins
+with the entry value **`start(p)`**, which yields a plain point at
+`p`; every later tip is a leg end, with its outgoing bearing set or
+not.
 
 - **`Point`** = {position}. Two shapes, distinguished by type: a
   **plain point** (`start(p)` — position only, no incoming
@@ -58,7 +54,7 @@ relative outgoing bearing.
   incoming end tangent of the piece that arrived, carried as
   read-only intrinsic data). Every step that draws ends at a leg
   end (position and incoming bearing known, outgoing bearing
-  unbound), except a step that closes the loop. A Point continues by binding its outgoing bearing:
+  unbound), except the step that closes the loop. A Point continues by binding its outgoing bearing:
   a director, or a self-aiming leg that derives it.
 - **`Directed`** = {both} — the only state the HEADING-TAKING legs
   and `fillet(Ahead, …)` consume (the legs whose data leave their
@@ -1520,7 +1516,7 @@ The same day Ev ruled on what else a step may read:
   joint): at its tangent point T the position is known, the incoming
   bearing is `dir` (the arc's end tangent, the line's direction by
   construction), and the outgoing bearing is unbound. Every step that
-  draws ends at a leg end, except a step that closes the loop. To
+  draws ends at a leg end, except the step that closes the loop. To
   carry on along the arrival line the next step is `.tangent()`;
   `.angle`/`.toward`/`.turn` there make a corner at T, junction-checked
   as any corner. "Relative" means exactly `.tangent()`, `.cusp()` and
