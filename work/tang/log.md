@@ -1192,3 +1192,11 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-12-09 — The build of the decided design (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`) is unit **U2d**. Letter **M**, tier **dual (sequential)**: it reworks the node pass's site reading at valence-4 nodes, which is tricky shared logic, like U2b and U2c. Under SECOND-REVIEWER-PROTOCOL the implementer runs on Opus 5.5 with no draw; the arm byte is drawn at the first review's dispatch. Branch `tang/pinch-u2d-star`.
 - 2026-12-09 — The U2d lane stopped, as briefed, on the join reading. At a touch the code keeps two vertices on one point key with no record, where the decided table said vertex–edge records. Ruled with no fork: DESIGN.md's finished-body paragraph is ratified ("two vertices it knows to be one point share a point key … the gate never infers one"), and edge_join keeps a pinch's cones (Ev, PR 4057). The code is right. The row's at-rest table is amended in the unit's PR, and the PR body says so. Before that stop, all 180 cells built at their closed forms at default ε, where main refused all 180.
 - 2026-12-09 — U2d: PR 8825 opened (head a7631064f). The first review is dispatched on that frozen head (sequential tier); the second-reviewer draw is committed on `analysis/second-reviewer/tang-pinch-u2d-star`. The arm is not named here until the row lands.
+- 2026-12-10 — U2d, PR 8825, review 1 (head a7631064f): APPROVE-WITH-FIXES, no MAJOR. The star held against ~2,500 of the reviewer's own cells; no new read, no new abort; four mutants killed. By the sequential tier, a first review with no MAJOR is the only review.
+  - The fix pass is dispatched:
+    - m1: as-extruded rods (seams at the nodes) refuse `EdgesInOneSector`. The row is re-banded P1 with three poses, unless the order is already decided.
+    - m2: parallel caps give a NaN margin; they get a named reason.
+    - m3: redundant VertexVertex records on same-key vertices; find the source, and pin every record kind.
+    - m4: an unfiled 3′ cell.
+    - The unreached reasons are filed; arm 3's operand naming is fixed; style.
+  - A delta check, then merge.
