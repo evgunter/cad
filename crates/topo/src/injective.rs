@@ -12739,7 +12739,11 @@ fn graph_read(
     {
         eprintln!(
             "TMPULP alone cols=({a0:e},{a1:e}) own={:?} vc=({:e},{:e}) rising={rising} end={:?} t=({ta},{tb}) tv={} column={column:?}",
-            column.of(own), vc.lo(), vc.hi(), th.end, th.t
+            column.of(own),
+            vc.lo(),
+            vc.hi(),
+            th.end,
+            th.t
         );
     }
     // The curve stops at the vertex where `R` past its reading holds no
