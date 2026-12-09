@@ -62,7 +62,8 @@ def main(target: str, marker: str) -> int:
     if not editor:
         print("check-mono-anchors: this build wrote no editor-core library; nothing to check")
         return 0
-    if not any(doors(defined(v)) for v in verbs):
+    anchored = max((len(doors(defined(v))) for v in verbs), default=0)
+    if not anchored:
         print(
             "check-mono-anchors: no verbs rlib defines an anchored door: this build"
             " did not set cfg(shared_generics), or nm did not demangle",
@@ -79,6 +80,11 @@ def main(target: str, marker: str) -> int:
             "check-mono-anchors: editor-core instantiates a verb door the anchors in"
             " crates/verbs/src/mono_anchors.rs do not; anchor it there",
             file=sys.stderr,
+        )
+    else:
+        print(
+            f"check-mono-anchors OK: verbs defines {anchored} anchored door instances,"
+            f" and none of {len(editor)} editor-core rlib(s) defines one"
         )
     return red
 
