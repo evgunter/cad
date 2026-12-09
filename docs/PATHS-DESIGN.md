@@ -227,30 +227,29 @@ an arc's end tangent) is held afresh.
 ### Legs
 
 Every leg is one of two kinds, by whether its own data fix its
-departure. A **bearing-taking** leg leaves its departure free and
-takes it from the tip: it departs `Directed` only, along the bound
-angle, absolute or relative. A **self-aiming** leg fixes its own
-departure: it departs a `Point` (plain point or leg end), where it binds the
-unbound outgoing bearing, and at a leg end its departure is
-junction-checked (§4 item 1). Every self-aiming leg also departs a
-`Directed` tip, absolute or relative bearing alike, and there it
-re-authors nothing: what its data derive is CHECKED against the
-bound bearing. `line_to` checks that its target lies on the bound
-ray (§3). An arc leg (`arc_to` in the `Bulge`/`Via`/`Center` modes,
-`arc_onto`) checks the departure tangent its data derive against
-the bound bearing — an angle, levered by the arc's own arm
-(`radius.min(chord)`), as the declared-arrival check is (§6) —
-refusing `DepartureOffDirection` past ε_input and `JunctionCusp`
-when the derived departure reverses the bearing. The joint is
-whatever the bound bearing's value says: smooth or reversed after
-`.tangent()`/`.cusp()`, a corner (examined by the junction check at
-this leg) after `.turn`, `.angle` or `.toward`. Either way a leg terminates at a bound position →
-a leg end. So
-a leg end continues only through a director — a corner through
-`.angle`/`.toward`/`.turn`, a smooth joint through `.tangent()`, a
-reversal through `.cusp()` — or through a self-aiming leg (a fused
-fillet whose incoming is a self-aiming spec among them), which makes
-a corner.
+departure:
+
+- A **bearing-taking** leg leaves its departure free and takes it
+  from the tip. It departs a `Directed` tip only, along the bound
+  bearing, absolute or relative.
+- A **self-aiming** leg fixes its own departure. From a `Point` it
+  binds the unbound outgoing bearing; at a leg end that makes a
+  corner, examined by the junction check (§4 item 1). From a
+  `Directed` tip it re-authors nothing: what its data derive is
+  CHECKED against the bound bearing. `line_to` checks that its target
+  lies on the bound ray (§3). An arc leg (`arc_to` in the
+  `Bulge`/`Via`/`Center` modes, `arc_onto`) checks the departure
+  tangent its data derive, an angle levered by the arc's own arm
+  (`radius.min(chord)`) as the declared-arrival check is (§6),
+  refusing `DepartureOffDirection` past ε_input and `JunctionCusp`
+  when the derived departure reverses the bearing. The joint is then
+  the bound bearing's: smooth or reversed after `.tangent()`/`.cusp()`,
+  a corner, examined by the junction check at this leg, after
+  `.turn`, `.angle` or `.toward`.
+
+A fillet's incoming side is of the same two kinds: `Ahead` is
+bearing-taking, and an incoming arc spec is self-aiming or
+bearing-taking by its mode (§2 Fillet). Every leg ends at a leg end.
 
 - **`line(len)`** — bearing-taking.
 - **Arc legs** — the SHARP arc leg is `arc_to(spec)`, one verb over
