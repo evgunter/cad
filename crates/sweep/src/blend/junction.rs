@@ -882,7 +882,7 @@ fn record<T: Real>(
 ///
 /// # Errors
 ///
-/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`] on the link);
+/// [`BlendError::UnbuiltEnd`] ([`super::UnbuiltEnd::FeetCross`] on the link);
 /// [`BlendError::Escalated`] in band.
 pub(super) fn feet_clear<T: Decide + Bounds>(
     body: &Body<T>,
