@@ -1179,9 +1179,10 @@ fn require_rim_incidence<T: Decide>(
 /// all typed by the one level type its surface parses to, so a rim and
 /// an extreme of two representations is no value of any type here.
 trait RimLevel<T: Real>: Copy {
-    /// The lever a level difference turns about ([`RimArms::level`]):
-    /// none for a length, which is already the point deviation.
-    type Arm: Copy;
+    /// The kind's lever arms, whose [`RimArms::level`] is the lever a
+    /// level difference turns about: none for a length, which is
+    /// already the point deviation.
+    type Arms: Copy;
 
     /// How far apart two levels are, **in the level's own units**:
     /// meters for a [`LengthLevel`], the dimensionless direction CHORD
@@ -1194,7 +1195,7 @@ trait RimLevel<T: Real>: Copy {
     fn primary(self) -> T;
 
     /// A difference in the level's own units as a point deviation.
-    fn meter(d: T, arm: Self::Arm) -> Margin<T>;
+    fn meter(d: T, arms: Self::Arms) -> Margin<T>;
 
     /// The face's extreme levels `(lo, hi)` lifted into this
     /// representation, `cosines` the ones carried beside `levels`
@@ -1222,7 +1223,7 @@ struct LengthLevel<T>(T);
 struct UnitLevel<T>(T, T);
 
 impl<T: Real> RimLevel<T> for LengthLevel<T> {
-    type Arm = ();
+    type Arms = RimArms<T, ()>;
 
     fn gap(self, other: Self) -> T {
         (self.0 - other.0).abs()
@@ -1232,7 +1233,7 @@ impl<T: Real> RimLevel<T> for LengthLevel<T> {
         self.0
     }
 
-    fn meter(d: T, (): ()) -> Margin<T> {
+    fn meter(d: T, _: RimArms<T, ()>) -> Margin<T> {
         Margin::of(d)
     }
 
@@ -1242,7 +1243,7 @@ impl<T: Real> RimLevel<T> for LengthLevel<T> {
 }
 
 impl<T: Real> RimLevel<T> for UnitLevel<T> {
-    type Arm = Lever<T>;
+    type Arms = RimArms<T, Lever<T>>;
 
     fn gap(self, other: Self) -> T {
         // powi(2), not x*x: the interval square is tight and
@@ -1258,8 +1259,8 @@ impl<T: Real> RimLevel<T> for UnitLevel<T> {
         self.0
     }
 
-    fn meter(d: T, arm: Lever<T>) -> Margin<T> {
-        Margin::levered(d, arm)
+    fn meter(d: T, arms: RimArms<T, Lever<T>>) -> Margin<T> {
+        Margin::levered(d, arms.level)
     }
 
     /// Each extreme's cosine is the one carried beside the level at it,
@@ -1338,7 +1339,7 @@ impl<T: Decide, L> Rim<T, L> {
 /// sphere's `R`, the torus's `major`). The two coincide on every kind
 /// but the torus, which is why one scalar was enough until it was not.
 /// A [`LengthLevel`] kind (the cylinder and cone) has no level arm:
-/// `A` is its [`RimLevel::Arm`], `()`.
+/// `A` is `()` there.
 #[derive(Clone, Copy)]
 struct RimArms<T, A> {
     /// The lever a level difference turns about: the surface's radius
@@ -1404,10 +1405,10 @@ impl<T> RimArms<T, Lever<T>> {
 fn level_coincides_as<T: Decide, L: RimLevel<T>>(
     level: L,
     (lo, hi): (L, L),
-    arms: RimArms<T, L::Arm>,
+    arms: L::Arms,
     band: Band,
 ) -> Result<bool, PropsError> {
-    let margin = L::meter(level.gap(lo).min(level.gap(hi)), arms.level);
+    let margin = L::meter(level.gap(lo).min(level.gap(hi)), arms);
     Ok(classify_as("props_rim_level", margin, band, PropsCheck::Inventory)? == Sign::Zero)
 }
 
@@ -1478,7 +1479,7 @@ fn level_coincides_as<T: Decide, L: RimLevel<T>>(
 fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
     rims: &[Rim<T, L>],
     ends: (L, L),
-    arms: RimArms<T, L::Arm>,
+    arms: L::Arms,
     band: Band,
 ) -> Result<(), PropsError> {
     for rim in rims {
@@ -1508,7 +1509,7 @@ struct LinearBoundary<T: Real, L: RimLevel<T>> {
     /// span-derived pole extremes — the list [`min_max`] folds.
     levels: Vec<T>,
     /// The kind's lever arms ([`RimArms`]).
-    arms: RimArms<T, L::Arm>,
+    arms: L::Arms,
     /// On the sphere, each level's latitude cosine, beside it in
     /// `levels` and read where the level is found (a rim's `r_c/R`, a
     /// meridian end's distance from the axis over `R`, a pole's zero):
@@ -1547,11 +1548,11 @@ fn rim_side<T: Decide, L: RimLevel<T>>(
     rim: &Rim<T, L>,
     lo: T,
     hi: T,
-    arms: RimArms<T, L::Arm>,
+    arms: L::Arms,
     band: Band,
 ) -> Result<Sign, PropsError> {
     let v = rim.level.primary();
-    let margin = L::meter(lo + hi - v - v, arms.level);
+    let margin = L::meter(lo + hi - v - v, arms);
     match classify_as("props_rim_side", margin, band, PropsCheck::Inventory)? {
         Sign::Positive => Ok(rim.d_u_sign.into()),
         Sign::Negative => Ok(rim.d_u_sign.flip().into()),
