@@ -2817,8 +2817,9 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///   being those where B's wall is inside A's (`agree`: the walls'
 ///   outward normals at the node are one) ([`wall_inside`]). Their side
 ///   of the partner's cap is their sector's where the partner's rim does
-///   not pass it: out in the gap, in opposite it. A sector the partner's
-///   rim passes is cut by it, the half beside the gap out; there a half
+///   not pass it: the gap is out of a convex rim's cap and in a reflex
+///   one's, the sector opposite it the other. A sector the partner's rim
+///   passes is cut by it, the half beside the gap taking the gap's; there a half
 ///   of this operand's own rim takes its side off the caps' line
 ///   (`own_rim_cap`, [`rim_half_in_cap`]), and any other edge needs none
 ///   or refuses.
@@ -2865,16 +2866,18 @@ fn site_fan<T: Decide>(
         Some(_) => wall || cap,
     };
     // A whole sector's side of the partner's cap: none where its rim
-    // passes the sector.
+    // passes the sector. The cap's normal leans to the gap across a
+    // convex rim, which puts the gap outside it, and away from it across
+    // a reflex one.
     let sector_cap = |q: usize| match partner {
         None => Some(true),
-        Some(r) if q == r.gap => Some(false),
-        Some(r) if q == (r.gap + 2) % 4 => Some(true),
+        Some(r) if q == r.gap => Some(!r.convex),
+        Some(r) if q == (r.gap + 2) % 4 => Some(r.convex),
         Some(_) => None,
     };
     // The half of a sector the partner's rim passes that lies beside
     // sector `p`.
-    let half_cap = |p: usize| partner.is_none_or(|r| p != r.gap);
+    let half_cap = |p: usize| partner.is_none_or(|r| (p == r.gap) != r.convex);
     let reals = &star.reals;
     let n = reals.len();
     let is_cap = |k: usize| matches!(reals[k % n].2, NodeCorner::Cap(..));

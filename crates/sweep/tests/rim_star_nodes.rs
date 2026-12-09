@@ -149,7 +149,8 @@ fn answer(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> String {
         ),
         Ok(other) => format!("ok {other:?}"),
         Err(topo::BooleanError::NodeUnbuilt { why, .. }) => format!("NodeUnbuilt({why:?})"),
-        Err(e) => format!("ERR {:?}", e.kind()),
+        Err(topo::BooleanError::ClassificationInvariant { what }) => format!("INV {what}"),
+        Err(e) => format!("ERR {:?} {}", e.kind(), format!("{e:?}").chars().take(300).collect::<String>()),
     }
 }
 
