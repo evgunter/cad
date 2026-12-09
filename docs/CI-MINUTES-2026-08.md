@@ -2678,7 +2678,13 @@ adds only to a scope holding a member that resolves them (`APP_PINNED`:
 editor-core, pncad, pncad-py, viewer) and the workspace kernel shard
 `--exclude`s; check-gate-features still reds either shard on any drift from
 `--workspace`, and ci-filter's selftest reds if gate-features comes to pin
-an app-shard member again. Timings: see the PR that landed it (below).
+an app-shard member again. Measured on the same workspace kernel scope
+(`--workspace --exclude …`): before, run 48247641802 (EPYC), doc-tests
+226 s (3m 36s compiling verbs, editor-core, pncad and serde_json), build
+716 s; after, PR 8795's run 48261674030 (Xeon 8573C, runner factor 1.09),
+doc-tests 9 s (only gate-features compiled), build 842 s. The build step
+compiles the same crate list in both runs, so the build difference comes
+from the runner. The app shard's doc-tests read 10 s and 8 s.
 
 ### Registry crates the gate recompiles
 
