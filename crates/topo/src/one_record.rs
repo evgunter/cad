@@ -304,6 +304,12 @@ impl ClassUnheld {
     }
 }
 
+/// Reviewer R2's mutant switch (probe branch only; unset, the code is
+/// the frozen head's).
+pub(crate) fn rv_mutant(name: &str) -> bool {
+    std::env::var("RV8550_MUTANT").is_ok_and(|m| m == name)
+}
+
 /// A cell's reading with the size it was read at (the reading's own
 /// magnitude, unreported), for choosing which cell a refusal names.
 type Read<T> = (EntityId, ClassReading, T);
@@ -375,6 +381,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band) {
                 Ok(decided) if decided.sign == Sign::Zero => return,
                 Ok(decided) => ClassReading::Definite(decided.margin),
+                Err(_) if rv_mutant("in_band_holds") => return,
                 Err(diag) => ClassReading::InBand(diag),
             };
         let read = (cell, reading, margin.abs());
@@ -396,11 +403,17 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             (Some(k), Some(o)) => Some((k, o)),
             (None, None) if own.kind() == kept.kind() => {
                 let Some(bound) = region_bound(body, f, own, kept, band) else {
+                    if rv_mutant("unread_holds") {
+                        continue;
+                    }
                     return unread(own.kind());
                 };
-                read("class_description_over_region", EntityId::Face(f), bound);
+                if !rv_mutant("no_region") {
+                    read("class_description_over_region", EntityId::Face(f), bound);
+                }
                 None
             }
+            _ if rv_mutant("unread_holds") => continue,
             (Some(_), _) => return unread(own.kind()),
             (None, _) => return unread(kept.kind()),
         };
@@ -408,13 +421,22 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             Some(((ko, kn), (oo, on))) => {
                 let k = geom::plane_offset(ko, kn, p);
                 let o = geom::plane_offset(oo, on, p);
-                read("class_cell_on_record", cell, k);
-                read(
-                    "class_description_on_record",
-                    cell,
-                    if agree { o - k } else { -o - k },
-                );
+                if !rv_mutant("no_cell_plane") {
+                    read("class_cell_on_record", cell, k);
+                }
+                if !rv_mutant("no_description_plane") {
+                    read(
+                        "class_description_on_record",
+                        cell,
+                        if agree || rv_mutant("ignore_facing") {
+                            o - k
+                        } else {
+                            -o - k
+                        },
+                    );
+                }
             }
+            None if rv_mutant("no_cell_curved") => {}
             None => read(
                 "class_cell_on_record",
                 cell,
@@ -423,7 +445,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         };
         for member in face.boundary() {
             let v = member.vertex();
-            if seen.insert(v) {
+            if seen.insert(v) && !rv_mutant("no_vertices") {
                 let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
                     unreachable!(
                         "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
@@ -436,6 +458,9 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             let Some(curve) = body.proven_edge(edge).certified() else {
                 continue;
             };
+            if rv_mutant("no_edge_samples") {
+                continue;
+            }
             for i in 1..(geom_brep::CERT_SAMPLES - 1) {
                 at(
                     EntityId::Edge(edge),
@@ -461,11 +486,17 @@ fn region_bound<T: geom_brep::ScalarLanes>(
     kept: &geom::Surface<T>,
     band: Band,
 ) -> Option<T> {
+    if rv_mutant("curved_unread") {
+        return None;
+    }
     let record = body.proven_face(f).record();
     let a = crate::face_normal::carrier_desc_on(record, own)?;
     let b = crate::face_normal::carrier_desc_on(record, kept)?;
     let cover = crate::cover::face_cover(body, f, band).ok()?;
     let ball = geom_brep::ExtentBall::of_cover(&cover).readable()?;
+    if rv_mutant("region_zero") {
+        return Some(T::zero());
+    }
     geom_brep::carrier_eq::displacement_over(&a, &b, ball)
 }
 
@@ -527,11 +558,14 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
                 reading,
             })
     };
-    let read: Vec<Option<ClassUnheld>> = (0..class.len()).map(unheld).collect();
+    let read: Vec<Option<ClassUnheld>> = (0..class.len())
+        .map(|i| unheld(i).filter(|_| !rv_mutant("never_refuses")))
+        .collect();
     if let Some(refusal) = class
         .iter()
         .zip(&read)
         .find_map(|(w, r)| r.as_ref().filter(|_| w.worn_outside))
+        .filter(|_| !rv_mutant("worn_outside_ignored"))
     {
         return Err(refusal.clone());
     }
@@ -553,7 +587,11 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
         .iter()
         .map(|&i| (i, class[i].worn_outside))
         .collect();
-    let kept = &class[kept_of(&worn, first_holding)];
+    let kept = &class[if rv_mutant("first_holding_kept") {
+        first_holding
+    } else {
+        kept_of(&worn, first_holding)
+    }];
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)

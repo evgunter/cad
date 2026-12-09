@@ -91,6 +91,8 @@ mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
 mod a_figure_eight_hole_cut_through_its_pinch;
+#[path = "rv8550_r2_displacement_probe.rs"]
+mod rv8550_r2_displacement_probe;
 #[path = "a_glued_class_is_read_whole.rs"]
 mod a_glued_class_is_read_whole;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]

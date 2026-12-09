@@ -7021,6 +7021,15 @@ impl OneRecordTokens {
                             .find(|(_, g)| g.surface == record)
                             .map(|(f, _)| f)
                     };
+                    if wearing(kept).is_none()
+                        && !moved.is_empty()
+                        && std::env::var("RV8550_PANIC_NO_KEPT_WEARER").is_ok()
+                    {
+                        panic!(
+                            "rv8550: no result face wears the kept record, {} moved faces skipped",
+                            moved.len()
+                        );
+                    }
                     let kept_face = wearing(kept)?;
                     let facing = result.proven_face(kept_face).record().sense;
                     let class = [
@@ -7037,7 +7046,7 @@ impl OneRecordTokens {
                             face: moved.first().copied().or_else(|| wearing(other))?,
                             facing: facing == charts_agree,
                             worn_outside: false,
-                            may_keep: false,
+                            may_keep: crate::one_record::rv_mutant("glue_keeps_either"),
                             moves: moved,
                         },
                     ];

@@ -968,7 +968,11 @@ fn reading<T: Decide>(
                 dir: a1,
             };
             let arm = reach.lever_from_either(pivot, first.foot(pivot));
-            let core = apart + Margin::levered(line_tilt(a1.get(), a2.get()), arm).value();
+            let core = if std::env::var("RV8550_MUTANT").is_ok_and(|m| m == "cyl_no_tilt") {
+                apart
+            } else {
+                apart + Margin::levered(line_tilt(a1.get(), a2.get()), arm).value()
+            };
             (CYL_REACH, cylinder_radius(r1, r2).value().abs() + core)
         }
         (
