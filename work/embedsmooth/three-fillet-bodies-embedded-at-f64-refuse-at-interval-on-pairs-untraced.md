@@ -343,3 +343,119 @@ at `Interval`, the barrel refuses so as built, turned and a hundred
 units off, and the barrel drawn off the dyadic grid refuses
 `Budget(Depth)` on the same two walls in those poses; both are
 `Embedded` mirrored.
+
+## 2026-12-09: the bracket traced past the pair budget (EMBEDSMOOTH lane bracket)
+
+Branch `embedsmooth/bracket` at main `2af09549c2` (PRs 8821 and 8822
+in), release, `f64`, default ε, fillet all round with the bore,
+`topo::clearance::embedded` asked directly of the body the blend built
+(temporary probe in `band_mixed_corner_reach.rs` and a print at each of
+`Bound::pair`'s two `walk.split` sites in `clearance.rs`, both
+removed), depth 40, `discharged / splits`.
+
+**Re-measured.** Fillet 0.249 still refuses `Budget(Pairs)`, now
+naming sphere `14v9` against sphere `53v3`: 50,241 / 65,249, of which
+25,015 discharged `outside` (vacuous, a cell decided off its face) and
+15,294 abandoned at the level that did not fit. With the pair budget
+raised to 1,048,576 it refuses `Budget(Depth { max_cell_depth: 40 })`,
+sphere `8v21` against sphere `51v3`,
+124,888 / 132,839. So the budget is not the answer: depth runs out too.
+
+| fillet | as built, 65,536 pairs |
+|---|---|
+| 0.149, 0.15, 0.16, 0.17 | Embedded, 2,816 / 2,561 at 0.149; 4,275 / 3,988 at 0.17 |
+| 0.18, 0.19, 0.2 | `Uncertified Departure`, plane `1v1` × torus `10v15` across `39v1` (below) |
+| 0.21, 0.22, 0.23, 0.24 | Embedded, 6,912 / 6,625 to 19,849 / 19,562 |
+| 0.245 / 0.248 | Embedded, 35,021 / 34,734; `Budget(Pairs)` (Embedded at 1M, 75,404 / 75,117) |
+| 0.249 | `Budget(Pairs)`; `Budget(Depth)` at 1M |
+
+**Where the pairs go.** Of 61,367 distance-test splits at 0.249 (the
+`Reading::Undecided` arm, every one on a pair that shares nothing:
+`sh` empty, so the touching branch never runs), 48,525 are six pairs
+of corner spheres. Each is a plate corner's top vertex-blend sphere
+against its bottom one (`8v21 × 51v3`, `14v9 × 53v3`, `22v3 × 46v3`,
+`50v3 × 57v3`, centres 0.002 apart in `z`), or a boss top corner's two
+(`20v3 × 39v11`, `17v5 × 61v23`, 0.002 apart in `x`): 10,908, 8,427,
+7,902, 7,300, 7,298, 7,290. Sphere against corner torus takes another
+6,400 (`8v21 × 52v11` 3,351, `49v5 × 53v3` 3,049). The touching branch
+split 3,883 times in all. Nothing is a tangent seam.
+
+**Why they split: the sphere's walk window is the whole sphere.**
+`clearance::window_of`'s `Surface::Sphere` arm (`clearance.rs:4022`)
+gives every sphere face `full_turn() × full_latitude()`; a cylinder,
+torus and spindle face take the span their boundary covers
+(`cover::bounded_chart_window`, `cover.rs:1732`, PRs 7786 and 8114).
+Each corner patch is an octant, one-eighth of that window. Two such
+spheres of one radius with centres 0.002 apart cross each other
+along the circle in their bisecting plane (`z = 0.25` at a plate
+corner), which runs 0.001 off each face's boundary arc (its equator,
+or a meridian on a sphere whose axis is `x` or `y`), and so it runs
+inside both windows. A cell off its face but holding that boundary
+arc is never decided `Outside`
+(`self.region.ask`, `clearance.rs:2426`), and its box meets the other
+sphere's cell there. So the walk halves both cells toward a contact of
+the carriers that is not on either face. At 1M pairs the last pair is
+`8v21` at `u ∈ (6.2801, 2π)`, `v ∈ (−0.00307, 0)`, a cell wholly below
+its face's equator, against `51v3` at its pole cap,
+`v ∈ (−π/2, −π/2 + 0.0061)`, box separation `[0, 2.2e-3]`. Of
+`8v21 × 51v3`'s 8,427 splits at 65,536 pairs, 5,337 hold an `8v21`
+cell at `v ≤ 0`, off the face. The split rule (`split_by`, metric
+for the injectivity question, `clearance.rs:2741`) halves all four
+axes of the two cells. By an estimate, not a count, parting the
+off-face cells takes about 42 splits (four axes, each needing
+`log₂(π·r / 5e-4)` ≈ 10.6 halvings), two past the depth floor. At 0.248
+the gap is twice as wide and the estimate drops to 38.
+
+**Measured with the window narrowed** (temporary: the sphere arm read
+`injective::Boundary::extent`, the outer loop's chart hull, widened to
+the pole's latitude where it ends within 0.01 of it; not a sound door,
+an experiment):
+
+| window | 0.249 | 0.248 | 0.245 | 0.149 |
+|---|---|---|---|---|
+| main (whole sphere) | `Budget(Pairs)`; `Budget(Depth)` at 1M | `Budget(Pairs)` | 35,021 / 34,734 | 2,816 / 2,561 |
+| `u` and `v` narrowed | Embedded, 6,163 / 5,914, 249 candidates | 4,670 / 4,421 | 3,582 / 3,333 | 2,560 / 2,311 |
+| `v` alone narrowed | Embedded, 63,974 / 63,697, 277 candidates | 33,781 / 33,504 | not asked | not asked |
+
+Narrowed, the 0.249 receipt is flat in the gap: it is a slow
+certification bought by a wide window, not a near-crossing.
+Narrowing `v` alone holds at 98% of the budget.
+
+**The 0.18–0.20 refusal** is a separate exit (below the size the row
+pins, which asks only 0.14, 0.149 and 0.249 and builds without
+asking the door): plane `1v1` (the plate's top) against torus `10v15`
+(the inset corner of the boss's `(0.5, 3.5)` corner, ring `(0.4, 0.2)`
+at 0.2) across their arc `39v1`, `Departure`, depth 40, the last cells
+the plane's around the arc's end vertices `(0.3, 3.7)` and `(0.7, 3.3)`
+where it runs on tangent into the bands' straight feet, the torus's
+at its tube bottom `v = 3π/2` and its span's end `u = 3π/2` or `2π`.
+Unchanged by the window experiment. Filed on EMBEDCORNER as
+`work/embedcorner/the-bracket-at-fillet-0-18-to-0-2-refuses-departure-at-its-inset-tori-line-arc-tangent-vertices.md`.
+
+### Options (nothing built)
+
+1. **A sphere arm for the chart-window door.** Add a sphere case to
+   `cover::ChartChannels::of`. `v` is the meridian circle, radius
+   `r`, with the slack `π·envelope/r`. `u` is on a circle of radius
+   `r·cos v`, so it needs the cone row's radius floor
+   (`work/embedwalk/a-cone-faces-walk-window-is-its-whole-turn.md`)
+   and a whole turn where the hull reaches a pole. Every octant here
+   has a pole as a corner, so read as written that arm gives `v` alone:
+   63,974 of 65,536, holding with 2% to spare and not measured in any
+   other pose. To get the measured 6,163, `u` at a pole needs its own
+   argument (the two meridian rows hold `u` exactly, and the loop's lift
+   joins them by a run along the pole latitude). This is EMBEDWALK's
+   ground and a carrier the window door refuses today. Cost: M.
+2. **The window off the certificate's face extent.** `window_of` could
+   read `injective::face_extent` (`injective.rs:3529`, which already
+   places a pole by `reaching_its_singular_points`) for a sphere. That
+   is a second door beside `bounded_chart_window`, which PR 8114 made
+   the one door, and `face_extent` is read at a band that `window_of`
+   does not take. It matches the experiment. Cost: S–M. Same ground.
+3. **The budget.** Depth 40 and 65,536 pairs both run out. A body
+   0.002 short of its limit would need over 132,839 pairs and over 40
+   levels, and the next 0.0005 would need more. A budget question,
+   and it only moves the refusal to a narrower gap.
+
+I would take 1 with the pole argument, because it keeps one window door.
+The orchestrator places it.
