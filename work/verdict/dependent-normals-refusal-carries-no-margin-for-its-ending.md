@@ -6,6 +6,8 @@ status: open
 opened: 2026-10-01
 priority: P3
 cost: E
+parent: blend-payloads-outside-the-margin-family
+rides_with: blend-payloads-outside-the-margin-family
 ---
 
 

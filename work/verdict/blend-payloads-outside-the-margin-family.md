@@ -1,12 +1,12 @@
 ---
 id: blend-payloads-outside-the-margin-family
 kind: issue
-title: blend payloads outside the seven-field margin family: two dropped margins and the sweep's third blind spot
+title: support_coaxiality's decided refusal drops its margin (SpineUnsupported, ChamferArmUnsupported), and ClassifiedMargin is missing from the prelude its payloads are matched through
 status: open
 opened: 2026-09-04
 refs: [934, 931, 925]
 priority: P1
-cost: D
+cost: E
 ---
 
 Found by the FILLET-E3 review (PR 1763). E3 fixed the seven
@@ -142,3 +142,28 @@ unit without an announced seam. Row 4 is LIB's.
 ## Pointer (FILLET sweep, 2026-09-06)
 
 Former `refs` `bare-f64-margin-payload-family` named FILLET items now deleted with that program's directory: `bare-f64-margin-payload-family` — FILLET E3, closed (PR 1763). Recoverable at the sweep SHA in `docs/DOC-LEDGER.md` (sweep 7).
+
+## Re-scoped (VERDICT triage, 2026-12-09)
+
+The four items above have diverged:
+
+1. **`support_coaxiality` drops its decided margin — still true, and
+   this row's core.** It now uses `classify_reported`, but on a decided
+   non-coaxial sign it refuses `BlendError::SpineUnsupported { edge,
+   supports }` with no number, and the chamfer's `classify_arm` maps
+   that to `ChamferArmUnsupported`, also without one.
+   `SpineUnsupported` is still raised margin-free from the table miss
+   too, so a sibling variant (or field) carrying `ClassifiedMargin`, for
+   both verbs, still fits. BAND's `dependent-normals-refusal-carries-no-margin-for-its-ending`
+   is the same class at another variant and is claimed into this
+   program to ride with it.
+2. **`corner_at` folds a neighbour's outcome** — reach shrunk since
+   band/bracket-end-vocabulary; moved onto CARVEREST's
+   `corner-config-indeterminate-has-no-real-body-witness`, which owns
+   whether any body reaches the tag at all.
+3. **The margin-sweep census** — the live instance is gone
+   (`MeterError::CurvatureHeadroom` carries the classified verdict;
+   PROFILE's payload margins are `Told`). Dropped.
+4. **Prelude matchability** — `pncad::prelude`'s blend payload block
+   states the rule ("a curated list owes MATCHABILITY"), yet
+   `ClassifiedMargin` (and its `Sign`) are absent. Rides with item 1.
