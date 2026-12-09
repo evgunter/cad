@@ -66,3 +66,11 @@ against today's tree for whether it still holds, re-priced off legacy
   - nothing pins that `ObliqueMixedCorner`'s margin stays unquoted.
 
   A successor working in battery.rs's cap code should fold the first two together. The lever split at the mixed corner is scheduled as BAND's `decided-feet-and-mixed-corner-refusals-end-on-a-lever-their-in-band-sibling-does-not`. PR 8815's fix pass now owes the `Band` matchability row and the `ClassifiedMargin::of` routing, because it merges second.
+- 2026-12-09 — **PR 8815 merged** (head 8fa87d4d32, gate ok and python suite green). Review tier for its fix pass: **orchestrator's read**, with no delta review. The source delta is a one-line routing through `ClassifiedMargin::of` and a wording change. The rest is tests (each new arm pin was mutant-checked red by the lane), a census listing and a dev-dependency. The python-suite red that 8814 left on main (four prelude names missing from the binding census) was cured here. It is logged as the third instance on GREEN's `the-python-suite-skipped-a-diff-that-changed-pncads-reexports` (P3). **Class lesson for this program:** a PR that adds prelude names must run `crates/pncad-py/tests/test_binding_census.py` itself, because the gate may skip it.
+- 2026-12-09 — **Sitting ends; track handed back `ready`.** No VERDICT row at P0/P1 is dispatchable. `pair-doors-outside-the-three-do-not-check-document-identity` (P1) is parked on 8455. Left for a successor:
+  - P2 `part-per-node-logs-dropped-with-nested-evaluation`
+  - P3 `k-lint-roster-wants-a-kernel-side-vocabulary`
+  - P3 `sphere-and-torus-loops-keep-hand-listed-carrier-refusals` (its body carries 8812's review context, so a successor picks it up as cheaply as this sitting)
+  - P4 `should-classify-replays-error-enum-arms-be-deleted` (parked on 8455)
+
+  Merged this sitting: 8807, 8809, 8810, 8811, 8812, 8814, 8815, 8816, and 8808 (closed with no design change, per Ev). All lanes were reclaimed. No design-fork or second-reviewer rows were recorded (Fable outage, PR 8811).
