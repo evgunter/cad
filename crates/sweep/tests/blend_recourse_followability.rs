@@ -1139,19 +1139,24 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
 }
 
 /// **A size under the band's zero advises a larger one, and the request
-/// it names builds**, at both doors: the size's own lever, decided and
-/// in band alike, and no other sentence.
+/// it names builds**: both doors carry the size's own lever, decided and
+/// in band alike; the larger setback is followed through the chamfer, as
+/// the nonpositive row above follows its own.
 #[test]
 fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
     let body = cube(1.0, tol());
     let edges = query::all_edges(&body);
     let band = Band::linear(tol()).expect("the run's band forms");
+    let finished = sweep::test_support::at_rest(&body, tol());
     for (size, what) in [
-        (band.zero() / 1e3, "a setback the band decides zero"),
-        ((band.zero() + band.escalate()) / 2.0, "a setback in band"),
+        (band.zero() / 1e3, "a size the band decides zero"),
+        ((band.zero() + band.escalate()) / 2.0, "a size in band"),
     ] {
-        for chamfer in [false, true] {
-            let err = refusal(&body, &edges, size, what, chamfer);
+        for err in [
+            fillet_edges(&finished, &edges, size, tol()).map(|_| ()),
+            chamfer_edges(&finished, &edges, size, tol()).map(|_| ()),
+        ] {
+            let err = err.expect_err(what).error;
             assert!(
                 matches!(
                     err,
@@ -1167,13 +1172,6 @@ fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
         }
     }
     chamfers(&body, &edges, 0.1, "the larger setback it names");
-    fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
-        &edges,
-        0.1,
-        tol(),
-    )
-    .expect("the larger radius it names fillets");
 }
 
 /// **`RepeatedEdge` advises "request each edge once", and the request

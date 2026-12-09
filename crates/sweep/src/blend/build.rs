@@ -71,11 +71,12 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey
 
 use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
-use super::battery::{BlendRequest, ball_side, classified, run_battery, sided};
+use super::battery::{BlendRequest, ball_side, run_battery, sided};
 use super::chain::Link;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{
-    BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal, classify,
+    BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal,
+    ClassifiedMargin, classify_reported,
 };
 use geom_core::Tol;
 
@@ -230,22 +231,19 @@ fn repeated_edge_gate(edges: &[EdgeKey]) -> Result<(), BlendError> {
 /// in band or (at an enclosure scalar) straddling zero, escalates
 /// [`BlendError::Escalated`] over the chain. Every predicate after this
 /// one reads a size the band certifies positive.
-fn request_size<T: Decide + Bounds>(size: T, band: Band) -> Result<Size<T>, BlendError> {
+fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     let refused = |refusal| BlendError::Size { refusal };
     let size = Size::given(size).map_err(|r| refused(BlendSizeRefusal::Size(r)))?;
-    match classify(
-        BlendSite::Chain,
-        BlendDecision::Size,
-        Margin::of(size.get()),
-        band,
-    )? {
+    let decision = BlendDecision::Size;
+    let decided = classify_reported(BlendSite::Chain, decision, Margin::of(size.get()), band)?;
+    match decided.sign {
         Sign::Positive => Ok(size),
-        Sign::Zero => Err(refused(BlendSizeRefusal::Band(classified(
-            BlendDecision::Size,
-            size.get(),
+        Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin {
+            predicate: decision.predicate(),
+            reading: decided.margin,
             band,
-            Sign::Zero,
-        )))),
+            sign: Sign::Zero,
+        }))),
         Sign::Negative => unreachable!(
             "fillet3_size decided a minted size negative: the mint admits only a size above \
              zero somewhere"
