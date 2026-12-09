@@ -166,8 +166,9 @@ impl<T: SpanLocate> Pcurve<T> {
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
     /// or whose azimuth is read off a pole end's reduced radial;
-    /// `NetUnbounded` for a net whose stretch has no positive width or
-    /// weight.
+    /// `NetUnbounded` for a net whose stretch has no positive weight. A
+    /// net read at a point (`t₀ = t₁`) holds both one-sided derivatives
+    /// there.
     pub fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
         match (t0.structure_bracket(), t1.structure_bracket()) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
@@ -355,7 +356,8 @@ fn focal_rate_box<T: SpanLocate>(
 }
 
 /// A general (2-D NURBS) image's rate box over `[t0, t1]`
-/// ([`net_rate`] on each Bézier stretch of the span, hulled).
+/// ([`net_rate`] on each Bézier stretch of the span, hulled); at a
+/// point, the derivative there ([`point_rate`]).
 fn net2_rate_box<T: SpanLocate>(
     image: &geom::NurbsCurve2<T>,
     t0: T,
@@ -367,6 +369,14 @@ fn net2_rate_box<T: SpanLocate>(
     let (lo, hi) = image.domain();
     if !(a >= lo && b <= hi) {
         return Err(NoSpeedBound::OutsideDomain);
+    }
+    if a == b {
+        let [below, above] = [geom::ParamSide::Below, geom::ParamSide::Above]
+            .map(|side| image.ders1_from(T::from_f64(a), side).1);
+        return Ok(window(
+            point_rate(below.x, above.x),
+            point_rate(below.y, above.y),
+        ));
     }
     let range = ParamRange::new(a, b).ok_or(NoSpeedBound::NotASpan)?;
     let homogeneous = |i: usize| {
@@ -382,6 +392,15 @@ fn net2_rate_box<T: SpanLocate>(
         acc = Some(acc.map_or(w, |o| o.hull(w)));
     }
     acc.ok_or(NoSpeedBound::NotASpan)
+}
+
+/// **A net's rate at a point parameter**, from its derivative read from
+/// below and from above ([`geom::NurbsCurve2::ders1_from`]): the two
+/// one-sided derivatives' hull, one value where the net is `C¹` there.
+/// A stretch restricted to a point has no width to difference its net
+/// over, so a point is read through the derivative instead.
+pub(super) fn point_rate<T: Real>(below: T, above: T) -> Range<T> {
+    (below.min(above), below.max(above))
 }
 
 /// **The rate of one Bézier stretch** of a rational net over its

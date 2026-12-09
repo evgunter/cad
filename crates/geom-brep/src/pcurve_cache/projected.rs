@@ -1441,7 +1441,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// it, in the frame [`Self::frame_box_clipped`] reads the point in:
     /// a conic's `−a·sin t + b·cos t` and a line's direction rotated as
     /// [`Self::conic_box`] rotates the point, a net's stretches' quotient
-    /// rate (`rate::net_rate`) rotated as the net's box is.
+    /// rate (`rate::net_rate`), or at a point its derivative
+    /// (`rate::point_rate`), rotated as the net's box is.
     fn frame_rate_clipped(&self, k: usize, t0: T, t1: T) -> Result<FrameBox<T>, NoSpeedBound> {
         let knots = self.breaks.knots();
         let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
@@ -1461,21 +1462,31 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 // `part` lies in the piece, and a net image's pieces cut
                 // its knot domain, so no domain test is owed here: the
                 // asked span's is `rate_box`'s, before any piece clips it.
-                let homogeneous = |i: usize| {
-                    let (c, w) = (net.control()[i], net.weights()[i]);
-                    [c.x * w, c.y * w, c.z * w, w]
+                let [x, y, z] = if part.start() == part.end() {
+                    let [below, above] = [geom::ParamSide::Below, geom::ParamSide::Above]
+                        .map(|side| net.ders1_from(T::from_f64(part.start()), side).1);
+                    [
+                        super::rate::point_rate(below.x, above.x),
+                        super::rate::point_rate(below.y, above.y),
+                        super::rate::point_rate(below.z, above.z),
+                    ]
+                } else {
+                    let homogeneous = |i: usize| {
+                        let (c, w) = (net.control()[i], net.weights()[i]);
+                        [c.x * w, c.y * w, c.z * w, w]
+                    };
+                    let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
+                        .ok_or(NoSpeedBound::NotASpan)?;
+                    let mut acc: Option<[(T, T); 3]> = None;
+                    for (controls, ends) in stretches {
+                        let r = super::rate::net_rate(&controls, ends)?;
+                        let r = [r[0], r[1], r[2]];
+                        acc = Some(acc.map_or(r, |o| {
+                            core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
+                        }));
+                    }
+                    acc.ok_or(NoSpeedBound::NotASpan)?
                 };
-                let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
-                    .ok_or(NoSpeedBound::NotASpan)?;
-                let mut acc: Option<[(T, T); 3]> = None;
-                for (controls, ends) in stretches {
-                    let r = super::rate::net_rate(&controls, ends)?;
-                    let r = [r[0], r[1], r[2]];
-                    acc = Some(acc.map_or(r, |o| {
-                        core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
-                    }));
-                }
-                let [x, y, z] = acc.ok_or(NoSpeedBound::NotASpan)?;
                 let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
                     (x, y)
                 } else {
