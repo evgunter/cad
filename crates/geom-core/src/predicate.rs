@@ -2115,9 +2115,10 @@ impl Shows {
     /// **The standing of a reading of this class**, the class of the
     /// ending [`Self::ending`] gives it, as [`crate::ladder::Refusal::recourse`]
     /// renders each standing: an offer is ranked by its margin (`read`, the
-    /// reading it offers on); a lever alone is in band; a size only a
-    /// tolerance below the floor decides, and a margin that could not be
-    /// read, are limits no tolerance moves; a reading on the refused side
+    /// reading it offers on); a lever alone, or with the note a margin
+    /// that could not be read carries, is in band; a size only a
+    /// tolerance below the floor decides is a limit no tolerance moves; a
+    /// reading on the refused side
     /// of stored data is a defect.
     fn standing(
         &self,
@@ -2131,8 +2132,12 @@ impl Shows {
                 RefusedReading::AsShown => Ok(Refusal::InBand),
                 RefusedReading::Defect(_) => Err(Aborts),
             },
-            Self::Unresolved | Self::Past => Ok(Refusal::InBand),
-            Self::Floor | Self::Unreadable => Ok(Refusal::Limit),
+            // An unreadable margin ends in the lever and a note that it
+            // may be a defect: the move it offers, in band. A ladder keeps
+            // it as a limit (`crate::ladder::Kept::of`), which is that
+            // climb's control, not the reading's ending.
+            Self::Unresolved | Self::Past | Self::Unreadable => Ok(Refusal::InBand),
+            Self::Floor => Ok(Refusal::Limit),
         }
     }
 

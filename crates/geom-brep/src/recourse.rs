@@ -636,13 +636,10 @@ pub const INCIDENCE_UNSHOWN: LeverOnly = LeverOnly {
 
 impl LeverOnly {
     /// The standing of [`Self::recourse`]'s ending ([`Standing`]): the
-    /// lever, a limit where the margin could not be read.
-    pub fn standing(self, arm: RefusedArm<'_>, _at: impl Into<ReadAt>) -> Standing {
-        Ok(if arm.unreadable() {
-            Refusal::Limit
-        } else {
-            Refusal::InBand
-        })
+    /// lever, in band, with or without the note a margin that could not
+    /// be read carries (the move is what the words offer either way).
+    pub fn standing(self, _arm: RefusedArm<'_>, _at: impl Into<ReadAt>) -> Standing {
+        Ok(Refusal::InBand)
     }
 
     /// The one ending a refusal of this decision carries on `arm`, read

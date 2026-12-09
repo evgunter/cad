@@ -1303,12 +1303,16 @@ impl NotFinished {
     /// 1. any definite finding aborts, whatever stands beside it;
     /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
     ///    no tolerance clears it, so none is offered for the rest;
-    /// 3. else, among the findings in band, the refusal offers a tolerance
-    ///    only where every one offers one, and then the binding one, the
-    ///    smallest, which decides every other margin too; where any offers
-    ///    none (in band with no margin, or a margin no run's tolerance
-    ///    decides), only moving the geometry clears them all, so it is in
-    ///    band with no margin;
+    /// 3. else, where any finding is in band, the refusal offers a
+    ///    tolerance only where every finding left (in band, or at the
+    ///    kernel's limit) offers one, and then the binding one, the
+    ///    smallest, which decides every other margin too. Where any offers
+    ///    none it is in band with no margin, the move: a finding in band
+    ///    with no margin, or a margin no run's tolerance decides, is
+    ///    cleared by moving the geometry alone; and beside a finding at
+    ///    the kernel's limit no tolerance clears both, since tightening
+    ///    does not settle that limit and loosening, its last resort, widens
+    ///    the band the margins sit in;
     /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
     ///
     /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
@@ -1331,15 +1335,13 @@ impl NotFinished {
         if standings.contains(&Refusal::Limit) {
             return Ok(Refusal::Limit);
         }
-        let in_band: Vec<Refusal> = standings
+        if !standings
             .iter()
-            .copied()
-            .filter(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
-            .collect();
-        if in_band.is_empty() {
+            .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
+        {
             return Ok(Refusal::Unsettled);
         }
-        let offers: Option<Vec<(geom_core::Indeterminate, f64)>> = in_band
+        let offers: Option<Vec<(geom_core::Indeterminate, f64)>> = standings
             .iter()
             .map(|s| match s {
                 Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
@@ -1349,6 +1351,12 @@ impl NotFinished {
         Ok(offers
             .and_then(|offers| {
                 offers.into_iter().min_by(|(a, x), (b, y)| {
+                    // Two margins offering one tolerance are ranked by their
+                    // predicate, then by their whole reading's `Debug`, only
+                    // so the pick does not depend on the findings' order:
+                    // `MarginDiag` (a value, an enclosure, or poison, with
+                    // its tag) has no total order of its own to break the
+                    // tie with, and either pick offers the same tolerance.
                     x.total_cmp(y)
                         .then_with(|| a.predicate.cmp(&b.predicate))
                         .then_with(|| format!("{a:?}").cmp(&format!("{b:?}")))
@@ -2221,6 +2229,29 @@ pub(crate) mod standing_tests {
         );
     }
 
+    /// **A margin beside a finding at the kernel's limit refuses in band,
+    /// with no tolerance offered**, in either order: tightening does not
+    /// settle the limit, and its last resort, loosening, widens the band
+    /// the margin sits in. Alone, the limit stands unsettled. Red where the
+    /// margin's tolerance is offered over the finding it cannot clear.
+    #[test]
+    fn a_margin_beside_a_finding_at_the_kernels_limit_offers_no_tolerance() {
+        let (name, unsettled) = crate::test_support_samples::validation_error_samples()
+            .into_iter()
+            .find(|(_, f)| f.refusal() == Ok(Refusal::Unsettled))
+            .expect("a sample at the kernel's limit");
+        assert_eq!(
+            standing(vec![unsettled.clone()]),
+            Ok(Refusal::Unsettled),
+            "{name} alone"
+        );
+        assert_eq!(
+            alike_either_way(in_band(), unsettled),
+            Ok(Refusal::InBand),
+            "{name} beside a margin"
+        );
+    }
+
     /// **A tie whose two sides stay within the zero of each other
     /// refuses unbuilt**: no act reads a lune narrower than the zero.
     #[test]
@@ -2365,6 +2396,69 @@ pub(crate) mod standing_tests {
         ),
     ];
 
+    /// **Row-2 lanes whose words name a workaround lever**: the kernel
+    /// has not built the lane (row 2, "not yet"), and the words add what
+    /// the caller can do meanwhile by changing the model. Row 2 holds:
+    /// the lever avoids the lane, it does not make the kernel read it.
+    const ROW_TWO_WITH_A_LEVER: &[(&str, &str)] = &[
+        (
+            "ApproxLaneUnsupported",
+            "no offset-fit door at the interval scalar; check at f64",
+        ),
+        (
+            "CensusLaneUnsupported",
+            "a census lane not run here; the words name the model change",
+        ),
+        (
+            "SessionBoxUnshown",
+            "a cover the session box cannot show; the geometry moves inward",
+        ),
+        (
+            "SheetApexReached",
+            "no lane reads a spindle face's side at an apex; end the face there",
+        ),
+        (
+            "ChordScale",
+            "a chord past the reading's scale; shorter edges avoid it",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/ArmUnbounded",
+            "an unbounded arm the chart reads no region over",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/EdgeScale",
+            "an edge past the chart's scale",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/SeamBranch",
+            "a seam branch the chart region does not read",
+        ),
+        (
+            "WitnessCellCapExceeded",
+            "the witness's cell cap; simpler boundaries avoid it",
+        ),
+        (
+            "WitnessSegmentCapExceeded",
+            "the witness's segment cap; simpler boundaries avoid it",
+        ),
+        (
+            "ChartSingularityUndecided/SplineSide",
+            "a spline's side at a chart singularity, not read yet",
+        ),
+        (
+            "Pcurve/Certify/FittedLaneUnsupported",
+            "a fitted pcurve lane not built; a closed form avoids it",
+        ),
+        (
+            "ShellRoleUndecided/Props",
+            "a curved face's volume the kernel cannot measure yet; the cut moves",
+        ),
+        (
+            "TiedVertexUnread",
+            "two sides alike, or within the zero of each other: no act reads them yet",
+        ),
+    ];
+
     /// Whether `pattern` names the sample `name`: one of its `/`
     /// segments, or, where it holds a `/` itself, the name's start.
     fn names(name: &str, pattern: &str) -> bool {
@@ -2409,16 +2503,30 @@ pub(crate) mod standing_tests {
         );
     }
 
-    /// Whether a finding standing `standing` agrees with the class its
-    /// words end in, `ending` ([`ends`]): a defect aborts, and a way
-    /// through (not yet, a last resort, a sized tolerance or a lever)
-    /// stands typed.
-    fn ending_agrees(ending: Option<Ends>, standing: Result<Refusal, Aborts>) -> bool {
-        match ending {
-            Some(Ends::Defect) => standing == Err(Aborts),
-            Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever) => standing.is_ok(),
-            None => true,
+    /// **The class of ending a standing offers**: an abort a defect, and
+    /// a typed standing the ending its own recourse names
+    /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
+    /// move, unsettled the last resort, a limit "not yet".
+    fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
+        use geom_core::ladder::Ending;
+        match standing {
+            Err(Aborts) => Ends::Defect,
+            Ok(refusal) => match refusal.recourse() {
+                Ending::Sized(_) => Ends::Sized,
+                Ending::Move => Ends::Lever,
+                Ending::KernelLimit => Ends::KernelLimit,
+                Ending::NotYet => Ends::NotYet,
+            },
         }
+    }
+
+    /// Whether a finding standing `standing` agrees with the class its
+    /// words end in, `ending` ([`ends`]): exactly the class its standing
+    /// offers ([`standing_ends`]), so a finding in band cannot stand "not
+    /// yet", nor a row-2 one offer a tolerance. Words that end in no
+    /// recognised class say nothing either way.
+    fn ending_agrees(ending: Option<Ends>, standing: Result<Refusal, Aborts>) -> bool {
+        ending.is_none_or(|ending| ending == standing_ends(standing))
     }
 
     /// **Where `finding`'s standing and its words at rest part**, for a
@@ -2432,12 +2540,13 @@ pub(crate) mod standing_tests {
         (!ending_agrees(ends(&words), standing)).then(|| format!("{standing:?}: {words}"))
     }
 
-    /// **A finding's standing agrees with its ending, both ways**: one
-    /// whose words at rest end in a defect aborts, and one whose words
-    /// offer a way through (not yet, a last resort, a sized tolerance or
-    /// a lever) stands typed, unless it is listed as definite with a
-    /// lever by design, or as a payload not split yet. Every listed entry
-    /// names a sample that aborts, and every class of ending is reached.
+    /// **A finding's standing agrees with its ending, class for class**:
+    /// the class its words at rest end in (a defect, not yet, a last
+    /// resort, a sized tolerance, a lever) is the class its standing's
+    /// own recourse names ([`standing_ends`]), unless it is listed as
+    /// definite with a lever by design, as a payload not split yet, or
+    /// as a row-2 lane whose words name a workaround lever. Every listed
+    /// entry excuses a sample, and every class of ending is reached.
     #[test]
     fn a_finding_stands_as_its_ending_reads() {
         let mut wrong = Vec::new();
@@ -2448,19 +2557,28 @@ pub(crate) mod standing_tests {
             let standing = finding.refusal();
             let ending = ends(&words);
             reached.extend(ending);
-            let listed = DEFINITE_WITH_A_LEVER
+            let way_through = matches!(
+                ending,
+                Some(Ends::NotYet | Ends::KernelLimit | Ends::Sized | Ends::Lever)
+            );
+            // A listed definite or unsplit finding may abort though its
+            // words offer a way through; a listed row-2 lane may stand
+            // "not yet" though its words name a workaround lever.
+            let excused = DEFINITE_WITH_A_LEVER
                 .iter()
                 .chain(NOT_SPLIT)
-                .find(|(pattern, _)| names(&name, pattern));
-            if standing == Err(Aborts)
-                && let Some((pattern, _)) = listed
-            {
+                .find(|(pattern, _)| names(&name, pattern))
+                .filter(|_| way_through && standing == Err(Aborts))
+                .or_else(|| {
+                    ROW_TWO_WITH_A_LEVER
+                        .iter()
+                        .find(|(pattern, _)| names(&name, pattern))
+                        .filter(|_| ending == Some(Ends::Lever) && standing == Ok(Refusal::Limit))
+                });
+            if let Some((pattern, _)) = excused {
                 used.push(*pattern);
             }
-            // A listed finding may abort though its words offer a way
-            // through; none may stand typed beside a defect ending.
-            let agrees = ending_agrees(ending, standing)
-                || (listed.is_some() && !matches!(ending, Some(Ends::Defect)));
+            let agrees = ending_agrees(ending, standing) || excused.is_some();
             if !agrees {
                 wrong.push(format!("{name} {ending:?} {standing:?}: {words}"));
             }
@@ -2480,10 +2598,14 @@ pub(crate) mod standing_tests {
         ] {
             assert!(reached.contains(&class), "no sample ends {class:?}");
         }
-        for (pattern, why) in DEFINITE_WITH_A_LEVER.iter().chain(NOT_SPLIT) {
+        for (pattern, why) in DEFINITE_WITH_A_LEVER
+            .iter()
+            .chain(NOT_SPLIT)
+            .chain(ROW_TWO_WITH_A_LEVER)
+        {
             assert!(
                 used.contains(pattern),
-                "{pattern} ({why}) names no sample that aborts: drop it"
+                "{pattern} ({why}) excuses no sample: drop it"
             );
         }
     }

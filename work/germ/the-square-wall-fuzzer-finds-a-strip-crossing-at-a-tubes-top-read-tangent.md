@@ -203,3 +203,4 @@ Degeneracy { tangent: 4.360278114187178, top: 1.7978392108375374e-9 }:
 Tangent("section_torus_square_wall_fold_half")". The same class as
 this row's seed.
 - 2026-12-09 — another seed, from `embedcorner/gate-standing`'s topo lib run after merging main `06ad98a850` (dev build, default ε): `CAD_FUZZ_SEED=0x6aa1ac769965dfb1 CAD_FUZZ_EFFORT=1`, 5 mismatches, each "a strip crossing at a tube circle's top" read `Tangent("section_torus_square_wall_fold_half")`. The branch does not touch the section certificate.
+- 2026-12-09 — another seed, from PR 8269's hosted `test (kernel)` (run 48351870963, head `b823bb5eef`): `CAD_FUZZ_SEED=0xbaeec5c2c063a1d2 CAD_FUZZ_EFFORT=1` reds the row at `square_search.rs:703`, on the head and on main `06ad98a850` alike (replayed by the PR's re-reviewer).

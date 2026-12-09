@@ -1251,14 +1251,14 @@ impl MergeCoplanarError {
             Self::ResultNotClosed { errors } => write!(
                 f,
                 "the body the coplanar merge produced is not structurally sound ({} \
-                 findings), so the merge is not kept{}",
+                 findings), so the merge is refused{}",
                 errors.len(),
                 defect()
             ),
             Self::GroupNotClosed { errors } => write!(
                 f,
                 "one group of faces the coplanar merge joined is not structurally sound once \
-                 joined ({} findings), so that group is left unmerged{}",
+                 joined ({} findings), so that group is left unmerged and the run continues{}",
                 errors.len(),
                 defect()
             ),

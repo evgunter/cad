@@ -5890,10 +5890,12 @@ impl ValidationError {
     ///   and a payload not yet split by cause abort (a body the door built
     ///   wrong, or a finding a reader cannot class).
     ///
-    /// **One rule over every arm**: a margin that could not be read, ended
-    /// in its lever and a note, stands as a ladder keeps it, a limit no
-    /// tolerance moves ([`geom_core::ladder::Kept::of`]); where its words
-    /// end in a defect instead, the arm's decision says so itself.
+    /// **A margin that could not be read** stands as its arm's ending
+    /// reads, like every other: ended in its lever and a note (an
+    /// unreadable margin may be a defect worth reporting), it stands in
+    /// band, the move its words offer; ended in a defect, it aborts. A
+    /// ladder keeps such a margin as a limit ([`geom_core::ladder::Kept::of`]),
+    /// which is that climb's control, not this standing.
     ///
     /// **Where a payload's ladder standing and its words part, the words
     /// decide**: a payload's own `refusal()` that a climb reads to keep or
@@ -5914,7 +5916,7 @@ impl ValidationError {
     pub fn refusal(&self) -> Standing {
         use crate::merge_faces::MergeCoplanarError as Merge;
         let rest = Reading::AtRest;
-        let standing = match self {
+        match self {
             // A payload's own standing, beside its ending.
             Self::ApproxCertification { error, .. } => classify_offset_fit(error).2,
             Self::EdgeCertification { error, .. } => classify_certify(error).2,
@@ -6035,7 +6037,10 @@ impl ValidationError {
                 Undecidable::MayOverlap => Err(Aborts),
             },
             // A lane the kernel does not run here, or a bound it cannot
-            // tighten: row 2.
+            // tighten: row 2. Where its words name a change to the model
+            // that avoids the lane, row 2 still holds: the lever steps
+            // round the lane, it does not make the kernel read it
+            // (`finish::standing_tests::ROW_TWO_WITH_A_LEVER`).
             Self::ApproxLaneUnsupported { .. }
             | Self::SheetApexReached { .. }
             | Self::SessionBoxUnshown { .. }
@@ -6122,10 +6127,6 @@ impl ValidationError {
             | Self::StaleNullFaceOwnership { .. }
             | Self::NullEdgeAtRest { .. }
             | Self::NullFaceAtRest { .. } => Err(Aborts),
-        };
-        match standing {
-            Ok(Refusal::Margin(cause)) if cause.margin.is_invalid() => Ok(Refusal::Limit),
-            standing => standing,
         }
     }
 }
