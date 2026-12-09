@@ -88,6 +88,16 @@ more than the work of running it.
   the schedule is discrete (a repeated halving, say), it lands at that
   schedule's coarsest step. ε and rounding sit outside this choice,
   exactly as the promise says ("honestly δ + ε").
+- **A count is the ceiling of a window over a step, with nothing
+  added.** No slack is added for rounding, and no ε is read. A window
+  that is a whole number of steps is counted by its last bit, so two
+  builds of one geometry whose stored spans differ by a rounding may
+  differ there by one piece, and both keep the promise. A step solved from δ meets such a
+  window only by coincidence. A constant that a window is compared
+  with would meet one by construction if it were a round fraction of a
+  turn, because a quarter, a half and a whole turn are the windows
+  bodies have. So such a constant sits off the round fractions
+  (`MAX_ANGULAR_TURNS`, below).
 - **Derived numbers are written as derived.** A constant that follows
   from a lane's theorem is computed from it, never typed in by hand.
   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
@@ -96,13 +106,16 @@ more than the work of running it.
   grid did not place creates triangles the cell bound does not
   cover. So a lane chords its rims at its own grid step, and its
   first guess is then rarely corrected there. The chord pass states this once
-  (`chords::tighten`): on each chart axis, a boundary's chord count is
-  at least its image's speed along that axis times the parameter span,
-  over the face's lattice step on that axis. The image is the one the
-  face's lane reads: on the curved lane an iso circle, which moves at
-  unit speed along its own axis; on the trimmed lane's cone, sphere,
-  torus and spindle arms and the NURBS lane the stored row, whose speed
-  is `geom_brep::Pcurve::speed_bound`.
+  (`chords::tighten`): each boundary chord's image, on each face of the
+  edge that reads a lattice, spans at most one lattice step on each
+  chart axis, certified per piece of the edge from the image's speed
+  bound over that piece. The pieces are a dyadic partition of the
+  edge, each at its own count and never more chords in all than its
+  roots at one count each: the whole edge, or each sub-arc between its
+  crease joints, whose carrier share is `n/m` of the edge's `n`
+  (`schedule.rs`), so a boundary is chorded finely only where its
+  image is fast. The image is the face's stored row, whose speed is
+  `geom_brep::Pcurve::speed_bound`.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
@@ -119,7 +132,21 @@ more than the work of running it.
 
 These are not sizing, and each says which kind it is where it is
 defined:
-- **structural:** `MAX_ANGULAR_STEP` keeps angle unwrapping unambiguous;
+- **structural:** `MAX_ANGULAR_TURNS` is the widest piece of an
+  angular window, in turns: 9/64, derived from `PIECES_PER_TURN`
+  (N = 8) as (N + 1)/N². So a closed rim, however its edges divide
+  it, is a polygon of at least eight chords, and a vertex seen at both
+  ends of a period has lattice lines between its copies. Among the
+  widths that keep a whole turn at eight pieces, it is the one that
+  puts every whole eighth of a turn furthest from a count's edge, 1/9
+  of a piece. It is applied once, in `sizing::turn_step`, the lesser
+  of a theorem's step and that fraction of a turn. An edge's carrier
+  counts its chords over that width (`sizing::turn_count`). A face's
+  row answers it as the width on an angle's axis
+  (`AnalyticRow::width`): the lattice counts its columns and rows over
+  it (`AnalyticRow::axis_count`), a chord schedule's pieces take their
+  width from it, and a cone's rows are laid from it. A step function
+  returns its theorem's step and nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
@@ -144,8 +171,11 @@ defined:
   ten refuse typed with a round budget spent, and of the rest those
   through or near the apex mesh at a small share of the triangles.
   They go when a cone face meshes without them.
-- **termination:** `trimmed::MAX_FOLD_ROUNDS` decides when the fold's
-  cure stops and the face refuses, and never changes a mesh's shape.
+- **termination:** `trimmed::MAX_FOLD_ROUNDS` (32) decides when the
+  fold's cure stops and the face refuses, and never changes a mesh's
+  shape. It is the most rounds a face that meshes was measured to take
+  (12, beside a sphere's pole) twice over, rounded up to a power of
+  two.
 - **termination:** `correction::MAX_CORRECTION_ROUNDS` (6) is the rounds a
   face's triangles read over δ may add points before it refuses typed.
   It is a budget, not a proof:
@@ -153,10 +183,11 @@ defined:
   row: no natural face of the suites came near it (the table is in
   PR 7615's body; `correction::MAX_CORRECTION_ROUNDS` says what a
   forced first guess takes).
-- **work:** `trimmed::MAX_SPHERE_EDGE_CHORDS` (2¹⁶) is the chords the
-  trimmed sphere's tightening may ask of one edge before it refuses
-  typed. It keeps one face's CDT at about a second in release, and its
-  measurement is stated where it is defined.
+- **work:** `schedule::MAX_PIECE_ASKS` (2¹²) bounds the pieces one
+  edge's chord schedule search asks. The search cuts the piece of
+  greatest count first, so past the bound every piece not yet cut keeps
+  its own count, none asking more than the last piece cut, and the
+  schedule still keeps the rim-chord rule.
 - **certificate resolution:** `geom_brep::patch_bound::RATIONAL_CERT_SPLITS`
   sets how tight the rational bound is.
 

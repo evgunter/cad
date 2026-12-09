@@ -44,3 +44,15 @@ Review tier: orchestrator's read (measurement only, no code).
   stale; the lane wrote a print-only door on its measurement branch instead.
   A local release build of topo took over 25 min under a contended build
   slot; hosted `probe.yml` carried the measurement.
+## 2026-12-06 — picked up (EMBEDCONE orchestrator)
+
+Track `active`. EMBED's third landing (PR 7983), `embed/stuck-typing`
+(PR 7974) and EMBEDCHART's `both-shared` (PR 8129) are all on main, so the
+plan's re-measure can run. Closed with receipts already on main:
+`a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`
+(PRs 8075, 8152: `psi` 0.4 and 0.45 `Embedded` in every leg) and
+`a-mirrored-cone-wedge-refuses-departure-at-its-apex-off-the-plain-frame`
+(every `−θ` pose asked `Embedded` on main). Seam to watch: EMBEDCORNER's
+open PR 8195 (`two-shared-arcs`) guards main's both-arcs conic reading,
+which `a-pair-sharing-two-arcs-of-one-conic…` and the parked quarter-turn
+row both read.

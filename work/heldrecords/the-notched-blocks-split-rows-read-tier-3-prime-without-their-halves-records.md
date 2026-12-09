@@ -2,11 +2,12 @@
 id: the-notched-blocks-split-rows-read-tier-3-prime-without-their-halves-records
 kind: issue
 title: The notched block's split rows read tier 3′ with no records where the split half holds its tip's edge–edge record
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: E
 refs: [the-doubled-lines-slit-rows-read-tier-3-prime-without-their-bodies-records]
+closed: 2026-12-07
 ---
 
 Found by the `heldrecords/doubled-line` lane (PR 8679), running topo,
@@ -46,3 +47,12 @@ them onto the offset clone, whose tip keys the offset keeps), and the
 row names and comments that say "with no records" say what they read.
 The pattern is PR 8679's split row in
 `crates/topo/tests/a_doubled_line_does_not_revert.rs`.
+
+## 2026-12-07 — closed by PR 8721 (`heldrecords/exemption-out`)
+
+The four rows read the half's own `records()`: `m3_pr3_split`'s
+`pseudomanifold_door` takes the records (the two offset rows carry the
+split's records onto the offset clone), and the first row is renamed
+`notched_block_halves_pass_the_pseudomanifold_door_over_their_records`;
+`bool1_r1_probes::coplanar_split_e2e_volume_and_watertight` reads
+`b.records()`. They pass with the exemption out.

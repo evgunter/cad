@@ -6461,7 +6461,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "finish", "join", "pieces", "reduce"],
+        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6563,19 +6563,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chorded_loops_do_not_bound_face",
             "domain_unread",
             "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
-            "lifted_column_off",
-            "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
             "self_touching_trim_loop",
-            "single_column_curved_face",
             "sphere_trim_shape",
             "step_not_positive",
             "tolerance_band_unformable",
@@ -6583,11 +6581,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "trim_loop_orientation",
             "unresolved_winding",
             "unsupported_curve",
-            "unsupported_curved_domain",
-            "unsupported_curved_shape",
             "unsupported_nurbs_face",
             "unsupported_surface",
-            "wrap_strip_turn",
         ],
         delegates: &[],
     },
@@ -6938,7 +6933,7 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
     ("empty_profile", 4),
-    ("escalated", 11),
+    ("escalated", 12),
     ("euler", 2),
     ("evaluation_of_another_document", 6),
     // `face` is also the face frame's operand slot (`operand_slot_tag`):

@@ -72,8 +72,12 @@ fn steps(delta: f64, major: f64) -> (f64, f64) {
     ((share / a).sqrt(), (share / MINOR).sqrt())
 }
 
-fn cap(h: f64) -> f64 {
-    h.min(FRAC_PI_4)
+/// `h`, asserted under `π/4` so the restated count is the kernel's: `π/4`
+/// is a sufficient bound under the angular cap, not the cap
+/// (`mesh::sizing::turn_step` is `pub(crate)`, so this file cannot ask it).
+fn uncapped(h: f64) -> f64 {
+    assert!(h < FRAC_PI_4, "a step {h} the angular cap may bind on");
+    h
 }
 
 fn count(span: f64, h: f64) -> usize {
@@ -113,7 +117,7 @@ fn sweep_row(major: f64, delta: f64, sweep: Revolution<f64>) {
     let mesh = tessellate(&body, delta, Tol::witness()).unwrap();
     assert_eq!(check_mesh(&mesh), Ok(()), "R/r {major} delta {delta}");
     let (hu, hv) = steps(delta, major);
-    let (nu, nv) = (count(uspan, cap(hu)), count(PI, cap(hv)));
+    let (nu, nv) = (count(uspan, uncapped(hu)), count(PI, uncapped(hv)));
     let label = format!("R/r {major} delta {delta} sweep {uspan:.3} (nu {nu}, nv {nv})");
 
     let mut worst: f64 = 0.0;

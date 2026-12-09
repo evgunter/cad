@@ -40,3 +40,27 @@ PR 5956's review saw the same refusal on a cone near-axial cut at 1e-12.
 ## Open
 
 Whether the count is decidable at these poses, so the census needs more reach, or whether it is a true in-band case that should refuse as an escalation.
+
+## Evidence: an ordinary tilted cut of a frustum (2026-12-07, HELDRECORDS `heldrecords/split-3prime-gate`)
+
+Measured with the split's finish running the whole census over each side
+(scratch `heldrecords/split-3prime-gate-measure` 21401b2af). The class
+reaches past slivers, grazes and seams. A frustum revolved a full turn
+about `y`, split by a tilted plane (`crates/sweep/tests/self_intersection_proves_injectivity.rs`,
+`split_cone`), is one plain solid with no touch. Its side refuses at
+the default ε and at 1e-6, and the census cannot settle the section's
+curved edge against the wall's:
+
+- `CensusEscalated { Indeterminate { margin [0, 2.97] }, predicate "curve_pair_pose_root_gap" }`
+  in six rows (`a_cone_cut_out_through_its_base_holds_in_every_placement`
+  and five siblings);
+- `CensusUnsupported { MeetUnread(Unsettled(Meter "curve_pair_pose_level_arc")) }`
+  in `a_split_cone_refuses_on_a_pair_holding_its_wall`.
+
+The margin enclosure is wide, not in band, so this is reach, not an
+escalation in band. Also seen in the same measurement:
+`a_plane_near_a_needle_cones_apex` (`curve_pair_pose_basin`, default
+and 1e-6); a seam split 2e-7 off tangency (`an_aimed_ray_from_far_reads_a_split_side_right`,
+`curve_carrier_straddle`, escalated, default ε); the turned cylinder
+sliver at 1e-12 (`a_rigid_turn_keeps_a_slivers_volume`,
+`curve_pair_pose_one_curve`, escalated in band).
