@@ -66,7 +66,7 @@ use crate::pcurve_cache::projected::Meters;
 use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::k_stats::{decide, prove};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
 use crate::curve_face::cross::{Along, Reads, Walked};
@@ -199,7 +199,7 @@ fn read<T: Decide>(
             "the span's ends do not read forward",
         ));
     }
-    let (pieces, divisor) = pieces(net, (t0, t1), shadow, surface)?;
+    let (pieces, divisor, meters) = pieces(net, (t0, t1), shadow, surface)?;
     let ends = match (pieces.first(), pieces.last()) {
         (Some(first), Some(last)) => [end_value(first, true), end_value(last, false)],
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
@@ -248,7 +248,7 @@ fn read<T: Decide>(
                 (Reading::Past(l), Reading::Past(r)) if l == r => {}
                 (Reading::Past(l), Reading::Past(_)) => {
                     let (t, bracket) = bisect_row(&piece, l, &off, band)?;
-                    let along = reach(&piece, l, t, divisor, &read)?;
+                    let along = reach(&piece, l, t, meters, &read)?;
                     meetings.push(Meeting::Crossing(t, bracket, along));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
@@ -261,7 +261,7 @@ fn read<T: Decide>(
                         far,
                         &off,
                         net,
-                        (divisor, &read),
+                        (meters, &read),
                         band,
                     )?);
                 }
@@ -272,7 +272,7 @@ fn read<T: Decide>(
                         far,
                         &off,
                         net,
-                        (divisor, &read),
+                        (meters, &read),
                         band,
                     )?);
                 }
@@ -366,15 +366,19 @@ fn read<T: Decide>(
     Ok(walked)
 }
 
+/// The pieces of a span ([`pieces`]), the divisor over the net's hull
+/// and the chart's metre conversion.
+type Pieces<T> = (Vec<Piece<T>>, T, Meters<T>);
+
 /// The carrier's Bézier pieces over `[t0, t1]`, each with its composite
-/// rows, and an upper bound on the form's distance divisor over the
-/// net's hull (one on the plane).
+/// rows, an upper bound on the form's distance divisor over the net's
+/// hull (one on the plane), and the chart's metre conversion.
 fn pieces<T: Decide>(
     net: &NurbsCurve3<T>,
     (t0, t1): (T, T),
     (s0, s1): (f64, f64),
     surface: &Surface<T>,
-) -> Result<(Vec<Piece<T>>, T), CompositeRefusal> {
+) -> Result<Pieces<T>, CompositeRefusal> {
     let unread = CompositeRefusal::Unread;
     let super::Chart {
         origin,
@@ -382,7 +386,13 @@ fn pieces<T: Decide>(
         form,
         meters,
     } = super::chart(surface, |v| v, |v: T| !v.is_poison())?;
-    let divisor = divisor(meters, net.control(), origin, e);
+    let divisor = divisor(
+        meters,
+        net.control().iter().map(|&p| {
+            let g = p - origin;
+            [g.dot(e[0]), g.dot(e[1]), g.dot(e[2])]
+        }),
+    );
     if !matches!(prove(DIVISOR, Margin::sign_of(divisor)), Ok(Sign::Positive)) {
         return Err(CompositeRefusal::FaceDegenerate(
             "the form's distance divisor is not shown positive",
@@ -429,8 +439,16 @@ fn pieces<T: Decide>(
         // The slope row `N′D − ND′` is the widest product the walk
         // forms, of degree `2d − 1` on a composite of degree `d`: past the
         // exact binomials no product weight is a constant.
+        let shadows = rows
+            .each_ref()
+            .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
+        let pose = form.pose(
+            [&shadows[0], &shadows[1], &shadows[2]],
+            &shadows[3],
+            |v: T| v.value_channel(),
+        );
         let (num, den) = form
-            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3])
+            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
             .filter(|(num, _)| {
                 2 * num.len().saturating_sub(1)
                     <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
@@ -450,40 +468,62 @@ fn pieces<T: Decide>(
     if out.is_empty() {
         return Err(unread("the span holds no piece"));
     }
-    Ok((out, divisor))
+    Ok((out, divisor, meters))
 }
 
 /// An upper bound on the form's distance divisor
-/// (`projected::Meters::divisor`) over the box of the net's points in
-/// the chart frame: each coordinate's greatest magnitude `M`, read into
-/// the divisor's terms where each only grows with it. On the torus both
-/// tube distances are at most `F = (ρ_M + R)² + z_M²`, so the divisor is
-/// at most `(√F + r)·(F + r²)`. One on the plane.
-fn divisor<T: Decide>(
-    meters: Meters<T>,
-    control: &[Point3<T>],
-    origin: Point3<T>,
-    e: [Vec3<T>; 3],
-) -> T {
-    let mut m = [T::zero(); 3];
-    for &p in control {
-        let g = p - origin;
-        for (k, axis) in e.iter().enumerate() {
-            m[k] = m[k].max(g.dot(*axis).abs());
+/// (`projected::Meters::divisor`) over the box of `points` in the chart
+/// frame, each term read where it only grows over the box. On the torus
+/// the two tube distances are `a² = (ρ − R)² + z²` and
+/// `b² = (ρ + R)² + z²`, each at most its greatest over the box's range
+/// of `ρ` and `|z|`, and `|x² − r²| ≤ x² + r²`, so the divisor is at most
+/// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
+/// near the tube, and about `8R³` on one that reaches the axis. One on
+/// the plane.
+fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+    // Each coordinate's least and greatest over the points.
+    let mut lo = [T::zero(); 3];
+    let mut hi = [T::zero(); 3];
+    for (i, q) in points.enumerate() {
+        for k in 0..3 {
+            (lo[k], hi[k]) = if i == 0 {
+                (q[k], q[k])
+            } else {
+                (lo[k].min(q[k]), hi[k].max(q[k]))
+            };
         }
     }
-    let rho = (m[0].powi(2) + m[1].powi(2)).sqrt();
-    let norm = (rho.powi(2) + m[2].powi(2)).sqrt();
+    let most = |k: usize| hi[k].abs().max(lo[k].abs());
+    // The box's distance from the axis, least: zero on a box the axis
+    // passes through.
+    let least = |k: usize| T::zero().max(lo[k]).max(-hi[k]);
+    let rho = (most(0).powi(2) + most(1).powi(2)).sqrt();
+    let rho_lo = (least(0).powi(2) + least(1).powi(2)).sqrt();
+    let norm = (rho.powi(2) + most(2).powi(2)).sqrt();
     match meters {
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
         Meters::Sphere { radius } => norm + radius,
-        Meters::Cone { sin, cos, .. } => rho * cos + m[2] * sin,
+        Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
-            let outer = (rho + major.abs()).powi(2) + m[2].powi(2);
-            (outer.sqrt() + minor.abs()) * (outer + minor.powi(2))
+            let z2 = most(2).powi(2);
+            let tube = |r: T| ((rho_lo - r).powi(2)).max((rho - r).powi(2)) + z2;
+            let (a2, b2) = (tube(major), tube(-major));
+            let r2 = minor.powi(2);
+            let r = minor.abs();
+            ((a2.sqrt() + r) * (b2 + r2)).max((b2.sqrt() + r) * (a2 + r2))
         }
     }
+}
+
+/// [`divisor`] over a piece's own box: its carrier's control ratios,
+/// which hold every point of it.
+fn piece_divisor<T: Decide>(meters: Meters<T>, piece: &Piece<T>) -> T {
+    let [x, y, z, w] = &piece.carrier;
+    divisor(
+        meters,
+        (0..w.len()).map(|i| [x[i] / w[i], y[i] / w[i], z[i] / w[i]]),
+    )
 }
 
 /// Whether every coefficient ratio of the piece is decided past the band
@@ -537,7 +577,7 @@ fn end_value<T: Decide>(piece: &Piece<T>, at_start: bool) -> T {
 /// The derivative's Bernstein row over the piece's own unit parameter
 /// (whose positive scale changes no sign): `n·(c[i+1] − c[i])`.
 fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
-    let n = T::count(row.len().saturating_sub(1));
+    let n = T::integer(row.len().saturating_sub(1));
     row.windows(2).map(|w| n * (w[1] - w[0])).collect()
 }
 
@@ -729,10 +769,11 @@ fn reach<T: Decide>(
     piece: &Piece<T>,
     left: Sign,
     t: T,
-    divisor: T,
+    meters: Meters<T>,
     read: &impl Fn(T) -> Reading,
 ) -> Result<Along<T>, CompositeRefusal> {
     let held = within_the_band(piece, left, read);
+    let divisor = piece_divisor(meters, &held);
     let over = (held.a, held.b);
     let speed = sup_speed(&held).ok_or(Unsettled::Reach)?;
     let length = speed * (held.b - held.a).abs();
@@ -864,7 +905,7 @@ fn near_end<T: Decide>(
     far: Sign,
     off: &impl Fn(T) -> (Point3<T>, Margin<T>),
     net: &NurbsCurve3<T>,
-    (divisor, read): (T, &impl Fn(T) -> Reading),
+    (meters, read): (Meters<T>, &impl Fn(T) -> Reading),
     band: Band,
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
@@ -897,7 +938,7 @@ fn near_end<T: Decide>(
             {
                 return Ok(Meeting::End(end));
             }
-            let along = reach(piece, left, t, divisor, read)?;
+            let along = reach(piece, left, t, meters, read)?;
             Ok(Meeting::Crossing(t, bracket, along))
         }
         Ok(Sign::Zero) => Ok(Meeting::End(end)),

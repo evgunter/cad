@@ -252,7 +252,7 @@ impl<T: Real> ProjectedChart<T> {
 
     fn sigma(&self) -> T {
         match self {
-            Self::Cone { nappe, .. } => T::count(nappe_sign(*nappe)),
+            Self::Cone { nappe, .. } => T::integer(nappe_sign(*nappe)),
             _ => T::one(),
         }
     }
@@ -1369,11 +1369,27 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
     /// does not decide positive over the piece refuses
     /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
-    /// pole end, whose azimuth is the reduced radial's.
+    /// pole end, whose azimuth is the reduced radial's. A net's image
+    /// asked past the net's knot domain refuses
+    /// ([`NoSpeedBound::OutsideDomain`]), as a general image's does:
+    /// there the image is the end span's polynomial extended, and each
+    /// piece's box reads only what of `[t0, t1]` lies on its own knots.
     pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
         if self.pole.is_some() {
             return Err(NoSpeedBound::ThroughSingularSet);
+        }
+        // The asked span against the domain, before any piece clips it
+        // to its own knots (`frame_rate_clipped`, `frame_box_clipped`).
+        if let FramedCarrier::Net(net) = &self.carrier {
+            let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
+            else {
+                return Err(NoSpeedBound::NotASpan);
+            };
+            let (d0, d1) = net.domain();
+            if !(a >= d0 && b <= d1) {
+                return Err(NoSpeedBound::OutsideDomain);
+            }
         }
         let (lo, hi) = self.overlapped(t0, t1).ok_or(NoSpeedBound::NotASpan)?;
         let mut acc: Option<ChartWindow<T>> = None;
@@ -1442,10 +1458,9 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     }
                     _ => whole,
                 };
-                let (d0, d1) = net.domain();
-                if !(part.start() >= d0 && part.end() <= d1) {
-                    return Err(NoSpeedBound::OutsideDomain);
-                }
+                // `part` lies in the piece, and a net image's pieces cut
+                // its knot domain, so no domain test is owed here: the
+                // asked span's is `rate_box`'s, before any piece clips it.
                 let homogeneous = |i: usize| {
                     let (c, w) = (net.control()[i], net.weights()[i]);
                     [c.x * w, c.y * w, c.z * w, w]
@@ -3491,7 +3506,10 @@ fn line_off_cone_sup<T: Decide>(
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
-    let cut = |k: u32| T::count_ratio(k, cuts);
+    // The walk's pieces are named and halved in the segment's own
+    // parameter, so a cut is that parameter: the share `k/cuts` formed
+    // at `T`, which `at` carries onto the segment.
+    let cut = |k: u32| T::integer(k) / T::integer(cuts);
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();

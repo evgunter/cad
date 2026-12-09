@@ -4,6 +4,8 @@ kind: issue
 title: The coplanar merge reads two planes through oriented_plane_eq beside the face-pair door and acts on a bare CarrierRelation, so merging two faces takes no whole-face verdict
 status: open
 opened: 2026-11-30
+priority: P1
+cost: M
 ---
 
 

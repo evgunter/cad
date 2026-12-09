@@ -588,9 +588,16 @@ impl Rat {
         Self::from_parts(self.num.mul(&other.num), den, exp2)
     }
 
-    /// The reciprocal; `None` for zero.
+    /// The reciprocal; `None` for zero, and the ring's refusal where
+    /// the exponent has no negation.
     pub(super) fn recip(&self) -> Option<Self> {
-        Self::from_parts(self.den.clone(), self.num.clone(), self.exp2.checked_neg()?)
+        let Some(exp2) = self.exp2.checked_neg() else {
+            #[cfg(feature = "sym-profile-testing")]
+            profile::note(profile::FreezeCause::Overflow);
+            super::form::refused(super::form::Refusal::Ring);
+            return None;
+        };
+        Self::from_parts(self.den.clone(), self.num.clone(), exp2)
     }
 
     /// The EXACT square root of a non-negative rational, or `None`

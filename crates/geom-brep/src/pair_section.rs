@@ -7,8 +7,9 @@
 //!
 //! [`pair_section`] reads two surfaces, over the operation's region and
 //! with the march door where the caller holds them, and answers either
-//! the section ([`SectionRead::Built`]) or that the kind pair is served
-//! elsewhere ([`SectionRead::Elsewhere`], with [`crate::route`]'s arm):
+//! the section ([`SectionRead::Built`]) or that the pair is read
+//! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
+//! [`ClosedDoor`]):
 //! its match on kinds is exhaustive with no wildcard arm, so a kind added
 //! to [`SurfaceKind`] is a compile-time visit here as it is at `route`.
 //! With no march door it refuses a spline against an implicit surface
@@ -106,9 +107,10 @@ use geom_core::{
 };
 
 use crate::ExtentBall;
-use crate::intersect::{PairRoute, SectionError, route};
+use crate::intersect::{SectionError, route};
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
+pub mod closed_door;
 pub mod cone_torus;
 pub mod cones;
 pub mod conic_pairs;
@@ -123,6 +125,7 @@ mod torus_arms;
 pub mod torus_coincidence;
 pub mod winds;
 
+pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
@@ -1445,36 +1448,9 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
 pub enum SectionRead<T: Real> {
     /// The pair's section.
     Built(PairSection<T>),
-    /// The kind pair's section is not built by this value: its readers
-    /// read it where they read it before ([`crate::route`]'s arm, cited).
-    Elsewhere(PairRoute),
-}
-
-/// What [`pair_section_held`] answers: [`SectionRead`], save that a
-/// plane × torus pose the value reads closed comes back whole, holding
-/// the closed form's reading ([`PlaneTorusPose::closed_form`]).
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug)]
-pub enum HeldRead<T: Real> {
-    /// The value's reading.
-    Read(SectionRead<T>),
-    /// A closed plane × torus pose, which [`pair_section`] reads
-    /// elsewhere.
-    ClosedPlaneTorus(PlaneTorusPose<T>),
-}
-
-impl<T: Decide> HeldRead<T> {
-    /// The value's reading, a closed pose read elsewhere.
-    #[must_use]
-    pub fn read(self) -> SectionRead<T> {
-        match self {
-            Self::Read(read) => read,
-            Self::ClosedPlaneTorus(pose) => {
-                let (a, b) = pose.operands();
-                SectionRead::Elsewhere(route(a.kind(), b.kind()))
-            }
-        }
-    }
+    /// The pair's section in this pose is not built by this value: the
+    /// closed form that reads it, or that none does ([`ClosedDoor`]).
+    Elsewhere(ClosedDoor<T>),
 }
 
 /// **The section of `a` and `b`** (module docs): the one dispatch on
@@ -1508,27 +1484,10 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
-    pair_section_held(a, b, region, lane, band).map(HeldRead::read)
-}
-
-/// [`pair_section`], holding a closed plane × torus pose
-/// ([`HeldRead::ClosedPlaneTorus`]) for a reader that serves its closed
-/// form from the pose the value decided.
-///
-/// # Errors
-///
-/// As [`pair_section`].
-pub fn pair_section_held<T: Decide>(
-    a: &Surface<T>,
-    b: &Surface<T>,
-    region: Option<ExtentBall<T>>,
-    lane: Option<impl SsiLaneOf<T>>,
-    band: Band,
-) -> Result<HeldRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
-    let read = match arm(ka, kb) {
+    match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
             None => wrong("a cylinder and a sphere"),
@@ -1545,10 +1504,12 @@ pub fn pair_section_held<T: Decide>(
             Some(pose) => torus::torus_torus(pose?, band).map(SectionRead::Built),
             None => wrong("two tori"),
         },
-        // A coaxial cone is the closed form's, read where it was before.
+        // A coaxial cone is the closed form's.
         Arm::ConeTorus => match ConeTorusPose::decide(a, b, band) {
             Some(Ok(pose)) if matches!(pose.stance(), KtStance::Coaxial { .. }) => {
-                Ok(SectionRead::Elsewhere(route(ka, kb)))
+                Ok(SectionRead::Elsewhere(ClosedDoor::ConeTorusCoaxial {
+                    cone: cone_side(ka),
+                }))
             }
             Some(pose) => cone_torus::cone_torus(pose?).map(SectionRead::Built),
             None => wrong("a cone and a torus"),
@@ -1556,11 +1517,12 @@ pub fn pair_section_held<T: Decide>(
         Arm::PlaneTorus => match PlaneTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let pose = pose?;
-                return match pose.stance() {
-                    PtStance::Closed => Ok(HeldRead::ClosedPlaneTorus(pose)),
-                    PtStance::Tilted(_) => plane_torus::plane_torus(pose)
-                        .map(|s| HeldRead::Read(SectionRead::Built(s))),
-                };
+                match pose.stance() {
+                    PtStance::Closed => {
+                        Ok(SectionRead::Elsewhere(ClosedDoor::PlaneTorusClosed(pose)))
+                    }
+                    PtStance::Tilted(_) => plane_torus::plane_torus(pose).map(SectionRead::Built),
+                }
             }
             None => wrong("a plane and a torus"),
         },
@@ -1577,16 +1539,15 @@ pub fn pair_section_held<T: Decide>(
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
                 }
-                Some(Ok(ConeRead::Elsewhere)) => Ok(SectionRead::Elsewhere(route(ka, kb))),
+                Some(Ok(ConeRead::Elsewhere(door))) => Ok(SectionRead::Elsewhere(door)),
                 Some(Err(e)) => Err(e),
                 None => wrong("a cone and a cylinder or a cone"),
             }
         }
-        // A sphere on the cone's axis is the closed form's, read where it
-        // was before.
+        // A sphere on the cone's axis is the closed form's.
         Arm::ConeSphere => match ConeRuledPose::decide_sphere(a, b, band) {
             Some(Ok(ConeRead::Pose(pose))) => cones::cone_ruled(pose, band).map(SectionRead::Built),
-            Some(Ok(ConeRead::Elsewhere)) => Ok(SectionRead::Elsewhere(route(ka, kb))),
+            Some(Ok(ConeRead::Elsewhere(door))) => Ok(SectionRead::Elsewhere(door)),
             Some(Err(e)) => Err(e),
             None => wrong("a cone and a sphere"),
         },
@@ -1612,9 +1573,22 @@ pub fn pair_section_held<T: Decide>(
             spline_pair::classified(a, b, spline_pair::KnownPair::default(), lane, band)
                 .map(SectionRead::Built)
         }
-        Arm::Elsewhere => Ok(SectionRead::Elsewhere(route(ka, kb))),
-    };
-    read.map(HeldRead::Read)
+        Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
+        Arm::PlaneCone(plane) => Ok(SectionRead::Elsewhere(ClosedDoor::PlaneCone { plane })),
+        Arm::Unlaned(which) => Ok(SectionRead::Elsewhere(ClosedDoor::Unclassified {
+            which,
+            why: route(ka, kb).note,
+        })),
+    }
+}
+
+/// Which side of a cone pair the cone stands on, `ka` the first kind.
+fn cone_side(ka: SurfaceKind) -> PairSide {
+    if ka == SurfaceKind::Cone {
+        PairSide::First
+    } else {
+        PairSide::Second
+    }
 }
 
 /// **The value's arm for a kind pair**: the one dispatch on kinds, which
@@ -1635,7 +1609,13 @@ enum Arm {
     PlaneCylinder,
     SplineImplicit,
     SplinePair,
-    Elsewhere,
+    /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
+    PlanePlane,
+    /// A plane and a cone, the plane on the side named
+    /// ([`ClosedDoor::PlaneCone`]).
+    PlaneCone(PairSide),
+    /// A pair no section lane reads, named ([`ClosedDoor::Unclassified`]).
+    Unlaned(&'static str),
 }
 
 /// [`Arm`] by kinds, exhaustive with no wildcard arm, so a kind added to
@@ -1658,11 +1638,14 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Plane | Cylinder | Sphere | Torus, Nurbs | Approx)
         | (Nurbs | Approx, Plane | Cylinder | Sphere | Torus) => Arm::SplineImplicit,
         (Nurbs | Approx, Nurbs | Approx) => Arm::SplinePair,
-        (Plane, Plane | Cone)
-        | (Cone, Plane | Nurbs | Approx)
-        | (Nurbs | Approx, Cone)
-        | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
-        | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => Arm::Elsewhere,
+        (Plane, Plane) => Arm::PlanePlane,
+        (Plane, Cone) => Arm::PlaneCone(PairSide::First),
+        (Cone, Plane) => Arm::PlaneCone(PairSide::Second),
+        (Cone, Nurbs | Approx) | (Nurbs | Approx, Cone) => Arm::Unlaned("cone×spline"),
+        (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
+        | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
+            Arm::Unlaned("spindle×any")
+        }
     }
 }
 
@@ -1713,7 +1696,43 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneCylinder
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
-        Arm::SplineImplicit | Arm::SplinePair | Arm::Elsewhere => false,
+        Arm::SplineImplicit
+        | Arm::SplinePair
+        | Arm::PlanePlane
+        | Arm::PlaneCone(_)
+        | Arm::Unlaned(_) => false,
+    }
+}
+
+/// **Whether the section of kinds `a` and `b` is read across the region
+/// its reader hands**, read off the one dispatch ([`arm`]): a pair with no
+/// bounded side, a plane, cylinder or cone against another (the value's
+/// two cylinders, plane and cylinder and cone pairs, and the plane × cone
+/// door, [`ClosedDoor::PlaneCone`]). A pair with a sphere or a torus side
+/// is read over that side's own ball, plane × plane over its line, and a
+/// spline pair over its knot rectangle, none of them across the region.
+#[must_use]
+pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    match arm(a, b) {
+        // Kept by hand beside the dispatch it mirrors: the arms that ask
+        // `region_of` in `pair_section` (cylinder×cylinder, a cone against
+        // a cylinder or a cone, plane×cylinder) and the plane × cone door,
+        // which reads `DoorReach::region` (`ClosedDoor::read`). An arm that
+        // starts or stops reading the region changes its row here.
+        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone(_) => true,
+        Arm::CylinderSphere
+        | Arm::SphereTorus
+        | Arm::CylinderTorus
+        | Arm::TorusTorus
+        | Arm::ConeTorus
+        | Arm::PlaneTorus
+        | Arm::ConeSphere
+        | Arm::PlaneSphere
+        | Arm::SphereSphere
+        | Arm::SplineImplicit
+        | Arm::SplinePair
+        | Arm::PlanePlane
+        | Arm::Unlaned(_) => false,
     }
 }
 

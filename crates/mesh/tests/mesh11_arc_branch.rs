@@ -1,21 +1,10 @@
-//! **The walk's arc premise, verified at the door** (issue 1571).
+//! **An arc that leaves its chart's branch** (issue 1571), at the
+//! branch door (`props::require_one_chart_branch`) and at `tessellate`.
 //!
-//! `walk.rs` needs every boundary edge to be an iso curve of the chart
-//! traversed on ONE branch. `props::require_iso_rectangle` certifies
-//! the CARRIER; `props::require_one_chart_branch` certifies the
-//! traversed ARC, and `curved::iso_rectangle_shape` asks both in that
-//! order. These rows are the two π-rad witnesses the walk's
-//! ledger names, from the outside, through the public `tessellate`.
-//!
-//! Each witness is a body that used to reach the walk: with debug
-//! assertions on it panicked at the cross-face identification census
-//! (issue 897) and with them off the walk returned a NON-watertight
-//! mesh `Ok`; at finer δ it refused `CertificateExceeded`, a refusal
-//! about the chord certificate rather than about the premise. What
-//! these rows pin is that neither outcome is reachable any more: the
-//! refusal is typed, names the premise, and comes before any mesh is
-//! minted — at EVERY δ, which is the part `CertificateExceeded` never
-//! gave.
+//! Each witness is a body whose loop crosses a pole or an apex mid-arc.
+//! Its stored lift does not close in one sheet of the chart, so the
+//! chart lane's domain read refuses it typed
+//! (`DomainUnread { OuterOpen }`) before any mesh is minted, at every δ.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -26,81 +15,62 @@ use geom_core::Tol;
 use mesh::TessellateError;
 use topo::{Body, FaceKey};
 
-/// Every face of `body` refuses at the shape door with the branch
-/// predicate's own error, at every δ — the refusal is a fact about the
-/// body's boundary statement, not about a chord budget.
+/// One face of `body` refuses at the lift's door, at every δ — the
+/// refusal is a fact about the body's boundary statement, not about a
+/// chord budget.
 fn refuses_the_branch_premise(name: &str, body: &Body<f64>, faces: [FaceKey; 2]) {
     let tol = Tol::witness();
     for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
         let got = mesh::tessellate(body, delta, tol);
-        match got {
-            Err(TessellateError::UnsupportedCurvedShape {
-                face,
-                source: PropsError::NotOneChartBranch { .. },
-            }) => assert!(
-                faces.contains(&face),
-                "{name} at δ={delta}: refused a face that is not one of {faces:?}"
+        assert!(
+            matches!(
+                &got,
+                Err(TessellateError::DomainUnread { face, cause })
+                    if faces.contains(face)
+                        && matches!(**cause, topo::pcurves::RingPlacementError::OuterOpen { .. })
             ),
-            other => {
-                panic!("{name} at δ={delta}: expected the branch premise refusal, got {other:?}")
-            }
-        }
+            "{name} at δ={delta}: the lift's door refuses the loop that leaves its sheet: {:?}",
+            got.map(|_| ())
+        );
     }
 }
 
-/// **Witness 1, the Euler-door body** (issue 1571's own construction):
-/// the unit sphere whose ONE meridian edge is a great-circle arc over
-/// the north pole. Before this unit the door admitted both faces and
-/// the walk ran; now the door names the premise and no mesh is minted.
-/// The body carries its minted images, as a finished body does: the
-/// doors decide each face is no rectangle, and its lift has no reading
-/// in one sheet of the chart (the arc passes the pole), so no lane takes
-/// it and the door's verdict, with its recourse, is the refusal.
+/// **Witness 1: the pole-crossing half-cap**, whose arc passes the north
+/// pole. The body carries its minted images, as a finished body does,
+/// and its lift has no reading in one sheet of the chart.
 #[test]
-fn the_pole_crossing_half_cap_refuses_at_the_door() {
+fn the_pole_crossing_half_cap_refuses_at_the_lifts_door() {
     let (body, cap, rest) = pole_crossing_half_cap();
     refuses_the_branch_premise("half-cap", &minted(body), [cap, rest]);
 }
 
-/// **Witness 2's sibling on the other kind** — the cone bow tie, whose
-/// generators run through the apex. Found by this unit's class sweep:
-/// the shape door admitted it and the walk mis-read it exactly as it
-/// mis-read the half-cap (a debug build panicked at the issue-897
-/// census at δ = 0.5, `CertificateExceeded` below it).
-///
-/// **The shape door now reaches this body first, and by its own
-/// name.** `require_iso_rectangle` requires every rim to encode the
-/// same material side, and the bow tie's second face states two rims
-/// that do not: its refusal is `props_rim_side`, raised before
-/// `require_one_chart_branch` is asked. What the row pins is unchanged
-/// — no mesh is minted, at every δ, and the refusal is typed and names
-/// a premise rather than a chord budget — but the premise it names is
-/// the shape one. The branch premise's own cone witness is the
-/// props-level row `an_apex_crossing_generator_is_not_one_chart_branch`
-/// (`geom-brep`), on a hand-built bow whose rims do not contradict;
-/// this body no longer reaches the branch door through `tessellate`,
-/// and the row for a body that does is
-/// `work/tesslane/apex-crossing-branch-premise-has-no-body-level-witness.md`.
+/// **Witness 2: the cone bow tie**, whose generators run through the
+/// apex. The shape door refuses it `props_rim_side`; the chart lane asks
+/// no door, and the lift of the face that crosses the apex has no
+/// reading in one sheet of the chart. The branch premise's own cone
+/// witness is the props-level row
+/// `an_apex_crossing_generator_is_not_one_chart_branch` (`geom-brep`).
 #[test]
-fn the_apex_crossing_bowtie_refuses_at_the_shape_door() {
+fn the_apex_crossing_bowtie_refuses_at_the_lifts_door() {
     let (body, f0, f1) = apex_crossing_bowtie();
     let body = minted(body);
     let tol = Tol::witness();
     for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
         match mesh::tessellate(&body, delta, tol) {
-            Err(TessellateError::UnsupportedCurvedShape {
-                face,
-                source:
-                    PropsError::NotIsoRectangle {
-                        what: "props_rim_side",
-                    },
-            }) => assert!(
-                [f0, f1].contains(&face),
-                "bow tie at δ={delta}: refused a face that is not one of {:?}",
-                [f0, f1]
-            ),
+            Err(TessellateError::DomainUnread { face, cause })
+                if matches!(*cause, topo::pcurves::RingPlacementError::OuterOpen { .. }) =>
+            {
+                assert!(
+                    [f0, f1].contains(&face),
+                    "bow tie at δ={delta}: refused a face that is not one of {:?}",
+                    [f0, f1]
+                );
+            }
             other => {
-                panic!("bow tie at δ={delta}: expected the shape premise refusal, got {other:?}")
+                panic!(
+                    "bow tie at δ={delta}: expected the lift's door, got {:?}",
+                    other.map(|_| ())
+                )
             }
         }
     }

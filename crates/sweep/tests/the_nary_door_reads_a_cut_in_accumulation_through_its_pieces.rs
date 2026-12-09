@@ -38,16 +38,10 @@ fn lens_volume() -> f64 {
 }
 
 fn nary(op: topo::NaryOp, bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
-    let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
-        .map(|rank| topo::MemberInputs {
-            rank: u32::try_from(rank).unwrap(),
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| topo::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| topo::NaryMember { body, rank })
         .collect();
     topo::nary_boolean(op, &members, topo::SweepStrategy::Realized, tol())
 }

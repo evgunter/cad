@@ -1,120 +1,111 @@
 //! M5 PR 10 — the blinded review's Sweep-node reachability probe,
-//! ADOPTED and EXTENDED into the PR (review MAJOR-1).
+//! ADOPTED and EXTENDED into the PR (review MAJOR-1), re-cut for the
+//! path a sweep reads.
 //!
-//! The probe asked whether `wire_sweep`'s single-segment path lane
-//! could ever run. It cannot: a `Node::Sweep`'s path operand is a
-//! profile, a validated profile's loop is CLOSED, and a closed chain
-//! has two or more segments — even the minimal two-vertex loop is two
-//! half-turn arcs. The fix pass collapsed that lane to one honest
-//! frontier arm; these rows pin the collapse.
+//! A `Node::Sweep`'s path is a `Node::Path`: one OPEN chain. A closed
+//! loop is a profile's, and a path node holding one is refused at the
+//! edit door, so no closed loop reaches the sweep; these rows pin that
+//! door and the body a well-formed sweep builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Formula, Node, NodeErrorKind, NodeResult, ProfileDoc, evaluate,
+    CancelToken, EvalOptions, Formula, Node, NodeResult, PathFault, ProfileDoc, ProgramRefusal,
+    evaluate,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 
 #[test]
-fn review_every_sweep_node_hits_the_one_collapsed_frontier_arm() {
-    // The most single-segment-like path a validated profile can carry:
-    // a two-vertex loop (two arc segments — a circle), and a plain
-    // rectangle. Both refuse at the multi-segment arm; sweep_geometry
-    // is unreachable from the recipe layer.
-    // The loops alone: the plane each rides on is a node now, minted
-    // per iteration alongside the document it goes into.
-    let paths: Vec<(&str, Vec<editor_core::LoopProgram<Formula>>)> = vec![
+fn review_a_closed_loop_is_no_path() {
+    // The loops a profile closes are refused as a path's program, each
+    // named by what makes it no path: a chain whose last step returns to
+    // its start closes the loop, and a circle is a complete curve.
+    let paths: Vec<(&str, editor_core::LoopProgram<Formula>, PathFault)> = vec![
         (
             "rectangle path",
-            vec![
-                editor_core::LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)])
-                    .unwrap(),
-            ],
+            editor_core::LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)])
+                .unwrap(),
+            PathFault::Closes,
         ),
         (
-            // v4: the two half-turn arcs ARE the circle program form's
-            // private lowering — a full circle of diameter (0,0)–(3,0).
-            "two-vertex circle path",
-            vec![editor_core::LoopProgram::circle(1.5, 0.0, 1.5).unwrap()],
+            "circle path",
+            editor_core::LoopProgram::circle(1.5, 0.0, 1.5).unwrap(),
+            PathFault::CompleteLoop,
         ),
     ];
-    for (name, path_loops) in paths {
-        let mut doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
-        let (d, profile) = on_frame(
-            doc,
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]],
-        );
-        doc = d;
-        let (d, path) = insert(
-            doc,
-            Node::Profile(editor_core::ProfileProgram {
-                loops: path_loops,
+    for (name, path_loop, want) in paths {
+        let doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
+        let refusal = fixture::insert_refused(
+            &doc,
+            Node::Path(editor_core::ProfileProgram {
+                loops: vec![path_loop],
                 ids: Vec::new(),
                 on: None,
             }),
         );
-        doc = d;
-        let (doc, sweep) = insert(
-            doc,
-            Node::Sweep {
-                profile: profile.into(),
-                path: path.into(),
-                stations: Formula::count(4),
-                v_degree: Formula::count(2),
-            },
-        );
-        let out = evaluate::<f64>(
-            &doc,
-            None,
-            &CancelToken::new(),
-            &EvalOptions::default(),
-            Tol::witness(),
-        );
-        match out.nodes.get(&sweep).expect("result") {
-            NodeResult::Failed(e) => {
-                println!("{name}: {:?}", e.kind);
-                match &e.kind {
-                    NodeErrorKind::CurvedSolidFrontier { what } => {
-                        // ONE arm, and it names the missing lane
-                        // without pretending a single-segment recipe
-                        // path exists.
-                        assert!(
-                            what.contains("joined-path composition lane"),
-                            "{name}: expected the collapsed sweep frontier, got: {what}"
-                        );
-                        assert!(
-                            !what.contains("multi-segment"),
-                            "{name}: the collapsed arm must not imply an expressible \
-                             single-segment case: {what}"
-                        );
-                        assert!(
-                            what.contains(
-                                "a closed chain of segments, or a full circle as one \
-                                 segment at one vertex"
-                            ),
-                            "{name}: the arm must say WHY no path is expressible: {what}"
-                        );
-                    }
-                    other => panic!("{name}: NON-frontier refusal {other:?}"),
-                }
+        match &refusal {
+            editor_core::EditError::ProfileProgramRefused { refusal, .. } => {
+                assert_eq!(**refusal, ProgramRefusal::NotAPath(want), "{name}")
             }
-            other => panic!("{name}: sweep unexpectedly produced {other:?}"),
+            other => panic!("{name}: expected the path door's refusal, got {other:?}"),
         }
     }
 }
 
-/// The RECIPE doors still run BEFORE the frontier: a Sweep whose path
-/// is a point is a recipe error and reads as one — refused by kind at
-/// the edit door — never as a frontier story about geometry it never
-/// reached.
+/// **A well-formed sweep builds**: a sweep of a square along an open
+/// path evaluates both of its reads and then the body.
 #[test]
-fn review_recipe_doors_precede_the_sweep_frontier() {
+fn review_a_well_formed_sweep_builds_a_body() {
+    let mut doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
+    let (d, profile) = on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]],
+    );
+    doc = d;
+    let (d, path) = insert(doc, editor_core::test_support::straight_path(3.0));
+    doc = d;
+    let (doc, sweep) = insert(
+        doc,
+        Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading: fixture::ang(0.0),
+        },
+    );
+    let out = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert!(
+        matches!(
+            out.nodes.get(&path).expect("the path's result"),
+            NodeResult::Ok(v) if matches!(v.payload, editor_core::ValuePayload::Path(_))
+        ),
+        "the path evaluates to a path"
+    );
+    match out.nodes.get(&sweep).expect("result") {
+        NodeResult::Ok(v) => assert!(
+            matches!(v.payload, editor_core::ValuePayload::Body(_)),
+            "the sweep is a body, not a {}",
+            v.payload.kind_name()
+        ),
+        other => panic!("the sweep did not build: {other:?}"),
+    }
+}
+
+/// A Sweep whose path is a point is a recipe error and reads as one:
+/// refused by kind at the edit door.
+#[test]
+fn review_a_point_path_is_refused_by_kind() {
     let mut doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
     let (d, profile) = on_frame(
         doc,
@@ -144,8 +135,7 @@ fn review_recipe_doors_precede_the_sweep_frontier() {
         Node::Sweep {
             profile: profile.into(),
             path: point,
-            stations: Formula::count(4),
-            v_degree: Formula::count(2),
+            heading: fixture::ang(0.0),
         },
     );
     assert!(

@@ -2663,3 +2663,16 @@ Signed (CHROME orchestrator).
   `world.rs`. Later: `Pane::Graph` in `app.rs`, then the Features pane
   retired. A CHROME unit editing the tree row or Properties' header
   meanwhile should say so on `work/graph/log.md`.
+- 2026-12-05 — (GRAPH, `graph-pane`) Seam on CHROME's ground: `app.rs`
+  gains `Pane::Graph` ("Recipe graph"), drawn by `pane/graph.rs`, as a
+  tab beside Features in `initial_layout`; `model_stack` and
+  `fit_features_share` read the tree's tile as that tab group
+  (`tree_tile`). `ViewerApp` gains `graph`, the
+  pane's pan, zoom and layout. `DocSession::tree_rows`' dressing moves
+  into `DocSession::dress`, shared with `DocSession::recipe_graph`.
+- 2026-12-06 — (GRAPH orchestrator) The Recipe graph pane landed
+  (PR 8462) as a tab beside Features. Now in flight on CHROME's ground:
+  `graph-retire-the-features-pane` removes `Pane::Features` and
+  `pane/features.rs`, gives the graph its dock slot, and rewords the
+  tree's mentions in GUI-DESIGN, DESIGN.md and the README.
+- 2026-12-06 — (REPEAT, `repeat/a-steps-edges-are-the-pieces-it-owns`) Seam on CHROME's ground, the viewer's step highlight: a step's edges are now the pieces it owns (names README N1). `profile::ReplayStructure::steps` and `ProfileProgram::profile_edges_of` answer a `fillet` with its run in and arc, and the step resolving its corner (`line_to`, a far-end `to`, a binder, the close) no longer answers them; a fused verb answers all its arcs. `marks::step_focus` already read walls by the owner in their names, so it does not move. `sketch.rs` `drew_only_its_leg` now reads the walk's schedule of the closed chain (the close fills only its own `Leg`, no retrim) and the close's owned span.

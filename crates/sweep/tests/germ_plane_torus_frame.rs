@@ -164,7 +164,7 @@ pub(crate) const SIX: [(&str, BooleanOp, bool); 6] = [
 ];
 
 /// `op` on `x`, `y`.
-fn run(op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Outcome {
+pub(crate) fn run(op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Outcome {
     let tol = Tol::witness();
     match op {
         BooleanOp::Union => topo::union(x, y, tol),
@@ -867,6 +867,69 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
                 matches!(door, Ok(TorusDoor::Built | TorusDoor::Stopped)),
                 "{label}: {door:?}"
             );
+        }
+    }
+}
+
+/// **The tie bar's unions and its torus less the bar refuse on a plane
+/// against the torus; its other ops are embedded.** Away from the band
+/// where every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
+/// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
+/// a plane curve read alone through a corner whose other edge, the bar's
+/// side `y = ±w`, misses the curve's own reading of the vertex by a few
+/// ulps: two readings of one vertex, neither enclosing the other, which
+/// are one vertex only through the vertex concession on either side of
+/// the reading, so no stop is recorded (`injective`'s `corner_extreme`).
+/// Neither graph of the run signs the torus there, the graph square to
+/// both faces nor the graph over the carrier's direction (`injective`'s
+/// `graphs_of`, each read for its own signs by `graphs_part`; the census
+/// door stamps it `unsigned`), and the door refuses `Departure` at the
+/// depth floor. Red if one of them moves off a plane against the torus,
+/// or if an op that holds stops holding: among others, if a graph is
+/// taken without its own reading, the pinned refusal moves.
+#[test]
+fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let tie = 3.2e-6;
+    if band.zero() < tie && tie < band.escalate() {
+        test_utils::vacuity::stood_down(
+            "the tie bar's verdicts",
+            "every op escalates the ranking at this ε, so no body is asked",
+        );
+        return;
+    }
+    let d = donut();
+    let (x, w) = (0.0053, 0.277);
+    let p = bar((x - w, x + w), (-w, w), (-2.0, 2.0));
+    for &(label, op, swap) in &SIX {
+        let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
+        let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
+            panic!("{label}: the op builds");
+        };
+        let body = r.body.clone().into_body();
+        for v in crate::germ_plane_torus_spiric::solid_verdicts(&r.body) {
+            if ["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
+                let topo::clearance::Embedding::Refused(
+                    topo::clearance::EngineRefusal::Uncertified { a, b, arm, .. },
+                ) = v
+                else {
+                    panic!("{label}: refuses uncertified: {v:?}");
+                };
+                assert_eq!(arm, topo::clearance::CertificateArm::Departure, "{label}");
+                let kind = |f| match body.face_surface(f) {
+                    Ok(geom::Surface::Plane { .. }) => "plane",
+                    Ok(geom::Surface::Torus { .. }) => "torus",
+                    _ => "other",
+                };
+                let mut kinds = [kind(a), kind(b)];
+                kinds.sort_unstable();
+                assert_eq!(kinds, ["plane", "torus"], "{label}");
+            } else {
+                assert!(
+                    matches!(v, topo::clearance::Embedding::Embedded),
+                    "{label}: {v:?}"
+                );
+            }
         }
     }
 }

@@ -372,19 +372,11 @@ fn sound(
     );
 }
 
+/// `a ∪ b`, holding the contact records a later op reads its touches
+/// by.
 fn joined(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
-    joined_carried(what, a, b).0
-}
-
-/// [`joined`], with the contact records the union carries for a later
-/// op to read its touches by.
-fn joined_carried(
-    what: &str,
-    a: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-) -> (AtRestBody<f64>, topo::OperandRecords) {
     match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => (r.body.clone(), r.contacts().carried()),
+        Ok(BooleanResult::Body(r)) => r.body,
         other => panic!("{what}: {other:?}"),
     }
 }
@@ -398,11 +390,10 @@ const OPS: [(&str, topo::BooleanOp, Material); 3] = [
     ("subtraction", topo::BooleanOp::Subtract, |a, b| a && !b),
 ];
 
-/// An operand in closed form: its body, the contact records it carries,
-/// its material and its volume.
+/// An operand in closed form: its body, which holds the contact records
+/// it carries, its material and its volume.
 struct Closed<'a> {
     body: &'a AtRestBody<f64>,
-    records: topo::OperandRecords,
     holds: &'a dyn Fn([f64; 3]) -> bool,
     volume: f64,
 }
@@ -410,22 +401,94 @@ struct Closed<'a> {
 /// Which ops of a row, by name and whether the held operand is first.
 type RunSet = dyn Fn(&str, bool) -> bool;
 
+/// Whether `body` holds `cell`.
+fn holds(body: &topo::Body<f64>, cell: topo::Cell) -> bool {
+    match cell {
+        topo::Cell::Vertex(v) => body.get_vertex(v).is_some(),
+        topo::Cell::Edge(e) => body.get_edge(e).is_some(),
+        topo::Cell::Face(f) => body.get_face(f).is_some(),
+    }
+}
+
+/// The input a row's cell is keyed in, of the op's `inputs` (A's, then
+/// B's), with the cell; `None` for the cutting tool.
+fn keyed_in(
+    c: topo::RowCell,
+    inputs: [&topo::Body<f64>; 2],
+) -> Option<(&topo::Body<f64>, topo::Cell)> {
+    match c {
+        topo::RowCell::Input { input, cell } => Some((
+            match input {
+                topo::Operand::A => inputs[0],
+                topo::Operand::B => inputs[1],
+            },
+            cell,
+        )),
+        topo::RowCell::Tool => None,
+    }
+}
+
+/// **The op's records and rows name live cells**: every record's two
+/// cells the result holds, and every row's cells the body they are keyed
+/// in. And every two coincident edges of the result, two lines whose
+/// ends lie at the same two points (a parting's pair), are recorded edge
+/// to edge.
+fn live_records(what: &str, r: &topo::BooleanBody<f64>, inputs: [&topo::Body<f64>; 2]) {
+    let body = &r.body;
+    for record in r.contacts().rows() {
+        let cells = record.record.cells();
+        assert!(
+            cells.iter().all(|&c| holds(body, c)),
+            "{what}: the record {cells:?} names a cell the result does not hold"
+        );
+    }
+    for row in &r.coincidences {
+        for c in row.every_cell() {
+            if let Some((at, cell)) = keyed_in(c, inputs) {
+                assert!(
+                    holds(at, cell),
+                    "{what}: the row {row:?} names {c:?}, a cell its body does not hold"
+                );
+            }
+        }
+    }
+    let points: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+    let ends = |e: topo::EdgeKey| {
+        let (u, v) = body.edge_vertices(e).expect("a live edge has ends");
+        [points[&u], points[&v]]
+    };
+    let at = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() < 1e-9;
+    let edges: Vec<topo::EdgeKey> = body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| topo::readback::edge_carrier_kind(body, e) == Ok(topo::CurveKind::Line))
+        .collect();
+    for (i, &e) in edges.iter().enumerate() {
+        for &f in &edges[i + 1..] {
+            let ([p0, p1], [q0, q1]) = (ends(e), ends(f));
+            if (at(p0, q0) && at(p1, q1)) || (at(p0, q1) && at(p1, q0)) {
+                let pair = [topo::Cell::Edge(e.min(f)), topo::Cell::Edge(e.max(f))];
+                assert!(
+                    r.contacts().rows().iter().any(|c| c.record.cells() == pair),
+                    "{what}: the coincident edges {e:?} and {f:?} are not recorded edge to edge"
+                );
+            }
+        }
+    }
+}
+
 /// **Every op of `held` and `other`, either operand first**, each
 /// operand carrying its records: each builds a body [`sound`] against
 /// the two closed forms, `common` their common part's volume,
-/// `read_pct`% of the probes read. Each passes tier 3′ on the op's
+/// `read_pct`% of the probes read, its naming reading each face back to
+/// a face of its operand. Each passes tier 3′ on the op's
 /// records, but for what the census cannot yet decide and the line
 /// contact an op `drops_line` names leaves unrecorded. Each that
 /// `meshes` names for its op and order tessellates to a mesh
 /// `check_mesh` passes, or refuses typed; the others meet a known
-/// tessellator panic. Each op and order `parts_curved` names refuses
-/// `EdgeInFace` (`CurvedFace`) instead: its result keeps an edge lying
-/// in a curved face with both the edge's faces leaving into the face's
-/// material, two coincident edges a curved face does not yet carry
-/// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
-/// Where `decides` is given, the ops it names, and only those, carry the
+/// tessellator panic. Where `decides` is given, the ops it names, and only those, carry the
 /// carry door's row: the meeting of a held record's own two cells.
-#[allow(clippy::too_many_arguments)] // the row's closed forms and its four pinned run sets
+#[allow(clippy::too_many_arguments)] // the row's closed forms and its three pinned run sets
 fn every_op(
     what: &str,
     held: &Closed,
@@ -434,7 +497,6 @@ fn every_op(
     read_pct: usize,
     meshes: &dyn Fn(&str, bool) -> bool,
     drops_line: &dyn Fn(&str, bool) -> bool,
-    parts_curved: &dyn Fn(&str, bool) -> bool,
     decides: Option<&RunSet>,
 ) {
     for (name, op, material) in OPS {
@@ -445,26 +507,36 @@ fn every_op(
             } else {
                 (other, held)
             };
-            let inputs = topo::BooleanInputs {
-                records_a: x.records.clone(),
-                records_b: y.records.clone(),
-            };
-            let r = match topo::boolean_op_with(
-                op,
-                x.body,
-                y.body,
-                &inputs,
-                topo::SweepStrategy::Realized,
-                tol(),
-            ) {
-                Err(topo::BooleanError::EdgeInFace {
-                    gap: topo::EdgeInFaceGap::CurvedFace,
-                    ..
-                }) if parts_curved(name, held_first) => continue,
-                Ok(BooleanResult::Body(r)) if !parts_curved(name, held_first) => r,
+            let got =
+                topo::boolean_op_with(op, x.body, y.body, topo::SweepStrategy::Realized, tol());
+            let r = match got {
+                Ok(BooleanResult::Body(r)) => r,
                 other => panic!("{what}: {other:?}"),
             };
             let body = &r.body;
+            live_records(&what, &r, [x.body, y.body]);
+            // The naming reads each live face back to a face of its
+            // operand, and each merged face holds the faces it absorbed,
+            // the faces a merge after the parting glued included.
+            let descent = topo::FaceDescent::of(&r.naming);
+            for (f, _) in body.faces() {
+                let source = descent.source(f);
+                let input = match source.operand {
+                    topo::Operand::A => x.body,
+                    topo::Operand::B => y.body,
+                };
+                assert!(
+                    input.get_face(source.root).is_some(),
+                    "{what}: result face {f:?} reads back to {source:?}, no face of its operand"
+                );
+            }
+            for (kept, held) in descent.merged() {
+                assert!(
+                    body.get_face(kept).is_some()
+                        && held[1..].iter().all(|&g| body.get_face(g).is_none()),
+                    "{what}: the merged face {kept:?} is dead, or one it absorbed of {held:?} lives"
+                );
+            }
             // Tier 3′ reads every touch the op made, and the census may
             // say, typed, that it cannot yet decide whether two lumps'
             // curved faces touch. An op `drops_line` names leaves the
@@ -527,12 +599,15 @@ fn every_op(
             } else {
                 topo::Operand::B
             };
-            let door = held.records.rows().iter().any(|rec| {
-                let own = rec.contact.cells().map(|c| held_cell(held_input, c));
-                r.coincidences.iter().any(|c| {
-                    c.cells == own && c.relation == topo::Relation::Meet && c.more == [None; 3]
-                })
-            });
+            let door = topo::FinishedBody::records(held.body)
+                .rows()
+                .iter()
+                .any(|rec| {
+                    let own = rec.cells().map(|c| held_cell(held_input, c));
+                    r.coincidences.iter().any(|c| {
+                        c.cells == own && c.relation == topo::Relation::Meet && c.more == [None; 3]
+                    })
+                });
             if let Some(decides) = decides {
                 assert_eq!(
                     door,
@@ -559,25 +634,18 @@ fn every_order(
     for order in topo::test_support::meeting::orders(members.len()) {
         let what = format!("{what}, member order {order:?}");
         let mut body = members[order[0]].clone();
-        let mut carried = topo::OperandRecords::default();
         let mut last = None;
         for (k, &i) in order.iter().enumerate().skip(1) {
-            let inputs = topo::BooleanInputs {
-                records_a: carried,
-                ..topo::BooleanInputs::default()
-            };
             let r = match topo::boolean_op_with(
                 topo::BooleanOp::Union,
                 &body,
                 &members[i],
-                &inputs,
                 topo::SweepStrategy::Realized,
                 tol(),
             ) {
                 Ok(BooleanResult::Body(r)) => r,
                 other => panic!("{what}: step {k}: {other:?}"),
             };
-            carried = r.contacts().carried();
             body = r.body.clone();
             last = Some(r);
         }
@@ -597,8 +665,7 @@ fn every_order(
 /// round, either operand first; and every member order of the fold.
 /// The plate less the pair keeps the square's edge along the ruling
 /// lying in the rod's wall, both its faces leaving into the wall's
-/// material, and refuses `EdgeInFace` (`CurvedFace`) rather than ship
-/// one edge there.
+/// material: two coincident edges, which divide the wall's face.
 #[test]
 fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
     let plate = finished(
@@ -614,18 +681,16 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
         let (rod, sq) = (rod(), prism(&foot, SQ_Z));
         let in_pair = |q: [f64; 3]| in_rod(q) || in_prism(&foot, SQ_Z, q);
         for (order, a, b) in [("rod ∪ square", &rod, &sq), ("square ∪ rod", &sq, &rod)] {
-            let (pair, records) = joined_carried(&format!("turn {turn}: {order}"), a, b);
+            let pair = joined(&format!("turn {turn}: {order}"), a, b);
             every_op(
                 &format!("turn {turn}: ({order}) and the plate"),
                 &Closed {
                     body: &pair,
-                    records,
                     holds: &in_pair,
                     volume: rod_volume + sq_volume,
                 },
                 &Closed {
                     body: &plate,
-                    records: topo::OperandRecords::default(),
                     holds: &in_plate,
                     volume: 6.0,
                 },
@@ -633,7 +698,6 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
                 99,
                 &|_, _| true,
                 &|_, _| false,
-                &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
         }
@@ -677,18 +741,16 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
             ("sector ∪ triangle", &bodies[0], &bodies[1]),
             ("triangle ∪ sector", &bodies[1], &bodies[0]),
         ] {
-            let (pair, records) = joined_carried(order, a, b);
+            let pair = joined(order, a, b);
             every_op(
                 &format!("({order}) and the lying cylinder over {span:?}"),
                 &Closed {
                     body: &pair,
-                    records,
                     holds: &in_prisms,
                     volume: prisms_volume,
                 },
                 &Closed {
                     body: &lying,
-                    records: topo::OperandRecords::default(),
                     holds: &in_cylinder,
                     volume: lying_volume,
                 },
@@ -696,7 +758,6 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
                 read_pct,
                 &|_, _| true,
                 &|name, held_first| name == "intersection" || (name == "subtraction" && held_first),
-                &|_, _| false,
                 // The cut splits the held edge inside the section it
                 // mints in the face holding it.
                 Some(&|name, held_first| {
@@ -720,7 +781,16 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
 /// wall's region reads the ring with the outer loop, so the point is
 /// placed: the plate against the pocketed pair builds, either operand
 /// first, and so does pocketing last, each sound against the closed
-/// forms less the pocket's part of the rod.
+/// forms less the pocket's part of the rod. Each holds one record, the
+/// ruling's top end: the square's corner at `SQ_Z.1` on the rod's wall,
+/// vertex–face, which the pair recorded and the pocketing cut and the
+/// plate's union carry. Red where an op drops it. The square's edge
+/// lying in the wall along the ruling holds no record of its own: the
+/// union that joins the rod and the square records only the ruling's
+/// two ends, and the plate takes the lower one (the ringed wall's row in
+/// `work/heldrecords/`). Tier 3′ on
+/// the held record confirms it where it lies; it searches the body for
+/// no meeting the records do not state, so it reads no dropped record.
 #[test]
 fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last() {
     let plate = finished(
@@ -752,6 +822,26 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
     // The pocket stands clear of the plate and the square: it takes the
     // rod alone.
     let pocketed_volume = box_in_disc(pocket_x, pocket_y) * (pocket_z.1 - pocket_z.0);
+    let three_prime = |what: &str, body: &AtRestBody<f64>, turn: f64| {
+        let records = topo::FinishedBody::records(body);
+        let (x, y) = turned(turn, (R, 0.0));
+        let top = records.vertex_face().any(|(v, f)| {
+            let p = topo::readback::vertex_point(body, v).unwrap();
+            (p.x - x).abs() < 1e-9
+                && (p.y - y).abs() < 1e-9
+                && (p.z - SQ_Z.1).abs() < 1e-9
+                && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+        });
+        assert!(
+            records.len() == 1 && top,
+            "{what}: the ruling's top end on the rod's wall, alone: {records:?}"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(body, records, tol()),
+            Ok(()),
+            "{what}: tier 3′ on its records"
+        );
+    };
     for turn in [0.5, 1.0] {
         let foot = square_foot(turn);
         let sq = prism(&foot, SQ_Z);
@@ -764,16 +854,15 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
             ("the plate ∪ the pocketed pair", &plate, &pocketed),
         ] {
             let what = format!("turn {turn}: {what}");
-            sound(&what, &joined(&what, a, b), &holds, volume, 99);
+            let body = joined(&what, a, b);
+            sound(&what, &body, &holds, volume, 99);
+            three_prime(&what, &body, turn);
         }
         let whole = joined(&format!("turn {turn}: the pair ∪ the plate"), &pair, &plate);
-        sound(
-            &format!("turn {turn}: pocketed last"),
-            &cut(&whole, &format!("turn {turn}: the pair and the plate")),
-            &holds,
-            volume,
-            99,
-        );
+        let what = format!("turn {turn}: pocketed last");
+        let body = cut(&whole, &format!("turn {turn}: the pair and the plate"));
+        sound(&what, &body, &holds, volume, 99);
+        three_prime(&what, &body, turn);
     }
 }
 
@@ -783,8 +872,8 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
 /// the second does not read the first's strut as a ring. Every op of the
 /// pair and the slab, the pair joined either way round, either operand
 /// first, and every member order of the fold, at the three turns. The
-/// slab less the pair refuses `EdgeInFace` (`CurvedFace`), as the plate
-/// less the pair does
+/// slab less the pair divides the rod's wall along the square's edge, as
+/// the plate less the pair does
 /// ([`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order`]).
 #[test]
 fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
@@ -812,18 +901,16 @@ fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
         let (rod, sq) = (rod(), prism(&foot, SQ_Z));
         let in_pair = |q: [f64; 3]| in_rod(q) || in_prism(&foot, SQ_Z, q);
         for (order, a, b) in [("rod ∪ square", &rod, &sq), ("square ∪ rod", &sq, &rod)] {
-            let (pair, records) = joined_carried(&format!("turn {turn}: {order}"), a, b);
+            let pair = joined(&format!("turn {turn}: {order}"), a, b);
             every_op(
                 &format!("turn {turn}: ({order}) and the slab"),
                 &Closed {
                     body: &pair,
-                    records,
                     holds: &in_pair,
                     volume: rod_volume + sq_volume,
                 },
                 &Closed {
                     body: &slab,
-                    records: topo::OperandRecords::default(),
                     holds: &in_slab,
                     volume: slab_volume,
                 },
@@ -835,7 +922,6 @@ fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
                 // held pierces.
                 &|name, held_first| !(name == "subtraction" && !held_first),
                 &|_, _| false,
-                &|name, held_first| name == "subtraction" && !held_first,
                 None,
             );
         }
@@ -1041,7 +1127,8 @@ fn a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wro
     let prisms = line_prisms();
     let bodies: Vec<_> = prisms.iter().map(|(foot, z)| prism(foot, *z)).collect();
     let in_prisms = |q: [f64; 3]| prisms.iter().any(|(foot, z)| in_prism(foot, *z, q));
-    let (pair, records) = joined_carried("sector ∪ triangle", &bodies[0], &bodies[1]);
+    let pair = joined("sector ∪ triangle", &bodies[0], &bodies[1]);
+    let records = topo::FinishedBody::records(&pair).carried();
     let pinned = grazed_at(tol().eps());
     let edge_in_face: Vec<[topo::Cell; 2]> = records
         .rows()
@@ -1065,19 +1152,7 @@ fn a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wro
                 } else {
                     (&tool, &pair, topo::Operand::B)
                 };
-                let carried = |side| {
-                    if side == held {
-                        records.clone()
-                    } else {
-                        topo::OperandRecords::default()
-                    }
-                };
-                let inputs = topo::BooleanInputs {
-                    records_a: carried(topo::Operand::A),
-                    records_b: carried(topo::Operand::B),
-                };
-                let got =
-                    topo::boolean_op_with(op, x, y, &inputs, topo::SweepStrategy::Realized, tol());
+                let got = topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, tol());
                 let r = match (want, got) {
                     (
                         Some(Grazed::Decided(_) | Grazed::Built(_)) | None,

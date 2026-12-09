@@ -563,7 +563,7 @@ impl crate::finding::Finding for SaidFinding<'_> {
         }?;
         // A part's finding is acted on in the part: its recourse, there,
         // where it is loud.
-        if finding.quiet.is_some() {
+        if !finding.is_loud() {
             return Ok(());
         }
         match &finding.evidence {
@@ -785,7 +785,7 @@ impl SaidFinding<'_> {
             // A quiet finding is one an assertion already says: it
             // offers nothing.
             CheckEvidence::Interference { .. } | CheckEvidence::UnprovenCoincidence { .. }
-                if self.0.quiet.is_some() =>
+                if !self.0.is_loud() =>
             {
                 told("")
             }
@@ -939,6 +939,12 @@ pub enum CarriedAssertion<'a> {
 }
 
 impl CheckFinding {
+    /// Whether no assertion quiets it ([`Self::quiet`]).
+    #[must_use]
+    pub fn is_loud(&self) -> bool {
+        self.quiet.is_none()
+    }
+
     /// **The assertion this finding carries**, the one source of
     /// whether it offers one: a loud unproven coincidence's claim or a
     /// loud interference's pair. `None` for a quiet finding (an
@@ -946,7 +952,7 @@ impl CheckFinding {
     /// part's carried finding, which is answered in the part.
     #[must_use]
     pub fn carried_assertion(&self) -> Option<CarriedAssertion<'_>> {
-        if self.quiet.is_some() {
+        if !self.is_loud() {
             return None;
         }
         match &self.evidence {
@@ -1698,8 +1704,9 @@ pub(crate) struct DoorRow {
 }
 
 /// **The rows the `unproven-coincidence` resident asks the door
-/// about** (D10): every evaluated node's rows, in evaluation order then
-/// decision order, then the at-rest census's rows on the gathered
+/// about** (D10): every evaluated node's rows but a door's census's,
+/// in evaluation order then decision order, then the at-rest census's
+/// rows (a door's among them, read off its value) on the gathered
 /// product and on each other `⊔` it carries
 /// ([`crate::Product::assembles`]), in their order; each
 /// under the subject it is reported against — the node that decided it,
@@ -1747,12 +1754,25 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
         quiet: at_rest::quiet_row(doc, ev, row, tol),
         quieting: at_rest::quieting(doc, ev, row, tol),
     };
+    // A door's census rows are on its value too; they are asked once,
+    // against their two copies, off the gather that reads them there.
+    let own =
+        |row: &&crate::coincide::NamedCoincidence| row.site != topo::DecisionSite::CensusAtRest;
     ev.order
         .iter()
         .filter_map(|&node| {
             ev.result(node)
                 .and_then(crate::eval::NodeResult::coincidences)
-                .map(|coincidences| (node, coincidences.iter().map(judged).collect::<Vec<_>>()))
+                .map(|coincidences| {
+                    (
+                        node,
+                        coincidences
+                            .iter()
+                            .filter(own)
+                            .map(judged)
+                            .collect::<Vec<_>>(),
+                    )
+                })
         })
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(node, rows)| (FindingSubject::Node(node), node, rows))
@@ -2185,7 +2205,7 @@ pub fn enforce_checks(report: &ChecksReport, cfg: &ChecksConfig) -> Result<(), C
         .iter()
         .filter(|finding| {
             cfg.severity(finding.check) == Severity::Error
-                && finding.quiet.is_none()
+                && finding.is_loud()
                 && !finding.evidence.never_refuses()
         })
         .cloned()

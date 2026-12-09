@@ -1,9 +1,15 @@
-//! **The shared blend naming translation** (M6-5 PR-1) — the
-//! composition surgery's output, named from BIRTH data, for BOTH
-//! verbs: [`name_blend`] is the one implementation, and
-//! `emit_fillet` / `emit_chamfer` are its thin per-verb doors,
-//! mirroring the kernel's own shape (`sweep::blend` behind the
-//! `sweep::fillet` / `sweep::chamfer` verb modules).
+//! **The blend naming translation** — the composition surgery's
+//! output, named from BIRTH data, for BOTH verbs: [`name_blend`] names
+//! a fillet's result and a chamfer's alike.
+//!
+//! The chamfer surgery IS the fillet surgery ([`sweep::blend::naming`]'s
+//! module doc), so the two verbs' records are one shape, and the ROLE
+//! vocabulary is shared too (RECIPE-DOORS D3): a chamfer strip off a
+//! source edge and a fillet blend off a source edge are the same shape
+//! in the same place. What tells them apart is the `node` argument:
+//! every segment is minted under the blending node's id, so a selector
+//! distinguishes a chamfer's strip from a fillet's blend by asking
+//! which node minted it, never by reading the role.
 //!
 //! The kernel hands over [`BlendNaming`]: rows written by the
 //! surgery as it minted each entity, each naming the SOURCE entity the
@@ -82,20 +88,23 @@ use super::role::{EntityKind, RimSupport, RoleSeg, StableName, edge_line};
 use super::table::{EntityKey, NameTable};
 use crate::node::RecipeNodeId;
 
-/// The birth-record translation both blend emitters run.
+/// **Names one blend result**, a fillet's or a chamfer's: `node` is the
+/// blending node, `target` its single operand's table (body index 0),
+/// `body` the blend output and `rec` its birth records.
 ///
-/// It is ONE function because the two have one input type and one role
-/// vocabulary (RECIPE-DOORS D3), and the only thing that separates a
-/// chamfer's names from a fillet's is `node` — the minting id every
-/// segment is stamped with. Written twice, the pair would drift, and
-/// the thing they would drift on is the tie deferral.
+/// # Errors
+///
+/// [`NamingError::MissingUpstream`] when a record (or a survivor) names
+/// a source entity the target's table does not carry — a wiring bug;
+/// [`NamingError::Duplicate`] on aliasing at insertion;
+/// [`NamingError::Unnamed`] if the result is not covered.
 ///
 /// # Panics
 ///
 /// Where `rec` records one entity twice, or lists as retired the key
 /// of an output entity it did not mint: `rec` is the surgery's own
 /// record of `body`, so either is a kernel bug.
-pub(super) fn name_blend<T: geom_core::Real>(
+pub(crate) fn name_blend<T: geom_core::Real>(
     node: RecipeNodeId,
     target_node: RecipeNodeId,
     target_read: crate::VarId,
@@ -447,7 +456,7 @@ mod tie_tests {
                 kept: edges[2],
                 conventional: None,
             }],
-            ..BlendNaming::default()
+            ..sweep::test_support::unwritten_blend_naming()
         };
         let named = name_blend(
             RecipeNodeId::new(0, 2),
@@ -491,7 +500,7 @@ mod tie_tests {
                 kept: edges[2],
                 conventional: None,
             }],
-            ..BlendNaming::default()
+            ..sweep::test_support::unwritten_blend_naming()
         };
         let named = name_blend(
             RecipeNodeId::new(0, 2),
@@ -576,7 +585,7 @@ mod tie_tests {
             Tol::witness(),
         )
         .expect("every edge of a cube blends");
-        let rec = blended.naming.as_ref().expect("the surgery keeps records");
+        let rec = &blended.naming;
 
         let out = name_blend(
             RecipeNodeId::new(0, 2),
@@ -622,9 +631,8 @@ mod tie_tests {
             "an untied operand must produce no tied rows"
         );
 
-        // The chamfer emitter is the same translation under a
-        // different minting id, so the deferral reaches it by
-        // construction — asserted, not assumed.
+        // A chamfer's result is named under its own node by the same
+        // translation, and the deferral is asserted for it too.
         let chamfered = sweep::blend::build::chamfer_edges(
             &sweep::test_support::at_rest(&body, Tol::witness()),
             &edges,
@@ -632,11 +640,8 @@ mod tie_tests {
             Tol::witness(),
         )
         .expect("every edge of a cube chamfers");
-        let crec = chamfered
-            .naming
-            .as_ref()
-            .expect("the surgery keeps records");
-        let cout = crate::names::name_chamfer(
+        let crec = &chamfered.naming;
+        let cout = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
@@ -644,12 +649,8 @@ mod tie_tests {
             &chamfered.body,
             crec,
         )
-        .expect("a tie propagates through the chamfer emitter too");
+        .expect("a tie propagates through a chamfer's naming too");
         // Held to the SAME bar as the fillet arm, not a weaker one.
-        // `name_chamfer` delegating to `name_blend` is what makes the
-        // deferral shared, but it is an implementation fact this row
-        // must not assume: assert the property, so that a future
-        // `emit_chamfer` which stops delegating still has to pass.
         let cwidths: Vec<usize> = cout
             .iter()
             .filter_map(|(_, e)| match e {
@@ -665,7 +666,7 @@ mod tie_tests {
             cwidths.iter().all(|w| *w >= 2),
             "a tied entry with one member is a narrowing bug: {cwidths:?}"
         );
-        let cclean = crate::names::name_chamfer(
+        let cclean = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
@@ -681,8 +682,7 @@ mod tie_tests {
         // The mint id is the discrimination (D3): the same records
         // under a different node must produce DIFFERENT names, or the
         // shared role vocabulary would be an aliasing bug rather than a
-        // deliberate reuse. This is what delegation could hide, so it
-        // is asserted here rather than assumed.
+        // deliberate reuse.
         let fillet_names: BTreeSet<_> = clean.iter().map(|(n, _)| n.clone()).collect();
         let chamfer_names: BTreeSet<_> = cclean.iter().map(|(n, _)| n.clone()).collect();
         assert!(

@@ -11,7 +11,7 @@
 //!
 //! 2. That same count contradicts `blend5_rim_support.rs`'s module
 //!    doc, which says the rim-phase channels of `BlendNaming` reach
-//!    `names::emit_fillet` "only from here". `die_composed` is a
+//!    `names::emit_blend` "only from here". `die_composed` is a
 //!    registered corpus document that already drove `rim_phase` — the
 //!    LADDER arm, which writes the same `rim_trims` / `rim_feet` /
 //!    `slits` channels — through the emitter before this unit existed.
@@ -103,14 +103,14 @@ fn the_recorded_band_trim_counts_are_executable() {
     );
     assert_eq!(
         got.len() - nonzero.len(),
-        32,
-        "thirty-two registered documents carry no band trimline at all: {got:?}"
+        33,
+        "thirty-three registered documents carry no band trimline at all: {got:?}"
     );
 }
 
 /// **Probe 2 — the "only from here" premise is false.** The new
 /// suite's module doc claims the rim-phase channels reach
-/// `names::emit_fillet` only from `blend5_rim_support.rs`. A
+/// `names::emit_blend` only from `blend5_rim_support.rs`. A
 /// registered corpus document already drives them: `die_composed`'s
 /// pip-rim fillet is a CLOSED chain resolved onto the ladder arm,
 /// which writes `rim_trims` (and `rim_feet`, `meridian_splits`,
@@ -126,7 +126,7 @@ fn the_ladder_rim_phase_already_reached_the_emitter_from_the_corpus() {
     let ev = corpus::eval::<f64>(&d.doc);
     assert!(
         band_trims(&ev) > 0,
-        "die_composed drives the rim phase through emit_fillet, so the rim-phase \
+        "die_composed drives the rim phase through emit_blend, so the rim-phase \
          channels did not first reach the emitter from the blend5_rim_support suite"
     );
 }

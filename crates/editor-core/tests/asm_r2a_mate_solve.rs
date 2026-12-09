@@ -32,9 +32,7 @@ use editor_core::{
     product, relative_freedom_components, save,
 };
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
-use fixture::{
-    ang, flip, head, insert, len, on_frame, plane, point_of, rest, run, solve, square, step,
-};
+use fixture::{ang, head, insert, len, on_frame, plane, point_of, rest, run, solve, square, step};
 use geom_core::Tol;
 
 // ---- Substrate ----
@@ -97,7 +95,7 @@ impl Kit {
         self.name(
             EntityKind::Edge,
             instance,
-            RoleSeg::LateralEdge(self.corners[v]),
+            RoleSeg::LateralEdge(self.corners[v].clone()),
         )
     }
 
@@ -106,7 +104,7 @@ impl Kit {
         self.name(
             EntityKind::Vertex,
             instance,
-            RoleSeg::CapVertex(end, self.corners[v]),
+            RoleSeg::CapVertex(end, self.corners[v].clone()),
         )
     }
 }
@@ -176,11 +174,11 @@ fn standoff(face: impl Into<Operand>, by: f64) -> Operand {
 }
 
 /// **`b`'s start cap resting on `a`'s end cap lifted `by`** along its
-/// normal: a plane mate, `b` placed.
+/// normal: a plane mate, opposed, `b` placed.
 fn lifted_rest(kit: &Kit, a: RecipeNodeId, b: RecipeNodeId, by: f64) -> Mate<Formula> {
-    fixture::mate(
+    fixture::opposed(
         plane(head(kit.cap(b, CapEnd::Start))),
-        flip(standoff(head(kit.cap(a, CapEnd::End)), by)),
+        standoff(head(kit.cap(a, CapEnd::End)), by),
     )
 }
 
@@ -195,7 +193,7 @@ fn plain_rest(kit: &Kit, a: RecipeNodeId, b: RecipeNodeId) -> Mate<Formula> {
 /// **A pin**: `b`'s lateral edge at corner `vb` coaxial with `a`'s at
 /// corner `va` — an axis mate, `b` placed.
 fn pin(kit: &Kit, a: RecipeNodeId, b: RecipeNodeId, va: usize, vb: usize) -> Mate<Formula> {
-    fixture::mate(
+    fixture::same(
         fixture::axis(read(kit.edge(b, vb))),
         fixture::axis(read(kit.edge(a, va))),
     )
@@ -358,7 +356,7 @@ fn row2_a_v_block_refuses_and_one_wall_refuses_unpinned() {
     let wall = |k, i| {
         editor_core::Constraint::of_mate(
             editor_core::ConstraintId::placeholder(i),
-            fixture::mate(
+            fixture::same(
                 plane(head(kit.wall(ids[1], k))),
                 standoff(head(kit.wall(ids[0], k)), 0.0),
             ),
@@ -858,9 +856,7 @@ fn row6f_the_slot_door_repairs_a_stranded_side() {
                     constraint: mate_ref.id,
                     side: MateSide::To,
                 }),
-                value: editor_core::SlotValue::Read(flip(plane(head(
-                    kit.cap(ids[2], CapEnd::End),
-                )))),
+                value: editor_core::SlotValue::Read(plane(head(kit.cap(ids[2], CapEnd::End)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -1164,15 +1160,15 @@ fn times(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }
 
-/// **An orientation on a point mate refuses at the door.** A point mate
-/// fixes no one direction, so it carries no orientation: the bundle with
-/// the identity is admitted, the same bundle with any other refuses
+/// **A sense on a point mate refuses at the door.** A point mate fixes
+/// no one direction, so it holds no sense and no orientation: the bundle
+/// holding none is admitted, the same bundle holding one refuses
 /// `Unoriented`.
 ///
-/// *Breaks if* the door lets an orientation ride a mate that never reads
-/// it.
+/// *Breaks if* the door lets a sense or an orientation ride a mate that
+/// never reads it.
 #[test]
-fn an_orientation_on_a_point_mate_refuses_at_the_door() {
+fn a_sense_on_a_point_mate_refuses_at_the_door() {
     use TargetAxis::{X, Y, Z};
     let (doc, ids, kit) = assembly("asm-r2a-point-oriented", 2);
     let ball = fixture::mate(
@@ -1193,20 +1189,27 @@ fn an_orientation_on_a_point_mate_refuses_at_the_door() {
             Tol::witness(),
         )
     };
-    assert!(write(ball.clone()).is_ok(), "the identity is admitted");
+    assert!(
+        write(ball.clone()).is_ok(),
+        "a point mate holding no sense is admitted"
+    );
     let mut oriented = ball;
-    oriented.orient = editor_core::Orientation::new(
-        editor_core::SignedAxis::PlusY,
-        editor_core::SignedAxis::PlusZ,
-    )
-    .expect("x and z lie along two axes");
+    oriented.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Same,
+        orient: editor_core::Orientation::new(
+            editor_core::SignedAxis::PlusY,
+            editor_core::SignedAxis::PlusZ,
+        )
+        .expect("x and z lie along two axes"),
+    });
     let refused = write(oriented);
     assert!(
         matches!(
             &refused,
-            Err(EditError::MateRefused { fault, .. }) if matches!(**fault, MateFault::Unoriented { .. })
+            Err(EditError::MateRefused { fault, .. })
+                if matches!(**fault, MateFault::Unoriented { kind: editor_core::VarKind::Point, .. })
         ),
-        "the door refuses an orientation on a point mate: {refused:?}"
+        "the door refuses a sense on a point mate: {refused:?}"
     );
 }
 
