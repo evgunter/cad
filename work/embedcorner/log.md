@@ -2031,3 +2031,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Told to commit with a plain message and no trailers, then merge main and re-run.
 - **Main was red on `work.py lint` from 15:16Z** (PR 8811 hand-edited the generated `docs/DUAL-REVIEW-LOG.md`). PR 8816 fixed it at about 15:50Z. The red showed on 8813 and 8195; I commented on 8813 and merged main into it.
 - **The 🤖 footer:** adding the "🤖 Generated with" line to 8191's PR body was stripped on the way to GitHub, twice. That is presumably how 8191 lost its footer. Ev did not edit it.
+
+- 2026-12-09 16:45Z — **8195 merged** (`516739b9c4`) at `f90049c822`, CI green. The lane merged main twice; the second merge picked up main's lint fix (8816). No verdict moved: topo `injective`/`tied_vertex`/`tier3` 611/611, the sweep rows pass, no census re-run (main touched no topo). Its row is closed on main; the lane is archived. 8191 is retargeted to main and its lane is merging and re-running.
+- **gate-standing (8269):** the fix pass committed (`e02f5b27d1`) under the default identity with no trailers, then merged main (`f1cb49c0bf`); head `c9ce45221e`.
+  - One closure red is the PR's: `editor-core::all refusal_concision_at_rest::every_at_rest_finding_renders_to_the_standard`. The brief's item-4 samples render pre-existing finding words that break the at-rest concision standard (`MergeUndecidedAtRest`'s ten arms, `OrientationUndecided/Pair`, `ShellRoleUndecided/{RayInBand, Props}`).
+  - Option 2 chosen: keep the samples and file one P2 row naming the test's whole path, so closure-red reads it as known.
+    - Fixing the words is separate work across three files.
+    - Dropping the samples would regress item 4.
+  - **Re-review** (the fix brief's promise, single, Opus): R1 (session_013QoYWVSGL31TrPiuBpNvoc), which reviewed `6b33da0ab0`, now re-reviews the fix head on eight claims; the report goes to `embedcorner/review-gate-standing-fix`. Tier reason: the same unit's fix pass, read by a reviewer who holds the original findings; the dual tier was spent on the design, and the re-review checks that the fixes landed.
