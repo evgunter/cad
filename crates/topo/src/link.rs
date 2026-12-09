@@ -3833,9 +3833,11 @@ impl<T: Decide> Link<T> {
         for (f, _, _) in &rays {
             ts.push(-f[1] / (two * f[0]));
         }
+        // Where two pieces stand equally far, each root of the tie.
+        let mut ties = Vec::new();
         for (i, &([a1, a0], _)) in planes.iter().enumerate() {
             for &([b1, b0], _) in &planes[i + 1..] {
-                ts.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
+                ties.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
             }
         }
         let mut quadratics: Vec<([T; 3], [T; 3])> = Vec::new();
@@ -3866,23 +3868,32 @@ impl<T: Decide> Link<T> {
             if twin {
                 ts.push(-b / (two * a));
             } else {
-                ts.extend(roots);
-                ts.extend([two * c / (-b + r), two * c / (-b - r)]);
+                ties.extend(roots);
+                ties.extend([two * c / (-b + r), two * c / (-b - r)]);
             }
         }
         let mut read: Vec<(Point3<T>, T, Option<bool>)> = Vec::new();
         let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
-        for t in ts {
+        let tied = ties.into_iter().map(|t| (t, true));
+        for (t, tie) in ts.into_iter().map(|t| (t, false)).chain(tied) {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            // Where the least is, is structure: a point scalar reads the
-            // candidate as the point it is, so a derivative of the least
-            // is the offset's at that point (the envelope's), not the
-            // root formula's, which a near-double root or a
-            // near-degenerate denominator blows up. An enclosure keeps
-            // every point it stands for.
-            let t = t.point_value().map_or(t, T::from_computed);
+            // Where a stationary least is, is structure: a point scalar
+            // reads the candidate as the point it is, so a derivative of
+            // the least is the offset's at that point (the envelope's),
+            // not the root formula's, which a near-degenerate denominator
+            // blows up. A tie is a kink of the envelope, where the offset
+            // still moves along the segment, so it keeps the tie's own
+            // motion: the root's derivative is the tie locus's. A double
+            // root is a tangent touch, where the envelope is smooth, and
+            // is read as stationary. An enclosure keeps every point it
+            // stands for.
+            let t = if tie {
+                t
+            } else {
+                t.point_value().map_or(t, T::from_computed)
+            };
             let x = x0 + e * t.max(T::zero()).min(T::one());
             match self.reading(x, rd) {
                 Ok((d, Some(true))) => read.push((x, -d, Some(true))),
@@ -7058,10 +7069,7 @@ mod tests {
                 "roots.iter().all(|t| !t.is_poison() && t.is_bounded())",
             ),
             (&lowest_on, "if t.is_poison() || !t.is_bounded() {"),
-            (
-                &lowest_on,
-                "let t = t.point_value().map_or(t, T::from_computed);",
-            ),
+            (&lowest_on, "t.point_value().map_or(t, T::from_computed)"),
             (
                 &round_lowest,
                 "let t = if t.is_poison() || !t.is_bounded() {",
