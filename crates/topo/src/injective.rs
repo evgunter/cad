@@ -7748,8 +7748,9 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// cone, `|S_v| = r` and `|S_u| = r·cos v` on a sphere), as
 /// [`present_line_corner`]'s region argument takes it to be; on a sphere
 /// it is the principal sheet, the one a projected row's latitude is read
-/// on. Every other chart is such a rectangle wherever those readings
-/// read it: a cylinder's and a ring torus's never collapse. A turn wide
+/// on. A cylinder's and a ring torus's chart is such a rectangle wherever
+/// those readings read it: neither collapses. A spline chart need not be
+/// one, and passes for the reason below. A turn wide
 /// is not asked here: the one caller,
 /// the line corner, refuses a rectangle that [`wraps`] first, which bars
 /// every width this would.
@@ -7783,10 +7784,15 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// step 3's reading of a chart point across the line as off the face,
 /// where it is the face's own point with no vertex in reach to refuse
 /// it (the two cases above). A net has neither case: it has no periodic
-/// axis, so no winding loop reaches a collapse, and its collapses are
-/// sides of its domain, which `R`, the hull of the cell, the line and
-/// the vertex, does not pass, and past which [`rect_jet`] reads nothing.
-/// Where the face's chart region meets a collapsed side it meets it at a
+/// axis, so no winding loop reaches a collapse. A collapse inside the
+/// domain (an interior iso a multiple knot and repeated control columns
+/// shrink to a point) or a fold is refused by the walk itself: every
+/// spline cell is paired with itself and certified only by
+/// [`monotone`], whose symmetric Jacobian part must be positive definite
+/// over the cell, so a body holding one is never Embedded whatever this
+/// arm reads. A collapse on a side of the domain `R`, the hull of the
+/// cell, the line and the vertex, does not pass, and past it [`rect_jet`]
+/// reads nothing. Where the face's chart region meets a collapsed side it meets it at a
 /// point of its boundary, an edge's or a vertex's (one tier 3 places on
 /// the side, [`Boundary::collapsed`], or one its loop jumps the side
 /// at), whose image is the side's one point, so where `R` reaches it
@@ -9790,8 +9796,10 @@ fn reading_in(
         // reads: any of a cylinder's or a ring torus's, a cone's and a
         // sphere's off its apex or poles ([`chart_regular`]) and under a
         // turn wide ([`wraps`]), which the line reading asks of its
-        // rectangle, and any of a spline net's, which need not be
-        // one-to-one ([`chart_regular`] says why). On a sphere the line is a parallel or a
+        // rectangle. A spline net's rectangle need not be one-to-one,
+        // and a fold identifies points no reach reads; the argument holds
+        // there because it is made in the chart ([`chart_regular`] says
+        // why). On a sphere the line is a parallel or a
         // meridian, of the stored chart or of a pose ([`present_posed`]),
         // and the curve a circle off it, its projected row. On a torus
         // the line is a parallel, and the curve a wall image, whose `v` is linear in its parameter: that is what
@@ -10832,7 +10840,9 @@ fn curve_onward(
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
 /// the face but the line's edge, the other one, whose chart path `h`
 /// over `span` (a curve, or another coordinate line's segment)
-/// leaves the vertex into the face's side ([`leaves_line`]), and walls
+/// leaves the vertex into the face's side wherever it enters `R`
+/// ([`leaves_line`]; a path that starts within [`on_vertex`]'s band and
+/// never enters `R` asks nothing of it), and walls
 /// beside decided strictly on that side wherever the cell stops
 /// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
 /// over `R` and the cell together, which holds the cell's part across the
