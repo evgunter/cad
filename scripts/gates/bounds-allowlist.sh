@@ -904,7 +904,14 @@ BOUNDS_ALLOWLIST=(
   # `corner_at`'s own mint, and its body only delegated to
   # `corner_independence`, which takes `Decide` alone, so it read no
   # bracket of its own; no bound was added.
-  'crates/sweep/src/blend/battery.rs 22 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # 22 -> 21: `support_coaxiality` reads the margin its refusal carries
+  # off `classify_reported`'s report instead of `measured`, so it takes
+  # `Decide` alone; no bound was added.
+  # 21 -> 20: `mixed_corner_square` decides `E`'s tilt through
+  # `cap_departure` (`classify_reported`, `Decide` alone) and carries
+  # that report, instead of asking `cap_transverse` for an ellipse it
+  # only refused on; no bound was added.
+  'crates/sweep/src/blend/battery.rs 20 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a
@@ -1056,9 +1063,11 @@ BOUNDS_ALLOWLIST=(
   #   of `CapSliver::inside_point` or `ring_inside`, which only `sure`
   #   decides, so it inherits that door's disposition and no other.
   # 9 -> 10: `feet_in_order` is `shared_rims_clear`'s decision split
-  # out so a junction's feet meter decides through it too; it decides
-  # only through `classify`, as that meter did.
-  'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # out so a junction's feet meter decides through it too.
+  # 10 -> 9: `feet_in_order` decides through `classify_reported` and
+  # carries its report on the refusal, so it takes `Decide` alone and
+  # holds no bound; no bound was added.
+  'crates/sweep/src/blend/open/end_face.rs 9 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # junction.rs new at 2: the junction's moves left `surgery.rs`'s
   # mixed rim for their own file when the open band took them too.
   # `split_mate` reads brackets only through `seam_split_param`'s window
