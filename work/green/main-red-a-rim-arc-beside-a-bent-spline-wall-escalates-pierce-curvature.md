@@ -40,9 +40,16 @@ Whatever owns the fix should read both the escalation and the hang.
 
 ## Closed (2026-12-09)
 
-Green on main with no change. Hosted probe 48257580251 on main
-`345203dda5` (`sweep`, slow set, default ε): the row passes in 398 s,
-both unions stopping at the pinned `TubeStraddles` description.
+Green on main at the default ε with no change. Hosted probe 48257580251
+on main `345203dda5` (`sweep`, slow set, default ε): the row passes in
+398 s, both unions stopping at the pinned `TubeStraddles` description.
+At 1e-12 it passes too (probe 48260411765, 1375 s). At 1e-6 both orders
+escalate `PierceCurvature` on `bool_pierce_sector_side_curved` with a
+valid margin, `1.397e-6`, inside the band `[1e-6, 1e-5]` (probes
+48260382409, 48267965077): the charge PR 8579 added, read at a real
+number the coarse band cannot decide and the finer bands do. That is
+the band refusing as it should, no wrong answer, so the row pins it at
+ε ≥ 1e-6 (this PR) and no fix row is filed.
 
 **The escalation.** The nightlies' junit bracket it: at `277805638c`
 (run 47599050292) the row passed at the default ε in 474 s; at
