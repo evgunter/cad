@@ -377,7 +377,11 @@ fn the_certificate_reads_the_edges_whole_interval() {
         band(),
     );
     assert!(
-        matches!(got, Err(PlaneNurbsRefusal::Limb { .. })),
+        matches!(
+            got,
+            Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall { t, .. }))
+                if t > 0.66 && t < 0.7
+        ),
         "the edge leaves the wall over its last third: {got:?}"
     );
     let half = plane_nurbs_limbs(

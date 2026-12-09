@@ -110,19 +110,18 @@ fn a_wiggle_vanishing_at_the_whole_schedule_must_refuse() {
         Err(e) => {
             println!("R1 wiggle a={a:e}: true sup {truth:e} -> refused: {e:?}");
             // The wall's image follows the carrier's own foot path, which
-            // leaves the band between two samples: the refusal is limb
-            // 1's reading of the first foot past the band, a sample's
-            // distance and no bound on the displacement. A limb 2
-            // refusal's margin is a bound, and must dominate it.
+            // leaves the band between two samples: the refusal is the
+            // image's, with the wall's distance where the path stopped,
+            // one point's distance and no bound on the displacement. A
+            // limb 2 refusal's margin is a bound, and must dominate it.
             match e {
-                PlaneNurbsRefusal::Limb {
-                    limb: geom_brep::SsiLimb::OnLocus,
-                    margin,
-                } => {
-                    let value = upper(margin);
+                PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall {
+                    distance: value,
+                    ..
+                }) => {
                     assert!(
                         value > band().zero() && value <= truth * 1.01,
-                        "the foot past the band is off the wall by no more than the \
+                        "where the path stopped the wall is off by no more than the \
                          displacement: {value:e} against {truth:e}"
                     );
                 }
@@ -134,7 +133,7 @@ fn a_wiggle_vanishing_at_the_whole_schedule_must_refuse() {
                          {value:e} < {truth:e}"
                     );
                 }
-                other => panic!("the wiggle refuses at a limb: {other:?}"),
+                other => panic!("the wiggle refuses with a distance: {other:?}"),
             }
         }
     }
@@ -397,7 +396,7 @@ fn displacement_scan_finds_the_refusal_boundary_typed() {
     let eps = Tol::witness().get().eps;
     let mut seen = Exposure::new("pxn displacement scan");
     for dir in ["radial(+x, on-plane)", "off-plane(+y)"] {
-        for outcome in ["certified", "limb refusal"] {
+        for outcome in ["certified", "bounded refusal"] {
             seen.add(&format!("{dir} {outcome}"), 0);
         }
         let mut smallest_refused = f64::INFINITY;
@@ -432,9 +431,23 @@ fn displacement_scan_finds_the_refusal_boundary_typed() {
                 Err(PlaneNurbsRefusal::Limb { limb, margin }) => {
                     let value = upper(margin);
                     smallest_refused = smallest_refused.min(d);
-                    seen.note(&format!("{dir} limb refusal"));
+                    seen.note(&format!("{dir} bounded refusal"));
                     println!("R1 scan {dir} d={d:e}: Limb {} = {value:e}", limb.name());
                     assert!(value > 0.1 * d, "bound must be of the displacement's order");
+                }
+                // Off the wall there is no image for a limb to read: the
+                // refusal is the image's, with the wall's distance.
+                Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall {
+                    distance,
+                    ..
+                })) => {
+                    smallest_refused = smallest_refused.min(d);
+                    seen.note(&format!("{dir} bounded refusal"));
+                    println!("R1 scan {dir} d={d:e}: off the wall by {distance:e}");
+                    assert!(
+                        distance > 0.1 * d && distance <= 1.01 * d,
+                        "the wall's distance is the displacement's: {distance:e}"
+                    );
                 }
                 Err(e) => println!("R1 scan {dir} d={d:e}: {e:?}"),
             }
@@ -453,9 +466,9 @@ fn displacement_scan_finds_the_refusal_boundary_typed() {
     seen.require_each(
         &[
             "radial(+x, on-plane) certified",
-            "radial(+x, on-plane) limb refusal",
+            "radial(+x, on-plane) bounded refusal",
             "off-plane(+y) certified",
-            "off-plane(+y) limb refusal",
+            "off-plane(+y) bounded refusal",
         ],
         1,
         "this row pins a BOUNDARY, so a direction that reached only one side of it \

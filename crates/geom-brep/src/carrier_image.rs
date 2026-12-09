@@ -58,8 +58,10 @@
 //! - **A side.** The projection is clamped to the wall's rectangle, so
 //!   where the carrier runs past a side the path is pressed against it,
 //!   and is accepted while the carrier is within the band beyond it.
-//!   Where the path lands on the side it has a corner, and the image
-//!   takes a break there ([`crossing`]), as at a knot line of the wall.
+//!   Where the path lands on the side it has a corner. An image that
+//!   rounds the corner within its share of the band stands; one that
+//!   still misses at the cap is built again with a break at each
+//!   landing ([`landing`]), as at a knot line of the wall.
 //! - **A seam.** A carrier that crosses a side the wall closes across
 //!   continues in the chart's cover. The cover is decided and not built
 //!   (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`):
@@ -499,8 +501,8 @@ where
         ends,
     };
     let degree = chain_degree(carrier);
-    let mut chain = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
-    let chain_knots = chain.len();
+    let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
+    let chain_knots = spans.len();
     let tol = IMAGE_MISS * band.zero();
     let lines = knot_lines(wall, degree);
     let enter = entry_fraction(carrier, domain);
@@ -511,102 +513,122 @@ where
     // The crossings of the wall's knot lines the chain holds a knot at:
     // the unit fraction, the line's axis and its value.
     let mut on_line: Vec<(f64, usize, f64)> = Vec::new();
-    for round in 0..=IMAGE_ROUNDS {
-        let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| ImageRefusal::Fit)?;
-        // The chain on the carrier's own span, before any foot is read
-        // at its parameters: knots that collide there are the span's
-        // fault, not the path's.
-        let n = knots.control_count();
-        NurbsCurve2::new(knots.clone(), vec![Point2::new(0.0, 0.0); n], vec![1.0; n])
-            .and_then(|flat| flat.on_domain(t0, t1))
-            .map_err(|e| domain_refusal(t0, t1, &e))?;
-        let nodes = greville(&chain, degree);
-        let first = match first {
-            Some(first) => first,
-            None => *first.insert(entry(&read, wall, band, enter, &nodes)?),
-        };
-        let mut feet = path(&read, wall, &nodes, first, band)?;
-        // A foot at a crossing of a wall's knot line lies on the line:
-        // the spans either side of it each end in their own cell.
-        for foot in &mut feet {
-            if let Some(&(_, axis, k)) = on_line.iter().find(|(at, ..)| *at == foot.at) {
-                foot.uv = if axis == 0 {
-                    Point2::new(k, foot.uv.y)
-                } else {
-                    Point2::new(foot.uv.x, k)
-                };
+    // The chain is first refined by its spans' middles and the wall's
+    // knot lines alone, which holds a path that rounds its landing on a
+    // side within the image's share; one that still misses at the cap
+    // is imaged again with a break at each landing.
+    let mut refused = ImageRefusal::Fit;
+    for pressed in [false, true] {
+        let mut chain = spans.clone();
+        on_line.clear();
+        for round in 0..=IMAGE_ROUNDS {
+            let knots =
+                KnotVector::clamped(chain.clone(), degree).map_err(|_| ImageRefusal::Fit)?;
+            // The chain on the carrier's own span, before any foot is read
+            // at its parameters: knots that collide there are the span's
+            // fault, not the path's.
+            let n = knots.control_count();
+            NurbsCurve2::new(knots.clone(), vec![Point2::new(0.0, 0.0); n], vec![1.0; n])
+                .and_then(|flat| flat.on_domain(t0, t1))
+                .map_err(|e| domain_refusal(t0, t1, &e))?;
+            let nodes = greville(&chain, degree);
+            let first = match first {
+                Some(first) => first,
+                None => *first.insert(entry(&read, wall, band, enter, &nodes)?),
+            };
+            let mut feet = path(&read, wall, &nodes, first, band)?;
+            // A foot at a crossing of a wall's knot line lies on the line:
+            // the spans either side of it each end in their own cell.
+            for foot in &mut feet {
+                if let Some(&(_, axis, k)) = on_line.iter().find(|(at, ..)| *at == foot.at) {
+                    foot.uv = if axis == 0 {
+                        Point2::new(k, foot.uv.y)
+                    } else {
+                        Point2::new(foot.uv.x, k)
+                    };
+                }
             }
-        }
-        let collocation = geom::Collocation::on(&nodes, knots).map_err(|_| ImageRefusal::Fit)?;
-        let uv: Vec<Point2<f64>> = feet.iter().map(|f| f.uv).collect();
-        let image =
-            NurbsCurve2::<f64>::interpolate_on(&uv, &collocation).map_err(|_| ImageRefusal::Fit)?;
-        // The image lies in the wall's rectangle: a control point the
-        // interpolation puts past a side is put on it. Its feet lie
-        // inside, so where its net does it is inside whole, and what the
-        // move costs is read with the rest of its miss below.
-        let [ud, vd] = rectangle(wall);
-        let image = image.map_points(|p| Point2::new(p.x.clamp(ud.0, ud.1), p.y.clamp(vd.0, vd.1)));
-        // The spans that miss, by the knot each takes (at its middle, or
-        // on a line of the wall the path crosses in it), and the largest
-        // miss read.
-        let (mut add, mut creases, mut worst) = (Vec::new(), Vec::new(), 0.0_f64);
-        for (i, pair) in feet.windows(2).enumerate() {
-            let at = 0.5 * (pair[0].at + pair[1].at);
-            #[allow(clippy::cast_possible_truncation)]
-            let miss = miss(
-                &read,
-                wall,
-                band,
-                (pair[0], at, i as u32 + 1),
-                image.eval(at),
-            )?;
-            if miss <= tol {
-                continue;
+            let collocation =
+                geom::Collocation::on(&nodes, knots).map_err(|_| ImageRefusal::Fit)?;
+            let uv: Vec<Point2<f64>> = feet.iter().map(|f| f.uv).collect();
+            let image = NurbsCurve2::<f64>::interpolate_on(&uv, &collocation)
+                .map_err(|_| ImageRefusal::Fit)?;
+            // The image lies in the wall's rectangle: a control point the
+            // interpolation puts past a side is put on it. Its feet lie
+            // inside, so where its net does it is inside whole, and what the
+            // move costs is read with the rest of its miss below.
+            let [ud, vd] = rectangle(wall);
+            let image =
+                image.map_points(|p| Point2::new(p.x.clamp(ud.0, ud.1), p.y.clamp(vd.0, vd.1)));
+            // The spans that miss, by the knot each takes (at its middle, or
+            // on a line of the wall the path crosses in it), and the largest
+            // miss read.
+            let (mut add, mut creases, mut worst) = (Vec::new(), Vec::new(), 0.0_f64);
+            for (i, pair) in feet.windows(2).enumerate() {
+                let at = 0.5 * (pair[0].at + pair[1].at);
+                #[allow(clippy::cast_possible_truncation)]
+                let miss = miss(
+                    &read,
+                    wall,
+                    band,
+                    (pair[0], at, i as u32 + 1),
+                    image.eval(at),
+                )?;
+                if miss <= tol {
+                    continue;
+                }
+                worst = worst.max(miss);
+                match crossing(&read, wall, &lines, (pair[0], pair[1]), band).or_else(|| {
+                    pressed
+                        .then(|| landing(&read, wall, (pair[0], pair[1]), band, degree))
+                        .flatten()
+                }) {
+                    Some(crease) => creases.push((crease, at)),
+                    None => add.extend(span_middle(&chain, at)),
+                }
             }
-            worst = worst.max(miss);
-            match crossing(&read, wall, &lines, (pair[0], pair[1]), band)
-                .or_else(|| landing(&read, wall, (pair[0], pair[1]), band, degree))
-            {
-                Some(crease) => creases.push(crease),
-                None => add.extend(span_middle(&chain, at)),
+            if worst == 0.0 {
+                return Ok((image, domain));
             }
-        }
-        if worst == 0.0 {
-            return Ok((image, domain));
-        }
-        add.sort_by(f64::total_cmp);
-        add.dedup();
-        // A crease's knot at the image's degree, a C⁰ break whatever the
-        // wall's continuity across the line (`KnotLine`): the knot's own
-        // control point is what stands on the line. Less what the chain
-        // holds of it.
-        for (k, multiplicity, axis, line) in creases {
-            // A break found again beside the knot it already has is that
-            // knot's: two knots a rounding apart solve no collocation.
-            let k = chain
-                .iter()
-                .copied()
-                .find(|x| (x - k).abs() <= CREASE_SNAP)
-                .unwrap_or(k);
-            if !(k > 0.0 && k < 1.0) {
-                continue;
+            add.sort_by(f64::total_cmp);
+            add.dedup();
+            // A crease's knot at the image's degree, a C⁰ break whatever the
+            // wall's continuity across the line (`KnotLine`): the knot's own
+            // control point is what stands on the line. Less what the chain
+            // holds of it.
+            for ((k, multiplicity, axis, line), at) in creases {
+                // A break found again beside the knot it already has is that
+                // knot's: two knots a rounding apart solve no collocation.
+                let k = chain
+                    .iter()
+                    .copied()
+                    .find(|x| (x - k).abs() <= CREASE_SNAP)
+                    .unwrap_or(k);
+                // A span that misses beside a break the chain already holds
+                // whole, or an end of the span, is not that break's to mend:
+                // it takes its middle.
+                let whole = chain.iter().filter(|x| **x == k).count() >= multiplicity;
+                if whole || !(k > 0.0 && k < 1.0) {
+                    add.extend(span_middle(&chain, at).filter(|m| !add.contains(m)));
+                    continue;
+                }
+                add.retain(|x| (x - k).abs() > CREASE_SNAP);
+                if !on_line.contains(&(k, axis, line)) {
+                    on_line.push((k, axis, line));
+                }
+                let held = chain.iter().filter(|x| **x == k).count()
+                    + add.iter().filter(|x| **x == k).count();
+                add.extend(core::iter::repeat_n(k, multiplicity.saturating_sub(held)));
             }
-            add.retain(|x| (x - k).abs() > CREASE_SNAP);
-            if !on_line.contains(&(k, axis, line)) {
-                on_line.push((k, axis, line));
+            if capped(add.len(), round, chain.len() - chain_knots) {
+                refused = at_cap::<T>(worst, band);
+                break;
             }
-            let held =
-                chain.iter().filter(|x| **x == k).count() + add.iter().filter(|x| **x == k).count();
-            add.extend(core::iter::repeat_n(k, multiplicity.saturating_sub(held)));
+            chain.extend(add);
+            chain.sort_by(f64::total_cmp);
         }
-        if capped(add.len(), round, chain.len() - chain_knots) {
-            return Err(at_cap::<T>(worst, band));
-        }
-        chain.extend(add);
-        chain.sort_by(f64::total_cmp);
     }
-    unreachable!("the last round returns")
+    Err(refused)
 }
 
 /// Whether a round that still misses is the last: no span can take a

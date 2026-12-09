@@ -153,15 +153,15 @@ fn an_on_plane_off_wall_carrier_is_refused_by_the_nurbs_side() {
         fixture_lever(1.0),
         band(),
     ) {
-        Err(PlaneNurbsRefusal::Limb { limb, margin }) => {
-            let value = upper(margin);
-            println!(
-                "M7-8 wall-side falsifier: {} measured {value:e} m (planted {off:e} m)",
-                limb.name()
-            );
+        // The wall has no image of a carrier past its band: the refusal
+        // is the image's, with the wall's distance.
+        Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall {
+            distance, ..
+        })) => {
+            println!("M7-8 wall-side falsifier: the wall {distance:e} m off (planted {off:e} m)");
             assert!(
-                value >= off * 0.5,
-                "the refusal carries the radial displacement the wall alone saw: {value:e}"
+                distance >= off * 0.5 && distance <= off * 1.01,
+                "the refusal carries the radial displacement the wall alone saw: {distance:e}"
             );
         }
         other => panic!("a carrier {off:e} m off the WALL must refuse typed: {other:?}"),

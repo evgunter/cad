@@ -206,16 +206,15 @@ fn an_image_its_certificate_refuses_is_not_read() {
         "the certificate refuses the bent row"
     );
     // The carrier stands off the bent wall past the band, so the wall
-    // has no image of it: limb 1's reading of the first foot past the
-    // band, before any exact image is read.
+    // has no image of it: the image's own refusal, before any exact
+    // image is read.
     let got = limbs(&carrier, params, &bent, &annulus(2, TURN));
     assert!(
         matches!(
             got,
-            Err(PlaneNurbsRefusal::Limb {
-                limb: SsiLimb::OnLocus,
-                ..
-            })
+            Err(PlaneNurbsRefusal::WallImage(
+                geom_brep::WallImageStop::OffWall { .. }
+            ))
         ),
         "the bent cylinder holds no image of the rim, which stands off it: {got:?}"
     );
@@ -446,7 +445,8 @@ fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     assert!(
         matches!(
             across,
-            Err(PlaneNurbsRefusal::Unsupported { what }) if what.contains("closes across")
+            Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::ClosedSide { t }))
+                if t.abs() < 1e-3
         ),
         "a rim across the seam crosses a closed side of its chart: {across:?}"
     );

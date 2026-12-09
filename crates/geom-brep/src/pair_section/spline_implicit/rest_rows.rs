@@ -13,6 +13,7 @@ use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Vec3};
 
 use super::carry_rows::{ball, band, listed, pt, wall};
+use crate::WallImageStop;
 use crate::certify::{CertCheck, CertifyError, EdgeCurve, EdgeCurveSpec, NurbsLane};
 use crate::description::{CurveSelector, EdgeDescriptionSpec, SurfacePair};
 use crate::edge_nurbs::{PXN_FIT_SAMPLES, PlaneNurbsRefusal, curved_nurbs_limbs};
@@ -98,8 +99,10 @@ fn witnessed(
 /// `Intersection` edge, its tube proved on the wall's chart. With the
 /// partner's radius a thousand ε larger the arc lies on the wall and off
 /// the partner, and with the wall pushed out as far it lies on the
-/// partner and off the wall: the certificate refuses each on the on-locus
-/// residual, which the arc as fitted passes on both surfaces. With either
+/// partner and off the wall: the certificate refuses the first on the
+/// on-locus residual, which the arc as fitted passes on both surfaces,
+/// and the second as an arc the wall has no image of, with the wall's
+/// distance. With either
 /// moved a thousandth of ε the cylinder's certificate reads as it does
 /// unmoved, and its witness is held to the carrier's middle and to the
 /// partner. A sphere's reports the least sine of its radius against the
@@ -165,15 +168,25 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
             ("the wall a thousand ε off", (0.0, 1e3 * eps)),
         ] {
             let read = against(dr, dy);
+            // Off the partner the arc's image stands and limb 1 refuses
+            // it; off the wall there is no image, and the refusal is the
+            // image's own, with the wall's distance.
+            let off_the_wall = matches!(
+                read,
+                Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(
+                    WallImageStop::OffWall { distance, .. }
+                ))) if dy != 0.0 && distance >= band().escalate() && distance <= dy
+            );
             assert!(
-                matches!(
-                    read,
-                    Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
-                        limb: SsiLimb::OnLocus,
-                        ..
-                    }))
-                ),
-                "s = {s}, {what}, {moved}: the arc refuses on the on-locus residual: {read:?}"
+                off_the_wall
+                    || matches!(
+                        read,
+                        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
+                            limb: SsiLimb::OnLocus,
+                            ..
+                        })) if dy == 0.0
+                    ),
+                "s = {s}, {what}, {moved}: the arc refuses as off its locus: {read:?}"
             );
         }
         if let Surface::Cylinder { frame, .. } = *partner {
@@ -427,12 +440,16 @@ impl StandOff {
                     ..
                 })
             ),
+            // Off the partner limb 1 refuses the image; off the wall
+            // there is no image to refuse.
             Self::Refuses => matches!(
                 read,
-                Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
-                    limb: SsiLimb::OnLocus,
-                    ..
-                }))
+                Err(CertifyError::PlaneNurbs(
+                    PlaneNurbsRefusal::Limb {
+                        limb: SsiLimb::OnLocus,
+                        ..
+                    } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
+                ))
             ),
         }
     }
@@ -532,7 +549,7 @@ fn the_stand_off_is_decided_on_the_runs_band() {
 ///   its margin the dip to within 20 %;
 /// - a dip past the band refuses as the carrier off the wall: the foot
 ///   path leaves the band where the arc leaves the rim, and the refusal
-///   is limb 1's reading of the first foot past the band, at every ε.
+///   is the image's, with the wall's distance there, at every ε.
 ///
 /// An arc a micrometre inside the rim certifies. Limb 2's own hold of an
 /// image to the rectangle (`chart_domain_limb`) is the row below's, for
@@ -588,22 +605,19 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
         ),
     }
     // Past the band: the wall has no image of the arc. Its path leaves
-    // the band where the arc leaves the wall, and the refusal is limb
-    // 1's reading of the first foot past the band, at every ε.
+    // the band where the arc leaves the wall, and the refusal is the
+    // image's, with the wall's distance where the path stopped, at
+    // every ε.
     for k in [30.0, 100.0, 400.0] {
         let d = k * eps;
         let read = dipping(d);
-        let Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
-            limb: SsiLimb::OnLocus,
-            margin,
-        })) = &read
+        let Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(WallImageStop::OffWall {
+            distance: off,
+            ..
+        }))) = read
         else {
-            panic!("an arc dipping {k} ε = {d:e} m past the rim refuses at limb 1: {read:?}");
+            panic!("an arc dipping {k} ε = {d:e} m past the rim is off the wall: {read:?}");
         };
-        let off = margin
-            .diagnostic_f64_for_error_text()
-            .value()
-            .expect("an f64 read is a point margin");
         assert!(
             off >= band().escalate() && off <= d,
             "an arc dipping {k} ε = {d:e} m: the foot past the band stands {off:e} m off the \
@@ -628,8 +642,8 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
 /// - **The mint's own image** (`FittedLane::general_image`), which its
 ///   producer holds to the rectangle: the same verdicts, read as the
 ///   carrier's distance from the wall under the dip, or, where the foot
-///   path's corner at the rim is not resolved at the cap, as the
-///   producer's refusal of the image.
+///   path's corner at the rim is not resolved at the cap or the dip is
+///   past the band, as the producer's refusal of the image.
 ///
 /// An arc a micrometre inside the rim certifies on either.
 ///
@@ -721,7 +735,10 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
             let read = row(d);
             let refused = matches!(
                 read,
-                Err(E::FittedLimb { .. } | E::FittedCertificate { .. } | E::Incidence(..))
+                Err(E::FittedLimb { .. }
+                    | E::FittedCertificate { .. }
+                    | E::Incidence(..)
+                    | E::WallImage(WallImageStop::OffWall { .. }))
             );
             let escalated = matches!(read, Err(E::FittedEscalated { .. }));
             assert!(

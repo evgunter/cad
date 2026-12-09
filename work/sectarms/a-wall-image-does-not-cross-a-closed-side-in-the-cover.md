@@ -19,12 +19,20 @@ charges the seam's closure gap. An edge along a seam keeps C4's one
 image and two joint elements."
 
 That is not built. `geom_brep::carrier_image` enters the foot path at
-the middle of the carrier's span and follows it both ways; a carrier
-that crosses a side the wall closes across mid-span is refused typed,
+the carrier's middle and follows it both ways; a carrier that passes a
+side the wall closes across by more than the band is refused typed,
 `ImageRefusal::ClosedSide { t }` ("crosses a closed side"), told apart
 from a carrier that leaves the wall across an open side
-(`ImageRefusal::OffWall`). An arc that ends or starts on a seam is
-imaged from the side it runs on.
+(`ImageRefusal::OffWall`). Within the band of the seam the path is
+pressed against it, as against any side, and the carrier is imaged from
+the side it runs on; so is an arc that ends or starts on a seam, and an
+edge along one, whose two chart points at the entry are one foot. Every
+lane carries the crossing and its parameter
+(`geom_brep::WallImageStop::ClosedSide`), ended "not yet".
+
+The interim refusal is the sequencing PR 7758's body states, not a
+change to the decision: README C2 states the cover as decided and the
+refusal as what stands until it is built.
 
 Why not in that PR, each a change outside the image function:
 

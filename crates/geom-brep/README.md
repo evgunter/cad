@@ -327,11 +327,15 @@ a break at the crossing (the knot at the image's degree, so its own
 control point stands on the line). Past a fixed number of rounds or
 knots it refuses, whatever the miss then reads, carrying the last
 round's sampled miss in limb 2's words: a reading, not a bound. **Nothing is stored to pick the path and no caller passes a start.**
-The path is entered at the middle of the carrier's span, a function of
-the span alone: the wall's one chart point within the band of the
-carrier there, by an inversion that answers every such point
+The path is entered at one point of the carrier, a function of the
+carrier alone: the middle of a spline's knot domain, the middle of a
+periodic spline's period whichever interval of it an edge spans, and,
+for a closed form, which has no domain of its own, the middle of the
+interval asked for. There its foot is the wall's one chart point within
+the band of the carrier, by an inversion that answers every such point
 (`geom::NurbsSurface::invert_within`: the wall is subdivided and a
-cell discarded only where its control hull is farther than the band).
+cell discarded only where its control hull is farther than the band);
+the two chart points of one point of a seam are one foot.
 From there it is followed both ways, each foot Newton's from the last
 and never the wall's nearest point found afresh, and each within the
 band of the carrier, decided as limb 1 decides a foot, or the step
@@ -339,16 +343,23 @@ halves. The miss is read against the path's own foot, continued from
 its neighbour, never against a foot searched for from the image. So
 the path stays on the sheet of a folded wall it was entered on and
 reaches a seam from the side it came by. A carrier with no point of
-the wall within the band refuses typed as off the wall there, with its
-distance; several points farther apart than the band refuse as an
-ambiguous branch. A carrier that crosses a side the wall closes across
-mid-span refuses typed as crossing a closed side: its path continues
-in the chart's cover, which the image does not follow yet, since the
-projection is clamped to the wall's rectangle and limb 3's boxes are
-cut to it
+the wall within the band, on any sheet, refuses typed as off the wall
+there, with the wall's distance; several points farther apart than the
+band at the entry refuse as an ambiguous branch, which is read at the
+entry alone
+(`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+A path pressed against a side of the wall's rectangle is accepted while
+the carrier is within the band beyond it, and where the image would
+miss the corner the path has at its landing on the side, the image
+breaks there. A seam is crossed in the chart's cover: the
+image breaks where the path crosses it, its foot on the seam line, and
+the certificate charges the seam's closure gap. The cover is decided
+and not built, since the projection is clamped to the wall's rectangle
+and limb 3's boxes are cut to it
 (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`);
-an arc that ends or starts on a seam is imaged from the side it runs
-on. The pcurve mint's rim arms place an edge's end through the same
+until it is, a carrier that passes a seam by more than the band refuses
+typed as crossing a closed side. An edge that ends or starts on a seam,
+or runs along one, keeps one image, on the side it runs on. The pcurve mint's rim arms place an edge's end through the same
 inversion and offer each chart point it answers to the iso
 certification. The trace's
 certificate, the pcurve mint and the edge certificate at rest all call

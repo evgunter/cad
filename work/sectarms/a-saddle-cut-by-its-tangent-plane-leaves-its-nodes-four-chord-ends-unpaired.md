@@ -1,7 +1,7 @@
 ---
 id: a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired
 kind: issue
-title: A saddle cut by its tangent plane refuses UnpairedLooseEnds at its node: the join does not pair the four chord ends that meet there
+title: A saddle cut by its tangent plane refuses UnpairedLooseEnds: its four node arcs have no germ at the node, which the node pass mints for two cylinder walls only
 status: open
 opened: 2026-11-23
 ---

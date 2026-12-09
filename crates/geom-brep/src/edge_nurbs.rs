@@ -302,7 +302,9 @@ pub enum PlaneNurbsRefusal {
 /// causes are carried. That bound is an upper bound on the miss, which
 /// the fitted image's bent foot path inflates on an arc, never the miss
 /// itself. A fitted path that refused before bounding, or after an exact
-/// image read in band, refuses as itself.
+/// image read in band, refuses as itself; so does a wall that has no
+/// image of the carrier at all ([`PlaneNurbsRefusal::WallImage`]), whose
+/// refusal says where and by how much.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArcRimRefusal {
     /// The check of the exact image's certificate that refused
@@ -3274,11 +3276,9 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
 /// the point, by the all-answers inversion
 /// (`geom::NurbsSurface::invert_within`, the door the wall's image of a
 /// carrier is entered through, [`crate::carrier_image`]). A point on a
-/// seam the wall closes across has two; a point between two sheets of a
-/// wall folded closer than the band has one on each sheet that holds a
-/// foot of it within the band, which is one where the fold is nearer
-/// than the chart tells two feet apart; a point the wall does not hold
-/// within the band has none.
+/// seam the wall closes across has two; a point within the band of two
+/// sheets of a folded wall has one on each; a point the wall does not
+/// hold within the band has none.
 ///
 /// Its consumer is the pcurve mint's rim arms, which need to know WHERE
 /// on the chart an edge's endpoint lands rather than assuming it lands
