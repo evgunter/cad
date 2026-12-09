@@ -631,8 +631,12 @@ a run once, with the count unknown. It walks the run's steps from the
 state the chain enters it in, then again from the state that walk
 leaves, and admits the run when the two walks leave states that agree
 in whether the position is known and whether the outgoing bearing is
-bound. Every count from one up then leaves an agreeing state, so the
-steps after the run meet the same grammar at every count. The last
+bound. A walk that succeeds ends in a shape fixed by the run's last
+drawing step and the directors after it, not by the state it was
+entered in, so the second walk ends in the same shape as the first
+(a run that draws nothing fails its second walk). Every count from
+one up then leaves that same state, so the steps after the run meet
+the same grammar at every count. The last
 copy may leave a different state where `Next` lowers to `Start`,
 `Closed` among them (a ring's last copy closes).
 The incoming bearing and the outgoing
