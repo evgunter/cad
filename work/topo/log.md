@@ -7782,3 +7782,14 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
 ## 2026-12-09 — PR 8550 review tier
 
 - PR 8550 (`topo/glued-class-read`, the P0 class reading) @ d6d99c79e6: letter **H**, tier **DUAL**, a concurrent pair. Reason: it changes the coincidence token every merge and glue mints through, and it adds closed-form displacement bounds per curved kind. A missed unsound bound would let geometry move silently, and the change is hard to unwind later. Fable's limit has reset, so this runs under SECOND-REVIEWER-PROTOCOL as written: R1 is Fable and R2 is drawn.
+
+## 2026-12-09 — PR 8550 dual review in (arm FF, draw 89)
+
+- Both reviews say APPROVE-WITH-FIXES. The union fix list went to the implementer; it is at ~/.local/share/cad-work/topo-rv8550/fixlist.md. MUSTs:
+  - the origin-census slow-set red (`mint`), which is this PR's;
+  - the plane arm sampling curved edges (a rim 1.05ε off mints);
+  - the cone bound being unsound for directed axes;
+  - pinning the refusal side with rows killed by mutants;
+  - the kernel-defect wording still reachable at the band edge.
+- The record is on `analysis/second-reviewer/topo-glued-class-read`; a blinded coder is running.
+- Ev has not answered on 8544 or 8547 yet. 8550 merges only after 8544 lands.
