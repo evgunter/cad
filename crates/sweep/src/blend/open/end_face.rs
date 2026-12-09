@@ -59,7 +59,8 @@ use crate::blend::surgery::{
     split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
-    BlendDecision, BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused, classify,
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
+    classify_reported,
 };
 
 /// The band's section by the end face, between the two feet.
@@ -1093,9 +1094,7 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
         } else {
             t0 - t1
         };
-        if !feet_in_order(rim, Margin::metered(span, rate), band)? {
-            return Err(unbuilt_end(UnbuiltEnd::FeetCross { edge: rim }));
-        }
+        feet_in_order(rim, Margin::metered(span, rate), band)?;
     }
     Ok(())
 }
@@ -1104,28 +1103,29 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
 /// (`fillet3_cut_off_feet`): the one decision behind every feet-order
 /// meter, two cut-offs' feet on a shared rim ([`shared_rims_clear`]) and
 /// a straight link's two feet beside a junction
-/// ([`crate::blend::junction::feet_clear`]). `margin` is the span from the
-/// first foot to the second: `true` where the feet stand definitely
-/// apart in order, `false` where they cross or coincide, which each
-/// caller refuses typed in its own words.
+/// ([`crate::blend::junction::feet_clear`]). `margin` is the separation
+/// from the first foot to the second in metres, as
+/// [`UnbuiltEnd::FeetCross`]'s field says for each caller.
 ///
 /// # Errors
 ///
-/// [`BlendError::Escalated`] for feet apart only within the band.
-pub(in crate::blend) fn feet_in_order<T: Decide + Bounds>(
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`], with the margin)
+/// where the feet cross or coincide; [`BlendError::Escalated`] for feet
+/// apart only within the band.
+pub(in crate::blend) fn feet_in_order<T: Decide>(
     edge: EdgeKey,
     margin: Margin<T>,
     band: Band,
-) -> Result<bool, BlendError> {
-    Ok(matches!(
-        classify(
-            BlendSite::Link { edge },
-            BlendDecision::CutOffFeet,
-            margin,
-            band,
-        )?,
-        Sign::Positive
-    ))
+) -> Result<(), BlendError> {
+    let decision = BlendDecision::CutOffFeet;
+    let decided = classify_reported(BlendSite::Link { edge }, decision, margin, band)?;
+    match decided.sign {
+        Sign::Positive => Ok(()),
+        Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
+            edge,
+            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+        })),
+    }
 }
 
 /// **One rim's piece from its foot to the old vertex**: the rim's stored
@@ -1902,6 +1902,59 @@ mod tests {
         assert!(
             past.is_some_and(|x| (x + 0.4 / 2f64.sqrt()).abs() < 1e-12),
             "(−0.3, −0.3) reads out by its distance past the chord: {past:?}"
+        );
+    }
+
+    /// **Two crossed feet on a shared ARC read their distance along it**
+    /// (`fillet3_cut_off_feet`): the parameter span metered at the
+    /// carrier's speed, which on a circle of radius one half is that
+    /// radius. On the top rim arc from azimuth 0 to 120° of a cylinder
+    /// of radius 0.5, the foot beside the 0° vertex stands at 80° and
+    /// the foot beside the 120° vertex at 40°, so they cross by 40° of
+    /// arc, `0.5 · 2π/9` metres.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    fn crossed_feet_on_a_shared_arc_read_their_distance_along_it() {
+        use crate::blend::BlendError;
+        use crate::blend::UnbuiltEnd;
+        let r = 0.5;
+        let body = crate::test_support::disc_of_arcs(3, r, 1.0, Tol::witness());
+        let at = |deg: f64| {
+            let a = deg.to_radians();
+            Point3::new(r * Real::cos(a), r * Real::sin(a), 1.0)
+        };
+        let azimuth = |v: topo::VertexKey| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            (p.z == 1.0).then(|| Real::atan2(p.y, p.x).to_degrees().round())
+        };
+        let (rim, v0, v120) = body
+            .edges()
+            .find_map(|(k, _)| {
+                let (a, b) = body.edge_vertices(k)?;
+                match (azimuth(a)?, azimuth(b)?) {
+                    (x, y) if x == 0.0 && y == 120.0 => Some((k, a, b)),
+                    (x, y) if x == 120.0 && y == 0.0 => Some((k, b, a)),
+                    _ => None,
+                }
+            })
+            .expect("the top rim arc from 0 to 120 degrees");
+        let band = Band::linear(Tol::witness()).unwrap();
+        let got =
+            super::shared_rims_clear(&body, [(rim, v0, at(80.0)), (rim, v120, at(40.0))], band);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) = got else {
+            panic!("crossed feet on the arc refuse, got {got:?}")
+        };
+        assert_eq!(edge, rim, "the shared rim");
+        assert_eq!(margin.sign, geom_core::Sign::Negative, "crossed feet");
+        let reading = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        let along = r * 40f64.to_radians();
+        assert!(
+            (reading + along).abs() < 1e-9,
+            "40 degrees of a 0.5 m arc, {along:e} m crossed, got {reading:e} m"
         );
     }
 }

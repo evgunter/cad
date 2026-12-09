@@ -808,7 +808,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        71,
+        65,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
@@ -817,11 +817,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
          `coincidence` and \
-         `meeting_stations` seeds (2 and 4) are selections; `corner_or_map`'s 6 choose \
-         between two readings of one vertex, both values `certified_lift` crossed, by whether \
-         they overlap within a rounding, and the end chosen becomes the use's image, which \
-         deciding code reads: either is certified, and that the corner stands for the map's \
-         end rests on the joint concession, as its doc states; `min_separation`'s admission (2), \
+         `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
