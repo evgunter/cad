@@ -57,3 +57,7 @@ default eps, 83 at 1e-12), is measured nowhere. Whatever fix lands here
 should bring that form under the budget too.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## The `Merge` half, fixed (2026-12-09, PR 8269)
+
+PR 8269 (EMBEDCORNER gate-standing) re-worded `MergeCoplanarError`'s sentences at their home (`crates/topo/src/merge_faces.rs`, `MergeCoplanarError::write`) to the at-rest standard: no "merge_coplanar_faces:" label, no keys, and each arm ending in its recourse, the shared defect ending or "no way through yet". `Split/Finish/Merge` (on `PeriodClosure`) now renders "the piece on the above side of the plane: removing an edge between curved faces would close their surface's full period, which the coplanar merge does not do: such a run keeps its cut. There is no way through yet", and its three admissions (`FILED`, `ADMISSIONS`, `FILED_NO_RECOURSE`) are removed. The `ResultEscalated` half above stays open.
