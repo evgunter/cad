@@ -45,7 +45,11 @@ about its incoming bearing and about its outgoing bearing (stated in
 full below). By whether the outgoing bearing is bound, the states
 are below. The
 position is known in every one: a chain begins with the entry value
-**`start(p)`**, which yields a plain point at `p`.
+**`start(p)`**, which yields a plain point at `p`. The plain point
+is the start's alone: no step after the entry yields one, so a tip
+without an incoming bearing (the plain point, and the written bearing
+`start(p).angle(θ)` puts over it) occurs only at the start. Every
+later tip is a leg end, a corner or a continued bearing.
 
 - **`Point`** = {position}. Two flavors, distinguished by type: a
   **plain point** (`start(p)` — position only, no incoming
