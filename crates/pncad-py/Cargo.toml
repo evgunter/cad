@@ -109,6 +109,11 @@ pncad-py = { path = ".", features = ["test-support"] }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
+# `BlendDecision::ALL`, the closed set of blend decisions, which
+# `src/tests.rs`'s prose row iterates so it cannot miss one. Compiled
+# under `sweep/test-support` alone; the type is the one `pncad`
+# re-exports.
+sweep = { path = "../sweep", features = ["test-support"] }
 # The shared Rust-source lexer (`test_utils::source`), which
 # `src/tests.rs`'s tag-table guard reads `src/tags.rs` through — one
 # home for "is this text code, prose or a literal", instead of the
