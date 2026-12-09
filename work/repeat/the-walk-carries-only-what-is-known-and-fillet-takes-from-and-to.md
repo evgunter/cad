@@ -16,7 +16,7 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 
 ## What changes
 
-- **The state.** A tip is one of seven shapes plus `Closed`: `Open`, `Angle`, plain point, written bearing over a plain point, leg end, corner, continued. That is what is known so far about the position, the incoming bearing and the outgoing bearing (unbound / continued / written). The outgoing mode lives in the type, and `DynTip` has exactly these arms.
+- **The state.** A tip is one of five shapes plus `Closed`: plain point, written bearing over a plain point, leg end, corner, continued. The entry is one value, `start(p)`, replacing `Open`, `.at` and `.to`. The two shapes with no incoming bearing are the start's by type: only `start(p)` and a director on it construct them. That is what is known so far about the position, the incoming bearing and the outgoing bearing (unbound / continued / written). The outgoing mode lives in the type, and `DynTip` has exactly these arms.
 - **The walk carries that state and nothing else.** These are deleted from the types, not left empty:
   - `Walk::pending` and `Pending`;
   - `Walk::resolve` and `Walk::land`;
@@ -58,6 +58,7 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 ## Done when
 
 - The types above no longer exist. A grep for each name finds none outside the PR's own list of retirements.
+- No public function other than `start(p)` and the directors on its result returns a plain-point or written-over-plain tip type (a compile-fail test, or a reviewed list of constructors in the PR).
 - A property test checks, for every pair of a state and a step form, that the step's admissibility and role list are a function of those two alone. It is keyed on `Verb::ALL` and the state enum.
 - The rounded square has 8 segments, the stadium closes by `.tangent().arc_onto(StartArrivesTangent)`, and the rounded ring closes by `along(Next)`.
 - **Independent audit (Ev asked for this, 2026-12-08).** After the build, a reviewer who was not on the build reads the walk, the replay and the editor's chain resolution. They are given the §2 principle and not the build's own account. They list every field, flag or remembered value carried beside the state, and every place a step reads earlier drawing or writes an earlier piece. The findings go in the PR. The unit does not close while any finding stands that the principle forbids.
