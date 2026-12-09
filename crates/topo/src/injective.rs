@@ -223,6 +223,82 @@ use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
 
+/// MEASUREMENT ONLY (embedcone/apex-remeasure-measure): a per-thread log of
+/// the last cell pair's departure reading, printed at a refusal.
+pub(crate) mod tmp {
+    use std::cell::{Cell, RefCell};
+    thread_local! {
+        static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        static ZL: Cell<[usize; 2]> = const { Cell::new([0, 0]) };
+    }
+    pub(crate) fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("TMP_TRACE").is_some())
+    }
+    pub(crate) fn push(f: impl FnOnce() -> String) {
+        if on() {
+            LOG.with(|l| l.borrow_mut().push(f()));
+        }
+    }
+    pub(crate) fn clear() {
+        if on() {
+            LOG.with(|l| l.borrow_mut().clear());
+        }
+    }
+    pub(crate) fn take() -> Vec<String> {
+        LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+    }
+    pub(crate) fn zl(i: usize) {
+        ZL.with(|z| {
+            let mut a = z.get();
+            a[i] += 1;
+            z.set(a);
+        });
+    }
+    pub(crate) fn zl_take() -> [usize; 2] {
+        ZL.with(|z| z.replace([0, 0]))
+    }
+}
+
+fn tmp_kind(s: &Surface<Interval>) -> String {
+    format!("{s:?}")
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect()
+}
+
+fn tmp_clip(c: &Clip) -> String {
+    format!(
+        "{:?}@{:?} e{:?} col{:?}{}",
+        c.side,
+        c.at,
+        c.edges,
+        c.collapsed,
+        if c.open { " open" } else { "" }
+    )
+}
+
+fn tmp_pres(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Err(e) => format!("Err({e:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(p) => p
+            .pieces()
+            .iter()
+            .map(|q| {
+                format!(
+                    "[x{:?} y{:?} {:?}{}]",
+                    q.x,
+                    q.y,
+                    q.zero,
+                    if q.corner { " corner" } else { "" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+
 /// The funnel site of a presented face's side that lies on the shared
 /// cell: the separator over that side, metres. `Zero` is "the side lies
 /// on the separator at the run's tolerance"; anything else fails the
@@ -6129,8 +6205,22 @@ fn zero_of(
             _ => None,
         }
     };
+    let tmp_ops = |arm: &str| {
+        let zs: Vec<String> = zeros.iter().map(|c| tmp_clip(c)).collect();
+        let cs: Vec<String> = clips.iter().map(tmp_clip).collect();
+        let lo = loose.clone();
+        tmp::push(move || {
+            format!(
+                "ZL {arm}: zeros={zs:?} loose={lo:?} clips={cs:?} near_e={near_edges:?} near_v={near_vertices:?}"
+            )
+        });
+    };
     match zeros.as_slice() {
-        [] if touched => Err(Unpresented::Local),
+        [] if touched => {
+            tmp::zl(0);
+            tmp_ops("touched-no-zero");
+            Err(Unpresented::Local)
+        }
         [] => Ok(match (points.as_slice(), loose.as_slice()) {
             ([one], _) => one.clone(),
             ([], [v]) => side_through(v).unwrap_or(Zero::None),
@@ -6140,7 +6230,11 @@ fn zero_of(
         [c, d] if c.side.axis() != d.side.axis() => {
             Ok(Zero::Corner((c.side, along(c)), (d.side, along(d))))
         }
-        _ => Err(Unpresented::Local),
+        _ => {
+            tmp::zl(1);
+            tmp_ops("last");
+            Err(Unpresented::Local)
+        }
     }
 }
 
@@ -14489,6 +14583,7 @@ fn first_order(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    tmp::clear();
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -14525,6 +14620,24 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    tmp::push(|| {
+        format!(
+            "PRES {:?} {} u{:?} v{:?} {} | {:?} {} u{:?} v{:?} {} ; ex={:?} ey={:?} near_v={:?}",
+            x.face,
+            tmp_kind(x.surface),
+            x.u,
+            x.v,
+            tmp_pres(&px),
+            y.face,
+            tmp_kind(y.surface),
+            y.u,
+            y.v,
+            tmp_pres(&py),
+            ex,
+            ey,
+            near.vertices
+        )
+    });
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -14759,8 +14872,24 @@ fn first_order(
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let parted =
-        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+        let seps = planes_through(x, y, near, qx, qy);
+        tmp::push(|| {
+            let reads: Vec<String> = seps
+                .iter()
+                .map(|(psi, on)| {
+                    format!(
+                        "{psi:?} -> ({:?}, {:?})",
+                        sign_on(psi, Some(on), qx, Some(qy), band),
+                        sign_on(psi, Some(on), qy, Some(qx), band)
+                    )
+                })
+                .collect();
+            format!("PLANES n={} {reads:?}", seps.len())
+        });
+        let _ = &apart;
+        pieces_parted(x, y, near, qx, qy, extent, band)
+    };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),

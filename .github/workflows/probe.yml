@@ -136,7 +136,8 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          export TMP_GATE=1 TMP_TRACE=1
+          cargo nextest run "${args[@]}" "${run[@]}" --run-ignored all --no-capture ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)

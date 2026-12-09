@@ -11216,14 +11216,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
+        let done = Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&done.geometric(), linear_band(tol)?);
+        }
+        Ok(done)
     }
 
     /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
@@ -11287,15 +11291,19 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 recorded.rows.len()
             );
         }
+        let done = Self {
+            body,
+            records,
+            bar,
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
+            held: None,
+        };
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&done.geometric(), band);
+        }
         Ok(crate::finish::Censused {
-            body: Self {
-                body,
-                records,
-                bar,
-                sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
-                held: None,
-            },
+            body: done,
             rows: recorded.rows,
             findings: recorded.findings,
         })

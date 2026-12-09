@@ -1,0 +1,40 @@
+## reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta: asks 20, Embedded 16, refused 4
+   4 x Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: k, b: k }) || Cone:Err(Structural(Edge(2) | Plane:Err(Local) near_v=1+
+## reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause: asks 108, Embedded 93, refused 15
+   12 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Torus:Err(Local) | Plane:Curve(YLo,Curved) near_v=1+
+   2 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Err(Local) | Plane:Err(Local) near_v=1+
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Err(Structural(Vertices([v | Plane:Err(Local) near_v=1+
+## split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes: asks 5, Embedded 5, refused 0
+## split_rulings::a_draft_cone_ruling_split_within_the_developments_resolution_meshes: asks 7, Embedded 7, refused 0
+## split_rulings::a_draft_cones_seam_split_within_its_developments_resolution_meshes: asks 16, Embedded 16, refused 0
+## split_rulings::a_frustum_seam_split_within_the_developments_resolution_meshes: asks 4, Embedded 4, refused 0
+## split_rulings::a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall: asks 36, Embedded 36, refused 0
+## split_rulings::a_one_chord_face_through_the_apex_with_both_sides_split_meshes: asks 72, Embedded 72, refused 0
+## split_rulings::a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes: asks 4, Embedded 4, refused 0
+## split_rulings::a_ruling_split_a_hair_from_its_end_meshes: asks 8, Embedded 8, refused 0
+## split_rulings::a_ruling_split_within_two_to_the_minus_27_of_its_slant_meshes: asks 19, Embedded 19, refused 0
+## split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved: asks 12, Embedded 12, refused 0
+## split_rulings::a_run_of_three_on_a_cut_cone_face_meshes: asks 10, Embedded 7, refused 3
+   3 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Curve(XHi,Curved) | Cone:Err(Structural(Vertices([v near_v=1+
+## split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes: asks 17, Embedded 14, refused 3
+   3 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Curve(XHi,Curved) | Cone:Err(Structural(Vertices([v near_v=1+
+## split_rulings::a_run_on_a_cut_cone_faces_seam_meshes: asks 11, Embedded 11, refused 0
+## split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit: asks 4, Embedded 4, refused 0
+## split_rulings::a_split_beside_a_corner_of_a_draft_cone_meshes: asks 13, Embedded 13, refused 0
+## split_rulings::a_split_beside_a_large_cones_rim_end_meshes: asks 1, Embedded 1, refused 0
+## split_rulings::a_split_beside_the_apex_of_a_needle_cone_refuses_undecided: asks 1, Embedded 1, refused 0
+## split_rulings::a_split_side_adds_one_triangle_per_point: asks 527, Embedded 527, refused 0
+## split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do: asks 2, Embedded 2, refused 0
+## split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge: asks 100, Embedded 100, refused 0
+## split_rulings::every_close_split_of_a_draft_cones_rulings_meshes: asks 516, Embedded 516, refused 0
+## split_rulings::no_walked_triangle_has_an_edge_a_neighbour_makes: asks 334, Embedded 334, refused 0
+## split_rulings::the_join_splits_the_same_at_every_eps: asks 5, Embedded 5, refused 0
+## split_rulings::two_runs_anchored_by_the_apex_on_a_cut_cone_face_mesh: asks 12, Embedded 9, refused 3
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Cone:Err(Structural(Edge(3) | Plane:Err(Local) near_v=[]
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Err(Local) | Cone:Err(Structural(Edge(1) near_v=[]
+   1 x Refused(Uncertified { a: k, b: k, shared: Edge(k), arm: Departure }) || Plane:Err(Local) | Cone:Err(Structural(Vertices([v near_v=1+
+## winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved: asks 6, Embedded 6, refused 0
+## winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it: asks 1, Embedded 1, refused 0
+## a_cone_apex_on_a_plane_through_it::a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face: asks 28, Embedded 28, refused 0
+## self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex: asks 28, Embedded 28, refused 0
+## self_intersection_proves_injectivity::tmp_embedcone_row1_probe: asks 24, Embedded 24, refused 0

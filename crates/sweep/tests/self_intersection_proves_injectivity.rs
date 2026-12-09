@@ -11549,3 +11549,132 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// MEASUREMENT ONLY (embedcone/apex-remeasure-measure): row 1's bodies on
+/// main. For each: the face kinds, every face pair sharing two or more
+/// edges (and those edges' carriers), and the verdict at the scalar it
+/// builds at.
+#[test]
+#[ignore = "measurement probe"]
+fn tmp_embedcone_row1_probe() {
+    use crate::common::latitude_seam::door_cavity;
+    fn shape<T: Scalar>(what: &str, body: &Body<T>) {
+        let mut by_face: std::collections::BTreeMap<FaceKey, BTreeSet<topo::EdgeKey>> =
+            Default::default();
+        for (hk, he) in body.half_edges() {
+            if let Some(f) = body.face_of_half_edge(hk) {
+                by_face.entry(f).or_default().insert(he.edge);
+            }
+        }
+        let kind = |f: FaceKey| -> String {
+            format!("{:?}", body.face_surface(f))
+                .trim_start_matches("Ok(")
+                .chars()
+                .take_while(|c| c.is_alphanumeric())
+                .collect()
+        };
+        let kinds: Vec<String> = by_face
+            .keys()
+            .map(|&f| format!("{f:?}:{}", kind(f)))
+            .collect();
+        println!("SHAPE {what}: faces {kinds:?}");
+        let fs: Vec<FaceKey> = by_face.keys().copied().collect();
+        for (i, &f) in fs.iter().enumerate() {
+            for &g in &fs[i + 1..] {
+                let shared: Vec<topo::EdgeKey> =
+                    by_face[&f].intersection(&by_face[&g]).copied().collect();
+                if shared.len() >= 2 {
+                    let lines: Vec<String> = shared
+                        .iter()
+                        .map(|&e| {
+                            let c: String = format!("{:?}", body.stored_curve(e))
+                                .trim_start_matches("Ok(")
+                                .chars()
+                                .take(24)
+                                .collect();
+                            format!("{e:?} {:?} {c}", body.edge_vertices(e))
+                        })
+                        .collect();
+                    println!(
+                        "SHAPE {what}: {f:?}({}) / {g:?}({}) share {}: {lines:?}",
+                        kind(f),
+                        kind(g),
+                        shared.len()
+                    );
+                }
+            }
+        }
+    }
+    fn ask<T: Scalar>(what: &str, body: &Body<T>) {
+        shape(what, body);
+        let t0 = std::time::Instant::now();
+        let rep = injective(body, None, BUDGET);
+        println!(
+            "ROW1 {what} [{}]: {:?} {:?} ({:.1}s)",
+            std::any::type_name::<T>()
+                .rsplit("::")
+                .next()
+                .unwrap_or("?"),
+            rep.verdict,
+            rep.receipt,
+            t0.elapsed().as_secs_f64()
+        );
+    }
+    fn wedge<T: Scalar>(place: &SketchPlane<f64>, legs: (f64, f64), theta: f64) -> Body<T> {
+        let (r, h) = legs;
+        let profile = Profile::new(
+            plane_at::<T>(place),
+            lifted(&[ProfileLoop::polygon(
+                [(0.0, 0.0), (r, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
+            )]),
+        )
+        .validate(tol())
+        .unwrap();
+        let turn = if theta == 0.0 {
+            Revolution::Full
+        } else {
+            Revolution::Partial(T::from_f64(theta))
+        };
+        revolve(&profile, axis_y(), turn, tol())
+            .unwrap()
+            .body
+            .into_body()
+    }
+    let only = std::env::var("ONLY").ok();
+    let want = |tag: &str| only.as_deref().is_none_or(|o| tag.contains(o));
+    // The review's small cones and their door cavities, each frame.
+    for k in 0..4 {
+        let tag = format!("small k={k}");
+        if !want(&tag) {
+            continue;
+        }
+        let (y0, r, h) = (0.3, 0.013, 0.9);
+        let pts = [(0.0, y0 + h), (0.0, y0), (r, y0 + h)];
+        let lp = ProfileLoop::polygon(pts.map(|(x, y)| Point2::new(x, y)));
+        let profile = Profile::new(turned_plane(k), vec![lp])
+            .validate(tol())
+            .unwrap();
+        let body = revolve(&profile, axis_y(), Revolution::Full, tol())
+            .unwrap()
+            .body
+            .into_body();
+        ask(&format!("{tag} body"), &body);
+        let cav = door_cavity(&body, 0.05 * r.min(h));
+        ask(&format!("{tag} cavity"), &cav);
+    }
+    // The unit cone, a full turn (theta 0) and wedges past a half turn,
+    // each frame, both scalars.
+    for k in 0..4 {
+        for theta in [0.0, 1.5 * core::f64::consts::PI + 0.01, 5.5, -5.5] {
+            let tag = format!("unit k={k} theta={theta:.3}");
+            if !want(&tag) {
+                continue;
+            }
+            ask(&tag, &wedge::<f64>(&turned_plane(k), (1.0, 1.0), theta));
+            ask(
+                &tag,
+                &wedge::<Interval>(&turned_plane(k), (1.0, 1.0), theta),
+            );
+        }
+    }
+}

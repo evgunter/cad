@@ -1,0 +1,295 @@
+       START [         ] ( 1/31) mesh::all reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta
+   [12 Embedded asks]
+TMPREFUSE split Pairs { max_cell_pairs: 65536 } FaceKey(1v3)/FaceKey(5v1) Edge(EdgeKey(6v3)) Departure depth=29 a=u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) b=u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7)
+  PRES FaceKey(1v3) Cone u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) Err(Structural(Edge(2))) | FaceKey(5v1) Plane u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7) Err(Local) ; ex=[2] ey=[0] near_v=[VertexKey(4v3)]
+TMPGATE f64 faces=3 {"Ok": 3} zl=[0, 0] secs=44.35 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(5v1) }) d/r/s=39908/1/65531
+   [1 Embedded asks]
+TMPREFUSE split Pairs { max_cell_pairs: 65536 } FaceKey(1v3)/FaceKey(5v1) Edge(EdgeKey(6v3)) Departure depth=29 a=u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) b=u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7)
+  PRES FaceKey(1v3) Cone u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) Err(Structural(Edge(2))) | FaceKey(5v1) Plane u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7) Err(Local) ; ex=[2] ey=[0] near_v=[VertexKey(4v3)]
+TMPGATE f64 faces=3 {"Ok": 3} zl=[0, 0] secs=44.44 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(5v1) }) d/r/s=39908/1/65531
+   [1 Embedded asks]
+TMPREFUSE split Pairs { max_cell_pairs: 65536 } FaceKey(1v3)/FaceKey(5v1) Edge(EdgeKey(6v3)) Departure depth=29 a=u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) b=u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7)
+  PRES FaceKey(1v3) Cone u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) Err(Structural(Edge(2))) | FaceKey(5v1) Plane u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7) Err(Local) ; ex=[2] ey=[0] near_v=[VertexKey(4v3)]
+TMPGATE f64 faces=3 {"Ok": 3} zl=[0, 0] secs=44.24 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(5v1) }) d/r/s=39908/1/65531
+   [1 Embedded asks]
+TMPREFUSE split Pairs { max_cell_pairs: 65536 } FaceKey(1v3)/FaceKey(5v1) Edge(EdgeKey(6v3)) Departure depth=29 a=u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) b=u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7)
+  PRES FaceKey(1v3) Cone u(5.396927906978658, 5.39731140217563) v(9.94050065601892e-6, 4.046387832640905e-5) Err(Structural(Edge(2))) | FaceKey(5v1) Plane u(-2.1065357605127156e-7, 2.0806309120245351e-7) v(-2.0000382766649373e-7, 2.0000382766649373e-7) Err(Local) ; ex=[2] ey=[0] near_v=[VertexKey(4v3)]
+TMPGATE f64 faces=3 {"Ok": 3} zl=[0, 0] secs=44.27 verdict=Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(5v1) }) d/r/s=39908/1/65531
+   [1 Embedded asks]
+        PASS [ 191.789s] ( 1/31) mesh::all reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta
+       START [         ] ( 2/31) mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause
+   [57 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(2v1)/FaceKey(6v1) Edge(EdgeKey(7v1)) Departure depth=40 a=u(1.104466167277662, 1.129009859883832) v(-0.004687500000000005, 0.0) b=u(-3.0000000000000044, -2.9970703125000044) v(-0.0014648437500000026, 0.0)
+  PRES FaceKey(2v1) Cone u(1.104466167277662, 1.129009859883832) v(-0.004687500000000005, 0.0) Err(Structural(Vertices([VertexKey(4v3), VertexKey(6v1)]))) | FaceKey(6v1) Plane u(-3.0000000000000044, -2.9970703125000044) v(-0.0014648437500000026, 0.0) Err(Local) ; ex=[3] ey=[1] near_v=[VertexKey(4v3)]
+TMPGATE f64 faces=8 {"Ok": 8} zl=[0, 0] secs=4.19 verdict=Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(6v1), shared: Edge(EdgeKey(7v1)), arm: Departure }) d/r/s=3082/1/4271
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v1)/FaceKey(7v1) Edge(EdgeKey(5v1)) Departure depth=40 a=u(-3.0000000000000044, -2.9941406250000044) v(-0.00585937500000001, 0.0) b=u(2.994140625000008, 3.000000000000008) v(-0.00585937500000001, 0.0)
+  PRES FaceKey(3v1) Plane u(-3.0000000000000044, -2.9941406250000044) v(-0.00585937500000001, 0.0) Err(Local) | FaceKey(7v1) Plane u(2.994140625000008, 3.000000000000008) v(-0.00585937500000001, 0.0) Err(Local) ; ex=[1] ey=[1] near_v=[VertexKey(11v1)]
+TMPGATE f64 faces=8 {"Ok": 8} zl=[0, 0] secs=4.22 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(7v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) d/r/s=3082/1/4271
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v1)/FaceKey(7v1) Edge(EdgeKey(5v1)) Departure depth=40 a=u(-3.0000000000000044, -2.9941406250000044) v(-0.00585937500000001, 0.0) b=u(2.994140625000008, 3.000000000000008) v(-0.00585937500000001, 0.0)
+  PRES FaceKey(3v1) Plane u(-3.0000000000000044, -2.9941406250000044) v(-0.00585937500000001, 0.0) Err(Local) | FaceKey(7v1) Plane u(2.994140625000008, 3.000000000000008) v(-0.00585937500000001, 0.0) Err(Local) ; ex=[1] ey=[1] near_v=[VertexKey(11v1)]
+TMPGATE f64 faces=7 {"Ok": 7} zl=[0, 0] secs=0.62 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(7v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) d/r/s=516/1/502
+   [11 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(7v11)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) b=u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623)
+  PRES FaceKey(4v1) Torus u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) Err(Local) | FaceKey(6v9) Plane u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623) [x(-0.020000000000001916, -0.018750000000001772) y(-0.16018237854198913, -0.1591859273605623) Curve(YLo, Curved (..)) corner] ; ex=[3] ey=[0] near_v=[VertexKey(4v7)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.31 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(7v11)), arm: Departure }) d/r/s=2916/1/2882
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(6v1) Edge(EdgeKey(25v1)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) b=u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872)
+  PRES FaceKey(4v3) Torus u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v1) Plane u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872) [x(-0.1, -0.096875) y(-0.16018237731626037, -0.15818947740486872) Curve(YLo, Curved (..)) corner] ; ex=[7] ey=[3] near_v=[VertexKey(16v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.38 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) d/r/s=2914/1/2880
+   [2 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(15v9)) Departure depth=40 a=u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) b=u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497)
+  PRES FaceKey(4v1) Torus u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v9) Plane u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497) [x(0.09843750000000001, 0.1) y(0.15945125122003523, 0.16101312621003497) Curve(YLo, Curved (..)) corner] ; ex=[6] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.23 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) d/r/s=2946/1/2924
+   [1 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(7v11)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) b=u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623)
+  PRES FaceKey(4v1) Torus u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) Err(Local) | FaceKey(6v9) Plane u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623) [x(-0.020000000000001916, -0.018750000000001772) y(-0.16018237854198913, -0.1591859273605623) Curve(YLo, Curved (..)) corner] ; ex=[3] ey=[0] near_v=[VertexKey(4v7)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.33 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(7v11)), arm: Departure }) d/r/s=2916/1/2882
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(7v11)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) b=u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623)
+  PRES FaceKey(4v1) Torus u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) Err(Local) | FaceKey(6v9) Plane u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623) [x(-0.020000000000001916, -0.018750000000001772) y(-0.16018237854198913, -0.1591859273605623) Curve(YLo, Curved (..)) corner] ; ex=[3] ey=[0] near_v=[VertexKey(4v7)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.32 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(7v11)), arm: Departure }) d/r/s=2916/1/2882
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(7v11)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) b=u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623)
+  PRES FaceKey(4v1) Torus u(5.034141450643704, 5.0345249458406744) v(6.0806998431786825, 6.082233823966568) Err(Local) | FaceKey(6v9) Plane u(-0.020000000000001916, -0.018750000000001772) v(-0.16018237731625815, -0.1591859273605623) [x(-0.020000000000001916, -0.018750000000001772) y(-0.16018237854198913, -0.1591859273605623) Curve(YLo, Curved (..)) corner] ; ex=[3] ey=[0] near_v=[VertexKey(4v7)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.30 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(7v11)), arm: Departure }) d/r/s=2916/1/2882
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(6v1) Edge(EdgeKey(25v1)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) b=u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872)
+  PRES FaceKey(4v3) Torus u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v1) Plane u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872) [x(-0.1, -0.096875) y(-0.16018237731626037, -0.15818947740486872) Curve(YLo, Curved (..)) corner] ; ex=[7] ey=[3] near_v=[VertexKey(16v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.40 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) d/r/s=2914/1/2880
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(6v1) Edge(EdgeKey(25v1)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) b=u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872)
+  PRES FaceKey(4v3) Torus u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v1) Plane u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872) [x(-0.1, -0.096875) y(-0.16018237731626037, -0.15818947740486872) Curve(YLo, Curved (..)) corner] ; ex=[7] ey=[3] near_v=[VertexKey(16v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.38 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) d/r/s=2914/1/2880
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v3)/FaceKey(6v1) Edge(EdgeKey(25v1)) Departure depth=40 a=u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) b=u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872)
+  PRES FaceKey(4v3) Torus u(5.034141450643704, 5.0345249458406744) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v1) Plane u(-0.1, -0.096875) v(-0.16018237731626037, -0.15818947740486872) [x(-0.1, -0.096875) y(-0.16018237731626037, -0.15818947740486872) Curve(YLo, Curved (..)) corner] ; ex=[7] ey=[3] near_v=[VertexKey(16v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.38 verdict=Refused(Uncertified { a: FaceKey(4v3), b: FaceKey(6v1), shared: Edge(EdgeKey(25v1)), arm: Departure }) d/r/s=2914/1/2880
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(15v9)) Departure depth=40 a=u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) b=u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497)
+  PRES FaceKey(4v1) Torus u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v9) Plane u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497) [x(0.09843750000000001, 0.1) y(0.15945125122003523, 0.16101312621003497) Curve(YLo, Curved (..)) corner] ; ex=[6] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.24 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) d/r/s=2946/1/2924
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(15v9)) Departure depth=40 a=u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) b=u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497)
+  PRES FaceKey(4v1) Torus u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v9) Plane u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497) [x(0.09843750000000001, 0.1) y(0.15945125122003523, 0.16101312621003497) Curve(YLo, Curved (..)) corner] ; ex=[6] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.22 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) d/r/s=2946/1/2924
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(4v1)/FaceKey(6v9) Edge(EdgeKey(15v9)) Departure depth=40 a=u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) b=u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497)
+  PRES FaceKey(4v1) Torus u(5.050248248916503, 5.050631744113474) v(0.1994175024251334, 0.20095148321301903) Err(Local) | FaceKey(6v9) Plane u(0.09843750000000001, 0.1) v(0.15945125122003523, 0.16101312621003497) [x(0.09843750000000001, 0.1) y(0.15945125122003523, 0.16101312621003497) Curve(YLo, Curved (..)) corner] ; ex=[6] ey=[1] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 400] secs=9.24 verdict=Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(6v9), shared: Edge(EdgeKey(15v9)), arm: Departure }) d/r/s=2946/1/2924
+   [19 Embedded asks]
+        PASS [ 218.045s] ( 2/31) mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause
+       START [         ] ( 3/31) mesh::all split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes
+   [5 Embedded asks]
+        PASS [   0.083s] ( 3/31) mesh::all split_rulings::a_cone_band_shorter_than_the_developments_resolution_meshes
+       START [         ] ( 4/31) mesh::all split_rulings::a_draft_cone_ruling_split_within_the_developments_resolution_meshes
+   [7 Embedded asks]
+        PASS [   0.118s] ( 4/31) mesh::all split_rulings::a_draft_cone_ruling_split_within_the_developments_resolution_meshes
+       START [         ] ( 5/31) mesh::all split_rulings::a_draft_cones_seam_split_within_its_developments_resolution_meshes
+   [16 Embedded asks]
+        PASS [   0.258s] ( 5/31) mesh::all split_rulings::a_draft_cones_seam_split_within_its_developments_resolution_meshes
+       START [         ] ( 6/31) mesh::all split_rulings::a_frustum_seam_split_within_the_developments_resolution_meshes
+   [4 Embedded asks]
+        PASS [   0.116s] ( 6/31) mesh::all split_rulings::a_frustum_seam_split_within_the_developments_resolution_meshes
+       START [         ] ( 7/31) mesh::all split_rulings::a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall
+   [36 Embedded asks]
+        PASS [   5.920s] ( 7/31) mesh::all split_rulings::a_notched_wall_with_a_split_ruling_answers_as_the_unsplit_wall
+       START [         ] ( 8/31) mesh::all split_rulings::a_one_chord_face_through_the_apex_with_both_sides_split_meshes
+   [72 Embedded asks]
+        PASS [   0.894s] ( 8/31) mesh::all split_rulings::a_one_chord_face_through_the_apex_with_both_sides_split_meshes
+       START [         ] ( 9/31) mesh::all split_rulings::a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes
+   [4 Embedded asks]
+        PASS [   0.058s] ( 9/31) mesh::all split_rulings::a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes
+       START [         ] (10/31) mesh::all split_rulings::a_ruling_split_a_hair_from_its_end_meshes
+   [8 Embedded asks]
+        PASS [   0.705s] (10/31) mesh::all split_rulings::a_ruling_split_a_hair_from_its_end_meshes
+       START [         ] (11/31) mesh::all split_rulings::a_ruling_split_within_two_to_the_minus_27_of_its_slant_meshes
+   [19 Embedded asks]
+        PASS [   0.258s] (11/31) mesh::all split_rulings::a_ruling_split_within_two_to_the_minus_27_of_its_slant_meshes
+       START [         ] (12/31) mesh::all split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved
+   [12 Embedded asks]
+        PASS [   1.393s] (12/31) mesh::all split_rulings::a_run_anchored_by_the_apex_on_a_needle_refuses_unresolved
+       START [         ] (13/31) mesh::all split_rulings::a_run_of_three_on_a_cut_cone_face_meshes
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v3)/FaceKey(12v3) Edge(EdgeKey(19v3)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605)
+  PRES FaceKey(5v3) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(12v3) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605) Err(Structural(Vertices([VertexKey(14v1)]))) ; ex=[4] ey=[3] near_v=[VertexKey(14v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.58 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(12v3), shared: Edge(EdgeKey(19v3)), arm: Departure }) d/r/s=330/1/301
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v1)/FaceKey(13v1) Edge(EdgeKey(13v5)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605)
+  PRES FaceKey(5v1) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(13v1) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605) Err(Structural(Vertices([VertexKey(12v1)]))) ; ex=[4] ey=[0] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.56 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(13v1), shared: Edge(EdgeKey(13v5)), arm: Departure }) d/r/s=330/1/301
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v1)/FaceKey(7v5) Edge(EdgeKey(13v5)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.94006107091451, -114.93458216879591)
+  PRES FaceKey(5v1) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(7v5) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.94006107091451, -114.93458216879591) Err(Structural(Vertices([VertexKey(12v1)]))) ; ex=[4] ey=[0] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.55 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(13v5)), arm: Departure }) d/r/s=319/1/290
+   [1 Embedded asks]
+        PASS [   2.907s] (13/31) mesh::all split_rulings::a_run_of_three_on_a_cut_cone_face_meshes
+       START [         ] (14/31) mesh::all split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v3)/FaceKey(12v3) Edge(EdgeKey(19v3)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605)
+  PRES FaceKey(5v3) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(12v3) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605) Err(Structural(Vertices([VertexKey(14v1)]))) ; ex=[4] ey=[3] near_v=[VertexKey(14v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.56 verdict=Refused(Uncertified { a: FaceKey(5v3), b: FaceKey(12v3), shared: Edge(EdgeKey(19v3)), arm: Departure }) d/r/s=330/1/301
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v1)/FaceKey(13v1) Edge(EdgeKey(13v5)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605)
+  PRES FaceKey(5v1) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(13v1) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.93849541647566, -114.93332695557605) Err(Structural(Vertices([VertexKey(12v1)]))) ; ex=[4] ey=[0] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.56 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(13v1), shared: Edge(EdgeKey(13v5)), arm: Departure }) d/r/s=330/1/301
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(5v1)/FaceKey(7v5) Edge(EdgeKey(13v5)) Departure depth=40 a=u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) b=u(3.1415926535897936, 3.1446606151655647) v(-114.94006107091451, -114.93458216879591)
+  PRES FaceKey(5v1) Plane u(-2.0156250000000018, -2.0097656250000018) v(-0.011718749999998697, -0.0058593749999986825) [x(-2.0156250000000018, -2.0097656250000018) y(-0.011718749999998697, -0.0048343420809320746) Curve(XHi, Curved (..)) corner] | FaceKey(7v5) Cone u(3.1415926535897936, 3.1446606151655647) v(-114.94006107091451, -114.93458216879591) Err(Structural(Vertices([VertexKey(12v1)]))) ; ex=[4] ey=[0] near_v=[VertexKey(12v1)]
+TMPGATE f64 faces=11 {"Ok": 11} zl=[0, 0] secs=0.55 verdict=Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(7v5), shared: Edge(EdgeKey(13v5)), arm: Departure }) d/r/s=319/1/290
+   [8 Embedded asks]
+        PASS [   4.857s] (14/31) mesh::all split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes
+       START [         ] (15/31) mesh::all split_rulings::a_run_on_a_cut_cone_faces_seam_meshes
+   [11 Embedded asks]
+        PASS [   5.017s] (15/31) mesh::all split_rulings::a_run_on_a_cut_cone_faces_seam_meshes
+       START [         ] (16/31) mesh::all split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+   [4 Embedded asks]
+        PASS [   1.195s] (16/31) mesh::all split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit
+       START [         ] (17/31) mesh::all split_rulings::a_split_beside_a_corner_of_a_draft_cone_meshes
+   [13 Embedded asks]
+        PASS [   0.281s] (17/31) mesh::all split_rulings::a_split_beside_a_corner_of_a_draft_cone_meshes
+       START [         ] (18/31) mesh::all split_rulings::a_split_beside_a_large_cones_rim_end_meshes
+   [1 Embedded asks]
+        PASS [   0.013s] (18/31) mesh::all split_rulings::a_split_beside_a_large_cones_rim_end_meshes
+       START [         ] (19/31) mesh::all split_rulings::a_split_beside_the_apex_of_a_needle_cone_refuses_undecided
+   [1 Embedded asks]
+        PASS [   0.011s] (19/31) mesh::all split_rulings::a_split_beside_the_apex_of_a_needle_cone_refuses_undecided
+       START [         ] (20/31) mesh::all split_rulings::a_split_side_adds_one_triangle_per_point
+   [527 Embedded asks]
+        PASS [  67.736s] (20/31) mesh::all split_rulings::a_split_side_adds_one_triangle_per_point
+       START [         ] (21/31) mesh::all split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do
+   [2 Embedded asks]
+        PASS [   0.037s] (21/31) mesh::all split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do
+       START [         ] (22/31) mesh::all split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+   [100 Embedded asks]
+        PASS [  37.141s] (22/31) mesh::all split_rulings::a_walked_face_whose_neighbour_holds_both_rims_shares_no_edge
+       START [         ] (23/31) mesh::all split_rulings::every_close_split_of_a_draft_cones_rulings_meshes
+   [516 Embedded asks]
+        PASS [  17.078s] (23/31) mesh::all split_rulings::every_close_split_of_a_draft_cones_rulings_meshes
+       START [         ] (24/31) mesh::all split_rulings::no_walked_triangle_has_an_edge_a_neighbour_makes
+   [334 Embedded asks]
+        PASS [   8.237s] (24/31) mesh::all split_rulings::no_walked_triangle_has_an_edge_a_neighbour_makes
+       START [         ] (25/31) mesh::all split_rulings::the_join_splits_the_same_at_every_eps
+   [5 Embedded asks]
+        PASS [   1.636s] (25/31) mesh::all split_rulings::the_join_splits_the_same_at_every_eps
+       START [         ] (26/31) mesh::all split_rulings::two_runs_anchored_by_the_apex_on_a_cut_cone_face_mesh
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v1)/FaceKey(5v3) Edge(EdgeKey(13v1)) Departure depth=40 a=u(3.184544115650592, 3.1906800388021344) v(-90.24674720178311, -90.06744697977054) b=u(15.600585937500075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164)
+  PRES FaceKey(3v1) Cone u(3.184544115650592, 3.1906800388021344) v(-90.24674720178311, -90.06744697977054) Err(Structural(Edge(3))) | FaceKey(5v3) Plane u(15.600585937500075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164) Err(Local) ; ex=[3] ey=[2] near_v=[]
+TMPGATE f64 faces=10 {"Ok": 10} zl=[0, 0] secs=0.32 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v3), shared: Edge(EdgeKey(13v1)), arm: Departure }) d/r/s=288/1/269
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v1)/FaceKey(8v3) Edge(EdgeKey(17v1)) Departure depth=40 a=u(15.600585937500075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164) b=u(3.184544115650592, 3.1906800388021344) v(-90.24674720178311, -90.06744697977054)
+  PRES FaceKey(3v1) Plane u(15.600585937500075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164) Err(Local) | FaceKey(8v3) Cone u(3.184544115650592, 3.1906800388021344) v(-90.24674720178311, -90.06744697977054) Err(Structural(Edge(1))) ; ex=[5] ey=[1] near_v=[]
+TMPGATE f64 faces=10 {"Ok": 10} zl=[0, 0] secs=0.32 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) d/r/s=288/1/269
+   [3 Embedded asks]
+TMPREFUSE split Depth { max_cell_depth: 40 } FaceKey(3v1)/FaceKey(8v3) Edge(EdgeKey(17v1)) Departure depth=40 a=u(15.527343750000075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164) b=u(3.1784081924990493, 3.1906800388021344) v(-90.11299273712385, -89.76098885924446)
+  PRES FaceKey(3v1) Plane u(15.527343750000075, 15.673828125000075) v(-0.8789062500000167, -0.8056640625000164) Err(Local) | FaceKey(8v3) Cone u(3.1784081924990493, 3.1906800388021344) v(-90.11299273712385, -89.76098885924446) Err(Structural(Vertices([VertexKey(14v1)]))) ; ex=[5] ey=[1] near_v=[VertexKey(14v1)]
+TMPGATE f64 faces=9 {"Ok": 9} zl=[0, 0] secs=0.31 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(8v3), shared: Edge(EdgeKey(17v1)), arm: Departure }) d/r/s=219/1/204
+   [3 Embedded asks]
+        PASS [   1.897s] (26/31) mesh::all split_rulings::two_runs_anchored_by_the_apex_on_a_cut_cone_face_mesh
+       START [         ] (27/31) mesh::all winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved
+   [6 Embedded asks]
+        PASS [   1.049s] (27/31) mesh::all winding_rows::the_cut_frustum_meshes_with_thin_triangles_resolved
+       START [         ] (28/31) mesh::all winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it
+   [1 Embedded asks]
+        PASS [  96.424s] (28/31) mesh::all winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it
+       START [         ] (29/31) sweep::all a_cone_apex_on_a_plane_through_it::a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face
+   [28 Embedded asks]
+        PASS [   8.727s] (29/31) sweep::all a_cone_apex_on_a_plane_through_it::a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face
+       START [         ] (30/31) sweep::all self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex
+   [28 Embedded asks]
+        PASS [  10.002s] (30/31) sweep::all self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex
+       START [         ] (31/31) sweep::all self_intersection_proves_injectivity::tmp_embedcone_row1_probe
+   [1 Embedded asks]
+SHAPE small k=0 body: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=0 body [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=0 cavity: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=0 cavity [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=1 body: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=1 body [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=1 cavity: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=1 cavity [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=2 body: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=2 body [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=2 cavity: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=2 cavity [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=3 body: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=3 body [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE small k=3 cavity: faces ["FaceKey(2v1):Plane", "FaceKey(3v1):Cone"]
+ROW1 small k=3 cavity [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE unit k=0 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=0 theta=0.000 [f64]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+SHAPE unit k=0 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=0 theta=0.000 [Interval]: Holds CellReceipt { candidates: 3, discharged: 3, violated: 0, within: 0, refused: 0, splits: 0, outside: 0, certified: 1, by_kind: 2, abandoned: 0 } (0.0s)
+   [1 Embedded asks]
+SHAPE unit k=0 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=0 theta=4.722 [f64]: Holds CellReceipt { candidates: 10, discharged: 155, violated: 0, within: 0, refused: 0, splits: 145, outside: 0, certified: 50, by_kind: 4, abandoned: 0 } (0.1s)
+SHAPE unit k=0 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=0 theta=4.722 [Interval]: Holds CellReceipt { candidates: 10, discharged: 158, violated: 0, within: 0, refused: 0, splits: 148, outside: 0, certified: 50, by_kind: 4, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=0 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=0 theta=5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 154, violated: 0, within: 0, refused: 0, splits: 144, outside: 0, certified: 45, by_kind: 4, abandoned: 0 } (0.1s)
+SHAPE unit k=0 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=0 theta=5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 157, violated: 0, within: 0, refused: 0, splits: 147, outside: 0, certified: 45, by_kind: 4, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=0 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=0 theta=-5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 137, violated: 0, within: 0, refused: 0, splits: 127, outside: 0, certified: 45, by_kind: 4, abandoned: 0 } (0.1s)
+SHAPE unit k=0 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=0 theta=-5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 151, violated: 0, within: 0, refused: 0, splits: 141, outside: 0, certified: 49, by_kind: 4, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=1 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=1 theta=0.000 [f64]: Holds CellReceipt { candidates: 3, discharged: 44, violated: 0, within: 0, refused: 0, splits: 41, outside: 0, certified: 23, by_kind: 2, abandoned: 0 } (0.1s)
+SHAPE unit k=1 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=1 theta=0.000 [Interval]: Holds CellReceipt { candidates: 3, discharged: 44, violated: 0, within: 0, refused: 0, splits: 41, outside: 0, certified: 23, by_kind: 2, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=1 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=1 theta=4.722 [f64]: Holds CellReceipt { candidates: 10, discharged: 220, violated: 0, within: 0, refused: 0, splits: 210, outside: 0, certified: 74, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=1 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=1 theta=4.722 [Interval]: Holds CellReceipt { candidates: 10, discharged: 244, violated: 0, within: 0, refused: 0, splits: 234, outside: 0, certified: 77, by_kind: 4, abandoned: 0 } (0.2s)
+   [1 Embedded asks]
+SHAPE unit k=1 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=1 theta=5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 244, violated: 0, within: 0, refused: 0, splits: 234, outside: 0, certified: 69, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=1 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=1 theta=5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 268, violated: 0, within: 0, refused: 0, splits: 258, outside: 0, certified: 69, by_kind: 4, abandoned: 0 } (0.2s)
+   [1 Embedded asks]
+SHAPE unit k=1 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=1 theta=-5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 290, violated: 0, within: 0, refused: 0, splits: 280, outside: 0, certified: 79, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=1 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=1 theta=-5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 246, violated: 0, within: 0, refused: 0, splits: 236, outside: 0, certified: 69, by_kind: 4, abandoned: 0 } (0.2s)
+   [1 Embedded asks]
+SHAPE unit k=2 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=2 theta=0.000 [f64]: Holds CellReceipt { candidates: 3, discharged: 74, violated: 0, within: 0, refused: 0, splits: 71, outside: 0, certified: 27, by_kind: 2, abandoned: 0 } (0.1s)
+SHAPE unit k=2 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=2 theta=0.000 [Interval]: Holds CellReceipt { candidates: 3, discharged: 74, violated: 0, within: 0, refused: 0, splits: 71, outside: 0, certified: 27, by_kind: 2, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=2 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=2 theta=4.722 [f64]: Holds CellReceipt { candidates: 10, discharged: 262, violated: 0, within: 0, refused: 0, splits: 252, outside: 2, certified: 79, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=2 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=2 theta=4.722 [Interval]: Holds CellReceipt { candidates: 10, discharged: 264, violated: 0, within: 0, refused: 0, splits: 254, outside: 2, certified: 78, by_kind: 4, abandoned: 0 } (0.3s)
+   [1 Embedded asks]
+SHAPE unit k=2 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=2 theta=5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 279, violated: 0, within: 0, refused: 0, splits: 269, outside: 1, certified: 74, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=2 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=2 theta=5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 281, violated: 0, within: 0, refused: 0, splits: 271, outside: 1, certified: 72, by_kind: 4, abandoned: 0 } (0.3s)
+   [1 Embedded asks]
+SHAPE unit k=2 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=2 theta=-5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 237, violated: 0, within: 0, refused: 0, splits: 227, outside: 0, certified: 72, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=2 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=2 theta=-5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 275, violated: 0, within: 0, refused: 0, splits: 265, outside: 0, certified: 72, by_kind: 4, abandoned: 0 } (0.3s)
+   [1 Embedded asks]
+SHAPE unit k=3 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=3 theta=0.000 [f64]: Holds CellReceipt { candidates: 3, discharged: 77, violated: 0, within: 0, refused: 0, splits: 74, outside: 0, certified: 28, by_kind: 2, abandoned: 0 } (0.1s)
+SHAPE unit k=3 theta=0.000: faces ["FaceKey(2v1):Cone", "FaceKey(3v1):Plane"]
+ROW1 unit k=3 theta=0.000 [Interval]: Holds CellReceipt { candidates: 3, discharged: 77, violated: 0, within: 0, refused: 0, splits: 74, outside: 0, certified: 28, by_kind: 2, abandoned: 0 } (0.1s)
+   [1 Embedded asks]
+SHAPE unit k=3 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=3 theta=4.722 [f64]: Holds CellReceipt { candidates: 10, discharged: 251, violated: 0, within: 0, refused: 0, splits: 241, outside: 1, certified: 78, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=3 theta=4.722: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=3 theta=4.722 [Interval]: Holds CellReceipt { candidates: 10, discharged: 247, violated: 0, within: 0, refused: 0, splits: 237, outside: 1, certified: 78, by_kind: 4, abandoned: 0 } (0.3s)
+   [1 Embedded asks]
+SHAPE unit k=3 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=3 theta=5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 274, violated: 0, within: 0, refused: 0, splits: 264, outside: 1, certified: 75, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=3 theta=5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Cone", "FaceKey(4v1):Plane"]
+ROW1 unit k=3 theta=5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 272, violated: 0, within: 0, refused: 0, splits: 262, outside: 1, certified: 73, by_kind: 4, abandoned: 0 } (0.3s)
+   [1 Embedded asks]
+SHAPE unit k=3 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=3 theta=-5.500 [f64]: Holds CellReceipt { candidates: 10, discharged: 286, violated: 0, within: 0, refused: 0, splits: 276, outside: 0, certified: 74, by_kind: 4, abandoned: 0 } (0.2s)
+SHAPE unit k=3 theta=-5.500: faces ["FaceKey(1v1):Plane", "FaceKey(2v1):Plane", "FaceKey(3v1):Plane", "FaceKey(4v1):Cone"]
+ROW1 unit k=3 theta=-5.500 [Interval]: Holds CellReceipt { candidates: 10, discharged: 310, violated: 0, within: 0, refused: 0, splits: 300, outside: 0, certified: 78, by_kind: 4, abandoned: 0 } (0.3s)
+        PASS [   8.189s] (31/31) sweep::all self_intersection_proves_injectivity::tmp_embedcone_row1_probe
