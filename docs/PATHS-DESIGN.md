@@ -633,20 +633,41 @@ motif is a run over an index (DESIGN `[repetition]`): `each k { steps }`
 inside the one chain, each copy starting where the last ended, and in
 the loop list `each k { loop }` is one loop per value.
 
-A run's steps must leave the tip in the state they entered it in,
-and this is checked once, with the count unknown: the steps must be
-admissible both from the state the run is entered in and from the
-state they leave, and the two states must agree in whether the
-outgoing bearing is bound. The last copy is the exception: it may
-leave a different state, `Closed` among them (a ring's last copy
-closes). The two states need not agree in the incoming bearing or in
-the outgoing bearing's mode. No step's admissibility reads the mode;
-where a step's admissibility reads the incoming bearing (`.tangent()`,
-`.cusp()` and `.turn` need a leg end), admissibility from both states
-already decides it; and otherwise the difference reaches only the
-junction check at the leg that leaves the tip. (The sharp ring's copy
-0 enters a plain point and every later copy a leg end; every copy of
-the rounded ring's run below enters a leg end.)
+A run is checked once, with the count unknown. The check walks the
+run's steps from the state the chain enters it in, then again from
+the state that walk leaves, and admits the run when the two walks
+leave states that agree in whether the outgoing bearing is bound. A
+walk that succeeds ends in a shape fixed by the run's last drawing
+step and the directors after it, not by the state it was entered in,
+so the second walk ends where the first did (a run that draws
+nothing fails its second walk). Every count from one up then leaves
+that same state, so the steps after the run meet the same grammar at
+every count. The last copy is the exception: where `Next` lowers to
+`Start` it may leave a different state, `Closed` among them (a ring's
+last copy closes). The states the two walks start from need not agree
+in the incoming bearing or in the outgoing bearing's mode. No step's
+admissibility reads the mode; where a step's admissibility reads the
+incoming bearing (`.tangent()`, `.cusp()` and `.turn` need a leg
+end), walking from both states already decides it; and otherwise the
+difference reaches only the junction check at the leg that leaves the
+tip. (The sharp ring's copy 0 enters a plain point and every later
+copy a leg end; every copy of the rounded ring's run below enters a
+leg end.)
+
+The check decides grammar only. The run lowers to its copies at the
+count it evaluates to, and that flat program is walked and judged as
+any program is: whatever reads values or the copies themselves (where
+the pen stands, whether a later `line_to` lands, the profile's
+validity) is judged at that count, and the whole-loop lowering reads
+which pieces continue one another off that flat program. Each piece
+belongs to its drawing step at that copy's member, so a corner
+between two copies is the earlier copy's fillet. A count of zero
+draws no copy, and what stands outside the braces is judged as
+written:
+- a block of loops at zero is no loop;
+- a run at zero is absent from its chain, judged by a walk with the run
+  removed;
+- a ring at zero refuses, its read of `P[0]` naming the index.
 
 A **ring**, a loop that is nothing but the copies of a run, is
 `start(P[0]); each k { steps …, line_to(Next) }` with `P` a list of
