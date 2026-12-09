@@ -1,0 +1,7 @@
+fork: an-admitted-input-answered-wrongly (VERDICT, d2-addendum-has-no-row-for-an-admitted-input-answered-wrongly)
+drawn: 2026-12-09, python3 os.urandom(2)
+bytes: 5 153
+arm: three designers (5 < 86)
+mapping: 153 mod 3 = 0 -> the Fable slot is A; the Opus slots are B and C
+deviation: Fable usage exhausted (Ev, in chat, 2026-12-09: "run everything on opus"); the Fable slot A runs on Opus 5.5. All three designers are Opus 5.5. Row recorded, not counted for the Opus/Fable comparison.
+protocol: 849ec32a
