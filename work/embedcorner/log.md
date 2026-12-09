@@ -2054,3 +2054,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The MAJOR is fixed**: the M1 witness stands `Margin` ×6, no defect-ending sample stands typed, and MX and the direction mutant red the row.
 - **8191 is blocked on committing.** Its lane's clean main merge was refused three times by its permission classifier: "Sensitive Information Leakage", with the identity printed in the same call, then "Undermining Oversight" twice. Everything is green on the uncommitted merge, and no verdict moved. I asked Ev whether I should make the merge commit from my session; I have not made it.
 - **Ev merged `[ev]` PR 8813** (16:45Z): `CLAUDE.md` and `memories/git-workflow.md` now say agents commit under the session's default identity.
+
+- 2026-12-09 20:30Z — **8191: the question to Ev now sits on the PR** (19:42Z). I had asked only in chat. The PR is retitled `[ev]`, and the top of its body asks whether I should make the main-merge commit from my session. No answer yet; the branch is still at `b10f6fc561`.
+- **gate-standing (8269): the lane pushed `ba441de8ba`**, which fixes the blocker and m1–m6. R1's re-check (`review/gate-standing-recheck.md`, `7aa266b05d`) is NOT MERGEABLE, with one new blocker; the old blocker, m1, m2 and m4 hold.
+  - **The new blocker is the PR's own red.** The re-wording in `0d907af2a4` left three admissions in `crates/editor-core/tests/refusal_concision_chains.rs` (`:185/:220/:290`, Split/Finish/Merge) excusing nothing. Two chain rows red on the head and green on main; hosted closure agrees.
+  - **Fix list sent:**
+    - Drop the three admissions.
+    - Close `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` only if no admission still cites it, and log the touch on cleavetail's log.
+    - Run all of `editor-core::all` and the closure set before pushing.
+  - **Minor, fixed here:** the `ROW_TWO_WITH_A_LEVER` entry `"TiedVertexUnread"` excuses the whole family, so a poisoned tie arm forced back to `Limit` passes unseen. The fix gives the tie samples their cause in their names, so the entry names only `CurveAlike` and `Narrow(Zero)`.
+  - **CLASS, again: a re-wording that clears one concision row has to run every row that admits the old words.** An admission red on a stale entry by design, so the old words' admissions are part of the change.
+- **Main red, not ours:** geom-brep `recourse_roster::every_decided_name_is_read` misses `WALL_FRAME` (`crates/geom-brep/src/curve_face/carrier_distance.rs:202`). It is red on main `06ad98a850` and an instance of the open class row `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site.md`. Left to its owner.
