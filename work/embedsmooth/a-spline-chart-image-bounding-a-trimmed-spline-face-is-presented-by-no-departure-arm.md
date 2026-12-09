@@ -2,13 +2,14 @@
 id: a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm
 kind: issue
 title: The departure arm presents no trimmed spline face along a spline chart image, so a fitted cap cut by a plane refuses Uncertified at their section
-status: review
+status: closed
 opened: 2026-11-25
 priority: P0
 cost: H
 refs: [a-trimmed-free-form-face-has-no-window-in-the-injectivity-engine]
 branch: embedsmooth/spline-image
 pr: 8822
+closed: 2026-12-09
 ---
 
 
