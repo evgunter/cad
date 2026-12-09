@@ -1,0 +1,16 @@
+TMPROW theta=4 cap, below AsBuilt Interval: Embedded refused=0 splits=155 faces=6
+TMPROW theta=4 cap, below Turned f64: Embedded refused=0 splits=206 faces=6
+TMPROW theta=4 cap, below Turned Interval: Embedded refused=0 splits=248 faces=6
+TMPROW theta=4 cap, below Out f64: Embedded refused=0 splits=136 faces=6
+TMPROW theta=4 cap, below Out Interval: Embedded refused=0 splits=155 faces=6
+TMPROW theta=4 cap, below Mirrored f64: Embedded refused=0 splits=227 faces=6
+TMPROW theta=4 cap, below Mirrored Interval: Embedded refused=0 splits=266 faces=6
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4341 filtered out; finished in 5.36s
+TMPROW theta=5.5 cap, below AsBuilt Interval: Embedded refused=0 splits=224 faces=6
+TMPROW theta=5.5 cap, below Turned f64: Embedded refused=0 splits=381 faces=6
+TMPROW theta=5.5 cap, below Turned Interval: Embedded refused=0 splits=408 faces=6
+TMPROW theta=5.5 cap, below Out f64: Embedded refused=0 splits=202 faces=6
+TMPROW theta=5.5 cap, below Out Interval: Embedded refused=0 splits=224 faces=6
+TMPROW theta=5.5 cap, below Mirrored f64: Embedded refused=0 splits=383 faces=6
+TMPROW theta=5.5 cap, below Mirrored Interval: Embedded refused=0 splits=403 faces=6
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4341 filtered out; finished in 6.37s

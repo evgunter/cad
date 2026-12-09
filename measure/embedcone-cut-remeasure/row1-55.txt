@@ -1,0 +1,50 @@
+TMPBEGIN theta=5.5 tilted off, above AsBuilt f64
+TMPROW theta=5.5 tilted off, above AsBuilt f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 192, violated: 0, within: 0, refused: 0, splits: 178, outside: 14, certified: 54, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=476
+TMPBEGIN theta=5.5 tilted off, above AsBuilt Interval
+TMPROW theta=5.5 tilted off, above AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 220, violated: 0, within: 0, refused: 0, splits: 206, outside: 17, certified: 66, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=473
+TMPBEGIN theta=5.5 tilted off, above Turned f64
+TMPROW theta=5.5 tilted off, above Turned f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 439, violated: 0, within: 0, refused: 0, splits: 424, outside: 24, certified: 114, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=728
+TMPBEGIN theta=5.5 tilted off, above Turned Interval
+TMPROW theta=5.5 tilted off, above Turned Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 462, violated: 0, within: 0, refused: 0, splits: 447, outside: 27, certified: 117, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=920
+TMPBEGIN theta=5.5 tilted off, above Out f64
+TMPROW theta=5.5 tilted off, above Out f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 192, violated: 0, within: 0, refused: 0, splits: 178, outside: 14, certified: 54, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=350
+TMPBEGIN theta=5.5 tilted off, above Out Interval
+TMPROW theta=5.5 tilted off, above Out Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 220, violated: 0, within: 0, refused: 0, splits: 206, outside: 17, certified: 66, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=476
+TMPBEGIN theta=5.5 tilted off, above Mirrored f64
+TMPROW theta=5.5 tilted off, above Mirrored f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 478, violated: 0, within: 0, refused: 0, splits: 463, outside: 22, certified: 122, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=871
+TMPBEGIN theta=5.5 tilted off, above Mirrored Interval
+TMPROW theta=5.5 tilted off, above Mirrored Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 506, violated: 0, within: 0, refused: 0, splits: 491, outside: 25, certified: 129, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=998
+TMPBEGIN theta=5.5 tilted off, below AsBuilt f64
+TMPROW theta=5.5 tilted off, below AsBuilt f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 226, violated: 0, within: 0, refused: 0, splits: 212, outside: 21, certified: 71, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=516
+TMPBEGIN theta=5.5 tilted off, below AsBuilt Interval
+TMPROW theta=5.5 tilted off, below AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 231, violated: 0, within: 0, refused: 0, splits: 217, outside: 25, certified: 72, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=589
+TMPBEGIN theta=5.5 tilted off, below Turned f64
+TMPROW theta=5.5 tilted off, below Turned f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 434, violated: 0, within: 0, refused: 0, splits: 419, outside: 24, certified: 119, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=1104
+TMPBEGIN theta=5.5 tilted off, below Turned Interval
+TMPROW theta=5.5 tilted off, below Turned Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 437, violated: 0, within: 0, refused: 0, splits: 422, outside: 30, certified: 115, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=1067
+TMPBEGIN theta=5.5 tilted off, below Out f64
+TMPROW theta=5.5 tilted off, below Out f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 226, violated: 0, within: 0, refused: 0, splits: 212, outside: 21, certified: 71, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=507
+TMPBEGIN theta=5.5 tilted off, below Out Interval
+TMPROW theta=5.5 tilted off, below Out Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 231, violated: 0, within: 0, refused: 0, splits: 217, outside: 25, certified: 72, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=610
+TMPBEGIN theta=5.5 tilted off, below Mirrored f64
+TMPROW theta=5.5 tilted off, below Mirrored f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 440, violated: 0, within: 0, refused: 0, splits: 425, outside: 23, certified: 118, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=923
+TMPBEGIN theta=5.5 tilted off, below Mirrored Interval
+TMPROW theta=5.5 tilted off, below Mirrored Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 444, violated: 0, within: 0, refused: 0, splits: 429, outside: 32, certified: 115, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Cone FaceKey(9v1):Plane] ms=1166
+TMPBEGIN theta=5.5 toward, above AsBuilt f64
+TMPROW theta=5.5 toward, above AsBuilt f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 253, violated: 0, within: 0, refused: 0, splits: 239, outside: 18, certified: 64, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=426
+TMPBEGIN theta=5.5 toward, above AsBuilt Interval
+TMPROW theta=5.5 toward, above AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 253, violated: 0, within: 0, refused: 0, splits: 239, outside: 18, certified: 64, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=504
+TMPBEGIN theta=5.5 toward, above Turned f64
+TMPROW theta=5.5 toward, above Turned f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 532, violated: 0, within: 0, refused: 0, splits: 517, outside: 23, certified: 122, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=1408
+TMPBEGIN theta=5.5 toward, above Turned Interval
+TMPROW theta=5.5 toward, above Turned Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 532, violated: 0, within: 0, refused: 0, splits: 517, outside: 23, certified: 122, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=1193
+TMPBEGIN theta=5.5 toward, above Out f64
+TMPROW theta=5.5 toward, above Out f64: Embedded receipt=CellReceipt { candidates: 14, discharged: 253, violated: 0, within: 0, refused: 0, splits: 239, outside: 18, certified: 64, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=440
+TMPBEGIN theta=5.5 toward, above Out Interval
+TMPROW theta=5.5 toward, above Out Interval: Embedded receipt=CellReceipt { candidates: 14, discharged: 253, violated: 0, within: 0, refused: 0, splits: 239, outside: 18, certified: 64, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=490
+TMPBEGIN theta=5.5 toward, above Mirrored f64
+TMPROW theta=5.5 toward, above Mirrored f64: Embedded receipt=CellReceipt { candidates: 15, discharged: 575, violated: 0, within: 0, refused: 0, splits: 560, outside: 28, certified: 132, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=987
+TMPBEGIN theta=5.5 toward, above Mirrored Interval
+TMPROW theta=5.5 toward, above Mirrored Interval: Embedded receipt=CellReceipt { candidates: 15, discharged: 598, violated: 0, within: 0, refused: 0, splits: 583, outside: 31, certified: 140, by_kind: 5, abandoned: 0 } faces=5 [FaceKey(10v3):Plane FaceKey(2v1):Plane FaceKey(3v1):Plane FaceKey(4v1):Cone FaceKey(7v3):Plane] ms=1264
+TMPBEGIN theta=5.5 cap, below AsBuilt f64
+TMPROW theta=5.5 cap, below AsBuilt f64: Embedded receipt=CellReceipt { candidates: 17, discharged: 219, violated: 0, within: 0, refused: 0, splits: 202, outside: 4, certified: 67, by_kind: 6, abandoned: 0 } faces=6 [FaceKey(11v3):Plane FaceKey(1v1):Plane FaceKey(5v1):Plane FaceKey(6v1):Plane FaceKey(8v1):Plane FaceKey(9v3):Cone] ms=323

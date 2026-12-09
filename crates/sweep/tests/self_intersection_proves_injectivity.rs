@@ -11441,7 +11441,28 @@ fn tmp_census<T: Scalar>(body: &Body<T>) -> String {
         })
         .collect();
     faces.sort();
-    format!("faces={} [{}]", faces.len(), faces.join(" "))
+    // Each curved face's stored rows: half-edge, edge, carrier kind, row kind.
+    let mut rows: Vec<String> = body
+        .pcurves()
+        .filter_map(|(he, cache)| {
+            let f = body.face_of_half_edge(he)?;
+            let s = format!("{:?}", surface(body, f));
+            let s = s.split(['{', ' ', '(']).next().unwrap_or("?").to_string();
+            let e = body.get_half_edge(he)?.edge;
+            let carrier = body
+                .get_curve_geom(body.get_edge(e)?.curve)
+                .and_then(|g| g.certified().map(|c| format!("{:?}", c.carrier())))
+                .unwrap_or_else(|| "?".into());
+            let carrier = carrier.split(['{', ' ', '(']).next().unwrap_or("?").to_string();
+            Some(format!(
+                "{f:?}:{s}/{e:?}:{carrier}:{:?}",
+                geom_brep::PcurveKind::of(cache.pcurve())
+            ))
+        })
+        .filter(|r| !r.contains(":Plane/"))
+        .collect();
+    rows.sort();
+    format!("faces={} [{}] rows=[{}]", faces.len(), faces.join(" "), rows.join(" "))
 }
 
 fn tmp_ask<T: Scalar + geom_core::Certifies>(what: &str, body: Result<Body<T>, String>) {

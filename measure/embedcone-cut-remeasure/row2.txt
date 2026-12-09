@@ -1,0 +1,161 @@
+TMPARCS on grid psi=0 above=true AsBuilt: 1
+TMPBEGIN on grid psi=0 above=true AsBuilt f64
+TMPROW on grid psi=0 above=true AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 111, violated: 0, within: 0, refused: 0, splits: 106, outside: 10, certified: 42, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=190
+TMPBEGIN on grid psi=0 above=true AsBuilt Interval
+TMPROW on grid psi=0 above=true AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 111, violated: 0, within: 0, refused: 0, splits: 106, outside: 10, certified: 42, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=224
+TMPARCS on grid psi=0 above=true Turned: 1
+TMPBEGIN on grid psi=0 above=true Turned f64
+TMPROW on grid psi=0 above=true Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 276, violated: 0, within: 0, refused: 0, splits: 270, outside: 17, certified: 79, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=317
+TMPBEGIN on grid psi=0 above=true Turned Interval
+TMPROW on grid psi=0 above=true Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 276, violated: 0, within: 0, refused: 0, splits: 270, outside: 17, certified: 79, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=335
+TMPARCS on grid psi=0 above=true Out: 1
+TMPBEGIN on grid psi=0 above=true Out f64
+TMPROW on grid psi=0 above=true Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 111, violated: 0, within: 0, refused: 0, splits: 106, outside: 10, certified: 42, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=182
+TMPBEGIN on grid psi=0 above=true Out Interval
+TMPROW on grid psi=0 above=true Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 111, violated: 0, within: 0, refused: 0, splits: 106, outside: 10, certified: 42, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=222
+TMPARCS on grid psi=0 above=true Mirrored: 1
+TMPBEGIN on grid psi=0 above=true Mirrored f64
+TMPROW on grid psi=0 above=true Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 479, violated: 0, within: 0, refused: 0, splits: 473, outside: 18, certified: 98, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=513
+TMPBEGIN on grid psi=0 above=true Mirrored Interval
+TMPROW on grid psi=0 above=true Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 479, violated: 0, within: 0, refused: 0, splits: 473, outside: 18, certified: 98, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=552
+TMPARCS on grid psi=0 above=false AsBuilt: 1
+TMPBEGIN on grid psi=0 above=false AsBuilt f64
+TMPROW on grid psi=0 above=false AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 137, violated: 0, within: 0, refused: 0, splits: 132, outside: 10, certified: 50, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=296
+TMPBEGIN on grid psi=0 above=false AsBuilt Interval
+TMPROW on grid psi=0 above=false AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 137, violated: 0, within: 0, refused: 0, splits: 132, outside: 10, certified: 50, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=289
+TMPARCS on grid psi=0 above=false Turned: 1
+TMPBEGIN on grid psi=0 above=false Turned f64
+TMPROW on grid psi=0 above=false Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 332, violated: 0, within: 0, refused: 0, splits: 326, outside: 23, certified: 95, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=472
+TMPBEGIN on grid psi=0 above=false Turned Interval
+TMPROW on grid psi=0 above=false Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 332, violated: 0, within: 0, refused: 0, splits: 326, outside: 23, certified: 95, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=521
+TMPARCS on grid psi=0 above=false Out: 1
+TMPBEGIN on grid psi=0 above=false Out f64
+TMPROW on grid psi=0 above=false Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 137, violated: 0, within: 0, refused: 0, splits: 132, outside: 10, certified: 50, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=260
+TMPBEGIN on grid psi=0 above=false Out Interval
+TMPROW on grid psi=0 above=false Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 137, violated: 0, within: 0, refused: 0, splits: 132, outside: 10, certified: 50, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=318
+TMPARCS on grid psi=0 above=false Mirrored: 1
+TMPBEGIN on grid psi=0 above=false Mirrored f64
+TMPROW on grid psi=0 above=false Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 500, violated: 0, within: 0, refused: 0, splits: 494, outside: 22, certified: 110, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=767
+TMPBEGIN on grid psi=0 above=false Mirrored Interval
+TMPROW on grid psi=0 above=false Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 500, violated: 0, within: 0, refused: 0, splits: 494, outside: 22, certified: 110, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=647
+TMPARCS on grid psi=0.7 above=true AsBuilt: 1
+TMPBEGIN on grid psi=0.7 above=true AsBuilt f64
+TMPROW on grid psi=0.7 above=true AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 105, violated: 0, within: 0, refused: 0, splits: 100, outside: 4, certified: 39, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=205
+TMPBEGIN on grid psi=0.7 above=true AsBuilt Interval
+TMPROW on grid psi=0.7 above=true AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 105, violated: 0, within: 0, refused: 0, splits: 100, outside: 4, certified: 39, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=275
+TMPARCS on grid psi=0.7 above=true Turned: 1
+TMPBEGIN on grid psi=0.7 above=true Turned f64
+TMPROW on grid psi=0.7 above=true Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 310, violated: 0, within: 0, refused: 0, splits: 304, outside: 16, certified: 82, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=381
+TMPBEGIN on grid psi=0.7 above=true Turned Interval
+TMPROW on grid psi=0.7 above=true Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 310, violated: 0, within: 0, refused: 0, splits: 304, outside: 16, certified: 82, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=495
+TMPARCS on grid psi=0.7 above=true Out: 1
+TMPBEGIN on grid psi=0.7 above=true Out f64
+TMPROW on grid psi=0.7 above=true Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 105, violated: 0, within: 0, refused: 0, splits: 100, outside: 4, certified: 39, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=205
+TMPBEGIN on grid psi=0.7 above=true Out Interval
+TMPROW on grid psi=0.7 above=true Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 105, violated: 0, within: 0, refused: 0, splits: 100, outside: 4, certified: 39, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=257
+TMPARCS on grid psi=0.7 above=true Mirrored: 1
+TMPBEGIN on grid psi=0.7 above=true Mirrored f64
+TMPROW on grid psi=0.7 above=true Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 334, violated: 0, within: 0, refused: 0, splits: 328, outside: 13, certified: 86, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=463
+TMPBEGIN on grid psi=0.7 above=true Mirrored Interval
+TMPROW on grid psi=0.7 above=true Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 334, violated: 0, within: 0, refused: 0, splits: 328, outside: 13, certified: 86, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=485
+TMPARCS on grid psi=0.7 above=false AsBuilt: 1
+TMPBEGIN on grid psi=0.7 above=false AsBuilt f64
+TMPROW on grid psi=0.7 above=false AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 136, violated: 0, within: 0, refused: 0, splits: 131, outside: 10, certified: 44, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=289
+TMPBEGIN on grid psi=0.7 above=false AsBuilt Interval
+TMPROW on grid psi=0.7 above=false AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 136, violated: 0, within: 0, refused: 0, splits: 131, outside: 10, certified: 44, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=366
+TMPARCS on grid psi=0.7 above=false Turned: 1
+TMPBEGIN on grid psi=0.7 above=false Turned f64
+TMPROW on grid psi=0.7 above=false Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 340, violated: 0, within: 0, refused: 0, splits: 334, outside: 21, certified: 90, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=546
+TMPBEGIN on grid psi=0.7 above=false Turned Interval
+TMPROW on grid psi=0.7 above=false Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 340, violated: 0, within: 0, refused: 0, splits: 334, outside: 21, certified: 90, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=555
+TMPARCS on grid psi=0.7 above=false Out: 1
+TMPBEGIN on grid psi=0.7 above=false Out f64
+TMPROW on grid psi=0.7 above=false Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 136, violated: 0, within: 0, refused: 0, splits: 131, outside: 10, certified: 44, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=282
+TMPBEGIN on grid psi=0.7 above=false Out Interval
+TMPROW on grid psi=0.7 above=false Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 136, violated: 0, within: 0, refused: 0, splits: 131, outside: 10, certified: 44, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=323
+TMPARCS on grid psi=0.7 above=false Mirrored: 1
+TMPBEGIN on grid psi=0.7 above=false Mirrored f64
+TMPROW on grid psi=0.7 above=false Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 364, violated: 0, within: 0, refused: 0, splits: 358, outside: 17, certified: 99, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=525
+TMPBEGIN on grid psi=0.7 above=false Mirrored Interval
+TMPROW on grid psi=0.7 above=false Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 364, violated: 0, within: 0, refused: 0, splits: 358, outside: 17, certified: 99, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=587
+TMPARCS off grid psi=0 above=true AsBuilt: 1
+TMPBEGIN off grid psi=0 above=true AsBuilt f64
+TMPROW off grid psi=0 above=true AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 117, violated: 0, within: 0, refused: 0, splits: 112, outside: 6, certified: 38, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=184
+TMPBEGIN off grid psi=0 above=true AsBuilt Interval
+TMPROW off grid psi=0 above=true AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 117, violated: 0, within: 0, refused: 0, splits: 112, outside: 6, certified: 38, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=172
+TMPARCS off grid psi=0 above=true Turned: 1
+TMPBEGIN off grid psi=0 above=true Turned f64
+TMPROW off grid psi=0 above=true Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 301, violated: 0, within: 0, refused: 0, splits: 295, outside: 16, certified: 82, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=554
+TMPBEGIN off grid psi=0 above=true Turned Interval
+TMPROW off grid psi=0 above=true Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 301, violated: 0, within: 0, refused: 0, splits: 295, outside: 16, certified: 82, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=519
+TMPARCS off grid psi=0 above=true Out: 1
+TMPBEGIN off grid psi=0 above=true Out f64
+TMPROW off grid psi=0 above=true Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 117, violated: 0, within: 0, refused: 0, splits: 112, outside: 6, certified: 38, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=159
+TMPBEGIN off grid psi=0 above=true Out Interval
+TMPROW off grid psi=0 above=true Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 117, violated: 0, within: 0, refused: 0, splits: 112, outside: 6, certified: 38, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=180
+TMPARCS off grid psi=0 above=true Mirrored: 1
+TMPBEGIN off grid psi=0 above=true Mirrored f64
+TMPROW off grid psi=0 above=true Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 484, violated: 0, within: 0, refused: 0, splits: 478, outside: 16, certified: 93, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=521
+TMPBEGIN off grid psi=0 above=true Mirrored Interval
+TMPROW off grid psi=0 above=true Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 484, violated: 0, within: 0, refused: 0, splits: 478, outside: 16, certified: 93, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=621
+TMPARCS off grid psi=0 above=false AsBuilt: 1
+TMPBEGIN off grid psi=0 above=false AsBuilt f64
+TMPROW off grid psi=0 above=false AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 139, violated: 0, within: 0, refused: 0, splits: 134, outside: 10, certified: 48, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=275
+TMPBEGIN off grid psi=0 above=false AsBuilt Interval
+TMPROW off grid psi=0 above=false AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 139, violated: 0, within: 0, refused: 0, splits: 134, outside: 10, certified: 48, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=292
+TMPARCS off grid psi=0 above=false Turned: 1
+TMPBEGIN off grid psi=0 above=false Turned f64
+TMPROW off grid psi=0 above=false Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 331, violated: 0, within: 0, refused: 0, splits: 325, outside: 23, certified: 94, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=511
+TMPBEGIN off grid psi=0 above=false Turned Interval
+TMPROW off grid psi=0 above=false Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 331, violated: 0, within: 0, refused: 0, splits: 325, outside: 23, certified: 94, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=522
+TMPARCS off grid psi=0 above=false Out: 1
+TMPBEGIN off grid psi=0 above=false Out f64
+TMPROW off grid psi=0 above=false Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 139, violated: 0, within: 0, refused: 0, splits: 134, outside: 10, certified: 48, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=285
+TMPBEGIN off grid psi=0 above=false Out Interval
+TMPROW off grid psi=0 above=false Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 139, violated: 0, within: 0, refused: 0, splits: 134, outside: 10, certified: 48, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=304
+TMPARCS off grid psi=0 above=false Mirrored: 1
+TMPBEGIN off grid psi=0 above=false Mirrored f64
+TMPROW off grid psi=0 above=false Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 507, violated: 0, within: 0, refused: 0, splits: 501, outside: 30, certified: 111, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=623
+TMPBEGIN off grid psi=0 above=false Mirrored Interval
+TMPROW off grid psi=0 above=false Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 507, violated: 0, within: 0, refused: 0, splits: 501, outside: 30, certified: 111, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=663
+TMPARCS off grid psi=0.7 above=true AsBuilt: 1
+TMPBEGIN off grid psi=0.7 above=true AsBuilt f64
+TMPROW off grid psi=0.7 above=true AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 122, violated: 0, within: 0, refused: 0, splits: 117, outside: 6, certified: 34, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=172
+TMPBEGIN off grid psi=0.7 above=true AsBuilt Interval
+TMPROW off grid psi=0.7 above=true AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 122, violated: 0, within: 0, refused: 0, splits: 117, outside: 6, certified: 34, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=202
+TMPARCS off grid psi=0.7 above=true Turned: 1
+TMPBEGIN off grid psi=0.7 above=true Turned f64
+TMPROW off grid psi=0.7 above=true Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 316, violated: 0, within: 0, refused: 0, splits: 310, outside: 18, certified: 77, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=376
+TMPBEGIN off grid psi=0.7 above=true Turned Interval
+TMPROW off grid psi=0.7 above=true Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 316, violated: 0, within: 0, refused: 0, splits: 310, outside: 18, certified: 77, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=412
+TMPARCS off grid psi=0.7 above=true Out: 1
+TMPBEGIN off grid psi=0.7 above=true Out f64
+TMPROW off grid psi=0.7 above=true Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 122, violated: 0, within: 0, refused: 0, splits: 117, outside: 6, certified: 34, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=175
+TMPBEGIN off grid psi=0.7 above=true Out Interval
+TMPROW off grid psi=0.7 above=true Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 122, violated: 0, within: 0, refused: 0, splits: 117, outside: 6, certified: 34, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=205
+TMPARCS off grid psi=0.7 above=true Mirrored: 1
+TMPBEGIN off grid psi=0.7 above=true Mirrored f64
+TMPROW off grid psi=0.7 above=true Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 353, violated: 0, within: 0, refused: 0, splits: 347, outside: 16, certified: 89, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=408
+TMPBEGIN off grid psi=0.7 above=true Mirrored Interval
+TMPROW off grid psi=0.7 above=true Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 353, violated: 0, within: 0, refused: 0, splits: 347, outside: 16, certified: 89, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(1v3):Cone FaceKey(2v1):Plane FaceKey(6v1):Plane] ms=433
+TMPARCS off grid psi=0.7 above=false AsBuilt: 1
+TMPBEGIN off grid psi=0.7 above=false AsBuilt f64
+TMPROW off grid psi=0.7 above=false AsBuilt f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 160, violated: 0, within: 0, refused: 0, splits: 155, outside: 10, certified: 45, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=276
+TMPBEGIN off grid psi=0.7 above=false AsBuilt Interval
+TMPROW off grid psi=0.7 above=false AsBuilt Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 160, violated: 0, within: 0, refused: 0, splits: 155, outside: 10, certified: 45, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=307
+TMPARCS off grid psi=0.7 above=false Turned: 1
+TMPBEGIN off grid psi=0.7 above=false Turned f64
+TMPROW off grid psi=0.7 above=false Turned f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 347, violated: 0, within: 0, refused: 0, splits: 341, outside: 23, certified: 95, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=506
+TMPBEGIN off grid psi=0.7 above=false Turned Interval
+TMPROW off grid psi=0.7 above=false Turned Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 347, violated: 0, within: 0, refused: 0, splits: 341, outside: 23, certified: 95, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=534
+TMPARCS off grid psi=0.7 above=false Out: 1
+TMPBEGIN off grid psi=0.7 above=false Out f64
+TMPROW off grid psi=0.7 above=false Out f64: Embedded receipt=CellReceipt { candidates: 5, discharged: 160, violated: 0, within: 0, refused: 0, splits: 155, outside: 10, certified: 45, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=274
+TMPBEGIN off grid psi=0.7 above=false Out Interval
+TMPROW off grid psi=0.7 above=false Out Interval: Embedded receipt=CellReceipt { candidates: 5, discharged: 160, violated: 0, within: 0, refused: 0, splits: 155, outside: 10, certified: 45, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=322
+TMPARCS off grid psi=0.7 above=false Mirrored: 1
+TMPBEGIN off grid psi=0.7 above=false Mirrored f64
+TMPROW off grid psi=0.7 above=false Mirrored f64: Embedded receipt=CellReceipt { candidates: 6, discharged: 348, violated: 0, within: 0, refused: 0, splits: 342, outside: 18, certified: 91, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=538
+TMPBEGIN off grid psi=0.7 above=false Mirrored Interval
+TMPROW off grid psi=0.7 above=false Mirrored Interval: Embedded receipt=CellReceipt { candidates: 6, discharged: 348, violated: 0, within: 0, refused: 0, splits: 342, outside: 18, certified: 91, by_kind: 3, abandoned: 0 } faces=3 [FaceKey(3v1):Cone FaceKey(4v1):Plane FaceKey(5v5):Plane] ms=549
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4341 filtered out; finished in 90.98s
