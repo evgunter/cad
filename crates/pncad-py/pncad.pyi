@@ -552,16 +552,14 @@ class TessellateError(PncadError):
     `null_scaffold_edge`, `domain_unread`, `empty_loop`,
     `missing_entity`, `resolution_overflow`, `step_not_positive`,
     `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop`, `unresolved_winding`
-    or `unsupported_curved_domain`.
+    `self_touching_trim_loop` or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
     budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, the curved domain's worst off-box distance
-    in metres, or an unresolved triangle's height over its longest
-    side), `bound` / `requested`
+    rounding allowance, or an unresolved triangle's height over its
+    longest side), `bound` / `requested`
     (a failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
@@ -1974,8 +1972,9 @@ class AuthoredStep:
     loop's shape up to it, values erased.
 
     Its role accessors are its verb's role list, generated from the
-    kernel's one list: `.leg` on a leg; `.run_in`, `.arc` and `.run_out`
-    on a fillet or a fused verb; `.piece(k)` on a carrier form, `k`
+    kernel's one list: `.leg` on a leg; `.run_in` and `.arc` on a
+    fillet, and `.run_out` too on a fused verb that authors its arrival
+    arc (`fillet_arc`, `arc_fillet_arc`); `.piece(k)` on a carrier form, `k`
     checked against its count; none on a binder. An accessor the step's
     verb does not draw raises `AttributeError`.
 
@@ -8037,8 +8036,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or
-    `smooth_join`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
+    `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

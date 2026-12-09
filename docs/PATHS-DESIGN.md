@@ -1711,7 +1711,8 @@ unwritable. D9:
 elaboration is pure f64 structure selection (C6 boundary — it
 decides leg parameters, never topology); the lowered profile runs
 the ordinary generic pipeline. `UnderdeterminedLeg`/
-`OverdeterminedJunction` remain as elaborator backstops, expected
+`OverdeterminedJunction`/`ScheduleDisagrees` (the replay against its
+walk's schedule) remain as elaborator backstops, expected
 unreachable from the typed surface; a reachable case is a design
 finding to bring back here, not a silent fix.
 

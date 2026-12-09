@@ -26,5 +26,7 @@ After the one-namer build those are handled by construction, so the question is 
 
 A `design` question: weigh with two designers before it goes to Ev. Not blocking: the one-namer build stands either way.
 
+**An interim refusal waits on this ruling.** PR 8642 refuses an arc leg from a point that a binder pair put on a plain fillet's straight arrival (`fillet, at(p).angle(θ), arc_to(…)`, and likewise `tangent_arc_to`, `arc_fillet` and `arc_fillet_arc`). The refusal is `PathError::ArcLegOnBoundArrival` and the predicate is `order::arc_leg_leaves_no_bound_arrival`. Without a run-out takeover, no step draws the straight from the fillet's tangent point to `p`. The predicate retires when Ev rules on `[ev]` PR 8631. If the open corner becomes a lattice state, the order becomes an absent table row, and the predicate and its `PathError` kind go with it. Until then the far-end anchor `.angle(θ).to(p).tangent()`, followed by the arc, builds the same chain.
+
 ## Weighed (2026-12-06)
 Two Opus designers both recommend keeping `fillet` and giving a line fillet's open arrival its own lattice states. Full fusion (`fillet(r, side)`) is the named alternative. Put to Ev on the `[ev]` PR from branch `repeat/ev-an-open-corner-is-a-lattice-state`.

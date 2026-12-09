@@ -174,7 +174,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
 ) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let p = |x: f64, y: f64, z: f64| Point3::new(f(x), f(y), f(z));
     let (unit_z, unit_x) = (
         Vec3::new(f(0.0), f(0.0), f(1.0)),
@@ -553,7 +553,7 @@ pub struct PrismOps {
 /// coordinates themselves, lifted exactly into the caller's scalar
 /// through `map`, the linear types' componentwise door.
 pub fn identity_map<T: Real>(x: f64, y: f64, z: f64) -> Point3<T> {
-    Point3::new(x, y, z).map(T::from_f64)
+    Point3::new(x, y, z).map(geom_core::test_support::fixture::<T>)
 }
 
 /// **The one Euler sequence every box and prism in this file is built
@@ -1671,7 +1671,8 @@ impl CylFrame {
 
     /// The chart map `S(u, v) = origin + radial(u)·radius + axis·v`.
     pub fn at<T: Real>(&self, u: f64, v: f64) -> Point3<T> {
-        (self.origin + self.radial(u) * self.radius + self.axis * v).map(T::from_f64)
+        (self.origin + self.radial(u) * self.radius + self.axis * v)
+            .map(geom_core::test_support::fixture::<T>)
     }
 
     /// The axis point at height `v` — the centre of the rim there.
@@ -1683,9 +1684,9 @@ impl CylFrame {
     pub fn surface<T: Real>(&self, tol: Tol) -> Surface<T> {
         Surface::Cylinder {
             frame: geom::Frame::new(
-                self.origin.map(T::from_f64),
-                self.axis.map(T::from_f64),
-                self.u_ref.map(T::from_f64),
+                self.origin.map(geom_core::test_support::fixture::<T>),
+                self.axis.map(geom_core::test_support::fixture::<T>),
+                self.u_ref.map(geom_core::test_support::fixture::<T>),
             ),
             radius: geom::Radius::fixture_at(self.radius, tol),
         }
@@ -1781,12 +1782,12 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         CylKey::Shared(cyl) => cyl,
     };
     let rim = |body: &mut Body<T>, v: f64, ccw: bool| {
-        let centre = frame.centre(v).map(T::from_f64);
+        let centre = frame.centre(v).map(geom_core::test_support::fixture::<T>);
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(
                 centre,
-                frame.axis.map(T::from_f64),
-                frame.u_ref.map(T::from_f64),
+                frame.axis.map(geom_core::test_support::fixture::<T>),
+                frame.u_ref.map(geom_core::test_support::fixture::<T>),
             ),
         });
         // Ascending: the frame's own axis and seam, over [u0, u1].
@@ -1801,9 +1802,9 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         };
         let carrier = Curve3::circle(
             centre,
-            axis.map(T::from_f64),
-            geom_core::Size::fixture(T::from_f64(frame.radius)),
-            seam.map(T::from_f64),
+            axis.map(geom_core::test_support::fixture::<T>),
+            geom_core::Size::fixture(geom_core::test_support::fixture::<T>(frame.radius)),
+            seam.map(geom_core::test_support::fixture::<T>),
         );
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
@@ -1811,8 +1812,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
             carrier,
-            param_start: T::from_f64(t0),
-            param_end: T::from_f64(t1),
+            param_start: geom_core::test_support::fixture::<T>(t0),
+            param_end: geom_core::test_support::fixture::<T>(t1),
         }
     };
     let bottom = if tilt == 0.0 {
@@ -1986,7 +1987,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     height: f64,
     tol: Tol,
 ) -> Body<T> {
-    let c = T::from_f64;
+    let c = geom_core::test_support::fixture::<T>;
     let at = |x: f64, z: f64| Point3::new(c(x), c(0.0), c(z));
     let (x, z) = (Vec3::unit_x().map(c), Vec3::unit_z().map(c));
     let mut body = Body::<T>::new();

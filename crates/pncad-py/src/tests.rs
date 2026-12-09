@@ -4985,6 +4985,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "decision_site_tag",
         values: &[
+            "arc_on_face",
             "battery_joint",
             "battery_support_axis",
             "battery_turn",
@@ -4995,6 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
+            "line_on_curved_face",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -5798,6 +5800,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "path_error_tag",
         values: &[
             "arc_center_not_equidistant",
+            "arc_leg_on_bound_arrival",
             "arc_leg_on_open_fillet",
             "arc_miss_below_scene_resolution",
             "arc_misses_authored_point",
@@ -5827,6 +5830,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "nonpositive_rectangle_side",
             "overdetermined_junction",
             "polygon_too_few_vertices",
+            "schedule_disagrees",
             "seam_arrival_lever_too_short",
             "seam_arrival_off_direction",
             "seam_retrims_arc_first_side",
@@ -6457,7 +6461,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "finish", "join", "pieces", "reduce"],
+        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6559,19 +6563,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chorded_loops_do_not_bound_face",
             "domain_unread",
             "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
-            "lifted_column_off",
-            "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
             "self_touching_trim_loop",
-            "single_column_curved_face",
             "sphere_trim_shape",
             "step_not_positive",
             "tolerance_band_unformable",
@@ -6579,11 +6581,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "trim_loop_orientation",
             "unresolved_winding",
             "unsupported_curve",
-            "unsupported_curved_domain",
-            "unsupported_curved_shape",
             "unsupported_nurbs_face",
             "unsupported_surface",
-            "wrap_strip_turn",
         ],
         delegates: &[],
     },
@@ -6934,7 +6933,7 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
     ("empty_profile", 4),
-    ("escalated", 11),
+    ("escalated", 12),
     ("euler", 2),
     ("evaluation_of_another_document", 6),
     // `face` is also the face frame's operand slot (`operand_slot_tag`):

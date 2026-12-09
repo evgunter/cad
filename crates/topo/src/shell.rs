@@ -894,7 +894,7 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
+        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -4178,7 +4178,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::integer(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4228,7 +4228,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::count(n)
+    base + sum / T::integer(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4237,7 +4237,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::count(points.len())
+    sum / T::integer(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4329,6 +4329,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ReanchorInconclusive { edge, .. }
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
+        | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }

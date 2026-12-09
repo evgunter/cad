@@ -30,8 +30,8 @@ use geom_brep::EdgeCurveSpec;
 use geom_core::{Point3, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
 use topo::{
-    Body, BooleanError, ContactRecords, FaceKey, HalfEdgeKey, SplitPart, VertexKey, split,
-    validate_geometric, validate_pseudomanifold,
+    AtRestBody, Backing, Body, BooleanError, Built, Cell, ContactRecords, EdgeKey, FaceKey,
+    HalfEdgeKey, SplitPart, VertexKey, split, validate_geometric, validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -55,8 +55,9 @@ fn vertex_at(body: &Body<f64>, p: Point3<f64>) -> VertexKey {
         .0
 }
 
-/// The body, through the Euler doors (module docs).
-fn notched_cone() -> Body<f64> {
+/// The body, through the Euler doors (module docs), as construction
+/// state.
+fn notched_cone_built() -> Body<f64> {
     let t = tol();
     let line = |a: Point3<f64>, b: Point3<f64>| EdgeCurveSpec::line_between(a, b);
     let a = Point3::new(0.0, 0.0, 0.0);
@@ -238,6 +239,69 @@ fn notched_cone() -> Body<f64> {
     b
 }
 
+/// The slit's two edges, the two line edges from the rim's vertex to the
+/// apex.
+fn slit(body: &Body<f64>) -> [EdgeKey; 2] {
+    let ends = [
+        vertex_at(body, Point3::new(0.0, 0.0, 0.0)),
+        vertex_at(body, Point3::new(0.0, 1.0, 1.0)),
+    ];
+    let edges: Vec<_> = body
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            let (s, e) = body.edge_vertices(k).unwrap();
+            ends.contains(&s) && ends.contains(&e) && s != e
+        })
+        .collect();
+    assert_eq!(edges.len(), 2, "the slit is two edges: {edges:?}");
+    [edges[0], edges[1]]
+}
+
+/// **The body, finished holding its slit's record**: the two edges an
+/// edge–edge record citing the construction's one decision, row 0, that
+/// the lens's chord runs on the first edge's line (`line(p, a)` against
+/// `line(a, p)`, the same two points).
+fn notched_cone() -> AtRestBody<f64> {
+    let body = notched_cone_built();
+    let [e1, e2] = slit(&body);
+    let records = topo::test_support::records(&body, [(Cell::Edge(e1), Cell::Edge(e2))]);
+    topo::finish(Built::of(body).recording(records), tol())
+        .unwrap_or_else(|e| panic!("the notched cone is not a finished body: {e}"))
+}
+
+/// **`body` reads its records**: every pair of its line edges on one
+/// segment is recorded, and every record is such a pair, carried from
+/// record 0 of input `input`, the slit's record, not minted afresh.
+/// Whether it holds the slit.
+fn reads_the_slits_record(
+    what: &str,
+    body: &Body<f64>,
+    records: &ContactRecords,
+    input: u32,
+) -> bool {
+    use topo::test_support::unrecorded_shared_segments;
+    let pairs = unrecorded_shared_segments(body, []);
+    assert_eq!(
+        unrecorded_shared_segments(body, records.edge_edge()),
+        Vec::<[EdgeKey; 2]>::new(),
+        "{what}: a segment unrecorded, against {records:?}"
+    );
+    assert_eq!(
+        records.len(),
+        pairs.len(),
+        "{what}: a record per shared segment {pairs:?}: {records:?}"
+    );
+    for row in records.rows() {
+        assert_eq!(
+            row.cites.iter().collect::<Vec<_>>(),
+            [Backing::Carried { input, record: 0 }],
+            "{what}: the slit's record carried from input {input}: {records:?}"
+        );
+    }
+    !pairs.is_empty()
+}
+
 /// The cavity's volume, `|det(R − A, Q1 − A, Q2 − A)| / 6`.
 const CAVITY: f64 = 0.01;
 
@@ -257,11 +321,32 @@ fn cone_below(n: Vec3<f64>) -> f64 {
     area / 3.0
 }
 
-/// **The body is the slit form, at rest**: tiers 3 and 3′ pass and it
-/// holds the cone less the cavity.
+/// The side of the plane through the apex along `n` that holds the
+/// slit, read at its midpoint; `None` where the plane holds it.
+fn slit_side(n: Vec3<f64>) -> Option<&'static str> {
+    let at = n.dot(Vec3::new(0.0, 0.5, 0.5));
+    (at != 0.0).then_some(if at > 0.0 { "above" } else { "below" })
+}
+
+/// **The body is the slit form, at rest**: tiers 3 and 3′ pass over its
+/// one record, the slit's, citing the construction's row, and it holds
+/// the cone less the cavity.
 #[test]
 fn the_cone_carries_the_ruling_as_a_slit_to_its_apex() {
-    let body = topo::test_support::finished("the notched cone", notched_cone(), tol());
+    let body = notched_cone();
+    let [e1, e2] = slit(&body);
+    assert_eq!(
+        body.records()
+            .rows()
+            .iter()
+            .map(|c| (c.cells(), c.cites.iter().collect::<Vec<_>>()))
+            .collect::<Vec<_>>(),
+        [(
+            [Cell::Edge(e1.min(e2)), Cell::Edge(e1.max(e2))],
+            vec![Backing::Decided(0)]
+        )],
+        "the notched cone holds its slit's record"
+    );
     let want = core::f64::consts::PI / 3.0 - CAVITY;
     let v = topo::test_support::pinned_volume("the notched cone", &body, tol()).volume;
     assert!(
@@ -270,7 +355,7 @@ fn the_cone_carries_the_ruling_as_a_slit_to_its_apex() {
     );
     assert_eq!(validate_geometric(&body, tol()), Ok(()), "tier 3");
     assert_eq!(
-        validate_pseudomanifold(&body, &ContactRecords::default(), tol()),
+        validate_pseudomanifold(&body, body.records(), tol()),
         Ok(()),
         "tier 3′"
     );
@@ -281,7 +366,7 @@ fn the_cone_carries_the_ruling_as_a_slit_to_its_apex() {
 /// it tilted, and leaning off it.
 #[test]
 fn a_split_through_the_apex_at_the_slits_tip_builds() {
-    let body = topo::test_support::finished("the notched cone", notched_cone(), tol());
+    let body = notched_cone();
     for n in [
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(1.0, 0.5, 0.0),
@@ -291,6 +376,7 @@ fn a_split_through_the_apex_at_the_slits_tip_builds() {
         let plane =
             topo::test_support::split_plane(Point3::new(0.0, 0.0, 0.0), n / n.norm(), tol());
         let r = split(&body, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let slit_side = slit_side(n);
         let below = cone_below(n);
         let above = core::f64::consts::PI / 3.0 - below - CAVITY;
         for (side, part, want) in [("above", &r.above, above), ("below", &r.below, below)] {
@@ -302,9 +388,14 @@ fn a_split_through_the_apex_at_the_slits_tip_builds() {
             assert!((v - want).abs() < 1e-12, "{what}: holds {v}, not {want}");
             assert_eq!(validate_geometric(b, tol()), Ok(()), "{what}: tier 3");
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+                validate_pseudomanifold(b, b.records(), tol()),
                 Ok(()),
                 "{what}: tier 3′"
+            );
+            assert_eq!(
+                reads_the_slits_record(&what, b, b.records(), 0),
+                slit_side == Some(side),
+                "{what}: holds the slit, on the {slit_side:?} side"
             );
         }
     }
@@ -315,7 +406,7 @@ fn a_split_through_the_apex_at_the_slits_tip_builds() {
 /// holding or nearly holding the slit's ruling, the cavity above.
 #[test]
 fn a_split_through_the_apex_reversed_or_near_the_slit_builds() {
-    let body = topo::test_support::finished("the notched cone", notched_cone(), tol());
+    let body = notched_cone();
     for n in [
         Vec3::new(0.0, -1.0, 0.0),
         Vec3::new(-1.0, -0.5, 0.0),
@@ -331,6 +422,7 @@ fn a_split_through_the_apex_reversed_or_near_the_slit_builds() {
         let plane =
             topo::test_support::split_plane(Point3::new(0.0, 0.0, 0.0), n / n.norm(), tol());
         let r = split(&body, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let slit_side = slit_side(n);
         let cavity_above = n.dot(Vec3::new(0.0, 0.3, 0.6)) > 0.0;
         let below = cone_below(n) - if cavity_above { 0.0 } else { CAVITY };
         let above = core::f64::consts::PI / 3.0 - CAVITY - below;
@@ -343,9 +435,14 @@ fn a_split_through_the_apex_reversed_or_near_the_slit_builds() {
             assert!((v - want).abs() < 1e-12, "{what}: holds {v}, not {want}");
             assert_eq!(validate_geometric(b, tol()), Ok(()), "{what}: tier 3");
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+                validate_pseudomanifold(b, b.records(), tol()),
                 Ok(()),
                 "{what}: tier 3′"
+            );
+            assert_eq!(
+                reads_the_slits_record(&what, b, b.records(), 0),
+                slit_side == Some(side),
+                "{what}: holds the slit, on the {slit_side:?} side"
             );
         }
     }
@@ -395,9 +492,15 @@ fn the_notched_cone(p: Point3<f64>) -> f64 {
     cone.min(-cavity)
 }
 
-/// Holds `b` to `want` and to `region` at a lattice about the cone, and to
-/// tiers 3 and 3′ over the contacts it records.
-fn holds(what: &str, b: &topo::BooleanBody<f64>, want: f64, region: &dyn Fn(Point3<f64>) -> f64) {
+/// Holds `b` to `want` and to `region` at a lattice about the cone, to
+/// tiers 3 and 3′ over the contacts it records, and to holding the slit
+/// where `slit` says, its record carried from the cone, input `cone`.
+fn holds(
+    what: &str,
+    b: &topo::BooleanBody<f64>,
+    (want, region): (f64, &dyn Fn(Point3<f64>) -> f64),
+    (cone, slit): (u32, bool),
+) {
     let v = topo::test_support::pinned_volume(what, &b.body, tol()).volume;
     assert!((v - want).abs() < 1e-9, "{what}: holds {v}, not {want}");
     assert_eq!(validate_geometric(&b.body, tol()), Ok(()), "{what}: tier 3");
@@ -405,6 +508,11 @@ fn holds(what: &str, b: &topo::BooleanBody<f64>, want: f64, region: &dyn Fn(Poin
         validate_pseudomanifold(&b.body, b.contacts(), tol()),
         Ok(()),
         "{what}: tier 3′"
+    );
+    assert_eq!(
+        reads_the_slits_record(what, &b.body, b.contacts(), cone),
+        slit,
+        "{what}: holds the slit"
     );
     let band = geom_core::Band::linear(tol()).unwrap();
     let n = 8;
@@ -444,7 +552,7 @@ fn holds(what: &str, b: &topo::BooleanBody<f64>, want: f64, region: &dyn Fn(Poin
 /// cavity lies in the half-space, which refuses typed.
 #[test]
 fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
-    let body = topo::test_support::finished("the notched cone", notched_cone(), tol());
+    let body = notched_cone();
     let cone = core::f64::consts::PI / 3.0 - CAVITY;
     for n in [
         Vec3::new(0.0, 1.0, 0.0),
@@ -467,42 +575,51 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
         let beyond =
             core::f64::consts::PI / 3.0 - cone_below(n) - if cavity_beyond { CAVITY } else { 0.0 };
         let half = move |p: Point3<f64>| n.dot(p - Point3::origin());
+        // Where the slit lies: in the half-space, outside it, or on its
+        // plane, where neither result's ruling holds both its edges.
+        let slit = slit_side(n);
+        let (inside, outside) = (slit == Some("above"), slit == Some("below"));
         type Region = Box<dyn Fn(Point3<f64>) -> f64>;
-        for (op, r, want, region) in [
+        for (op, r, want, region, held) in [
             (
                 "c ∩ h",
                 topo::intersect(&body, &h, tol()),
                 beyond,
                 Box::new(move |p| the_notched_cone(p).min(half(p))) as Region,
+                (0, inside),
             ),
             (
                 "h ∩ c",
                 topo::intersect(&h, &body, tol()),
                 beyond,
                 Box::new(move |p| the_notched_cone(p).min(half(p))),
+                (1, inside),
             ),
             (
                 "c ∖ h",
                 topo::subtract(&body, &h, tol()),
                 cone - beyond,
                 Box::new(move |p| the_notched_cone(p).min(-half(p))),
+                (0, outside),
             ),
             (
                 "c ∪ h",
                 topo::union(&body, &h, tol()),
                 512.0 + cone - beyond,
                 Box::new(move |p| the_notched_cone(p).max(half(p))),
+                (0, outside),
             ),
             (
                 "h ∖ c",
                 topo::subtract(&h, &body, tol()),
                 512.0 - beyond,
                 Box::new(move |p| half(p).min(-the_notched_cone(p))),
+                (1, false),
             ),
         ] {
             let what = format!("n {n:?}, {op}");
             match r {
-                Ok(topo::BooleanResult::Body(b)) => holds(&what, &b, want, &region),
+                Ok(topo::BooleanResult::Body(b)) => holds(&what, &b, (want, &region), held),
                 // The box less the cone holds the cavity as a solid of its
                 // own, touching the cone's hole along the slit's ruling:
                 // the result's two coincident edges there refuse, or where

@@ -3116,8 +3116,10 @@ NOT_BOUND = {
     # instrument, as `EvalOptions.parallel`'s schedule is.
     "EvalCounters": INTERIOR,
     # A second computing frame (`EvalOptions::computing_twist`): a test
-    # row's instrument, answer-preserving up to rounding, as
-    # `parallel` is, so no Python caller has a question it answers.
+    # row's instrument, which only a test build of the façade exports
+    # (`pncad`'s `test-support`). The shipped façade has neither the
+    # option nor this type; the entry stands because this census reads
+    # `pub use` text and no `cfg`.
     "ComputingTwist": INTERIOR,
     "NameTable": INTERIOR,
     "Operand": INTERIOR,
@@ -4070,6 +4072,7 @@ MEMBERS_BOUND_AS = {
     "PathError::FilletArcFlattenedInStorage": "PathError.variant",
     "PathError::FilletCarrierBelowSceneResolution": "PathError.variant",
     "PathError::ArcLegOnOpenFillet": "PathError.variant",
+    "PathError::ArcLegOnBoundArrival": "PathError.variant",
     "PathError::SeamRetrimsArcFirstSide": "PathError.variant",
     "PathError::NonpositiveLeg": "PathError.variant",
     "PathError::NonpositiveFilletRadius": "PathError.variant",
@@ -4094,6 +4097,7 @@ MEMBERS_BOUND_AS = {
     "PathError::Structure": "PathError.variant",
     "PathError::UnderdeterminedLeg": "PathError.variant",
     "PathError::OverdeterminedJunction": "PathError.variant",
+    "PathError::ScheduleDisagrees": "PathError.variant",
     # A refusal a later step raises about an earlier one: `variant` is
     # its refusal's tag, and the message names the step that raised it.
     "PathError::Deferred": "PathError.variant",
@@ -4215,17 +4219,12 @@ MEMBERS_BOUND_AS = {
     "TessellateError::SelfTouchingTrimLoop": "TessellateError.variant",
     "TessellateError::PinchWedge": "TessellateError.variant",
     "TessellateError::BoundaryBoundsNoRegion": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedDomain": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedShape": "TessellateError.variant",
-    "TessellateError::MeridianFreeCurvedFace": "TessellateError.variant",
-    "TessellateError::SingleColumnCurvedFace": "TessellateError.variant",
+    "TessellateError::ChordedLoopsDoNotBoundFace": "TessellateError.variant",
     "TessellateError::Band": "TessellateError.variant",
     "TessellateError::TrimLoopOrientation": "TessellateError.variant",
     "TessellateError::FoldedTriangle": "TessellateError.variant",
     "TessellateError::UnresolvedWinding": "TessellateError.variant",
     "TessellateError::SphereTrimShape": "TessellateError.variant",
-    "TessellateError::WrapStripTurn": "TessellateError.variant",
-    "TessellateError::LiftedColumnOff": "TessellateError.variant",
     "UpdateError::NoSuchReference": "UpdateError.variant",
     "UpdateError::AlreadyPinned": "UpdateError.variant",
     # The one door that reports MANY faults at once, so the word rides

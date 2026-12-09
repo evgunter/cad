@@ -221,7 +221,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// cells across, between two section-ellipse arcs whose plane faces have
 /// no interior point, so each joins the points of its arc freely and
 /// the tessellation splits sides of them where the patches join. One home
-/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// for `mesh`'s chart-lane and join rows and `editor_core`'s pick-memo
 /// row.
 ///
 /// # Panics
@@ -538,7 +538,12 @@ fn square<T: Decide>(l: f64) -> Vec<(Point2<T>, T)> {
 /// `f64` whatever the lane's arithmetic is.
 pub fn corners<T: Decide>(pts: &[(f64, f64)]) -> Vec<(Point2<T>, T)> {
     pts.iter()
-        .map(|&(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+        .map(|&(x, y)| {
+            (
+                Point2::new(x, y).map(geom_core::test_support::fixture::<T>),
+                T::zero(),
+            )
+        })
         .collect()
 }
 
@@ -878,8 +883,8 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
 /// axis, and a plane×sphere section is polar for the ball's chart only
 /// when the plane is normal to that axis. A pip is cut by a face plane,
 /// so its ball is charted with the pole along that face's normal and
-/// the section stays polar by construction, which keeps its faces
-/// inside the iso-rectangle inventory the tessellator walks.
+/// the section stays polar by construction: each face is a band between
+/// two latitudes of its own chart.
 /// [`ball_poled_y`] and [`ball_poled_z`] name the two poles suites use
 /// most; this door takes any.
 pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> {
@@ -1375,7 +1380,11 @@ pub fn rigid_places(ms: &[geom_core::Affine3<f64>], tol: geom_core::Tol) -> Vec<
 pub fn lift_sections<T: Real>(sections: &[Section]) -> Vec<Section<ProfileLoop<T>>> {
     sections
         .iter()
-        .map(|s| s.iter().map(|lp| lp.map_scalar(T::from_f64)).collect())
+        .map(|s| {
+            s.iter()
+                .map(|lp| lp.map_scalar(geom_core::test_support::fixture::<T>))
+                .collect()
+        })
         .collect()
 }
 
@@ -1392,7 +1401,7 @@ pub fn lift_places<T: Decide>(places: &[SketchPlane<f64>], tol: Tol) -> Vec<Sket
         .iter()
         .map(|p| {
             SketchPlane::from_frame(geom_core::test_support::rigid(
-                &p.placement().map(T::from_f64),
+                &p.placement().map(geom_core::test_support::fixture::<T>),
                 tol,
             ))
         })
@@ -2241,7 +2250,7 @@ pub fn rod_d_profile_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
 /// a length other than [`ROD_L`], which the prism factor `A · L` and
 /// the cap lever are pinned on.
 pub fn rod_d_profile_of_length_at<T: Decide + topo::AtRestPolicy>(len: f64, tol: Tol) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let c = rod_chord_at(ROD_FLAT);
     let lp = bulge_loop(vec![
         (Point2::new(f(ROD_FLAT), f(c.half)), f(c.wall_bulge)),
@@ -2420,7 +2429,7 @@ pub fn cylinder_of_arcs_in<T: Decide + topo::AtRestPolicy>(
     h: f64,
     tol: Tol,
 ) -> Body<T> {
-    let f = T::from_f64;
+    let f = geom_core::test_support::fixture::<T>;
     let verts = arc_polygon(n, r, c)
         .into_iter()
         .map(|(p, bulge)| (p.map(f), f(bulge)))

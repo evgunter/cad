@@ -522,9 +522,7 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
         .as_ref()
         .expect("the caps' coincidence is recorded");
     let cells = row.cells.map(|c| match c {
-        topo::RowCell::Result {
-            cell: topo::Cell::Face(f),
-        } => Some(f),
+        topo::Cell::Face(f) => Some(f),
         _ => None,
     });
     assert_eq!(

@@ -563,8 +563,10 @@ impl Saying {
     /// decides a bound at, the cells resolved and read as the measure
     /// resolves and reads them ([`crate::eval::resolve_name`]): each as
     /// the pose its carrier has where the row is one of poses, a split's
-    /// tool as its plane against the vertex, read in `env` (the member's,
-    /// for a tool that repeats). `None` where a cell does not read.
+    /// tool as its plane against the row's other cell (a vertex as its
+    /// point, a line edge by its two ends, each carried into the space
+    /// the plane is read in), read in `env` (the member's, for a tool
+    /// that repeats). `None` where a cell does not read.
     #[allow(clippy::type_complexity)] // the two halves of one reading
     fn zeros<P, T>(
         &self,
@@ -592,9 +594,24 @@ impl Saying {
             let [(seat, ent)] = read.cells.as_slice() else {
                 return None;
             };
-            let Carrier::Point { at, .. } = crate::eval::measure::carrier_of(*seat, *ent, band)
-            else {
-                return None;
+            // The row's cell in the space the tool's plane is read in: a
+            // vertex as a point, a line edge lying on the plane by its
+            // two ends.
+            let cell = match crate::eval::measure::carrier_of(*seat, *ent, band) {
+                Carrier::Point { at, .. } => Carrier::Pose {
+                    pose: Pose::Point(read.computing.point_in_space(at)),
+                    reach: None,
+                },
+                Carrier::Line {
+                    dir,
+                    ends: Some([start, end]),
+                    cell,
+                } => Carrier::Line {
+                    dir: read.computing.vec_in_space(dir),
+                    ends: Some([start, end].map(|p| read.computing.point_in_space(p))),
+                    cell,
+                },
+                _ => return None,
             };
             let roled = crate::pose::RoleRead {
                 read: tool,
@@ -606,17 +623,9 @@ impl Saying {
                 pose: Pose::of(&plane)?,
                 reach: None,
             };
-            let vertex = Carrier::Pose {
-                pose: Pose::Point(read.computing.point_in_space(at)),
-                reach: None,
-            };
             (
                 [None, None],
-                if t == 0 {
-                    [plane, vertex]
-                } else {
-                    [vertex, plane]
-                },
+                if t == 0 { [plane, cell] } else { [cell, plane] },
             )
         } else if self.poses {
             let kinds = self.pose_kinds(&read, band)?;
@@ -843,7 +852,8 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// tangent. A `Distance = 0` between the poses read off the two cells
 /// (an axis off a cylinder, a cone or a torus, a centre off a sphere)
 /// says a coincidence of poses, and a `Gap = 0` or a `Distance = 0`
-/// between a split's tool and a vertex says the vertex lies on it. By
+/// between a split's tool and a vertex or a line edge says the cell
+/// lies on it. By
 /// the kinds of row the kernel decides:
 ///
 /// | site | relation | what says it |
@@ -857,7 +867,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | `Distance` between the poses, two axes read parallel (a sphere's support its centre) |
 /// | `CrossingCylinders` | `AxesMeet` | `Distance` between the two axes |
 /// | `CrossingCylinders` | `SameRadius` | nothing: two radii written apart |
-/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex |
+/// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex, or the line edge lying on it |
 /// | `BatteryTurn` | `CommonFoot` | nothing: two feet only the blend computes |
 /// | `BatteryJoint` | `Tangent` | nothing |
 /// | `ProfileJunction` | `SameOriented`, `Tangent`, over pieces | nothing |
@@ -1661,12 +1671,9 @@ pub(crate) fn arrival_rows<T: geom_core::Real>(
     names: &NameTable,
     arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
     read_of: &dyn Fn(u32) -> VarId,
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<ArrivalRow> {
-    let named = |cell: topo::RowCell| {
-        let topo::RowCell::Result { cell } = cell else {
-            return None;
-        };
+    let named = |cell: topo::Cell| {
         let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
         Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
@@ -1699,7 +1706,7 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     names: &NameTable,
     copies: &[GatheredCopy<T>],
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<AtRestRow> {
     let groups = copy_groups(copies);
     let rows = arrival_rows(

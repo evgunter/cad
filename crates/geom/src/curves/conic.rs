@@ -157,7 +157,7 @@ use geom_core::lift::{Lift, TryLift};
 use geom_core::{Decide, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow, Pieced};
+use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -1232,6 +1232,22 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn period(&self) -> geom_core::period::Period<T> {
         crate::conic_period()
+    }
+
+    /// **A bound from below on the distance to the ellipse**
+    /// ([`EllipseGauge`]), read from its point at `theta`: a site beside
+    /// that point is read at the scale of its offset from it, wherever
+    /// the centre lies. The semi-axis vectors are the stored
+    /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
+    /// [`Conic::point_at`] reads every point from: perpendicular by
+    /// construction, and no centre is derived.
+    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+        EllipseGauge::through(
+            self.point_at(theta),
+            theta,
+            self.at.u_ref() * self.semi_u.get(),
+            self.at.v_ref() * self.semi_v.get(),
+        )
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along

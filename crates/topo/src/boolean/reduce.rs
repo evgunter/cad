@@ -413,8 +413,7 @@ pub(crate) fn index(k: usize) -> u32 {
 /// op-dependent, but the kind's arms are not. ∖ and ∩ classify the
 /// operands as given: the op enters through the op tables (an
 /// on-sector's Eq. 15.3 lump, [`super::tables::eq15_3_lump`]; the
-/// surviving copy of a coincident pair, [`super::tables::surviving_copy`]) and the
-/// join's reading of the subtrahend's normals reversed (`stands_on`).
+/// surviving copy of a coincident pair, [`super::tables::surviving_copy`]).
 /// ∖ reverts the kept subtrahend pieces only after classification
 /// (`finish`'s Eq. 15.1 `(B in A)⁻¹`, the operand-B fallback, the void
 /// door's cavity), so a reverted face reaches only what runs after
@@ -1425,7 +1424,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // endpoints through `vertex_on_face`, the interior left
                     // to the neighbour faces.
                     Ok(Crossings {
-                        pose: Pose::Lies, ..
+                        pose: Pose::Lies(_),
+                        ..
                     }) => {
                         let mut hit =
                             vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
@@ -6518,7 +6518,8 @@ fn covered_posture<T: Decide>(
             pose: Pose::Apart, ..
         }) => CoveredPosture::Sign(Sign::Positive),
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => CoveredPosture::Sign(Sign::Zero),
         Ok(Crossings {
             pose: Pose::Through(_),
@@ -7318,7 +7319,10 @@ fn split_at<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// [`split_at`], the new vertex holding `at`'s bits where it is `Some`
-/// ([`Body::split_edge_onto`]).
+/// ([`Body::split_edge_at`]). `x` holds no key at `at`: it is the other
+/// operand's vertex or a crossing read against it, and the result's
+/// vertex-vertex record ties the two operands' keys
+/// (`ops::record_classes`).
 #[allow(clippy::too_many_arguments)]
 fn split_logged<T: Decide + crate::props::AtRestPolicy>(
     x: &mut Body<T>,
@@ -7332,7 +7336,7 @@ fn split_logged<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<VertexKey, BooleanError> {
     let created = match at {
         None => x.split_edge(edge, t, tol),
-        Some(p) => x.split_edge_onto(edge, t, p, tol),
+        Some(p) => x.split_edge_at(edge, t, p, tol),
     }
     .map_err(|source| BooleanError::CrossingInsertion {
         operand: x_is,

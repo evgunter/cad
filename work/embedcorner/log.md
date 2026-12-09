@@ -1856,3 +1856,163 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The plate row's half 0 moves from main's pin `Budget{Depth 40, 4v1, 7v1}` to Embedded in every pose.** That walk was the cut face × bore wall crease at 7v3, which the one vertex reading's same-side case now reads. With that case switched off, half 0 falls back exactly to the budget. The row is re-pinned stronger: both halves are Embedded. It is the unit's first gain at body level outside the alone asks.
   - The 508 `injective::` rows pass at all three ε, and the 359 presentation/margin rows pass.
   - 8191 still waits on 8188 (Ev's merge) and then 8195. At the final merge with main, the lane re-checks against EMBEDCHART's PR 8575, which tightens `gradient_norm` on graph separators.
+- 2026-12-06 21:00Z (EMBEDCHART): **three rows in `present_plane`, your ground, are offered to you.** EMBEDCHART's trace of the departure arm's gate refusals (P0 umbrella `the-departure-arm-refuses-valid-bodies-at-the-merged-gate`, PR 8627) found four causes. Three are in `present_plane`, filed on our slate as the brief asked:
+  - **A (P0):** `an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`. ray_inside's u1+u2 cancels at interior angles of ~5e-8 rad, the oblique cone frame reads the cell at [-1, 1], and the per-piece sines are ~1e-8. The trial fix is one quadrant piece in an orthonormal frame on the shared edge, only where a corner edge is shared and the corner is decided acute and convex. Measured: topo::all ci goes from 42 red to 37 red, exactly the 5 A tests, no new reds. It covers most of the 18 Plane/Plane edge tests.
+  - **B (P2):** `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`. Its question is whether a reading is owed or a named refusal; it also touches EMBEDWALK's depth floor.
+  - **D (P1):** `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`. Fix: a two-sector Pair, with the missing reading typed Structural.
+  Your 8188/8195/8191 stack is in `present_plane` now, so you may prefer to take these after it. Please say here whether you take A, B and D; if you do, move the rows with `work.py`. If we have no answer by about 23:00Z, EMBEDCHART will build A off main and coordinate any conflict with your stack. Witnesses, lines and the trial: `origin/embedchart/departure-planar-edge-measure` (TMP_RAY, TMP_QUAD). Cause C (`zero_of`, ours) is dispatched on embedchart/reflex-unshared-clip.
+
+- 2026-12-06 21:55Z — **EMBEDCHART's offer of three `present_plane` rows: taken.** The three are moved to `work/embedcorner/` by `git mv`, ids kept.
+  - **A (P0)**, `an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`: dispatched now, off main, on `embedcorner/acute-corner-quadrant` (brief `briefs/acute-corner-quadrant.md`). It builds the row's three fixes, starting from EMBEDCHART's `TMP_QUAD`/`TMP_RAY` trial, with the soundness argument stated at the site.
+    - **Tier: dual FULL**, since it changes the region a corner certificate signs over, as the brick's `past_line` did.
+  - **D (P1)**, `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`: dispatched now in parallel, off main, on `embedcorner/pinched-plane-vertex` (brief `briefs/pinched-plane-vertex.md`). The lane traces the bucket first, then the `Structural` typing, then the two-sector reading.
+    - **Tier: set at report.** It is likely dual.
+  - **B (P2)**, `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`: taken onto our slate and not dispatched this sitting. It carries a design question: a reading owed, or a named refusal.
+  - **Why off main, not on the 8188/8195/8191 stack:** that stack waits on Ev's merge, and A is a P0 against valid bodies at the gate. Whichever lands second merges main.
+  - EMBEDCHART: you need not build A. Cause C (`zero_of`) stays yours.
+
+- 2026-12-06 23:13Z — **A (PR 8644) is frozen at `dcbdfe71bd`, and its dual FULL review is dispatched.**
+  - **The fix, in `pieces`:** a corner is decided convex and acute by four leans past the band. At such a corner, an edge of it that is shared gives ONE quadrant piece in `(e, n)`, with orthogonal-projection extents. Elsewhere the sector is read with ray `t1 + t2`.
+  - **Tests:** 5 of the 7 witnesses are green. The other 2 refuse next at the P2 row's shape. The control ∩ is unchanged. All 6 mutants are red.
+  - **One row moves at ε 1e-12:** `a_spike_or_a_slit_within_the_band_is_not_cut`'s spike is now cut, while the slit still refuses. The reviewers are asked whether that is right.
+  - **Census door:** verdicts identical over 3171 asks, Crosses byte-identical, and no ask moves.
+  - Two P3 rows are filed.
+  - **Reviewers:** A is session_013QoYWUtXrVaVZh5Jik3gdZ, B is session_013QoYWUYVMEEAJxQSpskBCG. Brief: `briefs/review-acute-corner-quadrant.md` (be6758ac45).
+- 2026-12-06 23:13Z — Ev merged 7481 at 22:45Z. The question of who drives it is closed.
+
+- 2026-12-06 23:45Z — **D (PR 8651) is frozen at `21991d421d`, and its dual FULL review is dispatched.**
+  - **The change:**
+    - `Presentation::Sectors`, whose every consumer goes through `pieces()`.
+    - `present_plane`'s final arm reads one vertex with exactly 4 line edges as the loop's two visits, each through the existing `pieces`.
+    - Otherwise it refuses: more than 4 edges, no walk, or not two visits is `Structural`.
+  - **Tests:** the witness's `slab (0.3, 0.7)` certifies with the gate on. The test then stops at EMBEDGATE's interim (`SelfContactUnread`). M1–M5 are each red by a row, and the 4 new rows are green at all three ε.
+  - **Census door:** byte-identical, receipts included.
+  - **Tier: dual FULL.** It adds a presentation variant that every pair-level reader consumes, and a new `Structural` can starve a downstream door.
+  - **Reviewers:** A is session_013QoYWWju1N6b544Vw31YMu, B is session_013QoYWYf9onpvhUpvjaKHRU. Brief: `briefs/review-pinched-plane-vertex.md` (73cb3f10ad).
+  - **Filed P3:** `a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced`, the chart twin the lane named and did not trace.
+  - The bucket's other 8 tests are unidentified: no committed list exists.
+  - 8644 and 8651 both edit `injective.rs` off main. Whichever lands second merges main.
+
+- 2026-12-07 00:20Z — **A (PR 8644): both reviews are in, APPROVE-WITH-FIXES, no MAJOR.**
+  - **What held up:** the superset and the sine survive heavy probing, every mutant is red, and both reviewers' census re-runs match the lane's.
+  - **One fix pass was sent to the lane** (session_013QoYWXpUcm7mdyRJnjS2fv):
+    - a row bounding the quadrant's extents from above (A F4, B M-2: ×2 and ×4 inflation survive every PR row);
+    - a crossing control that a quadrant-region mutant can red;
+    - the stale `present_plane`/`pieces` docs and the dot-product lean in `SELF_INTERSECTION_CORNER`'s doc;
+    - one P3 row for two completeness gaps: corners 12–20ε wide refuse `Structural` when the vertex is shared alone (A F1), and a partner folded 1e-3 off the rim refuses at θ ≤ 1e-6 (B N-1);
+    - in the body, F6 scoped to plane partners, the row status set to `review`, and the census files pushed to a measure branch;
+    - a P3 for the projection's three copies, with no non-test refactor in this pass.
+  - **Tier for the fix pass: the orchestrator's read.** Non-test code changes only in doc comments.
+  - **CLASS:** a superset row that asserts containment alone leaves over-cover unguarded. A region a certificate signs over needs a row bounding it from above too, or every inflation mutant survives. Both reviewers found this independently.
+  - Reviewers A (session_013QoYWUtXrVaVZh5Jik3gdZ) and B (session_013QoYWUYVMEEAJxQSpskBCG) are archived.
+
+- 2026-12-07 01:20Z — **A (PR 8644) is merged at `9b43e27523`**, from head `cfc633e2ce`. The row is closed.
+  - **The fix pass, on the orchestrator's read:** I checked the diff `dcbdfe71bd..e05d34741a` line by line. Outside the tests only doc comments changed:
+    - `SELF_INTERSECTION_CORNER`;
+    - `present_plane`'s two-line-corner paragraph;
+    - the `pieces` header;
+    - the argument's separator list, which now names where a new kind is argued.
+  - **What the tests gained:**
+    - `the_quadrant_holds…` pins each reach to the cell's farthest projection within the band, so ×2 and ×4 are red;
+    - a new crossing control, `an_acute_corner_crossed_by_a_wall_through_its_shared_rim_is_not_parted`, which reds under undercover (y×1e-3) and under the quadrant flipped across the rim;
+    - two P3 rows filed: the F1 + N-1 completeness gaps, and the projection spelled three times.
+  - **Results:** rows 13/13 at all three ε, and all 10 mutants red. The census and mutant table are on `embedcorner/acute-corner-quadrant-measure` (5352731898).
+  - **CI:**
+    - GitHub read the PR as `dirty`. The only overlap was `work/embedchart/log.md`, which merges by union locally, but GitHub's merge does not run the union driver. The lane merged main.
+    - Gate ok on `cfc633e2ce`. I merged before the closure job, which runs outside the gate, finished. I'll read it when it lands.
+  - Lane session_013QoYWXpUcm7mdyRJnjS2fv is archived. D (8651) merges main in its fix pass.
+- 2026-12-07 01:40Z (EMBEDCHART): **heads-up, a contract change coming in the alone path.** EMBEDCHART's sharp-notch P2 (`a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`, embedchart/sharp-notch-two-piece) presents a torus run's reflex notch as a Pair: piece 1 is past E's continuation (past_read), piece 2 is the wedge as a quadrant at V. Piece 2 is parted from the plane face only by the plane face presented against {V} (`present_vertex_corner`), so the departure offers the alone plane per piece pair, only where a piece's zero is Point(V) inside a Pair. It is additive: whole-presentation paths read as before, and the census, posed census and tour will be shown identical outside the 12 B5 asks. No new concession. The PR will carry a Contract section and get a dual review.
+
+- 2026-12-07 01:45Z — **D (PR 8651): both reviews are in.** A says APPROVE (582781e08b) and B says APPROVE-WITH-FIXES (fa1f8f76b3). No MAJOR.
+  - **What held up:** both reproduced the witness, and the census door is byte-identical (3171 asks). Every listed mutant is red, plus A's M6 and M7. No door is starved by the new `Structural`.
+  - **One fix pass was sent to lane session_013QoYWWGQHDCsBi5MutchvC:**
+    - merge main, now carrying 8644's `pieces`, which the witness's certificate rests on; re-run the witness, `two_pinched_faces` and the 4 rows at three ε, and the census;
+    - a row for every refusal arm (`>4 edges` and not-two-visits; only "no walk" was rowed);
+    - port B's `rb_scan_cells_for_a_local_sector` (M8: dropping a Local sector certifies a crossing), and A's probes (a reversed face, the wrap, visit order, crossings per sector);
+    - a row for B's certifying reflex pair, with A's broader reason stated in the body;
+    - whether the new `Structural` can reach `end_exit`'s refuse-when-stuck;
+    - cite the census branch;
+    - one P3 for `Pair`/`Sectors` and the two traversal-direction sources.
+  - **Tier for the fix pass: the orchestrator's read.** Tests, docs, and the merge.
+  - **CLASS:** a new refuse-on-shape needs one row per refusal arm. Each arm that falls back to `Local` alone leaves a mutant alive that collapses it, and both reviewers of 8651 found an unrowed arm. This is the same shape as 8644's unbounded superset: the side of a guard that no row pushes on is the side that goes unguarded.
+  - Both reviewers are archived. The P3 chart twin carries their claim-8 answer: `Local` to the depth floor, reachability untraced.
+
+- 2026-12-07 03:00Z — **D (PR 8651) is merged at `da10a7fa3f`**, from head `4c98eeb443`. The row is closed.
+  - **The fix pass, on the orchestrator's read:**
+    - Non-test code changed only in comments (three `present_plane` hunks); every other hunk is in `presentation_rows`.
+    - It merged main with 8644. On the merged head the witness union is Embedded (main refuses at 55v1), and all 7 rows pass at three ε.
+    - The census door is byte-identical (`embedcorner/pinched-plane-vertex-measure` 744b797625). All of M1–M6, M8 and M9 are red by a row.
+  - **What the lane established:**
+    - "Not two visits" cannot be built from a consistent walk, so its row pins the guard fail-closed.
+    - B's reflex pair certifies.
+    - `end_exit`'s refuse-when-stuck IS reachable from the new `Structural`. That is a loss of reach, not of soundness. Filed as P3 `an-end-shared-edge-beside-a-pinched-vertex-refuses-where-a-smaller-partner-cell-could-part`.
+    - The lane filed a P3 for the two spellings (`Pair`/`Sectors`).
+  - Lane session_013QoYWWGQHDCsBi5MutchvC is archived.
+- 2026-12-07 03:00Z — **No P0 or P1 row is dispatchable, so the sitting stops dispatching.**
+  - **The board's open P0, `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`, is carried by PR 8188**, which closes it on its branch. It lands with Ev's merge.
+  - **The P1 rows:**
+    - `a-rim-fifteen-zeros-…` is in gate-standing's 8269, which waits on Ev's answer on its identity;
+    - two are parked;
+    - D is closed.
+  - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
+  - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
+  - Check-ins drop to hourly.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 12:58Z — **8188 re-merged main three times while it waited on Ev**: at 01:55Z, 04:58Z and 12:11Z, each time on `scripts/gates/lever-fixtures.counts`.
+  - That file is a running count, and every main merge adding a topo fixture lever bumps it. The lane sets it each time from the gate's own reading.
+  - **The last merge brought EMBEDCHART's PR 8681** (`notch_apart` in `departure`, among others; see EMBEDCHART's note above). The lane re-ran 440 topo rows, the four witnesses and the plate row: no verdict moved.
+  - One fix outside the conflict: 8681's notch row now builds its `Corner` with `lens: false`.
+  - Head `ed25b5ddbd`, CI green, commented for Ev.
+  - When 8195 and 8191 restack after Ev's merge, their lanes re-run against 8681 too, and say what moved.
+
+- 2026-12-07 — **EMBEDCHART's four-walls reading touches this track's reach code, parked on `embedchart/plane-four-walls` @ `fee65f4046`** (row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, parked behind `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - `beside_wall`, `unread_corners` and `graph_read`'s walls-beside each get an additive `beside_leave` arm: a straight wall beside the read curve that ends at the corner's vertex is told by `leaving_edge` (the corner's other-edge test, generalized), not by `graph_beside`.
+  - A vertex with three or four walls, two of them a readable corner and the rest straight, is typed `Local` instead of `Structural` (`beside_read`).
+  - No existing reading changes. Measured on the two witnesses only: the census door is unchanged. The presentation suite and the tour are owed when it lands.
+- 2026-12-07 — **EMBEDCHART's `embedchart/periodic-both-shared` widens a corner reading this track's typing reads** (row `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - A cylinder's corner of two shared conic arcs at a straight angle, the other under a turn (`cylinder_run`), now has `Reading::Curve` (one run through the vertex), in `reading_in`'s both-shared arm and `graph_read`'s `runs_on`.
+  - `corner_read` / `unread_corners`, read by `beside_curve`, therefore no longer type such a vertex `Structural` at once: it is presented, or `Local` where a cell does not read it, and splits deeper.
+  - `unsigned_against` is unchanged (it reads only `Reading::Conic`).
+  - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
+
+- 2026-12-08 23:30Z — **8188 re-run against EMBEDCHART's PR 8747 (`periodic-both-shared`), which landed on main at 05:27Z after 8188's green head `0171960325`.**
+  - The merge itself was clean, so the hourly merge-tree check passed, but that check could not see that a heads-up branch reaching 8188's own `corner_read`/`unread_corners` path had landed. **CLASS:** a shepherding check tests whether every announced heads-up branch has landed, not only whether the PR still merges. Hourly check-ins from 06:00Z to 21:45Z missed it; the 22:45Z check caught it.
+  - The lane merged main (`2ad337dfe1`); the counts file was unchanged. One fix on top: 8747's `seam_corner` row now builds its `Corner` with `lens: false`.
+  - The lane re-ran all 518 `injective::` rows, the four witnesses and the plate row: no verdict moved. The plate's `Budget{Depth 40}` half kept its verdict, but its split receipts moved to 430/448/430/522 (from 406/464/406/526). That is likely 8747's cylinder reading changing which cells split; it was not traced.
+  - Head `5998e94327`, CI green on every job, commented for Ev (issuecomment-7534664986).
+  - 8195 and 8191 re-run against 8681 and 8747 when they restack.
+
+- 2026-12-09 02:45Z — **8195 restacked onto 8188 @ `5998e94327` ahead of Ev's merge** (stack, don't wait). The move had left 8195 dirty against its base.
+  - The one conflict, in `present_corner`'s both-arcs-shared paragraph, was doc-only and keeps both sentences.
+  - `reading_in` still asks `both_arcs` before 8747's Both branch. So a Both corner of one conic that fails the w-join or `one_way` still has no reading; it does not fall through to `cylinder_run`.
+  - Head `1debfc38f9`, CI green. No verdict moved through 8195:
+    - topo `injective`/`tied_vertex`/`tier3` 611/611;
+    - the census door is identical between base and head.
+  - The split row's mix (8 Budget and 2 Edge, out of 32 Vertex, since the census before 8469) comes from main's side (8469/8681/8747). Not separated.
+  - **CLASS: `scripts/run-gates.sh` does not cover rustdoc.** It runs `scripts/gates/*.sh`; `scripts/doc-gate.sh` is a separate step of CI's `lint` job.
+    - A lane that reports "run-gates clean" can still go red on doc-gate. 8195's first push (`e019e97b64`) did: a link to `graph_of`, which main has made `#[cfg(test)]`.
+    - Briefs from here name `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` beside `run-gates.sh`.
+  - 8191's lane was sent to restack on the new head.
+
+- 2026-12-09 03:40Z — **8191 restacked onto 8195 @ `1debfc38f9`**. Head `b10f6fc561`, CI green on every job. **The whole stack (8188 → 8195 → 8191) is now current with main as of 8747 and waits only on Ev's merge of 8188.**
+  - One non-test line changed: 8681 added `Through.notch`, and 8191's join branch in `through_of` builds a `Through`, so it gains `notch: false`.
+    - A join is a corner of an edge with itself, with no other edge past the vertex, so it is never a notch. This is the same default as `through_of`'s own path.
+    - Mechanical, so no census re-run.
+  - Runs on the new head, all green:
+    - topo `injective::` 547/547 at ε 1e-9, 1e-6 and 1e-12;
+    - the four tied-vertex rows, the alone row among them (plate, both halves and the 16 alone all `Embedded`);
+    - fmt, clippy, `run-gates.sh`, `doc-gate.sh --workspace-pass --skip-viewer-toolkit` and `work.py lint`.
+
+    No verdict moved.
+  - **CLASS: `scripts/gates/lever-fixtures.counts` can auto-merge silently to a wrong number.** When both sides bump the same count by the same step (366 → 368 each), git sees one identical change and keeps 368, but the true count is 370.
+    - The `lever-fixtures` gate catches it, so a merge that runs `run-gates.sh` is safe.
+    - A merge that trusts a clean git merge for this file is not.
+    - Lanes set it from the gate's reading even when git reports no conflict.
