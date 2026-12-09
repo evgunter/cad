@@ -7857,7 +7857,11 @@ fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
         let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
         let cut = cut_past_a_graze(1.0, 1.0, 1e-3, psi, true);
         let mut folded = try_split_cone::<T>(cut, SplitPose::AsBuilt).expect("the sliver is cut");
-        let ruling = Vec3::new(alpha.sin() * psi.cos(), -alpha.cos(), alpha.sin() * psi.sin());
+        let ruling = Vec3::new(
+            alpha.sin() * psi.cos(),
+            -alpha.cos(),
+            alpha.sin() * psi.sin(),
+        );
         let turn = Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), ruling, 0.3);
         let rigid = geom_core::test_support::rigid(&turn, tol()).map_scalar(T::from_f64);
         let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
