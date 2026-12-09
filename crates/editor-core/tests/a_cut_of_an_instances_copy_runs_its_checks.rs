@@ -62,7 +62,12 @@ fn assembled(doc: ProfileDoc, members: &[RecipeNodeId]) -> (ProfileDoc, RecipeNo
     put(
         doc,
         Node::Assemble {
-            members: Bodies::Spelled(members.iter().map(|&r| r.into()).collect()),
+            members: Bodies::spelled(
+                members
+                    .iter()
+                    .map(|&r| editor_core::BodyRead::plain(Operand::Node(r)))
+                    .collect(),
+            ),
         },
     )
 }
@@ -98,12 +103,18 @@ fn tool(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// The `unproven-coincidence` rows the checks report on `doc`.
 fn unproven(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> Vec<editor_core::CheckFinding> {
     let ev = run(doc, opts);
-    editor_core::run_checks(doc, &ev, &ChecksConfig::default(), Tol::witness())
-        .expect("the checks run")
-        .findings
-        .into_iter()
-        .filter(|f| f.check == CheckId::UnprovenCoincidence)
-        .collect()
+    editor_core::run_checks(
+        doc,
+        &ev,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the checks run")
+    .findings
+    .into_iter()
+    .filter(|f| f.check == CheckId::UnprovenCoincidence)
+    .collect()
 }
 
 #[test]
