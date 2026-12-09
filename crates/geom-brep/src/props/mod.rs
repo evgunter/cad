@@ -400,14 +400,12 @@ pub enum PropsError {
         /// Which span bound failed (the deciding predicate's name).
         what: &'static str,
     },
-    /// **A state no correct parse reaches on a stored body**: a rim whose
-    /// level and the face's extremes carry two representations, a torus
-    /// piece the classification left uncircled, a torus frame whose axis
-    /// or meridian radial is zero or not a finite length, a meridian
-    /// orientation the frame leaves degenerate, a loop of meridian pieces
-    /// with no rim. Each follows only from a
-    /// defect of the kernel's own derivation or from stored data no valid
-    /// surface carries (a non-finite or zero-length axis).
+    /// **A state no correct parse reaches on a stored body**: a torus
+    /// frame whose axis or meridian radial is zero or not a finite
+    /// length, a meridian orientation the frame leaves degenerate, a loop
+    /// of meridian pieces with no rim. Each follows only from a defect of
+    /// the kernel's own derivation or from stored data no valid surface
+    /// carries (a non-finite or zero-length axis).
     ///
     /// Split from [`Self::NotIsoRectangle`], at the raising sites: a face
     /// outside the inventory is valid input, and these are not.
@@ -1213,7 +1211,7 @@ mod tests {
                 what: "props_rim_span_winding",
             },
             PropsError::Defect {
-                what: "props_rim_level",
+                what: "props_meridian_radial",
             },
             PropsError::SphereLoop {
                 what: "props_sphere_loop_cusp",
