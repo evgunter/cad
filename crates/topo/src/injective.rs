@@ -49390,7 +49390,8 @@ mod focal_rows {
     /// (key 11) the rest, from the far vertex (vertex 2) back to vertex 1
     /// at the azimuth `2π`, stated a quarter turn on (`u_ref` along `y`,
     /// the semi-axes exchanged), so the two are not read as one conic, over
-    /// `s ∈ (π/2, 3π/2)`, its row's anomaly `s + π/2`. Each image is the
+    /// `s ∈ (π/2, 3π/2)`, its row's anomaly `s + π/2` (its slant
+    /// `v0 + va·cos(s + π/2)`, a sine term on `s`). Each image is the
     /// section's focal row. `wound`: edge 1 stated over a turn and a half,
     /// ending where it did. `plus`: each edge's use runs with its
     /// parameter.
@@ -49452,6 +49453,8 @@ mod focal_rows {
             span,
             FocalImage {
                 t0: -FRAC_PI_2,
+                va: 0.0,
+                vb: -image.va,
                 ..image
             },
         );
