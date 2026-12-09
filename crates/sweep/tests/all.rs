@@ -817,6 +817,8 @@ mod radius_headroom_sides;
 mod ray_wall_margin_twins;
 #[path = "reach_aligned_half_rods.rs"]
 mod reach_aligned_half_rods;
+#[path = "rv8550_r2_curved_fold_probe.rs"]
+mod rv8550_r2_curved_fold_probe;
 #[path = "reach_cone_root_lane.rs"]
 mod reach_cone_root_lane;
 #[path = "reach_cone_split.rs"]
