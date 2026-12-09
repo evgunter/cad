@@ -247,7 +247,7 @@ when the derived departure reverses the bearing. The joint is
 whatever the bound bearing made it: smooth after a continued
 bearing, a corner (examined by the junction check at this leg)
 after a written one. Either way a leg terminates at a bound position →
-`Point` (directed flavor), and no leg departs a half-bound tip. So
+`Point` (directed flavor). So
 a leg end continues only through a director — a corner through
 `.angle`/`.toward`/`.turn`, a smooth joint through `.tangent()`, a
 reversal through `.cusp()` — or through a self-aiming leg, which
@@ -2132,7 +2132,7 @@ touch; `.tangent()` and `.cusp()` exist only at the leg-end shape;
 the junction check reads the incoming bearing at the corner shape.
 Fields are private and binders and legs the only constructors. No
 shape records anything owed, so owed state is unrepresentable, not
-merely unreachable: a value outside these seven is not one the types
+merely unreachable: a value outside these five is not one the types
 can hold.
 
 `Start` is a value the program names, not memory of drawing (§1b):
