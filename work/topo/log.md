@@ -7773,3 +7773,8 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
 - PR 8543 (wedge_reach torn half): the Opus FULL review approved with fixes. Its probe logged no `holds_loop` miss on a healthy body across topo/sweep/step-import, and both mutants red the rows. Fix pass @ 7d9b80206b: widened the filed row (P3 M) with the missed drop sites and the related scope; `edge_faces` now reads each half once; one shared sheet builder. Merged as 7f6c868da7. The P1 torn-body fuzz row is closed.
 - PR 8544: the three designers converged in two rounds on Ev's ε question. Within one act, the read is the moved face's own description against the kept one over its region (reading vertices alone leaves 2ε). The bound is per operation, read through lineage, which also settles 8547's order question. Drift across operations is Ev's call ((a) state the bound per operation, (b) sticky, (c) a kept-record preference). DESIGN is updated, and the answer is posted. Rounds: ~/.local/share/cad-work/df-glued/rounds.log.
 - PR 8547: the history lane found that the DESIGN order sentence reflects the last resolution (PR 4323, then D′ 5494, then 5737) and that the code drifted; posted on the PR.
+
+## 2026-12-09 — P0 lane stopped at the curved-region finding
+
+- PR 8550 @ 0e56a004fe: the region clause, as built, reads every curved pair `Unread`. That refuses 38 closure rows (cylinder, sphere, torus); no plane row moved. Ruling: option 2. Bound the curved pairs over the region in closed form (cylinders via `cylinder_pair_data`/F40, spheres, coaxial tori), which is what 8544's text already says, so it is no new fork. Lane resumed.
+- The lane filed the per-operation lineage half of 8544 as P1 `one-operation-compounds-its-acts-class-reads`.
