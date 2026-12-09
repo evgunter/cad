@@ -56,11 +56,13 @@ relative outgoing bearing.
   **plain point** (`start(p)` — position only, no incoming
   carrier) and a **directed point** (a leg end — position plus the
   incoming end tangent of the piece that arrived, carried as
-  read-only intrinsic data). Every step that draws ends at a
-  directed point, except a step that closes the loop and a fillet
-  run `along` a line, which ends at a relative bearing (below). A
-  Point's only legal continuation is binding its outgoing
-  angle (a director, or sugar that computes one).
+  read-only intrinsic data). Every step that draws ends at a leg
+  end (position and incoming bearing known, outgoing bearing
+  unbound), except a step that closes the loop and a fillet run
+  `along` a line, which ends at its tangent point with the outgoing
+  bearing already bound (relative, a smooth joint: the `Directed`
+  state below). A Point continues by binding its outgoing bearing:
+  a director, or a self-aiming leg that derives it.
 - **`Directed`** = {both} — the only state the HEADING-TAKING legs
   and `fillet(Ahead, …)` consume (the legs whose data leave their
   departure free: they depart along the bound angle). Two modes,
@@ -157,11 +159,9 @@ direction checked against the bound one.
 **Incoming and outgoing directions are different kinds.** The
 OUTGOING angle is a binding slot, set at most once per side: every
 director requires the slot empty, so a second
-`.angle`/`.tangent`/`.turn` on a Directed tip is ill-typed. That is
-not an exception to "checked, never re-authored": a director draws
-no piece, so a second one would have no arm to lever its check by
-at its own step. A LEG whose data restate the bearing is the
-checked form (§2 Legs). The
+`.angle`/`.tangent`/`.turn` on a Directed tip is ill-typed (a
+director draws nothing, above). A LEG whose data restate the bearing
+is the checked form (§2 Legs). The
 INCOMING direction is never a slot: it is intrinsic data on a leg
 end, consultable by `.tangent()`/`.cusp()`/`.turn(δ)` and the
 junction check, settable by nothing.
@@ -225,8 +225,8 @@ an arc's end tangent) is held afresh.
   the incoming end tangent as the departure (an INHERITED
   direction) and emits the DECLARED flag on lowering. It is the
   one way to carry on smoothly from a leg end: every heading-taking
-  leg after it is SUPPLIED the inherited direction, and `line_to`
-  after it is CHECKED against it — the departure-side counterpart
+  leg after it is SUPPLIED the inherited direction, and every
+  self-aiming leg after it is CHECKED against it — the departure-side counterpart
   of `Start.arrives_tangent()`, which supplies or checks the
   arrival by the same DOF count (§2 Closure). Every verb and mode
   it precedes is equally legal after any director: no row exists
@@ -288,8 +288,8 @@ makes a corner.
   from its target (`Point(p, dir)`, `Start(dir)` or
   `StartArrivesTangent`) and derives its departure;
   {tangent-both + r} =
-  the fillet family (§ below), which alone carries the
-  neighbor-trimming insertion.
+  the fillet family (§ below), which alone inserts an arc tangent
+  to two carriers at their virtual corner.
 - **NURBS legs** — specified here, not built: `ProfileLoop` has no
   NURBS segment to lower to, so they wait on the segment vocabulary
   (PROFILES-V2 VQ7). Rigid authored data (clamped, w > 0, the PR 3
@@ -364,7 +364,7 @@ later step to bind.
 - **Incoming, `from`.**
   - **`Ahead`** is a data-free token: the incoming side is the RAY
     along the tip's bound heading. It is admitted where a
-    heading-taking leg is, at a Directed tip, authored or
+    heading-taking leg is, at a Directed tip, absolute or
     relative. Off a leg end that ray is the leg's TANGENT RAY
     under `.tangent()` (ray extension, uniform across
     line/arc/NURBS incomings; whatever leg came before, the ray is
@@ -376,13 +376,12 @@ later step to bind.
     as `arc_to(spec)` (the self-aiming endpoint-full modes from a
     Point, and from a Directed tip as checked rows, their derived
     departure checked against the bound bearing; the heading-taking
-    modes `Sweep`/`ArcLen`/`End` from a Directed tip) plus the two
-    carrier-continuation rows:
-    `Center{c, winding, p}` from the entry's plain point `start(p)`
-    (the entry bound ON a carrier — the retired `at_on`
-    entry, fused) and
-    `Radius{r, side}` from any DIRECTED tip, heading-taking like the
-    rest of that set. `fillet(End { p }, r, to)` is the fused form
+    modes `Sweep`/`ArcLen`/`End` from a Directed tip) plus the
+    carrier-continuation row `Radius{r, side}` from any DIRECTED
+    tip, heading-taking like the rest of that set. (`Center` from
+    `start(p)` is the entry bound ON a carrier, the retired `at_on`
+    entry, fused; it is the general self-aiming row at a plain
+    point.) `fillet(End { p }, r, to)` is the fused form
     of the arc that leaves along the bound angle toward `p`: `p` is
     the side's on-path anchor, and the arc runs on past it, on the
     carrier `End` derives, to the fillet that trims it — so an
@@ -547,8 +546,8 @@ coordinates value-matching.
   by construction and
   nothing is checked — what `.tangent()` is on the departure side,
   where the same DOF count decides: a heading-taking leg is
-  supplied the inherited direction, and `line_to` is checked
-  against it. Either way the token classifies the JOINT;
+  supplied the inherited direction, and a self-aiming leg is
+  checked against it. Either way the token classifies the JOINT;
   checking or supplying is the leg's DOF count, not a second
   meaning.
 - Tangent seam: **declared**, per the bullet above. An arc that
@@ -628,7 +627,7 @@ entry point before its bearing is written, or a `.tangent()` there,
 would be the
 seam's content authored from the front — a second spelling of the
 same value, and the front cannot elaborate it (neither adjacent
-carrier bound there); all are ill-typed, uniformly, because they
+carrier bound there); both are ill-typed, uniformly, because they
 need bits the entry lacks. A fused incoming arc that starts at the
 entry point (`Center`, or any self-aiming mode from `start(p)`) is
 not the seam's content: it is the first side, authored at the front.
@@ -645,7 +644,7 @@ the loop list `each k { loop }` is one loop per value. The steps of a
 run leave the pen in the lattice state they entered in, which the door
 checks once with the count unknown: the steps must be admissible from
 the state the run is entered in and from the state they leave, and
-the two must agree in whether the position is known and whether the
+the two must agree in whether the
 outgoing bearing is bound — except at the last copy, which may leave
 a different state, `Closed` among them (a ring's last copy closes).
 The incoming bearing and the outgoing
@@ -655,7 +654,7 @@ the incoming bearing (`.tangent()`, `.cusp()`, `.turn` at a Point),
 admissibility from both states already decides it, and elsewhere
 they reach only the junction check's examination at the leg that
 leaves the tip. (The sharp ring's copy 0 enters a plain point and
-every later copy a leg end; the rounded ring's below enters a
+every later copy a leg end; the rounded ring's below enters an
 absolute bearing with no incoming one, and every later copy a
 relative bearing.) A ring, a loop that is nothing but
 the copies of a run, is `start(P[0]); each k { steps …, line_to(Next) }`
@@ -692,8 +691,8 @@ A chain that does not target `Start` is a **path** (DESIGN
 `[variables.kinds]`, `Path`): it ends at its last step, open, and
 there is no ending verb to author — no closing step is the
 spelling. A path ends at a **leg end** and nowhere else: a
-directed point (the state a leg, `arc_onto`, or a fillet that ends
-at a point leaves), with nothing bound after it. Every other state
+directed point (the state every step that draws leaves, except an
+`along` fillet), with nothing bound after it. Every other state
 is a step half taken — the entry `start(p)` alone, a director with
 no leg after it, a fillet run `along` a line with no leg after its
 tangent point — and a program that stops there refuses as the
@@ -877,7 +876,7 @@ program dropped is left unresolved, never re-pointed.
 ### `arc_to(spec)` (§2c's unified family; the standalone `arc_via`
 ### name is gone)
 
-**Consumes** a positioned tip, a through-point, and an endpoint.
+**Consumes** the tip, a through-point, and an endpoint.
 **Determines** the arc through those three points. A free arc: the
 junction semantics are `arc_to`'s exactly — on a directed point the §4
 item 1 check runs against the arc's start tangent;
@@ -905,7 +904,7 @@ coincident endpoints (`DegenerateArcChord`).
 ### of `arc_to(spec)` (§2c's unified family; the standalone
 ### `arc_center` name is gone)
 
-**Consumes** a positioned tip, a centre, an endpoint, and a winding.
+**Consumes** the tip, a centre, an endpoint, and a winding.
 **Determines** the arc from tip to end about that centre, with the
 winding selecting which of the two.
 
@@ -968,7 +967,7 @@ corner to end.
 
 **`Start` is not an `ends_at` point.** An arrival side ending at the
 entry vertex is unwritable: it would be a second closing spelling beside
-the seam fillet and `Arc::Center { …, p: Start }`, and the corpus has no
+the seam fillet and the closing arc arrivals, and the corpus has no
 case for it. If one appears, it is an addition here, not an
 improvisation at the call site.
 
@@ -1005,8 +1004,8 @@ the components up.
 **Representation note**: the angle slot's PAYLOAD widens to
 angle-or-direction (both are carried: the ray for every ray
 construction, the angle for the arithmetic `.turn(δ)` and arc end
-tangents genuinely need). §5's shape is unchanged — one struct, two
-optional bits, fields private, binders the only constructors.
+tangents genuinely need). The tip's shapes (§5) are unchanged: the
+widening lives inside the outgoing bearing's value.
 
 ### 6. The arc known by how it arrives — `arc_onto(target)`
 
@@ -1031,7 +1030,7 @@ direction; §2c's 2026-12-08 amendment.)
 | tip | result |
 |---|---|
 | plain point at the entry (`start(p)`) | no junction to check; the derived departure becomes `Start`'s direction, as with `arc_to(Bulge)` |
-| directed point (a leg end, or a fillet that ends at a point) | the derived departure is junction-checked when the arc lands: definitely sharp proceeds, a turn zero at tolerance refuses `JunctionTurnWithinTolerance` (recourse `.tangent().arc_to(End { p })`), reversed refuses `JunctionCusp` |
+| leg end (directed point) | the derived departure is junction-checked when the arc lands: definitely sharp proceeds, a turn zero at tolerance refuses `JunctionTurnWithinTolerance` (recourse `.tangent().arc_to(End { p })`), reversed refuses `JunctionCusp` |
 | Directed (absolute or relative bearing) | admitted, checked: the derived departure is checked against the bound bearing, levered by the arc's own arm, refusing `DepartureOffDirection` (§2 Legs); the joint is the bound bearing's |
 
 **What the target says.**
@@ -1534,7 +1533,7 @@ The same day Ev ruled on what else a step may read:
 | **TIER 0 — CORE** | | |
 | `start(p)` | → plain Point | the entry: one value, position known, no incoming bearing, outgoing bearing unbound; the entry's bearing is the director after it (`start(p).angle(θ)`), a pose splits as `start(pose.point).angle(pose.dir)` |
 | `.angle(θ)` | Point → Directed | angle binder, an absolute bearing (on a directed point, a corner the junction check examines at the leg that leaves it) |
-| `.tangent()` | directed point → Directed (relative, smooth) | inherit + declared: the one way to carry on smoothly from a leg end; every heading-taking leg after it is supplied the incoming tangent, and `line_to` after it is checked against it; ill-typed on plain points |
+| `.tangent()` | directed point → Directed (relative, smooth) | inherit + declared: the one way to carry on smoothly from a leg end; every heading-taking leg after it is supplied the incoming tangent, and every self-aiming leg after it is checked against it; ill-typed on plain points |
 | `.turn(δ)` | directed point → Directed (relative bearing, corner joint) | the bearing turned by δ from the incoming one; it gives the same ray as `.angle(incoming + δ)`, not the same mode; `turn(0)` refuses → `.tangent()`; `turn(±π)` hits the reverse class |
 | `.cusp()` | directed point → Directed (relative, reversed) | `.tangent()` reversed: the departure is the reverse of the incoming tangent, and the declared cusp is emitted (§4 item 1); ill-typed on plain points |
 | `.toward(dx, dy)` | Point → Directed | **G1** — the exact director: same slot as `.angle`, ray stored verbatim |
@@ -1545,7 +1544,7 @@ The same day Ev ruled on what else a step may read:
 | `arc_onto(target)` | Point \| Directed → directed Point (`Point(p, dir)`); → complete loop (`Start(dir)`, `StartArrivesTangent`) | §2a item 6 — `End`'s mirror: the arc to the target's point whose END tangent is the target's direction; departure derived and junction-checked, and from a Directed tip checked against the bound bearing (`DepartureOffDirection`); `StartArrivesTangent` supplies `Start`'s direction |
 | `fillet(from, r, to)` | consumed per `from`, yielded per `to` (rows below) | §2 Fillet — the one fillet verb; every piece it owns (RunIn, Arc, and for `ends_at`, the arc arrivals and `along(Start)` RunOut) is drawn at this step |
 | `from`: `Ahead` | consumes Directed (absolute or relative) | line incoming: the ray along the bound heading (ray extension off a leg end under `.tangent()`) |
-| `from`: an incoming arc spec | consumes Point (the self-aiming modes; `Center` at the entry) \| Directed (`Radius`/`Sweep`/`ArcLen`/`End`, and the self-aiming modes checked) | the fused incoming, state-keyed as `arc_to(spec)`; `Radius` is arc extension under `.tangent()` |
+| `from`: an incoming arc spec | consumes Point (the self-aiming modes) \| Directed (`Radius`/`Sweep`/`ArcLen`/`End`, and the self-aiming modes checked) | the fused incoming, state-keyed as `arc_to(spec)`; `Radius` is arc extension under `.tangent()` |
 | `to`: `Line::along(dp)` | → Directed (relative, smooth) at the tangent point T; `Start` → complete loop | `dp` is `(p, dir)`, `Start` or, in a run, `Next`; `p` fixes the arrival line only and need not lie on the path; at T the direction is bound, so directors are ill-typed; `along(Start)` is the seam fillet: it draws on from T₀ to the entry point (RunOut), a vertex with a constructed tangent joint, and moves no earlier piece |
 | `to`: `Line::ends_at(p, dir)` | → directed Point at `p` | the far-end anchor (§2a item 4): draws the straight from T to `p`; `p` is a point, never `Start` |
 | `to`: `Arc::Center{c, winding, p}` | → directed Point; `p: Start` / `Start.arrives_tangent()` → complete loop | interior `p` is a HARD anchor (run drawn, ordinary directed point); `Start` keeps the entry vertex |
@@ -2121,9 +2120,9 @@ fixed when reached; the seam resolves when a verb targets
 `Start`). No chain expressible in this surface needs
 right-to-left propagation, by induction over the chain: every
 binding verb consumes only its own arguments plus already-bound
-state (the entry binds side 1 from its args; a leg consumes the
-bound slot + its args; a fillet binds its arrival from its own
-`to`; the seam consumes `Start` plus the final carrier), and the one construct that needed a
+state (the entry binds its position from its args; a leg consumes
+the bound slot + its args; a fillet binds its arrival from its own
+`to`; the seam consumes `Start` plus the closing step's own data), and the one construct that needed a
 LATER binding (the anchor-free both-ends-trimmed side) is
 unwritable. D9:
 elaboration is pure f64 structure selection (C6 boundary — it
