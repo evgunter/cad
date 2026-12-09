@@ -37,3 +37,4 @@ dispatched, so the first step is a triage pass: each P1 row checked
 against today's tree for whether it still holds, re-priced off legacy
 `cost: D`, and marked design or not, before anything is built.
 - 2026-12-09 — **Main red, mine:** PR 8811 hand-edited the generated `docs/DUAL-REVIEW-LOG.md`, which reds `work tracker lint` on main and every PR (reported by the mixed_levels lane on PR 8812). Fixed by PR 8816: the note moves to `docs/dual-review-log/rulings.md`. Class: a GENERATED file carries a header saying so; read the head of any log before appending to it.
+- 2026-12-09 — **Review tier, PR 8812 (`mixed_levels`):** single FULL review, Opus 5.5 (Fable out; Ev: run everything on Opus). Reason: priced E, it landed as a level-type refactor across four surface kinds with three new `unreachable!`s, so behaviour preservation and reachability need falsifying, not only reading. Outside the second-reviewer experiment (single tier).
