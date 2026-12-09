@@ -1989,3 +1989,15 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - The lane re-ran all 518 `injective::` rows, the four witnesses and the plate row: no verdict moved. The plate's `Budget{Depth 40}` half kept its verdict, but its split receipts moved to 430/448/430/522 (from 406/464/406/526). That is likely 8747's cylinder reading changing which cells split; it was not traced.
   - Head `5998e94327`, CI green on every job, commented for Ev (issuecomment-7534664986).
   - 8195 and 8191 re-run against 8681 and 8747 when they restack.
+
+- 2026-12-09 02:45Z — **8195 restacked onto 8188 @ `5998e94327` ahead of Ev's merge** (stack, don't wait). The move had left 8195 dirty against its base.
+  - The one conflict, in `present_corner`'s both-arcs-shared paragraph, was doc-only and keeps both sentences.
+  - `reading_in` still asks `both_arcs` before 8747's Both branch. So a Both corner of one conic that fails the w-join or `one_way` still has no reading; it does not fall through to `cylinder_run`.
+  - Head `1debfc38f9`, CI green. No verdict moved through 8195:
+    - topo `injective`/`tied_vertex`/`tier3` 611/611;
+    - the census door is identical between base and head.
+  - The split row's mix (8 Budget and 2 Edge, out of 32 Vertex, since the census before 8469) comes from main's side (8469/8681/8747). Not separated.
+  - **CLASS: `scripts/run-gates.sh` does not cover rustdoc.** It runs `scripts/gates/*.sh`; `scripts/doc-gate.sh` is a separate step of CI's `lint` job.
+    - A lane that reports "run-gates clean" can still go red on doc-gate. 8195's first push (`e019e97b64`) did: a link to `graph_of`, which main has made `#[cfg(test)]`.
+    - Briefs from here name `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` beside `run-gates.sh`.
+  - 8191's lane was sent to restack on the new head.
