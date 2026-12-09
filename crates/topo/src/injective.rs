@@ -2270,7 +2270,7 @@ struct Along {
     /// ([`OnShared::Both`]) lists the read arc alone, and these are on its
     /// carrier, the conic, which holds the other arc too. They are read
     /// only under the graph separator ([`Along::under_graph`]), which
-    /// holds one edge ([`graph_of`]).
+    /// holds one edge ([`graphs_of`]).
     params: Option<Params>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
