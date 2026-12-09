@@ -2,12 +2,13 @@
 """check-mono-anchors.py <target-dir> <marker> | --selftest
 
 Holds `crates/verbs/src/mono_anchors.rs` to its job: under shared generics
-(opt-level 0/1, the gate's build), every verb door editor-core calls is
+(opt-level 0/1, the gate's build), the anchored verb doors editor-core calls are
 code-generated in verbs and linked from there, so editor-core's library
-defines none of them. A door editor-core instantiates at a scalar the anchors
-do not list is code-generated in editor-core again, with its whole callee
-tree; this check goes red on the first such symbol and names it, and the
-repair is to anchor that scalar (or the new door) in verbs.
+defines none of them. One of the four anchored doors (`DOOR`) instantiated
+at a scalar the anchors do not list is code-generated in editor-core again,
+with its whole callee tree; this check goes red, names every such symbol,
+and the repair is to anchor that scalar in verbs. A verb door outside the
+four is not read.
 
 It reads the defined text symbols (`nm -C`, Rust v0 demangling) of every
 `libeditor_core-*.rlib` under `<target-dir>/debug/deps` written after the

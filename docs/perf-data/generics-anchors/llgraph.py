@@ -5,6 +5,7 @@ usage: python3 -I llgraph.py <own crate, underscored> <demangled-map.tsv> <file.
   demangled-map.tsv: "<mangled>\t<demangled>" per line (rustfilt over the symbol list).
 Writes a report to stdout.
 """
+
 import collections
 import functools
 import os
@@ -12,7 +13,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cadattr as A  # noqa: E402
+import cadattr as A
 
 own = sys.argv[1]
 dm = {}
@@ -50,7 +51,10 @@ for path in sys.argv[3:]:
             if r != cur:
                 edges[cur].add(r)
 for f, gs in attrs_of.items():
-    if any("inlinehint" in groups.get(g, "") or "alwaysinline" in groups.get(g, "") for g in gs):
+    if any(
+        "inlinehint" in groups.get(g, "") or "alwaysinline" in groups.get(g, "")
+        for g in gs
+    ):
         inline.add(f)
 
 
@@ -63,11 +67,25 @@ def is_own(s):
     return (own + "::") in name(s)
 
 
-LOWER = {"quantity", "geom_core", "geom", "bvh", "profile", "geom_brep", "topo", "sweep", "verbs", "mesh",
-         "interval_transcendentals", "step_export"}
+LOWER = {
+    "quantity",
+    "geom_core",
+    "geom",
+    "bvh",
+    "profile",
+    "geom_brep",
+    "topo",
+    "sweep",
+    "verbs",
+    "mesh",
+    "interval_transcendentals",
+    "step_export",
+}
 total = sum(lines.values())
 upstream = {f for f in lines if not is_own(f)}
-print(f"functions {len(lines)}, IR lines {total}, upstream-only {sum(lines[f] for f in upstream)}")
+print(
+    f"functions {len(lines)}, IR lines {total}, upstream-only {sum(lines[f] for f in upstream)}"
+)
 if os.environ.get("SUMMARY"):
     sys.exit(0)
 
@@ -115,5 +133,7 @@ for _ in range(60):
 run = 0
 for r, g in picked:
     run += g
-    flags = ("INLINE " if r in inline else "") + ("CLOSURE " if "{closure" in name(r) else "")
+    flags = ("INLINE " if r in inline else "") + (
+        "CLOSURE " if "{closure" in name(r) else ""
+    )
     print(f"{g:>9} {run / total:6.1%} {flags}{name(r)[:400]}")

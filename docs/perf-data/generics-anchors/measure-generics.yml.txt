@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [editor-core, mesh-topo, release]
+        job: [verbs, app]
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -80,7 +80,8 @@ jobs:
             # shellcheck disable=SC2086
             rm -f $ll
           }
-          for v in base anchor; do
+          order="base anchor"; [ "$JOB" = editor-core-rev ] && order="anchor base"
+          for v in $order; do
             if [ $v = base ]; then git checkout -q "$BASE"; else git checkout -q "$(cat "$RUNNER_TEMP/anchor-sha")"; fi
             case $JOB in
               editor-core)
@@ -94,6 +95,20 @@ jobs:
                 reset; tag=$v-gate-topo; t cargo test --no-run -p topo -p test-utils -p gate-features
                 touch crates/topo/src/lib.rs
                 tag=$v-touch-topo; t cargo test --no-run -p topo -p test-utils -p gate-features
+                ;;
+              verbs)
+                reset; tag=$v-gate-verbs; t cargo test --no-run -p verbs -p test-utils -p gate-features
+                touch crates/verbs/src/lib.rs
+                tag=$v-touch-verbs; t cargo test --no-run -p verbs -p test-utils -p gate-features
+                ;;
+              app)
+                reset; tag=$v-gate-app; t cargo test --no-run -p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh -p test-utils -p gate-features
+                ;;
+              editor-core-rev)
+                reset; tag=$v-gate-editor-core; t cargo test --no-run -p editor-core -p test-utils -p gate-features
+                for r in target/debug/deps/libeditor_core-*.rlib target/debug/deps/libverbs-*.rlib; do
+                  nm --defined-only "$r" 2>/dev/null | awk '$2 ~ /^[TtWw]$/ {print $3}' | sort -u | rustfilt | grep -E '(Boolean>::run_pair|Blend<.*>>::run|Split<.*>>::run_split|Extrude<.*>>::run_profile)' | sed "s|^|$v $(basename "$r") |" >> out/doors.txt || true
+                done
                 ;;
               release)
                 reset; tag=$v-release-lower; t cargo build --release -p verbs --timings

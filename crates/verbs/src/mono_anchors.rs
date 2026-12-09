@@ -1,7 +1,13 @@
 //! **Monomorphisation anchors.** Each entry instantiates a verb door at a
-//! scalar its callers use, here, so that a downstream crate built with
-//! shared generics (opt-level 0/1) links this crate's copy instead of
-//! code-generating the door's whole callee tree again.
+//! scalar editor-core calls it with, here, so that under shared generics
+//! (opt-level 0/1, `build.rs`) editor-core links this crate's copy instead
+//! of code-generating the door's whole callee tree again. The set is the
+//! four doors that carry editor-core's upstream code at every scalar it
+//! instantiates them with, and `scripts/check-mono-anchors.py` (ci.yml's
+//! test job) is red when editor-core's library defines one of the four at
+//! a scalar this list misses. A door outside the four is not checked. The
+//! unit-test build leaves the module out, since nothing downstream links
+//! it.
 
 use geom_core::{Dual, Interval, Sym};
 use topo::{AtRestBody, Placed, Replay};
