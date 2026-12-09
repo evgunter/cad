@@ -33,7 +33,7 @@ what makes it refuse.
 - `34ebbacc2e`, the merge of PR 8579 (`splice/germ-plane-since-7920`,
   "a bound's side at a shared vertex is where its curve goes past it"),
   red on this refusal: run 48268632323.
-- The merges between them: see the PR that filed this row.
+- `4ba4f2308f` (PR 8617), the merge just before 8579's, green: 48268604503.
 
 PR 8579 made `boolean::sectors::side_read` the one vertex-pair side
 reading: a bound with a curve behind it reads by its departure

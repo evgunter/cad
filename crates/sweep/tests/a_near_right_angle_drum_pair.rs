@@ -159,11 +159,19 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
     // Pinned red at 1e-12: the union itself refuses its sector side there
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
+    // Pinned red at 1e-6: the ask refuses past the row's split ceiling
+    // (`work/embedwalk/the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6.md`).
+    let eps = Tol::witness().eps();
+    let says: &[&str] = if eps == 1e-12 {
+        &["A ∪ B: builds, got CurvedSectorSideUnsupported"]
+    } else {
+        &["A ∪ B: refuses where the stuck wall meets the row, not at the depth floor: 265 splits"]
+    };
     test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "the microradian union at 1e-12",
-        &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
+        eps,
+        &[1e-6, 1e-12],
+        "the microradian union's ask",
+        says,
         unions_ask_refuses_early,
     );
 }

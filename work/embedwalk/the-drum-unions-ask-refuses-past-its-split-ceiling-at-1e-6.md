@@ -1,0 +1,56 @@
+---
+id: the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6
+kind: issue
+title: The microradian drum union's embedding ask refuses at 265 splits at ε 1e-6, past its row's 256 ceiling, since PR 8722's split_axis rule
+status: open
+opened: 2026-12-09
+priority: P2
+---
+
+
+Filed by GREEN (`green/drum-pair`), which met it red while greening the
+file's two other rows and pinned it.
+
+## What
+
+`sweep`'s `a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`
+(PR 8703) is red at ε 1e-6 on main: "A ∪ B: refuses where the stuck wall
+meets the row, not at the depth floor: 265 splits". The row asserts
+`report.receipt.splits <= 256`. The verdict is still the expected
+`Refused(Uncertified { Departure, Edge })`, and 265 is still far short of
+the depth-floor walk the row was written against (1,017 splits at the
+default ε, PR 8703's measurement). The default ε passes the ceiling. The
+row is in the slow set, so the gate's 1e-6 leg never ran it
+(`scripts/ci-filter.py`'s slow-set notice); it reaches only the nightly.
+
+## Bisected (hosted probes, `probe.yml` at ε 1e-6, `test(a_near_right_angle_drum_pair::the_unions_ask)`)
+
+- `c30916a1dd` (PR 8703's merge) green: run 48273341288.
+- `4dd8c2b66f` (PR 8726) green: 48275364370; `c4d5868783` (PR 8721)
+  green: 48275394711.
+- `4fc4b91ab1`, PR 8722's merge (`embedwalk/thin-torus`, "halve a
+  touching cell first where one axis alone turns"), red at 265 splits:
+  48273380466. Between it and `c4d5868783` only PR 8733 (work files)
+  merged.
+
+PR 8722's `clearance.rs` `split_axis` rule halves first the axis along
+which a cell's chart line turns `TURN_FLOOR` or more, so the walk reaches
+the stuck vertex's cells by another route at 1e-6.
+
+## Reproduce
+
+    gh workflow run probe.yml --ref main -f package=sweep \
+      -f filter='test(a_near_right_angle_drum_pair::the_unions_ask)' -f eps=1e-6 -f slow=true
+
+## Pinned
+
+The row is pinned red at 1e-6 on "265 splits" (`test_utils::pinned_red::row`),
+beside its 1e-12 pin (SPLICE's
+`the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12`).
+
+## Done when
+
+The row's ceiling says what it is for at every ε: either the walk is
+brought back under 256 at 1e-6, or the ceiling is re-derived (it has to
+tell an early refusal from the depth-floor walk, whose count at 1e-6 is
+not measured). Then the 1e-6 pin is lifted.
