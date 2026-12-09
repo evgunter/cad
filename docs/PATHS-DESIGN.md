@@ -265,8 +265,9 @@ this leg) after `.turn`, `.angle` or `.toward`. Either way a leg terminates at a
 `Point` (directed flavor). So
 a leg end continues only through a director — a corner through
 `.angle`/`.toward`/`.turn`, a smooth joint through `.tangent()`, a
-reversal through `.cusp()` — or through a self-aiming leg, which
-makes a corner.
+reversal through `.cusp()` — or through a self-aiming leg (a fused
+fillet whose incoming is a self-aiming spec among them), which makes
+a corner.
 
 - **`line(len)`** — heading-taking.
 - **Arc legs** — the SHARP arc leg is `arc_to(spec)`, one verb over
@@ -1661,7 +1662,7 @@ fit decided, in that decision's own numbers; it carries no carriers
 and no partial loop, and `ReplayError` is the same for every caller.
 What the fit was handed, and what it found, is the drawing replay's
 construction record (`replay_drawn`, `crates/profile/README.md`):
-each side recorded when it is bound, and the fit's answer after it.
+each side recorded at the step, and the fit's answer after it.
 Both come out of one replay, so the editor draws a refused step's
 sides beside its refusal and they cannot disagree. The anchor-fit
 entry (`AnchorOutsideTrimmedExtent`) carries each overrunning leg's
@@ -1792,9 +1793,9 @@ history at the PR's pre-strip head. With the removal the seal the §2c
 axiom rests on became real rather than assumed: no signature in the
 sealed verb module admits a `Core`, a previous leg or an incoming
 carrier, the module header carries the inventory, and a `compile_fail`
-doctest pins the directed point's shape. The one chain-side carrier
-datum kernels can still see is the tip's incoming carrier, whose
-readers the header names. Companion: `RawLoop` is not an authoring door —
+doctest pins the directed point's shape. The only line a kernel can
+still see is the run line, which is the direction value's
+representation (§2); nothing else about the chain is carried. Companion: `RawLoop` is not an authoring door —
 the vertex table is the materialized form intensional recipes
 evaluate into. The units: this half is **BOOL-8**, the
 `arc_continue` retirement **BOOL-10**, the declared point-target
