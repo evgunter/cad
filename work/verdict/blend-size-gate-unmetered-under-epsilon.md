@@ -2,10 +2,13 @@
 id: blend-size-gate-unmetered-under-epsilon
 kind: issue
 title: blend size gate: a positive size under the band's zero still reaches a false-fact refusal at both doors
-status: open
+status: closed
 opened: 2026-09-04
 priority: P1
 cost: M
+closed: 2026-12-09
+pr: 8815
+branch: verdict/blend-size-gate
 ---
 
 Both blend doors share `request_size`
@@ -129,3 +132,19 @@ chamfer straddle is the same decision and is not split out. Shape 2
 (keep `> 0`, narrow the promise) leaves every predicate that quotes the
 size owing its own sub-band analogue, which the S7 reviewers had
 already started asking for.
+
+## Closed
+
+PR 8815 (VERDICT, 2026-12-09) took shape 1 on the shell pattern.
+`request_size` mints through `Size::given`, then decides
+`fillet3_size` (`BlendDecision::Size`) on the run's band. A size the
+band decides zero refuses
+`BlendError::Size { refusal: BlendSizeRefusal::Band(ClassifiedMargin) }`,
+which carries the reading, the band and the predicate. A size in band,
+or at `Interval` one straddling zero, escalates as
+`BlendDecision::Size` over the chain. The chamfer's straddle is
+therefore decided at the door with the fillet's.
+`review_fillet_e1_probes` pins the new refusal at f64 and `Interval`,
+across the five geometries the GERM note listed. The sweep's one
+unmetered hit, the tube door's radii, is evidence on LATHE's
+`a-tube-with-a-negative-major-radius-refuses-as-a-profile-across-its-axis`.
