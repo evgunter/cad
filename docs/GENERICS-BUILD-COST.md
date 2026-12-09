@@ -679,7 +679,8 @@ and it still holds there. It does not hold at the top of the graph:
 editor-core's library is mostly code from below it, instantiated at
 scalars no lower crate instantiated. Under shared generics (rustc shares
 instantiations across crates at opt-level 0, 1, `s` and `z`, which is
-every gate build: libraries at 1, integration tests at 0), a crate reuses
+every gate build: libraries at 1 bar a few opt-2 leaves such as mesh,
+integration tests at 0), a crate reuses
 an upstream copy only when the upstream crate made one, and none did.
 `crates/verbs/src/mono_anchors.rs` now makes them.
 
@@ -704,7 +705,11 @@ the workspace lints pass (`#[used]` keeps it from `dead_code`). An
 the four doors is one. `crates/verbs/build.rs` sets `cfg(shared_generics)`
 from `OPT_LEVEL`, and the module exists only under it and outside
 `cfg(test)`: at opt-level 2 and 3 every crate makes its own copies anyway,
-and nothing downstream links a unit-test build.
+and nothing downstream links a unit-test build. A `#[used]` static is kept
+in every binary that links verbs, so each such test binary, `pncad` and
+`viewer` at opt 0/1 carries the 20 instances whether it calls them or
+not; the gate rows below link their test binaries, so that cost is in
+them.
 
 **Measured** — `docs/perf-data/generics-anchors/measure-generics.yml.txt`;
 one hosted runner per row, base `40a4c3e886` and the anchored head built
@@ -716,6 +721,7 @@ back to back from one restored `build-default` cache, the gate's scope
 | editor-core lib, IR lines (verbs anchors) | 1 | 31.17 M | 12.38 M | −60 % |
 | editor-core lib, upstream-only IR (verbs anchors) | 1 | 23.09 M | 4.30 M | −81 % |
 | editor-core lib, IR lines (verbs, topo, sweep, profile) | 1 | 31.17 M | 9.08 M | −71 % |
+| sweep `tests/all.rs` IR lines (topo, sweep, profile; verbs is above it) | 1 | 20.79 M | 14.77 M | −29 %, its build 441 → 470 s |
 | editor-core-seeded gate build | 3 | 618 / 799 / 786 s | 517 / 657 / 656 s | −101 / −142 / −130 s |
 | rebuild after touching editor-core only | 2 | 470 / 589 s | 256 / 272 s | −214 / −317 s |
 | verbs-seeded gate build, anchors in `cfg(test)` too | 1 | 231 s | 511 s | +280 s |
@@ -735,16 +741,21 @@ rule out an order effect. Three rows decide the shape:
   seed.** An editor-core seed builds verbs as a dependency either way, so
   verbs' anchored copies replace editor-core's own and that gate gets
   about two minutes back. A verbs seed pays the anchors in verbs' own
-  library, which its tests wait on, and the app shard, which holds both,
-  comes out a little ahead. Over the month before this change,
+  library, which its tests wait on. The app shard, which holds both,
+  read −35 s on one pair, inside the spread between runners (the same
+  base build read 156 and 231 s for verbs, 618 and 799 s for
+  editor-core on different machines); so do the +4 and +10 s on the
+  mesh and topo seeds. Over the month before this change,
   199 merges to main touched `crates/editor-core/src` and not
   `crates/verbs/src`, 7 touched both, and none touched verbs alone.
 * **Anchors in topo, sweep and profile cost more than they save.** They
   made the mesh- and topo-seeded gates ~40 s slower (those crates sit at
   or below the seed) and editor-core's lib only 3.3 M lines smaller than
   the verbs anchors alone. Only verbs carries anchors.
-* **At opt-level 3 nothing is shared**, so an unconditional anchor is a
-  second full copy: `build --release -p verbs` went from 176 s to 832 s.
+* **At opt-level 3 nothing is shared**, so an anchor without the cfg is
+  a second full copy: with the four crates' anchors and no cfg,
+  `build --release -p verbs` went from 176 s to 832 s (verbs' anchors
+  alone without the cfg were not measured).
   The `cfg(shared_generics)` gate is load-bearing.
 
 **The rot check.** A door renamed or re-shaped fails to compile. The
@@ -768,8 +779,11 @@ are the hosted reading.
 
 ## Reproducing
 
-The measurement scripts are not committed — they are throwaway harnesses,
-and the commands they wrap are short enough to restate:
+§12's harness is committed in `docs/perf-data/generics-anchors/` (the
+workflow ran from a `measure/**` branch that also carried `llgraph.py` and
+`cadattr.py` under `measure-gen/`, its matrix narrowed per run). The
+earlier sections' scripts are not committed — they were throwaway
+harnesses, and the commands they wrap are short enough to restate:
 
 * baselines — `cargo clean && cargo build --workspace --all-targets`,
   with a real appended item (not `touch`) for the incremental rows

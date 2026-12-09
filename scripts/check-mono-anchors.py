@@ -12,11 +12,12 @@ four is not read.
 
 It reads the defined text symbols (`nm -C`, Rust v0 demangling) of every
 `libeditor_core-*.rlib` under `<target-dir>/debug/deps` written after the
-file `<marker>`, and passes, saying so, when the build wrote none (a scope
-that does not reach editor-core). It is red when no `libverbs-*.rlib`
-defines an anchored door, so a build that never shared generics, or an
-`nm` that cannot demangle, cannot pass as clean. ci.yml's test job runs it
-after each shard's build.
+file `<marker>`, and passes, saying so, when the build wrote none: a scope
+that does not reach editor-core, or a target directory that kept it fresh
+(CI's restored cache holds no workspace member, so there it is the former).
+It is red when no `libverbs-*.rlib` defines an anchored door, so a build
+that never shared generics, or an `nm` that cannot demangle, cannot pass
+as clean. ci.yml's test job and closure.yml run it after their builds.
 """
 import glob
 import os
