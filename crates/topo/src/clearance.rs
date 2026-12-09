@@ -9876,7 +9876,10 @@ pub(crate) fn tmp_gate<
     door: &str,
 ) {
     let body = of.body();
-    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
     let test = std::thread::current().name().unwrap_or("?").to_string();
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap_or_default();
@@ -9906,7 +9909,8 @@ pub(crate) fn tmp_gate<
 }
 
 /// MEASUREMENT ONLY: the census door's ask label, `[pose, op]`.
-static TMP_ASK: std::sync::Mutex<[String; 2]> = std::sync::Mutex::new([String::new(), String::new()]);
+static TMP_ASK: std::sync::Mutex<[String; 2]> =
+    std::sync::Mutex::new([String::new(), String::new()]);
 
 /// MEASUREMENT ONLY: set part `i` of the census door's ask label.
 pub fn tmp_ask(i: usize, s: &str) {

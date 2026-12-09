@@ -9449,23 +9449,45 @@ fn reading_in(
         if wall_image(s, e).is_some() {
             tmp_stamp("reading:both-walls");
         }
-        tmp_stamp(match (tmp_kind(s), reads_curve(s, e, band), reads_curve(s, o, band)) {
-            ("Cone", false, _) | ("Cone", _, false) => "both:cone:no-curve",
-            ("Cone", ..) => "both:cone:curves",
-            ("Cylinder", true, true) if continues(e, o, c.vertex) => "both:cyl:conic",
-            ("Cylinder", true, true) if !one_conic(e, o) => "both:cyl:two-conics",
-            ("Cylinder", true, true) => "both:cyl:no-continue",
-            ("Cylinder", ..) => "both:cyl:no-curve",
-            ("Plane", ..) if curved(e) && reads_curve(s, e, band) && continues(e, o, c.vertex) => "both:plane:conic",
-            ("Plane", ..) => "both:plane:other",
-            _ => "both:other",
-        });
+        tmp_stamp(
+            match (
+                tmp_kind(s),
+                reads_curve(s, e, band),
+                reads_curve(s, o, band),
+            ) {
+                ("Cone", false, _) | ("Cone", _, false) => "both:cone:no-curve",
+                ("Cone", ..) => "both:cone:curves",
+                ("Cylinder", true, true) if continues(e, o, c.vertex) => "both:cyl:conic",
+                ("Cylinder", true, true) if !one_conic(e, o) => "both:cyl:two-conics",
+                ("Cylinder", true, true) => "both:cyl:no-continue",
+                ("Cylinder", ..) => "both:cyl:no-curve",
+                ("Plane", ..)
+                    if curved(e) && reads_curve(s, e, band) && continues(e, o, c.vertex) =>
+                {
+                    "both:plane:conic"
+                }
+                ("Plane", ..) => "both:plane:other",
+                _ => "both:other",
+            },
+        );
         if std::env::var_os("TMP_BOTH").is_some() {
             eprintln!(
                 "TMPBOTH {} v={:?} e={:?}:{} o={:?}:{} curved=({},{}) reads=({},{}) one_conic={} continues={} runs_through={} stated=({},{})",
-                tmp_kind(s), c.vertex, e.key, tmp_row(e), o.key, tmp_row(o), curved(e), curved(o),
-                reads_curve(s, e, band), reads_curve(s, o, band), one_conic(e, o),
-                continues(e, o, c.vertex), runs_through(s), e.stated.is_some(), o.stated.is_some()
+                tmp_kind(s),
+                c.vertex,
+                e.key,
+                tmp_row(e),
+                o.key,
+                tmp_row(o),
+                curved(e),
+                curved(o),
+                reads_curve(s, e, band),
+                reads_curve(s, o, band),
+                one_conic(e, o),
+                continues(e, o, c.vertex),
+                runs_through(s),
+                e.stated.is_some(),
+                o.stated.is_some()
             );
         }
         let run = curved(e)
@@ -9682,7 +9704,13 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
         (Curve3::Ellipse(a), Curve3::Ellipse(b)) => {
             tmp_stamp("one_conic:lifted-ellipse");
             if std::env::var_os("TMP_LIFT").is_some() {
-                eprintln!("TMPLIFT e={:?} o={:?} stated=({},{})", e.key, o.key, e.stated.is_some(), o.stated.is_some());
+                eprintln!(
+                    "TMPLIFT e={:?} o={:?} stated=({},{})",
+                    e.key,
+                    o.key,
+                    e.stated.is_some(),
+                    o.stated.is_some()
+                );
             }
             let (plane, framed) = framed(&a.frame(), &b.frame());
             let (ua, ub) = (a.u_ref(), b.u_ref());
@@ -12336,7 +12364,11 @@ fn graph_read(
     {
         eprintln!(
             "TMPULP alone cols=({a0:e},{a1:e}) own={:?} vc=({:e},{:e}) rising={rising} end={:?} t=({ta},{tb}) tv={} column={column:?}",
-            column.of(own), vc.lo(), vc.hi(), th.end, th.t
+            column.of(own),
+            vc.lo(),
+            vc.hi(),
+            th.end,
+            th.t
         );
     }
     // The curve stops at the vertex where `R` past its reading holds no
@@ -14327,7 +14359,12 @@ fn first_order(
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
-            tmp_note(format!("{} BOTHSTUCK at_x={at_x:?} at_y={at_y:?} rows_x=[{}] rows_y=[{}]", tmp_last_note(), tmp_rows(x), tmp_rows(y)));
+            tmp_note(format!(
+                "{} BOTHSTUCK at_x={at_x:?} at_y={at_y:?} rows_x=[{}] rows_y=[{}]",
+                tmp_last_note(),
+                tmp_rows(x),
+                tmp_rows(y)
+            ));
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -48987,7 +49024,11 @@ fn tmp_rows(p: &Piece<'_>) -> String {
         .iter()
         .map(|r| {
             let carrier = match &r.arc {
-                Some((c, _)) => format!("{c:?}").split(['(', ' ', '{']).next().unwrap_or("?").to_string(),
+                Some((c, _)) => format!("{c:?}")
+                    .split(['(', ' ', '{'])
+                    .next()
+                    .unwrap_or("?")
+                    .to_string(),
                 None => "-".into(),
             };
             format!("{:?}:{}:{}", r.key, carrier, tmp_row(r))

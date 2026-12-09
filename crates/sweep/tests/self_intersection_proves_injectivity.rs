@@ -11453,7 +11453,11 @@ fn tmp_census<T: Scalar>(body: &Body<T>) -> String {
                 .get_curve_geom(body.get_edge(e)?.curve)
                 .and_then(|g| g.certified().map(|c| format!("{:?}", c.carrier())))
                 .unwrap_or_else(|| "?".into());
-            let carrier = carrier.split(['{', ' ', '(']).next().unwrap_or("?").to_string();
+            let carrier = carrier
+                .split(['{', ' ', '('])
+                .next()
+                .unwrap_or("?")
+                .to_string();
             Some(format!(
                 "{f:?}:{s}/{e:?}:{carrier}:{:?}",
                 geom_brep::PcurveKind::of(cache.pcurve())
@@ -11462,11 +11466,19 @@ fn tmp_census<T: Scalar>(body: &Body<T>) -> String {
         .filter(|r| !r.contains(":Plane/"))
         .collect();
     rows.sort();
-    format!("faces={} [{}] rows=[{}]", faces.len(), faces.join(" "), rows.join(" "))
+    format!(
+        "faces={} [{}] rows=[{}]",
+        faces.len(),
+        faces.join(" "),
+        rows.join(" ")
+    )
 }
 
 fn tmp_ask<T: Scalar + geom_core::Certifies>(what: &str, body: Result<Body<T>, String>) {
-    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
     match body {
         Err(e) => println!("TMPROW {what} {scalar}: NOT BUILT {e}"),
         Ok(body) => {
@@ -11497,7 +11509,12 @@ fn tmp_scalars() -> String {
     std::env::var("TMP_SCALARS").unwrap_or_else(|_| "f64 Interval".into())
 }
 
-fn tmp_both<T: Scalar + geom_core::Certifies + Scalar>(what: &str, cut: SplitCone, turn: Option<f64>, pose: SplitPose) {
+fn tmp_both<T: Scalar + geom_core::Certifies + Scalar>(
+    what: &str,
+    cut: SplitCone,
+    turn: Option<f64>,
+    pose: SplitPose,
+) {
     let scalars = tmp_scalars();
     if scalars.contains("f64") {
         tmp_ask::<f64>(what, tmp_split(cut, turn, pose));
@@ -11568,10 +11585,19 @@ fn tmp_row2_wall_cuts() {
 fn tmp_row3_cap_cuts() {
     for (name, cut) in [
         ("cone CAP_CUT", CAP_CUT),
-        ("cone cap toward ruling", ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false)),
+        (
+            "cone cap toward ruling",
+            ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false),
+        ),
         ("cone THROUGH_BASE", THROUGH_BASE),
-        ("cylinder cap cut", ((0.7, 0.7, 1.9), (1.75, 0.3, 0.7), false)),
-        ("cylinder cap toward", ((0.7, 0.7, 1.9), (1.75, 0.3, 0.0), false)),
+        (
+            "cylinder cap cut",
+            ((0.7, 0.7, 1.9), (1.75, 0.3, 0.7), false),
+        ),
+        (
+            "cylinder cap toward",
+            ((0.7, 0.7, 1.9), (1.75, 0.3, 0.0), false),
+        ),
     ] {
         for pose in tmp_poses() {
             let what = format!("{name} {pose:?}");
