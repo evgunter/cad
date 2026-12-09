@@ -2047,9 +2047,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut out: Vec<(EdgeKey, Curve3<T>, T)> = Vec::new();
     for group in group_by_point(body, keys) {
-        let old_point = *body
-            .get_point(proven(&body.vertices, group[0], EntityId::Vertex).point)
-            .expect("a live vertex's point");
+        let old_point = body.resolve_vertex_point(group[0], crate::live::Proven);
         let incident = incident_edges(body, &plans, &boundary, &group, old_point)
             .unwrap_or_else(|e| panic!("the corner's edges read: {e}"));
         for inc in incident.into_iter().filter(|i| i.derived) {
@@ -4806,9 +4804,7 @@ fn solve_corners<T: Decide>(
                  holds: &mut Vec<(SurfaceKey, SurfaceKey, bool)>|
      -> Result<(), ReplaceFaceError<T>> {
         let vertex = group[0];
-        let old_point = *body
-            .get_point(proven(&body.vertices, vertex, EntityId::Vertex).point)
-            .unwrap_or_else(|| unreachable!("{vertex:?}'s point is a link of a live vertex"));
+        let old_point = body.resolve_vertex_point(vertex, crate::live::Proven);
         let incident = incident_edges(body, plans, boundary, &group, old_point)?;
         // The moved charts first, in the order they were named, then the
         // held ones in the order the incident edges reach them.
