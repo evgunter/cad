@@ -2442,10 +2442,12 @@ impl BlendError {
                 ),
                 None => write!(f, "{end}. Recourse: {}", end.recourse()),
             },
-            Self::ObliqueMixedCorner { margin, .. } => write!(
+            // The lean is carried, not quoted: a definite lean offers no
+            // tolerance, and the text is at the word budget.
+            Self::ObliqueMixedCorner { .. } => write!(
                 f,
-                "the corner's shared face leans off square to the edge rounding oppositely \
-                 ({margin}). Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
+                "the corner's shared face leans off square to the edge rounding oppositely. \
+                 Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
             ),
             Self::SpineUnsupported { supports, miss, .. } => write!(
                 f,

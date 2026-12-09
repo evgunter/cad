@@ -776,11 +776,11 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
         assert_eq!(
             err.render(geom_brep::recourse::Reading::Build),
             format!(
-                "the corner's shared face leans off square to the edge rounding oppositely \
-                 ({margin}). Recourse: {}",
+                "the corner's shared face leans off square to the edge rounding oppositely. \
+                 Recourse: {}",
                 sweep::blend::FILLET3_MIXED_CORNER_RECOURSE
             ),
-            "{verb:?}: the detail, its margin and its recourse, exactly"
+            "{verb:?}: the detail and its recourse, exactly"
         );
     }
 

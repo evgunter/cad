@@ -1913,6 +1913,7 @@ mod tests {
     /// the foot beside the 120° vertex at 40°, so they cross by 40° of
     /// arc, `0.5 · 2π/9` metres.
     #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     fn crossed_feet_on_a_shared_arc_read_their_distance_along_it() {
         use crate::blend::BlendError;
         use crate::blend::UnbuiltEnd;
@@ -1920,11 +1921,11 @@ mod tests {
         let body = crate::test_support::disc_of_arcs(3, r, 1.0, Tol::witness());
         let at = |deg: f64| {
             let a = deg.to_radians();
-            Point3::new(r * a.cos(), r * a.sin(), 1.0)
+            Point3::new(r * Real::cos(a), r * Real::sin(a), 1.0)
         };
         let azimuth = |v: topo::VertexKey| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            (p.z == 1.0).then(|| p.y.atan2(p.x).to_degrees().round())
+            (p.z == 1.0).then(|| Real::atan2(p.y, p.x).to_degrees().round())
         };
         let (rim, v0, v120) = body
             .edges()
