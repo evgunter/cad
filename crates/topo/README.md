@@ -2087,17 +2087,24 @@ reads no extent.
   sides are one face (a seam, a strut). A record holds the class where,
   for every face the act moves when that record is kept, two readings
   are Zero against it over the region the face covers: each cell where
-  it is, and the face's own description at those points. The points are
-  the face's vertices (scaffold-chord ends and the interior vertices a
-  merge then deletes included) and each certified edge's interior
-  certification samples. Both readings are a distance from a plane,
-  affine over a planar face, so a face with straight edges is bounded
-  by its corners; it is never read as one carrier levered against
-  another over a ball. A stored vertex lies only within ε of its own
-  plane, so the cell reading alone would leave up to 2ε. A curved
-  description, the moved face's own or the record it would land on,
-  has no such bound, and a class that needs one refuses typed
-  (`ClassReading::Unread`).
+  it is, by its point-to-surface residual, and the face's own
+  description against the record. The cells are the face's vertices
+  (scaffold-chord ends and the interior vertices a merge then deletes
+  included) and each certified edge's interior certification samples.
+  For two planes the description is read at those same points: both
+  readings are a distance from a plane, affine over a planar face, so a
+  face with straight edges is bounded by its corners. A stored vertex
+  lies only within ε of its own plane, so the cell reading alone would
+  leave up to 2ε. For two descriptions of one curved kind (sphere,
+  cylinder, cone, torus) it is the closed-form upper bound on the
+  distance between the two surfaces over the ball holding the face
+  (`geom_brep::carrier_eq::displacement_over`): centre separation plus
+  radius gap for spheres; axis offset plus the tilt levered at the
+  ball's reach plus radius gap for cylinders; the apexes' separation
+  plus tilt and half-angle gap levered at the reach for cones; and for
+  tori the bound that holds at every point of both, whatever their
+  axes. Two kinds, or a kind with no such bound (a spline, a fitted
+  surface), refuse typed (`ClassReading::Unread`).
 - **`[topo.one-record.kept]` The kept record** is, of the records that
   hold the class, the one that alone is also worn by a face outside the
   faces the act leaves on one record — for the Boolean, the faces of the

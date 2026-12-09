@@ -995,6 +995,44 @@ fn reading<T: Decide>(
     })
 }
 
+/// **The displacement's upper bound between two descriptions of one
+/// kind over `reach`**: the distance from any point of either carrier in
+/// the ball to the other carrier is at most this. The plane, sphere,
+/// cylinder and cone arms are [`reading`]'s (derived there); two tori
+/// take their displacement's bound ([`crate::TorusDisplacement`]'s
+/// `upper`), which holds at every point of both tori whatever the ball,
+/// their axes tilted or not. `None` for two kinds.
+///
+/// A sound bound at an enclosure scalar (its upper end), and the bound
+/// to rounding at `f64`, as [`reading`]'s. A reader holding two
+/// descriptions of one surface over a face's region decides it at its
+/// own band, under its own name: topo's class reading
+/// (`one_record::worst_cell`, ledger row F50 in
+/// `docs/predicate-dimension-audit.md`).
+pub fn displacement_over<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    reach: crate::ExtentBall<T>,
+) -> Option<T> {
+    match (*c1, *c2) {
+        (
+            CarrierDesc::Torus {
+                center: p1,
+                axis: a1,
+                ring: r1,
+                ..
+            },
+            CarrierDesc::Torus {
+                center: p2,
+                axis: a2,
+                ring: r2,
+                ..
+            },
+        ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
+        _ => reading(c1, c2, reach).map(|(_, upper)| upper),
+    }
+}
+
 /// [`reading`]'s plane arm: the pair's offset plus the normals' sine
 /// levered at the ball's radius.
 pub(crate) fn plane_pair_bound<T: Decide>(

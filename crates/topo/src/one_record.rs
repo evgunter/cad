@@ -227,10 +227,11 @@ pub enum ClassReading {
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
     Definite(MarginDiag),
-    /// A description the reading needs, the moved face's own or the
-    /// record it would land on, is curved: nothing bounds the difference
-    /// of two curved descriptions over a face's region from its corners,
-    /// so nothing reads the class and it does not act.
+    /// The moved face's own description and the record it would land
+    /// on have no bound on their distance over the face's region: two
+    /// kinds, a kind with none (a spline, a fitted surface), or a face
+    /// whose ball does not read. Nothing reads the class and it does not
+    /// act.
     Unread(geom::SurfaceKind),
 }
 
@@ -330,41 +331,44 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 
 /// **The worst cell of `faces`, all wearing one record, against the
 /// `kept` record**, at `band`; none where every reading is Zero. Two
-/// readings bound each face over the region it covers: where it is,
-/// each cell against `kept` (each vertex of its loops, scaffold-chord
-/// ends and lone ring vertices included, and each certified edge at its
-/// interior certification samples); and what it was, the face's own
-/// description against `kept` at those same points (the offset of the
-/// own plane's locus there from `kept`, its chart turned where
-/// `agree` is false). Both are distances from a plane, affine over the
-/// face, so the corners of a face whose edges are straight bound them
-/// on its whole region. A curved description, the face's own or the
-/// kept one, has no such bound and reads no cell
-/// ([`ClassReading::Unread`]).
+/// readings bound each face over the region it covers:
+///
+/// - **where it is**: each cell against `kept` (each vertex of its loops,
+///   scaffold-chord ends and lone ring vertices included, and each
+///   certified edge at its interior certification samples), by the
+///   point-to-surface residual ([`geom_brep::implicit_residual`]; a
+///   plane's offset);
+/// - **what it was**: the face's own description against `kept` over
+///   the face's region. Two planes read it at those same points (the
+///   own plane's offset there less `kept`'s, its chart turned where
+///   `agree` is false): both are affine over the face, so the corners
+///   of a face whose edges are straight bound it on the whole region.
+///   Two descriptions of one curved kind (sphere, cylinder, cone,
+///   torus) read the displacement's closed-form upper bound between
+///   them over the ball holding the face
+///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F50),
+///   named by the face.
+///
+/// A pair of two kinds, or a kind with no such bound (a spline or a
+/// fitted surface), or a face whose ball does not read, reads nothing
+/// and the class does not act ([`ClassReading::Unread`]).
 ///
 /// # Panics
 ///
 /// Where a face, a link of it or its record does not resolve: the faces
 /// are the class the act read off the body.
-fn worst_cell<T: Decide>(
+fn worst_cell<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &BTreeSet<FaceKey>,
     kept: &geom::Surface<T>,
     agree: bool,
     band: Band,
 ) -> Option<Read<T>> {
-    let first = *faces.iter().next()?;
     let plane = |s: &geom::Surface<T>| match *s {
         geom::Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
         _ => None,
     };
-    let Some((ko, kn)) = plane(kept) else {
-        return Some((
-            EntityId::Face(first),
-            ClassReading::Unread(kept.kind()),
-            T::zero(),
-        ));
-    };
+    let kept_plane = plane(kept);
     let mut worst: Option<Read<T>> = None;
     let mut read = |name: &'static str, cell: EntityId, margin: T| {
         let reading =
@@ -380,28 +384,44 @@ fn worst_cell<T: Decide>(
     };
     let mut seen = BTreeSet::new();
     for &f in faces {
-        let record = body.proven_face(f).record().surface;
+        let face = body.proven_face(f);
+        let record = face.record().surface;
         let own = body.get_surface(record).unwrap_or_else(|miss| {
             unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
         });
-        let Some((oo, on)) = plane(own) else {
-            return Some((
-                EntityId::Face(f),
-                ClassReading::Unread(own.kind()),
-                T::zero(),
-            ));
+        let unread = |kind| Some((EntityId::Face(f), ClassReading::Unread(kind), T::zero()));
+        // What the face was; then how each cell reads against `kept`:
+        // two planes at each point, else by the residual.
+        let planes = match (kept_plane, plane(own)) {
+            (Some(k), Some(o)) => Some((k, o)),
+            (None, None) if own.kind() == kept.kind() => {
+                let Some(bound) = region_bound(body, f, own, kept, band) else {
+                    return unread(own.kind());
+                };
+                read("class_description_over_region", EntityId::Face(f), bound);
+                None
+            }
+            (Some(_), _) => return unread(own.kind()),
+            (None, _) => return unread(kept.kind()),
         };
-        let mut at = |cell: EntityId, p: geom_core::Point3<T>| {
-            let k = geom::plane_offset(ko, kn, p);
-            let o = geom::plane_offset(oo, on, p);
-            read("class_cell_on_record", cell, k);
-            read(
-                "class_description_on_record",
+        let mut at = |cell: EntityId, p: geom_core::Point3<T>| match planes {
+            Some(((ko, kn), (oo, on))) => {
+                let k = geom::plane_offset(ko, kn, p);
+                let o = geom::plane_offset(oo, on, p);
+                read("class_cell_on_record", cell, k);
+                read(
+                    "class_description_on_record",
+                    cell,
+                    if agree { o - k } else { -o - k },
+                );
+            }
+            None => read(
+                "class_cell_on_record",
                 cell,
-                if agree { o - k } else { -o - k },
-            );
+                geom_brep::implicit_residual(kept, p),
+            ),
         };
-        for member in body.proven_face(f).boundary() {
+        for member in face.boundary() {
             let v = member.vertex();
             if seen.insert(v) {
                 let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
@@ -412,7 +432,7 @@ fn worst_cell<T: Decide>(
                 at(EntityId::Vertex(v), point);
             }
         }
-        for edge in body.run_edges(&body.proven_face(f).half_edges()) {
+        for edge in body.run_edges(&face.half_edges()) {
             let Some(curve) = body.proven_edge(edge).certified() else {
                 continue;
             };
@@ -425,6 +445,28 @@ fn worst_cell<T: Decide>(
         }
     }
     worst
+}
+
+/// **How far the face `f`'s own description `own` stands from `kept`
+/// anywhere over its region**: the displacement's closed-form upper
+/// bound between the two descriptions over the ball holding the face
+/// ([`geom_brep::carrier_eq::displacement_over`]), the ball its
+/// cover's ([`crate::cover::face_cover`]), as a face-pair verdict reads
+/// it. `None` where either has no description in the ladder's inventory,
+/// the two are of two kinds, or the face's ball does not read.
+fn region_bound<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    own: &geom::Surface<T>,
+    kept: &geom::Surface<T>,
+    band: Band,
+) -> Option<T> {
+    let record = body.proven_face(f).record();
+    let a = crate::face_normal::carrier_desc_on(record, own)?;
+    let b = crate::face_normal::carrier_desc_on(record, kept)?;
+    let cover = crate::cover::face_cover(body, f, band).ok()?;
+    let ball = geom_brep::ExtentBall::of_cover(&cover).readable()?;
+    geom_brep::carrier_eq::displacement_over(&a, &b, ball)
 }
 
 /// **The class reading: the one mint of a [`OneRecord`]** (module docs).
@@ -447,7 +489,7 @@ fn worst_cell<T: Decide>(
 ///
 /// As [`worst_cell`]; where a record does not resolve to a described
 /// surface: a face of the class wears it.
-pub(crate) fn mint<T: Decide>(
+pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     class: &[Wearer],
     band: Band,

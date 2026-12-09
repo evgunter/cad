@@ -2141,6 +2141,48 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
   `a_glued_class_is_read_whole`.
 
+- **F50** (added by TOPO's glued-class unit, PR 8550) the class reading's
+  three logged predicates, at the run's linear band, all **metres**:
+  `topo/src/one_record.rs` `worst_cell`, where a class proposed one
+  record is read against the record it would keep.
+  - `class_cell_on_record`: a moved face's cell (a vertex, or a certified
+    edge's interior certification sample) against the kept record, by
+    `geom_brep::implicit_residual` (a plane's offset; the signed
+    distance to first order near a curved carrier).
+  - `class_description_on_record`: two planes, the moved face's own
+    plane's offset at that point less the kept plane's (the own chart
+    turned where the two face apart). Both offsets are affine over a
+    plane, so at the corners of a face whose edges are straight they
+    bound the difference on its whole region.
+  - `class_description_over_region`: two descriptions of one curved
+    kind, the displacement's closed-form upper bound between them over
+    the ball holding the moved face (its cover's ball,
+    `topo::cover::face_cover`, as the face-pair door reads a face), through
+    `geom_brep::carrier_eq::displacement_over`. **Margin derivation**,
+    each term a length, so the sum is: spheres, `‖c₁ − c₂‖ + |r₁ − r₂|`;
+    cylinders, the second axis's offset from the first at the foot `p` of
+    the ball's centre on it, plus the axes' chord (`line_tilt`) levered
+    at the ball's reach from `p` or from its foot on the first axis,
+    whichever is farther, plus `|r₁ − r₂|`; cones, `‖apex₁ − apex₂‖` plus
+    the chord and the half-angles' difference levered at the reach from
+    either apex. These are `carrier_eq`'s `reading` arms, the same bound
+    the face-pair door decides a coincidence on over both faces' ball
+    (`carrier_*_reach`). Tori take `TorusDisplacement::upper` (the
+    centre separation, the major-radius difference and the axes' chord
+    levered at the larger major radius, plus the minor-radius
+    difference), which holds at every point of both tori, so it reads no
+    ball and needs no shared axis. At `f64` each is the bound to
+    rounding; at an enclosure scalar its upper end is certified.
+    A pair of two kinds, or a spline or fitted surface, has no bound and
+    is not decided: the class refuses `ClassReading::Unread`.
+
+  Each decides Zero or not: Zero holds the record; definite or in band
+  refuses the class typed (`ClassUnheld`), the input to blame, and no
+  reading names a defect. Not `decide_flagged` sites;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
+  `editor-core` whose glue keeps one record.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
