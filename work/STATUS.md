@@ -2341,7 +2341,7 @@ prefix `tang/`; tag `(TANG orchestrator)`; ab_band `6100-6199`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P1 | `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt` | issue | — +design | open | design - a rim through a node whose cap the partner wall crosses (a bore's square mouth, a rod's foot on a plate) is not built |  |  |
+| P1 | `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt` | issue | — | open | design - a rim through a node whose cap the partner wall crosses (a bore's square mouth, a rod's foot on a plate) is not built |  |  |
 | P1 | `pinch-carrying-machinery-valence-4` | issue | H +design | open | design - pinch-carrying machinery to support the intersecting equal-radius boolean family (valence-4 section vertices) |  |  |
 | P2 | `a-ball-touching-a-cylinder-wall-or-a-torus-at-a-point-refuses` | issue | H | open | A ball touching a cylinder's wall or a torus at one point refuses FallbackExtentUnsupported at every op: the point-touch door and the census read sphere on plane and sphere on sphere only |  |  |
 | P2 | `a-bisectors-tie-is-read-on-its-leading-term-with-no-witness` | issue | M | open | A bisector's tie, and an edge's against a cone or a torus, decides its side on the leading term with no witness point |  |  |
