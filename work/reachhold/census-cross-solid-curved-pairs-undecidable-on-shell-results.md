@@ -536,6 +536,4 @@ census reads them.
 - the bore whose mouth is cut at `z = 2y` ∪ a rod over `y ≥ 0`: two
   solids touching at the nodes alone, one edge–edge record per node.
 
-Each as built and re-posed. The pieces touch at the nodes only, and a
-plane through the axes' meeting point (the rimmed operand's cap plane)
-has each piece on one side, meeting them at the nodes alone.
+Each as built and re-posed. The pieces touch at the nodes only.
