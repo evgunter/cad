@@ -52,3 +52,12 @@ reading; that consumer is now evidence on SCALAR's
 decided tag ends through `BlendDecision::CornerIndependence.recourse_with`,
 led by its own size-free lever, which adds the valued tighten on a
 decided Zero that shows a size. `trio_corner_independence` pins this.
+
+Fix pass (same PR): the tag now ends on the decision's own lever,
+`FILLET3_CORNER_INDEPENDENCE_RECOURSE`, as the repair shape asked.
+`FILLET3_DEPENDENT_NORMALS_RECOURSE` is retired, because D4 ¶1 (iv)
+gives a proved zero its in-band sibling's story. `trio_corner_independence`
+asserts the whole lever on both arms, and pins the reading at r = 0.5.
+`recourse_tests::a_decided_dependent_corner_offers_the_tolerance_that_decides_it`
+pins the offered "tighten the tolerance below 5e-13 m" beside the
+floor note.

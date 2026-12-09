@@ -185,3 +185,16 @@ and `KnifeRefusal`, with bullets and bare-name matchability pins. The
 sweep also fixed `UnbuiltEnd::FeetCross` (`feet_in_order`), and filed
 BAND's `a-junctions-decided-crease-refuses-without-its-margin` and
 LATHE's `revolve-decided-axis-refusals-drop-their-margin`.
+
+Fix pass (same PR, review APPROVE-WITH-FIXES): `ObliqueMixedCorner`
+carries `margin`, the `fillet3_cap_transverse` reading
+`mixed_corner_square` decided on (through `battery::cap_departure`, so
+it no longer builds an ellipse only to refuse). The text does not quote
+it: a definite lean offers no tolerance, and the row is at the word
+budget. Every non-test `ClassifiedMargin` is built through
+`ClassifiedMargin::of`. The readings are pinned at a non-unit scale:
+the junction's feet, an arc rim's feet (metered at radius 0.5) and the
+mixed corner's lean (an extent of 2 m). Mutants that drop each scale
+factor go red. The bounds allowlist moves battery.rs 21 -> 20, for
+`mixed_corner_square`. Filed BAND's
+`decided-feet-and-mixed-corner-refusals-end-on-a-lever-their-in-band-sibling-does-not`.
