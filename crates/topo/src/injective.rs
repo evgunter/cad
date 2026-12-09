@@ -14705,6 +14705,7 @@ fn first_order(
         .iter()
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
+    tmp::push(|| format!("CLASSES two={two} creased={creased} {classes:?}"));
     if two && creased {
         for (sep, other) in [(x, &py), (y, &px)] {
             let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
@@ -14722,6 +14723,26 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            tmp::push(|| {
+                let r: Vec<String> = pieces
+                    .iter()
+                    .map(|p| {
+                        let raw = sign_on(&psi, None, p, None, band);
+                        let pr = match raw {
+                            Some(Departs::At(_, rate)) => Some(parts([rate], &psi, extent, band)),
+                            _ => None,
+                        };
+                        format!("{:?} raw={raw:?} parts={pr:?}", p.zero)
+                    })
+                    .collect();
+                format!(
+                    "CARRIER sep={:?} {} extent={:?} lip={:?} {r:?}",
+                    sep.face,
+                    tmp_kind(sep.surface),
+                    extent,
+                    psi.lipschitz()
+                )
+            });
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };
