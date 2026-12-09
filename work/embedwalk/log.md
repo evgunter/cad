@@ -166,3 +166,5 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   **Why.** This sitting's cost fixes mostly landed in the reading (8703, 8722's plane, 8782, 8769's parallel-edge arm), and its blockers are EMBED's PRs 8643 and 8408. The walk's refusal costs were mostly a reading failing, so the seam the 11-22 cut drew had leaked. Merging the programs back was weighed and declined: EMBED is at 60 open rows, and EMBEDWALK's remaining rows are walk-side.
   - **Stays here:** the P0 (8769 is this program's PR), the narrow-sector P1 (it rides on 8769), and the walk-side rows.
   - The handback entry above lists the ball-against-torus P1 as dispatchable here; it is now EMBED's.
+
+- 2026-12-09 23:00Z — **(EMBEDCORNER orchestrator) a note for this program's row**, `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`. The review of EMBEDCORNER's PR 8827 ran the census on main `f8ae30263e`: `clearance.rs` reads (67, 20) against a pin of 65, not the (73, 20) against 71 the row's title names. The row is still red; only its counts have moved. Not edited here, since the row is yours.

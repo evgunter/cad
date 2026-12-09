@@ -2079,3 +2079,13 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Tier: single, on Opus**, STYLE plus the claim that each read's disposition is sound. Six reads, each argued at its site; a reviewer can check six.
   - The lane stops if an ask would move a verdict.
 - **The track is not handed back yet:** this P1 is dispatchable. The other open P1s are 8191's (`a-curve-read-through-…` and `a-closed-curve-touching-…`, both closed on 8191's branch).
+
+- 2026-12-09 23:00Z — **census-injective-341 (PR 8827) merged** (`02a71cadfb`), pinned to `2676caff33`; the P1 row is closed on main.
+  - **What it does:** argues all six of 8188's reads safe under the endpoint census's class (2), lifted spans that `boundary_of` certifies through `certified_lift`. It adds no asks, re-pins (341, 117), and writes the six into class (2)'s prose.
+  - **Review: single, Opus** (session_013QoYWX4sWm1wM14rus2dJ4, `review/census-injective-341.md` on `embedcorner/review-census-injective-341`, `531696ab21`). MERGEABLE; C1–C5 hold. The spans come only from `clearance.rs:4549-4559` inside `certified_lift`.
+  - **Merged on a red kernel**, whose one red is the census test on `clearance.rs` (67/65): main's, and EMBEDWALK's row. That row's title still says 73/71; a note is left on EMBEDWALK's log.
+- **Three pre-existing findings from 8188, filed** (none P1, by the bands in `work/README.md`):
+  - P3 `lens-graphs-far-vertex-check-compares-the-curve-with-itself` (S1): `lens_graph`'s far-vertex `on_vertex` check compares the curve with itself, so it cannot fail. This is latent unsoundness.
+  - **CLASS:** P2 `a-lifted-spans-outer-end-is-read-as-the-vertex-parameter` (N1). `End::pick` on a lift's outer end is read as the vertex parameter, a point rather than an enclosure. This is interval propagation, and `graph_pieces` and `present_curved_as` do the same.
+  - P3 `lens-runs-takes-a-raw-span-whose-cover-is-argued-only-in-the-census` (S2).
+- Both sessions are archived. **The track's one open P1 work is 8191**, waiting on Ev's answer about its commit; its two P1 rows close when it merges. Check-ins are hourly while nothing else runs.
