@@ -27,8 +27,9 @@ pre-switch generator surface and the stored profile-program speak.
 
 A typed authoring algebra for profile loops in which **accidental
 tangency is unrepresentable, intended tangency is exact by
-construction, and every authored point that marks a place on the
-path lies on the final path, authored once**. It is a
+construction, and no step changes what another step means**: each
+step reads only the state and its own written data, and nothing a
+step draws is moved by a later one (§2, §4 item 3). It is a
 generator-layer surface (D8); it lowers to
 explicit segments carried with the joints it constructs, verified at
 build by the same junction predicates. No kernel semantics change; the
@@ -862,9 +863,9 @@ The through-point is authored but is NOT a chain vertex — it is the
 bulge's input, and the bulge is derived at lowering by the existing
 inscribed-angle closed form. This is the first constructor where an
 authored point is not itself on the emitted chain, and the §4 item 3
-invariant survives intact: the through-point lies on the final PATH
-(it is on the arc), just not at a vertex. (The point of a fillet's
-`Line::along` is not a path point at all: it fixes a line, §4 item 3.)
+invariant survives intact: the through-point keeps the meaning its
+step gives it (it lies on the arc), just not at a vertex. (The point
+of a fillet's `Line::along` means a line, §4 item 3.)
 
 **Refusals**: a through-point within ε_input of the chord LINE
 (`ArcViaCollinear`) — one refusal for the whole collinear class,
@@ -1431,10 +1432,12 @@ state carries such a fact.
   the lowering merges the collinear straights at that vertex is not
   ruled. In a ring the last copy, where `along(Next)` is
   `along(Start)`, draws one piece more than the others.
-- **The on-path rule narrows** (§4 item 3): `along`'s point fixes a
-  line and need not lie on the path; a point that must lie on the
-  path is written with `ends_at`, a vertex. Each side's carrier is
-  still fixed by authored data.
+- **§4 item 3 is stated as information flow**: no step changes
+  another step's meaning (a step reads only the state, its own data
+  and named values, and no later step moves what it drew), in place
+  of "every authored point lies on the final path". `along`'s point
+  means a line; a point that must be a vertex is written with
+  `ends_at`. Each side's carrier is still fixed by authored data.
 - **Dropped**: the two-point line arrival `.at(p).line_to(q)` and its
   `Start` forms; `ends_at(q, toward(q − p))` draws the same line.
 - **Pieces**: `along(p, dir)` draws RunIn and Arc; `ends_at`, the
@@ -1673,17 +1676,18 @@ ends exactly at the anchor, so its recourse values both levers.
    contradict. `TangencyContradicted` remains the verify-layer
    door for raw-authored segment chains, where a flag is a claim
    about independently-typed numbers.)
-3. **Every authored point that marks a place on the path lies on
-   the final path, authored once, and no authored point is
-   moved**: such points enter as path points (entry, targets,
-   anchors, an `ends_at` or arc arrival's endpoint);
-   junction-owned points (fillet corners, trim points, NURBS
-   P0/P1) are implied, never authored; the anchor fit check
-   enforces the invariant where trims could threaten it. A
-   fillet's `Line::along((p, dir))` point is not a path point: it
-   fixes the arrival line and may lie anywhere on it, on the path
-   or off it. A point that must lie on the path is written with
-   `ends_at`, a vertex.
+3. **No step changes another step's meaning.** A step reads only
+   the state, its own written data and the values the program
+   names (§2), each value is authored once, and no later step
+   moves a point or a piece an earlier step drew. So an authored
+   point keeps the meaning its own step gave it: the entry, a
+   target, an `ends_at` or arc arrival's endpoint is a vertex where
+   it was written; a fused arc's anchor lies on that arc; a
+   fillet's `Line::along((p, dir))` point fixes the arrival line
+   and nothing else. Junction-owned points (fillet corners, trim
+   points, NURBS P0/P1) are implied, never authored, and the
+   anchor fit check refuses a trim that would pass a point the
+   step itself placed.
 4. **Every zero-turn joint is a declared tangent joint** (RULED —
    Ev, in-chat, 2026-09-02). The lattice checks DIRECTIONS and
    never asks whether the two carriers are the same: identity is a
@@ -1861,8 +1865,8 @@ for the record they belong to:
 
 Two smaller decisions came with it, both recorded because they are
 contracts rather than implementation. The emitted vertex is the
-AUTHORED TARGET, never its projection onto the ray: item 3 says every
-authored point lies on the final path, and projecting would also leave
+AUTHORED TARGET, never its projection onto the ray: item 3 says no
+step moves a point another step wrote, and projecting would also leave
 the closer's endpoint a hair off the entry vertex, which is the one
 place a hair is not allowed. And the CLOSER mints no vertex at all —
 `Start` is the entry, which the loop already carries.
