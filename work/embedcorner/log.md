@@ -2016,3 +2016,18 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - The `lever-fixtures` gate catches it, so a merge that runs `run-gates.sh` is safe.
     - A merge that trusts a clean git merge for this file is not.
     - Lanes set it from the gate's reading even when git reports no conflict.
+
+- 2026-12-09 16:05Z — **8188 merged** (`06ad98a850`), pinned to `5998e94327`. Ev asked "what's up with 8188?" and then said "please try again". My merge call at 12-04 11:21Z had been refused by the permission classifier; the retry went through. The lens P0 row (`a-lens-whose-two-edges-meet-tangent-at-both-ends-…`) is closed on main. The 8188 lane is archived.
+  - **My mistake, CLASS:** I listed 8188 and 8269 as "waiting on Ev" in chat for days and never put `[ev]` and the question at the top of either PR, as CLAUDE.md asks. Ev saw neither. A thing that waits on Ev goes on the PR, never in chat alone.
+  - 8195 is retargeted to main. Its lane merged main (`36df6de2fc`); CI is running, and lint is red only on main's own red (below).
+- **The commit identity.** Ev: "why is it even trying to make commits as evgunter? just leaving it as claude is fine".
+  - I had read "evgunter@gmail.com is the only public email address" together with CLAUDE.md's "which signs every commit already" as a rule to commit as `evgunter`. Nothing required that.
+  - Commits now use the session's default `Claude <noreply@anthropic.com>`, and every lane was told so.
+  - `[ev]` PR 8813 drops the claim from `CLAUDE.md` and `memories/git-workflow.md`; it waits on Ev.
+- **gate-standing (8269): the commit refusal was the message, not the identity.**
+  - The lane's commit was refused ("Sensitive Information Leakage") under both identities.
+  - It audited the stage: 15 files, nothing sensitive on any added line.
+  - The commit message carried a `Co-Authored-By` trailer naming the model, which its brief forbids, and a `Claude-Session` URL. The branch's earlier commits that went through had neither.
+  - Told to commit with a plain message and no trailers, then merge main and re-run.
+- **Main was red on `work.py lint` from 15:16Z** (PR 8811 hand-edited the generated `docs/DUAL-REVIEW-LOG.md`). PR 8816 fixed it at about 15:50Z. The red showed on 8813 and 8195; I commented on 8813 and merged main into it.
+- **The 🤖 footer:** adding the "🤖 Generated with" line to 8191's PR body was stripped on the way to GitHub, twice. That is presumably how 8191 lost its footer. Ev did not edit it.
