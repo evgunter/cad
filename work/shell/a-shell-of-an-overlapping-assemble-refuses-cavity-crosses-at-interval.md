@@ -2,10 +2,13 @@
 id: a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval
 kind: issue
 title: A shell of an overlapping assembly builds at f64 and refuses CavityCrosses at Interval, one piece's cavity read against the other's wall
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+closed: 2026-12-06
+pr: 8511
+branch: shell/cavity-own-piece
 ---
 
 
@@ -39,3 +42,9 @@ is the old overlap; nothing new is said, and the shell is each piece's
 (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`). The gate should read a
 cavity against its own piece only; `ShellNaming::thickened` already maps
 solids.
+
+## Closed (2026-12-06, PR 8511)
+
+The cavity gate (`topo::shell::cavity_embedded`) now asks the self-intersection question once per operand solid, over that solid's faces only, following Ev's rule. The crossed bars hollow at f64 and at Interval (`a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval`), and a cavity that crosses its own piece still refuses, whichever piece is grafted first (`shell_cavity_embedded::a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first`).
+
+**The finding's premise was wrong.** f64's build was not following the rule: f64 never asks the cavity question at all (`CavityGate::at` reads `clearance_lane()`, which is `None` at f64; `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`). The two scalars disagreed because one asked and the other did not. Once f64 starts asking, it reads per solid too.

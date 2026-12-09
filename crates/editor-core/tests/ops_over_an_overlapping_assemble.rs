@@ -160,6 +160,20 @@ fn at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<usize, St
     }
 }
 
+/// The shell count of each solid of `id`'s output `port` at Interval,
+/// or its refusal.
+fn shells_at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Vec<usize>, String> {
+    let ev = crate::corpus::eval::<Interval>(doc);
+    match refusal(&ev, id) {
+        Some(why) => Err(why),
+        None => Ok(framed(&ev, id, port)
+            .body()
+            .solids()
+            .map(|(_, solid)| solid.shells.len())
+            .collect()),
+    }
+}
+
 /// The interference findings of the at-rest check over `doc` (every
 /// `⊔` in it, and the product) with `id`'s output `port` its product.
 fn interference(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> usize {
@@ -415,37 +429,25 @@ fn the_centre_cut_out_of_the_crossed_bars_leaves_four_stubs_touching_along_four_
     assert_eq!(interference(&doc, cut, 0), 1, "the ⊔'s one finding");
 }
 
-/// **A shell of the crossed bars builds at f64 and refuses at
-/// Interval**: at f64 each bar is hollowed alone (two solids of
-/// 4 − 3.8 × 0.8 × 0.8 each) and the `⊔`'s one finding is kept, per the
-/// rule (a cavity wall where the pieces already overlapped is the old
-/// overlap). At Interval it refuses `CavityCrosses` between one bar's
-/// cavity and the other's wall; each bar shelled alone builds there.
-/// Moves under
-/// `work/shell/a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval.md`.
+/// **A shell of the crossed bars hollows each bar, at f64 and at
+/// Interval** (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`): two solids of
+/// 4 − 3.8 × 0.8 × 0.8 each at f64, two solids of an outer shell and a
+/// cavity each at Interval, and the `⊔`'s one finding kept. Each bar's
+/// cavity is read against its own walls only; where the cavities
+/// overlap, the bars already did. Red at Interval on a cavity gate that
+/// reads one bar's cavity against the other's walls (`CavityCrosses`).
 #[test]
-fn a_shell_of_the_crossed_bars_builds_at_f64_and_refuses_at_interval() {
+fn a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval() {
     let hollow = BAR - 3.8 * 0.8 * 0.8;
-    let (doc, x, y, asm) = crossed("crossed-bars-shell");
-    let (whole, s) = shell(doc.clone(), asm);
-    let built = at_f64(&whole, s, 0).unwrap_or_else(|why| panic!("f64: refused: {why}"));
-    assert_eq!(built.solids, 2, "f64: one hollow per bar");
-    assert!(
-        (built.volume - 2.0 * hollow).abs() < 1e-9,
-        "f64: the volume {}",
-        built.volume
+    let (doc, _, _, asm) = crossed("crossed-bars-shell");
+    let (whole, s) = shell(doc, asm);
+    assert_built("the shell of the ⊔", &whole, s, 0, 2, 2.0 * hollow);
+    assert_eq!(
+        shells_at_interval(&whole, s, 0),
+        Ok(vec![2, 2]),
+        "Interval: each bar an outer shell and its cavity"
     );
-    assert_eq!(interference(&whole, s, 0), 1, "f64: the ⊔'s one finding");
-    let at = at_interval(&whole, s, 0);
-    assert!(
-        at.as_ref().is_err_and(|why| why.contains("CavityCrosses")),
-        "Interval: {:?}",
-        at.err()
-    );
-    for piece in [x, y] {
-        let (alone, s) = shell(doc.clone(), piece);
-        assert_built("a bar shelled alone", &alone, s, 0, 1, hollow);
-    }
+    assert_eq!(interference(&whole, s, 0), 1, "the ⊔'s one finding");
 }
 
 /// **A fillet of the crossed bars clear of the neighbour keeps the

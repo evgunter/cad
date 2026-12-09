@@ -5,7 +5,7 @@ title: blend size gate: a positive size under the band's zero still reaches a fa
 status: open
 opened: 2026-09-04
 priority: P1
-cost: D
+cost: M
 ---
 
 Both blend doors share `request_size`
@@ -109,3 +109,23 @@ band, an escalation before the arms) would answer this row for the
 chamfer, which is why S7 did not build it. The review of PR 8230
 (both reviewers) asked for it as the preferred fix; whichever shape this
 row takes, the chamfer's half is that decision.
+
+## Decided (VERDICT orchestrator, 2026-12-09): meter the size at the door
+
+Still true on main after GERM `[sizes]` S7 (PR 8230): `request_size`
+is `Size::given` and decides nothing on a band, so a size in
+`(0, ε]` — and at `Interval` a straddling setback — reaches the
+battery and reads a false fact. GERM's spec left this row its
+question. No ratified text governs a GIVEN size's band decision
+(`[sizes]` governs the mint; the `BlendError::Size` "not a metered
+predicate, deliberately" sentence is a FILLET-E1 code doc), so this is
+the orchestrator's call, taken on the dominant argument: the blend door
+is the one of three size doors that does not meter. `topo/src/shell.rs`
+mints through `Size::given` and then decides `shell_thickness` on the
+band (`ThicknessRefusal::{Size, Band}`), GERM's Q1 ruled that decision
+"a band question", and `revolve/tube.rs` refuses
+`NonpositiveWall { eps }`. Shape 1 above, on the shell pattern; the
+chamfer straddle is the same decision and is not split out. Shape 2
+(keep `> 0`, narrow the promise) leaves every predicate that quotes the
+size owing its own sub-band analogue, which the S7 reviewers had
+already started asking for.

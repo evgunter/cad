@@ -20,7 +20,7 @@ crates/geom-brep/src/pair_section/gap.rs 2
 crates/geom-brep/src/pair_section/winds.rs 2
 crates/geom-brep/src/pcurve.rs 1
 crates/geom-brep/src/pcurve_cache.rs 5
-crates/geom-brep/src/pcurve_cache/speed.rs 3
+crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/props/curved.rs 11
 crates/geom-brep/src/tangent.rs 1
 crates/geom-core/src/linalg/rigid_motion.rs 5

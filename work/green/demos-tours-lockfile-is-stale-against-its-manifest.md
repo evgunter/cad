@@ -35,3 +35,24 @@ The lock regenerated and committed, and whatever let it drift found: the
 PR gate lints and tests `demos/tour` only when a diff touches it
 (`docs/prompts/implementer-discipline.md`), so a workspace crate gaining
 a dependency does not ask the tour's lock.
+
+## 2026-12-07: three more roots, same class (from TESSLANE)
+
+Found by a TESSLANE reviewer on PR 8686 and re-measured by the
+orchestrator on main `312747b9e04` with
+`cargo metadata --locked --offline --format-version 1` in each excluded
+root: `tools/tess-meter`, `tools/k-lint` and `benches` refuse ("cannot
+update the lock file … because --locked was passed"); `demos/tour`,
+`demos/wild`, `tools/tess-lint` and `interval-transcendentals` pass.
+
+- `tools/tess-meter` and `benches`: the `topo` entry lacks `"libm"`.
+  `crates/topo/Cargo.toml` gained `libm = { workspace = true }` in
+  `f023adc9` (2026-12-05, by `git log -S`, the reviewer's read).
+- `tools/k-lint`: lacks `strum` and its proc-macro tree.
+
+The three locks are regenerated in the PR that adds this section
+(additions only; `tools/k-lint`'s new entries are held to versions a
+committed lock on main already carries). What let them drift is as
+above and is not fixed there: `ci.yml`'s tools step runs plain
+`cargo test` in each root, with no `--locked`, so the runner rewrites
+the lock silently and nothing goes red.

@@ -478,7 +478,7 @@ fn cup_with(shell: impl FnOnce(RecipeNodeId) -> AuthoredNode) -> (ProfileDoc, Re
 fn the_refusals_are_typed_and_their_texts_pinned() {
     // (a) a name the target never minted — Vanished through N5.
     let piece = fixture::no_piece_of(&cup::document().doc);
-    let ghost = |blank| fixture::fname(blank, RoleSeg::Lateral(piece.into()));
+    let ghost = |blank| fixture::fname(blank, RoleSeg::Lateral(piece.clone().into()));
     let (doc, n) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), vec![ghost(blank)]));
     let e = refusal(&doc, n);
     let blank = test_utils::refusal::tag(blank_of(&doc).0.digest());
@@ -811,7 +811,7 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     ));
     // The outer wall: the meridian's second segment, at r = 1/2.
     let wall_piece = fixture::piece(&r.doc, tube, 0, 1);
-    let wall = editor_core::band(tube, wall_piece);
+    let wall = editor_core::band(tube, wall_piece.clone());
     let shell = r.insert(Node::shell(
         editor_core::Operand::output(tube, 0),
         fixture::len(0.0625),

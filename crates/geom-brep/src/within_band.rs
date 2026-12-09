@@ -22,8 +22,9 @@
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
 //!
-//! The answer carries no scalar. A scalar reaches the reader through its
-//! value channel, by [`ScalarLanes::within_band`].
+//! No scalar comes back: *within* carries only the margin the deciding
+//! stage read, for the row a caller mints of it. A scalar reaches the
+//! reader through its value channel, by [`ScalarLanes::within_band`].
 
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
@@ -44,7 +45,11 @@ mod rows;
 pub enum BandReading {
     /// Every point of the carrier over the span is within the band of
     /// the surface.
-    Within,
+    Within {
+        /// The margin of the stage that decided it: the worst of a closed
+        /// form's Zeros, or the enclosure's decided bound.
+        margin: MarginDiag,
+    },
     /// A point of the carrier over the span lies past the band's
     /// escalation, decided on its distance from the surface.
     Off {
@@ -103,7 +108,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
         Ok(reading) => geom_core::k_stats::answered(
             "within_band",
             match reading {
-                BandReading::Within => geom_core::Sign::Zero,
+                BandReading::Within { .. } => geom_core::Sign::Zero,
                 BandReading::Off { .. } => geom_core::Sign::Positive,
             },
         ),
@@ -123,8 +128,8 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<BandReading, BandRefusal> {
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms read a plane, a torus or a sphere only, each one sheet.
-    if closed_form_lies(&Span::new(carrier, params), surface, band) {
-        return Ok(BandReading::Within);
+    if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
+        return Ok(BandReading::Within { margin });
     }
     if let Some(margin) = measured_miss(carrier, params, surface, band) {
         return Ok(BandReading::Off { margin });
@@ -138,7 +143,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         band,
     );
     match enclosure {
-        Ok(()) => Ok(BandReading::Within),
+        Ok(margin) => Ok(BandReading::Within { margin }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
         Err(AnalyticRung3Refusal::Escalated {
             operand: Some(_),
@@ -161,7 +166,7 @@ pub(crate) fn as_limb(
     read: Result<BandReading, BandRefusal>,
 ) -> Result<(), AnalyticRung3Refusal> {
     match read {
-        Ok(BandReading::Within) => Ok(()),
+        Ok(BandReading::Within { .. }) => Ok(()),
         Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -179,44 +184,52 @@ pub(crate) fn as_limb(
 /// a conic's first harmonic against a quadric at a constant residual
 /// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
 /// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
-/// its other classes. `false` hands on, whatever the shape read: this
-/// stage proves only that the span lies within the band.
-fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band) -> bool {
+/// its other classes, and answers the worst of the Zeros the claim rests
+/// on: the constant's two ends, with the coaxial or parallel reading
+/// (and a cone's reach) where there is one, or the meridian deviation.
+/// `None` hands on, whatever the shape read: this stage proves only that
+/// the span lies within the band.
+fn closed_form_lies<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<MarginDiag> {
     let carrier = span.carrier();
-    let Some(conic) = carrier.conic() else {
-        return false;
-    };
+    let conic = carrier.conic()?;
     match surface {
-        geom::Surface::Plane { frame, .. } => matches!(
-            pose::plane_conic_offset_as(
-                "within_band_plane_parallel",
-                "within_band_plane_offset",
-                &conic,
-                (frame.origin(), frame.axis()),
-                band,
-            ),
-            Ok(Some(pose::Constant::Lies))
-        ),
+        geom::Surface::Plane { frame, .. } => match pose::plane_conic_offset_as(
+            "within_band_plane_parallel",
+            "within_band_plane_offset",
+            &conic,
+            (frame.origin(), frame.axis()),
+            band,
+        ) {
+            Ok(Some(pose::Constant::Lies(margin))) => Some(margin),
+            _ => None,
+        },
         // A torus holds its ring (`geom::RingTorus`), so its shapes read
         // against the ring with no convention to decide first.
         geom::Surface::Torus { .. } => {
             let &geom::Curve3::Circle(circle) = carrier else {
-                return false;
+                return None;
             };
-            matches!(
-                pose::circle_torus_shape_as(
-                    (
-                        "within_band_torus_tilt",
-                        "within_band_torus_offset",
-                        "within_band_torus_constant",
-                        "within_band_meridian",
-                    ),
-                    &circle,
-                    surface,
-                    band,
+            match pose::circle_torus_shape_as(
+                (
+                    "within_band_torus_tilt",
+                    "within_band_torus_offset",
+                    "within_band_torus_constant",
+                    "within_band_meridian",
                 ),
-                Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies) | pose::CircleTorus::Meridian)
-            )
+                &circle,
+                surface,
+                band,
+            ) {
+                Ok(
+                    pose::CircleTorus::Coaxial(pose::Constant::Lies(margin))
+                    | pose::CircleTorus::Meridian(margin),
+                ) => Some(margin),
+                _ => None,
+            }
         }
         // A conic against a quadric reads its first harmonic, through the
         // harmonic ladder where the conic's lane carries one. Limb 2
@@ -227,32 +240,31 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
         geom::Surface::Sphere { .. }
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. } => {
-            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface) {
-                Some(pose::QuadricHarmonics::First(first)) => (first, None),
-                Some(pose::QuadricHarmonics::Lane { h, noise, cone }) => {
+            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
+                pose::QuadricHarmonics::First(first) => (first, None),
+                pose::QuadricHarmonics::Lane { h, noise, cone } => {
                     match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
                         Ok(Some(first)) => (first, cone),
-                        Ok(None) | Err(_) => return false,
+                        Ok(None) | Err(_) => return None,
                     }
                 }
-                None => return false,
             };
-            matches!(
-                pose::harmonic_constant_as(
-                    (
-                        "within_band_noise",
-                        "within_band_coaxial",
-                        "within_band_constant",
-                        "within_band_cone_on_surface",
-                    ),
-                    &first,
-                    cone,
-                    band,
+            match pose::harmonic_constant_as(
+                (
+                    "within_band_noise",
+                    "within_band_coaxial",
+                    "within_band_constant",
+                    "within_band_cone_on_surface",
                 ),
-                Ok(Some(pose::Constant::Lies))
-            )
+                &first,
+                cone,
+                band,
+            ) {
+                Ok(Some(pose::Constant::Lies(margin))) => Some(margin),
+                _ => None,
+            }
         }
-        _ => false,
+        _ => None,
     }
 }
 
@@ -296,9 +308,14 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     shares.into_iter().find_map(|k| {
         let t = t0 + (t1 - t0) * k;
         let q = lift(carrier.eval(t));
-        let (num, den) = chart
+        let at = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let pose = chart
             .form
-            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()])?;
+            .pose([&[at(q.x)], &[at(q.y)], &[at(q.z)]], &[1.0], at);
+        let (num, den) =
+            chart
+                .form
+                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
         let value = *num.first()? / *den.first()?;
         let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
         match decide_reported(

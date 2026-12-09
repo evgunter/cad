@@ -1,11 +1,11 @@
 ---
 id: the-scalar-lift-convention-mints-doors-faster-than-consumers
 kind: issue
-title: Measured: of the eight map_scalar rungs scalar_lift.rs's convention names, one has a production consumer outside its crate; both top rungs have no non-test consumer anywhere
+title: scalar_lift.rs's convention text is stale: a dead work/props pointer, SketchPlane::try_map (deleted), and 'no fallible twin' beside Circle/Ellipse::try_map_scalar
 status: open
 opened: 2026-09-12
 priority: P1
-cost: D
+cost: E
 ---
 
 
@@ -307,3 +307,18 @@ What this leaves: `ValidatedProfile::lift_onto` keeps one production
 consumer, `sweep`'s loft at an enclosure scalar (`loft.rs`, the
 enclosure arm), which INLANE's `the-pinned-profile-lift-launders-at-sym`
 now tracks alone; `ProfileLoop::map_scalar` keeps its consumers.
+
+## Re-scoped (VERDICT triage, 2026-12-09)
+
+The headline no longer holds: both top rungs have production consumers
+outside `geom` (`Curve3::map_scalar` in `step-import`'s `on_built.rs`,
+`knot_split.rs`, `signed_zero.rs`; `Surface::map_scalar` in
+`topo/src/props/quad_lane.rs` and `editor-core/src/drive.rs`), and so
+do `NurbsCurve3`, `Frame` and `UnitVec3` rungs (re-counted by grep).
+With the "mostly unconsumed" premise gone, the question of which rule
+wins has no evidence left, and neither rule is ratified. What remains
+is the convention's own text in `crates/geom/src/scalar_lift.rs`'s
+module docs: it points at a deleted `work/props/` row, names
+`profile`'s `SketchPlane::try_map` (deleted), and says no `map_scalar`
+rung has a fallible twin, where `Circle`/`Ellipse::try_map_scalar`
+exist (`conic.rs`, consumed in `topo/src/clearance.rs`).

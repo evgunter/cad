@@ -314,10 +314,17 @@ macro_rules! each_cited {
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
                     CarryRefusal::Unmapped { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
-                // A found row indexes the run's working set, and the other
-                // refusals' cells are images in the result or cells the op
-                // minted.
-                (RefusedRow::Carried(_) | RefusedRow::RingTie(_) | RefusedRow::Found, _) => {}
+                // A found row indexes the run's working set, a parted one
+                // the result's records, and the other refusals' cells are
+                // images in the result or cells the op minted.
+                (
+                    RefusedRow::Carried(_)
+                    | RefusedRow::RingTie(_)
+                    | RefusedRow::Found
+                    | RefusedRow::PartingReread
+                    | RefusedRow::PartingMerge,
+                    _,
+                ) => {}
             },
             BooleanError::TornComponent { operand, shell }
             | BooleanError::ShellWitnessExhausted { operand, shell, .. }
