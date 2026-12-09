@@ -2,7 +2,9 @@
 id: a-failed-local-certificate-answers-split-with-no-ground
 kind: issue
 title: A local certificate that fails answers Split with no ground, so the engine learns that no cell of any size will certify only by reaching the depth floor or the budget: where a refusing ask's seconds go
-status: open
+status: closed
+pr: 8784
+closed: 2026-12-08
 opened: 2026-11-21
 priority: P1
 cost: H
@@ -500,3 +502,17 @@ python3 measure/split-ground/sg-groups.py $S/log   # splits by reason group and 
 python3 measure/split-ground/sg-safe.py $S/log     # per refusing pair: each ground's first depth
 python3 measure/split-ground/sg-dear.py $S/log     # each dear refusing ask by pair and reason
 ```
+
+## Closed (2026-12-08, EMBEDWALK orchestrator)
+
+The 12-08 census leaves this unit little saving of its own. The provably safe early refusals are:
+- both parts `Structural`: the engine already refuses these at once;
+- a margin wholly in band: never occurs;
+- the strip end's corner lean: 0.18 s over 20 floor asks.
+
+`Outcome::Split` already carries its `refine` side. The cost lives in two rows, and this unit closes into them:
+
+- `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor`: 65% of refusing splits and 63% of refusing seconds. That row's design fork is next.
+- `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided`: the residue.
+
+Not established: which change turned the ball-and-donut asks' faces from `Structural` (refused at the root in under 0.5 s on 11-25) into presented by curves, walking 1,250–3,515 s to the floor. The change is in the soundness direction, since a refusal now reads as a presentation, but its cost is the dear asks. No bisect was run.

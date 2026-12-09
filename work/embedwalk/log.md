@@ -134,3 +134,9 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - The cone cavity is still 8–9 s at opt 0. Its residue is EMBED's P2 `the-conical-wedges-certificate-time-is-its-curved-edges-graph-read`; EMBED to weigh raising it.
 - 2026-12-08 — PR 8782 merged on a green gate. The cavity worktree and its 28 GB target are removed. No local lane is running; 8769 waits on EMBED's 8643.
 - 2026-12-08 — `split-ground` re-measure dispatched to Opus 5.5, CI-only, for the P1 `a-failed-local-certificate-answers-split-with-no-ground`. The row's standing plan is to re-measure on main before cutting anything; the last census was 11-25, and PR 7627, 8703, 8707 and 8722 have landed since. The instrument is carried onto main as `embedwalk/split-ground-instrument-2`, and the census also counts the extent-rounding class. Tracker-only PR; orchestrator's read.
+- 2026-12-08 — PR 8784 (split-ground re-measure; orchestrator's read): merged, and the unit is closed into its two rows.
+  - **Results.** Refusing gate asks dropped from 252 to 52 and floor asks from 235 to 36. Five sphere-against-torus asks now walk to the floor at 1,250–3,515 s each; on 11-25 their faces were `Structural` and refused at the root.
+  - **Extent-rounding class:** 65% of refusing splits, so its design fork is next.
+  - **Residue:** the new P1 sphere-against-torus row.
+  - The census misses at least six asks of two dear tests, because the 3 h cap cut them off. Reruns 48173122970 and 48175332153 had not finished at the time of writing.
+  - Instrument kept: `embedwalk/split-ground-instrument-2`.
