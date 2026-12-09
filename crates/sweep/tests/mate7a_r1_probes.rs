@@ -490,9 +490,8 @@ fn an_arch_started_inside_the_stem_glues_to_the_same_volume() {
 /// but where the arch leaves the fork its core runs tangent to the
 /// stem's and its tube 8 mm inside the stem's, a near tube-circle
 /// tangency, and the accounting over the smaller torus's ball refuses
-/// `CellBudget` at the compiled ε, on the tube at 1e-6
-/// (`work/secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band.md`)
-/// and at 1e-12 on the thin stem's torus,
+/// `CellBudget` at the compiled ε and at 1e-6, and at 1e-12 stops on
+/// the thin stem's torus,
 /// as a cylinder × sphere pose near its node does
 /// (`work/sect/a-cylinder-sphere-march-near-its-node-costs-seconds-and-refuses-by-budget.md`).
 /// This row pins that stop: it goes red the day the door carries the

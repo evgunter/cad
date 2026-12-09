@@ -843,7 +843,9 @@ impl Hessian {
         match *surface {
             Surface::Plane { .. } => Some(Self::Zero),
             Surface::Sphere { radius, .. } => Some(Self::scaled(radius.get())),
-            Surface::Cylinder { frame, radius, .. } => Some(Self::axial(frame.axis(), radius.get())),
+            Surface::Cylinder { frame, radius, .. } => {
+                Some(Self::axial(frame.axis(), radius.get()))
+            }
             Surface::Torus { .. }
             | Surface::Cone { .. }
             | Surface::Spindle { .. }
@@ -3561,14 +3563,20 @@ pub(super) mod tests {
         let radius = rng.log_uniform(0.05, 2.0);
         match rng.below(3) {
             0 => Surface::Plane { frame },
-            1 => Surface::Sphere { frame, radius: geom::Radius::fixture(radius, geom_core::Tol::witness()) },
-            _ => Surface::Cylinder { frame, radius: geom::Radius::fixture(radius, geom_core::Tol::witness()) },
+            1 => Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            },
+            _ => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            },
         }
     }
 
     /// **The one-point reading holds the quantity at every point**,
     /// counterexample search: plane, sphere and cylinder pairs about
-    /// origins from zero to tens of kilometres out, a third of them with
+    /// origins from zero to a thousand kilometres out, a third of them with
     /// near-parallel axes and a seventh sharing a frame (coaxial,
     /// concentric, a plane through a centre), over boxes from a micron
     /// to ten metres. At each of 27 points of a box, corners among them,
@@ -3580,10 +3588,11 @@ pub(super) mod tests {
         let mut rng = test_utils::fuzz::start("one-point graph quantity");
         let replay = test_utils::fuzz::replay();
         for case in 0..test_utils::fuzz::scaled(700) {
-            let far = match case % 4 {
+            let far = match case % 6 {
                 0 => Point3::origin(),
                 1 => Point3::new(1e3, -7e2, 3e2),
                 2 => Point3::new(4.9e4, 1.0, -3e4),
+                3 => Point3::new(1e6, -1e6, 5e5),
                 _ => Point3::new(0.3, 0.2, 0.1),
             };
             let s1 = drawn_quadric(&mut rng, far, None);
