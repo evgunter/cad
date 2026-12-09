@@ -486,7 +486,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::NodeUnbuilt {
                 a_face: face,
                 b_face: face,
-                why: topo::NodeWhy::OnBoundary(topo::Operand::A),
+                why: topo::NodeWhy::Corner(topo::Operand::A),
             },
         ),
         (

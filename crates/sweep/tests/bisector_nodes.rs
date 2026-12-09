@@ -543,7 +543,7 @@ fn a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
                         matches!(
                             r,
                             Err(topo::BooleanError::NodeUnbuilt {
-                                why: topo::NodeWhy::OnBoundary(operand),
+                                why: topo::NodeWhy::Corner(operand),
                                 ..
                             }) if operand == named
                         ),
@@ -995,7 +995,7 @@ fn a_bores_steep_mouth_through_the_nodes_builds() {
             matches!(
                 got,
                 Err(topo::BooleanError::NodeUnbuilt {
-                    why: topo::NodeWhy::OnBoundary(topo::Operand::A),
+                    why: topo::NodeWhy::Corner(topo::Operand::A),
                     ..
                 })
             ),
@@ -3029,7 +3029,7 @@ fn an_edge_along_a_branch_through_a_node_refuses_typed() {
             let want = if along {
                 topo::NodeWhy::EdgeAlongBranch(mitre)
             } else {
-                topo::NodeWhy::OnBoundary(mitre)
+                topo::NodeWhy::Corner(mitre)
             };
             assert_eq!(why, want, "{what}, {op}");
         }
