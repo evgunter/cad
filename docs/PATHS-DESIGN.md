@@ -65,10 +65,10 @@ not.
   `.turn(δ)`: fixed from the incoming bearing). The
   SELF-AIMING legs — those whose data fix their own
   departure (`line_to`, `arc_onto`, `arc_to` in the
-  `Bulge`/`Via`/`Center` modes) — depart a Point, where they are
-  the "sugar that computes" its angle, and also a Directed tip of
-  either mode, where what their data derive is CHECKED against
-  the bound bearing instead (§2 Legs).
+  `Bulge`/`Via`/`Center` modes) — depart a Point, where they
+  derive the outgoing bearing from their own data, and also a
+  Directed tip of either mode, where what their data derive is
+  CHECKED against the bound bearing instead (§2 Legs).
 - **Closed** — the loop, once a step targets `Start`. Nothing
   follows it.
 
