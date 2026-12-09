@@ -2,7 +2,8 @@
 id: a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor
 kind: issue
 title: A pair whose extent no rate can lever past the departure threshold is halved to the depth floor
-status: open
+status: parked
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
 opened: 2026-12-07
 priority: P1
 cost: M
@@ -76,3 +77,13 @@ population with the gate's ask ported:
 The arms that do not lever at the extent are those this row's fork
 names: a `Departs::Clear` reading in `read_apart`, a `Vacuous` cell,
 `tied_apart` and the lens's `pencil`. The census lists them.
+
+## Parked (2026-12-08, EMBEDWALK orchestrator)
+
+No design fork is needed here: Ev has already ruled on the lever. On PR 8452 (2026-12-06), `[topology.tiers]` was re-aimed so that "no length gates a cell's certificate".
+- Each boundary part that does not meet what the faces share is asked its distance to the other face.
+- A face with no such part, like the ball's cap bounded by one closed edge, is asked the distance of its farthest point.
+
+EMBED's unit `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs` (PR 8408, in flight) builds those asks and takes out the extent lever this row's pairs fail on.
+
+This row waits on that unit. When it lands, re-run the split-ground census (`embedwalk/split-ground-instrument-2`, or its successor on the new reading) on the ball-and-donut asks, then either close this row or re-scope it to what still reaches the floor.

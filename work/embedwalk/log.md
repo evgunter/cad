@@ -140,3 +140,4 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - **Residue:** the new P1 sphere-against-torus row.
   - The census misses at least six asks of two dear tests, because the 3 h cap cut them off. Reruns 48173122970 and 48175332153 had not finished at the time of writing.
   - Instrument kept: `embedwalk/split-ground-instrument-2`.
+- 2026-12-08 — The extent-rounding row is parked on EMBED's `the-embedding-question-levers-…` unit (PR 8408), not sent to designers. Ev's ruling on PR 8452 already takes the extent lever out ("no length gates a cell's certificate"), and a face with no free boundary part is asked its farthest point's distance. The fork this log called "next" above is moot. When 8408 lands, re-run the census on the ball-and-donut asks.
