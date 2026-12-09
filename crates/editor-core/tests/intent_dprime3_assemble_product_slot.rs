@@ -2004,11 +2004,6 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         product.census,
         product.coincidences
     );
-    let findings = crate::fixture::at_rest(&d, &ev).unwrap_or_else(|e| panic!("it gathers: {e}"));
-    assert!(
-        findings.is_empty(),
-        "the at-rest check is quiet: {findings:?}"
-    );
     let report = editor_core::run_checks(
         &d,
         &ev,
@@ -2017,6 +2012,13 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         Tol::witness(),
     )
     .expect("the checks run");
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.check != editor_core::CheckId::AtRest),
+        "the at-rest check is quiet: {report}"
+    );
     let rows: Vec<_> = report
         .findings
         .iter()
