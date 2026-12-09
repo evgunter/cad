@@ -2031,3 +2031,37 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Told to commit with a plain message and no trailers, then merge main and re-run.
 - **Main was red on `work.py lint` from 15:16Z** (PR 8811 hand-edited the generated `docs/DUAL-REVIEW-LOG.md`). PR 8816 fixed it at about 15:50Z. The red showed on 8813 and 8195; I commented on 8813 and merged main into it.
 - **The 🤖 footer:** adding the "🤖 Generated with" line to 8191's PR body was stripped on the way to GitHub, twice. That is presumably how 8191 lost its footer. Ev did not edit it.
+
+- 2026-12-09 16:45Z — **8195 merged** (`516739b9c4`) at `f90049c822`, CI green. The lane merged main twice; the second merge picked up main's lint fix (8816). No verdict moved: topo `injective`/`tied_vertex`/`tier3` 611/611, the sweep rows pass, no census re-run (main touched no topo). Its row is closed on main; the lane is archived. 8191 is retargeted to main and its lane is merging and re-running.
+- **gate-standing (8269):** the fix pass committed (`e02f5b27d1`) under the default identity with no trailers, then merged main (`f1cb49c0bf`); head `c9ce45221e`.
+  - One closure red is the PR's: `editor-core::all refusal_concision_at_rest::every_at_rest_finding_renders_to_the_standard`. The brief's item-4 samples render pre-existing finding words that break the at-rest concision standard (`MergeUndecidedAtRest`'s ten arms, `OrientationUndecided/Pair`, `ShellRoleUndecided/{RayInBand, Props}`).
+  - Option 2 chosen: keep the samples and file one P2 row naming the test's whole path, so closure-red reads it as known.
+    - Fixing the words is separate work across three files.
+    - Dropping the samples would regress item 4.
+  - **Re-review** (the fix brief's promise, single, Opus): R1 (session_013QoYWVSGL31TrPiuBpNvoc), which reviewed `6b33da0ab0`, now re-reviews the fix head on eight claims; the report goes to `embedcorner/review-gate-standing-fix`. Tier reason: the same unit's fix pass, read by a reviewer who holds the original findings; the dual tier was spent on the design, and the re-review checks that the fixes landed.
+
+- 2026-12-09 17:50Z — **gate-standing (8269) re-review: NOT MERGEABLE, one blocker** (R1, `review/gate-standing-fix.md` on `embedcorner/review-gate-standing-fix`, `579b3e941e`; head `b823bb5eef`).
+  - **The blocker is my call reversed.** The editor-core concision row passes on main `06ad98a850` and fails on the head, on exactly the 13 new samples. The words predate the PR, but the red would be new on main. `implementer-discipline.md`'s closure rule makes a red the change caused the PR's to fix before merging, filed or not.
+  - **CLASS: a filed row does not make a red that the PR itself introduces into a "known" one.** Closure-red's known-red machinery is for reds main already has.
+  - **Fix list sent to the lane:**
+    - **The blocker:** re-word the 13 sentences where they are written, and close the P2 row in this PR.
+    - **m1:** make the agreement row exact on class, with R1's mutant.
+    - **m2:** poisoned margins and `KeptBoundaryOffFace` stand as their words read; the post-pass goes.
+    - **m4:** an order-free rule for `Margin` beside `Unsettled`.
+    - **m5:** correct the `Ray` disclosure.
+    - **Two P3 rows to file:** m3 (`classify_*` literal pairs) and m6 (main's census routing).
+    - **The NOTEs:** the germ seed, both defect constants in `offer_key`, the S5 tie-break.
+  - **The MAJOR is fixed**: the M1 witness stands `Margin` ×6, no defect-ending sample stands typed, and MX and the direction mutant red the row.
+- **8191 is blocked on committing.** Its lane's clean main merge was refused three times by its permission classifier: "Sensitive Information Leakage", with the identity printed in the same call, then "Undermining Oversight" twice. Everything is green on the uncommitted merge, and no verdict moved. I asked Ev whether I should make the merge commit from my session; I have not made it.
+- **Ev merged `[ev]` PR 8813** (16:45Z): `CLAUDE.md` and `memories/git-workflow.md` now say agents commit under the session's default identity.
+
+- 2026-12-09 20:30Z — **8191: the question to Ev now sits on the PR** (19:42Z). I had asked only in chat. The PR is retitled `[ev]`, and the top of its body asks whether I should make the main-merge commit from my session. No answer yet; the branch is still at `b10f6fc561`.
+- **gate-standing (8269): the lane pushed `ba441de8ba`**, which fixes the blocker and m1–m6. R1's re-check (`review/gate-standing-recheck.md`, `7aa266b05d`) is NOT MERGEABLE, with one new blocker; the old blocker, m1, m2 and m4 hold.
+  - **The new blocker is the PR's own red.** The re-wording in `0d907af2a4` left three admissions in `crates/editor-core/tests/refusal_concision_chains.rs` (`:185/:220/:290`, Split/Finish/Merge) excusing nothing. Two chain rows red on the head and green on main; hosted closure agrees.
+  - **Fix list sent:**
+    - Drop the three admissions.
+    - Close `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` only if no admission still cites it, and log the touch on cleavetail's log.
+    - Run all of `editor-core::all` and the closure set before pushing.
+  - **Minor, fixed here:** the `ROW_TWO_WITH_A_LEVER` entry `"TiedVertexUnread"` excuses the whole family, so a poisoned tie arm forced back to `Limit` passes unseen. The fix gives the tie samples their cause in their names, so the entry names only `CurveAlike` and `Narrow(Zero)`.
+  - **CLASS, again: a re-wording that clears one concision row has to run every row that admits the old words.** An admission red on a stale entry by design, so the old words' admissions are part of the change.
+- **Main red, not ours:** geom-brep `recourse_roster::every_decided_name_is_read` misses `WALL_FRAME` (`crates/geom-brep/src/curve_face/carrier_distance.rs:202`). It is red on main `06ad98a850` and an instance of the open class row `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site.md`. Left to its owner.

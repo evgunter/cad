@@ -488,18 +488,19 @@ impl<T: Decide> Lift<T> {
     ///
     /// A held line is an image's coordinate line
     /// ([`Pcurve::coordinate_line`]: an iso image's, or a harmonic's with
-    /// a constant channel). An image stores no ends, so this is where
-    /// every reader of a corner reads it: the rectangle certificate
+    /// a constant channel). An image stores no ends, so a reader of a
+    /// corner reads it here: the rectangle certificate
     /// (`props::quad_lane`), the loop polygon (`chart_region`), the spline
     /// trim's chain (`spline_trim`), the corners two spline walls share
     /// (`boolean::spline_known`), an offset's extracted row
-    /// (`replace_face`) and the injectivity certificate's image ends
-    /// (`clearance::boundary_of`). The meet of two held lines has one
+    /// (`replace_face`) and the embedding certificate's whole-patch test
+    /// (`clearance`); its boundary reads the joint's whole reading
+    /// ([`Lift::joint_reading`]). The meet of two held lines has one
     /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
     /// [`Lift::stored_corners`] each read. A face's chart extent
     /// (`clearance::extent_of`) meets a corner of its own, where a held
     /// line meets any row moving monotonically on it: the overlap of the
-    /// two rows' end enclosures.
+    /// two rows' end enclosures, which this meet does not reach.
     ///
     /// # Panics
     ///
@@ -527,6 +528,39 @@ impl<T: Decide> Lift<T> {
         match self.corner(i, End::Exit) {
             Some((meet, _)) => meet,
             None => self.rows[i].entry_exit_points().1,
+        }
+    }
+
+    /// **The joint at one end of row `i`, whole**: its chart point
+    /// ([`Lift::joint_point`] at the entry, [`Lift::exit_point`] at the
+    /// exit), and the two images' own values there, the arriving row's
+    /// exit and the leaving row's entry. Where row `i` has no neighbour
+    /// at that end (an open run's end, the closure joint of a loop that
+    /// winds a period), its own value stands for both. Row `i`'s exit
+    /// and the next row's entry read one joint, the same three points;
+    /// at a winding loop's closure there is no next row, and the last
+    /// row's exit and the first row's entry each read their own value.
+    ///
+    /// What a reader that works in enclosures reads a joint as: their
+    /// hull holds the meet and each image's end, so it holds one reading
+    /// of the joint and never two to compare.
+    ///
+    /// # Panics
+    ///
+    /// Where `i` is not a row of the chain.
+    #[must_use]
+    pub(crate) fn joint_reading(&self, i: usize, exit: bool) -> [Point2<T>; 3] {
+        let own = self.rows[i].entry_exit_points();
+        if exit {
+            let leaving = self
+                .after(i)
+                .map_or(own.1, |j| self.rows[j].entry_exit_points().0);
+            [self.exit_point(i), own.1, leaving]
+        } else {
+            let arriving = self
+                .before(i)
+                .map_or(own.0, |j| self.rows[j].entry_exit_points().1);
+            [self.joint_point(i), arriving, own.0]
         }
     }
 
