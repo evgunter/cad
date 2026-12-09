@@ -1,26 +1,24 @@
 //! **A drum pair a hair short of square reads its pierces' sector side
-//! one order down.** The drum `cyl(0.5, 1.0)` against itself, B turned
-//! about `x` by `π/2 − δ` and moved by `(0.3, 0.2, 0.1)`. A's seam
-//! pierces B's wall twice, and at each pierce the section leaves along
-//! A's sector bisector to within the miss: the bisector departs B's
-//! tangent plane at a slope of about `0.92·δ`, its rise over the arm
-//! decided at the run band, while its curvature charge `s²·R/4` is
-//! decided Zero. That charge's Zero ties the bound, and its jet (its
-//! rise and its parting together, at the arm) decides the side, as the
-//! square pose's first-order tie is decided by its parting. So both
-//! member orders of the union build at the crossed cylinders' sliced
-//! volume (`common::crossed_cylinders`).
+//! by the bound's departure.** The drum `cyl(0.5, 1.0)` against itself,
+//! B turned about `x` by `π/2 − δ` and moved by `(0.3, 0.2, 0.1)`. A's
+//! seam pierces B's wall twice, and at each pierce the section leaves
+//! along A's sector bisector to within the miss: the bisector departs
+//! B's tangent plane at a slope of about `0.92·δ`, while its curvature
+//! charge `s²·R/4` is decided Zero. A bound with a curve behind it reads
+//! its side where that curve goes past the pierce, by its departure
+//! (`boolean::sectors::side_read`); a bound that reaches the charged
+//! reading instead (`charged_read`) is refused on the charge's Zero.
+//! Where the departure decides, both member orders of the union build at
+//! the crossed cylinders' sliced volume (`common::crossed_cylinders`).
 //!
-//! - `δ = 1e-6`: both orders build SOUND at the default band; at 1e-6
-//!   the first order is in its zero band and the tie is the band's,
-//!   and the body's enclosure is wider than the shared budget (pinned);
-//!   at 1e-12 no departure reads the bound's side and the charge's Zero
-//!   refuses (pinned).
+//! - `δ = 1e-6`: the departure decides at the default band and both
+//!   orders build SOUND; at 1e-6 the body's enclosure is wider than the
+//!   shared budget (pinned); at 1e-12 the bound reaches the charged
+//!   reading, which refuses the charge's Zero (pinned).
 //! - `δ ≈ 2.68e-8`, the turn `1.5707963` the pose was filed at: its
-//!   first-order rise (8.4e-9) is in the default band, and the sector
-//!   bound's side is read where its curve goes past the pierce, by its
-//!   departure (`boolean::sectors::side_read`), so both orders build
-//!   SOUND there too.
+//!   first-order rise (8.4e-9) is in the default band, and the departure
+//!   decides, so both orders build SOUND there too, and at 1e-12 as well:
+//!   the turn closer to square builds where the microradian turn refuses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -87,20 +85,21 @@ fn sound(turn: f64) {
     }
 }
 
-/// **A microradian short of square, the charge's Zero is read by the
-/// jet.** Read with the charge's Zero refused rather than tied, both
-/// orders refuse `CurvedSectorSideUnsupported` on a charge of 1.05e-13
-/// at the default band.
+/// **A microradian short of square, the departure decides the bound's
+/// side at the default band**, and both orders build SOUND. At 1e-12 the
+/// bound reaches the charged reading, which refuses the charge's Zero
+/// (1.05e-13) in both orders.
 #[test]
 fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     // Pinned red at 1e-6: the union's enclosure holds the closed form and
     // is wider than the row's ceiling
     // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    // Pinned red at 1e-12: no departure reads the sector bound's side there,
-    // and the charged reading refuses the charge's Zero
+    // Pinned red at 1e-12: the sector bound reaches the charged reading
+    // there, which refuses the charge's Zero
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
     let eps = Tol::witness().eps();
-    let says: &[&str] = if eps == 1e-12 {
+    // The pins hold `A ∪ B`'s stop alone.
+    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
         &[
             "A ∪ B: ERR CurvedSectorSideUnsupported",
             "MarginDiag(Value(1.04999999",
@@ -125,14 +124,14 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
 #[test]
 fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     let eps = Tol::witness().eps();
-    if eps == 1e-12 {
+    if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
         println!(
-            "SKIPPED at ε {eps:e}: both orders build SOUND at the closed form, at six minutes \
-             a boolean; the microradian turn's row reads the same jet"
+            "SKIPPED at ε {eps:e} for its cost alone (878 s, probe 48283270613): both orders \
+             build SOUND at the closed form there, and no other row stands in for it"
         );
         return;
     }
-    if eps == 1e-6 {
+    if test_utils::kernel_limit::at_row(eps, &[1e-6]) {
         let (a, b, want) = drums(FILED_TURN);
         for (label, r) in unions(&a, &b) {
             let line = outcome(r, want, Tol::witness());
@@ -153,16 +152,18 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// and its partner's part there is bounded by the section, a row no
 /// carrier signs (`injective::unsigned_by_row`): no arm reads the cells
 /// holding that vertex at any depth, so the walk refuses on reaching
-/// them, about 140 splits in. Read at the depth floor instead, each ask
-/// took over 1,000 splits to the same refusal.
+/// them, under 256 splits in at the default band. Read at the depth floor
+/// instead, each ask took over 1,000 splits to the same refusal.
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
-    // Pinned red at 1e-12: the union itself refuses its sector side there
+    // Pinned red at 1e-12: the union itself refuses its sector side there,
+    // its bound reaching the charged reading
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
     // Pinned red at 1e-6: the ask refuses past the row's split ceiling
     // (`work/embedwalk/the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6.md`).
     let eps = Tol::witness().eps();
-    let says: &[&str] = if eps == 1e-12 {
+    // The pins hold `A ∪ B`'s stop alone.
+    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
         &["A ∪ B: builds, got CurvedSectorSideUnsupported"]
     } else {
         &["A ∪ B: refuses where the stuck wall meets the row, not at the depth floor: 265 splits"]

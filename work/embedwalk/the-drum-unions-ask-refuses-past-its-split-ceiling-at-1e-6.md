@@ -5,6 +5,7 @@ title: The microradian drum union's embedding ask refuses at 265 splits at ε 1e
 status: open
 opened: 2026-12-09
 priority: P2
+cost: E
 ---
 
 
@@ -19,7 +20,9 @@ meets the row, not at the depth floor: 265 splits". The row asserts
 `report.receipt.splits <= 256`. The verdict is still the expected
 `Refused(Uncertified { Departure, Edge })`, and 265 is still far short of
 the depth-floor walk the row was written against (1,017 splits at the
-default ε, PR 8703's measurement). The default ε passes the ceiling. The
+default ε, PR 8703's measurement). Review probes read the ask at
+230 (`A ∪ B`) and 221 (`B ∪ A`) splits at the default ε (48283393550),
+under the ceiling, and 265 and 278 at 1e-6 (48283330323). The
 row is in the slow set, so the gate's 1e-6 leg never ran it
 (`scripts/ci-filter.py`'s slow-set notice); it reaches only the nightly.
 
@@ -34,10 +37,13 @@ row is in the slow set, so the gate's 1e-6 leg never ran it
   merged.
 
 PR 8722's `clearance.rs` `split_axis` rule halves first the axis along
-which a cell's chart line turns `TURN_FLOOR` or more, so the walk reaches
-the stuck vertex's cells by another route at 1e-6.
+which a cell's chart line turns `TURN_FLOOR` or more, so the walk presumably
+reaches the stuck vertex's cells by another route at 1e-6.
 
 ## Reproduce
+
+After the pinning PR merges these pass on the pin: drop the pin
+to see the count.
 
     gh workflow run probe.yml --ref main -f package=sweep \
       -f filter='test(a_near_right_angle_drum_pair::the_unions_ask)' -f eps=1e-6 -f slow=true
@@ -48,9 +54,13 @@ The row is pinned red at 1e-6 on "265 splits" (`test_utils::pinned_red::row`),
 beside its 1e-12 pin (SPLICE's
 `the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12`).
 
+The pin holds `A ∪ B`'s count alone; `B ∪ A`'s 278 is not held.
+
 ## Done when
 
 The row's ceiling says what it is for at every ε: either the walk is
 brought back under 256 at 1e-6, or the ceiling is re-derived (it has to
 tell an early refusal from the depth-floor walk, whose count at 1e-6 is
-not measured). Then the 1e-6 pin is lifted.
+not measured). The default ε is 26 splits short of the ceiling (230),
+so a re-derived ceiling says what margin it keeps there too. Then the
+1e-6 pin is lifted.

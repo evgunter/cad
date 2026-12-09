@@ -1,10 +1,12 @@
 ---
 id: the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12
 kind: issue
-title: The drum union a microradian short of square refuses CurvedSectorSideUnsupported at ε 1e-12 (charge 1.05e-13 Zero, no departure read), where the default band builds it SOUND; red since PR 8579
+title: The drum union a microradian short of square refuses CurvedSectorSideUnsupported at ε 1e-12 (charge 1.05e-13 Zero, the bound reaching the charged reading), where the default band builds it SOUND; red since PR 8579
 status: open
 opened: 2026-12-09
 priority: P2
+cost: M
+refs: [a-held-pierces-charge-zero-refuses-with-no-second-order-reading, a-near-right-angle-cylinder-pair-stops-at-a-first-order-sector-side]
 ---
 
 
@@ -21,11 +23,19 @@ about `x` and moved by `(0.3, 0.2, 0.1)`) refuses
 
     CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: 1.05e-13, band: { zero: 1e-12, escalate: 1e-11 } }) }
 
+in both member orders: margin 1.0499999997761203e-13 for `A ∪ B` and
+1.0499999999779608e-13 for `B ∪ A` (review probe 48283270613).
+
 The same union builds SOUND at the closed form in both member orders at
 the default ε, and built SOUND at 1e-12 before PR 8579. A tighter band
 refusing a pose the looser band builds is not the band's honest
 "unresolved": tightening the tolerance, the refusal's own recourse, is
 what makes it refuse.
+
+It is not monotone in the turn either. At ε 1e-12 the filed turn
+`1.5707963`, closer to square than the microradian turn, builds OK
+SOUND in both orders (pads 3.4e-12 / 3.3e-12, 878 s, probe
+48283270613), while the microradian turn refuses.
 
 ## Bisected (hosted probes, `probe.yml` at ε 1e-12, `a_turn_a_microradian…`)
 
@@ -41,17 +51,24 @@ reading: a bound with a curve behind it reads by its departure
 `charged_read`, which refuses a verdict the charge ties rather than
 reading it one order down (`charge_tie`). Before it, PR 7174 tied the
 charge's Zero (`TiedBy::Charge`) and read the tie by its jet, which
-decided this pose at every ε. So at 1e-12 the bound reaches
-`charged_read`: either its departure reads no side there (or `On`), or
-the bound has no curve behind it. Which, is not read (GREEN reads a red
-far enough to name its merge).
+decided this pose at every ε. So at 1e-12 the bound reaches the charged
+reading (`charged_read`): either its departure reads no side there (or
+`On`), or the bound has no curve behind it. Which of the two is not
+determined.
+
+Two docs still describe the pre-8579 mechanism, a charge Zero "read one
+order down by its jet": `boolean::sectors::datum_code`'s doc
+(`sectors.rs`, around line 639) and `BooleanError::CurvedSectorSideUnsupported`'s
+doc (`boolean/mod.rs`, around line 3455). Sweeping those is this row's.
 
 ## Reproduce
 
     gh workflow run probe.yml --ref main -f package=sweep \
       -f filter='test(a_near_right_angle_drum_pair::)' -f eps=1e-12 -f slow=true
 
-or locally `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(a_near_right_angle_drum_pair::)'`.
+After the pinning PR merges these pass on the pin: drop the pin
+to see the refusal. Or locally
+`CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(a_near_right_angle_drum_pair::)'`.
 
 ## Pinned
 
@@ -59,6 +76,9 @@ or locally `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-
   pinned red at 1e-12 on this refusal (its 1e-6 pin is SPIRICARM's pad row).
 - `a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`
   (PR 8703), pinned red at 1e-12 on the same refusal, now citing this row.
+
+The pins hold `A ∪ B`'s stop alone; `B ∪ A`'s differing margin is not
+held.
 
 ## Done when
 
