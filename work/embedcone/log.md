@@ -56,3 +56,21 @@ plan's re-measure can run. Closed with receipts already on main:
 open PR 8195 (`two-shared-arcs`) guards main's both-arcs conic reading,
 which `a-pair-sharing-two-arcs-of-one-conic…` and the parked quarter-turn
 row both read.
+
+## 2026-12-09 — cut-cone re-measure adjudicated (EMBEDCONE orchestrator)
+
+Lane `embedcone/cut-remeasure` (PR 8800, Opus 5.5; evidence
+`origin/embedcone/cut-remeasure-measure` at `4358a40f2f`; release, default ε,
+both scalars, four poses, re-measured on main `c090d42943` after PR 8747).
+Review tier: orchestrator's read (measurement only, no code).
+- Closed `a-partial-revolves-cut-cone…` (every arc a focal row; 128/128
+  `Embedded`) and `a-cut-cones-cap-arcs-are-enclosures-at-interval…`
+  (subsumed: its one refusal left is the cone wall's two-arc vertex).
+- Narrowed `a-pair-sharing-two-arcs-of-one-conic…` to the cone (the cylinder
+  answered by PR 8747) and retitled it; 164 census refusals on main are this
+  vertex. Re-banded `a-cones-section-arc-is-presented-as-a-curve-by-no-reading`
+  P3 → P1 riding with it: the two land as one unit.
+- Filed off-slate main red `work/green/main-red-a-near-square-rod-minus-a-box-refuses-at-the-default-eps.md`.
+- Friction: the measure branch's pre-push rustfmt pass over 226 files outlasted
+  GitHub's SSH idle timeout; the lane pushed over HTTPS. Load average on this
+  laptop sits near 27 on 8 cores; local builds are the bottleneck.
