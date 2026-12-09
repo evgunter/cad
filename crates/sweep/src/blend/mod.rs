@@ -829,6 +829,17 @@ impl fmt::Display for ClassifiedMargin {
 }
 
 impl ClassifiedMargin {
+    /// What `predicate` decided, judged against `band`: the one place
+    /// this module's deciders turn a verdict into a refusal payload.
+    pub(crate) fn of(predicate: &'static str, decided: geom_core::Decided, band: Band) -> Self {
+        Self {
+            predicate,
+            reading: decided.margin,
+            band,
+            sign: decided.sign,
+        }
+    }
+
     /// The refused arm this verdict is, for the decision's one ending
     /// ([`BlendDecision::recourse`]): a decided Zero is band-decided,
     /// carrying its reading and band; a definite sign is sign-certain.
@@ -991,8 +1002,13 @@ pub enum UnbuiltEnd {
     FeetCross {
         /// The edge both feet stand on.
         edge: EdgeKey,
-        /// The span from the first foot to the second, as
-        /// `fillet3_cut_off_feet` decided it.
+        /// The feet's separation in metres, negative where they cross,
+        /// as `fillet3_cut_off_feet` decided it: along a straight link's
+        /// trimline, the distance from the first foot to the second; on
+        /// a rim two cut-offs share, the parameter span between them
+        /// times the rim carrier's speed floor, whose size bounds the
+        /// distance along the rim from below (the distance itself on a
+        /// line or a circle, whose speed is constant).
         margin: ClassifiedMargin,
     },
     /// A band would have to stop where its edge runs on smoothly: into an
@@ -1025,7 +1041,7 @@ impl UnbuiltEnd {
     pub fn recourse(self) -> &'static str {
         match self {
             Self::Seam { .. } => FILLET3_SEAM_VERTEX_RECOURSE,
-            Self::DependentNormals { .. } => FILLET3_DEPENDENT_NORMALS_RECOURSE,
+            Self::DependentNormals { .. } => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::FeetCross { .. } => FEET_CROSS_RECOURSE,
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
@@ -1038,22 +1054,29 @@ impl UnbuiltEnd {
 
     /// The decision this tag was refused on and the margin it decided,
     /// where the tag carries one: its ending is that decision's, led by
-    /// [`Self::recourse`].
+    /// [`Self::recourse`]. The margin names its predicate too, and the
+    /// two are held to one decision here.
     fn decided(self) -> Option<(BlendDecision, ClassifiedMargin)> {
-        match self {
+        let (decision, margin) = match self {
             Self::DependentNormals {
                 margin: Some(margin),
                 ..
-            } => Some((BlendDecision::CornerIndependence, margin)),
-            Self::FeetCross { margin, .. } => Some((BlendDecision::CutOffFeet, margin)),
+            } => (BlendDecision::CornerIndependence, margin),
+            Self::FeetCross { margin, .. } => (BlendDecision::CutOffFeet, margin),
             Self::Valence { .. }
             | Self::DependentNormals { margin: None, .. }
             | Self::Seam { .. }
             | Self::Indeterminate { .. }
             | Self::CurvedEndFace { .. }
             | Self::FootInsideAFace { .. }
-            | Self::RunOut { .. } => None,
-        }
+            | Self::RunOut { .. } => return None,
+        };
+        debug_assert_eq!(
+            margin.predicate,
+            decision.predicate(),
+            "{self:?} ends as {decision:?}'s refusal"
+        );
+        Some((decision, margin))
     }
 }
 
@@ -1314,16 +1337,6 @@ pub const FEET_CROSS_RECOURSE: &str = "the size is too large for this edge: use 
 pub const FOOT_INSIDE_A_FACE_RECOURSE: &str = "request every edge at the vertex where the band \
      ends, or, at a corner whose edges round both ways, the edge rounding unlike the other two \
      alone; where its feet stand just past the rim, a smaller size draws them back onto it";
-/// The recourse of [`UnbuiltEnd::DependentNormals`]: the faces' lean is
-/// the one lever that reaches a decided-dependent trihedron. A larger
-/// size grows `|det(n₁, n₂, n₃)|·r` only where the determinant is not
-/// zero, which a reading decided Zero does not promise, so the in-band
-/// arm alone offers it ([`FILLET3_CORNER_INDEPENDENCE_RECOURSE`]). Where
-/// the refusal carries its margin, the tolerance that would decide that
-/// margin is offered after this lever, as
-/// [`BlendDecision::CornerIndependence`] sizes it.
-pub const FILLET3_DEPENDENT_NORMALS_RECOURSE: &str = "tilt the faces meeting at the corner so \
-     that no one line lies parallel to all three";
 
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
@@ -1370,7 +1383,8 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
      meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
      seam it can read";
-/// The lever of `fillet3_corner_independence`'s in-band arm.
+/// The lever of `fillet3_corner_independence`, in band and on its
+/// decided arm ([`UnbuiltEnd::DependentNormals`]) alike.
 ///
 /// The corner it is read at is already trivalent and requested as some
 /// end builds it, so the corner sentence's configuration clause is
@@ -1861,6 +1875,9 @@ pub enum BlendError {
         vertex: VertexKey,
         /// The edge that rounds the other way.
         odd: EdgeKey,
+        /// The face's lean off square to the odd edge, `|n̂ × τ̂|` at the
+        /// odd link's extent, as `fillet3_cap_transverse` decided it.
+        margin: ClassifiedMargin,
     },
     /// The link's support pair has no analytic blend arm in the
     /// battery's table (whose rows the payload's own roster names).
@@ -2425,10 +2442,10 @@ impl BlendError {
                 ),
                 None => write!(f, "{end}. Recourse: {}", end.recourse()),
             },
-            Self::ObliqueMixedCorner { .. } => write!(
+            Self::ObliqueMixedCorner { margin, .. } => write!(
                 f,
-                "the corner's shared face leans off square to the edge rounding oppositely. \
-                 Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
+                "the corner's shared face leans off square to the edge rounding oppositely \
+                 ({margin}). Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
             ),
             Self::SpineUnsupported { supports, miss, .. } => write!(
                 f,
@@ -2572,7 +2589,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 32] = [
+pub const ALL_RECOURSES: [(&str, &str); 31] = [
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2603,7 +2620,6 @@ pub const ALL_RECOURSES: [(&str, &str); 32] = [
     ("chamfer-arm", CHAMFER_ARM_RECOURSE),
     ("feet-cross", FEET_CROSS_RECOURSE),
     ("foot-inside", FOOT_INSIDE_A_FACE_RECOURSE),
-    ("dependent-normals", FILLET3_DEPENDENT_NORMALS_RECOURSE),
     ("carrier-frame", FILLET3_CARRIER_FRAME_RECOURSE),
 ];
 
@@ -2892,6 +2908,7 @@ mod recourse_tests {
             BlendError::ObliqueMixedCorner {
                 vertex: VertexKey::default(),
                 odd: EdgeKey::default(),
+                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
             },
             BlendError::SpineUnsupported {
                 edge: EdgeKey::default(),
@@ -3019,6 +3036,12 @@ mod recourse_tests {
                     vertex,
                     margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
                 },
+                // Above the floor at this band's K, so the tolerance is
+                // offered rather than named out of reach.
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: Some(decided("fillet3_corner_independence", 5e-10, Sign::Zero)),
+                },
                 UnbuiltEnd::Seam { vertex },
                 UnbuiltEnd::Indeterminate { vertex },
                 UnbuiltEnd::CurvedEndFace { vertex },
@@ -3100,6 +3123,47 @@ mod recourse_tests {
                 "{breach:?}"
             );
         }
+    }
+
+    /// **A decided-dependent corner whose spread a run's tolerance can
+    /// decide offers that tolerance**, after the decision's own lever;
+    /// one under the floor names it out of reach instead.
+    #[test]
+    fn a_decided_dependent_corner_offers_the_tolerance_that_decides_it() {
+        let band = Band::new(1e-9, 1e-6).expect("a band");
+        let render = |m: f64| {
+            let decided = geom_core::Decided {
+                sign: Sign::Zero,
+                margin: MarginDiag::value(m),
+            };
+            BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex: VertexKey::default(),
+                margin: Some(ClassifiedMargin::of(
+                    BlendDecision::CornerIndependence.predicate(),
+                    decided,
+                    band,
+                )),
+            })
+            .render(geom_brep::recourse::Reading::Build)
+        };
+        let (offered, floor) = (render(5e-10), render(1e-12));
+        for text in [&offered, &floor] {
+            assert!(
+                text.contains(super::FILLET3_CORNER_INDEPENDENCE_RECOURSE),
+                "led by the decision's lever: {text}"
+            );
+        }
+        assert!(
+            offered.ends_with(
+                "if this spread of the face normals is intended, tighten the tolerance below \
+                 5e-13 m"
+            ),
+            "a spread of 5e-10 m at K = 1000 offers m/K: {offered}"
+        );
+        assert!(
+            floor.contains("no tolerance a run admits decides this spread"),
+            "a spread of 1e-12 m at K = 1000 is under the floor: {floor}"
+        );
     }
 
     #[test]

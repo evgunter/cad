@@ -138,6 +138,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ObliqueMixedCorner {
             vertex: VertexKey::default(),
             odd: EdgeKey::default(),
+            margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
             edge: EdgeKey::default(),

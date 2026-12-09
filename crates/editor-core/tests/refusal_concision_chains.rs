@@ -4227,7 +4227,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "ObliqueMixedCorner",
-            E::ObliqueMixedCorner { vertex, odd: edge },
+            E::ObliqueMixedCorner {
+                vertex,
+                odd: edge,
+                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+            },
         ),
         (
             "SpineUnsupported",

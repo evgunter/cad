@@ -621,11 +621,16 @@ fn trio_corner_independence() {
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
     }
-    assert_same_recourse(&exact, &escalated, "tilt the faces meeting at the corner");
+    // The whole lever, so a definite arm that names another one fails.
+    assert_same_recourse(
+        &exact,
+        &escalated,
+        sweep::blend::FILLET3_CORNER_INDEPENDENCE_RECOURSE,
+    );
     // Decided Zero on a spread under ε: the refusal carries the reading,
     // and ends on the tolerance that would decide it, as the in-band arm
-    // does.
-    let spread = 0.1 * tol().eps();
+    // does. At a radius other than one, so the reading shows the lever.
+    let (spread, radius) = (0.1 * tol().eps(), 0.5);
     let under = corner_independence(
         v,
         [
@@ -633,7 +638,7 @@ fn trio_corner_independence() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, spread, spread),
         ],
-        1.0,
+        radius,
         b,
     )
     .unwrap_err();
@@ -647,8 +652,8 @@ fn trio_corner_independence() {
     assert_eq!(margin.sign, Sign::Zero);
     assert_eq!(
         margin.reading,
-        geom_core::MarginDiag::value(spread),
-        "|det(n)|·r at r = 1"
+        geom_core::MarginDiag::value(spread * radius),
+        "|det(n)|·r, with |det(n)| = {spread:e} at r = {radius}"
     );
     let text = under.render(geom_brep::recourse::Reading::Build);
     // Sized either way: the tolerance that decides it is offered, or,

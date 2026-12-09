@@ -1253,13 +1253,33 @@ mod tests {
             feet_clear(&body, &[top(0.0)], straight, band).is_ok(),
             "the planned feet are in order"
         );
-        let got = feet_clear(&body, &[top(1.75)], straight, band);
+        let crossed = top(1.75);
+        let got = feet_clear(&body, std::slice::from_ref(&crossed), straight, band);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) = got else {
+            panic!("a junction's foot past the cut-off's refuses, got {got:?}")
+        };
+        // The margin is the feet's distance along the line, in metres,
+        // negative as they cross: here a few centimetres, so a reading
+        // scaled off the distance shows.
+        let chord = crossed
+            .chords()
+            .iter()
+            .find(|c| c.edge == edge)
+            .expect("the refused link's chord");
+        let apart = (chord.feet[1] - chord.feet[0]).norm();
         assert!(
-            matches!(
-                &got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. }))
-            ),
-            "a junction's foot past the cut-off's refuses, got {got:?}"
+            apart > 1e-2,
+            "the feet cross by centimetres, got {apart:e} m"
+        );
+        assert_eq!(margin.sign, geom_core::Sign::Negative, "crossed feet");
+        let reading = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        assert!(
+            (reading + apart).abs() < 1e-12,
+            "the margin is the crossed feet's distance {apart:e} m, got {reading:e} m"
         );
     }
 
