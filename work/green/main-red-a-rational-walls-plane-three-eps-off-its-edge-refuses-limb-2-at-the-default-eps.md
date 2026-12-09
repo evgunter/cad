@@ -25,7 +25,8 @@ weights 2, ½, 1, 4, the plane 3ε off its edge at ε 1e-9: expected a branch, g
 
 and at `CAD_TOLERANCE_EPS=1e-6` the same wall, `1.6464791704751027e-5 m`.
 The message is identical on PR 7776's merge with that main, at both
-bands. It was not run at 1e-12.
+bands. At 1e-12 the merge (with main `900434cb09`) refuses the same wall
+at `1.6467214166407223e-11 m`; main itself was not run at 1e-12.
 
 The finding itself has a row,
 `work/ssiedge/a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main.md`

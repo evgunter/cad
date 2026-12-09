@@ -2020,7 +2020,7 @@ fn the_value_reads_at_interval_as_at_f64() {
 /// each loop claiming `[true, true]`, and the narrow cone through the
 /// side, whose loops claim the partner alone, carried both ways round.
 /// The carry matches each branch to its listed loop by its witness and
-/// desyncs where the march's winding, read over its narrow chain about each
+/// desyncs where the march's winding, read over its tube about each
 /// operand's axis, misses a claim (`PairSection::matched`). Each carried
 /// loop's winding agrees with its claim on both carriers. Red if the
 /// carry's winding misreads a cone loop (a desync), or the claim

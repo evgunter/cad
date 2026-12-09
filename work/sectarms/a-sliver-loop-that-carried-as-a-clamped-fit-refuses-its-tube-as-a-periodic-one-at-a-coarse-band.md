@@ -436,3 +436,23 @@ moved in the fix pass:
 - **The one-point reading stands alone.** Its meet with the two-point
   enclosure changed no tube, count, narrow rung or pad on the sixteen
   poses above at 1e-6 and 1e-9, and is gone.
+
+## 2026-12-09 — the fix pass finished on main `900434cb09`
+
+The fix pass above was lost to a container restart before its hand-back
+and finished by a second lane on the branch merged with main.
+
+- **The table above stands on the merged head** at all three bands: a
+  throwaway probe over the same sixteen poses, both orders, reads every
+  tube, box count and pad to the figures printed (near-node pads
+  2.91–3.00e-2 at 1e-6).
+- **Every mutant is red**, twenty-three of them, each alone, at 1e-6
+  (the PR body's table). The first-order sign flip that only the
+  tightness assertion caught is now caught by the one-point fuzz. The
+  winding read over the tube is red on the pad row in under a second.
+- **The lost-rung stop moves the Morse row little.** At 1e-6, on the
+  gate's build: 141 s with it, 155 s with the others halved on; main
+  33 s. The row is red on main at 1e-6 (`work/green/main-red-the-morse-count-row-counts-418-transverse-poses-of-594-at-1e-6.md`)
+  and counts the same 418 of 594 here.
+- **The rational-wall row that holds the PR's gate red** is filed:
+  `work/green/main-red-a-rational-walls-plane-three-eps-off-its-edge-refuses-limb-2-at-the-default-eps.md`.
