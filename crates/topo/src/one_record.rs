@@ -5,8 +5,9 @@
 //! Pair verdicts only propose which faces may be one; they never
 //! compose. A [`OneRecord`] is minted by one reading alone, the class
 //! reading ([`mint`]): of the records the proposed class wears, one
-//! that holds every cell the act moves within ε, read at the cells
-//! (each moved face's vertices and its edges). The kept record is the
+//! that holds within ε every cell the act moves and the description
+//! each moved face wore, read over the region each face covers
+//! ([`worst_cell`]). The kept record is the
 //! key rule's ([`kept_of`]) among those that hold. Where none holds, or
 //! a record worn outside the class does not, the act refuses typed as
 //! the input's ([`ClassUnheld`]). [`Body::one_record`] is the one act
@@ -211,9 +212,10 @@ pub enum ClassReading {
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
     Definite(MarginDiag),
-    /// The record's kind has no point-to-surface residual to read a
-    /// cell against (a spline or a fitted surface), so nothing reads the
-    /// class and it does not act.
+    /// A description the reading needs, the moved face's own or the
+    /// record it would land on, is curved: nothing bounds the difference
+    /// of two curved descriptions over a face's region from its corners,
+    /// so nothing reads the class and it does not act.
     Unread(geom::SurfaceKind),
 }
 
@@ -256,15 +258,17 @@ impl core::fmt::Display for ClassUnheld {
                 format!("stands definitely off it (margin {margin:e})")
             }
             ClassReading::Unread(kind) => {
-                format!("cannot be read against it: a {kind:?} has no residual to read")
+                format!(
+                    "cannot be bounded against it: a {kind:?} description has no bound over a \
+                     face's region"
+                )
             }
         };
         write!(
             f,
             "faces whose every link reads one carrier would be left on one record, but no \
              record they wear holds every cell the act moves within ε: {cell} {against}, \
-             read against the record of face {kept:?}. The input's geometry, not a kernel \
-             defect. {}",
+             read against the record of face {kept:?}: the input's geometry is to blame. {}",
             geom_core::lever_recourse(CLASS_LEVER, None)
         )
     }
@@ -306,51 +310,71 @@ fn worse(a: &ClassReading, b: &ClassReading) -> bool {
     ra.0 > rb.0 || (ra.0 == rb.0 && ra.1 > rb.1)
 }
 
-/// **The worst cell of `faces` against `surface`**, at `band`; none
-/// where every cell reads Zero. The cells are each face's vertices (every
-/// member of its loops, scaffold-chord ends and lone ring vertices
-/// included) and each certified edge's interior certification samples,
-/// read by the point-to-surface residual of the analytic kinds
-/// ([`geom_brep::implicit_residual`]); a spline or fitted record reads
-/// no cell. The residual is linear along a straight edge against a
-/// plane, so there the vertices bound the edge exactly.
+/// **The worst cell of `faces`, all wearing one record, against the
+/// `kept` record**, at `band`; none where every reading is Zero. Two
+/// readings bound each face over the region it covers: where it is,
+/// each cell against `kept` (each vertex of its loops, scaffold-chord
+/// ends and lone ring vertices included, and each certified edge at its
+/// interior certification samples); and what it was, the face's own
+/// description against `kept` at those same points (the offset of the
+/// own plane's locus there from `kept`, its chart turned where
+/// `agree` is false). Both are distances from a plane, affine over the
+/// face, so the corners of a face whose edges are straight bound them
+/// on its whole region. A curved description, the face's own or the
+/// kept one, has no such bound and reads no cell
+/// ([`ClassReading::Unread`]).
 ///
 /// # Panics
 ///
-/// Where a face or a link of it does not resolve: the faces are the
-/// class the act read off the body.
+/// Where a face, a link of it or its record does not resolve: the faces
+/// are the class the act read off the body.
 fn worst_cell<T: Decide>(
     body: &Body<T>,
     faces: &BTreeSet<FaceKey>,
-    surface: &geom::Surface<T>,
+    kept: &geom::Surface<T>,
+    agree: bool,
     band: Band,
 ) -> Option<(EntityId, ClassReading)> {
-    if faces.is_empty() {
-        return None;
-    }
     let first = *faces.iter().next()?;
-    if !geom_brep::is_analytic(surface) {
-        return Some((EntityId::Face(first), ClassReading::Unread(surface.kind())));
-    }
+    let plane = |s: &geom::Surface<T>| match *s {
+        geom::Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
+        _ => None,
+    };
+    let Some((ko, kn)) = plane(kept) else {
+        return Some((EntityId::Face(first), ClassReading::Unread(kept.kind())));
+    };
     let mut worst: Option<(EntityId, ClassReading)> = None;
-    let mut read = |cell: EntityId, p: geom_core::Point3<T>| {
-        let reading = match geom_core::k_stats::decide_reported(
-            "class_cell_on_record",
-            geom_core::Margin::of(geom_brep::implicit_residual(surface, p)),
-            band,
-        ) {
-            Ok(decided) if decided.sign == Sign::Zero => return,
-            Ok(decided) => ClassReading::Definite(decided.margin),
-            Err(diag) => ClassReading::InBand(diag),
-        };
+    let mut read = |name: &'static str, cell: EntityId, margin: T| {
+        let reading =
+            match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band) {
+                Ok(decided) if decided.sign == Sign::Zero => return,
+                Ok(decided) => ClassReading::Definite(decided.margin),
+                Err(diag) => ClassReading::InBand(diag),
+            };
         if worst.as_ref().is_none_or(|(_, w)| worse(&reading, w)) {
             worst = Some((cell, reading));
         }
     };
     let mut seen = BTreeSet::new();
     for &f in faces {
-        let face = body.proven_face(f);
-        for member in face.boundary() {
+        let record = body.proven_face(f).record().surface;
+        let own = body.get_surface(record).unwrap_or_else(|miss| {
+            unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
+        });
+        let Some((oo, on)) = plane(own) else {
+            return Some((EntityId::Face(f), ClassReading::Unread(own.kind())));
+        };
+        let mut at = |cell: EntityId, p: geom_core::Point3<T>| {
+            let k = geom::plane_offset(ko, kn, p);
+            let o = geom::plane_offset(oo, on, p);
+            read("class_cell_on_record", cell, k);
+            read(
+                "class_description_on_record",
+                cell,
+                if agree { o - k } else { -o - k },
+            );
+        };
+        for member in body.proven_face(f).boundary() {
             let v = member.vertex();
             if seen.insert(v) {
                 let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
@@ -358,7 +382,7 @@ fn worst_cell<T: Decide>(
                         "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
                     )
                 });
-                read(EntityId::Vertex(v), point);
+                at(EntityId::Vertex(v), point);
             }
         }
         for edge in body.run_edges(&body.proven_face(f).half_edges()) {
@@ -366,7 +390,7 @@ fn worst_cell<T: Decide>(
                 continue;
             };
             for i in 1..(geom_brep::CERT_SAMPLES - 1) {
-                read(
+                at(
                     EntityId::Edge(edge),
                     curve.carrier().eval(curve.sample_param(i)),
                 );
@@ -415,17 +439,24 @@ pub(crate) fn mint<T: Decide>(
                 kept.face, kept.record
             )
         });
-        let moved: BTreeSet<FaceKey> = class
+        class
             .iter()
             .filter(|w| w.record != kept.record)
-            .flat_map(|w| w.moves.iter().copied())
-            .filter(|&f| body.get_face(f).is_some_and(|g| g.surface != kept.record))
-            .collect();
-        worst_cell(body, &moved, surface, band).map(|(cell, reading)| ClassUnheld {
-            kept: kept.face,
-            cell,
-            reading,
-        })
+            .filter_map(|w| {
+                let moved: BTreeSet<FaceKey> = w
+                    .moves
+                    .iter()
+                    .copied()
+                    .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
+                    .collect();
+                worst_cell(body, &moved, surface, w.facing == kept.facing, band)
+            })
+            .reduce(|a, b| if worse(&b.1, &a.1) { b } else { a })
+            .map(|(cell, reading)| ClassUnheld {
+                kept: kept.face,
+                cell,
+                reading,
+            })
     };
     let read: Vec<Option<ClassUnheld>> = (0..class.len()).map(unheld).collect();
     if let Some(refusal) = class

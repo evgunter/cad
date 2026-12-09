@@ -1221,8 +1221,9 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
 /// plain cut does; one of two planar faces of one solid (the seat's face
 /// and another of its solid) is a solid touching itself over an area,
 /// `TouchesItself`; one of two planar faces of the two solids that are
-/// not the seat's refuses inside the fuse, its union's
-/// `OneRecordUncertified`. Red where a forged record builds.
+/// not the seat's refuses inside the fuse, its union's class reading
+/// finding the moved face's cells off the kept record (`ClassUnheld`),
+/// the input to blame. Red where a forged record builds.
 #[test]
 fn a_forged_record_of_the_seat_refuses_loudly() {
     let seat = Seat::at(Pose::rest());
@@ -1291,7 +1292,7 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
         Err(BooleanError::ToolFuseRefused { why }) => assert!(
             matches!(
                 *why,
-                topo::ToolFuseRefusal::Step(BooleanError::OneRecordUncertified { .. })
+                topo::ToolFuseRefusal::Step(BooleanError::ClassUnheld { .. })
             ),
             "a record of faces apart: {why:?}"
         ),

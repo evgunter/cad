@@ -4203,6 +4203,11 @@ mod tests {
             glued.retain(|&(_, k)| k == host_key);
             assert_eq!(glued, vec![(membrane_key, host_key)]);
             separate_undeclared(&mut body, &glued);
+            // The plug and its host lie at z = 1: the glue reads their
+            // cells against the record it keeps.
+            for k in [host_key, membrane_key] {
+                *body.surface_mut(k).expect("a live key") = flat_plane_at(1.0);
+            }
             if !membrane_first {
                 glued = vec![(host_key, membrane_key)];
             }

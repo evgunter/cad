@@ -1421,7 +1421,7 @@ What a caller observes:
   - A planar face–face record inside one solid is a solid touching itself over an area, `TouchesItself`.
   - A record key the tool does not hold is `InvalidInput`, as for any carried record.
   - A record the fold cannot carry onto the material is `ToolSeatUnread` naming it.
-- **A caller's face–face record is taken at its word.** One handed in through `BooleanInputs` between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union certifies the glue (`ToolFuseRefused`, the union's `OneRecordUncertified`), and never builds.
+- **A caller's face–face record is taken at its word.** One handed in through `BooleanInputs` between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union's class reading reads the glued faces' cells against the kept record (`ToolFuseRefused`, the union's `ClassUnheld`), and never builds.
 - **Names.** The result names the tool's cells: every operand-B cell of the cut's naming, rows, holdings and records is read back through the union to the tool's (`boolean::material::Through`).
   - A face the union divided is a piece of the tool's face, and a merged face holds each face it holds.
   - An edge along which the union fused two solids is a seam between two of the tool's faces (`BooleanNaming::fused_seams`), as a union's is.
@@ -2065,17 +2065,20 @@ reads no extent.
   edge across which the two wear one record, to closure
   (`one_record::moved_closure`). The closure starts from the faces that
   move, stays on their record, and never follows an edge both of whose
-  sides are one face (a seam, a strut). A record holds the class where
-  every cell the act moves when that record is kept reads Zero against
-  it: each moved face's vertices (scaffold-chord ends and the interior
-  vertices a merge then deletes included) and each certified edge at
-  its interior certification samples, read where each cell is by the
-  point-to-surface residual (`geom_brep::implicit_residual`), never as
-  one carrier levered against another over a ball. Planes, cylinders,
-  cones, spheres, tori and spindles read so; a spline or fitted record
-  reads no cell, and a class that would keep one refuses typed
-  (`ClassReading::Unread`). No proposer reaches one today: the carrier
-  ladder's inventory holds neither.
+  sides are one face (a seam, a strut). A record holds the class where,
+  for every face the act moves when that record is kept, two readings
+  are Zero against it over the region the face covers: each cell where
+  it is, and the face's own description at those points. The points are
+  the face's vertices (scaffold-chord ends and the interior vertices a
+  merge then deletes included) and each certified edge's interior
+  certification samples. Both readings are a distance from a plane,
+  affine over a planar face, so a face with straight edges is bounded
+  by its corners; it is never read as one carrier levered against
+  another over a ball. A stored vertex lies only within ε of its own
+  plane, so the cell reading alone would leave up to 2ε. A curved
+  description, the moved face's own or the record it would land on,
+  has no such bound, and a class that needs one refuses typed
+  (`ClassReading::Unread`).
 - **`[topo.one-record.kept]` The kept record** is, of the records that
   hold the class, the one that alone is also worn by a face outside the
   faces the act leaves on one record — for the Boolean, the faces of the
