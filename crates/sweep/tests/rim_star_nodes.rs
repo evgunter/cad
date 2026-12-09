@@ -105,7 +105,7 @@ pub(crate) fn steep_foot() -> Body<f64> {
     let tol = Tol::witness();
     body(
         topo::union(
-            &slab((-3.0, 0.0), 2.0_f64.atan()),
+            &slab((-9.0, 0.0), 2.0_f64.atan()),
             &fin(body(
                 topo::intersect(&slab((-1.5, 3.0), 2.0_f64.atan()), &fin(rod(-9.0, 9.0)), tol),
                 "sunk rod",
@@ -215,6 +215,131 @@ fn probe_the_class() {
                     ("y∖x", topo::subtract(&y, &x, tol)),
                 ] {
                     eprintln!("{name} / {pname} / {posed} / {op}: {}", answer(&r));
+                }
+            }
+        }
+    }
+}
+
+fn repose_map() -> geom_core::Affine3<f64> {
+    let r = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 2.0, 3.0).normalize(),
+        0.7,
+    );
+    geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
+}
+
+fn measure(r: &Result<BooleanResult<f64>, topo::BooleanError>, want: f64, nodes: [geom_core::Point3<f64>; 2]) -> String {
+    let tol = Tol::witness();
+    let out = match r {
+        Ok(BooleanResult::Body(out)) => out,
+        Ok(BooleanResult::Empty) => return format!("Empty (want {want:.6})"),
+        other => return answer(other),
+    };
+    let body = &out.body;
+    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+    let verr = m.enclosure.volume - want;
+    let vok = verr.abs() <= m.enclosure.volume_pad + 1e-9;
+    let valence = |v| body.half_edges().filter(|(_, h)| h.start == v).count();
+    let at = |n: geom_core::Point3<f64>| {
+        body.vertex_points()
+            .filter(|(_, p)| (*p - n).norm() < 1e-9)
+            .map(|(v, _)| valence(v))
+            .collect::<Vec<_>>()
+    };
+    let kinds: Vec<String> = out
+        .contacts()
+        .rows()
+        .iter()
+        .map(|c| {
+            let k = format!("{:?}", c.record.kind());
+            k.split('(').next().unwrap().to_string()
+        })
+        .collect();
+    let keys = |n: geom_core::Point3<f64>| {
+        let near: Vec<_> = body
+            .vertex_points()
+            .filter(|(_, p)| (*p - n).norm() < 1e-9)
+            .map(|(v, _)| v)
+            .collect();
+        body.vertices()
+            .filter(|(v, _)| near.contains(v))
+            .map(|(_, v)| format!("{:?}", v.point))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    let t3 = topo::validate_geometric(body, tol).is_ok();
+    let t3p = match topo::validate_pseudomanifold(body, out.contacts(), tol) {
+        Ok(_) => "ok".to_string(),
+        Err(e) => format!("{:?}", e.iter().map(|x| format!("{x:?}").chars().take(60).collect::<String>()).collect::<Vec<_>>()),
+    };
+    format!(
+        "vol {} ({verr:+.2e}) solids={} nodes={:?}/{:?} keys={}/{} records={kinds:?} t3={t3} t3'={t3p}",
+        if vok { "OK" } else { "BAD" },
+        body.solids().count(),
+        at(nodes[0]),
+        at(nodes[1]),
+        keys(nodes[0]),
+        keys(nodes[1]),
+    )
+}
+
+#[test]
+#[ignore = "probe"]
+fn probe_the_class_measured() {
+    let tol = Tol::witness();
+    let s5 = 5.0_f64.sqrt();
+    let rods = |vs: [f64; 3]| {
+        vec![
+            ("through", across(&rod(-4.0, 4.0)), 8.0 * PI, vs[0]),
+            ("cap+", across(&rod(0.0, 4.0)), 4.0 * PI, vs[1]),
+            ("cap-", across(&rod(-4.0, 0.0)), 4.0 * PI, vs[2]),
+        ]
+    };
+    let only = std::env::var("PROBE_POSE").ok();
+    let mouth_s = 3.0 * PI - 8.0 / 3.0;
+    let foot_s = 3.0 * PI + 8.0 / 3.0;
+    let mut mouth_partners = rods([mouth_s, mouth_s / 2.0, mouth_s / 2.0]);
+    mouth_partners.push(("foot about y", foot_y(), 40.0 + 4.0 * PI, 20.0 + PI / 2.0 - 4.0 / 3.0));
+    mouth_partners.push(("oblique rod", oblique_rod(), 4.0 * PI, 1.5 * PI - 5.0 / 3.0));
+    let poses: Vec<(&str, Body<f64>, f64, Vec<(&str, Body<f64>, f64, f64)>)> = vec![
+        ("mouth", square_mouth(), 108.0 - 3.0 * PI, mouth_partners),
+        ("foot", foot(), 108.0 + 3.0 * PI, rods([foot_s, foot_s / 2.0, foot_s / 2.0])),
+        (
+            "steep mouth",
+            steep_mouth(),
+            324.0 - 3.0 * s5 * PI,
+            vec![("cap+ (opposite gaps)", across(&rod(0.0, 4.0)), 4.0 * PI, 0.0)],
+        ),
+        ("steep end", steep_end(), 3.0 * s5 * PI, rods([8.0 / 3.0, 1.0 / 3.0, 7.0 / 3.0])),
+        (
+            "steep foot",
+            steep_foot(),
+            972.0 + 3.0 * s5 * PI,
+            rods([4.0 * PI + 8.0 / 3.0, 4.0 * PI, 8.0 / 3.0]),
+        ),
+    ];
+    let place = repose_map();
+    for (name, x, vx, partners) in poses {
+        if only.as_deref().is_some_and(|o| o != name) {
+            continue;
+        }
+        for (pname, y, vy, sh) in partners {
+            for (posed, x, y, nodes) in [
+                ("direct", x.clone(), y.clone(), [geom_core::Point3::new(1.0, 0.0, 0.0), geom_core::Point3::new(-1.0, 0.0, 0.0)]),
+                ("re-posed", repose(&x), repose(&y), [place.transform_point(geom_core::Point3::new(1.0, 0.0, 0.0)), place.transform_point(geom_core::Point3::new(-1.0, 0.0, 0.0))]),
+            ] {
+                let (x, y) = (fin(x), fin(y));
+                for (op, r, want) in [
+                    ("x∪y", topo::union(&x, &y, tol), vx + vy - sh),
+                    ("y∪x", topo::union(&y, &x, tol), vx + vy - sh),
+                    ("x∩y", topo::intersect(&x, &y, tol), sh),
+                    ("y∩x", topo::intersect(&y, &x, tol), sh),
+                    ("x∖y", topo::subtract(&x, &y, tol), vx - sh),
+                    ("y∖x", topo::subtract(&y, &x, tol), vy - sh),
+                ] {
+                    eprintln!("{name} / {pname} / {posed} / {op}: {}", measure(&r, want, nodes));
                 }
             }
         }
