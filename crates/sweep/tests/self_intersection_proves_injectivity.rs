@@ -10117,10 +10117,17 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap_row() {
 /// From `V`, in the cut cap, hangs a triangle on two struts: one into the
 /// body, `0.2` in from the wall and `0.3` down, the other out through the
 /// wall, `0.2` out, `0.3` down and `0.1` along it, so the flap crosses the
-/// wall along a segment from `V`. The body does not refuse at `V` before
-/// the crossing is reached: the wall and the cut cap are read there, and
-/// the flap shares `V` alone with the wall. Red if a wall is certified at
-/// its two-arc vertex against a face that leaves it through the wall.
+/// wall along a segment from `V`. The pair is found crossing, not
+/// refused before the crossing is reached, at both scalars, and the whole
+/// body does not hold. The flap shares `V` alone with the wall, so the
+/// wall's corner against it is read at a vertex the pair shares alone,
+/// not as the two shared arcs' run: two faces that meet transversally
+/// along both arcs cannot cross there, so the negative at the run itself
+/// is the unit partner row (`injective`'s
+/// `a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side`).
+/// Red if a wall is certified at its two-arc vertex against a face that
+/// leaves it through the wall, or if the pair is refused short of the
+/// crossing.
 #[test]
 fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -10215,14 +10222,18 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
             class(&whole.verdict),
             whole.verdict
         );
-        for (what, report) in [("the pair", &pair), ("the whole body", &whole)] {
-            assert!(
-                !matches!(report.verdict, BoundVerdict::Holds),
-                "{scalar}, {what}: the flap passes through the wall: {:?} {:?}",
-                report.verdict,
-                report.receipt
-            );
-        }
+        assert!(
+            matches!(pair.verdict, BoundVerdict::Violated(_)),
+            "{scalar}: the pair is found crossing, not refused before it: {:?} {:?}",
+            pair.verdict,
+            pair.receipt
+        );
+        assert!(
+            !matches!(whole.verdict, BoundVerdict::Holds),
+            "{scalar}: the whole body does not hold: {:?} {:?}",
+            whole.verdict,
+            whole.receipt
+        );
     }
 }
 
