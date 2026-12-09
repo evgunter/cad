@@ -170,3 +170,6 @@ band escalates `BlendDecision::Size`). A mutant swapping the two arms
 in `request_size` reds it. The `Band` refusal's text calls the blend
 "the requested radius or setback" rather than "the band's", since
 the same sentence quotes the ambiguity band.
+PR 8814 merged first, so this branch carries what it owed. pncad's
+`tests/all.rs` matches `BlendSizeRefusal::Band`, and `request_size`
+builds its payload through `ClassifiedMargin::of`.

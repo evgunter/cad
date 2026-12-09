@@ -364,6 +364,15 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // - `UnsettledWedge` is `WedgeUnsettled`'s: whether the edge's wedge,
 //   read whole, escalated at a station, disagreed between stations, or
 //   is the lamina — each its own recourse.
+// - `ClassifiedMargin` is every definite refusal's margin: the reading,
+//   the band it was judged against, the predicate that judged it and
+//   the `Sign` it decided, which a caller reads to tell a refusal a
+//   tighter tolerance would pass (a decided Zero) from one past the
+//   band. `Sign` rides with it for that branch.
+// - `PairMiss` is `SpineUnsupported`'s and `ChamferArmUnsupported`'s:
+//   whether the pair's kinds have no arm, or its arm's supports were
+//   decided off one axis, by how much.
+// - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -371,9 +380,11 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // `fillet`/`chamfer` tag for the whole refusal), so there is no tag
 // here to split and none to pin. That the blend door is unprojected
 // is #1479's census row, not this list's business.
+pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
-    BlendDecision, BlendSite, BlendSizeRefusal, Breach, OddEdge, UnbuiltEnd, UnsettledWedge,
+    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, KnifeRefusal, OddEdge,
+    PairMiss, UnbuiltEnd, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this

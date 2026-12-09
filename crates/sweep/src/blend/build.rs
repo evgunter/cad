@@ -238,12 +238,11 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     let decided = classify_reported(BlendSite::Chain, decision, Margin::of(size.get()), band)?;
     match decided.sign {
         Sign::Positive => Ok(size),
-        Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: decision.predicate(),
-            reading: decided.margin,
+        Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
+            decision.predicate(),
+            decided,
             band,
-            sign: Sign::Zero,
-        }))),
+        )))),
         Sign::Negative => unreachable!(
             "fillet3_size decided a minted size negative: the mint admits only a size above \
              zero somewhere"
@@ -410,7 +409,10 @@ pub(super) fn corner_frame_refused(
         geom_core::UnitVec3Error::Degenerate
         | geom_core::UnitVec3Error::NonFiniteLength
         | geom_core::UnitVec3Error::UnderflowedLength => {
-            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals { vertex })
+            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: None,
+            })
         }
     }
 }

@@ -4058,7 +4058,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::blend::{
         BlendDecision, BlendError as E, BlendKind, BlendSite, Breach, ClassifiedMargin,
-        KnifeRefusal, OddEdge, UnbuiltEnd,
+        KnifeRefusal, OddEdge, PairMiss, UnbuiltEnd,
     };
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
     let (face, edge, vertex) = (FaceKey::default(), EdgeKey::default(), VertexKey::default());
@@ -4171,7 +4171,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "UnbuiltEnd(DependentNormals)",
-            E::UnbuiltEnd(UnbuiltEnd::DependentNormals { vertex }),
+            E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: None,
+            }),
+        ),
+        (
+            "UnbuiltEnd(DependentNormals, decided)",
+            E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+            }),
         ),
         (
             "UnbuiltEnd(Seam)",
@@ -4191,7 +4201,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "UnbuiltEnd(FeetCross)",
-            E::UnbuiltEnd(UnbuiltEnd::FeetCross { edge }),
+            E::UnbuiltEnd(UnbuiltEnd::FeetCross {
+                edge,
+                margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+            }),
         ),
         (
             "UnbuiltEnd(RunOut)",
@@ -4214,13 +4227,30 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "ObliqueMixedCorner",
-            E::ObliqueMixedCorner { vertex, odd: edge },
+            E::ObliqueMixedCorner {
+                vertex,
+                odd: edge,
+                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+            },
         ),
         (
             "SpineUnsupported",
             E::SpineUnsupported {
                 edge,
                 supports: "cone–torus",
+                miss: PairMiss::Kinds,
+            },
+        ),
+        (
+            "SpineUnsupported(NotCoaxial)",
+            E::SpineUnsupported {
+                edge,
+                supports: "a curved support pair off one axis",
+                miss: PairMiss::NotCoaxial(decided(
+                    "fillet3_support_coaxiality",
+                    1e-3,
+                    Sign::Positive,
+                )),
             },
         ),
         (
@@ -4228,6 +4258,19 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::ChamferArmUnsupported {
                 edge,
                 supports: "cylinder–sphere",
+                miss: PairMiss::Kinds,
+            },
+        ),
+        (
+            "ChamferArmUnsupported(NotCoaxial)",
+            E::ChamferArmUnsupported {
+                edge,
+                supports: "non-(plane–plane / cylinder–plane)",
+                miss: PairMiss::NotCoaxial(decided(
+                    "fillet3_support_coaxiality",
+                    1e-3,
+                    Sign::Positive,
+                )),
             },
         ),
         (

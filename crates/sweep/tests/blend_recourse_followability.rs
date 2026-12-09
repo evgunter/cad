@@ -1149,38 +1149,36 @@ fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
     let edges = query::all_edges(&body);
     let band = Band::linear(tol()).expect("the run's band forms");
     let finished = sweep::test_support::at_rest(&body, tol());
-    let decided = |err: &BlendError| {
-        matches!(
-            err,
-            BlendError::Size {
-                refusal: BlendSizeRefusal::Band(_),
-            }
-        )
-    };
-    let in_band = |err: &BlendError| {
-        matches!(
-            err,
-            BlendError::Escalated {
-                decision: BlendDecision::Size,
-                ..
-            }
-        )
-    };
-    let rows: [(f64, &str, &dyn Fn(&BlendError) -> bool); 2] = [
-        (band.zero() / 1e3, "a size the band decides zero", &decided),
+    for (size, what, decided_zero) in [
+        (band.zero() / 1e3, "a size the band decides zero", true),
         (
             (band.zero() + band.escalate()) / 2.0,
             "a size in band",
-            &in_band,
+            false,
         ),
-    ];
-    for (size, what, refused_as) in rows {
+    ] {
         for err in [
             fillet_edges(&finished, &edges, size, tol()).map(|_| ()),
             chamfer_edges(&finished, &edges, size, tol()).map(|_| ()),
         ] {
             let err = err.expect_err(what).error;
-            assert!(refused_as(&err), "{what}: refused at the door, got {err:?}");
+            let refused_as = if decided_zero {
+                matches!(
+                    err,
+                    BlendError::Size {
+                        refusal: BlendSizeRefusal::Band(_),
+                    }
+                )
+            } else {
+                matches!(
+                    err,
+                    BlendError::Escalated {
+                        decision: BlendDecision::Size,
+                        ..
+                    }
+                )
+            };
+            assert!(refused_as, "{what}: refused at the door, got {err:?}");
             carries(&err, FILLET3_SIZE_RECOURSE, what);
         }
     }
