@@ -115,7 +115,7 @@ fn a_blend_away_from_the_kiss_carries_it() {
     assert_eq!(
         validate_pseudomanifold(&chamfered.body, &ContactRecords::default(), tol()),
         Ok(()),
-        "chamfer: withheld, the kiss reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        "chamfer: withheld, the kiss reads off its shared key: ratified on PR 4793: a vertex kiss's record is the lint's evidence, not the census's (an edge–edge overlap's is the census's: Ev, PR 5967, decision 3)"
     );
 }
 
@@ -262,11 +262,7 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
             chamfer_edges(&base.body, &[y, z], R, tol()).expect("the chamfer builds"),
         ),
     ] {
-        let remnants = &out
-            .naming
-            .as_ref()
-            .expect("birth records")
-            .meridian_remnants;
+        let remnants = &out.naming.meridian_remnants;
         assert_eq!(
             carried_through(&out, &records),
             Err(topo::CarryRefusal::Stale { record: 3 }),

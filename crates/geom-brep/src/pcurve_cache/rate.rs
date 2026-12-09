@@ -17,8 +17,8 @@
 //!   [`Pcurve::chart_box`] boxes one (`harmonic_span_box`).
 //! - **Iso line**: its constant velocity.
 //! - **Arc rim**: the line's direction times `gd·g′`, with
-//!   `g′ ∈ [1/(4m·tan(h/4))/λ, λ/(2m·sin(h/2))]` (`speed::iso_arc_rate`'s
-//!   derivation, both ends; `λ` the largest end-weight skew), and `g′`
+//!   `g′ ∈ [1/(4m·tan(h/4))/λ, λ/(2m·sin(h/2))]` (`iso_arc_g_rate`, the
+//!   one spelling of both ends; `λ` the largest end-weight skew), and `g′`
 //!   down to `0` on a span not decidedly inside the arc, where the map is
 //!   clamped.
 //! - **Spiric**, `f = √(ρ² − d²)`, `ρ = R + r·cos t`,
@@ -242,8 +242,32 @@ fn iso_arc_rate_box<T: SpanLocate>(
     if spans == 0 || !positive(angle) {
         return Err(NoSpeedBound::NoSubArc);
     }
-    let m = T::count(spans);
-    let h = angle / m;
+    let (least, most) = iso_arc_g_rate(angle, spans, ends);
+    let inside = super::iso_arc_inside((t0, t1), start, angle);
+    let g = (if inside { least } else { T::zero() }, most);
+    let along = scale(g, gd);
+    let e = line.vector(T::one());
+    Ok(window(scale(along, e.x), scale(along, e.y)))
+}
+
+/// **An arc rim's chart-parameter rate `g′`, both ends**, over the whole
+/// arc, with no sampling: `least ≤ g′(t) ≤ most` wherever the arc runs.
+///
+/// With `m` sub-arcs of sweep `h`, `s = ½ + tan(φ/2)/(2·tan(h/4))` and
+/// `g = (k + s)/m`, `dg/dt = sec²(φ/2)/(4·m·tan(h/4))`: least at a
+/// sub-arc's middle (`φ = 0`), `1/(4·m·tan(h/4))`, and greatest at its
+/// ends (`|φ| = h/2`), `1/(2·m·sin(h/2))`. A row at unequal end weights
+/// (`ends`) moves the chart parameter through `σ = λs/(λs + 1 − s)` on
+/// each sub-arc, whose `dσ/ds` lies between `1/λ` and `λ` (`λ ≥ 1` the
+/// larger of each pair's skew and its reciprocal), so the largest such
+/// `λ` divides the least and scales the greatest.
+///
+/// The one spelling of both: [`Pcurve::speed_bound`]'s arc-rim arm reads
+/// `most` (`speed::iso_arc_speeds`), and the rate box reads both
+/// ([`iso_arc_rate_box`]). A pair of ends whose skew is not a number
+/// (a non-positive ratio) poisons both.
+pub(super) fn iso_arc_g_rate<T: Real>(angle: T, spans: usize, ends: &[T]) -> Range<T> {
+    let m = T::integer(spans);
     let skew = ends
         .windows(2)
         .map(|e| {
@@ -251,16 +275,12 @@ fn iso_arc_rate_box<T: SpanLocate>(
             lambda.max(T::one() / lambda)
         })
         .fold(T::one(), |a, b| a.max(b));
-    let four = T::from_f64(4.0);
     let two = T::from_f64(2.0);
-    let tan_q = crate::edge_nurbs::sub_arc_tan_quarter(h);
+    let four = T::from_f64(4.0);
+    let tan_q = crate::edge_nurbs::sub_arc_tan_quarter(angle / m);
     let least = T::one() / (four * m * tan_q) / skew;
-    let most = skew / (two * m * (h / two).sin());
-    let inside = super::iso_arc_inside((t0, t1), start, angle);
-    let g = (if inside { least } else { T::zero() }, most);
-    let along = scale(g, gd);
-    let e = line.vector(T::one());
-    Ok(window(scale(along, e.x), scale(along, e.y)))
+    let most = skew / (two * m * (angle / (two * m)).sin());
+    (least, most)
 }
 
 /// A spiric image's rate box (module docs).
@@ -380,7 +400,7 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
     if controls.len() < 2 || !positive(width) {
         return Err(NoSpeedBound::NetUnbounded);
     }
-    let p = T::count(controls.len() - 1);
+    let p = T::integer(controls.len() - 1);
     let weight = N - 1;
     let fold = |f: &dyn Fn(usize) -> T, n: usize| {
         (1..n).fold((f(0), f(0)), |(lo, hi), i| (lo.min(f(i)), hi.max(f(i))))

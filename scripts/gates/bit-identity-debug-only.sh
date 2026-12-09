@@ -16,17 +16,12 @@
 #     `gathers_on_this_thread`. A sixth site without the attribute, or
 #     the attribute dropped from one of the five, compiles and passes
 #     every test.
-#   * `crates/mesh/src/curved.rs` — the sphere/torus lane's
-#     identified-vertex census: `identified_ids` re-derives the set of
-#     mesh ids the boundary walk placed at two UV locations, and
-#     `overused_identified_edge` re-derives, over the emitted triangles,
-#     the fan edge that census forbids.
 #   * `crates/mesh/src/tessellate.rs` — `unpaired_chord_segment`, the
 #     re-derivation over the assembled mesh of the chord segment used by
 #     other than two face triangles.
-#   * `crates/mesh/src/walk.rs` — `overused_identified_edge_in`, the one
-#     home of the identified-vertex fan census both surface lanes call.
-#   * `crates/mesh/src/trimmed.rs` — the trimmed lane's call of
+#   * `crates/mesh/src/boundary.rs` — `overused_identified_edge_in`, the one
+#     home of the identified-vertex fan census the chart lane calls.
+#   * `crates/mesh/src/trimmed.rs` — the chart lane's call of
 #     `overused_identified_edge_in`. A SUBJECT IS A FILE, so a symbol
 #     whose uses cross files owes a row per file that uses it; a row
 #     covering the definition alone pins the attribute on the definition
@@ -221,10 +216,9 @@ set -euo pipefail
 # the total in silence.
 SUBJECTS=(
   'crates/editor-core/src/product.rs GATHERS|gathers_on_this_thread 6 the debug-only gather counter'
-  'crates/mesh/src/curved.rs identified_ids|overused_identified_edge|overused_identified_edge_in 5 the identified-vertex census the sphere/torus emit pass re-derives'
   'crates/mesh/src/tessellate.rs unpaired_chord_segment 2 the chord-segment pairing census'
-  'crates/mesh/src/walk.rs overused_identified_edge_in 1 the shared identified-vertex fan census'
-  'crates/mesh/src/trimmed.rs overused_identified_edge_in 1 the trimmed lane call of the identified-vertex fan census'
+  'crates/mesh/src/boundary.rs overused_identified_edge_in 1 the shared identified-vertex fan census'
+  'crates/mesh/src/trimmed.rs overused_identified_edge_in 1 the chart lane call of the identified-vertex fan census'
   'crates/topo/src/euler.rs ArenaDelta|assert_euler_postcondition|arena_counts|ArenaCounts 23 the arena delta the euler operators declare'
   'crates/topo/src/euler_ring.rs ArenaDelta|assert_euler_postcondition|arena_counts 26 the arena delta the ring operators declare'
   'crates/topo/src/euler_kill.rs ArenaDelta|assert_euler_postcondition|arena_counts 29 the arena delta the kill-direction operators declare'

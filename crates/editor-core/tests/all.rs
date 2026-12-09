@@ -67,6 +67,8 @@ mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_document_sweeps_along_its_path.rs"]
+mod a_document_sweeps_along_its_path;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
@@ -307,6 +309,8 @@ mod refusal_concision_chains;
 mod refusal_concision_refactor;
 #[path = "remap_reorders_ids.rs"]
 mod remap_reorders_ids;
+#[path = "repeat_a_loop_with_each.rs"]
+mod repeat_a_loop_with_each;
 #[path = "resolve_cited_line.rs"]
 mod resolve_cited_line;
 #[path = "resolve_group_membership.rs"]

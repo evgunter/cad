@@ -237,7 +237,7 @@ fn the_flush_pair_meets_in_a_mitre_that_removes_the_wedge() {
             verb.section() * 2.0 + overlap(verb),
             "the flush pair",
         );
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 1, "{verb:?}: one mitre");
         assert_eq!(
             point_in_solid(&out.body, probe, band, tol()).expect("classifies"),
@@ -311,7 +311,7 @@ fn the_inset_root_rim_fills_the_mirror_wedge_at_each_corner() {
             -(verb.section() * 7.0 + 4.0 * overlap(verb)),
             "the inset root rim",
         );
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 4, "{verb:?}: four mitres");
         match verb.run(&body, &[front, side]) {
             Err(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex })) => assert!(
