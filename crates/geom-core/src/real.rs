@@ -513,10 +513,12 @@ pub trait Real:
     /// Embeds an `f64` exactly (a point interval, a constant dual number).
     ///
     /// **For a constant only**, and a constant enters by where it comes
-    /// from (DL5.2): a number the source wrote through [`Real::lit`], a
-    /// count through [`Real::count`], a band through
+    /// from (DL5.2): a number the source wrote through [`Real::lit`],
+    /// an integer through [`Real::integer`], a share that `f64`
+    /// structure holds through [`Real::share`], a band through
     /// [`crate::BandWidth::at`], an authored value through the
-    /// document's parameter door. This is the step those doors and a
+    /// document's parameter door, a test's number through the test's
+    /// door (`geom_core::test_support::fixture`). This is the step those doors and a
     /// scalar's own impl take; which other calls still stand, and the
     /// work item each is owed to, is `scripts/gates/from-f64-allowlist.sh`.
     ///
@@ -537,21 +539,49 @@ pub trait Real:
         crate::constant::lit(c)
     }
 
-    /// **A count**, at this scalar ([`crate::Count`]): a number of
-    /// pieces, an index, a degree. The integer itself at every scalar,
-    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    /// **An integer**, at this scalar ([`crate::Integer`]): a count, an
+    /// index, a degree, a rational's part. The integer itself at every
+    /// scalar, a literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count<N: crate::Count>(n: N) -> Self {
-        crate::constant::count(n)
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        crate::constant::integer(n)
     }
 
-    /// **The `f64` quotient of two counts**, at this scalar: a
-    /// schedule's fraction `i/n` as the one `f64` the schedule names,
-    /// a point at an enclosure scalar and never the enclosure of the
-    /// rational. The same number at every valuation, as its counts are.
+    /// **A share that `f64` structure holds bit for bit**, at this
+    /// scalar ([`crate::Share`]): a knot, a break. The one `f64` the
+    /// structure reads ([`crate::Share::get`]) at `f64`, its point at an
+    /// enclosure scalar and never the enclosure of the rational, a
+    /// literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
-        crate::constant::count_ratio(num, den)
+    fn share(s: crate::Share) -> Self {
+        crate::constant::share(s)
+    }
+
+    /// **Station `i` of `n` along the span `[t0, t1]`**, whose ends are
+    /// held at this scalar: `t0 + (t1 − t0)·(i/n)` in that order, the
+    /// share `i/n` formed at this scalar from the two integers. Nothing
+    /// re-enters: the ends keep what they carry, no `f64` quotient is
+    /// made, and the result is a point of their span (DL5.2, the
+    /// paragraph after the table).
+    ///
+    /// - `f64`: the expression as written, the share its correctly
+    ///   rounded quotient. `i = n` is `t0 + (t1 − t0)`, which is not
+    ///   `t1` in general: a schedule that names its ends assigns them.
+    /// - an enclosure scalar: the ends' enclosures carried through; the
+    ///   share a point where an `f64` holds it (a dyadic count) and the
+    ///   enclosure of the rational, an ulp or two wide, where none does.
+    /// - [`crate::Sym`]: affine in the two ends, their symbols kept, the
+    ///   coefficient `i · Inv(n)`, whose form is the rational `i/n`.
+    /// - a dual: each end's tangent weighted by its side of the share.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0`, on `i > n`, and on an integer of 2⁵³ or more: a
+    /// schedule's broken precondition, refused so that what returns is
+    /// a point of the span.
+    #[must_use]
+    fn station<I: crate::Natural, N: crate::Natural>(t0: Self, t1: Self, i: I, n: N) -> Self {
+        crate::constant::station(t0, t1, i, n)
     }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
@@ -797,14 +827,19 @@ pub trait Real:
 
     /// **The meet of two readings of one real**, where `first` and the
     /// value `second` builds enclose the same real by independent
-    /// spellings: at a scalar whose value is a plain enclosure, their
-    /// intersection (the tighter enclosure, sound because whatever lies
-    /// outside either is not the real); elsewhere `first` alone (the
-    /// default), and `second` is never built, so a point or symbolic
-    /// scalar reads exactly the one spelling and records no other. A
-    /// caller reaches for it where each spelling widens in its own regime
-    /// and neither bounds the other (`turn_arms`, geom-brep). Decides
-    /// nothing.
+    /// spellings, and neither bounds the other where each widens in its
+    /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
+    /// Decides nothing.
+    ///
+    /// - A plain enclosure (`Interval`): their intersection, the tighter
+    ///   enclosure, sound because whatever lies outside either is not the
+    ///   real.
+    /// - A point scalar (`f64`, the default): `first` alone, and `second`
+    ///   is never built.
+    /// - `Sym<T>`: the value is `T`'s meet of the two values and the
+    ///   expression is `first`'s, so the symbolic run's value channel is
+    ///   the plain run's; `second` is built only where `T` meets.
+    /// - `Dual<T>`: the default, `first` alone.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -812,6 +847,18 @@ pub trait Real:
     /// and `Certification::meet`'s business. Two such readings cannot be
     /// disjoint, so a disjoint meet is a kernel defect: it fails a debug
     /// assertion and answers poison.
+    ///
+    /// **An uncertified reading poisons the meet**: at `Interval` (and so
+    /// at `Sym<Interval>`), if either reading is not certified the answer
+    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// A caller whose first reading can be uncertified where the second
+    /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
+    ///
+    /// **`second` must mint no name.** At `Sym<T>` it is built where `T`
+    /// meets and not elsewhere, so an `opaque` or `from_computed` inside
+    /// it would move every later name at `Sym<Interval>` and not at
+    /// `Sym<f64>`; the `Sym` override asserts it in debug builds. Every
+    /// caller's second reading today is arithmetic over values it holds.
     #[must_use]
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
         let _ = second;
@@ -2775,7 +2822,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
+        T::one() - q / T::integer((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }

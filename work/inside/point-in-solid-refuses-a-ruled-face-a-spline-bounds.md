@@ -42,3 +42,7 @@ spline edge.
 A cone or cylinder face's region bounded by a fitted edge, read through the edge's
 pcurve on the cone's chart, for example.
 
+
+## A pose where it stops the boolean (2026-12-05)
+
+Found by PR 8331's review (TESSLANE, `tesslane/near-pole-circle`). `mesh`'s `chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks` fixture: a cone of base radius 1.2 and half angle 30° about `y`, and a ball of radius 0.05 whose section circle passes about `d` from the apex (centre `0.05 + d` down a meridian turned 0.7 off the seam). At ε 10⁻⁹ the cone less the ball refuses `Pieces(Probe { shell, source: PartialConeFace { face } })` at `d` of 3·10⁻³, 10⁻³, 10⁻⁴ and 10⁻⁵, and builds at 10⁻². The ball less the cone, their intersection and their union build at every one of those `d`. The review read the same refusal on the base it compared against (PR 8033's head, `06c254b763`).

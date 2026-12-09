@@ -99,11 +99,11 @@
 //! wire-shaped step type is `editor-core`'s; this one is the resolved,
 //! scalar-valued form the driver consumes.
 
-use geom_core::{Decide, Point2, Real, Vec2};
+use geom_core::{Decide, Point2, Real};
 
 use super::{
-    ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, PartialPath,
-    PathError, Plain, Start, Via, WithIncoming,
+    ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, OpenPath,
+    PartialPath, PathError, Plain, PlanarChain, Start, Via, WithIncoming,
 };
 use crate::ProfileLoop;
 use crate::structure::{Decision, DecisionValue, Guide, ReplayStructure, StructureRefusal};
@@ -855,7 +855,7 @@ transition_table! {
             /// the sketch plane; position pending).
             on [] Open;
             fn angle [<T: Real>(self, theta: T) -> PartialPath<T, NoPos, HasAng>] {
-                self.director(Step::Angle(theta), super::Dir::from_angle(theta))
+                self.director(Step::Angle(theta), super::UnitVec2::of_angle(theta))
             }
             arms {
                 Entry => {
@@ -886,7 +886,7 @@ transition_table! {
             fn angle [(mut self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, P, HasAng>, PathError<T>>] {
                 self.core.record(Step::Angle(theta));
-                self.director(super::Dir::from_angle(theta), tol)
+                self.director(super::UnitVec2::of_angle(theta), tol)
             }
             arms {
                 Open(p0) => Ok(Applied::Tip(DynTip::Angle(p0.angle(theta, tol)?))),
@@ -945,7 +945,7 @@ transition_table! {
             on [T: Decide] super::ArcOnto<T>;
             fn angle [(self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::Dir::from_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
             }
             arms {
                 ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.angle(theta, tol)?))),
@@ -956,7 +956,7 @@ transition_table! {
             /// classified.
             on [T: Decide] super::ArcOntoStart<T>;
             fn angle [(self, theta: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::Dir::from_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
             }
             arms {
                 ArcOntoStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
@@ -1541,14 +1541,14 @@ transition_table! {
             }
             arms {
                 DirectedPlain(p0) specs [ARRIVAL] => do_arrival(
-                    p0.fillet(radius, tol)?,
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedPlain,
                     Verb::FilletArc,
                     tol,
                 ),
                 DirectedIncoming(p0) specs [ARRIVAL] => do_arrival(
-                    p0.fillet(radius, tol)?,
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedIncoming,
                     Verb::FilletArc,
@@ -1573,7 +1573,7 @@ transition_table! {
             }
             arms {
                 DirectedPoint(p0) specs [ARRIVAL] => do_arrival(
-                    p0.fillet(radius, tol)?,
+                    recording(p0, Step::FilletArc { radius, spec }).fillet_kernel(radius, tol)?,
                     spec,
                     TipState::DirectedPoint,
                     Verb::FilletArc,
@@ -1616,7 +1616,7 @@ transition_table! {
             }
             arms {
                 Entry specs [FUSED_ENTRY] => {
-                    let mut p0 = do_fused_entry(spec, radius, Verb::ArcFillet, tol)?;
+                    let mut p0 = do_fused_entry(Step::ArcFillet { spec, radius }, spec, radius, Verb::ArcFillet, tol)?;
                     p0.core.adopt(guide());
                     Ok(Applied::Tip(DynTip::Open(p0)))
                 }
@@ -1641,7 +1641,7 @@ transition_table! {
             }
             arms {
                 PlainPoint(p0) specs [FUSED_POINT] => Ok(Applied::Tip(DynTip::Open(do_fused_point(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::PlainPoint,
@@ -1670,7 +1670,7 @@ transition_table! {
             }
             arms {
                 DirectedPoint(p0) specs [FUSED_LEG_END] => Ok(Applied::Tip(DynTip::Open(do_fused_leg_end(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedPoint,
@@ -1699,7 +1699,7 @@ transition_table! {
             }
             arms {
                 DirectedPlain(p0) specs [FUSED_DIRECTED] => Ok(Applied::Tip(DynTip::Open(do_fused_directed(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedPlain,
@@ -1707,7 +1707,7 @@ transition_table! {
                     tol,
                 )?))),
                 DirectedIncoming(p0) specs [FUSED_DIRECTED] => Ok(Applied::Tip(DynTip::Open(do_fused_directed(
-                    p0,
+                    recording(p0, Step::ArcFillet { spec, radius }),
                     spec,
                     radius,
                     TipState::DirectedIncoming,
@@ -1755,7 +1755,13 @@ transition_table! {
                 // be in the core before the arrival half runs, not
                 // after the step lands.
                 Entry specs [FUSED_ENTRY, ARRIVAL] => {
-                    let mut open = do_fused_entry(spec, radius, Verb::ArcFilletArc, tol)?;
+                    let mut open = do_fused_entry(
+                        Step::ArcFilletArc { spec, radius, spec2 },
+                        spec,
+                        radius,
+                        Verb::ArcFilletArc,
+                        tol,
+                    )?;
                     open.core.adopt(guide());
                     do_arrival(open, spec2, TipState::Entry, Verb::ArcFilletArc, tol)
                 }
@@ -1782,7 +1788,7 @@ transition_table! {
             }
             arms {
                 PlainPoint(p0) specs [FUSED_POINT, ARRIVAL] => do_arrival(
-                    do_fused_point(p0, spec, radius, TipState::PlainPoint, Verb::ArcFilletArc, tol)?,
+                    do_fused_point(recording(p0, Step::ArcFilletArc { spec, radius, spec2 }), spec, radius, TipState::PlainPoint, Verb::ArcFilletArc, tol)?,
                     spec2,
                     TipState::PlainPoint,
                     Verb::ArcFilletArc,
@@ -1813,7 +1819,7 @@ transition_table! {
             arms {
                 DirectedPoint(p0) specs [FUSED_LEG_END, ARRIVAL] => do_arrival(
                     do_fused_leg_end(
-                        p0,
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedPoint,
@@ -1849,7 +1855,7 @@ transition_table! {
             arms {
                 DirectedPlain(p0) specs [FUSED_DIRECTED, ARRIVAL] => do_arrival(
                     do_fused_directed(
-                        p0,
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedPlain,
@@ -1863,7 +1869,7 @@ transition_table! {
                 ),
                 DirectedIncoming(p0) specs [FUSED_DIRECTED, ARRIVAL] => do_arrival(
                     do_fused_directed(
-                        p0,
+                        recording(p0, Step::ArcFilletArc { spec, radius, spec2 }),
                         spec,
                         radius,
                         TipState::DirectedIncoming,
@@ -2007,7 +2013,7 @@ transition_table! {
                     // A closed carrier resolves no fillet: no gate, no
                     // ladder, nothing discrete to record but the one
                     // step's reach, which is the whole loop.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::Circle, loop_.vertices.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::Circle { centre, radius }],
                 })
@@ -2070,7 +2076,7 @@ transition_table! {
                     // Structural subdivisions of one carrier: still no
                     // fillet resolution anywhere in the form, and the
                     // one step reaches every subdivision.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::CircleSplit { n }, loop_.vertices.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::CircleSplit {
                         centre,
@@ -2124,7 +2130,7 @@ transition_table! {
             ) -> Result<ClosedLoop<T>, PathError<T>>] {
                 let loop_ = super::rectangle_kernel(centre, width, height, tol)?;
                 Ok(ClosedLoop {
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::Rectangle, loop_.vertices.len())?,
                     loop_: ConstructedLoop {
                         loop_,
                         joints: Vec::new(),
@@ -2454,6 +2460,9 @@ pub enum Vocabulary {
     /// A chain's steps: the complete-loop forms ([`Verb::is_loop_form`])
     /// are loops of their own, not steps a chain can take.
     Chain,
+    /// A path's program: a chain's steps, ending open at a leg end
+    /// rather than at a step that closes the loop ([`crate::replay_open`]).
+    Path,
 }
 
 /// **The one sentence for a step order the lattice refuses** — the
@@ -2492,10 +2501,19 @@ impl core::fmt::Display for Refused {
                 "the {} verb is not a legal continuation of tip state {state}",
                 verb.identifier()
             ),
-            None => write!(
-                f,
-                "the program ends at tip state {state} without closing the loop"
-            ),
+            None => match (self.vocabulary, self.state) {
+                (Vocabulary::Path, TipState::Closed) => {
+                    f.write_str("the program closes the loop, and a path ends open")
+                }
+                (Vocabulary::Path, _) => write!(
+                    f,
+                    "the program ends at tip state {state}, which is not a leg end"
+                ),
+                _ => write!(
+                    f,
+                    "the program ends at tip state {state} without closing the loop"
+                ),
+            },
         }
     }
 }
@@ -2563,10 +2581,19 @@ impl core::fmt::Display for Takes {
         }
         let mut takes = state
             .verbs()
-            .filter(|verb| !(vocabulary == Vocabulary::Chain && verb.is_loop_form()))
+            .filter(|verb| {
+                !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path) && verb.is_loop_form())
+            })
             .peekable();
         if takes.peek().is_none() {
-            return f.write_str("end the program at the step that closed the loop");
+            return f.write_str(match vocabulary {
+                Vocabulary::Path => {
+                    "end the program at a leg end, before any step that targets Start"
+                }
+                Vocabulary::Program | Vocabulary::Chain => {
+                    "end the program at the step that closed the loop"
+                }
+            });
         }
         f.write_str("continue with ")?;
         list(f, takes.map(|verb| verb.identifier().to_owned()))
@@ -2588,6 +2615,9 @@ impl core::fmt::Display for Takes {
 pub struct ReplayError<T: Real> {
     /// The step being applied when the replay refused.
     applying: usize,
+    /// What the replay was reading the program as: a loop's
+    /// ([`Vocabulary::Program`]) or a path's ([`Vocabulary::Path`]).
+    vocabulary: Vocabulary,
     /// The refusal class.
     pub kind: ReplayErrorKind<T>,
 }
@@ -2623,7 +2653,23 @@ impl<T: Real> ReplayError<T> {
     /// What the step at `applying` refused.
     #[must_use]
     pub fn new(applying: usize, kind: ReplayErrorKind<T>) -> Self {
-        Self { applying, kind }
+        Self {
+            applying,
+            vocabulary: Vocabulary::Program,
+            kind,
+        }
+    }
+
+    /// The same refusal, of a program read in `vocabulary`.
+    fn read_as(self, vocabulary: Vocabulary) -> Self {
+        Self { vocabulary, ..self }
+    }
+
+    /// What the replay read the program as, which a lattice refusal's
+    /// sentence is said in ([`TipState::refused`]).
+    #[must_use]
+    pub fn vocabulary(&self) -> Vocabulary {
+        self.vocabulary
     }
 
     /// The step the refusal is about: the one whose arguments its
@@ -2678,10 +2724,11 @@ impl<T: Real> geom_core::Tell for ReplayError<T> {
     ) -> core::fmt::Result {
         match &self.kind {
             ReplayErrorKind::Transition { state, verb } => {
-                let refused = state.refused(*verb, Vocabulary::Program);
-                let class = match verb {
-                    Some(_) => "no authoring surface can produce this program",
-                    None => "a chain must end at Start",
+                let refused = state.refused(*verb, self.vocabulary);
+                let class = match (verb, self.vocabulary) {
+                    (Some(_), _) => "no authoring surface can produce this program",
+                    (None, Vocabulary::Path) => "a path ends at a leg end",
+                    (None, Vocabulary::Program | Vocabulary::Chain) => "a chain must end at Start",
                 };
                 write!(
                     f,
@@ -3020,6 +3067,14 @@ spec_dispatch! {
     refuse { Radius, Bulge, Via, Center }
 }
 
+/// **A row that lowers through another verb's kernel records its own
+/// step first**, so the walk schedules the pieces of the step the
+/// program holds.
+fn recording<T: Real, P, A>(mut path: PartialPath<T, P, A>, step: Step<T>) -> PartialPath<T, P, A> {
+    path.core.record(step);
+    path
+}
+
 spec_dispatch! {
     /// An ARC ARRIVAL on an opened fillet — the shared second half of
     /// the `FilletArc` / `ArcFilletArc` rows, each mode through its own
@@ -3093,10 +3148,10 @@ spec_dispatch! {
     ) -> Result<PartialPath<T, NoPos, NoAng>, ReplayErrorKind<T>>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
-        Bulge { b } @ Point(q) => Ok(p.arc_fillet(super::Bulge { p: q, b }, radius, tol)?),
-        Via { q } @ Point(t) => Ok(p.arc_fillet(super::Via { q, p: t }, radius, tol)?),
+        Bulge { b } @ Point(q) => Ok(p.arc_fillet_kernel(super::Bulge { p: q, b }, radius, tol)?),
+        Via { q } @ Point(t) => Ok(p.arc_fillet_kernel(super::Via { q, p: t }, radius, tol)?),
         Center { c, winding } @ Point(t) => {
-            Ok(p.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Center { c, winding, p: t }, radius, tol)?)
         },
     }
     refuse {
@@ -3122,12 +3177,12 @@ spec_dispatch! {
     ) -> Result<PartialPath<T, NoPos, NoAng>, ReplayErrorKind<T>>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
-        Bulge { b } @ Point(q) => Ok(p.arc_fillet(super::Bulge { p: q, b }, radius, tol)?),
-        Via { q } @ Point(t) => Ok(p.arc_fillet(super::Via { q, p: t }, radius, tol)?),
+        Bulge { b } @ Point(q) => Ok(p.arc_fillet_kernel(super::Bulge { p: q, b }, radius, tol)?),
+        Via { q } @ Point(t) => Ok(p.arc_fillet_kernel(super::Via { q, p: t }, radius, tol)?),
         Center { c, winding } @ Point(t) => {
-            Ok(p.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Center { c, winding, p: t }, radius, tol)?)
         },
-        Radius { r, side } => Ok(p.arc_fillet(super::Radius { r, side }, radius, tol)?),
+        Radius { r, side } => Ok(p.arc_fillet_kernel(super::Radius { r, side }, radius, tol)?),
     }
     refuse {
         Bulge @ Start, Bulge @ StartArriving,
@@ -3151,9 +3206,9 @@ spec_dispatch! {
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(verb) };
     admit {
         Sweep { r, side, angle } => {
-            Ok(p.arc_fillet(super::Sweep { r, side, angle }, radius, tol)?)
+            Ok(p.arc_fillet_kernel(super::Sweep { r, side, angle }, radius, tol)?)
         },
-        ArcLen { r, side, len } => Ok(p.arc_fillet(super::ArcLen { r, side, len }, radius, tol)?),
+        ArcLen { r, side, len } => Ok(p.arc_fillet_kernel(super::ArcLen { r, side, len }, radius, tol)?),
     }
     refuse { Radius, Bulge, Via, Center }
 }
@@ -3163,6 +3218,7 @@ spec_dispatch! {
     /// interior anchor.
     forms FUSED_ENTRY;
     fn do_fused_entry [<T: ArcCarrierScalar>(
+        step: Step<T>,
         spec: ArcData<T>,
         radius: T,
         verb: Verb,
@@ -3171,7 +3227,7 @@ spec_dispatch! {
     match spec refuse ReplayErrorKind::Transition { state: TipState::Entry, verb: Some(verb) };
     admit {
         Center { c, winding } @ Point(t) => {
-            Ok(Open.arc_fillet(super::Center { c, winding, p: t }, radius, tol)?)
+            Ok(Open.arc_fillet_kernel(step, super::Center { c, winding, p: t }, radius, tol)?)
         },
     }
     refuse {
@@ -3206,7 +3262,7 @@ pub fn replay<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
 ) -> Result<ConstructedLoop<T>, ReplayError<T>> {
-    drive(steps, tol, Guide::recording()).map(|closed| closed.loop_)
+    drive::<T, ClosedLoop<T>>(steps, tol, Guide::recording()).map(|closed| closed.loop_)
 }
 
 /// [`replay`] keeping the STRUCTURE RECORD it built: the discrete
@@ -3225,7 +3281,8 @@ pub fn replay_recording<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
 ) -> Result<(ConstructedLoop<T>, ReplayStructure), ReplayError<T>> {
-    drive(steps, tol, Guide::recording()).map(|closed| (closed.loop_, closed.structure))
+    drive::<T, ClosedLoop<T>>(steps, tol, Guide::recording())
+        .map(|closed| (closed.loop_, closed.structure))
 }
 
 /// What a replay answers.
@@ -3241,7 +3298,8 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
     tol: Tol,
 ) -> (Replaying<T>, Vec<FilletConstruction<T>>) {
     let drawing = Drawing::default();
-    let replayed = drive(steps, tol, Guide::drawing(drawing.clone())).map(|closed| closed.loop_);
+    let replayed = drive::<T, ClosedLoop<T>>(steps, tol, Guide::drawing(drawing.clone()))
+        .map(|closed| closed.loop_);
     (replayed, drawing.take())
 }
 
@@ -3270,68 +3328,57 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
 /// [`PathError::Structure`] for a decision that could not be
 /// reproduced. A record describing a different number of resolutions
 /// than the program reaches is refused the same way, and so is one
-/// whose per-step segment spans — or whose per-radius emissions, or whose
-/// per-segment pieces — this pass did not reproduce.
+/// whose step count, per-radius emissions or per-segment pieces this
+/// pass did not reproduce.
 pub fn replay_guided<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<ConstructedLoop<T>, ReplayError<T>> {
+    guided::<T, ClosedLoop<T>>(steps, structure, tol).map(|closed| closed.loop_)
+}
+
+/// [`replay_guided`]'s pass, finished as `F`: the drive under the
+/// record, and then every part of the record the drive does not consume
+/// as it goes held against what the pass reported.
+fn guided<T: ArcCarrierScalar, F: Finish<T>>(
+    steps: &[Step<T>],
+    structure: &ReplayStructure,
+    tol: Tol,
+) -> Result<F, ReplayError<T>> {
     let want = structure.fillets.len();
-    let closed = drive(steps, tol, Guide::guided(structure.clone()))?;
+    let finished = drive::<T, F>(steps, tol, Guide::guided(structure.clone()))?;
+    let found = finished.structure();
     // Reaching FEWER resolutions than the record describes is not a
     // per-decision disagreement — no single predicate moved — so it is
     // reported at the record's own shape.
-    let got = closed.structure.fillets.len();
+    let got = found.fillets.len();
     let refuse = |r: StructureRefusal| {
         ReplayError::new(steps.len(), ReplayErrorKind::Path(PathError::Structure(r)))
+            .read_as(F::VOCABULARY)
     };
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
     }
-    // The spans are checked HERE rather than inside the guide because
-    // the complete-loop carrier forms never take a guide at all: a
-    // record and an elaboration that disagree about `circle_split`'s
-    // subdivision count would otherwise pass unread. What a lane can
-    // move is which ARM ran — a fit gate that suppresses a zero-length
-    // straight piece emits one segment where the record says two — and
-    // that is the disagreement this reports.
-    if structure.steps.len() != closed.structure.steps.len() {
+    // A record of another step count is not this program's.
+    if structure.step_count != found.step_count {
         return Err(refuse(StructureRefusal::shape(
-            structure.steps.len(),
-            closed.structure.steps.len(),
+            structure.step_count,
+            found.step_count,
         )));
     }
-    for (step, (recorded, found)) in structure
-        .steps
-        .iter()
-        .zip(&closed.structure.steps)
-        .enumerate()
-    {
-        if recorded != found {
-            return Err(refuse(StructureRefusal::flipped(
-                Decision::StepSpan { step },
-                DecisionValue::Span(*recorded),
-                DecisionValue::Span(*found),
-            )));
-        }
-    }
-    // The radius emissions, checked here for the reason the spans are:
-    // this pass reports what IT emitted, so the record is consumed
+    // The radius emissions, checked here rather than inside the guide
+    // because the complete-loop carrier forms never take a guide: this
+    // pass reports what IT emitted, so the record is consumed
     // rather than carried along unread, and a pass that emitted an arc
     // from a different authored radius than the record names says so.
-    if structure.radii.len() != closed.structure.radii.len() {
+    if structure.radii.len() != found.radii.len() {
         return Err(refuse(StructureRefusal::shape(
             structure.radii.len(),
-            closed.structure.radii.len(),
+            found.radii.len(),
         )));
     }
-    for (at, (recorded, found)) in structure
-        .radii
-        .iter()
-        .zip(&closed.structure.radii)
-        .enumerate()
-    {
+    for (at, (recorded, found)) in structure.radii.iter().zip(&found.radii).enumerate() {
         if recorded != found {
             return Err(refuse(StructureRefusal::flipped(
                 Decision::RadiusEmission { at },
@@ -3340,22 +3387,18 @@ pub fn replay_guided<T: ArcCarrierScalar>(
             )));
         }
     }
-    // The pieces, for the same reason: which step and role each
-    // segment is follows from which arm ran, and a pass that drew a
-    // run as its own segment where the record merged it into a leg
-    // names every later segment differently.
-    if structure.pieces.len() != closed.structure.pieces.len() {
+    // The pieces, for the same reason: which of them a pass drew
+    // follows from which arm ran — a fit gate that suppresses a
+    // zero-length run draws one segment where the record says two — and
+    // a pass that drew a different set names every later segment
+    // differently.
+    if structure.pieces.len() != found.pieces.len() {
         return Err(refuse(StructureRefusal::shape(
             structure.pieces.len(),
-            closed.structure.pieces.len(),
+            found.pieces.len(),
         )));
     }
-    for (segment, (recorded, found)) in structure
-        .pieces
-        .iter()
-        .zip(&closed.structure.pieces)
-        .enumerate()
-    {
+    for (segment, (recorded, found)) in structure.pieces.iter().zip(&found.pieces).enumerate() {
         if recorded != found {
             return Err(refuse(StructureRefusal::flipped(
                 Decision::Piece { segment },
@@ -3364,7 +3407,53 @@ pub fn replay_guided<T: ArcCarrierScalar>(
             )));
         }
     }
-    Ok(closed.loop_)
+    Ok(finished)
+}
+
+/// **[`replay`] as a path**: `steps` end open, at a leg end, and lower
+/// to the [`PlanarChain`] they draw (DESIGN `[variables.kinds]`, `Path`).
+/// The walk, the lowering and its checks are the loop's; only where the
+/// program may stop differs. A program that closes the loop, or that
+/// stops anywhere but at a leg end — a fillet's arrival, a director
+/// with no leg after it — refuses as the transition class, read as a
+/// path's ([`Vocabulary::Path`]).
+///
+/// # Errors
+///
+/// [`ReplayError`], as [`replay`].
+pub fn replay_open<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> Result<PlanarChain<T>, ReplayError<T>> {
+    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| open.chain)
+}
+
+/// [`replay_open`] keeping the structure record it built, as
+/// [`replay_recording`] does for a loop.
+///
+/// # Errors
+///
+/// [`ReplayError`], as [`replay_open`].
+pub fn replay_open_recording<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> Result<(PlanarChain<T>, ReplayStructure), ReplayError<T>> {
+    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| (open.chain, open.structure))
+}
+
+/// [`replay_open`] consuming `structure`'s decisions instead of
+/// remaking them, as [`replay_guided`] does for a loop: the pass a lane
+/// scalar takes under the record an `f64` pass wrote.
+///
+/// # Errors
+///
+/// [`ReplayError`], as [`replay_guided`].
+pub fn replay_open_guided<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: &ReplayStructure,
+    tol: Tol,
+) -> Result<PlanarChain<T>, ReplayError<T>> {
+    guided::<T, OpenPath<T>>(steps, structure, tol).map(|open| open.chain)
 }
 
 /// **Where a chain's prefix leaves the pen**: the tip's position, and
@@ -3378,7 +3467,7 @@ pub struct Pen<T: Real> {
     /// The tip's position.
     pub at: Point2<T>,
     /// The unit ray a leg from the tip departs along, if any.
-    pub heading: Option<Vec2<T>>,
+    pub heading: Option<geom_core::UnitVec2<T>>,
     /// The tip's lattice state, which fixes whether `heading` is
     /// present and whether it is a bound director ([`TipState::pen`]).
     pub state: TipState,
@@ -3406,8 +3495,8 @@ pub fn pen<T: ArcCarrierScalar>(
     };
     fn of<T: Real, P, A>(p: &PartialPath<T, P, A>, state: TipState) -> Option<Pen<T>> {
         let pos = p.tip.pos.as_ref()?;
-        let bound = p.tip.ang.as_ref().map(|b| b.dir.unit);
-        let incoming = pos.incoming.as_ref().map(|i| i.ang.unit);
+        let bound = p.tip.ang.as_ref().map(|b| b.dir);
+        let incoming = pos.incoming.as_ref().map(|i| i.ang);
         Some(Pen {
             at: pos.at,
             heading: bound.or(incoming),
@@ -3456,7 +3545,7 @@ pub enum Carrier<T: Real> {
         /// The side's anchoring on-path point.
         anchor: Point2<T>,
         /// The unit direction of travel.
-        dir: Vec2<T>,
+        dir: geom_core::UnitVec2<T>,
     },
 }
 
@@ -3677,9 +3766,11 @@ impl<T: Real> ConstructedLoop<T> {
         &self.joints
     }
 
-    /// The loop, giving up the provenance.
+    /// The loop, giving up the provenance: the joints its constructors
+    /// made and the directions they recorded. A table carries none, and
+    /// validation decides them from its points.
     pub fn into_loop(self) -> ProfileLoop<T> {
-        self.loop_
+        self.loop_.without_directions()
     }
 }
 
@@ -3693,9 +3784,7 @@ impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
     #[must_use]
     pub fn value_channel(&self) -> ConstructedLoop<f64> {
         ConstructedLoop {
-            loop_: self
-                .loop_
-                .map_scalar(geom_core::spline::SpanLocate::value_channel),
+            loop_: self.loop_.value_channel(),
             joints: self.joints.clone(),
         }
     }
@@ -3729,28 +3818,91 @@ impl<T: Real> core::ops::Deref for ConstructedLoop<T> {
 }
 
 /// The driver proper: one walk over the steps, one guide, one chain,
-/// which must close at its last step.
-fn drive<T: ArcCarrierScalar>(
+/// finished as `F`: a loop closed at its last step, or a path ended
+/// open after it.
+fn drive<T: ArcCarrierScalar, F: Finish<T>>(
     steps: &[Step<T>],
     tol: Tol,
     guide: Guide<T>,
-) -> Result<ClosedLoop<T>, ReplayError<T>> {
-    match walk(steps, tol, guide)? {
-        Walked::Closed { at, closed } => match steps.get(at + 1) {
-            Some(extra) => Err(ReplayError::transition(
-                at + 1,
-                TipState::Closed,
-                extra.verb(),
-            )),
-            None => Ok(closed),
-        },
-        Walked::Open(tip) => Err(ReplayError::new(
-            steps.len(),
-            ReplayErrorKind::Transition {
-                state: tip.state(),
-                verb: None,
-            },
+) -> Result<F, ReplayError<T>> {
+    walk(steps, tol, guide)
+        .and_then(|walked| F::finish(walked, steps, tol))
+        .map_err(|refusal| refusal.read_as(F::VOCABULARY))
+}
+
+/// **What a walk finishes as.** The walk, its guide and the record it
+/// keeps are one; a loop and a path differ only in where the program
+/// may stop and what the stopped chain lowers to.
+trait Finish<T: ArcCarrierScalar>: Sized {
+    /// What the program is read as, which its lattice refusals are
+    /// said in.
+    const VOCABULARY: Vocabulary;
+
+    /// The chain's result where the walk stopped, or the refusal of
+    /// stopping there.
+    fn finish(walked: Walked<T>, steps: &[Step<T>], tol: Tol) -> Result<Self, ReplayError<T>>;
+
+    /// The discrete choices the lowering made.
+    fn structure(&self) -> &ReplayStructure;
+}
+
+/// The program ends at the step that closed the loop: a step after it
+/// refuses, since no verb continues a closed loop.
+fn nothing_after_the_close<T: Real>(steps: &[Step<T>], at: usize) -> Result<(), ReplayError<T>> {
+    match steps.get(at + 1) {
+        Some(extra) => Err(ReplayError::transition(
+            at + 1,
+            TipState::Closed,
+            extra.verb(),
         )),
+        None => Ok(()),
+    }
+}
+
+/// The program ended at `state`, where it may not end.
+fn ended_at<T: Real>(steps: &[Step<T>], state: TipState) -> ReplayError<T> {
+    ReplayError::new(
+        steps.len(),
+        ReplayErrorKind::Transition { state, verb: None },
+    )
+}
+
+impl<T: ArcCarrierScalar> Finish<T> for ClosedLoop<T> {
+    const VOCABULARY: Vocabulary = Vocabulary::Program;
+
+    fn finish(walked: Walked<T>, steps: &[Step<T>], _: Tol) -> Result<Self, ReplayError<T>> {
+        match walked {
+            Walked::Closed { at, closed } => nothing_after_the_close(steps, at).map(|()| closed),
+            Walked::Open(tip) => Err(ended_at(steps, tip.state())),
+        }
+    }
+
+    fn structure(&self) -> &ReplayStructure {
+        &self.structure
+    }
+}
+
+/// A path ends at a leg end and nowhere else: the one tip whose typed
+/// value has [`PartialPath::end`]. Its end-of-chain refusals are raised
+/// at the last step, the one whose leg the path ends on.
+impl<T: ArcCarrierScalar> Finish<T> for OpenPath<T> {
+    const VOCABULARY: Vocabulary = Vocabulary::Path;
+
+    fn finish(walked: Walked<T>, steps: &[Step<T>], tol: Tol) -> Result<Self, ReplayError<T>> {
+        match walked {
+            Walked::Closed { at, .. } => {
+                nothing_after_the_close(steps, at)?;
+                Err(ended_at(steps, TipState::Closed))
+            }
+            Walked::Open(DynTip::DirectedPoint(tip)) => tip
+                .end(tol)
+                .map_err(|refusal| ReplayError::new(steps.len() - 1, refusal.into())),
+            Walked::Open(tip) => Err(ended_at(steps, tip.state())),
+        }
+    }
+
+    fn structure(&self) -> &ReplayStructure {
+        &self.structure
     }
 }
 

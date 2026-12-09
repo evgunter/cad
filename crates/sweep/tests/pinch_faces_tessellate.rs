@@ -311,7 +311,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
             "S",
             0.05,
         ),
-        // On a cylinder's wall: the trimmed lane, which meshes it at every
+        // On a cylinder's wall: the chart lane, which meshes it at every
         // δ from 1 to 0.05.
         (
             "Lbot cyl fib4 psi=0.9 seam cp S",

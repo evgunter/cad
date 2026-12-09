@@ -2,10 +2,12 @@
 id: main-red-review-curved-fails-six-pierces-on-a-germ-plane-classification-invariant
 kind: issue
 title: Main red: review_curved fails six legs (r=0.05, c=-0.05, θ=1e-4) on the ClassificationInvariant that a closed edge along a germ lies in its face's plane, a class its known-failure filter does not name
-status: open
+status: closed
 opened: 2026-12-04
 priority: P0
 cost: E
+closed: 2026-12-05
+branch: green/sweep-pins
 ---
 
 ## Finding
@@ -31,3 +33,18 @@ or a filter gap. It is distinct from
 `review-curved-accepts-an-invariant-refusal-at-any-pose` (the
 `srecledges` clause) and from the closed 1e-6 row
 `main-red-seven-sweep-and-topo-rows-red-at-1e-6-since-11-17`.
+
+## Closed
+
+Bisected to PR 7920 ("splice: one end rule for every lane", first-parent
+merge `12307984c5`). With `probe.yml` at default ε it is green at
+`812856d81c` (run 47581732067) and red at `12307984c5` (run
+47582306633). At ε 1e-6 the same invariant stops twelve legs: the poses
+the P2 row lists as filed known under `srecledges` (green at
+`812856d81c`, run 47583410948; red at `12307984c5`, run 47582858137).
+
+Pinned by GREEN's `green/sweep-pins` with `test_utils::pinned_red`, at
+exactly those legs per ε (`GERM_PLANE_LEGS`). Any other failure, a
+pinned leg that stops refusing, or a germ-plane refusal at an unlisted
+pose reds the row. The `known` filter is unchanged. The fix is SPLICE's
+P0 `review-curved-refuses-the-germ-plane-invariant-since-7920`.

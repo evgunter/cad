@@ -83,8 +83,8 @@
 //! **The constant fold, by measurement** (M10-8; the first rule of the
 //! shipped set, [`SymRules::shipped`]): **A0** — `sqrt(c)` and `abs(c)`
 //! of a constant form fold to the exact rational — in a second walk
-//! ALONGSIDE the plain form (the plain form is asked first and stays
-//! M10-7's, so nothing it proves is lost), over an arbitrary-precision
+//! ALONGSIDE the plain form (the plain form is asked first and no rule
+//! rewrites it, so nothing it proves is lost), over an arbitrary-precision
 //! coefficient ring bounded at [`rational::COEFF_BITS`]. That alone moves R2's
 //! filleted bracket's whole-certifying box from `3.7e1 · ε` to
 //! `3.9e2 · ε` (10.4×) and R1's annulus from `2.0e1 · ε` to `7.8e2 · ε`
@@ -238,8 +238,9 @@
 //! expanded the `‖chord‖²` that rode along into polynomials of rising
 //! degree with 53-bit coefficients that froze at every ring width.
 //! All three are behind dials; [`SymRules::without_the_algebra`] is
-//! M10-9's tier bit for bit, and `m10_9_pins_interval` holds M10-9's
-//! rows under it.
+//! M10-9's set of rules (over today's plain form, which folds a
+//! constant denominator: `sym::form`), and `m10_9_pins_interval` holds
+//! M10-9's rows under it.
 //!
 //! **What it reached on the plate, at the nominal** — a record, in the
 //! receipt's columns of the day (theorem / gated / registered /
@@ -430,7 +431,7 @@
 //! could not reach at all, a ceiling moved on a sixth, four pinned
 //! splits raised, nothing lost, and the pad and the bracket are
 //! documents the tier already carries at no dial.
-//! [`SymRules::without_rule_e`] is M10-10's tier bit for bit.
+//! [`SymRules::without_rule_e`] is M10-10's set of rules.
 //!
 //! **The reach is the DOCUMENT's, not a class.** Reached: the tilt
 //! about `v` above, non-unit authored axes, and derived frames stacked
@@ -602,7 +603,7 @@
 //! 0.21 → 0.20 and 0.59 → 0.58 seconds a probe. The rule is free to
 //! within the measurement's noise and slightly cheaper on most
 //! documents — it removes indeterminates and mints none.
-//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's tier bit for bit;
+//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's set of rules;
 //! [`SymRules::without_rule_f`] shuts rule F alone.
 //!
 //! **The negative arm's cost on the same instrument** (SYM-12, release,
@@ -1242,7 +1243,8 @@ enum SymOp {
     /// large exponent freezes rather than allocating its way to the
     /// ceiling.
     Powi,
-    /// `1/x` — an atom, so `Inv(b)·b` does not fold to one.
+    /// `1/x`: a node of the DAG, read by the form as the reciprocal of
+    /// `x`'s form, so `Inv(b)·b` is the form one.
     Inv,
     Sqrt,
     Abs,
@@ -1599,7 +1601,7 @@ pub struct SymRules {
     /// ([`rational::COEFF_BITS`]) where the opaque atoms' did not, and a frozen
     /// form is opaque: two R2-bracket rows at the nominal, and M10-6's
     /// min-clearance boxes refusing whole. Alongside, the plain form
-    /// is M10-7's exactly and the fold can only add.
+    /// is asked first and untouched, and the fold can only add.
     pub const_fold: bool,
     /// **The EARLY walk**: a SECOND memo built ALONGSIDE the plain
     /// form — never replacing it — in which the per-node rules run (and,
@@ -1807,7 +1809,7 @@ pub struct SymRules {
     /// Not a rewrite RULE like the rest of this struct — the others are
     /// algebra the tier performs, this one is an axiom a constructor
     /// states — and it is a dial for exactly the reason they are: with
-    /// it off the tier is M10-8's, bit for bit, so what the door buys a
+    /// it off the tier is M10-8's set of rules, so what the door buys a
     /// document is a measurement. Needs `early`: the registry is
     /// consulted in the early memo only, never in the plain one, so the
     /// plain walk, the cheapest, answers what it reaches without paying
@@ -1841,8 +1843,8 @@ impl SymRules {
     /// **The shipped set: the constant fold, the registered-identity
     /// door, and the form-level algebra — rule D with rules A/B per
     /// node — in the early walk ALONGSIDE the plain form**, over the
-    /// bounded arbitrary-precision coefficient ring, with M10-7's plain
-    /// form asked first and kept whole.
+    /// bounded arbitrary-precision coefficient ring, with the plain form
+    /// asked first and kept whole.
     ///
     /// Chosen by measurement, per mechanism, on the two-hole plate,
     /// R2's filleted bracket, R1's annulus, R2's rounded pad and R2's
@@ -1912,8 +1914,8 @@ impl SymRules {
 
     /// **The shipped set with the form-level algebra OFF** — rules A/B
     /// per node, rule D, rule E and rule F shut, the constant fold, the
-    /// early walk and the registered-identity door as they were: the
-    /// tier exactly as M10-9 shipped it, bit for bit, and the
+    /// early walk and the registered-identity door as they were: M10-9's
+    /// set of rules over today's plain form, and the
     /// differential every claim about what the algebra costs and what
     /// it buys is measured against.
     ///
@@ -1973,7 +1975,7 @@ impl SymRules {
         }
     }
     /// **The shipped set with rule E SHUT** — the quotient's common
-    /// factor left uncancelled: M10-10's tier exactly, bit for bit, and
+    /// factor left uncancelled: M10-10's set of rules, and
     /// the differential every claim about what rule E costs and what it
     /// buys is measured against ([`Self::common_factor`]). Rule F, rule
     /// G and the decision read are shut with it, because M10-10's tier
@@ -2023,7 +2025,7 @@ impl SymRules {
     /// **The shipped set with rule G's EXACT QUOTIENT shut** — every
     /// root keyed on its argument's quotient as the walk left it: the
     /// differential what [`Self::root_quotient`] buys and costs is
-    /// measured against, and the tier SYM-9 shipped bit for bit.
+    /// measured against, and SYM-9's set of rules.
     #[must_use]
     pub const fn without_root_quotient() -> Self {
         Self {
@@ -2072,7 +2074,7 @@ impl SymRules {
     }
 
     /// **The shipped set with rule F, rule G and the decision read
-    /// SHUT** — SYM-5's tier exactly, bit for bit, because it had none
+    /// SHUT** — SYM-5's set of rules, because it had none
     /// of the three. Not a differential of any one rule; it is the tier
     /// a row compares against when its claim is about what the three
     /// bought together ([`Self::without_rule_f`] is rule F alone).
@@ -2577,51 +2579,33 @@ struct NodeState {
     /// this scope's record (`over`) and not in its registry: a family's
     /// value is built over what its members read.
     over_inside: EachOnce,
-    /// **What the records carried into this scope came to** ([`carry`]):
-    /// the counts of units inside it that were served and did not run.
-    /// On the scope's record, and not in the session's receipt, which
-    /// counts what ran.
-    carried: SymCounts,
-    /// What ran on behalf of a unit whose held record is carried
-    /// instead ([`carry`]): in the session's receipt, and taken off the
-    /// scope's record, where the held record already holds it.
-    unrecorded: SymCounts,
-    /// The roots of the records carried into this scope.
-    carried_roots: Vec<SymId>,
+    /// **The record of an earlier run this scope's unit is served**
+    /// ([`serve`]): the scope then closes as that run's scope closed,
+    /// and what ran in it before it was served is dropped.
+    served: Option<Arc<NodeRecord>>,
 }
 
-/// **Records, each once**, in the order first put: one record reached
-/// two ways is one address. Two equal records at two addresses are two.
+/// **Records, each once**, in the order first put, by their identity
+/// ([`NodeRecord`]'s `id`, a digest of their content): one record
+/// reached two ways, or held at two addresses (a leaf's own copy of a
+/// node a leaf it was served from also built), is one entry. What this
+/// collects is idempotent: a registry recording an identity twice holds
+/// it once, and a record's `over` lists what it was built over.
 #[derive(Default)]
 struct EachOnce {
     list: Vec<Arc<NodeRecord>>,
-    /// `list`'s addresses, compared and never dereferenced.
-    held: std::collections::HashSet<*const NodeRecord>,
+    held: std::collections::HashSet<u128>,
 }
 
 impl EachOnce {
-    /// Puts `record` unless it is held; whether it was put.
+    /// Puts `record` unless one with its identity is held; whether it
+    /// was put.
     fn put(&mut self, record: &Arc<NodeRecord>) -> bool {
-        let new = self.held.insert(Arc::as_ptr(record));
+        let new = self.held.insert(record.id);
         if new {
             self.list.push(Arc::clone(record));
         }
         new
-    }
-}
-
-impl NodeState {
-    /// Adds what a scope opened inside this one came to: its counts
-    /// and its roots.
-    fn absorb(&mut self, inner: &NodeState) {
-        self.counts = with_work(self.counts, inner.counts);
-        for id in inner.plain_roots.keys() {
-            self.plain_roots.insert(*id, ());
-        }
-        self.carried.absorb(inner.carried);
-        self.unrecorded.absorb(inner.unrecorded);
-        self.carried_roots
-            .extend(inner.carried_roots.iter().copied());
     }
 }
 
@@ -2635,9 +2619,14 @@ impl NodeState {
 /// the parameters its forms reach. The evaluator's content key hashes
 /// each input's number and expression and no bracket, so two replays
 /// hold equal records under one key only where their boxes agree on
-/// those parameters; whatever serves a node across boxes owes that
-/// check.
-#[derive(Clone, Default)]
+/// those parameters.
+///
+/// **Its identity is its content** (`id`): a digest of its own content
+/// and of the identities of the records it was built over, in order,
+/// taken once when it is made. Two records with equal ids are one
+/// record wherever they sit in memory, so what reads records by identity
+/// ([`reads`], a record's `over`) answers the same on every schedule.
+#[derive(Clone)]
 pub struct NodeRecord {
     /// The brackets [`Sym::param_over`] recorded inside the scope, by
     /// the parameter's indeterminate, in the order recorded: a replay
@@ -2655,6 +2644,20 @@ pub struct NodeRecord {
     /// other's value was built over, and not what stands in a results
     /// map when the reader runs.
     over: Vec<Arc<NodeRecord>>,
+    /// The record's identity ([`NodeRecord::made`]).
+    id: u128,
+}
+
+impl Default for NodeRecord {
+    fn default() -> Self {
+        Self::made(
+            Vec::new(),
+            Vec::new(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
+    }
 }
 
 /// The record's own content and how many records it was built over. A
@@ -2662,16 +2665,23 @@ pub struct NodeRecord {
 /// turn would print every record once per path that reaches it.
 impl core::fmt::Debug for NodeRecord {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: _,
+        } = self;
         f.debug_struct("NodeRecord")
-            .field("brackets", &self.brackets)
-            .field("identities", &self.identities)
-            .field("counts", &self.counts)
-            .field("roots", &self.roots)
-            .field("over", &self.over.len())
+            .field("brackets", brackets)
+            .field("identities", identities)
+            .field("counts", counts)
+            .field("roots", roots)
+            .field("over", &over.len())
             .field(
                 "identities_over",
-                &self
-                    .over
+                &over
                     .iter()
                     .map(|record| record.identities.len())
                     .sum::<usize>(),
@@ -2680,23 +2690,83 @@ impl core::fmt::Debug for NodeRecord {
     }
 }
 
-/// Equal content, and built over records of equal content in the same
-/// order. `over` is closed, so each of its entries is compared by its
-/// own content and not by its own `over`, which this record's `over`
-/// already lists: the comparison is linear in what the record holds.
+/// One identity ([`NodeRecord`]'s `id`). A debug build checks the
+/// digest: equal ids are equal own content.
 impl PartialEq for NodeRecord {
     fn eq(&self, other: &Self) -> bool {
-        self.own() == other.own()
-            && self.over.len() == other.over.len()
-            && self
-                .over
-                .iter()
-                .zip(&other.over)
-                .all(|(a, b)| Arc::ptr_eq(a, b) || a.own() == b.own())
+        // The identity is the comparison; the content is read through
+        // `own` by the debug check alone.
+        let Self {
+            brackets: _,
+            identities: _,
+            counts: _,
+            roots: _,
+            over: _,
+            id,
+        } = self;
+        let same = *id == other.id;
+        debug_assert!(
+            !same || self.own() == other.own(),
+            "two records of different content under one identity"
+        );
+        same
     }
 }
 
 impl NodeRecord {
+    /// **A record of this content**, its identity taken over it: the
+    /// kernel's node-identity hash ([`Hash128`], FNV-1a at fixed bases,
+    /// the one every `SymId` is), over the brackets (each parameter's
+    /// indeterminate and the bracket's two `f64`s by bits), the
+    /// identities, the four decision columns, the roots, and the
+    /// identities of the records it was built over, in that order, each
+    /// list after its length.
+    fn made(
+        brackets: Vec<(u128, (f64, f64))>,
+        identities: Vec<(SymId, SymId)>,
+        counts: SymCounts,
+        roots: Vec<SymId>,
+        over: Vec<Arc<NodeRecord>>,
+    ) -> Self {
+        let mut h = Hash128::new().word(0x5245_434f_5244_5f5f);
+        h = h.word(brackets.len() as u64);
+        for &(indet, (lo, hi)) in &brackets {
+            h = h.wide(indet).word(lo.to_bits()).word(hi.to_bits());
+        }
+        h = h.word(identities.len() as u64);
+        for &(a, b) in &identities {
+            h = h.wide(a.bits()).wide(b.bits());
+        }
+        let SymCounts {
+            symbolic,
+            registrations_refused,
+            numeric,
+            retried,
+            frozen: _,
+        } = counts;
+        h = h
+            .word(symbolic)
+            .word(registrations_refused)
+            .word(numeric)
+            .word(retried);
+        h = h.word(roots.len() as u64);
+        for root in &roots {
+            h = h.wide(root.bits());
+        }
+        h = h.word(over.len() as u64);
+        for read in &over {
+            h = h.wide(read.id);
+        }
+        Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: h.finish(),
+        }
+    }
+
     /// The record's own content, apart from what it was built over.
     #[allow(clippy::type_complexity)] // four fields, named where they are declared
     fn own(
@@ -2726,21 +2796,21 @@ impl NodeRecord {
     /// node an alias chain ends at follow it.
     #[must_use]
     pub fn gather<'a>(records: impl IntoIterator<Item = &'a NodeRecord>) -> Self {
-        let mut all = Self::default();
+        let (mut brackets, mut identities, mut counts, mut roots) =
+            (Vec::new(), Vec::new(), SymCounts::default(), Vec::new());
         let mut over = EachOnce::default();
         for record in records {
-            all.brackets.extend(record.brackets.iter().copied());
-            all.identities.extend(record.identities.iter().copied());
-            all.counts.absorb(record.counts);
-            all.roots.extend(record.roots.iter().copied());
+            brackets.extend(record.brackets.iter().copied());
+            identities.extend(record.identities.iter().copied());
+            counts.absorb(record.counts);
+            roots.extend(record.roots.iter().copied());
             for read in &record.over {
                 over.put(read);
             }
         }
-        all.over = over.list;
-        all.roots.sort_unstable_by_key(|id| id.bits());
-        all.roots.dedup();
-        all
+        roots.sort_unstable_by_key(|id: &SymId| id.bits());
+        roots.dedup();
+        Self::made(brackets, identities, counts, roots, over.list)
     }
 
     /// This record's identities alone: what a reader of a result
@@ -2749,10 +2819,13 @@ impl NodeRecord {
     /// nodes read it).
     #[must_use]
     pub fn identities_alone(&self) -> Self {
-        Self {
-            identities: self.identities.clone(),
-            ..Self::default()
-        }
+        Self::made(
+            Vec::new(),
+            self.identities.clone(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
     }
 
     /// How many identities the node registered.
@@ -2761,10 +2834,11 @@ impl NodeRecord {
         self.identities.len()
     }
 
-    /// How many identities the node read: the registrations of every
-    /// record it was opened over, each record once by address, so two
-    /// equal records at two addresses count twice. Read by rows; no
-    /// decision reads it.
+    /// **The registrations of the records the node was built over**,
+    /// each distinct record (by content) counted whole, so two records
+    /// that share some identities count those twice: the count rows read
+    /// the reach of a record's `over` by, and nothing shipped reads.
+    #[cfg(feature = "test-support")]
     #[must_use]
     pub fn read(&self) -> usize {
         self.over.iter().map(|record| record.identities.len()).sum()
@@ -2846,51 +2920,58 @@ impl NodeGuard {
             let mut inner = core::mem::replace(&mut sess.node, outer);
             #[cfg(feature = "sym-profile-testing")]
             profile::retry_memos(&inner.retries.iter().map(RetryMemo::len).collect::<Vec<_>>());
-            // What the scope read, and what the scopes inside it read.
-            let mut over = core::mem::take(&mut inner.over);
-            for read in &core::mem::take(&mut inner.over_inside).list {
-                over.put(read);
+            // A served scope closes as the run it was served closed: its
+            // record is that run's, and what ran in it before it was
+            // served (the work that found its key) is dropped.
+            let record = match inner.served.take() {
+                Some(held) => NodeRecord::clone(&held),
+                None => {
+                    let mut over = core::mem::take(&mut inner.over);
+                    for read in &core::mem::take(&mut inner.over_inside).list {
+                        over.put(read);
+                    }
+                    let mut roots: Vec<SymId> = inner.plain_roots.keys().copied().collect();
+                    roots.sort_unstable_by_key(|id| id.bits());
+                    NodeRecord::made(
+                        core::mem::take(&mut inner.brackets),
+                        core::mem::take(&mut inner.identities),
+                        SymCounts {
+                            frozen: 0,
+                            ..inner.counts
+                        },
+                        roots,
+                        over.list,
+                    )
+                }
+            };
+            // The enclosing scope absorbs the record: its counts and its
+            // roots, and where that scope is a node's, what the record
+            // registered, bracketed and was built over. What a scope
+            // opened inside a node's scope registered is on that node's
+            // RECORD (a family holds its members', a part's run its
+            // nodes'), and in nobody's registry: a scope reads the
+            // records it is opened over and nothing else. `frozen` is the
+            // work column inside a session and rides the counts.
+            sess.node.counts = with_work(
+                sess.node.counts,
+                SymCounts {
+                    frozen: inner.counts.frozen,
+                    ..record.counts
+                },
+            );
+            for id in &record.roots {
+                sess.node.plain_roots.insert(*id, ());
             }
-            sess.node.absorb(&inner);
-            // What a scope opened inside a node's scope registered is
-            // on that node's RECORD (a family holds its members', a
-            // part's run its nodes'), and in nobody's registry: a scope
-            // reads the records it is opened over and nothing else.
             if !sess.outer.is_empty() {
                 sess.node
                     .identities
-                    .extend(inner.identities.iter().copied());
-                sess.node.brackets.extend(inner.brackets.iter().copied());
-                for read in &over.list {
+                    .extend(record.identities.iter().copied());
+                sess.node.brackets.extend(record.brackets.iter().copied());
+                for read in &record.over {
                     sess.node.over_inside.put(read);
                 }
             }
-            let mut roots: Vec<SymId> = inner
-                .plain_roots
-                .keys()
-                .copied()
-                .chain(inner.carried_roots.iter().copied())
-                .collect();
-            roots.sort_unstable_by_key(|id| id.bits());
-            roots.dedup();
-            // What ran, less what ran for a unit whose held record is
-            // carried, plus what the carried records hold.
-            let ran = inner.counts;
-            let (held, twice) = (inner.carried, inner.unrecorded);
-            Some(NodeRecord {
-                brackets: inner.brackets,
-                identities: inner.identities,
-                counts: SymCounts {
-                    frozen: 0,
-                    symbolic: (ran.symbolic + held.symbolic).saturating_sub(twice.symbolic),
-                    numeric: (ran.numeric + held.numeric).saturating_sub(twice.numeric),
-                    retried: (ran.retried + held.retried).saturating_sub(twice.retried),
-                    registrations_refused: (ran.registrations_refused + held.registrations_refused)
-                        .saturating_sub(twice.registrations_refused),
-                },
-                roots,
-                over: over.list,
-            })
+            Some(record)
         })
     }
 }
@@ -2923,39 +3004,28 @@ pub fn reads<'a>(records: impl IntoIterator<Item = &'a Arc<NodeRecord>>) {
     });
 }
 
-/// **The open scope's record carries `held` in place of `ran`**: a unit
-/// inside the scope (a member of a family) was served the result of an
-/// earlier run, whose record is `held`, and its own scope has just
-/// closed here having run only `ran` (what it did before it was
-/// served). The scope's record holds the unit as a run of it would have
-/// left it: `held`'s identities and brackets at the unit's place in the
-/// order, its counts and roots, and the records it was built over.
+/// **The open node scope's unit is served `held`**, the record of an
+/// earlier run of it: the scope closes as that run's closed, with
+/// `held` as its record and its counts, roots, identities, brackets and
+/// what it was built over absorbed where that run's were, and what ran
+/// inside it before this call (the work that found the unit's key) is
+/// dropped. So a leaf served a node's result counts and reads what a
+/// leaf that ran it counts and reads, and nothing is subtracted.
 ///
-/// The session's receipt is not moved: it counts what ran, and `ran`
-/// ran. Nothing where no node scope is open (the root scope leaves no
+/// Nothing where no node scope is open (the root scope leaves no
 /// record), or outside a session.
-pub fn carry(held: &Arc<NodeRecord>, ran: &NodeRecord) {
+pub fn serve(held: &Arc<NodeRecord>) {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let Some(sess) = slot.as_mut() else { return };
         if sess.outer.is_empty() {
             return;
         }
-        let node = &mut sess.node;
-        // `ran`'s scope closed inside this one and left its identities
-        // and brackets last.
-        let kept = node.identities.len().saturating_sub(ran.identities.len());
-        node.identities.truncate(kept);
-        node.identities.extend(held.identities.iter().copied());
-        let kept = node.brackets.len().saturating_sub(ran.brackets.len());
-        node.brackets.truncate(kept);
-        node.brackets.extend(held.brackets.iter().copied());
-        node.carried.absorb(held.counts);
-        node.unrecorded.absorb(ran.counts);
-        node.carried_roots.extend(held.roots.iter().copied());
-        for read in &held.over {
-            node.over_inside.put(read);
-        }
+        debug_assert!(
+            sess.node.served.is_none(),
+            "one node scope was served twice"
+        );
+        sess.node.served = Some(Arc::clone(held));
     });
 }
 
@@ -3514,7 +3584,16 @@ pub fn session_counts() -> Option<SymCounts> {
 /// `f64`, and the test reads the thread's state rather than the type.
 #[must_use]
 pub fn decisions_are_thread_portable() -> bool {
-    !session_installed() && !report::active()
+    !session_installed() && !reports_decisions()
+}
+
+/// **Whether the shape report is recording this thread's decisions**
+/// ([`report`]): a row is pushed as a decision is taken, so a result
+/// handed over from an earlier run pushes none, and whatever serves
+/// results reads this before it serves one.
+#[must_use]
+pub fn reports_decisions() -> bool {
+    report::active()
 }
 
 /// **Which expression table the installed session's nodes are in**: a
@@ -3754,7 +3833,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     // Rule H's deferred fold reaches every argument but a ring op's
     // (`turn::settle`), so an atom, a reciprocal and a decision read
     // the value. A reciprocal's is the first line: a zero it settles to
-    // is refused where it is made, and the output's settle (`turn::over`)
+    // is refused where it is made, and the output's settle (its quotient
+    // is `Form::quotient`, poison over a vanishing denominator)
     // stands behind it.
     let held: [Option<Form>; 3];
     let kids = if early && sess.rules.angle_sum {
@@ -3772,7 +3852,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     let (a, b, third) = (kids[0], kids[1], kids[2]);
     let budget = sess.budget;
     // Where A0 applies: in the early walk when one is configured
-    // (ALONGSIDE — the plain form stays M10-7's and can lose nothing),
+    // (ALONGSIDE — the plain form is untouched and can lose nothing),
     // otherwise in the plain form (REPLACING — cheaper, and measured
     // to lose theorems to coefficient freezes at the ring's bound:
     // `SymRules::const_fold`).
@@ -5423,9 +5503,10 @@ impl<T: Real> Mul for Sym<T> {
     }
 }
 
-/// Division mints `a · Inv(b)` (module docs): `Inv` is an opaque atom,
-/// so `(a/b)·b` does not fold back to `a` and the tier claims nothing
-/// about it.
+/// Division mints `a · Inv(b)` (module docs). The form reads `Inv(b)` as
+/// the reciprocal of `b`'s form ([`form`]'s quotient), so `(a/b)·b − a`
+/// is the zero form, and a quotient of two constants is the rational it
+/// denotes.
 impl<T: Real> Div for Sym<T> {
     type Output = Self;
 
@@ -5691,6 +5772,33 @@ impl<T: Real> Real for Sym<T> {
 
     fn atan(self) -> Self {
         self.unary(self.value.atan(), SymOp::Atan, 0)
+    }
+
+    /// **The value channel meets; the node is `first`'s.** The value is
+    /// `T`'s meet of the two readings' values, so the symbolic run's value
+    /// channel is the plain run's (ERROR-DESIGN E12): at `Sym<Interval>`
+    /// the intersection, a tighter enclosure of `first`'s real than its
+    /// node's op-by-op evaluation and still an enclosure of it; at
+    /// `Sym<f64>` and over any scalar that does not meet, `first`'s value
+    /// alone. The expression is `first`'s at every `T`, and `second` is
+    /// built only where `T` meets: the closure passes through, so at a
+    /// point scalar it never runs and mints nothing. Where it runs, it
+    /// must mint nothing either, or names would differ between the two
+    /// scalars: a debug assertion holds it.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let value = T::meet_readings(first.value, || {
+            let before = mint::place();
+            let second = second().value;
+            debug_assert!(
+                mint::place() == before,
+                "meet_readings: the second reading minted a name"
+            );
+            second
+        });
+        Sym {
+            value,
+            node: first.node,
+        }
     }
 
     fn atan2(self, x: Self) -> Self {
@@ -6911,8 +7019,10 @@ mod tests {
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
                 let den = a.mul(&b, sess.budget).unwrap();
-                let settled = turn::settle(&Form::quotient(Poly::one(), a.num.clone()), sess);
-                let linearised = turn::linearise(&Form::quotient(Poly::one(), den.num), sess);
+                let settled =
+                    turn::settle(&Form::quotient(Poly::one(), a.num.clone()).unwrap(), sess);
+                let linearised =
+                    turn::linearise(&Form::quotient(Poly::one(), den.num).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });
@@ -8094,6 +8204,137 @@ mod tests {
             point.chosen_point().node(),
             point.node(),
             "a point keeps its node"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod meet_rows {
+    //! **`Sym`'s meet of two readings**: the value is the inner
+    //! scalar's meet, the node is the first reading's, and the second
+    //! reading is built only where the inner scalar meets.
+
+    use super::*;
+    use crate::{Bounds, Interval};
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    /// **At `Sym<f64>` the second reading is never built**: its closure
+    /// would panic, and the meet is the first reading, value and node.
+    #[test]
+    fn at_sym_f64_the_second_reading_is_never_built() {
+        let (same, _) = with_session(budget(), || {
+            let x = Sym::param(ParamSymbol::new(0x6d65), 0.25_f64);
+            let got =
+                <Sym<f64> as Real>::meet_readings(x, || panic!("the second reading was built"));
+            got.node == x.node && got.value.to_bits() == x.value.to_bits()
+        });
+        assert!(same, "the meet at Sym<f64> is the first reading");
+    }
+
+    /// **At `Sym<Interval>` the value is the intersection and the node is
+    /// the first reading's.**
+    #[test]
+    fn at_sym_interval_the_value_meets_and_the_node_is_the_firsts() {
+        let (got, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d66),
+                Interval::from_bounds(1.0, 3.0),
+                1.0,
+                3.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d67),
+                Interval::from_bounds(2.0, 4.0),
+                2.0,
+                4.0,
+            );
+            let met = <Sym<Interval> as Real>::meet_readings(x, || y);
+            (
+                met.node == x.node,
+                Bounds::lo(met.value),
+                Bounds::hi(met.value),
+            )
+        });
+        assert_eq!(
+            got,
+            (true, 2.0, 3.0),
+            "the node is x's, the value [1, 3] ∩ [2, 4]"
+        );
+    }
+
+    /// **Two disjoint readings at `Sym<Interval>` are a defect**, as at
+    /// `Interval`: a debug assertion, and the value poisoned where
+    /// assertions are off.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn a_disjoint_meet_at_sym_interval_is_a_defect() {
+        let (poisoned, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d68),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d69),
+                Interval::from_bounds(3.0, 4.0),
+                3.0,
+                4.0,
+            );
+            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value)
+        });
+        assert!(poisoned, "a disjoint meet poisons the value channel");
+    }
+
+    /// **A second reading that mints a name is a caller's defect**: at
+    /// `Sym<Interval>` it runs, at `Sym<f64>` it does not, so the names
+    /// after it would differ between the two; a debug assertion catches
+    /// it where it runs.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "the second reading minted a name")
+    )]
+    fn a_second_reading_that_mints_is_a_defect() {
+        let _ = with_session(budget(), || {
+            let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+            <Sym<Interval> as Real>::meet_readings(a, || {
+                Sym::opaque(Interval::from_bounds(0.0, 1.0))
+            })
+        });
+    }
+
+    /// **A meet mints no name**: a value with no expression minted after
+    /// a meet at `Sym<Interval>` has the name it has in a session that
+    /// took no meet, so a node's names are a function of the document
+    /// whichever scalar meets.
+    #[test]
+    fn a_meet_mints_no_name() {
+        let walk = |meet: bool| {
+            with_session(budget(), || {
+                let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+                if meet {
+                    let b = a * a + a;
+                    let _ = <Sym<Interval> as Real>::meet_readings(b, || a * (a + Sym::one()));
+                }
+                Sym::opaque(Interval::from_bounds(0.0, 1.0)).node
+            })
+            .0
+        };
+        assert_eq!(
+            walk(true),
+            walk(false),
+            "the second opaque's name moved with the meet"
         );
     }
 }

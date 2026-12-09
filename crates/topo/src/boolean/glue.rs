@@ -323,7 +323,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     a.proven_face(d.a).expect_described().clone(),
                     b.proven_face(d.b).expect_described().clone(),
                 );
-                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), band)
+                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), None, band)
                     .ok()
                     .and_then(Result::ok)
                     .flatten()

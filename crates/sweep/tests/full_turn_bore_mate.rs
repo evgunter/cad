@@ -372,14 +372,7 @@ fn intersect_and_differences_answer_the_closed_form() {
                     let p = placed(&shaft(deg, y0, h), &pose);
                     let tag = format!("{bore}, azimuth {deg}, {span}, pose {pose_name}");
                     let run = |op, a, b| {
-                        topo::boolean_op_with(
-                            op,
-                            a,
-                            b,
-                            &topo::BooleanInputs::default(),
-                            topo::SweepStrategy::Realized,
-                            tol,
-                        )
+                        topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol)
                     };
                     for (order, a, b) in [("c ∩ p", &c, &p), ("p ∩ c", &p, &c)] {
                         assert!(

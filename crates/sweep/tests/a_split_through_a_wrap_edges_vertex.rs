@@ -714,14 +714,7 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
                     ),
                 ] {
                     runs += 1;
-                    let got = boolean_op_with(
-                        op,
-                        first,
-                        second,
-                        &topo::BooleanInputs::default(),
-                        SweepStrategy::Realized,
-                        tol(),
-                    );
+                    let got = boolean_op_with(op, first, second, SweepStrategy::Realized, tol());
                     let got = match got {
                         Ok(_) if single_site => Err("builds: the single-site row's pin".into()),
                         Ok(out) => check(
@@ -798,14 +791,7 @@ fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> 
         (BooleanOp::Union, "A ∪ B", slab + above),
     ] {
         let what = format!("{what}: {name}");
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let got = match got {
             Ok(_) if held => Err("builds: the held row's pin".into()),
             Ok(out) => match out.body() {
@@ -927,14 +913,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
         (BooleanOp::Intersect, "A ∩ B"),
         (BooleanOp::Union, "A ∪ B"),
     ] {
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let out = match got {
             Ok(out) => out,
             Err(BooleanError::CurvedPierceUnsupported {

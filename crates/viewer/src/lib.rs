@@ -19,7 +19,8 @@
 //!   `DocEdit`s rather than on pixels.
 //!
 //! The rest is a view of those two: [`tree`] turns a document plus its
-//! evaluation into feature-tree rows with typed status badges,
+//! evaluation into node rows with typed status badges, which the
+//! recipe graph ([`graph`]) draws as boxes,
 //! [`props`] turns a selected node into editable slot rows, [`docio`]
 //! is `open`/`save` over the shipped persistence, [`evalseam`] is the
 //! boundary evaluation runs behind (a background thread natively, and
@@ -84,6 +85,8 @@ pub mod evalseam;
 pub mod frame;
 pub mod g1;
 pub mod generation;
+pub mod graph;
+pub mod graph_layout;
 pub mod history;
 pub mod idpass;
 pub mod input;
@@ -103,6 +106,7 @@ pub mod recourse;
 pub mod relations;
 pub mod scene;
 pub mod screen;
+pub mod seatclass;
 pub mod seats;
 pub mod session;
 pub mod shelltool;
