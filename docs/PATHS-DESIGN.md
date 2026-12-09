@@ -186,7 +186,8 @@ parallel reading, which nothing asks. No verb can see which
 representation a point holds.
 
 **The run line is a representation of the direction value only.** The
-inherited direction from a straight run is held as that run's line,
+relative smooth bearing (`.tangent()`, an `along` tangent point) is
+held as the run's line,
 opaque — a higher-precision way of writing a direction — so it cannot
 drift. It is not a separate fact about the chain: it is how the
 direction value is written, and nothing outside the API reads it. A
@@ -196,9 +197,9 @@ checked against, so `lands_on_ray` on a run of such legs reads the line
 bound where the run's direction was bound, never re-anchored at an
 accepted vertex. A fillet run `along` a line leaves its tangent point
 with that line, as the arrival's `(p, dir)` wrote it, so a checked
-`line_to` after it reads the arrival line. Wherever the direction is
-written (`.angle`/`.turn`/`toward`, `line_to`'s chord from a Point, an
-arc's end tangent), the direction is held afresh.
+`line_to` after it reads the arrival line. Every other bearing
+(`.angle`, `.toward`, `.turn`, `.cusp`, `line_to`'s chord from a Point,
+an arc's end tangent) is held afresh.
 
 ### Binders and directors
 
@@ -1553,10 +1554,11 @@ The same day Ev ruled on what else a step may read:
 | `start(p)` | → plain Point | the entry: one value, position known, no incoming bearing, outgoing bearing unbound; the entry's bearing is the director after it (`start(p).angle(θ)`), a pose splits as `start(pose.point).angle(pose.dir)` |
 | `.angle(θ)` | Point → Directed | angle binder, an absolute bearing (on a directed point, a corner the junction check examines at the leg that leaves it) |
 | `.tangent()` | directed point → Directed (relative, smooth) | inherit + declared: the one way to carry on smoothly from a leg end; every heading-taking leg after it is supplied the incoming tangent, and `line_to` after it is checked against it; ill-typed on plain points |
+| `.turn(δ)` | directed point → Directed (relative bearing, corner joint) | the bearing turned by δ from the incoming one; it gives the same ray as `.angle(incoming + δ)`, not the same mode; `turn(0)` refuses → `.tangent()`; `turn(±π)` hits the reverse class |
 | `.cusp()` | directed point → Directed (relative, reversed) | `.tangent()` reversed: the departure is the reverse of the incoming tangent, and the declared cusp is emitted (§4 item 1); ill-typed on plain points |
 | `.toward(dx, dy)` | Point → Directed | **G1** — the exact director: same slot as `.angle`, ray stored verbatim |
 | `line(len)` | Directed → Point | the straight heading-taking leg: it departs along the bound angle. After an `along` fillet it measures from the fillet's tangent point. After `.tangent()` it continues the incoming leg's run, and the joint `.tangent()` declares is a constructed tangent joint (§4 item 4); chained, it mints the declared tangent joints of a straight run said on more vertices than it has corners — the loft vertex-budget shape. |
-| `line_to(target)` from a Directed tip | Directed (absolute or relative bearing) → directed Point; `Start` → complete loop | the CHECKED straight leg to a point: the departure is the bound ray (after an `along` fillet, the arrival line), and the target says where the leg stops. The bearing is already known, so nothing is inferred from the target's position — the kernel CHECKS the target lies on the bound ray (`lands_on_ray`, §2: on a run of such legs it reads the line bound where the run's direction was bound, never re-anchored at an accepted vertex) within ε_input, metered as the target's own lateral displacement from that ray (no lever: the datum is a point), and refuses `ContinuationTargetOffRay` past the band. The emitted vertex IS the authored target (§4 item 3), never its projection. `Start` is the structural CLOSER: it mints no vertex — the entry is already one — and runs the SEAM check unchanged, refusing `SeamTurnWithinTolerance` when the seam is undeclared and zero-turn; `Start.arrives_tangent()` is the target that DECLARES it (§6's revised PQ4) and inverts that verdict. After a continued bearing the zero-turn joint at the tip is the one `.tangent()` CONSTRUCTS (2026-09-02), so it enters the loop's constructed joints (`ConstructedLoop::constructed_joints`); after a written bearing the joint is a corner, examined by the junction check at this leg. |
+| `line_to(target)` from a Directed tip | Directed (absolute or relative bearing) → directed Point; `Start` → complete loop | the CHECKED straight leg to a point: the departure is the bound ray (after an `along` fillet, the arrival line), and the target says where the leg stops. The bearing is already known, so nothing is inferred from the target's position — the kernel CHECKS the target lies on the bound ray (`lands_on_ray`, §2: on a run of such legs it reads the line bound where the run's direction was bound, never re-anchored at an accepted vertex) within ε_input, metered as the target's own lateral displacement from that ray (no lever: the datum is a point), and refuses `ContinuationTargetOffRay` past the band. The emitted vertex IS the authored target (§4 item 3), never its projection. `Start` is the structural CLOSER: it mints no vertex — the entry is already one — and runs the SEAM check unchanged, refusing `SeamTurnWithinTolerance` when the seam is undeclared and zero-turn; `Start.arrives_tangent()` is the target that DECLARES it (§6's revised PQ4) and inverts that verdict. After `.tangent()` (a smooth joint) the zero-turn joint is the one `.tangent()` CONSTRUCTS (2026-09-02), so it enters the loop's constructed joints (`ConstructedLoop::constructed_joints`); after `.cusp()` it is the declared cusp; after `.angle`/`.toward`/`.turn` the joint is a corner, examined by the junction check at this leg. |
 | `nurbs_in_place(len1, …)` / `nurbs(curve)` | Directed → Point | legs; the NURBS pair awaits the segment vocabulary (VQ7) |
 | `arc_to(spec)` | Point → Point (Bulge/Via/Center); Directed → Point (all modes) | **§2c** — the sharp arc leg over the `ArcData` family; admissibility = the state-keyed trait matrix: the self-aiming modes from a Point, and from a Directed tip checked (derived departure against the bound bearing, `DepartureOffDirection`); the heading-taking modes from a Directed tip, absolute or relative; `End{p}` is the arc to `p` leaving along the bound angle; `p: Start` closes |
 | `arc_onto(target)` | Point \| Directed → directed Point (`Point(p, dir)`); → complete loop (`Start(dir)`, `StartArrivesTangent`) | §2a item 6 — `End`'s mirror: the arc to the target's point whose END tangent is the target's direction; departure derived and junction-checked, and from a Directed tip checked against the bound bearing (`DepartureOffDirection`); `StartArrivesTangent` supplies `Start`'s direction |
@@ -1576,7 +1578,6 @@ The same day Ev ruled on what else a step may read:
 | **TIER 1 — SUGAR** (one call each; stored as written, lowers to core at replay; adds no semantics) | | |
 | `line_to(p)` | Point → Point | `.angle(toward p).line(dist)` — the Point rows only; `line_to` from a Directed tip is TIER 0 above, with a meaning of its own |
 | `nurbs_reversed(curve)` / `nurbs_mirrored(curve)` | Directed → Point | structural variants of rigid placement; VQ7-banked with the legs |
-| `.turn(δ)` | directed point → Directed | `.angle(incoming + δ)`; `turn(0)` refuses → `.tangent()`; `turn(±π)` hits the reverse class |
 
 The retired-name doors (`arc_to(p, bulge)` / `arc_via` / `arc_center`
 as standalone verbs, the §2b compat trio `at_on` / `to_on` /
