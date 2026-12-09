@@ -252,12 +252,25 @@ pub enum ClassUnread {
     /// The region the bound is read over, the moved face's cover ball,
     /// does not read.
     RegionUnread,
-    /// A boundary edge of a moved planar face whose carrier has no closed
-    /// form bounding it against a plane.
+    /// A boundary edge of a moved planar face with no cover: its carrier's
+    /// reading refused, or an end is not a finite point.
     EdgeUnbounded,
 }
 
 /// **Which records the act offered to keep** ([`ClassUnheld::offered`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home), as
+/// [`ClassReading`]: a Rust caller names it through `pncad`'s whole
+/// re-export of `topo`, and the Python door carries the refusal's
+/// sentence, which says whether the glue's record or every record was
+/// offered and, for the glue, names member order. Publishing it owes the
+/// CUR3 property row and a Python word per arm, the façade crate's to
+/// write. **The falsifier is a Python caller who must tell a glue's
+/// order-dependent refusal from a class no record holds without reading
+/// the sentence.** When the façade carries it, delete this paragraph and
+/// the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClassOffer {
     /// Every record the class wears: a merge's run, a half revolve's
@@ -338,8 +351,7 @@ impl core::fmt::Display for ClassUnheld {
                 "cannot be bounded against it: the region it covers does not read".to_owned()
             }
             ClassReading::Unread(ClassUnread::EdgeUnbounded) => {
-                "cannot be bounded against it: its carrier has no closed form against a plane"
-                    .to_owned()
+                "cannot be bounded against it: the edge has no cover to bound it by".to_owned()
             }
         };
         let (claim, lever) = match (offered, reading) {
@@ -419,12 +431,13 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   offset; the own plane's offset less `kept`'s, its chart turned
 ///   where `agree` is false), so they are read at each vertex of the
 ///   face's loops (scaffold-chord ends and lone ring vertices included)
-///   and, over each boundary edge, as the largest the affine function
-///   reaches on the edge's whole carrier ([`affine_sup`]): a line edge
-///   at its ends, a circle or an ellipse at its height's extremes, a
-///   spiric oval and a spline by closed-form bounds. That bounds both on
-///   the face's whole region. A null scaffold edge has no locus past its
-///   two ends, which are read. An edge with no such bound reads nothing
+///   and, over each boundary edge, at the ends of the function's range
+///   over the edge's cover ([`crate::cover::edge_cover`],
+///   [`geom::cover::Cover::range_along`]), a sound bound on the whole
+///   edge whatever its kind. An affine function's largest magnitude over
+///   a planar region is reached on its boundary, so that bounds both on
+///   the face's whole region. A null scaffold edge is zero long, its
+///   locus its ends, which are read. An edge with no cover reads nothing
 ///   ([`ClassUnread::EdgeUnbounded`]).
 /// - **Two descriptions of one curved kind** (sphere, cylinder, cone,
 ///   torus). The description is the displacement's closed-form upper
@@ -529,22 +542,30 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             }
         }
         for edge in body.run_edges(&face.half_edges()) {
-            // A null scaffold edge has no locus past its ends, read above.
-            let Some(curve) = body.proven_edge(edge).certified() else {
-                continue;
-            };
             match affine {
                 Some(fs) => {
-                    let (t0, t1) = curve.params();
-                    let ends = [curve.carrier().eval(t0), curve.carrier().eval(t1)];
-                    for (name, at) in NAMES.into_iter().zip(fs) {
-                        let Some(sup) = affine_sup(curve.carrier(), ends, at) else {
+                    // The edge's cover bounds each affine function on the
+                    // whole edge. A null scaffold edge is zero long: its
+                    // locus is its ends, read above.
+                    let cover = match crate::cover::edge_cover(body, edge) {
+                        Ok(cover) => cover,
+                        Err(crate::cover::EdgeUncovered::Scaffold) => continue,
+                        Err(_) => {
                             return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
-                        };
-                        read(name, EntityId::Edge(edge), sup);
+                        }
+                    };
+                    for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
+                        let (lo, hi) = cover.range_along(n);
+                        let at = c - (o - geom_core::Point3::origin()).dot(n);
+                        read(name, EntityId::Edge(edge), affine_sup(lo + at, hi + at));
                     }
                 }
                 None => {
+                    // A null scaffold edge is zero long: its locus is its
+                    // ends, read above.
+                    let Some(curve) = body.proven_edge(edge).certified() else {
+                        continue;
+                    };
                     for i in 1..(geom_brep::CERT_SAMPLES - 1) {
                         read(
                             "class_cell_on_record",
@@ -562,53 +583,10 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
     worst
 }
 
-/// **The largest `|n·(p − o) + c|` over every point `p` of `curve`'s
-/// carrier**, a bound on it over any arc of the carrier; `ends` are the
-/// arc's two ends, which bound a line's. `n` need not be unit. Per kind:
-///
-/// - a line: at its two ends, the function being affine along it;
-/// - a circle or an ellipse: the height's extremes over the whole conic
-///   ([`geom::Conic::height_along`], [`geom::Height::extremes`]), the
-///   height a first harmonic in its parameter;
-/// - a spiric oval `c + u·d + m·√((R + r·cos v)² − d²) + a·(r·sin v)`:
-///   `|n·(c − o) + d·(n·u) + c₀| + |n·m|·(R + r) + |n·a|·r`, each
-///   harmonic part at its largest;
-/// - a spline: the largest over its control points, the curve lying in
-///   their convex hull (its weights are positive).
-///
-/// `None` for no kind today; a new kind joins with its own bound.
-fn affine_sup<T: geom_core::Real>(
-    curve: &geom::Curve3<T>,
-    ends: [geom_core::Point3<T>; 2],
-    (o, n, c): (geom_core::Point3<T>, geom_core::Vec3<T>, T),
-) -> Option<T> {
-    use geom::Conic;
-    let at = |p: geom_core::Point3<T>| ((p - o).dot(n) + c).abs();
-    let hull = |control: &[geom_core::Point3<T>]| control.iter().map(|&p| at(p)).reduce(T::max);
-    let conic = |h: geom::Height<T>| {
-        let (lo, hi) = h.extremes();
-        (lo + c).abs().max((hi + c).abs())
-    };
-    match curve {
-        geom::Curve3::Line(_) => Some(at(ends[0]).max(at(ends[1]))),
-        geom::Curve3::Circle(k) => Some(conic(k.height_along(o, n))),
-        geom::Curve3::Ellipse(k) => Some(conic(k.height_along(o, n))),
-        geom::Curve3::Spiric {
-            frame,
-            ring,
-            offset,
-        } => {
-            let (u, a) = (frame.u_ref(), frame.axis());
-            let m = a.cross(u);
-            Some(
-                ((frame.origin() - o).dot(n) + *offset * n.dot(u) + c).abs()
-                    + n.dot(m).abs() * (ring.major_radius() + ring.minor_radius())
-                    + n.dot(a).abs() * ring.minor_radius(),
-            )
-        }
-        geom::Curve3::Nurbs(k) => hull(k.control()),
-        geom::Curve3::Periodic(k) => hull(k.whole_loop().control()),
-    }
+/// The larger magnitude of an affine function whose range over an edge
+/// is `[lo, hi]`: its largest `|·|` there.
+fn affine_sup<T: geom_core::Real>(lo: T, hi: T) -> T {
+    lo.abs().max(hi.abs())
 }
 
 /// **How far the face `f`'s own description `own` stands from `kept`

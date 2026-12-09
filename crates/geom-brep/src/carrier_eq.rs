@@ -1232,6 +1232,32 @@ mod tests {
     /// refusals `concat!` is [`INVENTORY`] in its order, and each kind
     /// in it has a description.
     #[test]
+    fn two_cones_are_bounded_over_a_region_only_within_a_right_angle() {
+        // A point of the up cone (half-angle 0.5 about +z, apex at the
+        // origin), one unit up its axis: it stands about one unit off the
+        // down cone, whose nappe is the other one.
+        let up = cone([0.0; 3], [0.0, 0.0, 1.0], 0.5, true);
+        let p = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+        let ball = crate::ExtentBall::fixture(p, 0.25);
+        for (what, axis) in [
+            ("opposite nappes", [0.0, 0.0, -1.0]),
+            ("axes past a right angle", [0.3, 0.0, -1.0]),
+            ("axes at a right angle", [1.0, 0.0, 0.0]),
+        ] {
+            let other = cone([0.0; 3], axis, 0.5, true);
+            assert_eq!(
+                displacement_over(&up, &other, ball),
+                None,
+                "{what}: a line's tilt is no bound on a cone's"
+            );
+        }
+        let near = cone([0.0; 3], [1e-3, 0.0, 1.0], 0.5, true);
+        let bound = displacement_over(&up, &near, ball).expect("acute axes are bounded");
+        assert!(bound > 0.0 && bound < 1e-2, "{bound}");
+        assert_eq!(displacement_over(&up, &up, ball), Some(0.0));
+    }
+
+    #[test]
     fn the_inventory_named_is_the_inventory() {
         let names: Vec<&str> = INVENTORY.iter().map(|k| k.name()).collect();
         assert_eq!(inventory_named!(), names.join(", "));
