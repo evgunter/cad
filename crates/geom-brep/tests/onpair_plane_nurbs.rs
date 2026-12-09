@@ -23,7 +23,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
-    ArcRimRefusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
+    CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
     PlaneNurbsRefusal, SurfacePair,
 };
 use geom_core::test_support::upper;

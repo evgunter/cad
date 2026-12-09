@@ -3574,6 +3574,26 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
+/// Why a wall's image of a curve stopped where the wall comes within
+/// the tolerance of itself: the edge certificate's reason and a fitted
+/// row's alike.
+const TWO_SHEETS: &str = "its spline face comes within the tolerance of itself where the curve \
+     runs, so which sheet of the face the curve lies on is not fixed";
+
+/// Why a wall has no image of a curve, by where the image stopped
+/// (`geom_brep::WallImageStop`): off the face is `off`, the caller's
+/// word for a curve its description misplaces; a closed side is the
+/// kernel's not-yet.
+fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
+    match stop {
+        geom_brep::WallImageStop::OffWall { .. } => off,
+        geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
+        geom_brep::WallImageStop::ClosedSide { .. } => {
+            "the kernel cannot yet check an edge of this kind"
+        }
+    }
+}
+
 fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
@@ -3599,6 +3619,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             }))
             .0
         }
+        CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
@@ -4319,6 +4340,7 @@ fn classify_pcurve(e: &crate::pcurves::PcurveMintError) -> (&'static str, Cow<'s
                         WRONG
                     }
                 }
+                C::WallImage(stop) => wall_image_reason(stop, WRONG),
                 C::FittedEscalated { .. } | C::Escalated { .. } => CLOSE,
                 C::Band(b) => classify_band(b),
             };

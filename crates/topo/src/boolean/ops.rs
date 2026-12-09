@@ -2275,6 +2275,7 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
         | C::ResidualExceeded { .. }
         | C::MissLocated { .. }
         | C::FittedLimb { .. }
+        | C::WallImage(_)
         | C::FittedEscalated { .. }
         | C::Escalated { .. }
         | C::Band(_) => WalkRefusal::Unread,
