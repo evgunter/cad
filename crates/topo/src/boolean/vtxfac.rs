@@ -2191,18 +2191,15 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     }
     let rays = node.rays();
     let face_on = |fan: &Option<Fan>, lead, g: NodeGerm| match fan {
-        Some(fan) => fan
-            .face_of(g)
-            .ok_or(invariant("a node's germ is held by one operand's star alone")),
+        Some(fan) => fan.face_of(g).ok_or(invariant(
+            "a node's germ is held by one operand's star alone",
+        )),
         None => Ok(lead),
     };
     let cells = |faces: (crate::entity::FaceKey, crate::entity::FaceKey)| {
         (
             faces,
-            (
-                super::Locus::InFace(faces.0),
-                super::Locus::InFace(faces.1),
-            ),
+            (super::Locus::InFace(faces.0), super::Locus::InFace(faces.1)),
         )
     };
     let mut germs: BTreeMap<NodeGerm, Germ<T>> = BTreeMap::new();
@@ -2221,7 +2218,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 .and_then(|s| s.rim)
                 .and_then(|r| r.halves.iter().find(|h| h.0 == q).map(|h| h.1))
                 .ok_or(invariant("a node's trace germ stands beside no rim half"))?;
-                (cells(faces), Leaned::upright(dir), trace(faces, point, dir)?)
+                (
+                    cells(faces),
+                    Leaned::upright(dir),
+                    trace(faces, point, dir)?,
+                )
             }
             NodeGerm::CapLine => {
                 let (Some(ra), Some(rb), Some(caps)) = (rim(&stars.0), rim(&stars.1), caps) else {
@@ -2243,7 +2244,9 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .map(|&(s, e)| match (germs.get(&s), germs.get(&e)) {
             (Some(&s), Some(&e)) => Ok((s, e)),
-            _ => Err(invariant("a node's run ends at a germ the node does not mint")),
+            _ => Err(invariant(
+                "a node's run ends at a germ the node does not mint",
+            )),
         })
         .collect::<Result<_, _>>()?;
     let arcs = |fan: &Option<Fan>| fan.as_ref().map(|f| f.arcs(&runs)).transpose();
