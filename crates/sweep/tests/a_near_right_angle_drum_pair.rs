@@ -13,11 +13,14 @@
 //!
 //! - `δ = 1e-6`: both orders build SOUND at the default band; at 1e-6
 //!   the first order is in its zero band and the tie is the band's,
-//!   and the body's enclosure is wider than the shared budget (pinned).
-//! - `δ ≈ 2.68e-8`, the turn `1.5707963` the pose was filed at: the
-//!   default band reads a sector bound's first-order rise in band
-//!   (`enters_material`, 8.4e-9) and escalates; past it, nothing
-//!   refuses.
+//!   and the body's enclosure is wider than the shared budget (pinned);
+//!   at 1e-12 no departure reads the bound's side and the charge's Zero
+//!   refuses (pinned).
+//! - `δ ≈ 2.68e-8`, the turn `1.5707963` the pose was filed at: its
+//!   first-order rise (8.4e-9) is in the default band, and the sector
+//!   bound's side is read where its curve goes past the pierce, by its
+//!   departure (`boolean::sectors::side_read`), so both orders build
+//!   SOUND there too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -27,7 +30,7 @@ use crate::common::germ_pair::{cyl, spin};
 use core::f64::consts::FRAC_PI_2;
 use geom_core::{Affine3, Point3, Tol, Vec3};
 use sweep::test_support::finished;
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
+use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The turn the pose was filed at: `π/2` cut to eight places, the miss
 /// being the pose.
@@ -93,22 +96,34 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     // Pinned red at 1e-6: the union's enclosure holds the closed form and
     // is wider than the row's ceiling
     // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
+    // Pinned red at 1e-12: no departure reads the sector bound's side there,
+    // and the charged reading refuses the charge's Zero
+    // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
+    let eps = Tol::witness().eps();
+    let says: &[&str] = if eps == 1e-12 {
+        &[
+            "A ∪ B: ERR CurvedSectorSideUnsupported",
+            "MarginDiag(Value(1.04999999",
+        ]
+    } else {
+        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"]
+    };
     test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
+        eps,
+        &[1e-6, 1e-12],
         "a microradian short of square",
-        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"],
+        says,
         || sound(FRAC_PI_2 - 1e-6),
     );
 }
 
-/// **At the filed turn the default band escalates the first order**:
-/// both orders escalate a sector bound's rise in band, never the
-/// charge's refusal. At 1e-6 the rise is in the zero band and the union
-/// builds at its sliced volume over the budget, as the microradian
+/// **At the filed turn both orders build SOUND at the default band**:
+/// the bound's first-order rise is in band, and its departure past the
+/// pierce decides its side. At 1e-6 the rise is in the zero band and the
+/// union builds at its sliced volume over the budget, as the microradian
 /// turn's does.
 #[test]
-fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
+fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     let eps = Tol::witness().eps();
     if eps == 1e-12 {
         println!(
@@ -117,8 +132,8 @@ fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
         );
         return;
     }
-    let (a, b, want) = drums(FILED_TURN);
     if eps == 1e-6 {
+        let (a, b, want) = drums(FILED_TURN);
         for (label, r) in unions(&a, &b) {
             let line = outcome(r, want, Tol::witness());
             assert!(
@@ -128,19 +143,7 @@ fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
         }
         return;
     }
-    for (label, r) in unions(&a, &b) {
-        assert!(
-            matches!(
-                &r,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(Coincide::SectorSide, _),
-                    diag,
-                }) if diag.predicate == Some("enters_material")
-            ),
-            "{label}: the sector bound's rise escalates in band, got {:?}",
-            r.err()
-        );
-    }
+    sound(FILED_TURN);
 }
 
 /// **The union's own embedding ask refuses where a wall stuck at the
@@ -155,7 +158,7 @@ fn the_filed_turn_escalates_its_first_order_at_the_default_band() {
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
     // Pinned red at 1e-12: the union itself refuses its sector side there
-    // (`work/green/main-red-the-microradian-drum-union-refuses-its-sector-side-at-1e-12.md`).
+    // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-12],

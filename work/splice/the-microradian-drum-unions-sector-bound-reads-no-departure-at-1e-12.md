@@ -1,0 +1,68 @@
+---
+id: the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12
+kind: issue
+title: The drum union a microradian short of square refuses CurvedSectorSideUnsupported at ε 1e-12 (charge 1.05e-13 Zero, no departure read), where the default band builds it SOUND; red since PR 8579
+status: open
+opened: 2026-12-09
+priority: P2
+---
+
+
+Filed by GREEN (`green/drum-pair`), which pinned the rows red at 1e-12
+and closed its main-red row
+(`main-red-the-microradian-drum-union-refuses-its-sector-side-at-1e-12`)
+on this one.
+
+## What
+
+At ε 1e-12, `topo::union` of `crates/sweep/tests/a_near_right_angle_drum_pair.rs`'s
+drums at the turn `π/2 − 1e-6` (`cyl(0.5, 1.0)` against itself, B turned
+about `x` and moved by `(0.3, 0.2, 0.1)`) refuses
+
+    CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: 1.05e-13, band: { zero: 1e-12, escalate: 1e-11 } }) }
+
+The same union builds SOUND at the closed form in both member orders at
+the default ε, and built SOUND at 1e-12 before PR 8579. A tighter band
+refusing a pose the looser band builds is not the band's honest
+"unresolved": tightening the tolerance, the refusal's own recourse, is
+what makes it refuse.
+
+## Bisected (hosted probes, `probe.yml` at ε 1e-12, `a_turn_a_microradian…`)
+
+- `226185f200` (PR 8169) green: run 48265291837.
+- `34ebbacc2e`, the merge of PR 8579 (`splice/germ-plane-since-7920`,
+  "a bound's side at a shared vertex is where its curve goes past it"),
+  red on this refusal: run 48268632323.
+- The merges between them: see the PR that filed this row.
+
+PR 8579 made `boolean::sectors::side_read` the one vertex-pair side
+reading: a bound with a curve behind it reads by its departure
+(`departure_side`), and a bound with no departure falls to
+`charged_read`, which refuses a verdict the charge ties rather than
+reading it one order down (`charge_tie`). Before it, PR 7174 tied the
+charge's Zero (`TiedBy::Charge`) and read the tie by its jet, which
+decided this pose at every ε. So at 1e-12 the bound reaches
+`charged_read`: either its departure reads no side there (or `On`), or
+the bound has no curve behind it. Which, is not read (GREEN reads a red
+far enough to name its merge).
+
+## Reproduce
+
+    gh workflow run probe.yml --ref main -f package=sweep \
+      -f filter='test(a_near_right_angle_drum_pair::)' -f eps=1e-12 -f slow=true
+
+or locally `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(a_near_right_angle_drum_pair::)'`.
+
+## Pinned
+
+- `a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume`,
+  pinned red at 1e-12 on this refusal (its 1e-6 pin is SPIRICARM's pad row).
+- `a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`
+  (PR 8703), pinned red at 1e-12 on the same refusal, now citing this row.
+
+## Done when
+
+The bound's side at this pose is read at 1e-12 (both orders build SOUND
+at the closed form, the pins above go red and are lifted), or the
+refusal at 1e-12 is shown right while the default band builds, and the
+pins are re-written to say why.
