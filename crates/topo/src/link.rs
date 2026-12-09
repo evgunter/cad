@@ -3826,7 +3826,7 @@ impl<T: Decide> Link<T> {
             (Some(x), Some(y)) => !joined(Distance::apart(x, y)),
             _ => true,
         };
-        let mut ts = vec![T::zero(), T::one(), -apex[1] / (two * apex[0])];
+        let mut ts = vec![-apex[1] / (two * apex[0])];
         for &([o1, o0], _) in &planes {
             ts.push(-o0 / o1);
         }
@@ -3885,36 +3885,49 @@ impl<T: Decide> Link<T> {
         // stands for.
         let still = |t: T| t.point_value().map_or(t, T::from_computed);
         let on_segment = |t: T| x0 + e * t.max(T::zero()).min(T::one());
+        #[derive(Clone, Copy)]
+        enum Role {
+            End,
+            Stationary,
+            Tie,
+        }
         let mut candidates = Vec::new();
-        let tied = ties.into_iter().map(|t| (t, true));
-        for (t, tie) in ts.into_iter().map(|t| (t, false)).chain(tied) {
+        let ends = [T::zero(), T::one()].map(|t| (t, Role::End));
+        let stationary = ts.into_iter().map(|t| (t, Role::Stationary));
+        let tied = ties.into_iter().map(|t| (t, Role::Tie));
+        for (t, role) in ends.into_iter().chain(stationary).chain(tied) {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            candidates.push((t, tie));
+            candidates.push((t, role));
         }
         let tie_points: Vec<(Point3<T>, T)> = candidates
             .iter()
-            .filter(|&&(_, tie)| tie)
+            .filter(|&&(_, role)| matches!(role, Role::Tie))
             .map(|&(t, _)| (on_segment(t), t))
             .collect();
-        for (t, tie) in candidates {
+        for (t, role) in candidates {
             // A stationary candidate a tie joins is that kink (a piece's
             // nearest point where two others tie, as about a symmetric
             // edge), so it moves as the tie does: the tie's tangent, on
             // its own value. A segment of points only; `s − still(s)` is
-            // that tangent alone.
-            let t = if tie {
-                t
-            } else {
-                let at = still(t);
-                let x = on_segment(at);
-                match tie_points
-                    .iter()
-                    .find(|&&(y, _)| point && joined(Distance::apart(x, y)))
-                {
-                    Some(&(_, s)) => at + (s - still(s)),
-                    None => at,
+            // that tangent alone. An end takes none: a least there is
+            // one-sided whatever ties there, and a tie whose two pieces
+            // stand equally far along the whole segment, its root all
+            // rounding, clamps to an end.
+            let t = match role {
+                Role::Tie => t,
+                Role::End => still(t),
+                Role::Stationary => {
+                    let at = still(t);
+                    let x = on_segment(at);
+                    match tie_points
+                        .iter()
+                        .find(|&&(y, _)| point && joined(Distance::apart(x, y)))
+                    {
+                        Some(&(_, s)) => at + (s - still(s)),
+                        None => at,
+                    }
                 }
             };
             let x = on_segment(t);
