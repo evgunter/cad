@@ -79,6 +79,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod flow;
+#[cfg(shared_generics)]
+mod mono_anchors;
 mod run;
 mod verb;
 
