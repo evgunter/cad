@@ -13,6 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
+use geom::Surface;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
@@ -271,6 +272,44 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
     out
 }
 
+/// The kinds of the faces `k`, a plane's or a cylinder's.
+fn kinds<const N: usize>(body: &Body<f64>, k: [topo::FaceKey; N]) -> [&'static str; N] {
+    k.map(|k| match body.face_surface(k) {
+        Ok(Surface::Plane { .. }) => "plane",
+        Ok(Surface::Cylinder { .. }) => "cylinder",
+        _ => "other",
+    })
+}
+
+/// How many edges the faces `a` and `b` share.
+fn shared(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> usize {
+    let edges = |k| -> Vec<topo::EdgeKey> {
+        body.half_edges()
+            .filter(|&(h, _)| body.face_of_half_edge(h) == Some(k))
+            .map(|(_, he)| he.edge)
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter().filter(|e| eb.contains(e)).count()
+}
+
+/// The embedding question asked of `faces` of `body` alone.
+fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embedding {
+    let geometric =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+    let band = geom_core::Band::linear(tol()).unwrap();
+    topo::clearance::embedded(
+        &geometric,
+        faces,
+        band,
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        },
+    )
+    .verdict
+}
+
 /// **A solid holding a tied vertex is read at second order where the arm
 /// reads its tie**: the plane tangent to a hole, its four horns at the two
 /// ends of the ruling the walls touch along, is embedded in every pose.
@@ -285,8 +324,10 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// curve run through it, which the lens reading does not read, and it
 /// walks to the depth floor
 /// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
+/// Half 0's bore wall and section share both arcs of the section
+/// ellipse; asked alone, the two are embedded, read as its one conic.
 /// Red if a tie refuses at once where the arm reads it, the lens half is
-/// not read, or half 0 refuses otherwise.
+/// not read, half 0 refuses otherwise, or the shared arcs are not read.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -314,6 +355,24 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                     _ => matches!(verdict, Embedding::Embedded),
                 };
                 assert!(read, "{label}, {solid:?}: a bore-rim half: {verdict:?}");
+                if i == 0 {
+                    // The two faces sharing both arcs of the section
+                    // ellipse, asked alone, are read as its one conic.
+                    let faces = body.faces_of_solid(solid).unwrap();
+                    let (wall, section) = faces
+                        .iter()
+                        .flat_map(|&p| faces.iter().map(move |&q| (p, q)))
+                        .find(|&(p, q)| {
+                            kinds(&body, [p, q]) == ["cylinder", "plane"]
+                                && shared(&body, p, q) == 2
+                        })
+                        .expect("the bore wall and the section, sharing both arcs");
+                    let alone = embedded_of(&label, &body, vec![wall, section]);
+                    assert!(
+                        matches!(alone, Embedding::Embedded),
+                        "{label}: the bore wall and the section sharing both arcs, alone: {alone:?}"
+                    );
+                }
             }
         }
     }
