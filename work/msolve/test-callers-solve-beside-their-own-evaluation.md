@@ -1,7 +1,7 @@
 ---
 id: test-callers-solve-beside-their-own-evaluation
 kind: issue
-title: Test callers solve a document beside the evaluation they already ran, and no Python or edit-door caller can read the solve off one
+title: Test callers solve a document beside the evaluation they already ran
 status: open
 opened: 2026-12-09
 priority: P3
@@ -14,7 +14,7 @@ cost: M
 Disclosed by the `msolve6-part-reach-double-evaluation` sweep (branch
 `msolve/solve-off-the-evaluation`), which read the solve off the
 caller's own evaluation at every non-test site (`demos/tour/src/assembly.rs`)
-and left three residues outside its fence.
+and left the test callers outside its fence.
 
 `solve_document(doc, opts, cancel, tol)` is a whole nominal `evaluate`
 followed by `SolvedPoses::of(doc, &evaluation)`
@@ -67,23 +67,4 @@ The conversion is `SolvedPoses::of(doc, &ev)` at each; check tol
 (`fixture::run` is `Tol::witness()`), priors and mutations between
 before each one.
 
-### 2. Python has no door from an evaluation to its poses
-
-`crates/pncad-py/src/py/mate.rs` `solve_document` evaluates once and
-keeps the evaluation inside the returned `SolvedPoses`, but neither
-`SolvedPoses` nor `Evaluation` (`crates/pncad-py/pncad.pyi`) lets a
-Python caller that already ran `evaluate(doc, resolver=)` read the
-poses off it, or reuse the solve's evaluation. Four test sites pay
-twice (`test_assembly_author.py` 365, `test_face_frame.py` 669 and
-713, `test_world_pins.py` 115); a user script shaped the same way
-does too. A fix is new API (an `Evaluation`-taking reading, or
-`SolvedPoses.evaluation`), so it was out of the sweep's fence.
-
-### 3. The edit door's trial solve
-
-`crates/editor-core/src/edit.rs`, `rebundle_by_geometry`: solves
-`tried.doc` (the gesture applied) for its `fault(placement)`, and in
-the branch where `take(raw, tried)` keeps that document the caller's
-next evaluation of the accepted document evaluates it again. The
-door holds no evaluation of `tried.doc` to read from and returns
-none, so sharing it is new API on `Recorded`.
+The Python door and the edit door's trial solve, which this sweep also found, are rows of their own: `python-cannot-read-the-solve-off-an-evaluation` and `the-edit-doors-trial-solve-is-evaluated-again-by-its-caller`.

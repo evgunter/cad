@@ -1992,7 +1992,8 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // shelf's TOP face, so it rides up with the board by exactly the
     // thickness it gained, and the at-rest check passes the bench as it
     // stands.
-    let crate_after = SolvedPoses::of(&updated, &after)
+    let after_poses = SolvedPoses::of(&updated, &after);
+    let crate_after = after_poses
         .placement(&updated, bench.crate_i)
         .expect("the crate is placed on the thicker shelf");
     let risen = crate_after.translation[2] - crate_before.translation[2];
@@ -2033,12 +2034,9 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // lint, not a refusal. The post is referenced twice; move ONE with
     // the primitive and the lint reports the multiplicity with the
     // nodes holding each pin.
-    // Where the shelf sits on the posts as they are — read now, while
-    // the store still holds the version both posts pin: a seat's pose
-    // is read off the post's own cap face, so a solve of a document
-    // whose pin the store has moved past refuses that side rather than
-    // remember an old pose.
-    let shelf_before = SolvedPoses::of(&updated, &after)
+    // Where the shelf sits on the posts as they are: read off `after`,
+    // the evaluation taken before either post is migrated.
+    let shelf_before = after_poses
         .placement(&updated, stand.shelf_i)
         .expect("the shelf is solved before the migration");
     let mut shorter = ws

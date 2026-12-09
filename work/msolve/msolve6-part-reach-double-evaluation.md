@@ -2,11 +2,13 @@
 id: msolve6-part-reach-double-evaluation
 kind: issue
 title: A caller that solves and then evaluates resolves each mated part twice: PartReach's own cache beside the evaluation's
-status: dispatched
+status: closed
 opened: 2026-09-12
 priority: P1
 cost: D
 branch: msolve/solve-off-the-evaluation
+closed: 2026-12-09
+pr: 8796
 ---
 
 
@@ -79,3 +81,14 @@ the row closes on the sweep alone.
 
 Tier: single STYLE review on Fable 5.2. The change is call-site
 plumbing, and each hit can be read and believed.
+
+## Closed (2026-12-09)
+
+PR 8796. Every non-test (a) hit was in `demos/tour/src/assembly.rs`,
+and each now reads `SolvedPoses::of` off the evaluation it already
+ran. The rows above the re-cut describe the retired reach and are kept
+only as history. The test callers, the Python door and the edit door's
+trial solve are rows of their own:
+`test-callers-solve-beside-their-own-evaluation`,
+`python-cannot-read-the-solve-off-an-evaluation` and
+`the-edit-doors-trial-solve-is-evaluated-again-by-its-caller`.
