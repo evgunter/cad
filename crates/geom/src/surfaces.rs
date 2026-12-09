@@ -541,16 +541,17 @@ impl SurfaceKind {
 /// token as its ring without a further decision.
 ///
 /// **What a holder may assume**: the token was decided for exactly the
-/// radii and the band it carries, and certifies no others
-/// ([`SpineRegular::certifies`]). It is neither `Clone` nor `Copy`, so it
-/// mints one ring.
+/// radii and the band it carries, and it is the only holder of them a
+/// ring is made from: a fillet's band holds the token in place of its
+/// spine and tube (`sweep`'s `Regulated`), so nothing matches a token to
+/// numbers held elsewhere. It is neither `Clone` nor `Copy`, so it mints
+/// one ring.
 ///
 /// A token is minted only by the decision:
 ///
 /// ```compile_fail,E0451
 /// let s = geom_core::Size::new(2.0_f64).unwrap();
-/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-/// let _ = geom::SpineRegular { spine: s, tube: s, band };
+/// let _ = geom::SpineRegular { spine: s, tube: s };
 /// ```
 ///
 /// and spends once:
@@ -564,7 +565,6 @@ impl SurfaceKind {
 pub struct SpineRegular<T> {
     spine: geom_core::Size<T>,
     tube: geom_core::Size<T>,
-    band: Band,
 }
 
 /// **A spine the decision did not mint a token for**.
@@ -604,8 +604,9 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     /// **The one mint**: the margin decided on `band` under the
     /// caller's row `site`, then the ring half `s − r` under the ring
     /// convention's row on the same band, and the token where both read
-    /// `Positive`, for a spine that is a size. A caller may assume a token it holds certifies
-    /// exactly `(spine, tube, band)` and nothing else.
+    /// `Positive`, for a spine that is a size. A caller may assume a
+    /// token it holds was decided regular for exactly `(spine, tube)` on
+    /// `band`, and holds those radii and no others.
     ///
     /// # Errors
     ///
@@ -644,35 +645,8 @@ impl<T: geom_core::Decide> SpineRegular<T> {
         Ok(Self {
             spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
             tube,
-            band,
         })
     }
-}
-
-impl<T: Real> SpineRegular<T> {
-    /// **Whether this token was decided for exactly `(spine, tube)` on
-    /// `band`**: the same band, and each number the token's own — the
-    /// same value ([`Real::same_value`]) at a scalar that reads one, and
-    /// otherwise a difference exactly zero at every point it carries (a
-    /// dual's value channel, which its decision read).
-    #[must_use]
-    pub fn certifies(&self, spine: T, tube: T, band: Band) -> bool {
-        band == self.band
-            && same_number(spine, self.spine.get())
-            && same_number(tube, self.tube.get())
-    }
-}
-
-/// `a` and `b` one number: [`Real::same_value`], or `a − b` at or below
-/// zero and at or above it at every point, read exactly
-/// ([`Real::select_le_zero`]). Poison is no number.
-fn same_number<T: Real>(a: T, b: T) -> bool {
-    if a.same_value(b) {
-        return true;
-    }
-    let le_zero = |x: T| geom_core::size::le_zero(x) == Some(true);
-    let d = a - b;
-    le_zero(d) && le_zero(T::zero() - d)
 }
 
 impl<T: Real> Surface<T> {
@@ -1423,14 +1397,6 @@ mod tests {
         let size = |x: f64| geom_core::Size::new(x).unwrap();
         let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
             .expect("s > r mints");
-        assert!(token.certifies(2.0, 0.5, band), "its own numbers");
-        assert!(!token.certifies(2.0, 0.25, band), "another tube");
-        assert!(
-            !token.certifies(2.0 + 1e-15, 0.5, band),
-            "another spine, by a bit"
-        );
-        let other = Band::least();
-        assert!(!token.certifies(2.0, 0.5, other), "another band");
         let ring = RingTorus::of_regular_spine(token);
         assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
         for (s, want) in [
