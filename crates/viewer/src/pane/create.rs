@@ -88,7 +88,7 @@ pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
 /// the `Ui` so a headless row can read what it paints
 /// (`crate::pane::headless`).
 ///
-/// A seat holding a split picked in the tree reads one of its halves,
+/// A seat holding a split picked in the graph reads one of its halves,
 /// still to choose: the row offers the two, and answers the seat and
 /// the half a click chose, which the caller hands to the open tool
 /// ([`crate::tools::Tools::choose_half`]).
@@ -733,18 +733,18 @@ pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
 /// out, so the rest of the draft commits without it.
 pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
 /// What the loft panel says of its picks.
-const LOFT_PICKS: &str = "pick two or more profiles, in the tree or by their outlines, in the \
+const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
      order the skin runs through them: each later one stands a step further up the first one's z. \
      Only the first may be drawn on a face; the later ones are free profiles";
 
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
-     face picked again closes, and picked once more opens last. Or pick the body alone in the tree \
-     for a sealed hollow. Its wall is a millimetre, its row once made";
+     face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
+     graph for a sealed hollow. Its wall is a millimetre, its row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
-     cut along that one; a tree pick re-picks the body";
+     cut along that one; a box picked in the graph re-picks the body";
 
 /// The kind nouns of the nodes the forms with no [`ToolKind`] create —
 /// `node_kind_noun`'s words, which a proposed label counts by.
@@ -1064,16 +1064,16 @@ impl ViewerBehavior<'_> {
             return self.tool_door(ui, ToolKind::Assertion);
         };
         // A measure between two seats reads faces, edges and vertices,
-        // never a body; a clearance takes a body picked in the tree, and
+        // never a body; a clearance takes a body picked in the graph, and
         // a count of solids reads one.
         let prompt = match (
             self.drafts.assertion_measure.verb(),
             self.drafts.assertion_measure.seats(),
         ) {
             (None, _) => {
-                "add an assertion: pick a face in the picture, or a body in the tree, for each of its two seats"
+                "add an assertion: pick a face in the picture, or a body in the recipe graph, for each of its two seats"
             }
-            (Some(_), 1) => "add an assertion: pick a body in the tree for its one seat",
+            (Some(_), 1) => "add an assertion: pick a body in the recipe graph for its one seat",
             (Some(_), _) => {
                 "add an assertion: pick a face in the picture for each of its two seats"
             }
@@ -1605,7 +1605,7 @@ impl ViewerBehavior<'_> {
     /// (duplicate id, unreadable sibling) there is no honest list — so
     /// the chooser opens either way and shows the typed refusal where
     /// the list would be. That is also where a scan refusal belongs
-    /// rather than on a tree badge: no node exists yet to badge.
+    /// rather than on a status badge: no node exists yet to badge.
     pub(crate) fn add_part_ui(&mut self, ui: &mut egui::Ui) {
         if self.part_chooser.is_none() {
             if door(ui, ADD_PART)
@@ -2139,6 +2139,33 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
     }
 
+    /// **The re-pick tool's panel**, drawn above every section while it
+    /// is open, since it is opened from a node's reads row rather than a
+    /// section's button: the slot and the node, what is held for it
+    /// ([`crate::combine::RepickTool`]), a split's half where the seat
+    /// holds a split, and the one committed edit, withheld while the
+    /// pick is missing.
+    pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.repick().cloned() else {
+            return;
+        };
+        let by = frame::landed_speaker(self.session.landed_pair());
+        crate::widgets::message(
+            ui,
+            ToolKind::Repick.says(&format_args!(
+                "pick what the {} of {} reads from now on",
+                tool.slot().label(),
+                pncad::document::sentence!(by.node(tool.node())),
+            )),
+        );
+        crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row(ui, ToolKind::Repick, None, formed(tool.op()));
+    }
+
     /// The mirror tool's panel: the body and the plane it is reflected
     /// across, held as picks ([`crate::combine::MirrorTool`]), and the
     /// one committed edit, withheld while a pick is missing.
@@ -2244,7 +2271,7 @@ impl ViewerBehavior<'_> {
         };
         crate::widgets::message(
             ui,
-            ToolKind::Part.says(&"pick a pattern in the tree to project one of its copies"),
+            ToolKind::Part.says(&"pick a pattern in the recipe graph to project one of its copies"),
         );
         if let Some((seat, half)) = seats_row(
             ui,
@@ -2322,7 +2349,7 @@ impl ViewerBehavior<'_> {
     /// start, and once picking has begun the button cannot move the
     /// tool to another body behind the user's back.
     ///
-    /// **A tree click does not name a body.** `Selection::Node` is a
+    /// **A graph click does not name a body.** `Selection::Node` is a
     /// feature, and a feature is not a `(node, body)` pair — the body
     /// index a load must narrow by only exists on a pick made against
     /// something DRAWN. Assuming body 0 there was a guess that read
@@ -2335,7 +2362,7 @@ impl ViewerBehavior<'_> {
             ui.add_enabled(false, egui::Button::new("Select all edges"))
                 .on_disabled_hover_text(
                     "click an edge or a face of the body first, and let it evaluate — \
-                     a feature picked in the tree does not say which body",
+                     a box picked in the graph does not say which body",
                 );
             return;
         };
@@ -2391,7 +2418,8 @@ impl ViewerBehavior<'_> {
     /// it reads into.
     fn tool_noun(&self, kind: ToolKind) -> Option<&'static str> {
         Some(match kind {
-            ToolKind::Place => return None,
+            // A re-pick writes a slot; it creates no node.
+            ToolKind::Place | ToolKind::Repick => return None,
             ToolKind::Boolean => match self.tools.boolean().map(|tool| tool.operation()) {
                 Some(BooleanOp::Union) | None => "Union",
                 Some(BooleanOp::Intersect) => "Intersect",
@@ -2738,7 +2766,7 @@ mod tests {
         );
     }
 
-    /// **A body seat holding a split picked in the tree offers its two
+    /// **A body seat holding a split picked in the graph offers its two
     /// halves**, and a click answers that seat and the half it chose —
     /// what the panel hands the open tool.
     #[test]

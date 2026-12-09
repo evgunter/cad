@@ -47,3 +47,20 @@ reads the trace (`Sweep::section_kind`, `Sweep::strip_spurs`).
 - Moved to HONESPLIT (`work/honesplit/`) by `git mv`, id and body unchanged: whose charter is split and carve bookkeeping, unproven walks and the reads nothing reaches. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## 2026-12-07 — a second witness: an edge kept on one side and copied onto the other (HELDRECORDS, `heldrecords/split-records`)
+
+The same missing fate, where the edge survives. The figure-eight plate
+(`crates/topo/tests/a_figure_eight_hole_cut_through_its_pinch.rs`), now
+finished holding the records of its pinch (two vertex–vertex records
+and one edge–edge record on its two edges along `(0, 0, z)`), split by
+`x + y = 0`: the side `x + y ≤ 0` keeps the plate's two edges along the
+pinch line and all three records. The side `x + y ≥ 0` holds the
+split's own copy of each of those edges, chords the join minted along
+them (`finish.rs` `Sides::lineage` names vertex copies through
+`SplitNaming::vertex_pairs` and no edge copy). Its vertex copies take
+their two records; the edge–edge record has no image there, and tier 3′
+refuses `UnrecordedContact { EdgeEdgeOverlap }` at `(0, 0, 0.5)` on the
+two copies, at every ε. `Kept { at: edge, copies: [the other side's
+chord] }`, as a copied vertex is kept, would carry it. Pinned red on
+this row: `the_census_passes_on_each_split_sides_records`.

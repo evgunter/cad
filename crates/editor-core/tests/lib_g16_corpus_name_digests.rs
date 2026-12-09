@@ -78,7 +78,7 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// node id is minted from the node itself (N1), so a fillet and a
 /// chamfer mint two ids and their names differ in `node` alone; read by
 /// place, those are the same names.
-/// `emit_fillet.rs`'s tie probe asserts the within-one-document case,
+/// `emit_blend.rs`'s tie probe asserts the within-one-document case,
 /// where the two nodes differ and the names must be disjoint.
 ///
 /// A row moves when its document's names move, and a row is added with every document the registry gains.
@@ -117,8 +117,9 @@ const PINNED: &[(&str, u64)] = &[
     ("reshaped_rod", 0xbadc7b4caa3f991a),
     ("pin_in_bore", 0x608f7fa16579fe28),
     ("axis_projection", 0x6b49b2843959b06d),
-    ("blocks_on_one_floor", 0x8a79301884779812),
+    ("blocks_on_one_floor", 0xccc6bf5a6f8e2b2c),
     ("revolves_on_one_axis", 0x22ae7f88d671b250),
+    ("path_sweeps", 0x301f9dc705d58508),
 ];
 
 #[test]

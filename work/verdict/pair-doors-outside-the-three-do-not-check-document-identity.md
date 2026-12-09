@@ -1,12 +1,13 @@
 ---
 id: pair-doors-outside-the-three-do-not-check-document-identity
 kind: unit
-title: Beyond product/assemble/placement, (document, evaluation) doors do not check the pairing, and the three that do spell the predicate three ways
-status: open
+title: drive::certifying_vector takes a (document, evaluation) pair it does not check
+status: parked
 opened: 2026-09-04
 refs: [1808]
 priority: P1
-cost: D
+cost: E
+blocked_on: [8455]
 ---
 
 
@@ -214,3 +215,22 @@ build of record, in the shape above: one arm,
 the build of record to its passes by build identity (DUAL-DESIGN DL3).
 Pinned in `m10_4_stackup_interval::the_binding_is_red_capable_on_a_stale_build`.
 What remains of this row is `drive::certifying`.
+
+## Re-scoped (VERDICT triage, 2026-12-09)
+
+Settled since filing: `checks::run_checks_on`, `resolve::apply_with_names`,
+`stackup`/`sensitivities` (`BindingViolation::EvaluationOfAnotherDocument`)
+and `range` (`RangeRefusal::EvaluationOfAnotherDocument` via
+`ident::mispaired`). What remains is `drive::certifying_vector(doc, ev)`:
+`pub`, returns a bare `VerdictVector`, runs no `ident::mispaired`, and
+filters rows by `doc.node(row.node)`, so a twin's evaluation is filtered
+by the wrong document's node kinds. `crates/editor-core/ASSEMBLY.md`'s
+sentence naming the unchecked doors is stale about stackup and
+sensitivities and moves with the fix.
+
+Also: `drive(doc, analyzed: &AnalyzedBox)` cannot check the box belongs
+to the document, since `AnalyzedBox` carries no `DocumentId` (the channel
+`stackup` refuses as `ForeignBox`). Take it with this row or say why not.
+
+Parked on PR 8455 (BOXFINISH, `boxfinish/parted-gate`), which rewrites
+much of `drive.rs`.

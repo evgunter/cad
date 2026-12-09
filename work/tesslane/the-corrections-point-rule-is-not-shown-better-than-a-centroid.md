@@ -34,7 +34,7 @@ The rule meshes 14 cells, the centroid 9, the longest side 10, and the rule mesh
 What limits it:
 
 - **Every cell is a forced first guess.** No natural face of the suites separates the rules by outcome. `crates/mesh/tests/rowless_cylinders.rs` holds point counts that differ by rule (the two-hole row), which is arithmetic and not a preference.
-- **The cells are not 21 independent ones.** At δ 10⁻² the guesses 4, 5, 6 and 8 times coarse take the same 4 rounds under the rule: the review reads them as one lattice, the first guess capped (`sizing::MAX_ANGULAR_STEP`), so four cells are one.
+- **The cells are not 21 independent ones.** At δ 10⁻² the guesses 4, 5, 6 and 8 times coarse take the same 4 rounds under the rule: the review reads them as one lattice, the first guess capped (the angular cap, `sizing::turn_step`), so four cells are one.
 - **One body.** The grid is the tilted pair alone.
 - **Rounds, not cost.** Where all three mesh, the longest side takes fewer rounds at some cells (δ 10⁻², twice coarse: 3 against 4); the points added and the triangles are not compared.
 

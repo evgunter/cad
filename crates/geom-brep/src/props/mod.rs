@@ -102,10 +102,12 @@
 //! rim-group span-sum rule that stood in for it admitted a
 //! cross-shaped domain and certified a 19%-low volume with
 //! `pad = 0.0` (#649). Its one consumer is **[`require_iso_rectangle`]**,
-//! the predicate's own public door for a lane that rests on the premise
-//! without wanting a volume (`mesh`'s swept-rectangle walk), on every
-//! curved kind, with its sense-free companion: every rim encodes the
-//! SAME side (`curved::unanimous_rim_side`).
+//! the predicate's own public door for a reader that rests on the premise
+//! without wanting a volume, on every curved kind, with its sense-free
+//! companion: every rim encodes the SAME side
+//! (`curved::unanimous_rim_side`). No lane of `mesh` reads it: its readers
+//! are rows that pin a body's statement
+//! (`work/tesslane/the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller.md`).
 //!
 //! No side reading and no flux lane rests on it. The cylinder and the
 //! torus integrate the region their loops bound by their chart Green
@@ -398,14 +400,12 @@ pub enum PropsError {
         /// Which span bound failed (the deciding predicate's name).
         what: &'static str,
     },
-    /// **A state no correct parse reaches on a stored body**: a rim whose
-    /// level and the face's extremes carry two representations, a torus
-    /// piece the classification left uncircled, a torus frame whose axis
-    /// or meridian radial is zero or not a finite length, a meridian
-    /// orientation the frame leaves degenerate, a loop of meridian pieces
-    /// with no rim. Each follows only from a
-    /// defect of the kernel's own derivation or from stored data no valid
-    /// surface carries (a non-finite or zero-length axis).
+    /// **A state no correct parse reaches on a stored body**: a torus
+    /// frame whose axis or meridian radial is zero or not a finite
+    /// length, a meridian orientation the frame leaves degenerate, a loop
+    /// of meridian pieces with no rim. Each follows only from a defect of
+    /// the kernel's own derivation or from stored data no valid surface
+    /// carries (a non-finite or zero-length axis).
     ///
     /// Split from [`Self::NotIsoRectangle`], at the raising sites: a face
     /// outside the inventory is valid input, and these are not.
@@ -1211,7 +1211,7 @@ mod tests {
                 what: "props_rim_span_winding",
             },
             PropsError::Defect {
-                what: "props_rim_level",
+                what: "props_meridian_radial",
             },
             PropsError::SphereLoop {
                 what: "props_sphere_loop_cusp",

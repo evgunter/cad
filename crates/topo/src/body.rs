@@ -758,16 +758,16 @@ impl<T: Real> Body<T> {
     /// The sibling of [`Body::move_vertices`], the one door that moves
     /// vertices: this one changes which key a vertex sits on, never
     /// where. No coordinate is read or written, so the premise that the
-    /// vertices already sit at `onto`'s point is the caller's. The
-    /// boolean's (`zip::share_points`) holds it by its records: it passes
+    /// vertices already sit at `onto`'s point is the caller's. Its one
+    /// production caller, the boolean's `zip::share_points`, holds it by records
+    /// over keys no mint of its own made one (each operand's, made in
+    /// its own arena, or two of one operand's apart within the band):
     /// the keys the seam correspondence ties, whose pairs the zips'
     /// scaffolding certifies coincident before any rebind, and the keys
     /// its result's vertex-vertex records tie, each pair's gap decided
-    /// Zero there first (`boolean::ops::record_classes`). The split's
-    /// (`splitting::classify::insert_crossings`) holds it by structure:
-    /// the vertex is a crossing it minted onto `onto`'s own point, on a
-    /// line edge that is one segment with the edge whose crossing holds
-    /// `onto`.
+    /// Zero there first (`boolean::ops::record_classes`). A vertex an op
+    /// mints on a point its body already holds lands on that key as it
+    /// is made ([`Body::split_edge_onto`]), and needs no rebind.
     pub(crate) fn share_point(&mut self, vertices: &[VertexKey], onto: PointKey) -> Option<()> {
         self.points.get(onto)?;
         let old: Vec<PointKey> = vertices
@@ -1517,6 +1517,13 @@ impl<T: Real> Body<T> {
     #[track_caller]
     pub(crate) fn face_of_linked(&self, he: HalfEdgeKey) -> FaceKey {
         let parent = crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).parent_loop;
+        self.face_of_parent_loop(he, parent)
+    }
+
+    /// [`Body::face_of_linked`] for a half-edge whose record the caller
+    /// already read: `parent` is `he`'s `parent_loop`.
+    #[track_caller]
+    pub(crate) fn face_of_parent_loop(&self, he: HalfEdgeKey, parent: LoopKey) -> FaceKey {
         let face = crate::live::linked(
             &self.loops,
             parent,
