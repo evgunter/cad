@@ -1870,3 +1870,127 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
         );
     }
 }
+
+/// **A meeting with a picked piece is named by the pick** (D10
+/// `[assertions]`): a block resting on the plate of a copy of
+/// `bolt ⊔ plate`, assembled beside a pick of that copy's plate, meets
+/// it at one row of the outer `⊔`. The pick is the arrival, so the row's
+/// cell on the plate names the pick's read and its name in the pick's own
+/// table. The seat's own meeting is the seat's, reported once, at the
+/// seat: neither the copy nor the pick of it reports it again.
+///
+/// *Breaks if* a cell of a picked piece is named through the copy or the
+/// product rather than the pick it entered by, or if a pick of a copy of
+/// a `⊔` reports that `⊔`'s meeting a second time.
+#[test]
+fn a_meeting_with_a_picked_piece_is_named_by_the_pick() {
+    let (doc, seat, _, plate) = seat("dprime3-pick-meets");
+    let (doc, placed) = in_world(doc, seat);
+    let (doc, rest) = beside(doc, placed, [0.6, 0.6, 0.2], 0.2, 0.3);
+    let plate_var = doc.output(plate, 0).unwrap();
+    let members = Bodies::spelled(vec![
+        BodyRead::plain(Operand::pick(Operand::Node(placed), vec![plate_var])),
+        rest.into(),
+    ]);
+    let (doc, both) = put(doc, Node::Assemble { members });
+    let doc = set_product(&doc, Some(Operand::Node(both)));
+    let ev = run(&doc, &EvalOptions::default());
+    let product = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("it gathers");
+    let [row] = &product.coincidences[..] else {
+        panic!(
+            "the rest on the plate is the outer `⊔`'s one row: {:?}",
+            product.coincidences
+        );
+    };
+    let picked = [row.copies.0.var, row.copies.1.var]
+        .into_iter()
+        .find(|&var| doc.pick(var).is_some())
+        .unwrap_or_else(|| panic!("one arrival is the pick: {:?}", row.copies));
+    assert_eq!(
+        doc.pick(picked).map(|pick| pick.of.clone()),
+        Some(vec![plate_var]),
+        "the pick reads the plate's piece"
+    );
+    let on_pick: Vec<_> = row
+        .row
+        .cells
+        .iter()
+        .filter_map(|cell| match cell {
+            editor_core::NamedCell::Entity { input, name } if *input == picked => Some(name),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !on_pick.is_empty(),
+        "the row names a cell through the pick: {:?}",
+        row.row
+    );
+    let table = ev.table(picked).expect("the pick's read has a table");
+    for name in on_pick {
+        assert!(
+            matches!(table.lookup(name), Some(editor_core::Entry::Unique(_))),
+            "{name:?} is named in the pick's own table"
+        );
+    }
+    assert_eq!(
+        unproven(&doc, &ev),
+        2,
+        "the seat's meeting once, at the seat, and the rest once, at the outer `⊔`"
+    );
+}
+
+// PROBE (temporary, perassemble lane): what the at-rest check reports
+// inside an arrival no door censused.
+fn zz_probe_case(label: &str, offset: [f64; 3], op: u8) {
+    let d = doc(label);
+    let (d, a) = block(d, [0.0; 2], 0.5, 1.0);
+    let (d, b) = beside(d, a, offset, 0.5, 1.0);
+    let node = match op {
+        0 => Node::Union {
+            members: spelled(&[a, b]),
+        },
+        _ => Node::Subtract {
+            from: a.into(),
+            tool: b.into(),
+        },
+    };
+    let (d, u) = put(d, node);
+    let ev0 = run(&d, &EvalOptions::default());
+    eprintln!(
+        "PROBE {label}: boolean result {:?} records {:?}",
+        ev0.result(u).map(|_| ()),
+        ev0.value(u).map(|v| v.contacts().rows().len())
+    );
+    let (d, u) = in_world(d, u);
+    let (d, far) = block(d, [10.0, 0.0], 0.3, 0.3);
+    let (d, far) = in_world(d, far);
+    let (d, both) = assembled(d, &[u, far]);
+    let d = set_product(&d, Some(Operand::Node(both)));
+    let ev = run(&d, &EvalOptions::default());
+    match editor_core::product_recorded(&d, &ev, Tol::witness()) {
+        Ok(p) => eprintln!(
+            "PROBE {label}: solids {} census {:?} contacts {}",
+            p.solid_copies.len(),
+            p.census,
+            p.contacts().rows().len()
+        ),
+        Err(e) => eprintln!("PROBE {label}: gather refused {e:?}"),
+    }
+    match crate::fixture::at_rest(&d, &ev) {
+        Ok(f) => {
+            for f in f {
+                eprintln!("PROBE {label}: finding {:?}", f.evidence);
+            }
+        }
+        Err(e) => eprintln!("PROBE {label}: at_rest err {e}"),
+    }
+}
+
+#[test]
+fn zz_probe_in_arrival() {
+    zz_probe_case("probe-edge", [1.0, 1.0, 0.0], 0);
+    zz_probe_case("probe-vertex", [1.0, 1.0, 1.0], 0);
+    zz_probe_case("probe-face-part", [1.0, 0.3, 0.0], 0);
+    zz_probe_case("probe-sub-notch", [0.5, 0.5, 0.0], 1);
+    panic!("PROBE end");
+}
