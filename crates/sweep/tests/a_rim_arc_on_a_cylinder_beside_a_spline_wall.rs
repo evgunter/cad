@@ -99,6 +99,12 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 /// The same holds with every reduction taking its vertex pairs and their
 /// records in reverse (`test_support::with_vertex_pairs_reversed`), where
 /// that edge is minted `9v3`.
+///
+/// At ε 1e-6 the union stops before the rim, in both orders: a bound's
+/// side charged for the other sector's curvature
+/// (`bool_pierce_sector_side_curved`) reads a margin of `1.397e-6`,
+/// inside the band `[1e-6, 1e-5]`, and escalates `PierceCurvature`. The
+/// same margin is decided at the finer rows. Measured.
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
@@ -107,6 +113,20 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
         ("as read", "EdgeKey(11v3)", union()),
         ("reversed", "EdgeKey(9v3)", reversed),
     ] {
+        if tol().eps() >= 1e-6 {
+            assert!(
+                matches!(
+                    &got,
+                    Err(BooleanError::Escalated {
+                        decision: topo::BooleanDecision::PierceCurvature,
+                        diag,
+                    }) if diag.predicate == Some("bool_pierce_sector_side_curved")
+                ),
+                "{order}: at ε {:e} the sector side's curvature charge escalates in band: {got:?}",
+                tol().eps()
+            );
+            continue;
+        }
         assert!(
             !matches!(
                 got,

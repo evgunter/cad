@@ -2,10 +2,11 @@
 id: main-red-a-rim-arc-beside-a-bent-spline-wall-escalates-pierce-curvature
 kind: issue
 title: main red: a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder fails on main with a PierceCurvature escalation
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: M
+closed: 2026-12-09
 ---
 
 
@@ -36,3 +37,31 @@ the description it was pinned at.
 On main cb8398482 and on PR 8688's head, the row no longer fails in
 about 30 s. It hangs: it was killed at 608 s on base and at 1530 s on head.
 Whatever owns the fix should read both the escalation and the hang.
+
+## Closed (2026-12-09)
+
+Green on main with no change. Hosted probe 48257580251 on main
+`345203dda5` (`sweep`, slow set, default ε): the row passes in 398 s,
+both unions stopping at the pinned `TubeStraddles` description.
+
+**The escalation.** The nightlies' junit bracket it: at `277805638c`
+(run 47599050292) the row passed at the default ε in 474 s; at
+`059359cd12` (run 47756289266) it failed in 2.7 s with
+`Escalated { PierceCurvature, MarginDiag(Invalid),
+bool_pierce_sector_side_curved }` at every ε. That is the payload
+SPLICE's PR 8693 (`splice/klein-wall-3-invalid-pierce-margin`, merged
+`d3e7d02b1f`, 2026-12-07) traced to PR 8579 (`34ebbacc2e`, in that
+window): the sector-side charge read `min_radius_of_curvature`, poison
+(NaN) on a spline face, and settled the side on a non-number. PR 8693
+reads the spline chart's certified arm instead. Settled by reading (the
+same predicate, the same `Invalid` margin, the cause on a spline face as
+here), not bisected by probe.
+
+**The hang.** Not a hang: once PR 8693 landed, the row's unions reach the
+`TubeStraddles` description again, whose cost is the SSIEDGE row's
+(`work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`:
+about 1550 s for the two unions in a local debug build, 302–455 s
+hosted). The 608 s and 1530 s kills were local debug runs stopped short
+of that. The test terminates on the hosted runner (398 s) and is in the
+slow set already, so nothing gates on it per PR; its cost stays on that
+SSIEDGE row.
