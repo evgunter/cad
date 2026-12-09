@@ -5,7 +5,7 @@ title: Test callers solve a document beside the evaluation they already ran, and
 status: open
 opened: 2026-12-09
 priority: P3
-cost: D
+cost: M
 ---
 
 
