@@ -133,7 +133,7 @@ fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
     );
     let host = set_product(&host, cut);
     let rows = unproven(&host, &opts);
-    eprintln!("{rows:#?}");
+    panic!("DEBUG {rows:#?}");
 }
 
 #[test]
@@ -163,5 +163,5 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
     );
     let host = set_product(&host, cut);
     let rows = unproven(&host, &opts);
-    eprintln!("{rows:#?}");
+    panic!("DEBUG {rows:#?}");
 }

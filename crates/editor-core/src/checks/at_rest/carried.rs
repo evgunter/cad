@@ -406,6 +406,11 @@ pub struct AtRestRow {
     /// The two copies whose pair the census decided, earlier in gather
     /// order first.
     pub copies: (super::CopyRef, super::CopyRef),
+    /// The operation the row is proved at: the first copy's piece as its
+    /// gather records it ([`crate::product::GatheredCopy::node`]), which for a
+    /// read this document does not resolve (an instance's piece) is the
+    /// door that censused it.
+    pub at: RecipeNodeId,
     /// The decision, each cell named as the copy the census read it in
     /// reads it: the copy's placement output, and its name there.
     pub row: crate::coincide::NamedCoincidence,

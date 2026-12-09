@@ -1733,6 +1733,7 @@ pub(crate) fn of_copies<T: Decide + topo::AtRestPolicy>(
                  row,
              }| AtRestRow {
                 copies: (by(a), by(b)),
+                at: copies[a as usize].node,
                 row,
             },
         )

@@ -1742,13 +1742,6 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
                 .flat_map(|assemble| assemble.coincidences.iter()),
         )
         .collect();
-    // A row of two copies is proved at the first copy's placement, which
-    // is no decision the replay retakes: the door reads a census row off
-    // the replay's copies.
-    let at_rest_node = |a: crate::checks::at_rest::CopyRef| {
-        doc.operation_of(a.var)
-            .unwrap_or_else(|| unreachable!("a gathered copy is a live placement's output"))
-    };
     let judged = |row: &crate::coincide::NamedCoincidence| DoorRow {
         row: row.clone(),
         quiet: at_rest::quiet_row(doc, ev, row, tol),
@@ -1776,13 +1769,12 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
         })
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(node, rows)| (FindingSubject::Node(node), node, rows))
+        // A row of two copies is proved at its first copy's piece, which
+        // is no decision the replay retakes: the door reads a census row
+        // off the replay's copies.
         .chain(at_rest.into_iter().map(|r| {
             let (a, b) = r.copies;
-            (
-                FindingSubject::Copies { a, b },
-                at_rest_node(a),
-                vec![judged(&r.row)],
-            )
+            (FindingSubject::Copies { a, b }, r.at, vec![judged(&r.row)])
         }))
         .collect()
 }
