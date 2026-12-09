@@ -2137,7 +2137,11 @@ the junction check reads the incoming bearing at the corner shape.
 Fields are private and binders and legs the only constructors. No
 shape records anything owed, so owed state is unrepresentable, not
 merely unreachable: a value outside these five is not one the types
-can hold.
+can hold. The two shapes with no incoming bearing are the start's by
+type: `start(p)` constructs the plain point, a director on it
+constructs the written bearing over it, and no leg, fillet or other
+step has either as its result type, so no program can reach them
+after the entry.
 
 `Start` is a value the program names, not memory of drawing (§1b):
 its position is the entry vertex, and its direction is the entry's
