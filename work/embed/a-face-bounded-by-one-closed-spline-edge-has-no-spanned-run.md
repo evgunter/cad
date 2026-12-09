@@ -72,4 +72,4 @@ EMBEDWALK measured this as the cause of the gate's Cylinder/Sphere
 minutes, and recommends raising this row's priority. The decision is
 EMBED's. The walk-side option, refusing such a pair early instead of
 halving it to the floor, is EMBEDWALK's row
-`work/embedwalk/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`.
+`work/embed/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`.

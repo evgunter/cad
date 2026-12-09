@@ -2,10 +2,12 @@
 id: two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame
 kind: issue
 title: Two half-cones that share both rulings refuse Departure at their apex once the cone is built in a turned frame: a cell holds both rulings as zero sides, or the plane through both signs one face only
-status: open
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-08
+refs: [the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex]
 ---
 
 
@@ -194,3 +196,79 @@ not touched: the two small cavities are what remains here.
 window no longer makes such cells by overshoot, but a face whose
 boundary meets both nappes, which `window_of`'s own argument allows for,
 has a window across the apex and so straddling cells without any.
+
+## Re-measured on main (2026-12-08, embedcone/apex-remeasure)
+
+Main `40a4c3e886`. Evidence: `origin/embedcone/apex-remeasure-measure`
+(`measure/embedcone-apex/`; print-only switches, never merged), hosted
+`probe.yml` run `48229118607`.
+
+**No body on main builds this row's pair.** A full revolve's wall is one
+cone face, so the two half-cones are gone, and so is every pair of cone
+faces sharing both rulings. Measured with `tmp_embedcone_row1_probe`
+(the face census lists every face pair sharing two or more edges; none
+in any case below) and `injective`:
+
+| body | frames | faces | f64 | `Interval` |
+|---|---|---|---|---|
+| the review's `y0 = 0.3`, `(0.013, 0.9)`, apex down, body | plain, turned 1-3 | plane + one cone | holds, 0 splits | not built |
+| the same, its door cavity (the row's two refusers are turned 1 and 2) | plain, turned 1-3 | plane + one cone | holds, 0 splits | not built (`door_cavity` is f64) |
+| unit cone, full turn | plain, turned 1-3 | plane + one cone | holds, 0 to 74 splits | holds, same splits |
+| unit cone wedge, `θ = 1.5π + 0.01`, `5.5`, `−5.5` | plain, turned 1-3 | three planes + one cone, each plane sharing one ruling | holds, 127 to 300 splits | holds, 141 to 300 splits |
+
+The pinned `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex` (both
+scalars, its own poses) passes, and its 28 gate asks are all `Embedded`.
+`a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face` (a
+box face through the apex cutting the one cone face along two rulings,
+leaving one pinched cone face) builds `t ∪ b`, `b ∪ t`, `t ∖ b` on the
+tipped and revolved cones at 15°, 30°, 45°: 28 asks, all `Embedded`.
+
+**The geometry survives with a plane in place of the second half-cone,
+and exits A and C are reached on it** (`sweep::all review_5956_r1_probes`,
+f64, its own poses only). A plane through the apex cutting the cone along
+two rulings, split off with its sliver of cone (`split` by
+`topo::test_support::split_plane` at the probes' near-grazing tilts), is a
+three-face piece whose plane face holds both rulings and the apex:
+
+- **A, `zero_of`'s last arm, two zero sides on one axis.** `r1_apex_down`:
+  cone `3v1` cell `u ∈ (0, 3.83e-4)`, `v ∈ (0.95947, 0.95996)`, the
+  face's whole `u` width (`0` to `4.0e-4`), against plane `5v1` presented
+  in two pieces (`Side(YLo)` each). Operands: `zeros = [XLo@0 e[0],
+  XHi@4.0e-4 e[2]]`, `loose = []`, `near_e = [0, 2]`, `near_v = []`.
+  `Budget(Pairs)`, 35,747 / 1 / 65,530, 65,530 last-arm `Local`s in the
+  ask. `r1_other_half_angles`: the same on cone `2v1` `u ∈ (3.13852, π)`,
+  zeros `XLo@3.14044 e[2]`, `XHi@π e[1]`, `Budget(Pairs)` 42,622 / 1 /
+  65,530, 40,312 last-arm `Local`s.
+- **C, two rulings near and no vertex.** The pair shares both rulings,
+  the apex is in neither cell's reach (`near_v = []`), the plane is
+  presented as its two-line corner in two pieces and the cone by its
+  apex side or with no zero; `planes_through` gives no plane.
+  `Uncertified { shared: Vertex(apex), arm: Departure }` at depth 40, asks
+  refused (each ask ends at its first refusal):
+  `r1_apex_down` 8, `r1_other_half_angles` 3, `r1_partial_windows` 21,
+  `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` 2,
+  `…45_degree…` 1, `r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking` 1.
+- **B moves.** Where the apex IS in reach (`near_v = [apex]`), the one
+  plane through both rulings now signs NEITHER face (`(None, None)`),
+  where the row had it sign one: `r1_apex_down` 8, `r1_other_half_angles`
+  7, `r1_partial_windows` 2, `r1_a_cone_on_a_cylinder` 7.
+- D (`vacuous` `Local`) is not seen.
+
+`singular_points_hold_far_from_the_origin_and_in_turned_frames` is
+unchanged on main (green in CI). Not re-run: the far probe
+(`review_probe_far_witnesses`), mirrored and non-dyadic poses.
+
+**Disposition: answered as filed; narrowed in substance.** No body puts
+two half-cones on both rulings, and every body the row named holds. What
+remains is the same reading on a plane and a cone sharing both rulings
+through the apex, which is row 3's shape B (measured there, same runs);
+the row's exits A and C live on in that pair and nowhere else measured.
+
+## Closed (2026-12-08, EMBEDCONE orchestrator)
+
+Answered as filed: no body on main puts two cone faces on both rulings
+through an apex, and every body this row named holds (the section above).
+The geometry that survives, a plane holding both rulings through the apex
+(exits A, B as `(None, None)`, and C), is measured as shapes B, B′ and S of
+`the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex`,
+which carries it.

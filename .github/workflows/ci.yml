@@ -278,6 +278,7 @@ jobs:
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
+          python3 scripts/check-mono-anchors.py --selftest
       - name: install ruff (pinned, official prebuilt)
         # The release download has gone 504 for whole mornings, failing every
         # lint job on an outage. The same pinned version from PyPI is the
@@ -476,6 +477,10 @@ jobs:
             echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
+      # crates/verbs/src/mono_anchors.rs pays only while editor-core links
+      # every verb door from verbs; a door it code-generates again is red.
+      - name: editor-core code-generates no anchored verb door
+        run: python3 scripts/check-mono-anchors.py target "$RUNNER_TEMP/opt0-marker"
       - name: test (default eps; a fast-set test costing 0.25 s alone if added or edited, 1 s otherwise, fails it)
         env:
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
