@@ -4652,8 +4652,9 @@ pub enum BooleanError {
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
     /// ([`crate::Body::one_record`]): the class reading held every cell
-    /// it moves within ε of the kept record, and a certificate that
-    /// refuses it contradicts that reading.
+    /// it moves within ε of the kept record, but the gate reads with its
+    /// own instrument, and a cell held at the band's edge can read in
+    /// band there (`work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two disagreeing is the kernel's defect.
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {
@@ -10174,6 +10175,11 @@ mod merge_lift {
     /// undescribed edge reaches a caller one way.
     impl From<MergeCoplanarError> for BooleanError {
         fn from(error: MergeCoplanarError) -> Self {
+            // The output merge's class reading refuses as the glue's does,
+            // typed, at the glue's standing.
+            if let MergeCoplanarError::ClassUnheld { refusal } = error {
+                return Self::ClassUnheld { refusal };
+            }
             match error.kept_boundary() {
                 Some(described) => super::ops::of_describe(described),
                 None => Self::Merge(BooleanMerge(error)),

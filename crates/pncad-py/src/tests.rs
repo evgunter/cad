@@ -6439,7 +6439,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
+        values: &[
+            "carry",
+            "class_unheld",
+            "escalated",
+            "finish",
+            "join",
+            "pieces",
+            "reduce",
+        ],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6484,6 +6492,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "assembly",
             "build_escalated",
             "c0_knot_unsplit",
+            "class_unheld",
             "dangling_reference",
             "instance",
             "interpretation",

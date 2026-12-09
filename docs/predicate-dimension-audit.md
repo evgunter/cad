@@ -2142,18 +2142,30 @@ Flagged, NOT fixed here (dispositions):
   `a_glued_class_is_read_whole`.
 
 - **F50** (added by TOPO's glued-class unit, PR 8550) the class reading's
-  three logged predicates, at the run's linear band, all **metres**:
+  three logged predicates, at the run's linear band, all **metres**, and
+  the cone arm's gate, **dimensionless**:
   `topo/src/one_record.rs` `worst_cell`, where a class proposed one
   record is read against the record it would keep.
-  - `class_cell_on_record`: a moved face's cell (a vertex, or a certified
-    edge's interior certification sample) against the kept record, by
-    `geom_brep::implicit_residual` (a plane's offset; the signed
-    distance to first order near a curved carrier).
+  - `class_cell_on_record`: a moved face's cell against the kept record.
+    Two planes: the kept plane's offset, affine in the point, read at
+    each vertex and, per certified edge, as its largest over the edge's
+    whole carrier (`one_record::affine_sup`: a line at its ends, a
+    circle or an ellipse at the height's extremes, a spiric oval by its
+    harmonic parts' sum, a spline at its control points), so the reading
+    bounds the face's whole region (its boundary bounds an affine
+    function over it); an edge with no such bound is not decided
+    (`ClassUnread::EdgeUnbounded`). Curved: a vertex or a certified
+    edge's interior certification sample, by
+    `geom_brep::implicit_residual` (the signed distance to first order
+    near the carrier).
   - `class_description_on_record`: two planes, the moved face's own
-    plane's offset at that point less the kept plane's (the own chart
-    turned where the two face apart). Both offsets are affine over a
-    plane, so at the corners of a face whose edges are straight they
-    bound the difference on its whole region.
+    plane's offset less the kept plane's (the own chart turned where the
+    two face apart), affine in the point, read at the same vertices and
+    edge bounds as the cell reading, so it bounds the difference on the
+    whole region. A second spelling of `carrier_eq`'s plane-pair bound
+    (`plane_pair_bound`), read over the face's boundary rather than a
+    ball: the boundary is the tighter reach, and a ball would read a
+    plane pair's tilt at the ball's radius rather than at the face.
   - `class_description_over_region`: two descriptions of one curved
     kind, the displacement's closed-form upper bound between them over
     the ball holding the moved face (its cover's ball,
@@ -2165,7 +2177,8 @@ Flagged, NOT fixed here (dispositions):
     at the ball's reach from `p` or from its foot on the first axis,
     whichever is farther, plus `|r₁ − r₂|`; cones, `‖apex₁ − apex₂‖` plus
     the chord and the half-angles' difference levered at the reach from
-    either apex. These are `carrier_eq`'s `reading` arms, the same bound
+    either apex, only where the axes stand within a right angle (below).
+    These are `carrier_eq`'s `reading` arms, the same bound
     the face-pair door decides a coincidence on over both faces' ball
     (`carrier_*_reach`). Tori take `TorusDisplacement::upper` (the
     centre separation, the major-radius difference and the axes' chord
@@ -2174,7 +2187,19 @@ Flagged, NOT fixed here (dispositions):
     ball and needs no shared axis. At `f64` each is the bound to
     rounding; at an enclosure scalar its upper end is certified.
     A pair of two kinds, or a spline or fitted surface, has no bound and
-    is not decided: the class refuses `ClassReading::Unread`.
+    is not decided: the class refuses `ClassReading::Unread`
+    (`ClassUnread::TwoKinds`, `ClassUnread::NoBound`; a face whose ball
+    does not read, `ClassUnread::RegionUnread`).
+  - `class_cone_axes_acute` (`geom_brep::carrier_eq::displacement_over`):
+    the cosine of two cones' axes, `a₁·a₂`, decided Positive at
+    `Band::rounding()`. The cone bound measures the axes' tilt as a
+    line's chord, `min(‖a₁ − a₂‖, ‖a₁ + a₂‖)`, which is a cone's only
+    where the axes stand within a right angle: opposite nappes read 0
+    against a true distance of the cone's whole reach. Not Positive (a
+    right angle or past it, or the cosine within rounding of 0), the
+    pair has no bound and the class refuses `ClassUnread::NoBound`.
+    Dimensionless (a cosine of two unit axes), so the band is rounding's,
+    not the run's.
 
   Each decides Zero or not: Zero holds the record; definite or in band
   refuses the class typed (`ClassUnheld`), the input to blame, and no

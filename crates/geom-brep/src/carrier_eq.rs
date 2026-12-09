@@ -995,6 +995,10 @@ fn reading<T: Decide>(
     })
 }
 
+/// The row two cones' axes are read on before [`displacement_over`]
+/// bounds them: their cosine, decided positive.
+const CLASS_CONE_AXES_ACUTE: &str = "class_cone_axes_acute";
+
 /// **The displacement's upper bound between two descriptions of one
 /// kind over `reach`**: the distance from any point of either carrier in
 /// the ball to the other carrier is at most this. The plane, sphere,
@@ -1002,6 +1006,16 @@ fn reading<T: Decide>(
 /// take their displacement's bound ([`crate::TorusDisplacement`]'s
 /// `upper`), which holds at every point of both tori whatever the ball,
 /// their axes tilted or not. `None` for two kinds.
+///
+/// **Two cones are bounded only where their axes stand within a right
+/// angle** (`class_cone_axes_acute`, decided at the rounding band on the
+/// axes' cosine). [`reading`]'s cone arm turns the axes by their LINE
+/// tilt, the nearer of `|a₁ − a₂|` and `|a₁ + a₂|`, which bounds the
+/// move of a double cone; a face lies on one nappe, and the nappe its
+/// description names turns by the directed chord `|a₁ − a₂|`. Within a
+/// right angle the two chords are one; past it, or undecided, the pair
+/// has no bound here (`None`), so two cones whose axes point apart
+/// (opposite nappes, whose bound would read zero) are never held one.
 ///
 /// A sound bound at an enclosure scalar (its upper end), and the bound
 /// to rounding at `f64`, as [`reading`]'s. A reader holding two
@@ -1029,6 +1043,17 @@ pub fn displacement_over<T: Decide>(
                 ..
             },
         ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
+        (CarrierDesc::Cone { axis: a1, .. }, CarrierDesc::Cone { axis: a2, .. }) => {
+            let acute = decide_reported(
+                CLASS_CONE_AXES_ACUTE,
+                Margin::of(a1.get().dot(a2.get())),
+                Band::rounding(),
+            );
+            acute
+                .is_ok_and(|d| d.sign == Sign::Positive)
+                .then(|| reading(c1, c2, reach).map(|(_, upper)| upper))
+                .flatten()
+        }
         _ => reading(c1, c2, reach).map(|(_, upper)| upper),
     }
 }

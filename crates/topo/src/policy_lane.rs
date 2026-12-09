@@ -373,13 +373,16 @@ pub(crate) mod origin_census {
 
     /// Qualifiers whose door-named function by path is not an edge door:
     /// this module, whose entries share the doors' names, the two other
-    /// types with a `certify`/`recertify` of their own, and the offset
-    /// derivation's chart, which has a `mint`.
-    pub(super) const NOT_DOORS: [&str; 4] = [
+    /// types with a `certify`/`recertify` of their own, the offset
+    /// derivation's chart, which has a `mint`, and the one-record module,
+    /// whose `mint` mints a coincidence token by the class reading and
+    /// certifies no edge.
+    pub(super) const NOT_DOORS: [&str; 5] = [
         "policy_lane",
         "PcurveCache",
         "ApproxSurface",
         "ChartedNurbs",
+        "one_record",
     ];
 
     /// Whether `attr` (`#[cfg(..)]`, as written) gates its item to test

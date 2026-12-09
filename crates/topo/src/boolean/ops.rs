@@ -7021,8 +7021,22 @@ impl OneRecordTokens {
                             .find(|(_, g)| g.surface == record)
                             .map(|(f, _)| f)
                     };
-                    let kept_face = wearing(kept)?;
-                    let facing = result.proven_face(kept_face).record().sense;
+                    // The face the kept record is read against. Where the
+                    // result keeps no face that wears it (each was cut
+                    // away), the moved faces still land on it, so they
+                    // are read against it all the same, named by the
+                    // first of them; with no moved face either, nothing
+                    // moves and the token licenses nothing.
+                    let first_moved = moved.first().copied();
+                    let (kept_face, facing) = match wearing(kept) {
+                        Some(f) => (f, result.proven_face(f).record().sense),
+                        None => (first_moved?, true),
+                    };
+                    // `worn_outside` is false on both: the glue offers the
+                    // census's kept record alone (`may_keep`), whose census
+                    // already read which side is worn outside the decided
+                    // faces ([`crate::one_record::kept_of`]), so the mint's
+                    // own worn-outside rule has no second choice to make.
                     let class = [
                         crate::one_record::Wearer {
                             record: kept,
@@ -7034,7 +7048,7 @@ impl OneRecordTokens {
                         },
                         crate::one_record::Wearer {
                             record: other,
-                            face: moved.first().copied().or_else(|| wearing(other))?,
+                            face: first_moved.or_else(|| wearing(other))?,
                             facing: facing == charts_agree,
                             worn_outside: false,
                             may_keep: false,
@@ -7071,7 +7085,9 @@ impl OneRecordTokens {
     ///
     /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
     /// does not certify on the kept record after the class reading held
-    /// every cell it moves there, a kernel defect.
+    /// every cell it moves there: the gate's instrument and the reading's
+    /// disagree at the band's edge, a kernel defect
+    /// ([`crate::Body::one_record`]).
     pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
         &self,
         body: &mut Body<T>,

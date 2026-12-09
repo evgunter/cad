@@ -479,8 +479,10 @@ pub enum MergeCoplanarError {
     /// A face of a run has a boundary that does not certify on the
     /// record the run is left on ([`Body::one_record_of_run`]): the class
     /// reading held every cell of every moved face within ε of that
-    /// record, so a certificate that refuses it contradicts the reading.
-    /// A kernel defect, refused under both failure regimes.
+    /// record, but the gate reads with its own instrument, and a cell held
+    /// at the band's edge can read in band there (`half_dome(5, 0.1)`;
+    /// `work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two disagreeing is a kernel defect, refused under
+    /// both failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -2074,6 +2076,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let mut work = self.clone();
         let band = Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?;
         for &(kept, other) in glued {
+            // `worn_outside` is false, as at the glue: the stand-in names
+            // its kept face, as the glue's census does, and offers that
+            // record alone (`may_keep`), so the mint has no second choice
+            // for the worn-outside rule to make.
             let class: Vec<crate::one_record::Wearer> = [(kept, true), (other, false)]
                 .into_iter()
                 .map(|(f, may_keep)| {

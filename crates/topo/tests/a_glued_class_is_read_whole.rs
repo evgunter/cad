@@ -131,7 +131,7 @@ fn off_in_eps(refusal: &ClassUnheld) -> f64 {
     let margin = match refusal.reading {
         ClassReading::InBand(diag) => diag.margin,
         ClassReading::Definite(margin) => margin,
-        ClassReading::Unread(kind) => panic!("a plane reads its cells, not {kind:?}"),
+        ClassReading::Unread(why) => panic!("a plane reads its cells, not {why:?}"),
     };
     let value = margin
         .diagnostic_f64_for_error_text()
@@ -293,5 +293,91 @@ fn a_fold_step_reads_the_faces_it_moves_against_the_kept_record() {
     assert!(
         !error.to_string().contains(geom_core::KERNEL_DEFECT_ENDING),
         "the refusal blames the input: {error}"
+    );
+}
+
+/// **The glue's refusal turns on member order, and says so.** A U-shaped
+/// block whose two lands stand 1.5ε apart (two records, not adjacent, so
+/// the block is a finished body), united with a brick filling the notch
+/// whose top stands midway, 0.75ε from each land. The fill's record
+/// holds all three tops; neither land's holds the other. "U then fill"
+/// keeps a land's record (the census's), so the glue refuses typed in
+/// band, saying the record the glue keeps does not hold and naming
+/// member order in its recourse; "fill then U" keeps the fill's and
+/// builds (`work/topo/the-n-ary-folds-build-or-refuse-turns-on-member-order.md`).
+#[test]
+fn a_staircase_across_a_filled_notch_turns_on_member_order() {
+    let tol = tol();
+    let eps = tol.eps();
+    let h = 0.75;
+    let (y1, y2, ym) = (1.0, 1.0 - 2.0 * h * eps, 1.0 - h * eps);
+    let u = prism_z::<f64>(
+        &[
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, y2),
+            (2.0, y2),
+            (2.0, 0.5),
+            (1.0, 0.5),
+            (1.0, y1),
+            (0.0, y1),
+        ],
+        0.0,
+        1.0,
+        tol,
+    )
+    .body;
+    let fill = prism_z::<f64>(
+        &[(1.0, 0.5), (2.0, 0.5), (2.0, ym), (1.0, ym)],
+        0.0,
+        1.0,
+        tol,
+    )
+    .body;
+    let a = finished("the U block", u, tol);
+    let b = finished("the fill", fill, tol);
+    let union = |order: [&topo::AtRestBody<f64>; 2]| {
+        let members: [topo::NaryMember<'_, f64>; 2] = [
+            topo::NaryMember {
+                body: order[0],
+                rank: 0,
+            },
+            topo::NaryMember {
+                body: order[1],
+                rank: 1,
+            },
+        ];
+        topo::nary_boolean(
+            topo::NaryOp::Union,
+            &members,
+            topo::SweepStrategy::Realized,
+            tol,
+        )
+        .end
+    };
+    let end = union([&a, &b]);
+    let NaryEnd::Refused(NaryRefusal::Judgement { error, .. }) = &end else {
+        panic!("U then fill refuses at the glue: {end:?}");
+    };
+    let BooleanError::ClassUnheld { refusal } = &**error else {
+        panic!("U then fill refuses at the class reading: {error}");
+    };
+    let said = error.to_string();
+    println!("U then fill: {said}");
+    assert!(
+        matches!(refusal.reading, ClassReading::InBand(_))
+            && refusal.offered == topo::ClassOffer::GluesRecord,
+        "{said}"
+    );
+    assert!(
+        said.contains("the record the glue keeps")
+            && !said.contains("no record they wear")
+            && said.contains("the-n-ary-folds-build-or-refuse-turns-on-member-order"),
+        "the refusal names the glue's record and member order: {said}"
+    );
+    let end = union([&b, &a]);
+    assert!(
+        !matches!(end, NaryEnd::Refused(_)),
+        "fill then U builds: {end:?}"
     );
 }
