@@ -1,7 +1,7 @@
 ---
 id: the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex
 kind: issue
-title: Twenty-one of the apex census rows still refuse Departure once the cone's apex side is read, at cells short of the apex or off it: a cone cell beside a ruling short of the apex the ruling's plane does not sign, a two-ruling corner with no plane, and cone parts Local away from the apex
+title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
 status: open
 opened: 2026-11-21
 priority: P1

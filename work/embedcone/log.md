@@ -22,3 +22,25 @@ and traced it sound. Its re-pin PR (`embedchart/nodes-union-repin`)
 appends the evidence to
 `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`
 and leaves that row's status to EMBEDCONE; it reads ready to close.
+
+## 2026-12-08 — apex re-measure adjudicated (EMBEDCONE orchestrator)
+
+Lane `embedcone/apex-remeasure` (PR 8789, Opus 5.5; evidence
+`origin/embedcone/apex-remeasure-measure` at `5b9666946c`, hosted probes
+48229118607, 48229122484, 48229126856; f64 only, plain and turned frames).
+Review tier: orchestrator's read (measurement only, no code).
+- Closed both P0 rows: `two-half-cones-sharing-both-rulings…` (no body on
+  main puts two cone faces on both rulings) and `a-cone-cell-near-two-shared-rulings…`
+  (its tests hold; `zero_of`'s last arm unreached).
+- Narrowed `the-apex-census-rows-that-still-refuse…` to the 16 tests still
+  refusing, by shape; it now carries row 1's surviving pair (a plane holding
+  both rulings through the apex, shapes B, B′, S). Retitled.
+- Banded the lane's new row `a-needle-funnel-cut-at-its-apex…` P1, M.
+- Gaps the next apex lane owes: `Interval` and the far, mirrored and
+  non-dyadic poses; D's `Local` site; which pair each E ask's budget ran
+  out on.
+- Friction: `origin/embed/gate-measure` (22 Nov) no longer merges with main
+  (`shell.rs`, `validate.rs`), so the program's named census instrument is
+  stale; the lane wrote a print-only door on its measurement branch instead.
+  A local release build of topo took over 25 min under a contended build
+  slot; hosted `probe.yml` carried the measurement.

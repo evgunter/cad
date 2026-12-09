@@ -4,6 +4,8 @@ kind: issue
 title: A needle funnel cut at its apex runs out of cell pairs: its cone stuck at an edge against the cut plane read Local within 2e-7 of the apex
 status: open
 opened: 2026-12-08
+priority: P1
+cost: M
 ---
 
 

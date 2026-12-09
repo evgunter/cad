@@ -2,10 +2,12 @@
 id: two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame
 kind: issue
 title: Two half-cones that share both rulings refuse Departure at their apex once the cone is built in a turned frame: a cell holds both rulings as zero sides, or the plane through both signs one face only
-status: open
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
+closed: 2026-12-08
+refs: [the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex]
 ---
 
 
@@ -261,3 +263,12 @@ two half-cones on both rulings, and every body the row named holds. What
 remains is the same reading on a plane and a cone sharing both rulings
 through the apex, which is row 3's shape B (measured there, same runs);
 the row's exits A and C live on in that pair and nowhere else measured.
+
+## Closed (2026-12-08, EMBEDCONE orchestrator)
+
+Answered as filed: no body on main puts two cone faces on both rulings
+through an apex, and every body this row named holds (the section above).
+The geometry that survives, a plane holding both rulings through the apex
+(exits A, B as `(None, None)`, and C), is measured as shapes B, B′ and S of
+`the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex`,
+which carries it.

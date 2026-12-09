@@ -2,10 +2,12 @@
 id: a-cone-cell-near-two-shared-rulings-at-a-tiny-end-reads-local-at-zero-ofs-last-arm
 kind: issue
 title: A cone cell that reaches a frustum's near-zero end holds both of the rulings the two halves share, so zero_of's last arm reads it Local at every depth: four census tests refuse Departure with no curved exit
-status: open
+status: closed
 opened: 2026-11-23
 priority: P0
 cost: M
+closed: 2026-12-08
+refs: [a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex]
 ---
 
 
@@ -110,3 +112,12 @@ fifth sighting no longer reaches `zero_of`. The needle funnel's
 `Budget(Pairs)` at the apex (a cone stuck at an edge beside a plane
 `Local` within `2e-7` of the apex) is a different reading, filed as
 `a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex`.
+
+## Closed (2026-12-08, EMBEDCONE orchestrator)
+
+Answered: the census tests this row named hold on main, and `zero_of`'s last
+arm is reached by none of their refusing asks (the section above). The one
+refusal left among its sightings, the needle funnel's `Budget(Pairs)` beside
+the apex, exits elsewhere and is its own row,
+`a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex`
+(P1: a valid body a split builds, refused).
