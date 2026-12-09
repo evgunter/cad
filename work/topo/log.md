@@ -7778,3 +7778,7 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
 
 - PR 8550 @ 0e56a004fe: the region clause, as built, reads every curved pair `Unread`. That refuses 38 closure rows (cylinder, sphere, torus); no plane row moved. Ruling: option 2. Bound the curved pairs over the region in closed form (cylinders via `cylinder_pair_data`/F40, spheres, coaxial tori), which is what 8544's text already says, so it is no new fork. Lane resumed.
 - The lane filed the per-operation lineage half of 8544 as P1 `one-operation-compounds-its-acts-class-reads`.
+
+## 2026-12-09 — PR 8550 review tier
+
+- PR 8550 (`topo/glued-class-read`, the P0 class reading) @ d6d99c79e6: letter **H**, tier **DUAL**, a concurrent pair. Reason: it changes the coincidence token every merge and glue mints through, and it adds closed-form displacement bounds per curved kind. A missed unsound bound would let geometry move silently, and the change is hard to unwind later. Fable's limit has reset, so this runs under SECOND-REVIEWER-PROTOCOL as written: R1 is Fable and R2 is drawn.
