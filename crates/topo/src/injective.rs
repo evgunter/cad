@@ -14803,7 +14803,7 @@ fn first_order(
                                     "on={:?} val={:?} sine={:?}",
                                     side_on(&psi, p, *sd, band),
                                     on_side(&psi, p, bx, by),
-                                    rate_on(&psi, p, sd.axis(), p.x, p.y) * at(sd.into())
+                                    rate_on(&psi, p, sd.axis(), p.x, p.y) * at(Side::into(*sd))
                                         / (psi.gradient_norm() * f.norm())
                                 )
                             }
