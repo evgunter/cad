@@ -2,12 +2,13 @@
 id: a-rim-fifteen-zeros-off-a-node-ties-two-rims-at-higher-order-and-the-union-ends-result-invalid
 kind: issue
 title: A cap fifteen zeros off a node ties a rim arc and a line at a lune's corner, and the union ends ResultInvalid as a kernel fault (bisector_nodes slow row red on main)
-status: dispatched
+status: closed
 pr: 8269
 branch: embedcorner/gate-standing
 opened: 2026-12-04
 priority: P1
 cost: M
+closed: 2026-12-09
 ---
 
 
@@ -84,3 +85,5 @@ hosted run (a mesh unit that reaches no Boolean code). No open row named
 it before this section; whether it is this row's tie or a neighbour of
 it is this row's owner's to say.
 
+
+**Closed (2026-12-09) by PR 8269** (`embedcorner/gate-standing`, merged `ce6be96014`). The rim row `a_rim_near_a_node_answers_alike_in_either_operand_order` now pins each offset exactly. Every refusing cell asserts its class: `Limit` (row 2) where the lune's width reads Zero, and `Margin` (row 1) where it reads in band. The intersections and the other difference build at their closed forms. `an_edge_near_a_node_crosses_through_the_bisector_planes` passes: its cells stand `Limit` on `Narrow(Zero)`. `the_near_node_poses_at_the_witness_band`, still red on main, is held by `work/green/main-red-the-near-node-poses-at-the-witness-band-again.md`.
