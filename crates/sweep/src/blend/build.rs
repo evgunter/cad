@@ -390,7 +390,10 @@ pub(super) fn corner_frame_refused(
         geom_core::UnitVec3Error::Degenerate
         | geom_core::UnitVec3Error::NonFiniteLength
         | geom_core::UnitVec3Error::UnderflowedLength => {
-            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals { vertex })
+            BlendError::UnbuiltEnd(super::UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: None,
+            })
         }
     }
 }

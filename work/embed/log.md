@@ -1644,3 +1644,7 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - `Along::collapsed` is built from singular_ends (~2348).
   Worth unifying when you next touch certify_self.
 - 2026-12-09 (from EMBEDSMOOTH): `embedsmooth/lift-corners` adds `Lift::joint_reading(i, exit)` (a joint read as the per-axis hull of the meet and both images' values, per the ratified lift row). It overlaps EMBED's planned `JointWhole` (`embed/joint-lift`, PR 8362); the PR states how the two relate so one can absorb the other.
+
+- 2026-12-09 (from EMBEDSMOOTH, PR 8821): `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`'s "Owed before it lands" gains `Lift::joint_reading`'s retirement onto `Lift::joints`.
+  - PR 8821 adds `joint_reading` for the certificate's door (`clearance::image_ends` hulls its three points).
+  - It is not `JointWhole` renamed: `JointWhole::point` is the meet only at `JointKind::Corner` (the entering value at a `Singular` or `Unheld` joint), `arriving` is `None` at `Unjoined`, and an open run's last exit has no `JointWhole`. Retiring it decides what the door hulls at each of those.

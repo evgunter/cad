@@ -2,7 +2,7 @@
 id: a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner
 kind: issue
 title: At the corner where two trimmed spline walls' seam meets the row that trims them, the seam side starts a rounding off its edge, so the pair splits to the depth floor
-status: dispatched
+status: review
 opened: 2026-11-25
 priority: P0
 cost: M
@@ -167,3 +167,66 @@ inversion's rounding.
 ## 2026-12-03: weighed: the certificate reads corners from the lift (EMBEDSMOOTH orchestrator)
 
 Two designers (both Opus, by Ev's instruction while Fable is out), given the finding and trace only, agreed independently and both corrected the brief's premise. The defect is not that the producer computes the row twice. It is that the certificate's `clearance::boundary_of` reads each row's chart ends as `row.pcurve.eval(t)`. `[one-way.places]` (fork 271, approved on PR 6975) says an image stores the line it holds and its map, never its ends, and that a row/column corner is the meet of the two held lines, read from the lift (`Lift::joint_point` / `Lift::exit_point`). Every other corner reader (the rectangle certificate, the chart region, the spline trim, `spline_known`, the offset door) already reads it that way. Two independent computations of a corner agree only to rounding (EMBED's census measured 1–4 ulps in about a third of 20,000 joint reads), so a producer-side fix closes this vase and leaves the class open. The fix: `boundary_of` takes a use's chart ends from the lift. No ratified text changes; not Ev's. A cleanup both noted, not taken: the door discards the row it extracted (`level_row`), which completion then re-measures to projection precision. Rows this bears on: EMBED's `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it` (this is its row/column half), EMBEDCHART's `the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart` (its missing home now exists), and the false claim in `Lift::joint_point`'s doc that every corner reader reads it.
+
+## Built (`embedsmooth/lift-corners`, 2026-12-05)
+
+`clearance::boundary_of` takes each use's two chart ends (`Use::image`,
+`[at t0, at t1]` by the row's `plus`) from the loop's lift, as
+`crates/topo/README.md`'s lift row states for a reader that works in
+enclosures (Ev, PR 7991): at each joint, one enclosure of the joint's
+point and of both images' own values there. The point is
+`Lift::joint_point` / `Lift::exit_point`: the meet of the two held
+values where a row meets a column (`[one-way.places]`, fork 271), the
+image's own value at a cut between two images on one line or at an
+image that holds no line. The three come from one new accessor,
+`Lift::joint_reading(i, exit)`; where a row has no neighbour (an open
+run's end, the closure joint of a loop that winds) its own value stands
+for both. The use leaving a joint and the use arriving at it hold the
+same enclosure (save a winding loop's closure joint, where each holds
+its own image's end), so no reader compares two readings of one joint. At
+this corner the seam's end now reaches the rim row's held value
+`0.024999999999974973`, the clip line, and the side is on its edges.
+`Iso::at`, the curve and `extent_of` (whose corner meet is EMBEDCHART's
+`lifted_rows`/`Meet`) are as they were. The whole-patch test
+(`iso_bounded_domain`) reads its corners from the lift too, as points:
+at a corner both rows read one meet, so its closure check compares at
+cuts alone, and a row whose map stops short of its column by more than
+a few ulps reads as the whole patch, resting on the joint concession.
+Where an image stops short of its corner, the hull extends its end to
+the meet, and the cover's readers take that stretch as the edge's on
+the same concession (`injective::Use::image`). The pose path
+(`clearance::chart_use`) still reads map ends:
+`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`.
+
+Pinned by `self_intersection_proves_injectivity::the_vase_with_its_cap_moved_onto_a_wall_row_is_embedded_in_every_pose`
+(slow set): the moved vase, dyadic and non-dyadic, as built, turned
+about a generic axis, turned then 100 out, and mirrored with its rows
+completed, `Embedded` in all eight at ε 1e-9 and 1e-6; red on main
+(`Uncertified { 3v1, 4v1, Edge(6v1), Departure }` as built). The
+unmoved vase is `Embedded` in all eight poses on both trees, receipts
+unchanged. At `Interval` the vase does not loft; INLANE's
+`an-enclosure-carrier-holds-point-weights-and-knots` and
+`an_arc_loft_seams_its_rational_wall_at_every_spacing` cover that.
+
+On the tree merged with main the vase is the one verdict this unit
+moves. `a_nodes_corners_hold`'s off-grid `∪` mirrored
+(`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`)
+and the crossing rods' `A ∪ B` and `A ∖ B` mirrored
+(`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`)
+held at `Interval` on this branch before the merge; on main they hold
+since EMBEDCHART's K (PR 8328), whose pins it removed, and they hold
+under the enclosure as well.
+The remaining readers of a row/column corner off a row's own image are
+filed on CHARTTAIL:
+`work/charttail/four-readers-still-read-a-row-column-corner-off-a-rows-own-image.md`.
+
+## Reconciled with EMBEDCHART's design K (2026-12-09)
+
+Main gained PR 8328 (`embedchart/clip-end-k`), which read an image's
+end at a corner as the meet only where its map ends within `few_ulps`
+of it (`clearance::corner_or_map`), the map's end elsewhere. That
+guard leaves this row's 2.5e-14 gap unread, and it contradicts the
+lift row's enclosure reading for the certificate's door (Ev, PR 7991).
+Merged with the enclosure kept: `clearance::image_ends` now hulls
+`Lift::joint_reading`'s three points; `corner_or_map` is gone; K's two
+`clearance::image_end_rows` rows are restated for the enclosure.
