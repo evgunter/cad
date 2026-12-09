@@ -38,7 +38,7 @@ failure-output = "immediate-final"
 #    1.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars (local dev, two grids at both scalars)
 #    2.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt (local dev, three bodies in six poses and three tilts)
 #            sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image (a boolean, five motions and five tier 3 reads; untimed)
-#   12.1 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (hosted, alone; the lens halves walk)
+#   35 s    sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (local dev; the lens half read, half 0 walking to the depth floor)
 #    3.4 s  sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it (local dev, five poses of six booleans)
 #    1.5 s  sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses (local dev, two poses of six booleans)
 #    0.20 s  sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm (as built, before its poses)
