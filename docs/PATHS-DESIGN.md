@@ -39,8 +39,9 @@ PROFILES-V2's.
 
 ### The binding lattice
 
-The tip's typestate is what is known about its position, its
-incoming bearing and its outgoing bearing (stated in full below);
+The tip's typestate is what is known so far about its position,
+about its incoming bearing and about its outgoing bearing (stated in
+full below);
 by which of position and outgoing bearing are bound, the states are:
 
 - **`Open`** = {} — the entry point, and nothing else.
@@ -73,28 +74,35 @@ by which of position and outgoing bearing are bound, the states are:
 - **Closed** — the loop, once a step targets `Start`. Nothing
   follows it.
 
-**The state is what is known about the tip's position, its incoming
-bearing and its outgoing bearing, and nothing else.** The position
-is unknown or known. The two bearings are the two kinds of direction
-below ("incoming and outgoing directions are different kinds"):
+**The state is what is known so far about the tip's position, about
+its incoming bearing and about its outgoing bearing, and nothing
+else.** These are three slots of knowledge, not properties of the
+tip: each says how much the program has fixed so far. The position
+is not yet known, or known. The two bearings are the two kinds of
+direction below ("incoming and outgoing directions are different
+kinds"):
 
-- **The incoming bearing** — the direction the curve arriving at the
-  tip has there — is known at every leg end (a directed point) and
-  absent at the entry and at a plain point. This is the plain versus
+- **What is known so far about the incoming bearing** — the
+  direction the curve arriving at the tip has there — is: known at
+  every leg end (a directed point), and nothing at the entry and at
+  a plain point. This is the plain versus
   directed flavor of a Point. `.tangent()`, `.cusp()`, `.turn(δ)` and
   the junction check read it; nothing sets it but the leg that
   arrives.
-- **The outgoing bearing** — the direction the next piece leaves
-  along — is in one of three modes:
-  - **unbound** — at the entry (`Open`), at a plain point, and at
+- **What is known so far about the outgoing bearing** — the
+  direction the next piece leaves along — is in one of three modes.
+  Continued and written both mean the outgoing bearing is known;
+  they differ only in whether knowing it spent a choice, and that
+  difference is the joint kind:
+  - **unbound** (not yet known) — at the entry (`Open`), at a plain point, and at
     every leg end before a director. A self-aiming leg consumes an
     unbound outgoing bearing and derives it from its own data;
-  - **continued** — determined by the incoming bearing, no freedom
-    spent: equal to it (`.tangent()`, and the tangent point an
+  - **continued** — known, determined by the incoming bearing, no
+    choice spent: equal to it (`.tangent()`, and the tangent point an
     `along` fillet leaves), or its reverse (`.cusp()`). Continued
     needs a known incoming bearing, which is why both are ill-typed
     on a plain point;
-  - **written** — chosen freely by the author: `.angle`, `.toward`,
+  - **written** — known, by a choice the author spent: `.angle`, `.toward`,
     `.turn` (written relative to the incoming bearing, but written),
     and the entry's director.
 
@@ -105,7 +113,7 @@ bearing on a directed point makes a corner, which the junction check
 examines when the leg that leaves it is drawn (§4 item 1).
 
 **The walk carries that state and nothing else.** Between two steps
-the walk holds what is known about position and the two bearings, and no
+the walk holds what is known so far about position and the two bearings, and no
 other fact about the chain: no flag, no remembered point, no
 direction waiting for its step, no piece owed to a later step, no
 measure of an earlier leg. A step's admissibility, its meaning and
@@ -121,7 +129,10 @@ arc known by how it arrives carries that direction in its target
 (`arc_onto`, §2a item 6).
 
 **A step states what it wants; anything already known is checked
-against it, never re-authored.** A step whose data restate a bearing
+against it, never re-authored.** The rule is about steps that draw:
+a director draws nothing, so it has no arm to lever a check by, and a
+second director on a tip whose outgoing bearing is known stays
+ill-typed. A step whose data restate a bearing
 or a position the state already knows does not bind it a second
 time: the kernel checks that the two agree. `line_to(q)` from a tip
 whose bearing is known, written or continued, draws to `q` and
@@ -1370,7 +1381,7 @@ states (`RadiusArrival`, `RadiusArrivalAt`, `RadiusArrivalDir`,
 director. Each such state recorded a piece owed to a later step, and the
 naming flow paid for it (the arc credited to the resolving step, the
 run-out takeover, emission-timed spans). Ev's ruling: the tip's state
-is what is known about its position and bearings, and nothing else;
+is what is known so far about its position and bearings, and nothing else;
 no state records a piece owed to a later step, and nothing beside the
 state carries such a fact.
 
@@ -1419,7 +1430,7 @@ state carries such a fact.
 
 The same day Ev ruled on what else a step may read:
 
-- **The state is what is known about position, the incoming bearing
+- **The state is what is known so far about position, the incoming bearing
   and the outgoing bearing** (§2). The incoming bearing is known at
   a leg end and absent at a plain point; the outgoing bearing is
   unbound, continued (equal to the incoming, or its reverse for
@@ -2058,10 +2069,11 @@ walk's schedule) remain as elaborator backstops, expected
 unreachable from the typed surface; a reachable case is a design
 finding to bring back here, not a silent fix.
 
-Representation: the tip is three slots, each a type-level marker
-over private fields — the position (unknown or known); the incoming
-bearing (absent or known, and known only with a position: a leg end
-carries it); and the outgoing bearing (`Unbound`, `Continued` or
+Representation: the tip is three slots of what is known so far, each
+a type-level marker over private fields — about the position (not
+yet, or known); about the incoming bearing (nothing, or known, and
+known only with a position: a leg end carries it); and about the
+outgoing bearing (`Unbound`, `Continued` or
 `Written`, `Continued` only where the incoming bearing is known).
 The outgoing bearing's value is held as the §2a widening has it (the
 ray stored verbatim, the angle carried beside it, or a run's line,
