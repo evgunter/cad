@@ -31,6 +31,7 @@ macro_rules! all_classes {
 all_classes! {
     Expr,
     Profile,
+    RepeatedProfile,
     ProfileReplay,
     ProfileLaneReplay,
     Trace,
@@ -47,7 +48,7 @@ all_classes! {
     Motion,
     Skin,
     Loft,
-    CurvedSolidFrontier,
+    PathSweep,
     MissingInput,
     UnresolvedRead,
     SelectResolve,
@@ -212,8 +213,13 @@ fn witness(class: C, tol: Tol) -> K {
             source: EvalError::NonFiniteResult,
         },
         C::Profile => K::Profile(profile::ProfileError::PlaneNotFinite),
+        C::RepeatedProfile => K::RepeatedProfile {
+            error: Box::new(profile::ProfileError::SliverLoop { loop_index: 1 }),
+            at: vec![(1, 1, vec![(crate::VarId::new(1, 1), 0)])],
+        },
         C::ProfileReplay => K::ProfileReplay {
             loop_: 0,
+            member: Box::default(),
             error: profile::ReplayError::new(
                 2,
                 profile::ReplayErrorKind::Transition {
@@ -224,6 +230,7 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::ProfileLaneReplay => K::ProfileLaneReplay {
             loop_: 0,
+            member: Box::default(),
             step: 2,
             structure: None,
         },
@@ -264,9 +271,7 @@ fn witness(class: C, tol: Tol) -> K {
         )),
         C::Skin => K::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
-        C::CurvedSolidFrontier => K::CurvedSolidFrontier {
-            what: "a sweep along a curved path",
-        },
+        C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
         C::MissingInput => K::MissingInput { input: n(3) },
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,

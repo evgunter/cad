@@ -1462,7 +1462,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
-    named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
+    named::<Vec<pncad::document::coincidence::OwnRow>>(coincidences.clone());
     assert!(
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
@@ -7205,7 +7205,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 95] = [
+const NOT_CARRIED: [&str; 96] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7309,6 +7309,10 @@ const NOT_CARRIED: [&str; 95] = [
     // runs for a caller drawing a face's trace in a frame's plane.
     "traced_faces",
     "trace_marks",
+    // How a program's resolution lists a block's members: the
+    // evaluation hands it the document, and a modeller writes the
+    // block (`LoopProgram::Each`, carried) and never lists members.
+    "BlockMembers",
 ];
 
 /// Every name a `pub use` statement of `src` introduces, restricted

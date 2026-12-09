@@ -141,6 +141,7 @@ use test_utils::source;
 test_utils::gated_to![
     "crates/bvh/src/",
     "crates/editor-core/src/",
+    "crates/gate-features/src/",
     "crates/geom/src/",
     "crates/geom-brep/src/",
     "crates/geom-core/src/",
@@ -834,17 +835,20 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        317,
-        99,
+        335,
+        117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
-         `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
+         `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
+         difference certifies), a singular latitude's range (`on_canonical_sheet`, no hull \
+         granted where one does not certify), a graph's gradient norm (`gradient_norm`, its \
+         two readings met only where both certify), the corners' cells (`present_plane_corner`, \
          `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
          certify or is unbounded, each chord asked before the shorter is formed), an \
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
-         (`PastVertex::off_strip`, `PastVertex::places_line`). The others are \
+         (`PastVertex::off_strip`). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -862,7 +866,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
-         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`. \
+         `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, and an arc's outer ends \
+         (`graph_pieces`, `present_curved_as`). \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \

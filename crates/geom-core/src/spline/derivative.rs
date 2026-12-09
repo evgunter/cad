@@ -199,7 +199,7 @@ pub const QUOTIENT_MAX_DEGREE: usize = super::pieces::BINOMIAL_EXACT_MAX;
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
 #[must_use]
 pub fn span_derivative_scale<T: Real>(p: usize, lo: T, hi: T) -> T {
-    let p = T::count(p);
+    let p = T::integer(p);
     p / (hi - lo)
 }
 

@@ -17,3 +17,16 @@ A ring composite's reach is the stretch on which a point reads ON, the band's ze
 **How wide the class is** (PR 7746's second review, F5). With a lever stated a reach is at least the band's zero: on a plane it is `zero / sin(angle)`, measured at 1.0000 of the true stretch. `Reach::bands` gives a boundary band only where the reach is under the zero, and `Along::decide_every` answers "within" only where chord and reach together are. So the refusal does not need a shallow crossing: **every searched crossing that lands on a trim edge or a trim vertex of the face refuses, at any angle**. Aligned models make these: a spline-bounded body and a box resting on one plane, where the spline edge meets the box's side face on that face's bottom edge. The row `boolean::planar_lane_carrier_rows::an_arc_crossing_a_face_on_its_trim_edge_refuses_within_its_reach` states it on two such bodies (the Bézier arc sheet and a brick resting on the sheet's plane; the arc crosses the brick's face steeply, at `t = 5/6`), and `boolean::face_reading_rows::a_spline_crossing_within_its_reach_of_the_trim_refuses` states it at the face reading, with the window it records. The suites that build whole bodies (python, demos) had not run on the PR's head when this was written, so how many bodies of the corpus this refuses is not measured.
 
 That is the allowance reading of DL5.2. The other reading the rule offers builds these bodies: ask the model whether the TRIM EDGE lies within the band of the carrier over the crossing's stretch (an edge against edge meeting, `geom_brep::curve_pair`), and if it does, store THAT meeting's parameter, a place the model determines up to its own band, in place of the crossing's. What it costs: the face reading calls the curve-pair meeting on the stretch and re-poses the split point, and that meeting's own readers (the split's interiority on both edges) take its reach.
+
+## The walk's bracket, measured (PR 8161's reviews, 2026-12-04)
+
+Could the composite state its walk's adjacent-scalar bracket as its reach, as the conic's door now does? Measured, no. A reviewer scanned the exact residual on point intervals around the walk's bracket:
+
+| fixture | sine | the `f64` residual's root, in zero bands from the walk's bracket | the exact root proved within |
+|---|---|---|---|
+| torus 100 × 0.1 | `1e-3` | −12.097 | [−12.20, −12.02] |
+| torus 100 × 0.01 (thin) | `1e-3` | +3.298 | [3.28, 3.32] |
+
+So the walk's bracket is an enclosure of the CERTIFIED FORM's root, and of neither the residual's root nor the model's: they stand bands away from it. The second review's reading of the cause: the rounded Bernstein form's evaluation noise (its coefficients are of order `R⁴`) amplified by `1 / sine`.
+
+Stating that bracket as the composite's reach would be unsound. The unit that narrows the composite's reach must first bound the form's evaluation rounding, or mint its bracket on the metred residual.

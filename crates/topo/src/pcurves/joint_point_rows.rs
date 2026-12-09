@@ -342,3 +342,91 @@ fn a_stored_corner_is_the_neighbours_stored_value_moved_between_the_decks() {
     at!(f64, "f64");
     at!(Interval, "Interval");
 }
+
+/// **A harmonic line's corner is the meet too**, at `f64` and at
+/// `Interval`: a loop of two harmonic rows (a `u` angle of one winding
+/// beside a constant `v`) and two harmonic columns (a fixed `u` angle
+/// beside a sliding `v`), each over [`span`], whose ends are computed.
+/// Every joint's point is the meet, the column's `u` and the row's `v`
+/// as the images' constant channels state them, and each row leaves at
+/// the corner its successor enters at; at `Interval` the entering
+/// image's own value there, through its map, is not the meet, so a
+/// reader of the map is told apart from a reader of the meet.
+///
+/// Red under `Pcurve::coordinate_line` reading iso images alone, and
+/// under `Lift::joint_point` reading the entering image's own value at a
+/// corner ("the joint into row 0 is the meet", at `f64`).
+#[test]
+fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
+    use geom_brep::Channel;
+    macro_rules! at {
+        ($t:ty, $scalar:expr, $width:expr) => {{
+            let scalar: &str = $scalar;
+            let f = <$t>::from_f64;
+            let harmonic = |u: Channel<$t>, v: Channel<$t>| {
+                LiftedRow::stated_for_tests(Pcurve::Harmonic { u, v }, span::<$t>(), true)
+            };
+            let rim = |v: f64, winding: i32| {
+                harmonic(
+                    Channel::Angle {
+                        phase: f(0.5),
+                        winding,
+                    },
+                    Channel::constant(f(v)),
+                )
+            };
+            let ruling = |u: f64, l: f64| {
+                harmonic(
+                    Channel::fixed_angle(f(u)),
+                    Channel::Free {
+                        c: f(0.0),
+                        a: f(0.0),
+                        b: f(0.0),
+                        l: f(l),
+                    },
+                )
+            };
+            let tau = core::f64::consts::TAU;
+            // Rows at v = 0 and v = 1; columns at u = 0.5 + τ and u = 0.5.
+            let lift = Lift::stated_for_tests(
+                vec![
+                    rim(0.0, 1),
+                    ruling(0.5 + tau, 1.0),
+                    rim(1.0, -1),
+                    ruling(0.5, -1.0),
+                ],
+                closed(),
+            );
+            // The meet: the column's held `u` and the row's held `v`, as stated.
+            let point = |x: f64| (f(x).lo(), f(x).hi());
+            for (i, (u, v)) in [
+                (0, (0.5, 0.0)),
+                (1, (0.5 + tau, 0.0)),
+                (2, (0.5 + tau, 1.0)),
+                (3, (0.5, 1.0)),
+            ] {
+                let meet = [point(u), point(v)];
+                assert_eq!(
+                    brackets!(lift.joint_point(i)),
+                    meet,
+                    "{scalar}: the joint into row {i} is the meet of the column's u and the row's v"
+                );
+                assert_eq!(
+                    brackets!(lift.exit_point((i + 3) % 4)),
+                    meet,
+                    "{scalar}: row {} leaves at the corner row {i} enters at",
+                    (i + 3) % 4
+                );
+                if $width {
+                    assert_ne!(
+                        brackets!(lift.rows()[i].entry_exit_points().0),
+                        meet,
+                        "{scalar}: row {i}'s own entry, through its map, is not the meet"
+                    );
+                }
+            }
+        }};
+    }
+    at!(f64, "f64", false);
+    at!(Interval, "Interval", true);
+}

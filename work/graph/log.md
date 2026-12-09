@@ -169,3 +169,31 @@
   space reads; filed on DOCTAIL (P2/E). The PR was reviewed (single
   FULL, mechanics): mergeable, no MAJOR; findings folded into the
   rework.
+- 2026-12-06 — Ev answered on PR 8567: "C", as a follow-up. PR 8567
+  merged with (B); (C) is filed as `space-reads-drawn-as-their-own-arrow-class`
+  (P2/M), blocked on DOCTAIL's cycle-check row.
+- 2026-12-06 — **Sitting ends; track handed back `ready`.** Every P0
+  and P1 is done. Ev's ask, a graph display of how things compose
+  within a document, is met: the recipe graph replaces the feature
+  tree, with cones, focus, find, failure status in Properties, and
+  spaces as boxes. Merged: PRs 8380 (G6), 8403, 8405, 8412, 8462, 8536,
+  8538, 8567.
+
+  Tail for a successor:
+  - `the-graph-pane-starts-as-a-sliver` (P2/E; probably a dock-design
+    question for Ev: the graph is capped at 0.14 of the stack);
+  - `graph-node-thumbnails` (P2/H);
+  - `space-reads-drawn-as-their-own-arrow-class` (P2/M, blocked);
+  - `rename-tree-to-nodes` (P3/E);
+  - `a-long-solid-arrow-from-a-chains-base-bends-the-chain` (P3).
+
+  Every lane's clone and target are reclaimed. Lessons from this
+  sitting:
+  - On this shared laptop a full disk crashed the machine. Keep one
+    target per unit; reviewers read only or reuse the implementer's
+    target; a CI-only lane (no local build at all) worked well for an
+    M unit.
+  - Two design forks each ended in a double position swap when the
+    designers saw each other's case. Both times the orchestrator ruled
+    on the shared core and put the residue to Ev.
+- 2026-12-07 — (TESSLANE orchestrator) A note from another program: PR 8567's `new_space()` row reds the render lane. `crates/viewer/examples/r1_gallery_probe.rs` (the "real gallery opens in the viewer" step of `render.yml`) counted every row not `RowStatus::Ok` as a violation, so the row `status_of` now gives a space (`NoResult`) failed two gallery assembly documents on the first render to contain the merge (run 47729953391, on `tesslane/rectangle-faces`). Fixed on `tesslane/gallery-probe-reads-a-space-row`: the probe reads `NoResult` as clean, as `tree::has_faults` does. Nothing is owed here; an example the per-PR gate compiles and never runs is where the next row status would be missed the same way.

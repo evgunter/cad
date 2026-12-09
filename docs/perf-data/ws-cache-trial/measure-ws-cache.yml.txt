@@ -1,0 +1,222 @@
+name: measure-ws-cache
+
+# Throwaway experiment (measure/** branches only, never on main): can PR
+# builds reuse workspace LIBRARY units built earlier, correctly and for a
+# wall-clock win? Mirrors ci.yml's test-job env; restores build-default
+# without saving it. The experiment's own cache entry is deleted afterwards.
+
+on:
+  push:
+    branches: ['measure/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+  CARGO_PROFILE_DEV_LTO: "off"
+  CARGO_PROFILE_TEST_LTO: "off"
+
+jobs:
+  prime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: prune local-only tooling
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - name: opt-0 wrapper (as the test job)
+        run: |
+          touch "$RUNNER_TEMP/ws-marker"
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+      - name: build the gate's library set per seed (the gate's own command; test and bin units emit dep-info only)
+        run: |
+          mkdir -p out
+          nproc > out/machine.txt; grep -m1 'model name' /proc/cpuinfo >> out/machine.txt
+          for x in editor-core mesh topo; do
+            s=$(date +%s)
+            if ! CAD_LIBS_ONLY=1 cargo test --no-run -p "$x" -p test-utils 2> "out/prime-$x.err"; then
+              echo "libs-only build failed for $x"; tail -30 "out/prime-$x.err"; exit 1
+            fi
+            echo "$x $(( $(date +%s) - s ))s" | tee -a out/prime-times.txt
+            grep -cE '^\s+Compiling' "out/prime-$x.err" | sed "s/^/$x compiled units: /" | tee -a out/prime-times.txt
+          done
+          ls target/debug/deps | grep -E '^all-|-[0-9a-f]{16}$' | head || true
+      - name: pack and size
+        run: |
+          scripts/ws-cache-pack.py "$RUNNER_TEMP/ws-marker" > out/list-all.txt
+          scripts/ws-cache-pack.py "$RUNNER_TEMP/ws-marker" --lower > out/list-lower.txt
+          git rev-parse HEAD > target/ws-cache-sha
+          mkdir -p ~/ws-cache
+          tar -cf ~/ws-cache/ws.tar -C target -T out/list-all.txt ws-cache-sha
+          tar -tvf ~/ws-cache/ws.tar | awk '{s+=$3} END {print "tar payload bytes", s}' | tee out/sizes.txt
+          for l in all lower; do
+            ( cd target && du -cb $(cat ../out/list-$l.txt) | tail -1 | sed "s/total/$l lib units (bytes)/" ) | tee -a out/sizes.txt
+          done
+          zstd -q -T0 -3 -c ~/ws-cache/ws.tar | wc -c | sed 's/^/zstd-3 all-libs bytes /' | tee -a out/sizes.txt
+          ( cd target && tar -cf - -T ../out/list-lower.txt ) | zstd -q -T0 -3 | wc -c | sed 's/^/zstd-3 lower-libs bytes /' | tee -a out/sizes.txt
+          du -sb target | tee -a out/sizes.txt
+          du -sb target/debug/deps | tee -a out/sizes.txt
+          grep -c . out/list-all.txt | sed 's/^/files: /' | tee -a out/sizes.txt
+          sed -n 's|debug/.fingerprint/||p' out/list-all.txt | tee out/units.txt
+          grep -c . out/units.txt
+      - uses: actions/cache/save@v4
+        with:
+          path: ~/ws-cache
+          key: wscache-exp-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prime
+          path: out/
+
+  correctness:
+    needs: prime
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: prune local-only tooling
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - name: opt-0 wrapper (as the test job)
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/ws-cache
+          key: wscache-exp-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - name: freshness cases
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          mkdir -p out
+          git config user.name ci; git config user.email ci@invalid
+          restore() { tar -xf ~/ws-cache/ws.tar -C target; }
+          probe() {  # first 150 s of the gate build of mesh, verbose: Fresh/Dirty per unit
+            timeout 150 cargo test --no-run -p mesh -p test-utils -v > "out/$1.log" 2>&1 || true
+            grep -E '^\s+(Fresh|Dirty|Compiling) ' "out/$1.log" | grep -vE ' v[0-9]+\.[0-9]+\.[0-9]+[^ ]* *$|registry' > "out/$1.units" || true
+            grep -E '^\s+(Fresh|Dirty|Compiling) (quantity|geom-core|geom|bvh|profile|geom-brep|topo|sweep|mesh|test-utils|interval-transcendentals) ' "out/$1.log" | sed 's/(\/[^)]*)//' | sort -u > "out/$1.ws" || true
+            echo "== $1"; cat "out/$1.ws"
+          }
+          sha=$(cat target/ws-cache-sha 2>/dev/null || tar -xOf ~/ws-cache/ws.tar ws-cache-sha)
+          echo "cached sha $sha, head $(git rev-parse HEAD)"
+
+          # A: no source change since the cache: every cached lib must be Fresh.
+          restore; scripts/ws-cache-mtimes.sh "$sha"; probe A-unchanged
+
+          # Without the scheme (checkout mtimes): everything rebuilds (safe miss).
+          restore; git ls-files -z | xargs -0 touch -h -c; probe B-no-scheme
+
+          # C: geom-core edited in a commit DATED 2000 (older than the cache).
+          echo "pub fn __ws_cache_probe() -> u32 { 7 }" >> crates/geom-core/src/lib.rs
+          GIT_AUTHOR_DATE=2000-01-02T00:00:00Z GIT_COMMITTER_DATE=2000-01-02T00:00:00Z git commit -qam "probe geom-core"
+          #   C-neg: the hazard. Old-epoch everything, touch nothing: geom-core reads Fresh.
+          restore; git ls-files -z | xargs -0 touch -h -c -d 2000-01-01T00:00:00Z; probe C-neg-false-fresh
+          #   C-pos: the scheme. geom-core and everything above it Dirty; quantity Fresh.
+          restore; scripts/ws-cache-mtimes.sh "$sha"; probe C-pos-scheme
+          git reset -q --hard HEAD~1
+
+          # D: an UNCOMMITTED edit to a geom-brep file: geom-brep and above Dirty, geom-core Fresh.
+          echo "// ws-cache probe" >> crates/geom-brep/src/lib.rs
+          restore; scripts/ws-cache-mtimes.sh "$sha"; probe D-uncommitted
+          git checkout -q -- crates/geom-brep/src/lib.rs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: correctness
+          path: out/
+
+  payoff:
+    needs: prime
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: editor-core-then-topo
+            seeds: editor-core topo
+          - name: mesh
+            seeds: mesh
+    steps:
+      - uses: actions/checkout@v4
+      - name: prune local-only tooling
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - name: opt-0 wrapper (as the test job)
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+      - name: restore the workspace cache (timed)
+        id: wsrestore
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/ws-cache
+          key: wscache-exp-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - name: warm (cache) then cold, per seed, same runner
+        run: |
+          mkdir -p out
+          nproc > out/machine.txt; grep -m1 'model name' /proc/cpuinfo >> out/machine.txt
+          git config user.name ci; git config user.email ci@invalid
+          pkgs=$(cargo metadata --format-version 1 | python3 -c 'import json,sys; print(" ".join("-p "+p["name"] for p in json.load(sys.stdin)["packages"] if p.get("source") is None))')
+          sha=$(tar -xOf ~/ws-cache/ws.tar ws-cache-sha)
+          for x in ${{ matrix.seeds }}; do
+            echo "// ws-cache payoff touch" >> "crates/$x/src/lib.rs"
+            git commit -qam "touch $x"
+            # warm: restore the libs, the mtime scheme, the gate build
+            cargo clean $pkgs -q
+            s=$(date +%s.%N); tar -xf ~/ws-cache/ws.tar -C target; scripts/ws-cache-mtimes.sh "$sha" > "out/$x-mtimes.txt"; e=$(date +%s.%N)
+            echo "$x extract+mtimes $(awk "BEGIN{print $e - $s}") s" | tee -a out/walls.txt
+            rm -rf target/cargo-timings
+            s=$(date +%s.%N); cargo test --no-run -p "$x" -p test-utils --timings 2> "out/$x-warm.err"; e=$(date +%s.%N)
+            echo "$x warm $(awk "BEGIN{print $e - $s}") s" | tee -a out/walls.txt
+            cp target/cargo-timings/cargo-timing.html "out/$x-warm.html"
+            # cold: no workspace artifact and none of the cache's registry units: target as rust-cache gave it
+            cargo clean $pkgs -q
+            tar -tf ~/ws-cache/ws.tar | grep -v '^ws-cache-sha$' | (cd target && xargs -r rm -rf)
+            git ls-files -z | xargs -0 touch -h -c
+            rm -rf target/cargo-timings
+            s=$(date +%s.%N); cargo test --no-run -p "$x" -p test-utils --timings 2> "out/$x-cold.err"; e=$(date +%s.%N)
+            echo "$x cold $(awk "BEGIN{print $e - $s}") s" | tee -a out/walls.txt
+            cp target/cargo-timings/cargo-timing.html "out/$x-cold.html"
+            git reset -q --hard HEAD~1
+          done
+          du -sb target | tee -a out/walls.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: payoff-${{ matrix.name }}
+          path: out/
