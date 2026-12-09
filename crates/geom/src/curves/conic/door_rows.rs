@@ -388,3 +388,43 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
         }
     }
 }
+
+/// **Two roots placed symmetric about the anchor read tight at
+/// `Interval`, whatever the sign of the slope there.** Along the
+/// anchor's own `u_ref` an arc-held ellipse's height crests at the anchor,
+/// so the slope `Q` its roots are posed on is zero there, and an
+/// enclosure of the direction leaves it straddling zero. Offset by
+/// `a·(1 − cos 1)`, the height is `a·(cos θ − cos 1)`: roots at `θ = ±1`,
+/// falling then rising. The side of the square root `w` is taken with
+/// `Q`'s sign only to keep it clear of cancellation, and either side
+/// solves the same pair of roots, so a straddling `Q` still reads each
+/// root to the enclosure's width. Red where the two sides' hull is taken
+/// (a `w` straddling zero, each root's enclosure most of the turn): the
+/// frustum's tilted base cut reads its section arc against the base rim
+/// there and refused on `curve_pair_pose_root_gap`.
+#[test]
+fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() {
+    let e = Ellipse::anchored(
+        Point3::new(-0.6312, 0.5646, -0.5317),
+        Vec3::new(0.43186238438518, 0.8253356149096, 0.36375266832672).normalize(),
+        Vec3::new(-0.6312514969513, 0.5646424733950, -0.5316958010320),
+        geom_core::Size::fixture(0.8723),
+        geom_core::Size::fixture(0.6876),
+    );
+    let (s, _) = stored(&e);
+    let a = e.semi_axes().0;
+    let u = e.u_ref();
+    let o = s - u * (a * (1.0 - 1f64.cos()));
+    let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+    let ki = ki.conic().unwrap();
+    let wide = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+    let n = Vec3::new(wide(u.x), wide(u.y), wide(u.z));
+    let h = ki.height_along(lift(o), n);
+    let [falling, rising] = h.roots(Interval::from_f64(0.0));
+    for (what, root, want) in [("falling", falling, 1.0), ("rising", rising, -1.0)] {
+        assert!(
+            holds(root, want, 1e-12),
+            "the {what} root {root:?}, want {want} to within the enclosure"
+        );
+    }
+}

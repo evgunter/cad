@@ -2126,6 +2126,35 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
+- **F49** (added by ATREST's curved-count unit)
+  `conic_anchored_root_side` — `geom/src/curves/conic.rs`
+  `anchored_roots`: which sign of the square root an arc-held conic's
+  roots about its anchor are solved with, `w = −(Q ± √disc)`, read on
+  the sign of the slope `Q` at the anchor, so that `w` adds the two
+  magnitudes. Either sign solves the same two roots: `w₊·w₋ = (h −
+  2P)·h`, so `w₊/(h − 2P) = h/w₋`, and the pair is put falling then
+  rising afterwards on the slope at each. What keeps it off the logged
+  doors is that **no outcome is a reading**, only a conditioning: the
+  side `Q ≤ 0` takes is taken at a tie, where `Q` is within its
+  enclosure of zero and so far below the root that neither side
+  cancels (both read `√disc` to its own precision; where `disc` is
+  near zero too, the two sides are the same number). Read through
+  `select_le_zero`, an `Interval` `Q` straddling zero took both sides'
+  hull, a `w` across zero, and each root's enclosure most of the turn:
+  a frustum split through its base reads its section ellipse, anchored
+  where its height over the base plane crests, against the base rim
+  there, and refused on `curve_pair_pose_root_gap` with a gap enclosure
+  of `[0, 2.97]`. Logged, the pick would escalate there with a cue no
+  box answers: any enclosure of a slope that is zero straddles it.
+  `f64` keeps its old side wherever `Q` is decided, and an exact zero
+  takes the side it took.
+
+  **Carried as `k_stats::choose(.., "F49")`**, its tie taking the side
+  `Q ≤ 0` takes. Its K samples still reach the sink under
+  `conic_anchored_root_side`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `geom`
+  `curves::conic::door_rows::roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

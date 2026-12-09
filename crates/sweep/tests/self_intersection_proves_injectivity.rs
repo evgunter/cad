@@ -10223,6 +10223,56 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     }
 }
 
+/// **A cone cut out through its base settles its census, at both
+/// scalars, in every placement.** The section's ellipse arc ends on the
+/// base rim at two vertices, which it shares with the two rim arcs the
+/// wall's wrap edge leaves, and the census reads each such pair's
+/// meetings ([`topo::validate_pseudomanifold`]): at the shared ends
+/// alone. The ellipse is held at its anchor, its arc's middle, which is
+/// where its height over the base plane crests, so the slope its roots
+/// on that plane are posed on is zero there and its `Interval`
+/// enclosure straddles zero. Red where the roots are read through both
+/// sides of that slope's sign at once: each root's enclosure is then
+/// most of the turn, and the census escalates on
+/// `curve_pair_pose_root_gap` with a gap enclosure of `[0, 2.97]`,
+/// far from the band. Below ε = 1e-11 the mirror's rows are not
+/// completed on the grid ([`a_cone_cut_out_through_its_base_holds_in_every_placement`]),
+/// and that leg is skipped.
+#[test]
+fn a_cone_cut_out_through_its_base_settles_its_census_in_every_placement() {
+    fn settles<T: Scalar>(what: &str, body: &Body<T>) {
+        let found =
+            topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+        assert!(
+            found.is_ok(),
+            "{what}: the census settles the side: {found:?}"
+        );
+    }
+    let tight = tol().eps() < 1e-11;
+    for pose in SPLIT_POSES {
+        for (grid, cut) in [(false, THROUGH_BASE), (true, THROUGH_BASE_ON_GRID)] {
+            let what = format!(
+                "the base cut {} the grid {pose:?}",
+                if grid { "on" } else { "off" }
+            );
+            settles(&format!("{what} at f64"), &split_cone::<f64>(cut, pose));
+            let at_interval = format!("{what} at Interval");
+            match try_split_cone::<Interval>(cut, pose) {
+                Ok(twin) => settles(&at_interval, &twin),
+                Err(SplitConeRefusal::Rows(refusal))
+                    if tight && grid && matches!(pose, SplitPose::Mirrored) =>
+                {
+                    println!(
+                        "SKIPPED (ε = {:e}): {at_interval} is not placed: {refusal:?}",
+                        tol().eps()
+                    );
+                }
+                Err(refusal) => panic!("{at_interval} is placed: {refusal:?}"),
+            }
+        }
+    }
+}
+
 /// `body` with the plane of `face` turned by `angle` about its line edge
 /// `hinge`, its boundary and every row left as they were
 /// ([`Body::with_surface_moved_for_tests`]): the face's region turns with
