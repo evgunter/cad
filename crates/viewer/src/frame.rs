@@ -3637,12 +3637,12 @@ mod tests {
     fn a_checks_row_between_a_parts_pieces_selects_its_nodes() {
         let tol = pncad::geom_core::Tol::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("part-row", tol);
-        let foreign = |n| pncad::document::VarId::new(9_000 + n, 0x5eed);
+        let foreign = |n: u32| pncad::document::VarId::new(9_000 + n, 0x5eed);
         assert!(
             doc.operation_of(foreign(0)).is_none() && doc.operation_of(foreign(1)).is_none(),
             "premise: the part's reads are none of this document's"
         );
-        let copy = |n| pncad::document::CopyRef {
+        let copy = |n: u32| pncad::document::CopyRef {
             var: foreign(n),
             member: 0,
             node: block,
