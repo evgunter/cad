@@ -49547,8 +49547,12 @@ mod focal_rows {
             let co = chart_curve(&s, o, &o.uses[0], band()).unwrap();
             let end = at(core::f64::consts::PI * 1.5);
             eprintln!(
-                "DEBUG reading={:?} continues={} lies_back={} one_conic={:?} lean={:?} reads={} {} ruled={} curved={} {} curves_lean={:?} e_at={:?} o_at={:?} e_rate={:?} o_rate={:?}",
-                reading_in(&s, &b, false, corner, band()),
+                "DEBUG reading={:?}/{:?} continues={} lies_back={} one_conic={:?} lean={:?} reads={} {} ruled={} curved={} {} curves_lean={:?} e_at={:?} o_at={:?} e_rate={:?} o_rate={:?}",
+                reading_in(&s, &b, false, corner, band()).is_some(),
+                matches!(
+                    reading_in(&s, &b, false, corner, band()),
+                    Some(Reading::Conic)
+                ),
                 continues(e, o, vertex(1)),
                 lies_back(e, o, vertex(1)),
                 one_conic_read(e, o),
