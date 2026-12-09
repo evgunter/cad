@@ -712,17 +712,20 @@ check read (how a sweep reads a corner is DESIGN
 fewer than legs, and no seam. It replays as a loop does, plain,
 recording, or guided by an `f64` pass's record at a lane scalar.
 
-## 2a. G1 vocabulary growth, 2026-08-08 — ratified via PROFILES-V2-DESIGN VQ1(b)
+## 2a. Vocabulary growth (2026-08-08, ratified via PROFILES-V2-DESIGN VQ1(b))
 
 PROFILES-V2-DESIGN §V7's VQ1 ruling is **(b)-direct**: the algebra
 grows until the persisted corpus authors fully, BEFORE the schema
-switch. This section is that growth's cheap set — five constructors,
-all closed-form, all lowering to the same v1 form §2 lowers to — and
-item 6, the arc known by how it arrives, added later on the same terms. The
-evidence is LIB-U2 PR-2's corpus-scale wall list (LIB-LOG accumulator):
-W1 directors-as-angles are ulp-dirty, W2 missing arc binding modes,
-W5 no far-end-anchor spelling. W4 (arc-carrier fillets — the rocker's
-five) is explicitly NOT here; it is G2.
+switch. Items 1–5 are that growth's cheap set — five constructors,
+all closed-form, all lowering to the same v1 form §2 lowers to.
+Items 1a and 1b (the rectangle; points and directions as variables)
+and item 6 (the arc known by how it arrives) were added later on the
+same terms. The evidence is the list of walls LIB-U2 PR-2 hit
+migrating the corpus (in LIB's log): directors written as angles are
+ulp-dirty (item 5), arc binding modes were missing (items 2 and 3),
+and a side could not be anchored at its far end (item 4). Fillets
+whose carrier is an arc (the rocker's five) are not here: they are
+§2b and §2c.
 
 Items 1–5 revise nothing in §2: the lattice, the entry rule, the seam
 rule, the fillet's DOF count and PQ4 stand exactly as ratified. Item 6
@@ -754,10 +757,9 @@ safe to migrate a byte-identical corpus onto:
 IS the profile loop, not a chain step, so there is no tip to continue
 from and no verb that follows it.
 
-It authors **no seam**. That is the load-bearing property. PQ4 (§6: a
-closed loop's seam sits at a junction or fillet; closing mid-side is
-refused) is a rule about CHAINS, and it is untouched — a chain still
-cannot close mid-carrier. The primitive lowers exactly as
+It authors **no seam**. That is the load-bearing property. PQ4 (§6:
+where a closed loop's seam may sit) is a rule about CHAINS, and it is
+untouched — a chain still cannot close mid-carrier undeclared. The primitive lowers exactly as
 `circle_split(c, r, 1, 0)` does — one kernel — to ONE segment: a full
 turn (Δθ = 2π) on its carrier at one vertex, at +x (angle 0 from the
 centre). It stays its own verb in the program, so a program reads back
@@ -765,14 +767,17 @@ as it was written. That vertex is where a swept wall's seam sits; it is not
 a junction anyone said, and nothing is declared tangent — there is no
 tangency to declare, it is one circle.
 
-§6's PQ4 entry records that same M2 precedent as "considered and
-declined", so the citation deserves one clause: what was declined is
+§6's PQ4 entry records the M2 precedent of splitting a closed
+carrier by convention as "considered and declined", so the citation
+deserves one clause: what was declined is
 the CHAIN relaxation — letting an authored loop close mid-carrier,
 which would have touched the one-authored-side-one-carrier discipline
 germ matching and the merge ladders lean on. Nothing here reopens it.
-This primitive is not a chain and authors no seam, so the chain rule
-stands untouched and a chain closing on its own carrier still refuses
-(pinned by test).
+(PQ4 was later revised to admit a seam at a declared tangent joint,
+§6; that revision is about chains too.) This primitive is not a chain
+and authors no seam, so the chain rule stands untouched and a chain
+closing on its own carrier without the declaration refuses (pinned
+by test).
 
 `circle` itself offers no control over the split. A loop whose
 downstream naming depends on the seam structure (the tour's boss wants
@@ -780,10 +785,9 @@ three 120° arcs so a boolean can cross a three-face rim seam) authors
 it with `circle_split(centre, r, n, phase)` instead — the
 declared-subdivision closed carrier: `n` arcs of equal sweep, first
 vertex at `phase` from +x, `n ≥ 1` or `CircleSplitCount`. Its vertices
-are DECLARED TANGENT JOINTS on one carrier — the sixth round's word for
-what an earlier draft called "structural subdivisions": the "one
-carrier" fact is the emission layer's bookkeeping, not a lattice
-decision — so it too authors no seam and PQ4 stays untouched; the
+are DECLARED TANGENT JOINTS on one carrier (that the arcs share one
+carrier is the emission layer's bookkeeping, not a lattice
+decision), so it too authors no seam and PQ4 stays untouched; the
 count and phase are simply authored data. `n = 1` is `circle` with an
 authored phase: one full-turn segment whose vertex sits at `phase`.
 
@@ -827,7 +831,7 @@ exposes its `.point`, a `Point2`, and its `.dir`, a `Direction2`; the
 entry splits one this way (`start(pose.point).angle(pose.dir)`, §2
 Binders), and `Line::along` takes one whole. Other 2-D
 poses are DEFINED by a read off a piece an earlier step drew, addressed
-by its N1 locator (step id and role), or moved from one by a slide
+by its piece locator (NAMING-DESIGN N1: step id and role), or moved from one by a slide
 along a `Direction2` by a `Length` (`[variables.poses]`):
 
 - `Centre { piece }` — the centre of that piece's arc carrier, written
@@ -870,9 +874,7 @@ not draw (the centre of a line);
 a reader outside the variable's coordinates. A read whose step the
 program dropped is left unresolved, never re-pointed.
 
-### 2. The arc through a point — the `Via { q, p }` mode of
-### `arc_to(spec)` (§2c's unified family; the standalone `arc_via`
-### name is gone)
+### 2. The arc through a point — `arc_to(Via { q, p })`
 
 **Consumes** the tip, a through-point, and an endpoint.
 **Determines** the arc through those three points. A free arc: the
@@ -898,9 +900,7 @@ the same statement (three collinear points name no arc) and the
 recourse is the same (move it off the chord, or author a line);
 coincident endpoints (`DegenerateArcChord`).
 
-### 3. The arc about a centre — the `Center { c, winding, p }` mode
-### of `arc_to(spec)` (§2c's unified family; the standalone
-### `arc_center` name is gone)
+### 3. The arc about a centre — `arc_to(Center { c, winding, p })`
 
 **Consumes** the tip, a centre, an endpoint, and a winding.
 **Determines** the arc from tip to end about that centre, with the
@@ -939,7 +939,7 @@ the fillet's tangent point T and STOPS at `p`. The step draws that
 straight as its RunOut and leaves a leg end at `p`, incoming
 `dir`, so the next verb's junction check runs as after any leg.
 
-W5 was a gap in EXPRESSION, not in geometry. `Line::along((p, dir))`
+The far-end anchor fills a gap in EXPRESSION, not in geometry. `Line::along((p, dir))`
 fixes the same arrival line, and the corner is still the carrier
 intersection, never authored. What `along` cannot say is where the side
 STOPS: it leaves the tip on the line at T and every continuation runs
@@ -986,7 +986,7 @@ a direction can aim along one written in the model's own dimensions
 Only their RATIO is read — the magnitude binds nothing — so the author
 never has to normalize by hand.
 
-This kills the W1 drift class at its source. The corpus's one line×line
+This removes the drift of angle-spelled directors at its source. The corpus's one line×line
 fillet (the bracket, the #101 showcase) could not move to the algebra
 under LIB-U2 PR-2 because its corner is reached through a director, and
 an angle-spelled axis ray put both lowered trim vertices 1 ulp off the
@@ -999,7 +999,7 @@ because normalizing such a vector amplifies its own noise into the ray
 — and since only the ratio matters, the recourse costs nothing: scale
 the components up.
 
-**Representation note**: the angle slot's PAYLOAD widens to
+**Representation note**: the outgoing bearing's value widens to
 angle-or-direction (both are carried: the ray for every ray
 construction, the angle for the arithmetic `.turn(δ)` and arc end
 tangents genuinely need). The tip's shapes (§5) are unchanged: the
@@ -1007,7 +1007,9 @@ widening lives inside the outgoing bearing's value.
 
 ### 6. The arc known by how it arrives — `arc_onto(target)`
 
-**Consumes** a point tip (or a Directed tip, where its derived departure is checked against the bound bearing, §2 Legs) and a directed target: `Point(p, dir)`,
+**Consumes** a Point tip (or a Directed tip, where its derived
+departure is checked against the bound bearing, §2 Legs) and a
+target that carries a direction: `Point(p, dir)`,
 `Start(dir)` or `StartArrivesTangent`, the same three forms as the `Via`
 arrival's `end`. **Determines** the arc from the tip to the target's
 point whose END tangent is the target's direction: it is
@@ -1019,9 +1021,7 @@ with the tip as its through-point and no `r` — so the arc is tangent
 where it ARRIVES and free where it LEAVES. The direction sits inside
 the target, so it is authored once, at the step, and the step completes
 there. `ArcData` is untouched: `arc_onto` is not one of its modes.
-(This supersedes the 2026-10-19 spelling `arc_onto(target)` followed
-by one director, whose premise was that no arc spec carries a
-direction; §2c's 2026-12-08 amendment.)
+(History: §2c's 2026-12-08 amendment.)
 
 **Where it starts.**
 
@@ -1043,7 +1043,7 @@ direction; §2c's 2026-12-08 amendment.)
 reflected direction: a target at the tip is a degenerate chord
 (`DegenerateArcChord`); a direction along the chord ahead is a straight
 segment, not an arc; behind it is the full turn (`DegenerateArcChord`).
-From a leg end whose outgoing bearing is not yet known, an arc whose
+From a leg end, an arc whose
 derived departure is tangent to the incoming curve refuses
 `JunctionTurnWithinTolerance` at the departure (recourse
 `.tangent()`). After `.tangent()` it is the checked row: on the
@@ -1057,7 +1057,7 @@ has no fused form: an arrival direction on a fused arc would be met
 mid-arc, at its anchor, not at its end. An `arc_onto` arc filleted at
 its own end has no spelling; its mirror `End` is an `ArcData` mode
 and has one (`fillet(End { p }, r, to)`). Item 4's far-end `Start`
-form stays unwritable.
+form is unwritable.
 
 Ev's `B`, its loop entered at the spine's foot, and a `D` whose cap
 meets the entry tangentially — every direction a fact the author has,
@@ -1079,8 +1079,7 @@ With the loop entered elsewhere, the lower bump is
 at the foot with its departure free, so `.toward(0, 1)` turns the sharp
 corner up the spine.
 
-## 2b. G2: arc-carrier fillets (HISTORICAL — the compound register,
-## superseded by §2c)
+## 2b. Arc-carrier fillets: the compound register (history, superseded by §2c)
 
 This section held the compound-verb register that first opened
 arc-carrier fillets: `at_on(p, centre, winding)` (the carrier-bound
@@ -1109,10 +1108,12 @@ types. The register's full text is the git history of this section
 2026-12-08 amendment folds the fused verbs named here into the one
 `fillet(from, r, to)`.
 
-## 2c. The fillet-family redesign (RATIFIED — fifteen rounds with
-## Ev, merged #419; implemented by LIB-RESPELL, which re-spelled
-## §2/§2a/§3 to this surface and compressed §2b to its historical
-## note)
+## 2c. The fillet redesign (history and rulings)
+
+Ratified over fifteen rounds with Ev and merged in #419; implemented
+by LIB-RESPELL, which re-spelled §2, §2a and §3 to this surface and
+compressed §2b to its historical note. The rounds and amendments
+below are the record; where they differ from §2, §2 is current.
 
 **THE AXIOM (leads by design — Ev, round 11): every verb can
 depend ONLY on its incoming lattice state — Open / Point /
@@ -1197,8 +1198,8 @@ one per row, calling the kernel fn — rustdoc-visible, consistent
 with the ArcSpecFor admissibility impls) plus a SLIM macro for
 only the enum-side projections, which Rust cannot derive from
 impls (no reflection — without that step the enum match is
-hand-written and the drift point quietly returns). RULED (Ev, round 15): **lean (a), the
-table-macro** — a macro exists in both spellings, so the trait
+hand-written and the drift point quietly returns). Ruled (Ev, round 15): **prefer (a), the
+table macro** — a macro exists in both spellings, so the trait
 layer buys little, and (b)'s generic impls (flavored states ×
 verb types × associated Out types) add trait-resolution surface
 that taxes compile time where (a) expands to flat concrete
@@ -1221,7 +1222,7 @@ dispatchers, each declared once by `spec_dispatch!`) — so deleting
 a row breaks every projection it feeds at compile, and there is no
 second place to write a transition.
 
-**The family (line is the unmarked middle-position default):**
+**The verbs:**
 
 - `fillet(from, r, to)` — the one verb. `from` is `Ahead` (line
   incoming: the Directed tip fully determines a line carrier, so
@@ -1358,9 +1359,10 @@ The program Step vocabulary carries the same spelling as the
 surface: pre-release, the step set is not a compatibility
 surface (LQ7a's clean break).
 
-### §2c dissolution amendment — OnArc RETIRES (RATIFIED
-### 2026-08-16; Ev's in-chat ruling, ratification delegated
-### on a clean blast-radius census)
+### §2c dissolution amendment — OnArc retires (2026-08-16)
+
+Ev's in-chat ruling, ratified on delegation after a clean census of
+what it touched.
 
 The re-spell unit shipped a fifth tip state, `OnArc` (an
 interior arc arrival's tip, its carrier run to the anchor left
@@ -1530,7 +1532,8 @@ The same day Ev ruled on what else a step may read:
   incoming in those modes are admitted. The departure their data
   derive is checked against the bound bearing, levered by the arc's
   own arm, and refuses `DepartureOffDirection` past ε_input. The
-  "authored-once decides" exclusions (`Center@Directed`, and
+  exclusions that refused those legs at a Directed tip because the
+  departure would be authored twice (`Center@Directed`, and
   `arc_onto` from a Directed tip) retire. A second director on a
   Directed tip stays ill-typed: a director draws no piece, so its
   check would have no arm at its own step.
