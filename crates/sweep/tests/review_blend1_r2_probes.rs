@@ -295,7 +295,7 @@ fn a_seam_split_bands_birth_rows_key_uniquely() {
         let arcs = lantern.rim(0, v);
         let out = fillet_edges(&source, &arcs, 0.05, tol())
             .unwrap_or_else(|e| panic!("{name} fillets, got {e:?}"));
-        let rec = out.naming.as_ref().expect("birth records");
+        let rec = &out.naming;
 
         let uniq = |what: &str, mut keys: Vec<String>| {
             let n = keys.len();
@@ -378,7 +378,7 @@ fn a_seam_split_bands_birth_rows_key_uniquely() {
 fn fingerprint(source: &Body<f64>, arcs: &[EdgeKey], r: f64) -> String {
     let out =
         fillet_edges(&sweep::test_support::at_rest(source, tol()), arcs, r, tol()).expect("carves");
-    let rec = out.naming.as_ref().expect("names");
+    let rec = &out.naming;
     let props = topo::mass_properties(
         &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
         tol(),

@@ -38,24 +38,13 @@ fn two(
 /// (face rows, other rows, findings, flush rows, flush findings)
 fn read(body: &Body<f64>) -> (usize, Vec<String>, Vec<ValidationError>, usize, usize) {
     let groups = by_solid(body);
-    let recorded = topo::record_at_rest(
-        body,
-        &ContactRecords::default(),
-        census(body),
-        &|s| groups.get(&s).copied(),
-        0,
-    );
+    let recorded = topo::record_at_rest(body, &ContactRecords::default(), census(body), &|s| {
+        groups.get(&s).copied()
+    });
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let flush =
         <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
-    let is_face = |c: &topo::RowCell| {
-        matches!(
-            c,
-            topo::RowCell::Result {
-                cell: topo::Cell::Face(_)
-            }
-        )
-    };
+    let is_face = |c: &topo::Cell| matches!(c, topo::Cell::Face(_));
     let faces = recorded
         .rows
         .iter()

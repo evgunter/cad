@@ -10,7 +10,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::{AtRestBody, BooleanInputs, BooleanOp, BooleanResult};
+use topo::{AtRestBody, BooleanOp, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -179,16 +179,11 @@ fn review_4737_span_battery() {
                 ("S", BooleanOp::Subtract),
                 ("U", BooleanOp::Union),
             ] {
-                let inputs = BooleanInputs {
-                    records_b: x.contacts().carried(),
-                    ..BooleanInputs::default()
-                };
                 let r = std::panic::catch_unwind(|| {
                     topo::boolean_op_with(
                         bop,
                         &plate,
                         &x.body,
-                        &inputs,
                         topo::SweepStrategy::Realized,
                         tol(),
                     )

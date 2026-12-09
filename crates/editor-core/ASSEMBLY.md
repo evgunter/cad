@@ -175,9 +175,13 @@ coset of the kind's `Subgroup` (A11 (1)).
 - `to` is a pose read off geometry of the space the copy joins. No
   space has roles a mate can read: there is no world frame and no part
   frame to read.
-- A mate holds no number. Its sense is a `Flip` on one side: a plain
-  `Plane`–`Plane` mate equates outward normals, and two faces stacked
-  against each other carry a `Flip` on the target.
+- A mate holds no number. A `Plane`, `Axis` or `Direction` mate holds
+  its sense, `Same` or `Opposed` (`MateSense`), beside its orientation:
+  two faces stacked against each other are a `Plane`–`Plane` mate
+  `Opposed`. A side of a sensed mate that reads its own sense reversed,
+  by an odd count of flips along its definition, refuses
+  (`MateFault::Reversed`). A `Point` or `Frame` mate holds no sense,
+  and a frame turned over is a `Flip` on its side.
 - A mate declares no contact. It places a copy; whether two copies
   touch is the at-rest census's to find (A5).
 
@@ -585,7 +589,12 @@ seat a mate set up or a touch no mate relates alike, is recorded
 (`topo::record_at_rest`, each arrival its own group) as a
 `CensusAtRest` row of the product (`Product::coincidences`, an
 `AtRestRow` naming its two copies) and a record citing it, which the
-census's next pass confirms. The coincidence door proves a mated seat's
+census's next pass confirms. A `⊔` door's census rows are its value's
+coincidences too, which its records cite, each cell named by the read
+its member entered through; a cut or a meet of a `⊔`'s pieces lists
+each piece's rows and then its own census's. The gather reads a door's
+rows off its value, and the `unproven-coincidence` check asks each once,
+against its two copies. The coincidence door proves a mated seat's
 row from the mate's own statement (`[coincidence.structural]`). Two
 copies' planar faces meeting over an area are one such row, the face
 pair. Two faces of two copies on one carrier (a plane, a cylinder or a

@@ -453,6 +453,53 @@ fn a_projected_images_rate_box_holds_its_chords_on_every_chart() {
     }
 }
 
+/// **A projected net's rate box refuses a span past the net's domain**,
+/// on every chart, at both scalars and at either end: past the domain
+/// the image is the end span's polynomial extended, which no piece's box
+/// reads (each clips the span to its own knots), so an answer there
+/// would enclose only the part of the span on the domain. A span on the
+/// domain is read, and the whole domain is never refused as past it.
+#[test]
+fn a_projected_nets_rate_box_refuses_a_span_past_its_domain() {
+    for ((name, chart, _), (_, wide_chart, _)) in charts::<f64>().into_iter().zip(charts()) {
+        for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
+            let (d0, d1) = net.domain();
+            let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+            let image = projected(chart, FramedCarrier::Net(net), d0, d1);
+            let wide = projected(wide_chart, FramedCarrier::Net(wide_net), d0, d1);
+            let mid = 0.5 * (d0 + d1);
+            for (a, b) in [(d0 - 0.1, mid), (mid, d1 + 0.1), (d0 - 0.1, d1 + 0.1)] {
+                let what = format!("{name} {net_name} over ({a}, {b})");
+                assert_eq!(
+                    at_f64(&image)(a, b).unwrap_err(),
+                    NoSpeedBound::OutsideDomain,
+                    "{what}: f64"
+                );
+                assert_eq!(
+                    at_interval(&wide)(a, b).unwrap_err(),
+                    NoSpeedBound::OutsideDomain,
+                    "{what}: Interval"
+                );
+            }
+            // A divisor may not decide over the whole span (the torus
+            // hyperbola's tube reads none), but the domain is never the
+            // refusal there; a 64th of it at its start is read.
+            let piece = d0 + (d1 - d0) / 64.0;
+            assert!(
+                at_f64(&image)(d0, piece).is_ok() && at_interval(&wide)(d0, piece).is_ok(),
+                "{name} {net_name}: a span on the domain is read"
+            );
+            for whole in [at_f64(&image)(d0, d1), at_interval(&wide)(d0, d1)] {
+                assert_ne!(
+                    whole.err(),
+                    Some(NoSpeedBound::OutsideDomain),
+                    "{name} {net_name}: the whole domain is inside it"
+                );
+            }
+        }
+    }
+}
+
 /// **A 64th of the span decides the hyperbola's azimuth monotone on a
 /// cone, with room**: the cavities' section is a rational quadratic
 /// whose azimuth on the cone turns one way all along it. Every 64th of

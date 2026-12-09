@@ -178,7 +178,10 @@ class EditError(PncadError):
     its `MateFault` WHOLE — the type `SolvedPoses.fault` answers in —
     so its payload and its recourse are read off the type a caller
     already knows, and `inner_variant` is that fault's word
-    (`mate_kinds_differ`, `mate_overconstrained`, …).
+    (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
+    program that is no path's: `inner_variant` is `not_a_path`, and
+    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
+    `lattice`, `drawn_on`, `block`).
     """
 
     variant: str
@@ -208,6 +211,7 @@ class EditError(PncadError):
     value_path: Optional[str]
     pin: Optional[ContentPin]
     fault: Optional[MateFault]
+    path_fault: Optional[str]
 
 class EvaluationError(PncadError):
     """A node produced no value, or produced the wrong kind.
@@ -215,6 +219,7 @@ class EvaluationError(PncadError):
     `reason` is `unknown_node`, `wrong_kind`, `empty_boolean`,
     `node_failed`, or `poisoned`. `kind` (which door refused),
     `inner_kind` (the arm of the kernel refusal that door holds),
+    `place` (where along its path a `path_sweep` refused),
     `through` (the nearest failed ancestor) and `document` (the part
     the node is in) are always present, `None` where the reason has none
     (attributes never go missing).
@@ -271,6 +276,7 @@ class EvaluationError(PncadError):
     node: NodeId
     kind: Optional[str]
     inner_kind: Optional[str]
+    place: Optional[PathPlace]
     through: Optional[NodeId]
     document: Optional[DocRef]
 
@@ -546,16 +552,14 @@ class TessellateError(PncadError):
     `null_scaffold_edge`, `domain_unread`, `empty_loop`,
     `missing_entity`, `resolution_overflow`, `step_not_positive`,
     `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop`, `unresolved_winding`
-    or `unsupported_curved_domain`.
+    `self_touching_trim_loop` or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
     budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, the curved domain's worst off-box distance
-    in metres, or an unresolved triangle's height over its longest
-    side), `bound` / `requested`
+    rounding allowance, or an unresolved triangle's height over its
+    longest side), `bound` / `requested`
     (a failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
@@ -1224,8 +1228,9 @@ class StepHandleError(PncadError):
     handle's index and shape — a handle is valid for the program it
     was authored for, a value edit keeps it valid, and across
     `set_program` a step is held by its `StepId`. `role_not_drawn`:
-    the step's verb never draws that role. `member_not_one`: a block
-    repeats the stated loop, so the handle names no one piece of it.
+    the step's verb never draws that role. `repeated_loop`: the stated
+    loop is a block (`each k { loop }`), drawn once per value of its
+    index, so the handle names no one piece of it.
 
     `unminted` and `step_ids` are the Rust door's refusals for a
     program outside a document, or one whose ids are malformed; `Doc`
@@ -1438,6 +1443,34 @@ class ClosedLoop:
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
         the one step of a `circle`, `circle_split` or `rectangle`."""
+
+class OpenPath:
+    """An ended path: the open chain and the program that produced it."""
+
+    @property
+    def leg_count(self) -> int: ...
+    @property
+    def step_count(self) -> int: ...
+    @property
+    def step(self) -> AuthoredStep:
+        """The handle of the path's last step."""
+
+class PathPlace:
+    """Where along its path a path sweep refused: a drawn leg, or the
+    corner after one (`EvaluationError.place`).
+
+    `variant` is which (`"leg"` or `"corner_after"`), and `index` the
+    drawn leg, or the drawn leg before the corner. Legs count from zero
+    in the order the path draws them, corners not counted; the refusal's
+    message spells the same place from one. A frozen value with no
+    constructor."""
+
+    @property
+    def variant(self) -> Literal["leg", "corner_after"]: ...
+    @property
+    def index(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
 
 _T = TypeVar("_T")
 
@@ -1748,6 +1781,11 @@ class PathDirectedPoint:
     def arc_fillet_arc(
         self, spec: _LegEndIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
+    def end(self) -> OpenPath:
+        """End the path here, OPEN: the chain as it stands, its last leg
+        ending at this tip. A leg end is the one state that ends a path;
+        `Node.path` makes the result a document node."""
+
 
 class PathDirected:
     """Both bits bound — the only state legs and `fillet` consume.
@@ -1934,8 +1972,9 @@ class AuthoredStep:
     loop's shape up to it, values erased.
 
     Its role accessors are its verb's role list, generated from the
-    kernel's one list: `.leg` on a leg; `.run_in`, `.arc` and `.run_out`
-    on a fillet or a fused verb; `.piece(k)` on a carrier form, `k`
+    kernel's one list: `.leg` on a leg; `.run_in` and `.arc` on a
+    fillet, and `.run_out` too on a fused verb that authors its arrival
+    arc (`fillet_arc`, `arc_fillet_arc`); `.piece(k)` on a carrier form, `k`
     checked against its count; none on a binder. An accessor the step's
     verb does not draw raises `AttributeError`.
 
@@ -2231,6 +2270,29 @@ class Node:
     @overload
     @staticmethod
     def profile(outline: list[ClosedLoop]) -> Node: ...
+    @staticmethod
+    def path(path: OpenPath) -> Node:
+        """The path an ended PATHS chain authors, drawn on its own xy:
+        one open chain of line and arc legs. Built from the chain's
+        RECORDED program, as `Node.profile` is from a closed loop's. A
+        path builds no body; `Node.sweep` reads it."""
+    @staticmethod
+    def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
+        """Sweep a profile along a path, carried rigidly without turning
+        about the path.
+
+        The path's start frame stands on the profile: its start at the
+        profile's origin, its start tangent along the profile's +z, and
+        its left, the side a counterclockwise turn bends toward, along
+        `heading` in the profile's plane (`Formula.zero("angle")` along
+        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
+        section, each arc leg revolves it, and a corner turns it about
+        the corner. The body lies in the profile's coordinates.
+
+        A cusp, a section reaching across a turn's axis or not wholly
+        outside a corner's bend, and the chain sweep's other refusals
+        arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
+        `place` naming the leg or corner."""
     @staticmethod
     def extrude(profile: _Operand, distance: _LengthArg) -> Node:
         """Extrude a profile along its own z by a signed depth.
@@ -2826,7 +2888,11 @@ class PoseDef:
     def flip(pose: _PoseRead) -> PoseDef:
         """The opposite sense of a direction, an axis, a plane or a
         frame. A flip of a flip is the pose it flips: the edit door
-        normalises it, and a point, which has no sense, refuses."""
+        normalises it, and a point, which has no sense, refuses. A plane,
+        axis or direction mate holds its own sense (`MateSense`), so a
+        flip on such a mate's side, or a frame's flip read through a
+        plane or axis it reverses, refuses `mate_reversed`; a frame
+        turned over is a flip on a frame mate's side."""
 
 class Formula:
     """A dimension-checked expression — the recipe's arithmetic, as a
@@ -3008,7 +3074,7 @@ class Var:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "frame") or a
-        shape's ("body", "bodies", "profile"), or a space's ("space").
+        shape's ("body", "bodies", "profile", "path"), or a space's ("space").
         None for a handle read
         where the document held no such variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -4084,6 +4150,13 @@ class DocEdit:
     @staticmethod
     def set_program(
         node: NodeId,
+        outline: OpenPath,
+        keep: list[dict[AuthoredStep, StepId]],
+    ) -> DocEdit: ...
+    @overload
+    @staticmethod
+    def set_program(
+        node: NodeId,
         outline: list[ClosedLoop],
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
@@ -4286,7 +4359,7 @@ class Doc:
         draws is a piece whether or not the current values draw it; a
         name on one they do not resolves `Vanished` until they do.
 
-        Raises what `step` raises, `StepHandleError` `member_not_one`
+        Raises what `step` raises, `StepHandleError` `repeated_loop`
         where a block repeats the loop, and `ValueError` for a piece a
         member of a block drew, which a `Piece` does not name."""
 
@@ -4446,7 +4519,7 @@ class Doc:
         """What KIND of node `node` is: one stable word per recipe
         node, and the read half of the `Node.*` constructor family.
 
-        The vocabulary, in full: `profile`, `extrude`, `revolve`,
+        The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
         `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
@@ -5312,6 +5385,8 @@ class SegTag:
     LoftSectionVertex: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Leg: Final[SegTag]
+    LegJoint: Final[SegTag]
     Band: Final[SegTag]
     BandRim: Final[SegTag]
     Meridian: Final[SegTag]
@@ -6391,12 +6466,13 @@ class Evaluation:
 
     def coincidences(self, node: NodeId) -> list[Coincidence]:
         """The coincidences `node` decided from values (D10), in
-        decision order, each with what the coincidence door decided
-        about it. A node with no value raises as `value` does. The
-        door replays on the token the run was evaluated with
-        (`evaluate`'s `cancel=`): once that token is canceled, whether
-        before the run finished or after, it raises `ChecksError` with
-        `variant == "canceled"`, as `run_checks` does."""
+        decision order, a `⊔`'s census's rows between its members among
+        them, each with what the coincidence door decided about it. A
+        node with no value raises as `value` does. The door replays on
+        the token the run was evaluated with (`evaluate`'s `cancel=`):
+        once that token is canceled, whether before the run finished or
+        after, it raises `ChecksError` with `variant == "canceled"`, as
+        `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
     def order(self) -> list[NodeId]:
@@ -6776,21 +6852,26 @@ class Mate:
     placed or built there, never the world's frame. The kind is the primitive: plane to
     plane rests, axis to axis is coaxial, frame to frame coincides,
     point to point is a ball, direction to direction is parallel. A
-    plain plane mate equates outward normals; a flip
-    (`PoseDef.flip(PoseDef.plane(...))`) on either side turns one round,
-    so two faces resting against each other are a plane mate with one
-    side flipped, either side, the one contact. A mate holds no number: what
-    it leaves free is set by a `MateValue`, and a standoff is a slide of the
-    target plane along its own normal.
+    mate holds no number: what it leaves free is set by a `MateValue`,
+    and a standoff is a slide of the target plane along its own normal.
+
+    `sense=` is the contact's `MateSense`, held by a plane, an axis or a
+    direction mate and by no other: `MateSense.Opposed` for two faces
+    resting against each other, `MateSense.Same` for two laid flush, or two
+    axes or directions running one way. It has no default: a plane, axis
+    or direction mate written without one, or a point or frame mate
+    written with one, refuses `mate_unoriented`. A frame turned over is a
+    flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+    its plane, axis or direction reversed by an odd count of flips refuses
+    `mate_reversed`, naming the sense to write: the mate holds the sense.
 
     `orient=` is the mate's `Orientation`: where the copy's axes lie
-    along the target space's, read beside a mate fixing a direction (a
-    plane, an axis, a direction); a point or a frame mate written with
-    any other refuses `mate_unoriented`. Unwritten (`None`), the
-    gestures `Doc.constrain` and `Doc.place_mated` write the one nearest
-    where the copy stands, turned toward the mated direction; every
-    other door (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`)
-    reads no geometry and writes the identity.
+    along the target space's, held beside the sense, so written only
+    with one (`ValueError` otherwise). Unwritten (`None`), the gestures
+    `Doc.constrain` and `Doc.place_mated` write the one nearest where the
+    copy stands, turned toward the mated direction; every other door
+    (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`) reads no
+    geometry and writes the identity.
 
     Where it is added, the door refuses an `on` that does not read the
     copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -6803,6 +6884,7 @@ class Mate:
         on: _PoseRead,
         to: _PoseRead,
         *,
+        sense: Optional[MateSense] = None,
         orient: Optional[Orientation] = None,
     ) -> None: ...
     @property
@@ -6814,11 +6896,22 @@ class Mate:
         """The pose the copy's is equated with: a `RoleRead` where it
         reads through a role."""
     @property
+    def sense(self) -> Optional[MateSense]:
+        """The sense, as written: `None` where none is."""
+    @property
     def orient(self) -> Optional[Orientation]:
         """The orientation, as written: `None` where none is."""
     def __eq__(self, other: object) -> bool:
-        """BIT-exact: the same poses, the same class, the same
-        orientation, both unwritten or both written alike."""
+        """BIT-exact: the same poses, the same sense and the same
+        orientation, each unwritten or written alike."""
+
+class MateSense:
+    """A mate's sense: `Same`, the copy's plane, axis or direction the
+    target's way, or `Opposed`, against it — two faces resting on each
+    other are a plane mate `Opposed`."""
+
+    Same: Final[MateSense]
+    Opposed: Final[MateSense]
 
 _SignedAxis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -7040,7 +7133,11 @@ class MateFault:
     `slides_do_not_span` where the written slides do not span what the
     mate leaves). `mate_backwards` names the `mate`, the orientation it
     was written with (`orient`) and the one to `write`; `mate_unoriented`
-    the `mate`, a point or a frame mate written with an orientation."""
+    the `mate` and its `on_kind`, a plane, axis or direction mate written
+    without a sense or a point or frame mate written with one;
+    `mate_reversed` the `mate`, the `side` reading its plane, axis or
+    direction reversed by an odd count of flips, and the `sense` to
+    write."""
 
     @property
     def variant(self) -> str: ...
@@ -7085,6 +7182,15 @@ class MateFault:
     def orient(self) -> Optional[Orientation]: ...
     @property
     def write(self) -> Optional[Orientation]: ...
+    @property
+    def sense(self) -> Optional[MateSense]:
+        """The sense to write, where a side of the mate reads its plane,
+        axis or direction reversed (`mate_reversed`)."""
+    @property
+    def var(self) -> Optional[Var]:
+        """The variable a reversed side reads (`mate_reversed`), the one
+        to read unflipped. A handle off the refusal: its `kind` is not
+        read, `None`."""
     @property
     def what(self) -> Optional[str]:
         """What a lever's unbounded face is, in its own words."""
@@ -7930,8 +8036,8 @@ class Coincidence:
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or
-    `smooth_join`. A `profile_junction` row is `tangent` or `cusp`
+    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`,
+    `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

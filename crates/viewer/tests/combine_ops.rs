@@ -3726,6 +3726,8 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
     doc = next;
     let (next, profile_b) = common::inserted(&doc, common::square(0.02), tol);
     doc = next;
+    let (next, path) = common::inserted(&doc, common::straight_path(0.05), tol);
+    doc = next;
     let (next, ring) = common::inserted(
         &doc,
         Node::Profile(ProfileProgram {
@@ -3927,9 +3929,8 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
             "sweep",
             Node::Sweep {
                 profile: profile.into(),
-                path: profile_b.into(),
-                stations: Formula::count(8),
-                v_degree: Formula::count(3),
+                path: path.into(),
+                heading: common::ang(0.0),
             },
         ),
     ];
@@ -3991,8 +3992,7 @@ fn the_body_seat_is_the_operand_doors_body_slot() {
 /// each candidate of `the_body_seat_is_the_operand_doors_body_slot` the
 /// seat admits is shelled, the document evaluated once without a panic,
 /// and each candidate evaluates and its shell receives it as a body.
-/// The two exceptions are the candidate's own, and exact: the sweep
-/// refuses at its frontier and poisons its shell, and the empty
+/// The one exception is the candidate's own, and exact: the empty
 /// intersection is the typed ∅, which its shell refuses as an empty
 /// operand. A shell that received a body may still refuse its own
 /// geometry (`NodeErrorKind::Shell`, a loft's faces say); any other
@@ -4041,15 +4041,6 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
     for (name, candidate, shell) in shells {
         let (own, read) = (eval.result(candidate), eval.result(shell));
         let as_expected = match name {
-            "sweep" => {
-                matches!(
-                    own,
-                    Some(NodeResult::Failed(NodeError {
-                        kind: NodeErrorKind::CurvedSolidFrontier { .. },
-                        ..
-                    }))
-                ) && matches!(read, Some(NodeResult::Poisoned { through }) if *through == candidate)
-            }
             "empty intersect" => {
                 matches!(own, Some(NodeResult::Ok(_)))
                     && matches!(

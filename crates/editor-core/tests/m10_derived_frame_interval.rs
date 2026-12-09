@@ -155,13 +155,13 @@ fn cap_plane(site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> editor_core
 }
 
 /// **`body` seated on `to`**: a copy of it whose start cap rests on the
-/// plane `to`, at rest in that plane, under `orient`. Returns the
+/// plane `to`, at rest in that plane, under `sensed`. Returns the
 /// placement.
 fn seated_as(
     r: &mut Recorder,
     body: RecipeNodeId,
     to: editor_core::Operand,
-    orient: editor_core::Orientation,
+    sensed: editor_core::Sensed,
 ) -> RecipeNodeId {
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(body),
@@ -171,35 +171,48 @@ fn seated_as(
         editor_core::Mate {
             on: cap_plane(body, body, CapEnd::Start).into(),
             to: to.into(),
-            orient,
+            sensed: Some(sensed),
         },
         at_rest(),
     );
     placement
 }
 
-/// [`seated_as`] on a plane facing up: the start cap faces the plane's
-/// normal unflipped, so the copy stands upended, its `z` along `−z`.
+/// [`seated_as`] on a plane facing up, the same way: the start cap
+/// faces the plane's normal, so the copy stands upended, its `z` along
+/// `−z`.
 fn seated(r: &mut Recorder, body: RecipeNodeId, to: editor_core::Operand) -> RecipeNodeId {
-    let upended = editor_core::Orientation::new(
-        editor_core::SignedAxis::PlusX,
-        editor_core::SignedAxis::MinusZ,
-    )
-    .expect("x and z lie along two axes");
-    seated_as(r, body, to, upended)
+    seated_as(r, body, to, upended(editor_core::MateSense::Same))
 }
 
-/// `body`'s start-cap plane slid `by` up its own z and turned to face
-/// up it: the plane a copy of `body` rests on to stand `by` up.
+/// `sense` under the orientation that stands a copy upended.
+fn upended(sense: editor_core::MateSense) -> editor_core::Sensed {
+    editor_core::Sensed {
+        sense,
+        orient: editor_core::Orientation::new(
+            editor_core::SignedAxis::PlusX,
+            editor_core::SignedAxis::MinusZ,
+        )
+        .expect("x and z lie along two axes"),
+    }
+}
+
+/// `body`'s start-cap plane slid `by` up its own z, still facing down
+/// it: the plane a copy of `body` rests on, opposed, to stand `by` up.
 fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
     use editor_core::pose::{PoseDef, PoseRole, RoleRead};
     let start = || cap_plane(body, body, CapEnd::Start);
-    let down = editor_core::Operand::Pose(Box::new(PoseDef::Slide {
+    editor_core::Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(start()),
         along: RoleRead::through(start(), PoseRole::Normal),
         by: Formula::neg(by).expect("a length negates"),
-    }));
-    fixture::flip(down)
+    }))
+}
+
+/// [`seated_as`] on [`raised`], opposed and upended.
+fn seated_raised(r: &mut Recorder, body: RecipeNodeId, by: Formula) -> RecipeNodeId {
+    let to = raised(body, by);
+    seated_as(r, body, to, upended(editor_core::MateSense::Opposed))
 }
 
 /// **The derived-placement document**: a unit box whose HEIGHT is the
@@ -245,7 +258,7 @@ pub(crate) fn boss_on_widened_authored_frame(half: f64) -> (ProfileDoc, RecipeNo
         distance: len(0.25),
     });
     let z0 = Formula::named(VarName::from_static("z0"), Dimension::Length);
-    let placed = seated(&mut r, boss, raised(boss, z0));
+    let placed = seated_raised(&mut r, boss, z0);
     (r.doc, placed)
 }
 
@@ -266,7 +279,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
         distance: len(1.0),
     });
     let lift = Formula::named(VarName::from_static("lift"), Dimension::Length);
-    let lifted = seated(&mut r, cube, raised(cube, lift));
+    let lifted = seated_raised(&mut r, cube, lift);
     let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 0.5,
     )])));
@@ -280,7 +293,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
         &mut r,
         boss,
         cap_plane(lifted, cube, CapEnd::End),
-        editor_core::Orientation::IDENTITY,
+        editor_core::Sensed::new(editor_core::MateSense::Same),
     );
     r.doc
 }

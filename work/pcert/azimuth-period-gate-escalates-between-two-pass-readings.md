@@ -65,3 +65,7 @@ fitted/general lane, now the item's whole subject.
 - Moved to PCTAIL (`work/pctail/`) by `git mv`, id and body unchanged: whose ground is `geom-brep`'s `pcurve_cache.rs` (the row names its PCERT overlap). CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## A pose that reads it (2026-12-05)
+
+`mesh`'s `chords::tests::spun_pair(1e-4, 0.0)` (the tilted pair of `sweep`'s `tilted_sphere_pair`: two `y`-poled unit balls, the second leaning `0.7 + d` toward `y`, their circle about `1.4·d` from the first's pole) at ε 10⁻¹²: the union refuses `ResultInvalid { NotFinished { Pcurve { Certify { half_edge, error: Escalated { check: AzimuthPeriod, sample: 0, cause: Indeterminate { margin: 1.2496670365180762e-12, band: { zero: 1e-12, escalate: 1e-11 }, predicate: "pcurve_azimuth_period" } } } } } }`. The same pose spun three sixteenths of a turn about the line of centres builds, as does every other `d` from 10⁻² to 10⁻⁶ at that ε. PR 8331's rows pass over that pose at ε 10⁻¹², pinned to this refusal. Which lane reads it is not yet measured.

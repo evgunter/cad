@@ -245,6 +245,16 @@ where
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
+                    ValuePayload::Path(chain) => {
+                        d.u64(23);
+                        for leg in chain.legs() {
+                            d.sc(leg.from.x);
+                            d.sc(leg.from.y);
+                            d.sc(leg.to.x);
+                            d.sc(leg.to.y);
+                            d.sc(leg.length());
+                        }
+                    }
                     // The measured quantity IS a lane value, so it is
                     // digested through the same value-channel bracket
                     // every coordinate takes.

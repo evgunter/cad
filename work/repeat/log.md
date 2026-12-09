@@ -38,3 +38,24 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
     - evidence added to GREEN's `Debug`-digest class row.
   - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
   - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.
+
+- 2026-12-06: unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) closed, PR 8576.
+  - Dual FULL review on two Opus 5.5 reviewers. The one MAJOR was the routing of validation refusals to the written loop and member, now fixed and tested end to end. `gate ok` was green at f21433da.
+  - Its implementer opened PYDOOR's `python-authors-a-path-and-a-sweep`, whose trigger had closed, to clear `work.py lint`, which was red on main.
+  - Ev questioned the run check on `[ev]` PR 8561. It now compares only what the walk's refusals read, and decides grammar only.
+  - Ev's follow-up ("suspicious of this information flow existing at all") went to two designers. They agreed on `[ev]` PR 8600: retire the fillet run-out's takeover of the next leg's name, so a segment is named by the step that draws it.
+  - Ev answered "looks good", and asked for structure that makes the flow hard to represent, since it has crept back at least 3 times. That is round 2 with the same designers.
+  - Unit 4 (runs) waits on 8561 and 8600.
+
+- 2026-12-06: `[ev]` PR 8600, the one-namer rule. Ev replied "the diff looks good, i think", leaning to designer A on spans (a step's edges are the pieces it owns).
+  - The orchestrator's merge was blocked by a permission check, so the merge is left to Ev.
+  - Filed the five-unit build: `a-fillet-takes-no-legs-segment` → `the-walk-emits-a-per-step-schedule-of-pieces` → `the-replay-fills-the-walks-schedule` → `a-steps-edges-are-the-pieces-it-owns`, plus `no-test-compares-two-namers`. Unit 1 is parked on PR 8600.
+  - Filed Ev's suggestion as a design issue: `a-plain-fillet-might-give-way-to-fused-fillet-verbs`.
+  - Unit 4 (runs) is re-parked on 8561 and `a-steps-edges-are-the-pieces-it-owns`.
+- 2026-12-06: Ev merged `[ev]` PR 8600. Unit `a-fillet-takes-no-legs-segment` is dispatched (Opus implementer, single FULL review).
+- 2026-12-06: PR 8642 merged (unit 1, the run-out takeover gone, both Check-first cases real: case B fixed, case A an interim `ArcLegOnBoundArrival` refusal pending `[ev]` PR 8631). Single FULL review found no MAJOR; fix pass filed `work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth`. Fused-fillet question weighed by two designers and put to Ev on `[ev]` PR 8631 (keep `fillet`; an open corner becomes a lattice state). Unit 2 `the-walk-emits-a-per-step-schedule-of-pieces` dispatched.
+- 2026-12-06: PR 8664 merged (unit 2, the walk's schedule; single FULL, no MAJOR; fix pass collapsed the open corner into `Walk::pending`). Unit 3 `the-replay-fills-the-walks-schedule` dispatched.
+- 2026-12-06: PR 8671 merged (unit 3, the replay fills the walk's schedule; dual FULL, no MAJOR; fix pass made every walk/replay disagreement one fault, `ScheduleDisagrees`, and filed `the-walk-and-the-pen-each-refuse-the-order`). Unit 4 `a-steps-edges-are-the-pieces-it-owns` dispatched.
+- 2026-12-07: PR 8680 merged (unit 4, a step's edges are the pieces it owns; single FULL, no MAJOR; fix pass derived `ReplayStructure`'s spans from `pieces` and deleted the fill-timed spans). Unit 5 `no-test-compares-two-namers` dispatched.
+- 2026-12-07: PR 8696 merged (unit 5: the two-namer comparisons in `chain_shape_random` dropped, checks against geometry, refusals and the program's verbs kept; new property test `a_fillet_at_a_corner_renames_no_other_steps_piece`). **The one-namer build is complete** (PRs 8642, 8664, 8671, 8680, 8696). Filed `a-close-to-start-lists-a-leg-it-never-draws` (P2 E). Closed `main-red-the-guides-selecting-doctests-lack-a-pieces-member`, already fixed by f04d5faa96. REPEAT's remaining P1s are parked on `[ev]` PR 8561 (runs, ring); `[ev]` PR 8631 (open-corner lattice states) is also with Ev.
+- 2026-12-07: added the `AuthoredStep::after` two-producer hazard to PYDOOR's `python-writes-each-k-around-a-loop-or-a-run`. REPEAT hands back **ready** (P2+ rows remain dispatchable): every open P1 (runs, ring) waits on `[ev]` PR 8561, and `[ev]` PR 8631 is with Ev.

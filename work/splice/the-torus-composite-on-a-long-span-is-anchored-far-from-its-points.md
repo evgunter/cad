@@ -32,3 +32,15 @@ These bounds were 4e-8 to 1e-6 with the form about the centre. The top circles o
 
 **At `Interval` the ring walk's halving meets the same width.** On a 100 m by 1 cm ring, a cubic leaving the outer equator at a sine of `10⁻²` (`crossing_parameter_rows::leaving_the_equator`) is refused at `Interval` as a window over the span: `Touch(spline_composite_root_on)`, the stored point reading 5.3e-9 m off. The halving stops where the form's enclosure no longer proves a sign. Its bracket is then wider than the band over the sine, and its middle reads off. At `f64` the same crossing stands 0.0008 zero bands from the residual's root. On the 100 m by 0.1 m ring it is stored at `Interval` at both sines. The posed form's `C` rounds at about `u·R²` (its anchor's squares), and that width is what this row's anchor would also have to shrink. Not measured on main.
 
+
+## 2026-12-06 — evidence from a parallel fix (SHELL orchestrator)
+
+SHELL dispatched the parent row (`the-torus-composite-bounds-…`) at 07:38Z. It did so before SPLICE's claim reached main, so the same row got a second, independent fix: PR 8531, branch `shell/torus-core-composite`, head `a29f61f2c2`, built on main `58b3cb05` and closed unmerged once PR 8520 landed. Its shape is a different answer to this row's "Wanted". There is no anchor. Each certified torus reader takes the coefficient-wise MEET of two readings of the same quartic: about the centre, and about the tube (`A² + 4R²W²(Z² − r²W²)`, `A = |G|² − (R²+r²)W²`). It covers `canonical_composite`, `implicit_composite`, `piece_rows`, `spline_implicit::curved` and `curve_face::end_root`.
+
+What its reviews measured (one complete, one interrupted when PR 8520 landed):
+- Every numerator Bernstein coefficient enclosed the exact-rational value. Tori: thin (5, 0.06), (10, 0.2), (1000, 1), (999, 1); fat (2, 1.5); spindle (1, 1.5); horn (1, 1). Carriers: coaxial, meridian, Villarceau, near-axis and tilted circles, plus rational and polynomial cubics. Frames: the chart frame and a placed, tilted frame.
+- With the meet, the within-band reader read Within on 90 of 96 ring cases (8 rings × coaxial/meridian × 3 ε × 2 scalars), against main's 86 of 96, and lost none. That let PR 8531 retire the torus closed forms. The remaining refusals were 1e-12 meridians with b < w (b 2.27e-12, w 3.41e-12).
+- The residual was about 4·u·R on (1000, 1). The cost was +20% to +55% per composite call and no measurable change at row level.
+- A tube-only mutant survived its oracle row: thin rings do not exercise the centre half. A spindle-apex row is needed for that.
+
+The meet is not posed per span, so it does not depend on the span's length. That makes it a candidate for this row. The branch, its oracle row (`compose::tests::a_thin_torus_composite_encloses_the_exact_form_at_its_rounding`) and the reviewer's exact-coefficient probe are there to take or leave.

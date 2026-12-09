@@ -22,7 +22,7 @@ use crate::vertex_section::VertexRefusal;
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder` and `Cone`. A face of any other kind
+/// arm — `Plane`, `Cylinder` and `Cone` ([`armed`]). A face of any other kind
 /// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
@@ -60,24 +60,17 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
             .surface()
             .map_err(|crate::Pending| SplitReduceError::PendingFace { face: face_key })?;
         let kind = surface.kind();
-        match kind {
-            geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => {}
-            geom::SurfaceKind::Sphere
-            | geom::SurfaceKind::Torus
-            | geom::SurfaceKind::Spindle
-            | geom::SurfaceKind::Nurbs
-            | geom::SurfaceKind::Approx => {
-                if !reach_clears(
-                    crate::census::face_reach_toward(body, face_key, band, plane.normal),
-                    plane,
-                    band,
-                ) {
-                    return Err(SplitReduceError::CurvedBooleanUnsupported {
-                        face: face_key,
-                        kind,
-                    });
-                }
-            }
+        if !armed(kind)
+            && !reach_clears(
+                crate::census::face_reach_toward(body, face_key, band, plane.normal),
+                plane,
+                band,
+            )
+        {
+            return Err(SplitReduceError::CurvedBooleanUnsupported {
+                face: face_key,
+                kind,
+            });
         }
     }
     for view in body.edge_views() {
@@ -102,6 +95,26 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(())
+}
+
+/// **Whether the split executes a face's `(kind × plane)` arm**: a
+/// plane, a cylinder or a cone, which [`carrier_gate`] lets the plane
+/// cut. Every other kind passes the gate only clear of the plane.
+///
+/// The finish's half-space postcondition reads the same set
+/// (`super::finish::held_in_half_space`): each armed kind is ruled, its
+/// offset from a plane affine along each ruling, so a face of it is read
+/// by its edges, and a face of any other kind by its reach. A kind armed
+/// here must therefore be ruled, or that read reads it wrongly.
+pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
 }
 
 /// Whether the plane certainly misses an edge: behind its own reach
@@ -144,9 +157,48 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 /// normal, less the boolean sweep's pad, decided definitely positive.
 /// No reach (an entity the reach lane cannot bound) answers `false`.
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
-    let Some((lo, hi)) = reach else {
-        return false;
-    };
+    reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
+        matches!(
+            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// K name: a finished side's face reach, its gap from the split plane on
+/// the side's side (metres).
+const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
+
+/// Whether the plane certainly misses a reach on `side`, the reach lying
+/// wholly there: [`reach_clears`] read toward that side alone. `On`
+/// clears nothing.
+pub(super) fn reach_clears_on<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    side: PlaneSide,
+    band: Band,
+) -> bool {
+    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+        PlaneSide::Above => Some(above),
+        PlaneSide::Below => Some(below),
+        PlaneSide::On => None,
+    });
+    gap.is_some_and(|gap| {
+        matches!(
+            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// A reach's gaps from the plane above and below it, each less the
+/// boolean sweep's pad.
+fn reach_gaps<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> Option<(T, T)> {
+    let (lo, hi) = reach?;
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     // The reach is `n·p`, and the world origin's own offset from the
     // plane turns it into `n·(p − q)`.
@@ -155,11 +207,7 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
         plane.normal.get(),
         Point3::new(T::zero(), T::zero(), T::zero()),
     );
-    let gap = (lo + origin).max(T::zero() - (hi + origin)) - pad;
-    matches!(
-        decide(SPLIT_GATE_BOX_SIDE, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    )
+    Some((lo + origin - pad, T::zero() - (hi + origin) - pad))
 }
 
 /// F6: classify every vertex against the plane through the
@@ -318,10 +366,9 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 ///   structure, so they cross the plane at one point: the later crossing
 ///   lands on the earlier's point and shares its key, as an op's copies
 ///   of one vertex do. Each half-pair then ends on one key at both
-///   bounds, which owes no record only while the census's
-///   `ee_collinear_lane` takes shared bounds as one segment; without that
-///   exemption, the operand's `EdgeEdge` record of the pair is owed on
-///   both half-pairs, carried through the split's lineage.
+///   bounds, and the census infers no record from shared bounds, so the
+///   operand's `EdgeEdge` record of the pair is owed on both half-pairs,
+///   carried through the split's lineage.
 ///
 /// Every split is certified by `split_edge` itself (the span's place of
 /// the parameter and the children's re-certification). New vertices are
@@ -330,7 +377,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// Their verdicts are cached without re-measuring. Returns each piece a
 /// split minted with the edge it was split from, `(new edge,
 /// divided-from edge)` in mint order, each checked as it was minted
-/// ([`SplitReduceError::LineageRow`] where an earlier row names it).
+/// ([`SplitReduceError::LineageRow`] where an earlier row names it), and
+/// each edge the reading found lying in the plane with the margin that
+/// decided it (`Pose::Lies`), which the split's row of the edge carries
+/// (`super::edge_in_plane`).
 pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     plane: &SplitPlane<T>,
@@ -340,7 +390,14 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         &SecondaryMap<VertexKey, ()>,
     ),
     tol: Tol,
-) -> Result<crate::lineage::SplitEdgeDivisions, SplitReduceError> {
+) -> Result<
+    (
+        crate::lineage::SplitEdgeDivisions,
+        BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
+    ),
+    SplitReduceError,
+> {
+    let mut lies = BTreeMap::new();
     let mut pieces =
         crate::lineage::SplitEdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(None));
     let band = geom_core::Band::linear(tol)?;
@@ -349,8 +406,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     // split child's remaining crossing is handled through the parent's
     // root list below).
     let snapshot: Vec<_> = body.edges().map(|(k, e)| (k, e.clone())).collect();
-    // The crossing minted on each segment, by its two ends' point keys.
-    let mut segment_crossings: BTreeMap<[PointKey; 2], PointKey> = BTreeMap::new();
+    // The crossing minted on each segment, by its two ends' point keys:
+    // a later line edge on the segment lands its crossing on that
+    // vertex's point key.
+    let mut segment_crossings: BTreeMap<[PointKey; 2], VertexKey> = BTreeMap::new();
     for (edge_key, edge) in snapshot {
         let start = |body: &Body<T>, he, slot| {
             crate::live::linked(
@@ -396,8 +455,11 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         }
         let (roots, at_end) =
             match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
-                Ok(None) => continue,
-                Ok(Some(found)) => found,
+                Ok(Err(margin)) => {
+                    lies.insert(edge_key, margin);
+                    continue;
+                }
+                Ok(Ok(found)) => found,
                 Err(fault) => return Err(refused(fault)),
             };
         // Sides decided opposite past the band: both offsets read off the
@@ -436,7 +498,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             // attached; the typed Euler error stays nested whole.
             let landing = segment.and_then(|ends| segment_crossings.get(&ends).copied());
             let created = match landing {
-                Some(point) => body.split_edge_onto(target, t, body.points[point], tol),
+                Some(onto) => body.split_edge_onto(target, t, onto, tol),
                 None => body.split_edge(target, t, tol),
             }
             .map_err(|source| SplitReduceError::CrossingInsertion {
@@ -444,14 +506,8 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
                 endpoints: (u, v),
                 source: Box::new(source.from_driver()),
             })?;
-            match (landing, segment) {
-                (Some(point), _) => body
-                    .share_point(&[created.vertex], point)
-                    .unwrap_or_else(|| unreachable!("{point:?} holds the segment's crossing")),
-                (None, Some(ends)) => {
-                    segment_crossings.insert(ends, created.point);
-                }
-                (None, None) => {}
+            if let (None, Some(ends)) = (landing, segment) {
+                segment_crossings.insert(ends, created.vertex);
             }
             sides.insert(created.vertex, PlaneSide::On);
             on_vertices.push(created.vertex);
@@ -461,7 +517,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             target = created.new_edge;
         }
     }
-    Ok(pieces)
+    Ok((pieces, lies))
 }
 
 /// **A crossing the split stores**: a solved root as the table read it,
@@ -482,9 +538,7 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
         .stored(span, surface, band)
         // Inside the span at every candidate within its reach, by the
         // table's placement: the split's interiority follows, and the
-        // bound is dropped. A searched door that states no reach was
-        // placed on the candidate alone
-        // (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
+        // bound is dropped.
         .map(|stored| stored.into_parts().0)
         .map_err(|why| {
             let door = match place {
@@ -494,7 +548,8 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
             };
             match why {
                 StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
-                | StoreRefusal::FlatSlope(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
+                | StoreRefusal::FlatSlope(Some(diag))
+                | StoreRefusal::Unbracketed(Some(diag)) => fault(door, MeetFault::Escalated(diag)),
                 StoreRefusal::FlatSlope(None) => fault(
                     door,
                     MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
@@ -515,6 +570,12 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                     },
                 ),
                 StoreRefusal::Desync => fault(door, MeetFault::Desync),
+                StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => fault(
+                    door,
+                    MeetFault::Contradiction {
+                        readings: StoreRefusal::UNHELD,
+                    },
+                ),
             }
         })
 }
@@ -524,7 +585,7 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
 type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
 
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
-/// `None` where the carrier lies in the plane or is apart from it; else
+/// `Err` of the deciding margin where the carrier lies in the plane; else
 /// the parameters strictly inside the span, ascending, and whether a
 /// meeting sits at an end. With an end `recorded` on the plane, a
 /// placement window at an end (a root in band of it, or two roots in band
@@ -541,7 +602,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     ends_recorded: (bool, bool),
     band: Band,
-) -> Result<Option<EdgeRoots<T>>, CrossWhy> {
+) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy> {
     let recorded = ends_recorded.0 || ends_recorded.1;
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
         let mut roots = Vec::new();
@@ -570,13 +631,13 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
                 OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
             }
         }
-        Ok(Some((roots, at_end)))
+        Ok(Ok((roots, at_end)))
     };
     match cross(&Span::new(carrier, params), surface, band) {
         Ok(found) => match found.pose {
-            Pose::Lies => Ok(None),
+            Pose::Lies(margin) => Ok(Err(margin)),
             // No meeting: sides decided opposite across it contradict it.
-            Pose::Apart => Ok(Some((Vec::new(), false))),
+            Pose::Apart => Ok(Ok((Vec::new(), false))),
             Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_) => read(found.meetings, false),
         },
         Err(refusal) => {
@@ -670,7 +731,7 @@ mod tests {
         let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
         let own = read((true, false));
         assert!(
-            matches!(&own, Ok(Some((roots, true))) if roots.is_empty()),
+            matches!(&own, Ok(Ok((roots, true))) if roots.is_empty()),
             "the start's vertex recorded: {own:?}"
         );
         for recorded in [(false, true), (false, false)] {

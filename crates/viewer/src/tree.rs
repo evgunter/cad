@@ -197,6 +197,10 @@ pub enum RowStatus {
     /// The node has no entry in this evaluation: past a cancelation's
     /// completed prefix, or never scheduled.
     Unevaluated,
+    /// **The node has no result to wear**: a `new_space()`
+    /// ([`crate::graph::is_new_space`]), which defines a space, holds
+    /// nothing and is never evaluated, under a run or before one.
+    NoResult,
 }
 
 impl RowStatus {
@@ -208,6 +212,7 @@ impl RowStatus {
             Self::Failed { .. } => "FAILED",
             Self::Poisoned { .. } => "POISONED",
             Self::Unevaluated => "—",
+            Self::NoResult => "no result",
         }
     }
 
@@ -231,7 +236,7 @@ impl RowStatus {
     /// every row's badge including `ok`.
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Ok | Self::Unevaluated | Self::Poisoned { .. } => Tone::Advisory,
+            Self::Ok | Self::Unevaluated | Self::NoResult | Self::Poisoned { .. } => Tone::Advisory,
             Self::Failed { .. } => Tone::Actionable,
         }
     }
@@ -1149,7 +1154,7 @@ pub(crate) fn row(
             None,
             evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
         ),
-        RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
+        RowStatus::Poisoned { .. } | RowStatus::Unevaluated | RowStatus::NoResult => (None, None),
     };
     TreeRow {
         id,
@@ -1219,6 +1224,7 @@ fn readout_of(
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         | ValuePayload::Datum(_) => None,
     }
 }
@@ -1427,6 +1433,9 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
+    if doc.node(id).is_some_and(crate::graph::is_new_space) {
+        return RowStatus::NoResult;
+    }
     match standing(id, evaluation) {
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
@@ -1451,21 +1460,28 @@ fn status_of(
 /// **Whether `node` has a row**: every node but the world, which is no
 /// feature — it is in every document, is never deleted, and only a
 /// placement's target reads it. The one spelling of the rows'
-/// membership, which [`row_nodes`] and `DocSession::node_row` read.
+/// membership, which [`row_nodes`], `DocSession::node_row` and the
+/// recipe graph's boxes ([`crate::graph`]) read.
 #[must_use]
 pub fn has_row(node: &Node<ProfileProgram>) -> bool {
     !matches!(node, Node::World)
 }
 
 /// **The nodes that have a row** ([`has_row`]), in the rows' order:
-/// the run's order where there is a run, the document's where there is
-/// none.
+/// the run's order where there is a run, then the nodes it schedules
+/// nowhere (a `new_space()`) in the document's; the document's where
+/// there is none.
 fn row_nodes<'d>(
     doc: &'d Doc<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
 ) -> impl Iterator<Item = (RecipeNodeId, &'d Node<ProfileProgram>)> {
     let order: Vec<RecipeNodeId> = match evaluation {
-        Some(ev) => ev.order.clone(),
+        Some(ev) => {
+            let ordered: std::collections::BTreeSet<RecipeNodeId> =
+                ev.order.iter().copied().collect();
+            let unordered = doc.ids().into_iter().filter(|id| !ordered.contains(id));
+            ev.order.iter().copied().chain(unordered).collect()
+        }
         None => doc.ids().to_vec(),
     };
     order.into_iter().filter_map(|id| {
@@ -1739,6 +1755,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::PoseDegenerate { .. }
         | NodeErrorKind::PoseScalar { .. }
         | NodeErrorKind::Profile(_)
+        | NodeErrorKind::RepeatedProfile { .. }
         | NodeErrorKind::ProfileReplay { .. }
         | NodeErrorKind::ProfileLaneReplay { .. }
         | NodeErrorKind::Trace(_)
@@ -1754,7 +1771,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Motion(_)
         | NodeErrorKind::Skin(_)
         | NodeErrorKind::Loft(_)
-        | NodeErrorKind::CurvedSolidFrontier { .. }
+        | NodeErrorKind::PathSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }
@@ -1826,7 +1843,8 @@ fn blamed_mates(fault: &MateFault) -> Vec<RecipeNodeId> {
         | MateFault::Unleverable { mate, .. }
         | MateFault::KindsDiffer { mate, .. }
         | MateFault::Backwards { mate, .. }
-        | MateFault::Unoriented { mate }
+        | MateFault::Unoriented { mate, .. }
+        | MateFault::Reversed { mate, .. }
         | MateFault::SideUnevaluated { mate, .. } => vec![mate.placement],
         MateFault::NoChart { value, .. } | MateFault::ReadUnevaluated { value, .. } => {
             vec![value.placement]
@@ -1900,8 +1918,10 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 ///   is as old as the crate and its history settles nothing;
 ///   `review_gui3_r2::a_document_with_no_result_yet_reads_unevaluated_and_reports_no_faults`
 ///   is the reading held executably.
+/// - [`RowStatus::NoResult`] is not a fault: a `new_space()` has no
+///   result to be bad.
 /// - [`RowStatus::Ok`] is not a fault, and needs no reason beyond
-///   that: it is the state the other three are named against.
+///   that: it is the state the others are named against.
 ///
 /// **A different axis from [`RowStatus::tone`]**, which is why it is a
 /// second reading and not a call to that one: `tone` asks what a
@@ -1913,7 +1933,7 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
-        RowStatus::Unevaluated => false,
+        RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok => false,
     })
 }
