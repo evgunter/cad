@@ -1643,3 +1643,4 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - the present_chart_in guard reads local.vertices ∩ collapsed() (~4619);
   - `Along::collapsed` is built from singular_ends (~2348).
   Worth unifying when you next touch certify_self.
+- 2026-12-09 (from EMBEDSMOOTH): `embedsmooth/lift-corners` adds `Lift::joint_reading(i, exit)` (a joint read as the per-axis hull of the meet and both images' values, per the ratified lift row). It overlaps EMBED's planned `JointWhole` (`embed/joint-lift`, PR 8362); the PR states how the two relate so one can absorb the other.
