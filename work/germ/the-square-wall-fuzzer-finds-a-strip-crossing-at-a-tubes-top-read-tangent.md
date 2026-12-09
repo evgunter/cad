@@ -191,3 +191,12 @@ mismatches, both `Tangent("section_torus_square_wall_fold_half")` at a strip
 crossing at a tube circle's top. Reproduce with
 `CAD_FUZZ_SEED=0x33e7dacf19b10ad1 CAD_FUZZ_EFFORT=1`.
 - 2026-12-08 — another seed, from `heldrecords/lineage-read`'s second measurement (topo, default ε, slow set; base main `c8db2d2be` and head both red on their own seeds): `0xa2f825077488e4ae`, "a strip crossing at a tube circle's top", R 0.2646818022459709, r 0.050793789967557346, (e, z0, rc) (0.3249875862534278, -0.03073682012025207, 0.10141019765839243), tilt 0, `Degeneracy { tangent: 0.017070664160876506, top: 1.099838997653535e-9 }`, `Tangent("section_torus_square_wall_fold_half")`.
+
+## 2026-12-09 — another seed (TANG, branch `tang/pinch-u2d-star`)
+
+The same reading at `CAD_FUZZ_SEED=0xff44bb3f1e1b5458 CAD_FUZZ_EFFORT=1`,
+default ε, on a branch that touches only the node pass: a strip
+crossing at a tube circle's top, `R 17.0401282414605`,
+`r 14.212125505694905`, `(e, z0, rc) (-19.04110031842965,
+17.684914058122338, 4.008010673402515)`, tilt `1.12e-12`, read
+`Tangent("section_torus…")` with `top 3.07e-9`.
