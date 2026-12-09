@@ -459,3 +459,60 @@ Unchanged by the window experiment. Filed on EMBEDCORNER as
 
 I would take 1 with the pole argument, because it keeps one window door.
 The orchestrator places it.
+
+## 2026-12-09: option 1's pole argument does not hold (EMBEDSMOOTH lane bracket)
+
+The orchestrator took option 1 with the pole argument (de7e294a67). It
+was not built: no argument for `u` at a pole holds once the allowance
+is positive.
+
+**Measured** (temporary print in `window_of`'s sphere arm, removed):
+each of the bracket's twelve corner spheres at 0.249 has one loop of
+three steps that closes in the chart (`Lift::closes_in_chart`), and
+`measured_allowance` is `4.42e-16` m. That is not zero, so the slack
+argument is in play.
+
+**Why `u` has no window at a pole.** The fold's superset argument
+(`cover::PeriodicChartWindow`, "the slack") pulls each true boundary
+point `C(t)` back through its nearest surface point `q`. It then bounds
+`q`'s azimuth against `S(P(t))`'s by the chord on the parallel the two
+points stand on: `δu ≤ π·2a / ρ`, with `ρ = r·cos v`. Every octant
+here has a pole as one corner, where `ρ → 0`. So the face's true
+boundary near that vertex can pass within about `2a` of the pole on
+any azimuth, and the face may then hold points of the polar cap of
+chord radius about `4a` at azimuths outside `[u₀, u₁]`, however
+`[u₀, u₁]` is widened. No rectangle narrower than a whole turn in `u`
+holds that cap, so the window would miss face points (about 1e-15 m
+from the vertex here). That is the unseen ground PR 8114's standard
+forbids. The argument would hold only where the allowance is exactly
+zero, and it is not.
+
+A sphere face clear of both poles does have a sound `u`. Read on the
+widened `v` window, it is the cone row's radius floor:
+`ρ_min = r·cos(max |v|) − 2a`, decided positive. The two points'
+projections then stand at least `2·ρ_min·sin(δu/2)` apart, so
+`δu ≤ π·a/ρ_min` holds, with the whole turn where `ρ_min` does not
+certify. `v` is the meridian circle, `ρ = r`, clamped to
+`[−π/2, π/2]`. But every vertex-blend sphere the blend mints is
+framed with a pole on the patch's corner
+(`sweep::blend::reach`'s vertex arm, `Surface::Sphere { frame: ball.frame, .. }`,
+`reach.rs:1819`), so that arm gives the bracket `v` alone: the 2%
+margin the decision ruled out.
+
+### Options now
+
+1. **Frame the vertex-blend sphere so that its patch holds no pole.**
+   The axis would be normal to the corner's diagonal (an octant then
+   spans `|v| ≤ 45°`). Then the non-pole sphere arm above gives `u` and
+   `v` by the existing argument with `ρ_min = r·cos 45° − 2a`. This
+   lands on BAND's ground (`crates/sweep/src/blend/`) and moves every
+   vertex blend's stored chart: its rows, its pcurves and every
+   receipt or render that reads them. Cost M–L.
+2. **Re-chart in the walk.** `window_of` would read a sphere face in a
+   chart of its own choosing, framed off the face. The cell,
+   region and presentation reads all take the stored chart's rows, so
+   each would need the rows carried over. EMBEDWALK's ground, cost L.
+3. **The budget**, as before: past 132,839 pairs and 40 levels.
+
+The non-pole sphere arm is sound on its own and closes nothing here.
+It is worth building with option 1, not before it.
