@@ -1200,3 +1200,4 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
     - m4: an unfiled 3′ cell.
     - The unreached reasons are filed; arm 3's operand naming is fixed; style.
   - A delta check, then merge.
+- 2026-12-10 — U2d m1: the lane stopped as briefed and found the seam-at-node cases split three ways. Arm 1 (two star edges in one sector) is decidable by the star walk with no new read. Arm 2 (a seam in the sector the partner's rim cuts) needs the sweep's existing seam-side decision plumbed to the node pass. Arm 3 (tangent rims) is second-order. Ruled (b): PR 8825 stays as reviewed; all three arms are pinned refusing; the row is re-banded P1 with arm 1's and arm 2's routes written on it; arm 3 stays out of scope. Arms 1 and 2 are the next unit.
