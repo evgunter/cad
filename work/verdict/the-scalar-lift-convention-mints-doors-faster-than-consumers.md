@@ -2,10 +2,13 @@
 id: the-scalar-lift-convention-mints-doors-faster-than-consumers
 kind: issue
 title: scalar_lift.rs's convention text is stale: a dead work/props pointer, SketchPlane::try_map (deleted), and 'no fallible twin' beside Circle/Ellipse::try_map_scalar
-status: open
+status: closed
 opened: 2026-09-12
 priority: P1
 cost: E
+closed: 2026-12-09
+pr: 8809
+branch: verdict/scalar-lift-docs
 ---
 
 
@@ -322,3 +325,13 @@ module docs: it points at a deleted `work/props/` row, names
 `profile`'s `SketchPlane::try_map` (deleted), and says no `map_scalar`
 rung has a fallible twin, where `Circle`/`Ellipse::try_map_scalar`
 exist (`conic.rs`, consumed in `topo/src/clearance.rs`).
+
+## Closed
+
+PR 8809: `crates/geom/src/scalar_lift.rs`'s module docs now state the
+present tree. The fallible-direction section names the doors that exist
+(`try_map` on `Vec3`/`Mat3`/`Affine3`, `try_map_scalar` on
+`Circle`/`Ellipse` through the sealed `TryLift`). The deleted
+`SketchPlane::try_map` and the dead `work/props/` pointer are gone. The
+payload list no longer claims that `approx.rs`'s rungs go through a
+`from_validated_parts` door.
