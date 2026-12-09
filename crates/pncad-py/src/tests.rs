@@ -6865,6 +6865,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
     ("circle_circle", 2),
+    // One fact: a class of faces an act would leave on one record that
+    // no record it may keep holds (`topo::ClassUnheld`), at the
+    // Boolean's door, a split's finishing merge and import's.
+    ("class_unheld", 3),
     // Two vocabularies naming one geometric relation: a document's
     // declared coincidence (`coincidence_relation_tag`) and the import's
     // snap catalogue (`snap_relation_tag`). Neither is read against the

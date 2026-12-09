@@ -340,12 +340,15 @@ impl core::fmt::Display for ClassUnheld {
                 format!("stands definitely off it (margin {margin:e})")
             }
             ClassReading::Unread(ClassUnread::TwoKinds { own, kept }) => format!(
-                "cannot be bounded against it: its own {own:?} description and the kept \
-                 {kept:?} record are two kinds, which no closed form bounds over a region"
+                "cannot be bounded against it: its own {} description and the kept {} \
+                 record are two kinds, which no closed form bounds over a region",
+                own.name(),
+                kept.name()
             ),
             ClassReading::Unread(ClassUnread::NoBound(kind)) => format!(
-                "cannot be bounded against it: no closed form bounds two {kind:?} \
-                 descriptions over a region"
+                "cannot be bounded against it: no closed form bounds two {} descriptions \
+                 over a region",
+                kind.name()
             ),
             ClassReading::Unread(ClassUnread::RegionUnread) => {
                 "cannot be bounded against it: the region it covers does not read".to_owned()

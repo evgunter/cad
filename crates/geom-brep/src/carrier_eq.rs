@@ -995,10 +995,6 @@ fn reading<T: Decide>(
     })
 }
 
-/// The row two cones' axes are read on before [`displacement_over`]
-/// bounds them: their cosine, decided positive.
-const CLASS_CONE_AXES_ACUTE: &str = "class_cone_axes_acute";
-
 /// **The displacement's upper bound between two descriptions of one
 /// kind over `reach`**: the distance from any point of either carrier in
 /// the ball to the other carrier is at most this. The plane, sphere,
@@ -1045,7 +1041,7 @@ pub fn displacement_over<T: Decide>(
         ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
         (CarrierDesc::Cone { axis: a1, .. }, CarrierDesc::Cone { axis: a2, .. }) => {
             let acute = decide_reported(
-                CLASS_CONE_AXES_ACUTE,
+                "class_cone_axes_acute",
                 Margin::of(a1.get().dot(a2.get())),
                 Band::rounding(),
             );

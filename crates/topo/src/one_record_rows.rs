@@ -583,8 +583,9 @@ mod refusal_side {
             let axis = Vec3::new(0.0, t.sin(), t.cos());
             let centre = Point3::new(0.0, -0.5 * t.sin(), 0.5 - 0.5 * t.cos());
             let got = curved(cylinder(centre, axis, 1.0));
-            if got.is_err() && turned.is_none() {
-                turned = Some((t / eps(), got.unwrap_err().to_string()));
+            if let Err(refusal) = got {
+                turned = Some((t / eps(), refusal.to_string()));
+                break;
             }
         }
         let (t, text) = turned.expect("a tilt of 6ε refuses");
