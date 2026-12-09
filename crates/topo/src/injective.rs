@@ -7736,11 +7736,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// [`present_line_corner`]'s region argument takes it to be; on a sphere
 /// it is the principal sheet, the one a projected row's latitude is read
 /// on. Every other chart is such a rectangle wherever those readings
-/// read it: a cylinder's and a ring torus's never collapse. A spline
-/// chart is passed as one too: its line corner's levers are its net's
-/// speed bounds over the rectangle ([`rect_jet`]), upper bounds wherever
-/// the net collapses, and a derivative a collapse zeroes decides no sign
-/// ([`sign_on`]). A turn wide is not asked here: the one caller,
+/// read it: a cylinder's and a ring torus's never collapse. A turn wide
+/// is not asked here: the one caller,
 /// the line corner, refuses a rectangle that [`wraps`] first, which bars
 /// every width this would.
 ///
@@ -7761,6 +7758,27 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// read, and not that none can. Its row is a unit fixture with no apex
 /// vertex (`focal_rows`'
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
+///
+/// **A spline chart passes, and is not one-to-one.** The line corner's
+/// argument is made in the chart: the face's part of the cell is a part
+/// of `R` whatever the net does with it, so a fold or a crossing of the
+/// net's image moves no step of it. A metre enters it only as an upper
+/// bound, [`on_vertex`]'s gap and the concessions levered by the net's
+/// speed bounds over `R` ([`rect_jet`]), or through a sign a positive
+/// lever keeps, a derivative a collapse zeroes deciding none
+/// ([`leaves_line`], [`sign_on`]). What the apex and the poles break is
+/// step 3's reading of a chart point across the line as off the face,
+/// where it is the face's own point with no vertex in reach to refuse
+/// it (the two cases above). A net has neither case: it has no periodic
+/// axis, so no winding loop reaches a collapse, and its collapses are
+/// sides of its domain, which `R`, the hull of the cell, the line and
+/// the vertex, does not pass, and past which [`rect_jet`] reads nothing.
+/// Where the face's chart region meets a collapsed side it meets it at a
+/// point of its boundary, an edge's or a vertex's (one tier 3 places on
+/// the side, [`Boundary::collapsed`], or one its loop jumps the side
+/// at), whose image is the side's one point, so where `R` reaches it
+/// that feature is in reach and [`only`] admits it only as one the
+/// corner reads.
 fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
@@ -9200,13 +9218,18 @@ pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corn
 ///
 /// The chart gap is levered into metres by `speed`, the chart's speed
 /// bound over the rectangle: exact on a constant-speed chart (a plane's,
-/// a cylinder's), an upper bound on a torus's and on a cone's, whose
-/// speed along `u` is `|v|·sin α` and is taken at the rectangle's far
-/// slant. Along the chart segment between the two points the image
-/// moves by `S_u·du + S_v·dv`, so the sum of the two levered gaps bounds
-/// the metres between them on any chart, its axes square to each other
-/// or not (a spline chart's, an affine frame's), and a gap decided
-/// `Zero` on it is within the band.
+/// a cylinder's), an upper bound on a torus's, on a cone's, whose speed
+/// along `u` is `|v|·sin α` and is taken at the rectangle's far slant,
+/// and on a spline chart's, its net's partials enclosed over the
+/// rectangle ([`rect_jet`]). Along the chart segment between the two
+/// points the image moves by `S_u·du + S_v·dv`, so the sum of the two
+/// levered gaps bounds the metres between them on any chart, its axes
+/// square to each other or not (a spline chart's, an affine frame's),
+/// and a gap decided `Zero` on it is within the band, wherever that
+/// segment lies in the rectangle the speeds bound. The callers hand
+/// `R`'s, and the other edge's end may lie past `R`'s side at the line
+/// by the gap itself, the concession above; there the bound is `R`'s
+/// carried over that gap, which no reading bounds.
 fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) -> bool {
     let off = |i: usize| ((a[i] - b[i]) * at(speed[i])).abs();
     let gap = off(0) + off(1);
@@ -9644,9 +9667,9 @@ enum Reflex {
     /// The curve and the line as one run, read by the curve
     /// ([`run_from_line`]): a torus's parallel and wall image.
     OneRun,
-    /// Nothing: the line's refusal stands. A cylinder's, a cone's or a
-    /// sphere's line corner, whose run no reading takes, and a corner of
-    /// two lines on any of the four.
+    /// Nothing: the line's refusal stands. A cylinder's, a cone's, a
+    /// sphere's or a spline chart's line corner, whose run no reading
+    /// takes, and a torus's corner of two lines.
     Unread,
 }
 
@@ -9749,11 +9772,13 @@ fn reading_in(
             .filter(|h| h.harmonic().is_some() || h.is_enclosed_only())
             .map(Reading::PlaneLine)
     } else {
-        // The argument is made on a rectangle the chart maps one-to-one
-        // with no collapse: any of a cylinder's or a ring torus's, and a
-        // cone's and a sphere's off its apex or poles ([`chart_regular`])
-        // and under a turn wide ([`wraps`]), which the line reading asks
-        // of its rectangle. On a sphere the line is a parallel or a
+        // The argument is made in the chart, on a rectangle where every
+        // point the chart identifies with another is a feature the reach
+        // reads: any of a cylinder's or a ring torus's, a cone's and a
+        // sphere's off its apex or poles ([`chart_regular`]) and under a
+        // turn wide ([`wraps`]), which the line reading asks of its
+        // rectangle, and any of a spline net's, which need not be
+        // one-to-one ([`chart_regular`] says why). On a sphere the line is a parallel or a
         // meridian, of the stored chart or of a pose ([`present_posed`]),
         // and the curve a circle off it, its projected row. On a torus
         // the line is a parallel, and the curve a wall image, whose `v` is linear in its parameter: that is what
@@ -9768,7 +9793,7 @@ fn reading_in(
         // The other edge may be a coordinate line too: its path is the
         // segment between its ends' chart points ([`wall_paths`]), whose
         // rate on the held axis is one value, so [`leaves_line`] reads it
-        // on any of the four charts. A cell holding the two lines and no
+        // on any of these charts. A cell holding the two lines and no
         // curve is the chart's own clips' to read ([`present_chart`]), so
         // this reading meets the corner only beside a curve, in a cell of
         // three walls ([`beside_wall`]): at most one edge at `O`'s far end
@@ -11262,8 +11287,7 @@ fn chord_on(
 
 /// **Whether a cell's corner at a vertex the pair shares alone is read
 /// as a quadrant on its face's chart**: a plane's or a cylinder's, the
-/// charts that are regular everywhere and whose curved images are
-/// harmonic, and not a face read whole.
+/// charts that are regular everywhere, and not a face read whole.
 fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
@@ -11271,9 +11295,10 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
-/// line edge and a conic, spiric or spline carrier's image) and on a
-/// cylinder (a coordinate line and a harmonic or projected chart curve),
-/// the charts that are regular everywhere; a half-disc's corner too
+/// line edge) and on a cylinder (a coordinate line), the charts that are
+/// regular everywhere, the curve a harmonic chart curve or one read by
+/// its enclosures ([`Form::Row`]: a projected, general or fitted row, or
+/// a spiric's image on its cutting plane); a half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
@@ -13804,7 +13829,8 @@ fn monotone_run(
     // crosses each end's level, and every level between, once: twice
     // more would be three crossings of one level of `cos` within a turn,
     // so this check is not load-bearing for it. On a curve read by its
-    // enclosures alone ([`Form::Row`]: a projected or spiric image) it is:
+    // enclosures alone ([`Form::Row`]: a projected, spline or spiric
+    // image) it is:
     // nothing else keeps the run from turning back inside the columns. It
     // also changes verdicts: a run that turns past the exit end, as an
     // open arc may, refuses here, conservatively.
@@ -28106,6 +28132,183 @@ mod presentation_rows {
             "R stops at the vertex's column: {:?}",
             q.x
         );
+    }
+
+    /// The flat bilinear net `S(u, v) = u·(1, 0, 0) + v·(cos θ, sin θ, 0)`
+    /// over the unit square: a spline chart whose axes meet at `θ`.
+    fn skewed_net(theta: f64) -> Surface<Interval> {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                .lift(Interval::from_f64)
+        };
+        let (c, s) = (theta.cos(), theta.sin());
+        let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
+            .iter()
+            .map(|&(x, y)| Point3::new(iv0(x), iv0(y), iv0(0.0)))
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(), knots(), points, vec![iv0(1.0); 4]).unwrap(),
+        ))
+    }
+
+    /// **A spline chart's iso line corner is read where convex and refused
+    /// where reflex** ([`reading_in`]'s spline arm, [`leaves_line`]). On
+    /// [`skewed_net`] at `θ = 0.3`, the iso `u = 0.6` (edge 1) runs up
+    /// from `(0.6, 0.1)` to the vertex `(0.6, 0.5)`, the face on its
+    /// `u < 0.6` side, and a general row (edge 0) leaves the vertex level
+    /// at first and ends at `(0.6 ∓ 0.5, 0.9)`. Leaving toward `u < 0.6`
+    /// the corner is convex and is presented by the iso's side; leaving
+    /// toward `u > 0.6` it is reflex, the row decided at the vertex off
+    /// the face's side, and is `Structural` there. Red if the spline arm
+    /// reads no row (the convex corner refused), or presents a corner
+    /// the walk decides reflex.
+    #[test]
+    fn a_spline_charts_line_corner_is_read_where_convex_and_refused_where_reflex() {
+        let s = skewed_net(0.3);
+        let on = |u: f64, v: f64| s.point_eval(u, v);
+        for (lean, convex) in [(-1.0, true), (1.0, false)] {
+            let net = geom::NurbsCurve2::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .expect("knots"),
+                [
+                    (0.6, 0.5),
+                    (0.6 + lean * 0.25, 0.5),
+                    (0.6 + lean * 0.5, 0.9),
+                ]
+                .iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+                vec![1.0; 3],
+            )
+            .expect("a net");
+            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+            let curve = Rim {
+                stated: None,
+                key: edge(30),
+                arc: Some((
+                    Curve3::line(on(0.6, 0.5), geom_core::UnitVec3::exact_x()),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                ends: [vertex(1), vertex(2)],
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
+                }],
+            };
+            let iso = Rim {
+                stated: None,
+                key: edge(31),
+                arc: Some((
+                    Curve3::line(
+                        on(0.6, 0.1),
+                        geom_core::UnitVec3::checked(Vec3::new(
+                            iv0(0.3_f64.cos()),
+                            iv0(0.3_f64.sin()),
+                            iv0(0.0),
+                        )),
+                    ),
+                    (iv0(0.0), iv0(0.4)),
+                )),
+                ends: [vertex(3), vertex(1)],
+                uses: vec![Use {
+                    plus: true,
+                    image: Some([p2((0.6, 0.1)), p2((0.6, 0.5))]),
+                    iso: Some(Iso {
+                        held: Axis::U,
+                        at: iv0(0.6),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+            };
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![curve, iso],
+                vertices: BTreeMap::from([
+                    (vertex(1), on(0.6, 0.5)),
+                    (vertex(2), on(0.6 + lean * 0.5, 0.9)),
+                    (vertex(3), on(0.6, 0.1)),
+                ]),
+                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            let local = Local {
+                edges: vec![0, 1],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.58, 0.62),
+                v: (0.48, 0.52),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let got = present_chart(&piece, &[1], &[vertex(1)], band());
+            if convex {
+                let Ok(Presentation::Of(q)) = &got else {
+                    panic!("the convex corner is presented: {:?}", got.err());
+                };
+                assert!(
+                    matches!(q.zero, Zero::Side(Side::XHi, _)),
+                    "by the iso's side: {:?}",
+                    q.zero
+                );
+                assert!(q.x.1 <= 0.6 + 1e-9, "R stops at the iso: {:?}", q.x);
+            } else {
+                assert_eq!(
+                    got.err(),
+                    Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                    "the reflex corner is refused at its vertex"
+                );
+            }
+        }
+    }
+
+    /// **Two chart points a diagonal gap apart are one vertex only where
+    /// the sum of the levered gaps is within the band** ([`on_vertex`]).
+    /// On [`skewed_net`] at `θ = 0.2` the two axes nearly agree, so a
+    /// gap `(d, d)` moves the image `d·|S_u + S_v|`, near `2d`, while the
+    /// root of the levered squares reads `√2·d`. With `d` chosen so the
+    /// root is within the band and the image's true gap is not (both
+    /// asserted, the premise: `d = 0.65·ε`, the root `0.92·ε`, the gap
+    /// `1.29·ε`), [`on_vertex`] reads two points. Red if it
+    /// levers by the root of squares, which holds only on an orthogonal
+    /// chart.
+    #[test]
+    fn a_diagonal_gap_on_a_skewed_spline_chart_is_metred_by_the_sum() {
+        let s = skewed_net(0.2);
+        let speed = speeds(rect_jet(&s, (0.4, 0.6), (0.4, 0.6)));
+        let d = 0.65 * geom_core::Tol::witness().eps();
+        let (a, b) = ([iv0(0.5), iv0(0.5)], [iv0(0.5 + d), iv0(0.5 + d)]);
+        let zero = |x: Interval| {
+            matches!(
+                decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(x), band()),
+                Ok(Sign::Zero)
+            )
+        };
+        let levered = |i: usize| (a[i] - b[i]) * at(speed[i]);
+        assert!(
+            zero((levered(0).powi(2) + levered(1).powi(2)).sqrt()),
+            "the premise: the root of squares is within the band, {speed:?}"
+        );
+        let true_gap = (s.point_eval(0.5 + d, 0.5 + d) - s.point_eval(0.5, 0.5)).norm();
+        assert!(
+            !zero(true_gap),
+            "the premise: the image's gap is not within the band, {true_gap:?}"
+        );
+        assert!(!on_vertex(a, b, speed, band()), "the gap is two points");
     }
 
     /// The run a cell of `b` on [`floor`] about `(1, 0)` is presented by,
