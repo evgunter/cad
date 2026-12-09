@@ -2520,14 +2520,6 @@ swallowed.
   key) is row 4: `unreachable!`, its message naming the record and why
   it cannot dangle. A key the caller passed that does not resolve is
   row 1, a typed refusal stating the fact, and never the same variant.
-- *A wrong answer takes no row.* A definite answer that admitted input
-  reaches and the kernel cannot stand behind is a kernel bug no row
-  announced, the worst kind because nothing shows it. Its fix refuses
-  first: the answer is withdrawn at once to a typed refusal, coarsely
-  if that is all that is decidable now, and the input takes its row-1
-  or row-2 standing; building the answer is then row-2 work. A test asserting the wrong
-  answer is never its disposition. A live one is P0 (`work/README.md`,
-  Priority).
 - *Row 5's boundary:* `debug_assert` also serves the expensive check
   whose failure PROBABLY indicates a bug — a tripwire, not a proof.
   Its contract: (i) the assertion's absence never changes shipped

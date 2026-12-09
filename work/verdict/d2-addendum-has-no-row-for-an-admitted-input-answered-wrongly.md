@@ -2,7 +2,8 @@
 id: d2-addendum-has-no-row-for-an-admitted-input-answered-wrongly
 kind: issue
 title: design: the D2 addendum has no row for an input that is ADMITTED and answered wrongly, which is what issue 1598 was for three months
-status: review
+status: closed
+closed: 2026-12-09
 opened: 2026-09-16
 priority: P1
 cost: M
@@ -70,3 +71,12 @@ body: issue 1598 was KNOWN for 14 days (2026-09-02 → 09-16), not three
 months, with a green test pinning `volume: 0.0`; and the urgency half
 was ratified four days after filing — `work/README.md`'s P0 covers "a
 live wrong answer".
+
+## Closed (Ev, PR 8808, 2026-12-09)
+
+No change to the design text. Nothing is released yet, so the kernel
+needs no extra vigilance about wrong answers beyond what is already
+stated: the D2 addendum's "A torn body is a kernel bug" and
+`work/README.md`'s P0 band for a live wrong answer. The narrowed bullet
+("A wrong answer takes no row", refuse first) was written and then
+withdrawn in the same PR, so it stays in git history.
