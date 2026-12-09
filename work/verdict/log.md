@@ -36,3 +36,4 @@ this sitting). Every P1 row dates from Aug–Oct and none was ever
 dispatched, so the first step is a triage pass: each P1 row checked
 against today's tree for whether it still holds, re-priced off legacy
 `cost: D`, and marked design or not, before anything is built.
+- 2026-12-09 — **Design fork to Ev: `[ev]` PR 8808** (`d2-addendum-has-no-row-for-an-admitted-input-answered-wrongly`). Three designers (draw: byte 5, three-designer arm; Fable usage exhausted, so every slot ran on Opus — recorded on the analysis branch, not counted for the Opus/Fable comparison). First reports agreed on "no row" and split on home and process; three rounds to full agreement (`docs/DESIGN-FORK-LOG.md` row 8808). Off-question finding filed as NEARPOINT's `curved-closed-forms-consume-nothing-their-premise-checks-decided`.
