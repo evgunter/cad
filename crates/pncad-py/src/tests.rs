@@ -4770,6 +4770,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "band",
             "carry_refused",
             "carve",
+            "class_unheld",
             "classification_invariant",
             "coincident_shell",
             "containment",

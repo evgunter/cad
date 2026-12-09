@@ -275,39 +275,43 @@ impl core::fmt::Display for ClassUnheld {
 }
 
 impl ClassUnheld {
-    /// Its standing to a ladder ([`geom_brep::ladder::Refusal`]): the
+    /// Its standing to a ladder ([`geom_core::ladder::Refusal`]): the
     /// worst cell's margin in band; in band with no margin where it is
     /// definite, since a tighter tolerance parts a link; a limit where
     /// the record's kind is unread.
-    pub(crate) fn refusal(&self) -> geom_brep::ladder::Refusal {
+    pub(crate) fn refusal(&self) -> geom_core::ladder::Refusal {
         match self.reading {
-            ClassReading::InBand(diag) => geom_brep::ladder::Refusal::Margin(diag),
-            ClassReading::Definite(_) => geom_brep::ladder::Refusal::InBand,
-            ClassReading::Unread(_) => geom_brep::ladder::Refusal::Limit,
+            ClassReading::InBand(diag) => geom_core::ladder::Refusal::Margin(diag),
+            ClassReading::Definite(_) => geom_core::ladder::Refusal::InBand,
+            ClassReading::Unread(_) => geom_core::ladder::Refusal::Limit,
         }
     }
 }
 
-/// The size of a reading, for choosing which cell a refusal names:
-/// never a decision.
-fn size(margin: MarginDiag) -> f64 {
-    match margin.diagnostic_f64_for_error_text() {
-        geom_core::ErrorTextReading::Value(m) => m.abs(),
-        geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
-        geom_core::ErrorTextReading::Invalid => f64::INFINITY,
-    }
-}
+/// A cell's reading with the size it was read at (the reading's own
+/// magnitude, unreported), for choosing which cell a refusal names.
+type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
-/// in band, each by size.
-fn worse(a: &ClassReading, b: &ClassReading) -> bool {
+/// in band; within a standing, the one whose size the classify seam
+/// decides larger at `band`, the earlier kept where the sizes part by no
+/// more than the band's zero.
+fn worse<T: Decide>(a: &Read<T>, b: &Read<T>, band: Band) -> bool {
     let rank = |r: &ClassReading| match *r {
-        ClassReading::Unread(_) => (3, f64::INFINITY),
-        ClassReading::Definite(m) => (2, size(m)),
-        ClassReading::InBand(d) => (1, size(d.margin)),
+        ClassReading::Unread(_) => 3,
+        ClassReading::Definite(_) => 2,
+        ClassReading::InBand(_) => 1,
     };
-    let (ra, rb) = (rank(a), rank(b));
-    ra.0 > rb.0 || (ra.0 == rb.0 && ra.1 > rb.1)
+    let (ra, rb) = (rank(&a.1), rank(&b.1));
+    ra > rb
+        || (ra == rb
+            && ra < 3
+            && geom_core::k_stats::decide_reported(
+                "class_worst_cell",
+                geom_core::Margin::of(a.2 - b.2),
+                band,
+            )
+            .is_ok_and(|decided| decided.sign == Sign::Positive))
 }
 
 /// **The worst cell of `faces`, all wearing one record, against the
@@ -334,16 +338,20 @@ fn worst_cell<T: Decide>(
     kept: &geom::Surface<T>,
     agree: bool,
     band: Band,
-) -> Option<(EntityId, ClassReading)> {
+) -> Option<Read<T>> {
     let first = *faces.iter().next()?;
     let plane = |s: &geom::Surface<T>| match *s {
         geom::Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
         _ => None,
     };
     let Some((ko, kn)) = plane(kept) else {
-        return Some((EntityId::Face(first), ClassReading::Unread(kept.kind())));
+        return Some((
+            EntityId::Face(first),
+            ClassReading::Unread(kept.kind()),
+            T::zero(),
+        ));
     };
-    let mut worst: Option<(EntityId, ClassReading)> = None;
+    let mut worst: Option<Read<T>> = None;
     let mut read = |name: &'static str, cell: EntityId, margin: T| {
         let reading =
             match geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band) {
@@ -351,8 +359,9 @@ fn worst_cell<T: Decide>(
                 Ok(decided) => ClassReading::Definite(decided.margin),
                 Err(diag) => ClassReading::InBand(diag),
             };
-        if worst.as_ref().is_none_or(|(_, w)| worse(&reading, w)) {
-            worst = Some((cell, reading));
+        let read = (cell, reading, margin.abs());
+        if worst.as_ref().is_none_or(|w| worse(&read, w, band)) {
+            worst = Some(read);
         }
     };
     let mut seen = BTreeSet::new();
@@ -362,7 +371,11 @@ fn worst_cell<T: Decide>(
             unreachable!("the class reading: {f:?} wears {record:?}, which reads {miss:?}")
         });
         let Some((oo, on)) = plane(own) else {
-            return Some((EntityId::Face(f), ClassReading::Unread(own.kind())));
+            return Some((
+                EntityId::Face(f),
+                ClassReading::Unread(own.kind()),
+                T::zero(),
+            ));
         };
         let mut at = |cell: EntityId, p: geom_core::Point3<T>| {
             let k = geom::plane_offset(ko, kn, p);
@@ -451,8 +464,8 @@ pub(crate) fn mint<T: Decide>(
                     .collect();
                 worst_cell(body, &moved, surface, w.facing == kept.facing, band)
             })
-            .reduce(|a, b| if worse(&b.1, &a.1) { b } else { a })
-            .map(|(cell, reading)| ClassUnheld {
+            .reduce(|a, b| if worse(&b, &a, band) { b } else { a })
+            .map(|(cell, reading, _)| ClassUnheld {
                 kept: kept.face,
                 cell,
                 reading,
