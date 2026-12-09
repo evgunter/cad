@@ -6822,11 +6822,11 @@ impl fmt::Display for ShellClassifyPayload<'_> {
                 "the sign of a shell's volume cannot be read: {}",
                 limit.words()
             ),
-            ShellClassifyError::RayInBand { pair, .. } => write!(
-                f,
-                "which side of a shell its material lies on cannot be read: {}",
-                crate::side_reader::PairPayload(pair)
-            ),
+            // The pair's own question: which side the shell's material
+            // lies on is what it decides.
+            ShellClassifyError::RayInBand { pair, .. } => {
+                write!(f, "{}", crate::side_reader::PairPayload(pair))
+            }
             ShellClassifyError::Corner { corner, volume, .. } => write!(
                 f,
                 "{}; and no aimed ray read its side: {}",

@@ -5528,10 +5528,7 @@ impl ValidationError {
                 write!(f, ". {}", limit.ending())
             }
             Self::ShellRoleUndecided { error, .. } => {
-                f.write_str(
-                    "a shell's role in its solid cannot be read, so the solid's shells cannot \
-                     be wound: ",
-                )?;
+                f.write_str("a solid's shells cannot be wound: ")?;
                 match at.map(|at| (at, error.recourse(at))) {
                     Some((_, Some(recourse))) => write!(f, "{}. {recourse}", error.payload()),
                     // A nested refusal of the shell door, at a build.
@@ -5990,8 +5987,17 @@ impl ValidationError {
             }
             Self::CensusEscalated { cause } => census_escalated_words(cause).1.standing(rest),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
-                Merge::Escalated { diag, .. } | Merge::KeptBoundaryOffFace { diag, .. } => {
-                    Ok(Refusal::Margin(*diag))
+                Merge::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+                // Its words end in the edge-on-faces lever alone (a move),
+                // so it stands as that lever's ending does.
+                Merge::KeptBoundaryOffFace { .. } => {
+                    geom_brep::recourse::End::lever(crate::merge_faces::EDGE_ON_FACES_LEVER)
+                        .standing(rest)
+                }
+                // A configuration the merge does not take yet: its words end
+                // "no way through yet", row 2.
+                Merge::UnsupportedConfiguration { .. } | Merge::PeriodClosure { .. } => {
+                    Ok(Refusal::Limit)
                 }
                 // The merge's other refusals end in their own words, which
                 // mix classes; none is split yet
@@ -6001,8 +6007,6 @@ impl ValidationError {
                 | Merge::GroupNotClosed { .. }
                 | Merge::GroupKindSplit { .. }
                 | Merge::PoisonedSurfaceDescription { .. }
-                | Merge::UnsupportedConfiguration { .. }
-                | Merge::PeriodClosure { .. }
                 | Merge::Op { .. }
                 | Merge::OneRecordUncertified { .. }
                 | Merge::PairExtentUnread { .. }

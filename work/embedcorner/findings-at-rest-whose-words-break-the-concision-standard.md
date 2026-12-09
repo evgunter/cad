@@ -2,10 +2,12 @@
 id: findings-at-rest-whose-words-break-the-concision-standard
 kind: issue
 title: the coplanar merge's at-rest refusals, the aimed pair's and the shell role's render past the at-rest concision standard: a stage prefix, a Debug dump or arena key, no recourse, no decision named, over 75 words
-status: open
+status: closed
 opened: 2026-12-09
 priority: P2
 cost: M
+closed: 2026-12-09
+pr: 8269
 ---
 
 
@@ -28,3 +30,13 @@ PR 8269 added samples for arms the gate-standing agreement row reads (`finish::s
 ## Fix
 
 Re-word each at its home, not in the row: the merge's at-rest sentences without the stage prefix and `Debug`, each with its recourse; the aimed pair naming its faces in words and its decision (which side of the shell the material lies on); the shell-role wrapper short enough that a nested sentence fits. The row then passes with the samples kept.
+
+## Closed
+
+Closed in PR 8269 itself (R1's re-review made the red the PR's to fix before merging): each sentence re-worded at its home.
+- The merge's ten arms (`merge_faces.rs`, `MergeCoplanarError::write`) drop the "merge_coplanar_faces:" label and every key. They end in the shared defect ending at a door (`InputNotClosed`, `ResultNotClosed`, `GroupNotClosed`, and `PoisonedSurfaceDescription` at rest), in "no way through yet" (`UnsupportedConfiguration`, `PeriodClosure`, which now stand row 2), or in the recourse they already carried.
+- The aimed pair (`side_reader.rs`, `PairPayload`) names its question ("whether the two faces a ray aimed at … met stand apart is undecided") and no keys. `ShellClassifyError::RayInBand` renders the pair alone.
+- The shell-role wrapper is "a solid's shells cannot be wound:", short enough for the nested volume sentence.
+- `PcurveMintError::Unminted` names "a face", not its key.
+
+The concision row passes with every sample kept.
