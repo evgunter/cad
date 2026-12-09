@@ -904,7 +904,7 @@ BOUNDS_ALLOWLIST=(
   # `corner_at`'s own mint, and its body only delegated to
   # `corner_independence`, which takes `Decide` alone, so it read no
   # bracket of its own; no bound was added.
-  'crates/sweep/src/blend/battery.rs 22 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  'crates/sweep/src/blend/battery.rs 21 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a
@@ -1058,7 +1058,7 @@ BOUNDS_ALLOWLIST=(
   # 9 -> 10: `feet_in_order` is `shared_rims_clear`'s decision split
   # out so a junction's feet meter decides through it too; it decides
   # only through `classify`, as that meter did.
-  'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  'crates/sweep/src/blend/open/end_face.rs 9 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # junction.rs new at 2: the junction's moves left `surgery.rs`'s
   # mixed rim for their own file when the open band took them too.
   # `split_mate` reads brackets only through `seam_split_param`'s window
