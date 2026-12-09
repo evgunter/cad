@@ -642,8 +642,8 @@ the loop list `each k { loop }` is one loop per value. The door checks
 a run once, with the count unknown. It walks the run's steps from the
 state the chain enters it in, then again from the state that walk
 leaves, and admits the run when the two walks leave states that agree
-in whether the position is known and whether the outgoing bearing is
-bound. A walk that succeeds ends in a shape fixed by the run's last
+in whether the outgoing bearing is bound (every walk that draws ends
+at a shape with a known incoming bearing). A walk that succeeds ends in a shape fixed by the run's last
 drawing step and the directors after it, not by the state it was
 entered in, so the second walk ends in the same shape as the first
 (a run that draws nothing fails its second walk). Every count from
@@ -658,7 +658,7 @@ the incoming bearing (`.tangent()`, `.cusp()`, `.turn` at a Point),
 admissibility from both states already decides it, and elsewhere
 they reach only the junction check's examination at the leg that
 leaves the tip. (The sharp ring's copy 0 enters a plain point and
-every later copy a leg end; the rounded ring's below enters a
+every later copy a leg end; the rounded ring's below enters an
 absolute bearing with no incoming one, and every later copy a
 relative bearing.)
 The check decides grammar only: the run lowers to its copies at the
