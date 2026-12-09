@@ -1875,8 +1875,8 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
 /// `[assertions]`): a block resting on the plate of a copy of
 /// `bolt ⊔ plate`, assembled beside a pick of that copy's plate, meets
 /// it at one row of the outer `⊔`. The pick is the arrival, so the row's
-/// cell on the plate names the pick's read and its name in the pick's own
-/// table. The seat's own meeting is the seat's, reported once, at the
+/// cell on the plate names the pick's read and its name down the pick's
+/// path. The seat's own meeting is the seat's, reported once, at the
 /// seat: neither the copy nor the pick of it reports it again.
 ///
 /// *Breaks if* a cell of a picked piece is named through the copy or the
@@ -1925,11 +1925,25 @@ fn a_meeting_with_a_picked_piece_is_named_by_the_pick() {
         "the row names a cell through the pick: {:?}",
         row.row
     );
-    let table = ev.table(picked).expect("the pick's read has a table");
+    // The pick's name for a cell is the copy's, read down the pick's
+    // path: the copy's name with the seat's key for the plate's read
+    // taken off.
+    let copy = ev
+        .table(doc.output(placed, 0).unwrap())
+        .expect("the copy's table");
     for name in on_pick {
-        assert!(
-            matches!(table.lookup(name), Some(editor_core::Entry::Unique(_))),
-            "{name:?} is named in the pick's own table"
+        let held = copy
+            .iter()
+            .filter(|(held, _)| {
+                matches!(
+                    held.path.as_slice(),
+                    [RoleSeg::From { read, of }] if *read == plate_var && &**of == name
+                )
+            })
+            .count();
+        assert_eq!(
+            held, 1,
+            "{name:?} is the plate's name as the pick reads it off the copy"
         );
     }
     assert_eq!(
@@ -1939,58 +1953,81 @@ fn a_meeting_with_a_picked_piece_is_named_by_the_pick() {
     );
 }
 
-// PROBE (temporary, perassemble lane): what the at-rest check reports
-// inside an arrival no door censused.
-fn zz_probe_case(label: &str, offset: [f64; 3], op: u8) {
-    let d = doc(label);
+/// **Inside an arrival no door censused, the census decides nothing and
+/// confirms what the arrival carries** (D10 `[assertions]`): two blocks
+/// meeting along one vertical edge unite as two solids, and the union
+/// records their touch. Assembled beside a far block, that union is one
+/// arrival: the census at the `⊔` confirms its records and finds nothing
+/// to report inside it, mints no row of its own there, and the at-rest
+/// check is quiet. The union's rows are its own door's, reported at the
+/// union, and none is reported again against the `⊔`'s copies.
+///
+/// *Breaks if* the census decides a meeting inside one arrival (a row of
+/// its own between the union's solids), reports a carried record's touch
+/// as a finding, or the lint reports the union's rows a second time at
+/// the `⊔`.
+#[test]
+fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
+    let d = doc("dprime3-edge-union");
     let (d, a) = block(d, [0.0; 2], 0.5, 1.0);
-    let (d, b) = beside(d, a, offset, 0.5, 1.0);
-    let node = match op {
-        0 => Node::Union {
+    let (d, b) = beside(d, a, [1.0, 1.0, 0.0], 0.5, 1.0);
+    let (d, united) = put(
+        d,
+        Node::Union {
             members: spelled(&[a, b]),
         },
-        _ => Node::Subtract {
-            from: a.into(),
-            tool: b.into(),
-        },
-    };
-    let (d, u) = put(d, node);
-    let ev0 = run(&d, &EvalOptions::default());
-    eprintln!(
-        "PROBE {label}: boolean result {:?} records {:?}",
-        ev0.result(u).map(|_| ()),
-        ev0.value(u).map(|v| v.contacts().rows().len())
     );
-    let (d, u) = in_world(d, u);
+    let (d, copy) = in_world(d, united);
     let (d, far) = block(d, [10.0, 0.0], 0.3, 0.3);
     let (d, far) = in_world(d, far);
-    let (d, both) = assembled(d, &[u, far]);
+    let (d, both) = assembled(d, &[copy, far]);
     let d = set_product(&d, Some(Operand::Node(both)));
     let ev = run(&d, &EvalOptions::default());
-    match editor_core::product_recorded(&d, &ev, Tol::witness()) {
-        Ok(p) => eprintln!(
-            "PROBE {label}: solids {} census {:?} contacts {}",
-            p.solid_copies.len(),
-            p.census,
-            p.contacts().rows().len()
-        ),
-        Err(e) => eprintln!("PROBE {label}: gather refused {e:?}"),
-    }
-    match crate::fixture::at_rest(&d, &ev) {
-        Ok(f) => {
-            for f in f {
-                eprintln!("PROBE {label}: finding {:?}", f.evidence);
-            }
-        }
-        Err(e) => eprintln!("PROBE {label}: at_rest err {e}"),
-    }
-}
-
-#[test]
-fn zz_probe_in_arrival() {
-    zz_probe_case("probe-edge", [1.0, 1.0, 0.0], 0);
-    zz_probe_case("probe-vertex", [1.0, 1.0, 1.0], 0);
-    zz_probe_case("probe-face-part", [1.0, 0.3, 0.0], 0);
-    zz_probe_case("probe-sub-notch", [0.5, 0.5, 0.0], 1);
-    panic!("PROBE end");
+    assert_eq!(
+        solids(&body_of(&ev, united)),
+        2,
+        "the edge keeps two solids"
+    );
+    let product = editor_core::product_recorded(&d, &ev, Tol::witness()).expect("it gathers");
+    let contacts = product.contacts();
+    assert!(
+        !contacts.is_empty()
+            && contacts.rows().iter().all(|record| record
+                .cites
+                .iter()
+                .all(|backing| matches!(backing, topo::Backing::Carried { .. }))),
+        "the union's touch is carried in, the union's records: {contacts:?}"
+    );
+    assert!(
+        product.census.is_empty() && product.coincidences.is_empty(),
+        "nothing decided or found inside the arrival: {:?} {:?}",
+        product.census,
+        product.coincidences
+    );
+    let findings = crate::fixture::at_rest(&d, &ev).unwrap_or_else(|e| panic!("it gathers: {e}"));
+    assert!(
+        findings.is_empty(),
+        "the at-rest check is quiet: {findings:?}"
+    );
+    let report = editor_core::run_checks(
+        &d,
+        &ev,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the checks run");
+    let rows: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.check == editor_core::CheckId::UnprovenCoincidence)
+        .map(|f| f.subject)
+        .collect();
+    assert!(
+        !rows.is_empty()
+            && rows
+                .iter()
+                .all(|&subject| subject == editor_core::FindingSubject::Node(united)),
+        "the touch is the union's row, reported at the union alone: {report}"
+    );
 }
