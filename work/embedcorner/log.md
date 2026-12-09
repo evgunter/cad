@@ -2065,3 +2065,17 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Minor, fixed here:** the `ROW_TWO_WITH_A_LEVER` entry `"TiedVertexUnread"` excuses the whole family, so a poisoned tie arm forced back to `Limit` passes unseen. The fix gives the tie samples their cause in their names, so the entry names only `CurveAlike` and `Narrow(Zero)`.
   - **CLASS, again: a re-wording that clears one concision row has to run every row that admits the old words.** An admission red on a stale entry by design, so the old words' admissions are part of the change.
 - **Main red, not ours:** geom-brep `recourse_roster::every_decided_name_is_read` misses `WALL_FRAME` (`crates/geom-brep/src/curve_face/carrier_distance.rs:202`). It is red on main `06ad98a850` and an instance of the open class row `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site.md`. Left to its owner.
+
+- 2026-12-09 22:15Z — **8269 merged** (`ce6be96014`), pinned to the reviewed head `98e3dc0234`.
+  - **R1's second re-check: MERGEABLE** (`review/gate-standing-recheck2.md`, `dacbfe6ce4`).
+    - The stale admissions are gone, and the 18 `refusal_concision` rows pass.
+    - The tie entry is narrowed to `CurveAlike` and `Narrow(Zero)`: R1's mutant reds it.
+    - The lane's closure of `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` holds. Main's `8d48cdac95` had already re-shaped `ResultEscalated`; it now renders 35 words, with no keys, ending in its recourse. The touch is logged on cleavetail's log.
+  - **Why merged with kernel and closure still running on `98e3dc0234`:** `31444dd0d8` was green apart from main's reds, and the gain since is only sample renames, one list and work rows, all reviewed (`orchestration-model.md`, "Merging is your judgement"). I read the hosted run when it lands.
+  - **P1 `a-rim-fifteen-zeros-…` closed here.** The PR body said it closed the row, but it did not set the status. The rim row now pins each offset's class; `an_edge_near_a_node…` passes; `the_near_node_poses_at_the_witness_band` is held by green's row. The lane and R1 are archived.
+- **A P1 main red from our 8188**, filed by EMBEDSMOOTH at 18:13Z: `work/embedcorner/main-red-the-endpoint-census-reads-injective-at-341-against-335-since-lens-second-order.md`.
+  - The endpoint census reads `injective.rs` at 341 against its pin of 335. 8188 added six uncertified endpoint reads, and its gate did not select the slow census.
+  - **Dispatched:** lane `embedcorner/census-injective-341` (session_013QoYWUmi6KqCTSLAxQKyN1), brief `briefs/census-injective-341.md` (`655eb5a207`).
+  - **Tier: single, on Opus**, STYLE plus the claim that each read's disposition is sound. Six reads, each argued at its site; a reviewer can check six.
+  - The lane stops if an ask would move a verdict.
+- **The track is not handed back yet:** this P1 is dispatchable. The other open P1s are 8191's (`a-curve-read-through-…` and `a-closed-curve-touching-…`, both closed on 8191's branch).
