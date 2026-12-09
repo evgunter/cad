@@ -1767,8 +1767,8 @@ ends exactly at the anchor, so its recourse values both levers.
    points, NURBS P0/P1) are implied, never authored, and the
    anchor fit check refuses a trim that would pass a point the
    step itself placed.
-4. **Every zero-turn joint is a declared tangent joint** (RULED —
-   Ev, in-chat, 2026-09-02). The lattice checks DIRECTIONS and
+4. **Every zero-turn joint is a declared tangent joint** (Ev,
+   in-chat, 2026-09-02). The lattice checks DIRECTIONS and
    never asks whether the two carriers are the same: identity is a
    fact about carriers, tangency is a fact about directions, and
    where the directions agree the joint is tangent whatever the
@@ -1792,6 +1792,12 @@ ends exactly at the anchor, so its recourse values both levers.
    an undeclared zero-turn junction still refuses `JunctionTurnWithinTolerance`
    (or `SeamTurnWithinTolerance` at the seam). The rule is "declared", not
    "anything goes".
+
+*The rest of this section is the record, with rationale, of the
+rulings behind item 4, the checked `line_to` and the declared seam
+(#433 and the BOOL-8 to BOOL-12 units, 2026-09). Items 1–4 above, §2
+and §3 are the current rules; where the record's wording differs
+from them, they govern.*
 
 **RULED (#433 — Ev, in-chat, 2026-09-01, with a second-round
 extension): the lattice and `validate` AGREE.** A straight run
@@ -2364,9 +2370,7 @@ by construction is what `.tangent()` is. §4 item 4 carries the rule and the his
 the reading it replaced.
 
 **What is still refused at the LATTICE.** An UNDECLARED zero-turn
-seam (`SeamTurnWithinTolerance`), from every closing verb — the arc closers
-classify the seam under the seam's own name now, not the
-departure's; a DECLARED arrival the direction check refuses
+seam (`SeamTurnWithinTolerance`), from every closing verb, the arc closers included; a DECLARED arrival the direction check refuses
 (`SeamArrivalOffDirection`); a declared arrival that REVERSES the
 entry's outgoing direction, which is a cusp and says so
 (`JunctionCusp`); and a declared arrival whose closing leg has no
