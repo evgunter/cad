@@ -287,7 +287,9 @@ fn a_foot_on_a_crease_is_reported_unsettled() {
 ///
 /// Red against: a cell at its floor only where its whole box is under
 /// the floor (the strips a nanometre long are cut across down to the
-/// chart's floor, and the door refuses on its budget).
+/// chart's floor, and the door refuses on its budget); and a cell
+/// settled wherever its Newton lands (the one foot is answered again
+/// from each cell whose Newton runs to it, a rounding apart each time).
 #[test]
 fn a_wall_far_longer_than_the_radius_is_answered() {
     use geom_core::spline::KnotVector;

@@ -1653,13 +1653,8 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
 /// the band and past the image's share of it, is refused in limb 2's
 /// words.
 ///
-/// The cap's verdict is held here on the two functions that decide it,
-/// not on a carrier: a foot path that still misses after every round has
-/// a corner that is no break, and each corner a path has (a knot of the
-/// carrier, a knot line of the wall, a landing on a side) is one.
-///
-/// Red against: an image kept at the cap where its miss is within the
-/// band.
+/// These are the two functions that decide the cap; the carrier that
+/// reaches it is [`a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band`]'s.
 #[test]
 fn a_miss_at_the_cap_is_refused_inside_the_band() {
     use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, at_cap, capped};
@@ -1682,6 +1677,69 @@ fn a_miss_at_the_cap_is_refused_inside_the_band() {
             )
         ),
         "{refusal:?}"
+    );
+}
+
+/// **A path with more corners than the image holds knots is refused at
+/// the cap, its miss inside the band** (C2). A flat wall of 4000 cells,
+/// linear in `u`, whose control points stand alternately 0.45 of the
+/// band's zero either side of even spacing: the wall is a plane, and its
+/// chart turns a corner at every knot line. A line across 3200 of them
+/// has a foot path with a corner at each, and a break at each is three
+/// knots, more than the image holds ([`crate::carrier_image::IMAGE_KNOTS`]).
+/// At the cap the image misses the path by less than the band's zero and
+/// more than its share of it, and is refused in limb 2's words.
+///
+/// Red against: an image kept at the cap where its miss is within the
+/// band.
+#[test]
+fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let cells = 4000_u32;
+    let jitter = 0.45 * band().zero();
+    let mut knots = vec![0.0];
+    knots.extend((0..=cells).map(|i| f64::from(i) / f64::from(cells)));
+    knots.push(1.0);
+    let mut control = Vec::new();
+    for i in 0..=cells {
+        let side = if i % 2 == 0 { jitter } else { -jitter };
+        let x = f64::from(i) / f64::from(cells) + if i == 0 || i == cells { 0.0 } else { side };
+        control.extend([Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 1.0)]);
+    }
+    let n = control.len();
+    let wall = NurbsSurface::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; n],
+    )
+    .unwrap();
+    // From off a knot line, so the entry at the middle is in a cell.
+    let line = Curve3::line(
+        Point3::new(0.1003, 0.0, 0.5),
+        geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+    );
+    let got = carrier_image(&line, (0.0, 0.8), &wall, band());
+    let Err(ImageRefusal::Miss(
+        crate::ssi::SsiError::CertificateLimb {
+            limb: crate::ssi::SsiLimb::ImageMiss,
+            margin,
+        }
+        | crate::ssi::SsiError::CertificateEscalated {
+            limb: crate::ssi::SsiLimb::ImageMiss,
+            cause: geom_core::Indeterminate { margin, .. },
+        },
+    )) = got
+    else {
+        panic!(
+            "refused at the cap on its miss: {:?}",
+            got.map(|image| image.control().len())
+        )
+    };
+    let miss = geom_core::test_support::upper(margin);
+    assert!(
+        miss > band().zero() / 16.0 && miss <= band().zero(),
+        "the miss at the cap is past the image's share and inside the band: {miss:e}"
     );
 }
 
