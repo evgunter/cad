@@ -51,3 +51,14 @@ certify, no wrong answer.
 and `a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded`
 hold an `Interval` leg to "unbuilt, embedded or refused" and say so;
 at `1e-11` and coarser an unbuilt twin fails them.
+
+## 2026-12-09 — the steep cut's turned leg builds (GREEN `green/cone-rim`)
+
+Since PR 7609 (`onehome/skin-turn`, an `Interval` rigid frame squared
+by its centered form) the turned leg of `STEEP_CUT_BELOW` in
+`a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone` builds
+at 1e-12 and refuses `Departure`, as its legs as built and far out do;
+the row is re-pinned so. Its mirrored leg is still unbuilt: the image's
+rows refuse the pcurve `Envelope` at `[0, 1.81e-12]`, band
+`{ zero: 1e-12, escalate: 1e-11 }` (hosted probe 48257689222 on main
+`345203dda5`). The base cuts' legs were not re-measured.
