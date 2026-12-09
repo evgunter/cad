@@ -294,6 +294,18 @@ Owed before it lands:
   that cannot be reached.
 - `topo::pcurves::JointKind` beside `profile::JointKind`: one name, two
   meanings.
+- `Lift::joint_reading` (PR 8821, `embedsmooth/lift-corners`), which
+  `clearance::image_ends` hulls for the certificate's door, beside
+  `JointWhole`: retire it onto `Lift::joints`. The two differ, so the
+  move is a decision, not a rename:
+  - `JointWhole::point` is the meet only at `JointKind::Corner`, and the
+    entering value elsewhere, a `Singular` or `Unheld` joint included;
+    `joint_reading`'s point is `joint_point` / `exit_point`, the meet
+    wherever a row meets a column;
+  - `JointWhole::arriving` is `None` at `JointKind::Unjoined`, where
+    `joint_reading` puts the row's own value;
+  - `JointWhole` is the joint into a row, so an open run's last exit has
+    none, where `joint_reading(i, true)` reads the row's own value.
 - The surface is cloned on every call.
 - Its mutant a1 is wider than its name.
 - `runs` and `trim_rectangle` disagree on a side that doubles back.

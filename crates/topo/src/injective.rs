@@ -125,9 +125,14 @@
 //!   point (at a corner, where the edge's line meets a line on the other
 //!   axis, the meet, the other line's own value) and of both images' own
 //!   values there. It holds the image's own end, so what the reach drops
-//!   stays within [`few_ulps`] of the image; and the two edges at the
-//!   joint read it as one value, so neither reaches where the other stops
-//!   short;
+//!   stays within [`few_ulps`] of the image, and the two uses at a joint
+//!   hold the same enclosure (save a loop that winds a period, whose
+//!   closure joint each use reads as its own image's end). The touch
+//!   does not read it: it reads the other line's held value ([`Iso`]'s
+//!   `at`), so where an image's map runs past the meet the reach can
+//!   read the edge into a cell whose side the touch reads that line
+//!   outside of
+//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`);
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
@@ -139,12 +144,12 @@
 //!   (`pcurve_envelope`, within ε of its carrier over its span) and the
 //!   edge certificate's end pins (`carrier_endpoint_start` / `_end`,
 //!   within ε of the vertex), so the two readings map within `4ε` of
-//!   one another in metres. The same bound is what an image's end read
-//!   at its corner leans on (the reach, above): there the corner, the
-//!   meet of the two rows' held values, stands for the image's own end. In the chart that is `4ε` over the chart's
-//!   speed there, so on a parallel a few ε from a pole or an apex it
-//!   may be a large part of a turn of azimuth while still `4ε` of
-//!   boundary. A face that truly came through a gap that narrow goes
+//!   one another in metres. The same bound is what a cover reader leans
+//!   on where an image stops short of its corner ([`Use::image`]): the
+//!   end it reads is extended to the meet. In the chart that is `4ε`
+//!   over the chart's speed there, so on a parallel a few ε from a pole
+//!   or an apex it may be a large part of a turn of azimuth while still
+//!   `4ε` of boundary. A face that truly came through a gap that narrow goes
 //!   unread by the cover. On a curved face the distance arm reads it:
 //!   pieces of the boundary that share no cell are more than the band
 //!   apart, or the pair is `Violated`. On a plane face under the
@@ -377,7 +382,16 @@ pub(crate) struct Use {
     /// each its joint's one enclosure (`clearance::image_ends`): the hull
     /// of the joint's point (at a corner, the meet, the other line's held
     /// value) and of both images' own values there, so it holds the map's
-    /// end, and the use on the other side of the joint holds the same.
+    /// end. The use on the other side of the joint holds the same, save
+    /// at the closure joint of a loop that winds a period, where each
+    /// holds its own image's end.
+    ///
+    /// The hull is wider than the map where the image stops short of its
+    /// corner: that end is extended to the meet. The cover's readers that
+    /// take an end as reached ([`along`], [`covered`], [`run_on`],
+    /// [`line_ends`]) then read the stretch between as the edge's, which
+    /// rests on the joint concession's `4ε` bound (module docs), not on
+    /// structure.
     pub(crate) image: Option<[Point2<Interval>; 2]>,
     /// The image, where it is a coordinate line.
     pub(crate) iso: Option<Iso>,
@@ -4991,8 +5005,10 @@ fn posed_sphere(
 /// **An edge's use, lifted into a pose** ([`present_posed`]): the image
 /// the mint would store of its carrier on the posed sphere
 /// ([`geom_brep::chart_pcurve_over`]), read as [`crate::clearance`]'s
-/// boundary reads a stored row ([`crate::clearance::chart_use`]). On a
-/// sphere a circle is a parallel of the chart about its own axis, and a
+/// boundary reads a stored row save its ends, which are the image's map
+/// there and not its joints' enclosures ([`crate::clearance::chart_use`];
+/// `work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`).
+/// On a sphere a circle is a parallel of the chart about its own axis, and a
 /// great circle through that axis a meridian, which the mint stores as
 /// coordinate lines by variant; any other circle's image is the projected
 /// one, which no presentation reads as a line and a corner's line
@@ -17545,7 +17561,11 @@ mod rows {
 ///
 /// This pins the two comparisons and the move a turn back, at the tie.
 /// Red if the reach and the touch drift apart by an ulp, in either's
-/// bound or in where the copy is moved.
+/// bound or in where the copy is moved. The range is stated: the reach
+/// reads an edge's end as its joint's enclosure ([`Use::image`]), which
+/// at this cell holds the floor's map past the seam's value, while the
+/// touch reads that value, so there the two can disagree
+/// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
 #[cfg(test)]
 mod corner_reach_rows {
     use super::{few_ulps, meets, within_touch, wrap};

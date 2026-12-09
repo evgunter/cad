@@ -5095,9 +5095,10 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// ellipse arc beside it is read clear piece by piece
 /// (`splitting::containment::arc_distance_floor`). Red there if a wall's
 /// extent reaches past its seam line by its rows' looser end enclosures
-/// (`clearance::extent_of`). Off the grid, mirrored, a rod's cap and its
-/// own wall meet across the rim where two uses read one joint, and hold
-/// once the joint is read as one enclosure
+/// (`clearance::extent_of`), or off the grid mirrored, where a rod's cap
+/// and its own wall meet across the rim, if the rim arc's end at the
+/// seam line is read through its map alone, a rounding off the line's
+/// held value
 /// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`).
 ///
 /// Red if either corner is read by no presentation.
@@ -5685,12 +5686,13 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
 /// vertex where the two are not one conic as one value, which an
 /// `Interval` body's and an edge copy's never are
 /// (`injective::alone_run`). Every body builds and is embedded, the two
-/// at `Interval`, mirrored, across the mitre's ellipse included, where
-/// the wall's clip's edge ends at a joint two uses read as one
-/// enclosure. Red if either corner is read by nothing, as both were
-/// (sixteen of the forty refused at the vertex), or if the narrow
-/// quadrant's lean is dropped, which no separator through the ellipse's
-/// tangent parts from the wall.
+/// at `Interval` mirrored included. Red if either corner is read by
+/// nothing, as both were (sixteen of the forty refused at the vertex),
+/// if the narrow quadrant's lean is dropped, which no separator through
+/// the ellipse's tangent parts from the wall, or, mirrored at
+/// `Interval`, if a rim's end at a seam ruling is read through its map
+/// alone, a rounding off the ruling's held value
+/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
 #[test]
 fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
     use core::f64::consts::{FRAC_PI_2, PI};

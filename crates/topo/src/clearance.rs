@@ -4229,13 +4229,20 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// - each image holds one chart coordinate at a bound of the domain at
 ///   both of its ends, so the whole segment lies on that side. The held
 ///   coordinate is exact structure by the variant (its velocity is an
-///   exact zero); the moving one is the lift's joint there
-///   ([`crate::pcurves::Lift::joint_point`]): the neighbouring line's
-///   held value at a corner, and the interval the image evaluates to at
-///   a cut, since an edge's parameter span need not be a point;
+///   exact zero); the moving one is the lift's joint there, read as a
+///   point ([`crate::pcurves::Lift::joint_point`],
+///   [`crate::pcurves::Lift::exit_point`]): the meet, the neighbouring
+///   line's held value, at a corner, and the interval the image
+///   evaluates to at a cut, since an edge's parameter span need not be
+///   a point;
 /// - each image's end meets the next one's start, as intervals within
 ///   a few ulps of their magnitude, so the images chain into one closed
-///   curve on the domain's boundary;
+///   curve on the domain's boundary. At a corner the two read one meet,
+///   so this compares at cuts alone: that an image's own end reaches its
+///   corner is not read here, and a row whose map stops short of its
+///   column still reads as the whole patch. That rests on the joint
+///   concession (`injective`'s module docs): the body's certificates
+///   bind the image's end and the vertex within `4ε`;
 /// - that curve winds once. Its shoelace is the winding times the
 ///   domain's area, so the interval quotient of the two encloses an
 ///   integer, and it holds only where that enclosure isolates `±1`. The
@@ -4573,7 +4580,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
 /// **Each row's two chart ends, in its edge's forward order**: at each
 /// joint one enclosure of the joint's point and of both images' values
 /// there ([`crate::pcurves::Lift::joint_reading`]), so the use that
-/// leaves a joint and the use that arrives at it hold one reading of it.
+/// leaves a joint and the use that arrives at it hold one reading of it
+/// (save at the closure joint of a loop that winds a period, which each
+/// reads as its own image's end).
 /// At a corner, where the row's coordinate line meets one on the other
 /// axis, that holds the meet, the other line's own held value, which its
 /// [`iso_of`] reads, and each image's own end there.
@@ -4601,9 +4610,13 @@ fn image_ends<T: Decide>(
 }
 
 /// **One use of an edge, read off a chart image held at the interval
-/// scalar**: [`boundary_of`]'s reading of a row, for an image no body
-/// stores (a pose of a sphere's chart, `injective::present_posed`). Its
-/// two ends at the edge's span `(t0, t1)`, and the coordinate line,
+/// scalar**: [`boundary_of`]'s reading of a row save its ends, for an
+/// image no body stores (a pose of a sphere's chart,
+/// `injective::present_posed`). Its two ends are the image's map at the
+/// edge's span `(t0, t1)`, not its joints' enclosures ([`image_ends`]):
+/// it holds no lift of the loop to read them from
+/// (`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`).
+/// With them, the coordinate line,
 /// harmonic and wall images it is, by variant; `full` where its edge is
 /// closed and the line holds an angle. `None` where a value it reads does
 /// not certify.
@@ -6158,6 +6171,33 @@ mod image_end_rows {
         outer.lo() <= inner.lo() && inner.hi() <= outer.hi()
     }
 
+    /// The bits of the hull of `xs`, stated apart from the hull
+    /// `image_ends` takes.
+    fn hull_bits(xs: [Interval; 3]) -> (u64, u64) {
+        let lo = xs.iter().map(|x| x.lo()).fold(f64::INFINITY, f64::min);
+        let hi = xs.iter().map(|x| x.hi()).fold(f64::NEG_INFINITY, f64::max);
+        (lo.to_bits(), hi.to_bits())
+    }
+
+    /// The three values at the joint into the floor, per axis: the meet,
+    /// the ruling's map at its exit and the floor's at its entry, the
+    /// far end of its span.
+    fn joint_values(chain: &Chain<Interval>, span_end: Interval) -> [Point2<Interval>; 3] {
+        let ruling = &chain.rows()[0];
+        [
+            chain.joint_point(1),
+            ruling.pcurve.eval(ruling.params().1),
+            chain.rows()[1].pcurve.eval(span_end),
+        ]
+    }
+
+    /// Whether `end` is, bit for bit, the hull of `values` on each axis.
+    fn is_hull(end: Point2<Interval>, values: [Point2<Interval>; 3]) -> bool {
+        let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+        bits(end.x) == hull_bits(values.map(|p| p.x))
+            && bits(end.y) == hull_bits(values.map(|p| p.y))
+    }
+
     /// **An image's end at a corner is the joint's one enclosure**
     /// ([`super::image_ends`]): it holds the other line's held value, the
     /// one that line's [`super::iso_of`] reads, and the image's own map
@@ -6189,6 +6229,10 @@ mod image_end_rows {
         );
         assert!(holds(corner.x, mapped.x), "and its own map's u there");
         assert!(holds(corner.y, Interval::from_f64(0.0)), "and its held v");
+        assert!(
+            is_hull(corner, joint_values(&chain, span.1)),
+            "and is the hull of the joint's three values, no wider"
+        );
         let [_, arriving] = ends[0];
         assert_eq!(
             (bits(arriving.x), bits(arriving.y)),
@@ -6226,6 +6270,42 @@ mod image_end_rows {
             "an image that runs past the corner keeps its own end"
         );
         assert!(holds(end.x, meet.x), "and the corner with it");
+        assert!(
+            is_hull(end, joint_values(&chain, span.1)),
+            "and is the hull of the joint's three values, no wider"
+        );
+    }
+
+    /// **An image that stops short of its corner is extended to the
+    /// meet**: the same chain with the floor's stored span ending a tenth
+    /// of a radian short of the seam's column. Its end at the corner is
+    /// the hull of its map's end and the meet, so the stretch between
+    /// reads as the floor's to a cover reader that takes the end as
+    /// reached (`injective::Use::image`). That rests on the joint
+    /// concession (`injective`'s module docs): a body's certificates bind
+    /// an image's end and its vertex within `4ε`, which this stated
+    /// chain, read without them, does not.
+    ///
+    /// Red if the end drops the meet (the map's end alone) or the map's
+    /// end (the meet alone), or is wider than the three values.
+    #[test]
+    fn an_image_that_stops_short_of_its_corner_is_extended_to_the_meet() {
+        let (chain, floor, span) = collar(Interval::tau() - Interval::from_f64(0.1));
+        let [_, end] = ends(&chain)[1];
+        let mapped = floor.eval(span.1);
+        let meet = chain.joint_point(1);
+        assert!(
+            mapped.x.hi() < meet.x.lo(),
+            "the map ends short of the lift's meet"
+        );
+        assert!(
+            holds(end.x, meet.x) && holds(end.x, mapped.x),
+            "the end runs from the map's end out to the meet"
+        );
+        assert!(
+            is_hull(end, joint_values(&chain, span.1)),
+            "and is the hull of the joint's three values, no wider"
+        );
     }
 }
 

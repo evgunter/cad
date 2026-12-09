@@ -182,12 +182,21 @@ image that holds no line. The three come from one new accessor,
 `Lift::joint_reading(i, exit)`; where a row has no neighbour (an open
 run's end, the closure joint of a loop that winds) its own value stands
 for both. The use leaving a joint and the use arriving at it hold the
-same enclosure, so no reader compares two readings of one joint. At
+same enclosure (save a winding loop's closure joint, where each holds
+its own image's end), so no reader compares two readings of one joint. At
 this corner the seam's end now reaches the rim row's held value
 `0.024999999999974973`, the clip line, and the side is on its edges.
 `Iso::at`, the curve and `extent_of` (whose corner meet is EMBEDCHART's
 `lifted_rows`/`Meet`) are as they were. The whole-patch test
-(`iso_bounded_domain`) reads its corners from the lift too.
+(`iso_bounded_domain`) reads its corners from the lift too, as points:
+at a corner both rows read one meet, so its closure check compares at
+cuts alone, and a row whose map stops short of its column by more than
+a few ulps reads as the whole patch, resting on the joint concession.
+Where an image stops short of its corner, the hull extends its end to
+the meet, and the cover's readers take that stretch as the edge's on
+the same concession (`injective::Use::image`). The pose path
+(`clearance::chart_use`) still reads map ends:
+`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`.
 
 Pinned by `self_intersection_proves_injectivity::the_vase_with_its_cap_moved_onto_a_wall_row_is_embedded_in_every_pose`
 (slow set): the moved vase, dyadic and non-dyadic, as built, turned
@@ -199,11 +208,14 @@ unchanged. At `Interval` the vase does not loft; INLANE's
 `an-enclosure-carrier-holds-point-weights-and-knots` and
 `an_arc_loft_seams_its_rational_wall_at_every_spacing` cover that.
 
-Two pinned `Interval` refusals now hold, and their pins are gone:
-`a_nodes_corners_hold`'s off-grid `∪` mirrored
+On the tree merged with main the vase is the one verdict this unit
+moves. `a_nodes_corners_hold`'s off-grid `∪` mirrored
 (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`)
 and the crossing rods' `A ∪ B` and `A ∖ B` mirrored
-(`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+(`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`)
+held at `Interval` on this branch before the merge; on main they hold
+since EMBEDCHART's K (PR 8328), whose pins it removed, and they hold
+under the enclosure as well.
 The remaining readers of a row/column corner off a row's own image are
 filed on CHARTTAIL:
 `work/charttail/four-readers-still-read-a-row-column-corner-off-a-rows-own-image.md`.

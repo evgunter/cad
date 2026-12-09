@@ -183,23 +183,18 @@ re-pins this pose; whichever lands second reconciles it. The witness that remain
 (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`,
 unchanged on that branch).
 
-## 2026-12-05: the crossing rods hold under the joint's enclosure (EMBEDSMOOTH, `embedsmooth/lift-corners`)
+## The crossing rods under the joint's enclosure (EMBEDSMOOTH, PR 8821)
 
-The remaining witness,
+The certificate's door reads each use's chart ends as the joint's one
+enclosure (`clearance::image_ends` over `Lift::joint_reading`: the
+joint's point, the meet at a corner, hulled with both images' own values
+there, as `crates/topo/README.md`'s lift row states for an enclosure
+reader); K's `corner_or_map` is gone. The witness this row's evidence
+names,
 `the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`'s
-`A ∪ B` and `A ∖ B` mirrored at `Interval`, reads `Embedded` with the
-certificate's door taking each use's chart ends as the joint's one
-enclosure (`clearance::boundary_of` through `Lift::joint_reading`:
-the lift's joint point, hulled with both images' own values there, as
-`crates/topo/README.md`'s lift row states for an enclosure reader).
-The pin is gone on that branch. This overlaps PR 8328 (K) on
-`boundary_of`'s ends: K reads the corner only where the image's own
-end is within `few_ulps` of it (`corner_or_map`), which leaves the
-shelled vase's 2.5e-14 gap
-(`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`)
-unread; the enclosure holds both. Whichever lands second reconciles
-the two. Not traced to the cell: whether the arc's end past `2π` is
-now met by a joint enclosure or by the meet is not told apart here.
+`A ∪ B` and `A ∖ B` mirrored at `Interval`, reads `Embedded` under it,
+with no pin. Not traced to the cell: whether the arc's end past `2π` is
+met by the enclosure's map side or its meet is not told apart.
 
 ## Closed (EMBEDCHART, 2026-12-05)
 
@@ -227,3 +222,9 @@ the line moved a turn and back
 (`a-line-a-deck-moved-is-wrapped-back-to-its-cell-through-two-roundings-of-a-turn`),
 and `on_cell_side`'s raw cell
 (`on-cell-side-reads-the-raw-cell-not-the-rectangle-clipped-to-the-extent`).
+
+2026-12-09 (EMBEDSMOOTH, PR 8821): the tie K fixed is open again. The
+reach now reads the joint's enclosure, which at the cell above holds
+the floor's map past the seam, while the touch reads the seam's held
+value; no current row reaches such a cell. Filed as
+`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`.
