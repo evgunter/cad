@@ -49,3 +49,10 @@ against today's tree for whether it still holds, re-priced off legacy
   - NOTE 2, plus style S1, S3, S6 and S8.
 
   **Class lesson** (logged here as its durable home): a margin-carry sweep shaped "read through to the Err a definite sign raises" misses a classifier that returns `Ok` for a definite sign and leaves the caller to refuse. Sweep callers too. Separately, reading pins taken only at r = 1, at unit speed or at an exact zero cannot see a lost or rescaled factor. Pin readings at a non-unit scale.
+- 2026-12-09 — **PR 8815 review adjudicated: APPROVE-WITH-FIXES; fix pass dispatched (Opus 5.5).** Carried into the fix pass:
+  - MINOR-1: pncad-py's prose check lists 24 decisions and misses `Size`.
+  - MINOR-2: deciding at the door loses two answers that did not depend on the size's sign (the smooth seam edge, and the three-arc rim's Seam) plus the empty-edge Ok. Door-first is kept, as the mint's own precedent (a zero refuses before any geometry). The test doc and the PR body must state the trade.
+  - Q3: the followability row accepts either arm.
+  - Q7: the wording "the band's radius".
+
+  MINOR-3 (a `Band` matchability row needs `ClassifiedMargin` in the prelude) and the S1 spelling at build.rs:241 go to whichever of 8814/8815 merges second. Main's `--all-features` reds, reproduced by the review and not caused by the PR, are filed as `work/green/main-reds-ring-clearance-counts-and-ray-wall-bore-under-all-features.md`.
