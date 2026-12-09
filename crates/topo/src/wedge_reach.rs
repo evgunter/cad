@@ -667,7 +667,11 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
             EntityId::Edge(edge),
             link,
         );
-        if let Some(l) = body.half_edges.get(he).and_then(|h| body.loops.get(h.parent_loop)) {
+        if let Some(l) = body
+            .half_edges
+            .get(he)
+            .and_then(|h| body.loops.get(h.parent_loop))
+        {
             if let Some(f) = body.faces.get(l.face) {
                 let parent = body.half_edges[he].parent_loop;
                 if !f.holds_loop(parent) {
