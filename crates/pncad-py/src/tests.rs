@@ -3466,32 +3466,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     use pncad::prelude::{Band, BlendDecision, BlendError, BlendSite, EdgeKey, Indeterminate};
 
     let band = Band::new(1e-9, 1e-6).expect("a band");
-    for decision in [
-        BlendDecision::RadiusHeadroom,
-        BlendDecision::FaceClearance,
-        BlendDecision::SpineRegularity,
-        BlendDecision::ChainG1,
-        BlendDecision::ChainArm,
-        BlendDecision::ConvexitySign,
-        BlendDecision::MaterialSide,
-        BlendDecision::LinkBend,
-        BlendDecision::KnifeEnd,
-        BlendDecision::KnifeRoom,
-        BlendDecision::BallRoom,
-        BlendDecision::RingClearance,
-        BlendDecision::SupportCoaxiality,
-        BlendDecision::ContactArm,
-        BlendDecision::ContactWedge,
-        BlendDecision::ContactSecondOrder,
-        BlendDecision::CornerIndependence,
-        BlendDecision::CapTransverse,
-        BlendDecision::CutOffFeet,
-        BlendDecision::TurnFeetGap,
-        BlendDecision::TurnOverrunChord,
-        BlendDecision::TurnFeet,
-        BlendDecision::MitreSection,
-        BlendDecision::CarrierFrame,
-    ] {
+    for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
                 edge: EdgeKey::default(),

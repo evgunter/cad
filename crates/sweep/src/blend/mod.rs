@@ -2416,7 +2416,7 @@ impl BlendError {
                 refusal: BlendSizeRefusal::Band(margin),
             } => write!(
                 f,
-                "the band's radius or setback is not larger than the run's zero ({margin}){}",
+                "the requested radius or setback is not larger than the run's zero ({margin}){}",
                 ended(door.map(|door| BlendDecision::Size.recourse(margin.arm(), door)))
             ),
             Self::ComputedSize { size, refusal, .. } => write!(

@@ -63,12 +63,13 @@ use sweep::ExtrudeSide;
 use sweep::blend::battery::corner_independence;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
-    ALL_RECOURSES, BlendDecision, BlendError, CHAMFER_ARM_RECOURSE, FILLET3_ASSEMBLY_RECOURSE,
-    FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
-    FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
-    FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
-    FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    ALL_RECOURSES, BlendDecision, BlendError, BlendSizeRefusal, CHAMFER_ARM_RECOURSE,
+    FILLET3_ASSEMBLY_RECOURSE, FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE,
+    FILLET3_CLEARANCE_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE,
+    FILLET3_CORNER_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE,
+    FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
+    FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
+    UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -1148,26 +1149,38 @@ fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
     let edges = query::all_edges(&body);
     let band = Band::linear(tol()).expect("the run's band forms");
     let finished = sweep::test_support::at_rest(&body, tol());
-    for (size, what) in [
-        (band.zero() / 1e3, "a size the band decides zero"),
-        ((band.zero() + band.escalate()) / 2.0, "a size in band"),
-    ] {
+    let decided = |err: &BlendError| {
+        matches!(
+            err,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Band(_),
+            }
+        )
+    };
+    let in_band = |err: &BlendError| {
+        matches!(
+            err,
+            BlendError::Escalated {
+                decision: BlendDecision::Size,
+                ..
+            }
+        )
+    };
+    let rows: [(f64, &str, &dyn Fn(&BlendError) -> bool); 2] = [
+        (band.zero() / 1e3, "a size the band decides zero", &decided),
+        (
+            (band.zero() + band.escalate()) / 2.0,
+            "a size in band",
+            &in_band,
+        ),
+    ];
+    for (size, what, refused_as) in rows {
         for err in [
             fillet_edges(&finished, &edges, size, tol()).map(|_| ()),
             chamfer_edges(&finished, &edges, size, tol()).map(|_| ()),
         ] {
             let err = err.expect_err(what).error;
-            assert!(
-                matches!(
-                    err,
-                    BlendError::Size { .. }
-                        | BlendError::Escalated {
-                            decision: BlendDecision::Size,
-                            ..
-                        }
-                ),
-                "{what}: refused at the door, got {err:?}"
-            );
+            assert!(refused_as(&err), "{what}: refused at the door, got {err:?}");
             carries(&err, FILLET3_SIZE_RECOURSE, what);
         }
     }

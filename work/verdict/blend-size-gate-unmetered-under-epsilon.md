@@ -148,3 +148,25 @@ therefore decided at the door with the fillet's.
 across the five geometries the GERM note listed. The sweep's one
 unmetered hit, the tube door's radii, is evidence on LATHE's
 `a-tube-with-a-negative-major-radius-refuses-as-a-profile-across-its-axis`.
+
+**The trade of deciding at the door.** Requests whose answer never
+read the size's sign read `Size` now. At a straddle or a sub-band
+size, main answered a smooth seam edge with the input returned, and
+one arc of a three-arc rim with `UnbuiltEnd::Seam`, which it also
+refuses at `0.1`, so that answer was true. At a sub-band size it
+answered an empty edge list with the input returned. The door now
+refuses or escalates `Size` in all three. That is the mint's own
+precedent: a zero already refuses before the repeated-edge gate and
+any geometry. `review_fillet_e1_probes::certified::answers_that_never_read_the_sizes_sign_read_size`
+pins the three as rows.
+
+**Fix pass (review of PR 8815).** The pncad-py prose row now iterates
+`BlendDecision::ALL`, so it cannot miss a decision again (it had
+missed `Size`). The straddle row's doc no longer says the seam edge
+and the one arc blamed the geometry; those two moved to the new row
+above. `blend_recourse_followability`'s sub-band row asserts each
+size's own arm (decided zero refuses `BlendSizeRefusal::Band`, in
+band escalates `BlendDecision::Size`). A mutant swapping the two arms
+in `request_size` reds it. The `Band` refusal's text calls the blend
+"the requested radius or setback" rather than "the band's", since
+the same sentence quotes the ambiguity band.
