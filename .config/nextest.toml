@@ -873,6 +873,9 @@ failure-output = "immediate-final"
 #    0.295 s  editor-core::all msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame (0.361 s alone)
 #    0.263 s  editor-core::all msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two (0.322 s alone)
 #    0.255 s  editor-core::all g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix (at the line)
+# An uncensused boolean result assembled beside a far block, gathered
+# and checked (this PR's probe, hosted, unscaled, alone among three):
+#    0.393 s  editor-core::all intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records
 # A pin through a countersink, twelve booleans against their closed forms
 # (PR 8639, this box, alone, dev profile):
 #    1.15 s  sweep::all a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes
@@ -1379,7 +1382,8 @@ not (
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
-  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix)))
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
+  (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records))
 )
 """
 
