@@ -10050,11 +10050,7 @@ mod lens_pencil_rows {
         let h = 1e-3 * r;
         let cell = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
-            Cell::on(
-                w,
-                clamp((u - h, u + h), w.u),
-                clamp((v - h, v + h), w.v),
-            )
+            Cell::on(w, clamp((u - h, u + h), w.u), clamp((v - h, v + h), w.v))
         };
         let (wa, wb) = (&windows.of[i], &windows.of[j]);
         let (ca, cb) = (cell(wa, ui, vi), cell(wb, uj, vj));

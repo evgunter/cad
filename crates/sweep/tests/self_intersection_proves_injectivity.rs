@@ -2736,9 +2736,16 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
             .into_iter()
             .find(|w| w.0 == ball)
             .expect("the ball's window");
-        assert!(wu.1 - wu.0 < PI, "{what}: u narrowed to about a quarter turn: {wu:?}");
         assert!(
-            if north { wv.1 > FRAC_PI_2 } else { wv.0 < -FRAC_PI_2 },
+            wu.1 - wu.0 < PI,
+            "{what}: u narrowed to about a quarter turn: {wu:?}"
+        );
+        assert!(
+            if north {
+                wv.1 > FRAC_PI_2
+            } else {
+                wv.0 < -FRAC_PI_2
+            },
             "{what}: v ends past the pole: {wv:?}"
         );
         // The octant: the ball's directions from its centre toward the
@@ -2776,7 +2783,13 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
                 .into_iter()
                 .all(|(i, x)| i.lo() <= x && x <= i.hi())
         };
-        let top = |h: f64| if north { (wv.1 - h, wv.1) } else { (wv.0, wv.0 + h) };
+        let top = |h: f64| {
+            if north {
+                (wv.1 - h, wv.1)
+            } else {
+                (wv.0, wv.0 + h)
+            }
+        };
         let um = geom::mid_param(wu.0, wu.1);
         let mut missed = 0;
         for (u, v) in [
@@ -2788,13 +2801,16 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
             let (enc, image) = windows
                 .cell_enclosures(ball, u, v)
                 .expect("the ball's window");
-            assert!(holds(&image, pole), "{what}: the image of {u:?} × {v:?} holds the pole");
+            assert!(
+                holds(&image, pole),
+                "{what}: the image of {u:?} × {v:?} holds the pole"
+            );
             for t in [0.25, 0.5, 0.999] {
                 let theta = 2.0 * (t * outset / (2.0 * r)).asin();
                 for m in 0..32 {
                     let phi = TAU * f64::from(m) / 32.0;
-                    let q = c
-                        + (pd * theta.cos() + (x * phi.cos() + y * phi.sin()) * theta.sin()) * r;
+                    let q =
+                        c + (pd * theta.cos() + (x * phi.cos() + y * phi.sin()) * theta.sin()) * r;
                     assert!(
                         holds(&enc, q),
                         "{what}: the cap's point {q:?}, {t} of the outset off the pole, \
@@ -2817,7 +2833,10 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
     let at_rest = |b: Body<f64>| sweep::test_support::finished("the corner", b, tol());
     let built = filleted_cube_corner::<f64>();
     read("the corner", &built);
-    read("the corner, turned", &moved(&at_rest(built), &turn).into_body());
+    read(
+        "the corner, turned",
+        &moved(&at_rest(built), &turn).into_body(),
+    );
     let at_rest = |b: Body<Interval>| sweep::test_support::finished("the corner", b, tol());
     let built = filleted_cube_corner::<Interval>();
     read("the corner at Interval", &built);
@@ -2850,7 +2869,10 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
     for (face, u, _) in windows.rects() {
         if kind(&lune, face) == "sphere" {
             balls += 1;
-            assert!(u.1 - u.0 >= TAU, "the ball face keeps the whole turn: {u:?}");
+            assert!(
+                u.1 - u.0 >= TAU,
+                "the ball face keeps the whole turn: {u:?}"
+            );
         }
     }
     assert_eq!(balls, 1, "the quarter ball has one ball face");
@@ -2871,14 +2893,8 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose() {
     use crate::band_mixed_corner::{boreless, every_edge};
     use geom_core::{Affine3, Vec3};
-    let bore = sweep::test_support::cylinder_of_arcs_at(
-        2,
-        0.3,
-        Point2::new(3.0, 2.0),
-        -0.5,
-        1.5,
-        tol(),
-    );
+    let bore =
+        sweep::test_support::cylinder_of_arcs_at(2, 0.3, Point2::new(3.0, 2.0), -0.5, 1.5, tol());
     let bored = sweep::test_support::realized(
         topo::boolean::BooleanOp::Subtract,
         &boreless::<f64>(),
