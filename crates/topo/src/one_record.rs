@@ -294,9 +294,9 @@ type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
 /// in band; within a standing, the one whose size the classify seam
-/// decides larger at `band`, the earlier kept where the sizes part by no
-/// more than the band's zero.
-fn worse<T: Decide>(a: &Read<T>, b: &Read<T>, band: Band) -> bool {
+/// decides larger at the least band (a heuristic's choice of which cell
+/// to name, never a tolerance), the earlier kept where it cannot say.
+fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
         ClassReading::Unread(_) => 3,
         ClassReading::Definite(_) => 2,
@@ -309,7 +309,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>, band: Band) -> bool {
             && geom_core::k_stats::decide_reported(
                 "class_worst_cell",
                 geom_core::Margin::of(a.2 - b.2),
-                band,
+                Band::least(),
             )
             .is_ok_and(|decided| decided.sign == Sign::Positive))
 }
@@ -360,7 +360,7 @@ fn worst_cell<T: Decide>(
                 Err(diag) => ClassReading::InBand(diag),
             };
         let read = (cell, reading, margin.abs());
-        if worst.as_ref().is_none_or(|w| worse(&read, w, band)) {
+        if worst.as_ref().is_none_or(|w| worse(&read, w)) {
             worst = Some(read);
         }
     };
@@ -464,7 +464,7 @@ pub(crate) fn mint<T: Decide>(
                     .collect();
                 worst_cell(body, &moved, surface, w.facing == kept.facing, band)
             })
-            .reduce(|a, b| if worse(&b, &a, band) { b } else { a })
+            .reduce(|a, b| if worse(&b, &a) { b } else { a })
             .map(|(cell, reading, _)| ClassUnheld {
                 kept: kept.face,
                 cell,
