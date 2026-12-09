@@ -2454,8 +2454,12 @@ pub(crate) mod standing_tests {
             "a curved face's volume the kernel cannot measure yet; the cut moves",
         ),
         (
-            "TiedVertexUnread",
-            "two sides alike, or within the zero of each other: no act reads them yet",
+            "TiedVertexUnread/CurveAlike",
+            "two sides that curve alike: no act reads them as one yet",
+        ),
+        (
+            "TiedVertexUnread/Narrow(Zero)",
+            "two sides within the zero of each other: no act reads a lune that narrow yet",
         ),
     ];
 

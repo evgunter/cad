@@ -1691,26 +1691,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
-        ValidationError::TiedVertexUnread {
-            vertex,
-            edges: [edge, edge],
-            cause: crate::TieRefused::Unread,
-        },
-        ValidationError::TiedVertexUnread {
-            vertex,
-            edges: [edge, edge],
-            cause: crate::TieRefused::CurveAlike,
-        },
-        ValidationError::TiedVertexUnread {
-            vertex,
-            edges: [edge, edge],
-            cause: crate::TieRefused::Narrow(crate::TieGap::Zero),
-        },
-        ValidationError::TiedVertexUnread {
-            vertex,
-            edges: [edge, edge],
-            cause: crate::TieRefused::Narrow(crate::TieGap::InBand(diag())),
-        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -2030,6 +2010,28 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     // by no row here: `scripts/gates/engine-leaves.sh` reads a `::Ray`
     // path as the splitting engine's `LoopDecision::Ray`. Each delegates
     // to `PointInSolidError::refusal`.
+    // A tie's causes, each named by it, so a row can name one cause.
+    for (name, cause) in [
+        ("Unread", crate::TieRefused::Unread),
+        ("CurveAlike", crate::TieRefused::CurveAlike),
+        (
+            "Narrow(Zero)",
+            crate::TieRefused::Narrow(crate::TieGap::Zero),
+        ),
+        (
+            "Narrow(InBand)",
+            crate::TieRefused::Narrow(crate::TieGap::InBand(diag())),
+        ),
+    ] {
+        s.push((
+            format!("TiedVertexUnread/{name}"),
+            ValidationError::TiedVertexUnread {
+                vertex,
+                edges: [edge, edge],
+                cause,
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),

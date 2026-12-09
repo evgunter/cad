@@ -2,10 +2,12 @@
 id: split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard
 kind: issue
 title: Split/Finish's ResultEscalated runs 94 words with two face keys, and its Merge arm carries the merge's stage label, a key and no recourse
-status: open
+status: closed
 opened: 2026-10-20
 priority: P4
 cost: E
+closed: 2026-12-09
+pr: 8269
 ---
 
 
@@ -60,4 +62,6 @@ Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merg
 
 ## The `Merge` half, fixed (2026-12-09, PR 8269)
 
-PR 8269 (EMBEDCORNER gate-standing) re-worded `MergeCoplanarError`'s sentences at their home (`crates/topo/src/merge_faces.rs`, `MergeCoplanarError::write`) to the at-rest standard: no "merge_coplanar_faces:" label, no keys, and each arm ending in its recourse, the shared defect ending or "no way through yet". `Split/Finish/Merge` (on `PeriodClosure`) now renders "the piece on the above side of the plane: removing an edge between curved faces would close their surface's full period, which the coplanar merge does not do: such a run keeps its cut. There is no way through yet", and its three admissions (`FILED`, `ADMISSIONS`, `FILED_NO_RECOURSE`) are removed. The `ResultEscalated` half above stays open.
+PR 8269 (EMBEDCORNER gate-standing) re-worded `MergeCoplanarError`'s sentences at their home (`crates/topo/src/merge_faces.rs`, `MergeCoplanarError::write`) to the at-rest standard: no "merge_coplanar_faces:" label, no keys, and each arm ending in its recourse, the shared defect ending or "no way through yet". `Split/Finish/Merge` (on `PeriodClosure`) now renders "the piece on the above side of the plane: removing an edge between curved faces would close their surface's full period, which the coplanar merge does not do: such a run keeps its cut. There is no way through yet", and its three admissions (`FILED`, `ADMISSIONS`, `FILED_NO_RECOURSE`) are removed.
+
+The `ResultEscalated` half no longer stands on `OVER_BUDGET` or any admission in `crates/editor-core/tests/refusal_concision_chains.rs` (none in the file cites this row, and the chains pass without one), so with the `Merge` half done the row closes in PR 8269.
