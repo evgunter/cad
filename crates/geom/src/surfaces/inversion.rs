@@ -557,7 +557,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         .iter()
                         .any(|f| (f.u - foot.u).abs() <= same.0 && (f.v - foot.v).abs() <= same.1);
                     if Bounds::lo(foot.distance) <= radius && !known {
-                        out.feet.push(foot.clone());
+                        out.feet.push(*foot);
                     }
                 }
                 if landed.is_some() || floor {

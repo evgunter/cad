@@ -2202,15 +2202,16 @@ pub mod bounds_allowlist {
     //! knots, a foot's chart point and the miss at the scalar's
     //! midpoint), which [`Real`](super::Real) offers no read for but
     //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
-    //! them are compared with the band's zero as raw `f64`: the miss
-    //! against the image's share of it (whether a span takes a knot),
-    //! at the path's entry, how far apart the wall's points within the
+    //! them are compared with the band as raw `f64`: the miss against
+    //! the image's share of its zero (whether a span takes a knot); at
+    //! the path's entry, how far apart the wall's points within the
     //! band of the carrier stand (`entry`: one path, or an ambiguous
-    //! branch); and, of a foot on a side of the wall's rectangle, whether
-    //! the wall's point across the chart is the same point (`closes`: a
-    //! closed side, or an open one). Each chooses structure or which
-    //! refusal is returned, never a certificate's verdict: the image is
-    //! evidence its consumer bounds. Whether a foot of the path stands
+    //! branch); and, where a path is lost, the distance its refusal
+    //! reports, which is no less than the band's far edge (`standoff`).
+    //! Each chooses structure or what a refusal carries, never a
+    //! certificate's verdict: the image is evidence its consumer bounds.
+    //! Whether a side of the wall's rectangle is a seam is the one
+    //! closure rule's (`spline_net_closes`). Whether a foot of the path stands
     //! within the band of the carrier is decided through the classifier
     //! (`ssi::certify::off_wall`), as limb 1 decides a foot.
     //! Past its cap the function refuses on the last round's sampled miss,

@@ -998,7 +998,7 @@ where
             // One point of the wall read from neighbouring cells of a
             // wall too small for the chart to tell its feet apart: the
             // first stands.
-            Ok(foot(&many[0]))
+            Ok(foot(many[0]))
         }
     }
 }

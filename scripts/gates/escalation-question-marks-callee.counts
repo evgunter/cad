@@ -41,8 +41,10 @@ crates/geom-brep/src/ssi/ends.rs 1
 # carrier_image: the foot path's steps. A foot off the carrier past the
 # band, or one the projection does not settle, ends that step, and
 # `follow` halves the step and tries again before the path refuses; a
-# foot that is reached is the next step's premise: NOT A SEARCH.
-crates/geom-brep/src/carrier_image.rs 3
+# foot that is reached is the next step's premise: NOT A SEARCH. The
+# halvings that place a break (`crossing`, `landing`) follow the same
+# path between two feet it already holds.
+crates/geom-brep/src/carrier_image.rs 4
 # ssi march and refine: each step's or round's read is the next one's
 # premise: NOT A SEARCH.
 crates/geom-brep/src/ssi/march.rs 1
