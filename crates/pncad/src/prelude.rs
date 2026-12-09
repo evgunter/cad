@@ -349,6 +349,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   the payload half of the two-tolerance shape (D4 ¶1 addendum).
 // - `BlendDecision` is `Escalated`'s too: the question that could not
 //   be taken, which alone decides the refusal's recourse.
+// - `BlendSizeRefusal` is `Size`'s: a number that is no size, or a
+//   size the band decides zero — one asks for a positive or finite
+//   number, the other for a larger one.
 // - `Breach` is `BodyNotIntact`'s: a key that did not resolve, a walk
 //   that did not close, construction scaffolding, a degenerate stored
 //   carrier, or keys that disagree with the blend's reading — the
@@ -380,8 +383,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
-    BlendDecision, BlendSite, Breach, ClassifiedMargin, KnifeRefusal, OddEdge, PairMiss,
-    UnbuiltEnd, UnsettledWedge,
+    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, KnifeRefusal, OddEdge,
+    PairMiss, UnbuiltEnd, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this

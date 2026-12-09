@@ -429,6 +429,7 @@ fn pair_miss_and_knife_refusal_are_matchable(
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
     match decision {
+        BlendDecision::Size => "size",
         BlendDecision::RadiusHeadroom => "radius_headroom",
         BlendDecision::FaceClearance => "face_clearance",
         BlendDecision::SpineRegularity => "spine_regularity",
@@ -453,6 +454,15 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+    }
+}
+
+/// `BlendError::Size`'s refusal: a number that is no size asks for a
+/// positive or finite one, a size the band decides zero for a larger one.
+fn blend_size_refusal_is_matchable(refusal: &BlendSizeRefusal) -> &'static str {
+    match refusal {
+        BlendSizeRefusal::Size(_) => "no_size",
+        BlendSizeRefusal::Band(_) => "under_the_band",
     }
 }
 
@@ -707,6 +717,21 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(breach_is_matchable(Breach::Unwalked), "unwalked");
     let band = Band::new(1e-9, 1e-6).expect("a band");
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Size(
+            pncad::geom_core::Size::given(0.0).expect_err("zero is no size")
+        )),
+        "no_size"
+    );
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
+            predicate: "fillet3_size",
+            reading: MarginDiag::value(1e-12),
+            band,
+            sign: Sign::Zero,
+        })),
+        "under_the_band"
+    );
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
