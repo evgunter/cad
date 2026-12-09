@@ -113,3 +113,85 @@ test passes).
 Each shape traced past its exit before a unit is cut: A and B against
 the pole lane's cases A and C once PR 7115 lands, D against the
 collinear-cover lane.
+
+## Re-measured on main (2026-12-08, embedcone/apex-remeasure)
+
+Main `40a4c3e886`, f64 (every test here builds at f64; `Interval` and the
+program's poses are not asked). The gate is not on main, so each test was
+run with the verdict door asked of every finished body and printed, never
+acted on (`TMP_GATE`), and each refusal's last cell pair traced
+(`TMP_TRACE`: both presentations, `zero_of`'s operands at its `Local`
+exits, the planes through the shared cell and their signs).
+Evidence: `origin/embedcone/apex-remeasure-measure`,
+`measure/embedcone-apex/{a2,b2,c2}.{sum,agg}`; hosted `probe.yml` runs
+`48229118607`, `48229122484`, `48229126856`. A test refuses if any of its
+asks does, as in the census; an ask ends at its first refusal.
+
+**Shapes as read on main** (signatures of the refusing pair):
+- **A**: one shared ruling; the cone by the ruling's side short of the
+  apex, the plane by its side; the plane through the ruling reads
+  `(None, Some(At(Negative)))`, the plane signed only. As filed.
+- **B**: the plane holds both rulings through the apex, presented as its
+  two-line corner in two pieces; the cone by its apex side or with no
+  zero; the apex in neither cell's reach, so `planes_through` gives none.
+  `Uncertified { shared: Vertex(apex) }`. As filed, and row 1's exit C.
+- **B′**: the same with the apex in reach: the one plane through both
+  rulings reads `(None, None)`. Row 1's exit B, now signing neither face.
+- **S** (new): the sliver a near-grazing plane through the apex cuts
+  off, the cone `u` window `4.0e-4` or `1.15e-3` wide between two rulings
+  the plane holds: `zero_of`'s last arm with zeros `XLo`, `XHi` (row 1's
+  exit A), `Budget(Pairs)` at 65,530 splits.
+- **C**: the cone with no zero against the plane by its side, the plane
+  signed only. As filed.
+- **D**: the cone `Local` away from the apex, NOT at `zero_of` (no
+  `zero_of` exit in the refusing pair's trace). As filed.
+- **E**: `Budget(Depth { 40 })` or `Budget(Pairs)` with no departure
+  reading at the last pair: the distance walk's floor.
+- **F**: a plane read by its section curve, or `Local`, against a cone
+  or torus `Structural`/`Local` at a section vertex. As filed.
+
+| test | filed | asks | refused | on main |
+|---|---|---|---|---|
+| `r1_other_half_angles` | A | 1,640 | 32 | A 17, B 3, B′ 7, S 2, E 3 |
+| `r1_partial_windows` | A | 3,260 | 109 | A 37, B 21, B′ 2, E 49 |
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | A | 117 | 4 | A 2, B 2 |
+| `r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking` | G | 7 | 2 | A 1, B 1 |
+| `a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms` | B | 117 | 2 | B 1, E 1 |
+| `r1_a_cone_on_a_cylinder` | B | 413 | 10 | B′ 7, E 1, cylinder `Structural` at the shared vertex against the plane `Local` 2 |
+| `r1_apex_down` | B | 834 | 20 | B 8, B′ 8, S 4 (2 at the last arm, 2 whose last pair is A-shaped, 63,740 last-arm `Local`s in each) |
+| `an_edge_along_the_axis_holds_a_quarter_of_the_cones_top` | C | 189 | 29 | C 13, D 16 |
+| `a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` | C | 9 | 4 | C 4 |
+| `an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first` | D | 10 | 0 | holds |
+| `an_edge_across_the_apex_holds_half_the_cones_top` | D | 189 | 16 | D 16 |
+| `an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds` | D | 63 | 6 | D 6 |
+| `a_small_box_whose_side_holds_the_wrap_seam_builds_every_op` | D | 13 | 4 | C 4 |
+| `an_edge_through_the_apex_builds_box_first` | D | 7 | 0 | holds |
+| `a_cap_moved_off_a_needle_apex_refuses_the_hyperbola` | D | 1 | 0 | holds |
+| `r3_seeded_random_apex_poses_never_panic_or_mislead` | E | 212 | 0 | holds |
+| `r2_partial_cones` | E | 605 | 7 | E 7 (`Depth` 6, `Pairs` 1) |
+| `r2_partial_over_a_half_turn_never_panics` | E | 426 | 7 | E 7 (`Depth` 6, `Pairs` 1) |
+| `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` | F | 108 | 15 | F: torus `Local` (`zero_of`'s last arm, 400 in each ask) against a plane's curve 12, plane/plane `Local` 2, cone `Structural` at a vertex against a plane `Local` 1 |
+| `a_box_edge_through_a_cone_wall_crosses_it_at_the_rings_corners` | F | 90 | 0 | holds |
+| `split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | F | 17 | 3 | F: plane by its curve against cone `Structural(Vertices)` |
+
+Two traced cells: shape A in `r1_other_half_angles`, cone `1v3`
+`u ∈ (2.89616, 2.94524)`, `v ∈ (−0.00587, −0.00552)`, `Side(XLo)`, plane
+`7v1` by `Side(YLo)`, the plane through ruling `7v3` reading
+`(None, Some(At(Negative, 0.01087)))`, depth 40 (the filed cell was
+`u` 0.05 to 0.11 wide at `v ≈ −0.016`; this one is 0.049 wide). Shape S
+in `r1_apex_down`: cone `3v1` `u ∈ (0, 3.83e-4)`, `v ∈ (0.9595, 0.9600)`,
+zeros `[XLo@0 e[0], XHi@4.0e-4 e[2]]`, `loose = []`, `near_v = []`,
+against plane `5v1` in two pieces, depth 38.
+
+**Disposition: narrowed.** Five of the 21 hold on main
+(`an_edge_ending_just_off_the_apex…`, `an_edge_through_the_apex…`,
+`a_cap_moved_off_a_needle_apex…`, `r3_seeded_random_apex_poses…`,
+`a_box_edge_through_a_cone_wall…`). Shape G is gone as a class: its test
+now refuses at A and B. What remains, by shape: A (4 tests), B/B′
+(7 tests, the pair row 1 measured: a plane holding both rulings through
+the apex), S (2 tests, row 1's exit A on that pair), C (3 tests),
+D (3 tests, never `zero_of`), E (6 tests, alone in 2), F (2 tests, the
+section corner,
+`work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`).
+Not traced past the exit: D's `Local` site, and which pair each E ask's
+budget ran out on.
