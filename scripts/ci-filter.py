@@ -90,10 +90,11 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
                 on a closure, TEST_SHARDS on every other tier; every `-p`
-                shard also selects gate-features. ci.yml's test matrix. See
-                `gate_shards`>
+                shard also selects gate-features, and gate-features-app
+                where it holds an APP_PINNED member. ci.yml's test matrix.
+                See `gate_shards`>
   CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
-                gate-features; empty on every tier but closure and when the
+                the pin crates; empty on every tier but closure and when the
                 seeds are the whole closure. closure.yml's scope>
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
@@ -3134,7 +3135,7 @@ def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
         pkgs.append("test-utils")
     if cargo_scope == "--workspace":
         scope = cargo_scope
-        kernel = ["--workspace", *(f"--exclude {p}" for p in APP_SHARD)]
+        kernel = ["--workspace", *(f"--exclude {p}" for p in (*APP_SHARD, GATE_FEATURES_APP))]
         apps = [f"-p {p}" for p in APP_SHARD]
     else:
         scope = " ".join(f"-p {p}" for p in pkgs)
@@ -3177,28 +3178,37 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
 
 # THE GATE'S ONE FEATURE SET (crates/gate-features/Cargo.toml): every `-p`
 # scope the gate (`gate_shards`, every tier) and closure.yml (`closure_scope`)
-# build selects `gate-features`, last. TEST_SCOPE (clippy's) does not.
+# build selects `gate-features`, last, and `gate-features-app` after it when
+# the scope holds an `APP_PINNED` member. TEST_SCOPE (clippy's) does not.
+# `cargo test --doc` builds a selected package's dev-dependencies, so a kernel
+# scope selecting the app pins would compile the app layer for its doc-tests;
+# `APP_PINNED` is the pinned members and their dependents, the scopes that
+# resolve them (`_selftest_app_shard_premise` derives it).
 GATE_FEATURES = "gate-features"
+GATE_FEATURES_APP = "gate-features-app"
+APP_PINNED: frozenset[str] = frozenset({"editor-core", "pncad", "pncad-py", "viewer"})
 
 
 def with_gate_features(scope: str) -> str:
-    """A `-p` scope with `-p gate-features` moved to its end; a `--workspace`
-    scope, or an empty one, unchanged."""
+    """A `-p` scope with the pin crates it needs moved to its end; a
+    `--workspace` scope, or an empty one, unchanged."""
     if not scope or scope.startswith("--workspace"):
         return scope
-    pkgs = [p for p in scope.replace("-p ", "").split() if p != GATE_FEATURES]
-    return " ".join(f"-p {p}" for p in [*pkgs, GATE_FEATURES])
+    pins = (GATE_FEATURES, GATE_FEATURES_APP)
+    pkgs = [p for p in scope.replace("-p ", "").split() if p not in pins]
+    tail = pins if APP_PINNED & set(pkgs) else pins[:1]
+    return " ".join(f"-p {p}" for p in [*pkgs, *tail])
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
     """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
     flags, for closure.yml, with `-p gate-features` added
     (`with_gate_features`). Empty off the closure tier, where the gate tests
-    everything the tier scopes, and empty when nothing but `gate-features`
-    (which has no test) is left."""
+    everything the tier scopes, and empty when nothing but the pin crates
+    (which have no test) is left."""
     if tier != "closure":
         return ""
-    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES}
+    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES, GATE_FEATURES_APP}
     rest = " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
     return with_gate_features(rest)
 
@@ -4355,9 +4365,9 @@ def _selftest_app_shard_premise() -> None:
     rather than leaving a ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        # gate-features dev-depends on members to fix their features and
-        # has no test, so it is in no shard's roster: it rides in both.
-        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES}
+        # The pin crates dev-depend on members to fix their features and
+        # have no test, so they are in no shard's roster.
+        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
     for b in APP_BALLAST:
@@ -4372,6 +4382,19 @@ def _selftest_app_shard_premise() -> None:
             f"SELFTEST FAILED: APP_SHARD is {sorted(APP_SHARD)}, but {APP_ROOT}, its "
             f"dependents on this tree and APP_BALLAST are {sorted(want)}"
         )
+    # A kernel scope's doc-tests build gate-features' dev-dependencies, so it
+    # pins no app-shard member; the app pins' reach is APP_PINNED.
+    if deps[GATE_FEATURES] & set(APP_SHARD):
+        raise SystemExit(
+            f"SELFTEST FAILED: {GATE_FEATURES} dev-depends on app-shard members "
+            f"{sorted(deps[GATE_FEATURES] & set(APP_SHARD))}; pin them in {GATE_FEATURES_APP}"
+        )
+    pinned = set(_closure(deps[GATE_FEATURES_APP], deps)) - {GATE_FEATURES, GATE_FEATURES_APP}
+    if APP_PINNED != pinned or not pinned <= set(APP_SHARD):
+        raise SystemExit(
+            f"SELFTEST FAILED: APP_PINNED is {sorted(APP_PINNED)}, but {GATE_FEATURES_APP}'s "
+            f"pinned members and their dependents are {sorted(pinned)}, which must sit in APP_SHARD"
+        )
 
 
 def _selftest_test_shards(t: str) -> None:
@@ -4382,7 +4405,7 @@ def _selftest_test_shards(t: str) -> None:
         return json.dumps([{"shard": n, "scope": s} for n, s in halves], separators=(",", ":"))
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
-              " --exclude pncad-py --exclude viewer --exclude mesh")
+              " --exclude pncad-py --exclude viewer --exclude mesh --exclude gate-features-app")
     app = "-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh"
     for what, files, scope, want in (
         # test-utils, alone on the kernel side, rides with the app shard.
@@ -4411,7 +4434,7 @@ def _selftest_test_shards(t: str) -> None:
          shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
          "-p stl -p gate-features"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
-         shards(("kernel", kernel), ("app", app + " -p gate-features")), ""),
+         shards(("kernel", kernel), ("app", app + " -p gate-features -p gate-features-app")), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
     ):
         _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)
@@ -4430,6 +4453,16 @@ def _selftest_test_shards(t: str) -> None:
     want = shards(("kernel", "-p topo -p test-utils -p gate-features"), ("app", "-p mesh -p gate-features"))
     if (shards_got, rest) != (want, ""):
         raise SystemExit(f"ci-filter selftest FAILED: gate features: {shards_got!r} / {rest!r}")
+    # The app pins ride only with a scope that resolves a member they pin,
+    # once, last; closure.yml's scope gets them on the same terms.
+    scope, shards_got = gate_shards("closure", "-p topo -p viewer -p gate-features-app", "topo", "true")
+    rest = closure_scope("closure", "-p topo -p viewer -p gate-features-app", scope)
+    want = shards(("kernel", "-p topo -p test-utils -p gate-features"))
+    if (shards_got, rest) != (want, "-p viewer -p gate-features -p gate-features-app"):
+        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {shards_got!r} / {rest!r}")
+    got = with_gate_features("-p gate-features-app -p verbs -p pncad-py")
+    if got != "-p verbs -p pncad-py -p gate-features -p gate-features-app":
+        raise SystemExit(f"ci-filter selftest FAILED: app gate features: {got!r}")
     if with_gate_features("--workspace") != "--workspace" or with_gate_features("") != "":
         raise SystemExit("ci-filter selftest FAILED: gate features: a --workspace or empty scope was changed")
     try:
