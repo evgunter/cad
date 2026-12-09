@@ -2,11 +2,12 @@
 id: tiered-closure-gate
 kind: unit
 title: the PR gate tests the seeds; closure.yml tests the rest of the closure outside it
-status: open
+status: closed
 opened: 2026-12-05
 priority: P0
 cost: M
 branch: ciw/tiered-closure
+closed: 2026-12-09
 ---
 
 
@@ -47,3 +48,14 @@ fast-set-drift.yml and probe.yml already do) and S2 (closure-red.py's
 push loop is a second copy of work-status.yml's) are left as they are (S1 filed as `the-test-jobs-build-steps-are-typed-four-times`),
 both held in step by `build-default-env-agrees.sh` only for the env and
 the wrapper step's name.
+
+## Closed
+
+Landed in PR 8507 (2026-12-06). Seen firing on a closure-tier PR with
+the expected scope: PR 8505's closure run 47650774502 classified
+`SEEDS=editor-core,pncad-py,viewer` and `CLOSURE_SCOPE=-p pncad`, and
+caught a real escape the gate could not (pncad's doctests, below). Of
+the last 60 closure runs, 43 were green, 17 cancelled, none red; one
+earlier run (48005364177, 2026-12-08) died in its build step with no
+step reported, and filed nothing. The re-open watch stays on
+`closure-escapes-weekly-count`.
