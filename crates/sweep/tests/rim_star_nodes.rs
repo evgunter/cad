@@ -1,16 +1,50 @@
-//! Probe: the rim-star class at every op.
+//! **A rim through a node, read as its vertex's star**: two unit
+//! cylinder walls whose axes meet at right angles, `x`'s about `z` and a
+//! rod's about `y`, nodes `±x̂`, where `x` ends its wall at a plane face
+//! through both nodes. The node pass reads each operand's vertex there
+//! as a star and classes every edge and face corner against the other's
+//! material: each change of class is a germ, the section of one face
+//! pair (the walls' four rays, the other wall's trace in a cap, two
+//! caps' line), and no change at all is a point touch.
+//!
+//! The class: a rim is convex or reflex, its cap clear of the other wall
+//! or crossed by it.
+//!
+//! - *a bore's square mouth* (crossed, convex): a brick less a rod, the
+//!   mouth in the brick's face `z = 0`;
+//! - *a rod's foot on a plate* (crossed, reflex), its complement near the
+//!   node, so the two swap their tables;
+//! - *a rod's end cut steeper than the ellipses* (crossed, convex), at
+//!   `z = 2y`;
+//! - *a rod on a slab as steep* (clear, reflex);
+//! - *the steep-mouthed bore against a rod capped on the far side*: two
+//!   rims with opposite gaps, which touch at the nodes alone;
+//! - *the square mouth against a foot about `y`*, and *against a rod about
+//!   `y` capped obliquely at `z = y/2`*, which shares no ray with the mouth
+//!   and still crosses it.
+//!
+//! Each against a rod through, and capped at the meeting point either
+//! side, every operation in both operand orders, as built and re-posed,
+//! at the closed forms. A touch at a node is two vertices on one point
+//! key (DESIGN.md, the finished body: "two vertices it knows to be one
+//! point share a point key"), with no record; two rims touching across
+//! two solids leave each rim whole, and the union records one edge–edge
+//! touch per node.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
 
 use crate::common::germ_pair::{repose, spin};
-use geom_core::{Tol, Vec3};
+use crate::common::touch_union::only_curved_within_reach;
+use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::finished;
 use topo::{Body, BooleanResult};
 
+/// The seam turn about each rod's own axis.
 const PHI: f64 = 0.4;
 
+/// A unit rod about `z` over `z ∈ [z0, z1]`, its seam turned [`PHI`].
 fn rod(z0: f64, z1: f64) -> Body<f64> {
     use sweep::{ExtrudeSide, Extrusion, extrude};
     let tol = Tol::witness();
@@ -32,10 +66,12 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
+/// Turned to lie about `y`, `z ∈ [z0, z1]` going to `y ∈ [z0, z1]`.
 fn across(b: &Body<f64>) -> Body<f64> {
     spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0)
 }
 
+/// The body a boolean built.
 fn body(r: Result<BooleanResult<f64>, topo::BooleanError>, what: &str) -> Body<f64> {
     r.unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .body()
@@ -45,9 +81,14 @@ fn body(r: Result<BooleanResult<f64>, topo::BooleanError>, what: &str) -> Body<f
         .into_body()
 }
 
+/// A finished axis-aligned brick.
 fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::AtRestBody<f64> {
     let tol = Tol::witness();
-    finished("brick", sweep::test_support::brick::<f64>(x, y, z, tol), tol)
+    finished(
+        "brick",
+        sweep::test_support::brick::<f64>(x, y, z, tol),
+        tol,
+    )
 }
 
 /// A slab `[−3,3]×[−9,9]×z` turned about `x` so its face `z = 0` is
@@ -65,27 +106,39 @@ fn slab(z: (f64, f64), a: f64) -> topo::AtRestBody<f64> {
     )
 }
 
+/// `b` finished.
 fn fin(b: Body<f64>) -> topo::AtRestBody<f64> {
     finished("x", b, Tol::witness())
 }
 
-pub(crate) fn square_mouth() -> Body<f64> {
+/// `[−3, 3]² × [0, 3]` less a unit rod about `z`.
+fn square_mouth() -> Body<f64> {
     let tol = Tol::witness();
     body(
-        topo::subtract(&brick((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)), &fin(rod(-1.0, 4.0)), tol),
+        topo::subtract(
+            &brick((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)),
+            &fin(rod(-1.0, 4.0)),
+            tol,
+        ),
         "mouth",
     )
 }
 
-pub(crate) fn foot() -> Body<f64> {
+/// A plate `[−3, 3]² × [−3, 0]` and a unit rod about `z` over `[0, 3]`.
+fn foot() -> Body<f64> {
     let tol = Tol::witness();
     body(
-        topo::union(&brick((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)), &fin(rod(0.0, 3.0)), tol),
+        topo::union(
+            &brick((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)),
+            &fin(rod(0.0, 3.0)),
+            tol,
+        ),
         "foot",
     )
 }
 
-pub(crate) fn steep_mouth() -> Body<f64> {
+/// A slab with a face at `z = 2y` less a unit rod about `z`.
+fn steep_mouth() -> Body<f64> {
     let tol = Tol::witness();
     body(
         topo::subtract(&slab((0.0, 3.0), 2.0_f64.atan()), &fin(rod(-9.0, 9.0)), tol),
@@ -93,7 +146,8 @@ pub(crate) fn steep_mouth() -> Body<f64> {
     )
 }
 
-pub(crate) fn steep_end() -> Body<f64> {
+/// A unit rod about `z` above `z = 2y`, ended by the slab's far face.
+fn steep_end() -> Body<f64> {
     let tol = Tol::witness();
     body(
         topo::intersect(&slab((0.0, 3.0), 2.0_f64.atan()), &fin(rod(-9.0, 9.0)), tol),
@@ -101,13 +155,19 @@ pub(crate) fn steep_end() -> Body<f64> {
     )
 }
 
-pub(crate) fn steep_foot() -> Body<f64> {
+/// A slab below `z = 2y`, `9` thick, and a unit rod about `z` standing
+/// on it, sunk into it so no face of the two is glued.
+fn steep_foot() -> Body<f64> {
     let tol = Tol::witness();
     body(
         topo::union(
             &slab((-9.0, 0.0), 2.0_f64.atan()),
             &fin(body(
-                topo::intersect(&slab((-1.5, 3.0), 2.0_f64.atan()), &fin(rod(-9.0, 9.0)), tol),
+                topo::intersect(
+                    &slab((-1.5, 3.0), 2.0_f64.atan()),
+                    &fin(rod(-9.0, 9.0)),
+                    tol,
+                ),
                 "sunk rod",
             )),
             tol,
@@ -117,7 +177,7 @@ pub(crate) fn steep_foot() -> Body<f64> {
 }
 
 /// A foot about `y`: a plate `y ∈ [−2, 0]` and a rod about `y` over `[0, 4]`.
-pub(crate) fn foot_y() -> Body<f64> {
+fn foot_y() -> Body<f64> {
     let tol = Tol::witness();
     body(
         topo::union(
@@ -130,218 +190,387 @@ pub(crate) fn foot_y() -> Body<f64> {
 }
 
 /// A rod about `y` over `[−4, 4]` cut obliquely by `z = y/2`, keeping `z ≤ y/2`.
-pub(crate) fn oblique_rod() -> Body<f64> {
+fn oblique_rod() -> Body<f64> {
     let tol = Tol::witness();
     body(
-        topo::intersect(&slab((-3.0, 0.0), 0.5_f64.atan()), &fin(across(&rod(-4.0, 4.0))), tol),
+        topo::intersect(
+            &slab((-3.0, 0.0), 0.5_f64.atan()),
+            &fin(across(&rod(-4.0, 4.0))),
+            tol,
+        ),
         "oblique rod",
     )
 }
 
-fn answer(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> String {
-    match r {
-        Ok(BooleanResult::Body(out)) => format!(
-            "ok solids={} V={} E={} F={}",
-            out.body.solids().count(),
-            out.body.vertices().count(),
-            out.body.edges().count(),
-            out.body.faces().count()
-        ),
-        Ok(other) => format!("ok {other:?}"),
-        Err(topo::BooleanError::NodeUnbuilt { why, .. }) => format!("NodeUnbuilt({why:?})"),
-        Err(topo::BooleanError::ClassificationInvariant { what }) => format!("INV {what}"),
-        Err(e) => format!("ERR {:?} {}", e.kind(), format!("{e:?}").chars().take(300).collect::<String>()),
-    }
+/// Whether every finding in `errs` is the census's cross-solid frontier
+/// where the touch is recorded: a curved face of one solid within reach
+/// of another's, and the two solids' pair left unexamined behind them.
+fn across_solids(body: &topo::AtRestBody<f64>, errs: &[topo::ValidationError]) -> bool {
+    use topo::EntityId::{Face, Solid};
+    let solid = |f| body.solid_of_face(f);
+    errs.iter().all(|e| match e {
+        topo::ValidationError::CensusUndecidable {
+            a: Face(a),
+            b: Face(b),
+            ..
+        } => solid(*a).is_some() && solid(*a) != solid(*b),
+        topo::ValidationError::CensusUndecidable {
+            a: Solid(a),
+            b: Solid(b),
+            ..
+        } => a != b,
+        _ => false,
+    })
 }
 
-#[test]
-#[ignore = "probe"]
-fn probe_the_class() {
-    let tol = Tol::witness();
-    let poses: Vec<(&str, Body<f64>, Vec<(&str, Body<f64>)>)> = vec![
-        (
-            "mouth",
-            square_mouth(),
-            vec![
-                ("through", across(&rod(-4.0, 4.0))),
-                ("cap+", across(&rod(0.0, 4.0))),
-                ("cap-", across(&rod(-4.0, 0.0))),
-            ],
-        ),
-        (
-            "foot",
-            foot(),
-            vec![
-                ("through", across(&rod(-4.0, 4.0))),
-                ("cap+", across(&rod(0.0, 4.0))),
-                ("cap-", across(&rod(-4.0, 0.0))),
-            ],
-        ),
-        (
-            "steep mouth",
-            steep_mouth(),
-            vec![("cap+ (opposite gaps)", across(&rod(0.0, 4.0)))],
-        ),
-        (
-            "steep end",
-            steep_end(),
-            vec![
-                ("through", across(&rod(-4.0, 4.0))),
-                ("cap+", across(&rod(0.0, 4.0))),
-                ("cap-", across(&rod(-4.0, 0.0))),
-            ],
-        ),
-        (
-            "steep foot",
-            steep_foot(),
-            vec![
-                ("through", across(&rod(-4.0, 4.0))),
-                ("cap+", across(&rod(0.0, 4.0))),
-                ("cap-", across(&rod(-4.0, 0.0))),
-            ],
-        ),
-        ("mouth", square_mouth(), vec![("foot about y", foot_y()), ("oblique rod", oblique_rod())]),
-    ];
-    for (name, x, partners) in poses {
-        for (pname, y) in partners {
-            for (posed, x, y) in [("direct", x.clone(), y.clone()), ("re-posed", repose(&x), repose(&y))] {
-                let (x, y) = (fin(x), fin(y));
-                for (op, r) in [
-                    ("x∪y", topo::union(&x, &y, tol)),
-                    ("y∪x", topo::union(&y, &x, tol)),
-                    ("x∩y", topo::intersect(&x, &y, tol)),
-                    ("y∩x", topo::intersect(&y, &x, tol)),
-                    ("x∖y", topo::subtract(&x, &y, tol)),
-                    ("y∖x", topo::subtract(&y, &x, tol)),
-                ] {
-                    eprintln!("{name} / {pname} / {posed} / {op}: {}", answer(&r));
-                }
-            }
-        }
-    }
-}
-
+/// The map [`repose`] moves a body by.
 fn repose_map() -> geom_core::Affine3<f64> {
     let r = geom_core::Affine3::rotation_about_axis(
-        geom_core::Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 2.0, 3.0).normalize(),
         0.7,
     );
     geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
 }
 
-fn measure(r: &Result<BooleanResult<f64>, topo::BooleanError>, want: f64, nodes: [geom_core::Point3<f64>; 2]) -> String {
+/// One cell's answer: its solids (none where Empty), the valences of
+/// the vertices on each node, whether tier 3′ answers only the
+/// cross-solid census frontier
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
+/// and its edge–edge records.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    solids: usize,
+    valences: &'static [usize],
+    frontier: bool,
+    edge_edge: usize,
+}
+
+const fn one(valences: &'static [usize]) -> Shape {
+    Shape {
+        solids: 1,
+        valences,
+        frontier: false,
+        edge_edge: 0,
+    }
+}
+
+const fn two(valences: &'static [usize]) -> Shape {
+    Shape {
+        solids: 2,
+        valences,
+        frontier: true,
+        edge_edge: 0,
+    }
+}
+
+const EMPTY: Shape = Shape {
+    solids: 0,
+    valences: &[],
+    frontier: false,
+    edge_edge: 0,
+};
+
+/// A partner of `x`: its name, body, volume, the volume it shares with
+/// `x`, and the shapes of `x ∪ y`, `x ∩ y`, `x ∖ y` and `y ∖ x` (either
+/// order of `∪` and `∩` alike).
+type Partner = (&'static str, Body<f64>, f64, f64, [Shape; 4]);
+
+/// The rods about `y`: through, over `y ≥ 0` and over `y ≤ 0`, each with
+/// what it shares and its shapes.
+fn rods(shared: [f64; 3], shapes: [[Shape; 4]; 3]) -> Vec<Partner> {
+    vec![
+        (
+            "a rod through",
+            across(&rod(-4.0, 4.0)),
+            8.0 * PI,
+            shared[0],
+            shapes[0],
+        ),
+        (
+            "a rod over y ≥ 0",
+            across(&rod(0.0, 4.0)),
+            4.0 * PI,
+            shared[1],
+            shapes[1],
+        ),
+        (
+            "a rod over y ≤ 0",
+            across(&rod(-4.0, 0.0)),
+            4.0 * PI,
+            shared[2],
+            shapes[2],
+        ),
+    ]
+}
+
+/// **Every operation of `x` (volume `vx`) against each partner**, both
+/// operand orders, as built and re-posed: the volume at its closed form
+/// (within the certified bracket), the shape, one point key on each
+/// node, tier 3, and tier 3′ on the result's own records.
+fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>) {
+    let tol = Tol::witness();
+    let place = repose_map();
+    let direct = [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)];
+    for (name, y, vy, shared, [u, i, xy, yx]) in partners {
+        for (posed, x, y, nodes) in [
+            ("as built", x.clone(), y.clone(), direct),
+            (
+                "re-posed",
+                repose(x),
+                repose(&y),
+                direct.map(|n| place.transform_point(n)),
+            ),
+        ] {
+            let (x, y) = (fin(x), fin(y));
+            for (op, r, want, shape) in [
+                ("x ∪ y", topo::union(&x, &y, tol), vx + vy - shared, u),
+                ("y ∪ x", topo::union(&y, &x, tol), vx + vy - shared, u),
+                ("x ∩ y", topo::intersect(&x, &y, tol), shared, i),
+                ("y ∩ x", topo::intersect(&y, &x, tol), shared, i),
+                ("x ∖ y", topo::subtract(&x, &y, tol), vx - shared, xy),
+                ("y ∖ x", topo::subtract(&y, &x, tol), vy - shared, yx),
+            ] {
+                let cut = format!("{what} (x), {name} (y), {posed}, {op}");
+                assert_cell(r, want, shape, nodes, &cut);
+            }
+        }
+    }
+}
+
+fn assert_cell(
+    r: Result<BooleanResult<f64>, topo::BooleanError>,
+    want: f64,
+    shape: Shape,
+    nodes: [Point3<f64>; 2],
+    cut: &str,
+) {
     let tol = Tol::witness();
     let out = match r {
         Ok(BooleanResult::Body(out)) => out,
-        Ok(BooleanResult::Empty) => return format!("Empty (want {want:.6})"),
-        other => return answer(other),
+        Ok(BooleanResult::Empty) if shape.solids == 0 => return,
+        other => panic!("{cut}: builds, got {other:?}"),
     };
     let body = &out.body;
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
-    let verr = m.enclosure.volume - want;
-    let vok = verr.abs() <= m.enclosure.volume_pad + 1e-9;
+    assert!(
+        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+        "{cut}: volume {} ± {}, want {want}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
+    );
+    assert_eq!(body.solids().count(), shape.solids, "{cut}: its solids");
     let valence = |v| body.half_edges().filter(|(_, h)| h.start == v).count();
-    let at = |n: geom_core::Point3<f64>| {
-        body.vertex_points()
-            .filter(|(_, p)| (*p - n).norm() < 1e-9)
-            .map(|(v, _)| valence(v))
-            .collect::<Vec<_>>()
-    };
-    let kinds: Vec<String> = out
-        .contacts()
-        .rows()
-        .iter()
-        .map(|c| {
-            let k = format!("{:?}", c.record.kind());
-            k.split('(').next().unwrap().to_string()
-        })
-        .collect();
-    let keys = |n: geom_core::Point3<f64>| {
-        let near: Vec<_> = body
+    for n in nodes {
+        let on: Vec<_> = body
             .vertex_points()
             .filter(|(_, p)| (*p - n).norm() < 1e-9)
             .map(|(v, _)| v)
             .collect();
-        body.vertices()
-            .filter(|(v, _)| near.contains(v))
-            .map(|(_, v)| format!("{:?}", v.point))
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-    };
-    let t3 = topo::validate_geometric(body, tol).is_ok();
-    let t3p = match topo::validate_pseudomanifold(body, out.contacts(), tol) {
-        Ok(_) => "ok".to_string(),
-        Err(e) => format!("{:?}", e.iter().map(|x| format!("{x:?}").chars().take(60).collect::<String>()).collect::<Vec<_>>()),
-    };
-    format!(
-        "vol {} ({verr:+.2e}) solids={} nodes={:?}/{:?} keys={}/{} records={kinds:?} t3={t3} t3'={t3p}",
-        if vok { "OK" } else { "BAD" },
-        body.solids().count(),
-        at(nodes[0]),
-        at(nodes[1]),
-        keys(nodes[0]),
-        keys(nodes[1]),
-    )
+        let mut got: Vec<usize> = on.iter().map(|&v| valence(v)).collect();
+        got.sort_unstable();
+        assert_eq!(got, shape.valences, "{cut}: the vertices on the node {n:?}");
+        let keys: std::collections::BTreeSet<_> = body
+            .vertices()
+            .filter(|(v, _)| on.contains(v))
+            .map(|(_, v)| v.point)
+            .collect();
+        assert!(
+            keys.len() <= 1,
+            "{cut}: the node's vertices share one point key"
+        );
+    }
+    let edge_edge = out
+        .contacts()
+        .rows()
+        .iter()
+        .filter(|c| matches!(c.record.kind(), topo::ContactKind::EdgeEdge(..)))
+        .count();
+    assert_eq!(edge_edge, shape.edge_edge, "{cut}: its edge–edge records");
+    let three = topo::validate_geometric(body, tol);
+    assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
+    match topo::validate_pseudomanifold(body, out.contacts(), tol) {
+        Ok(_) => assert!(
+            !shape.frontier,
+            "{cut}: tier 3′ reads the frontier's pairs now"
+        ),
+        Err(e) => assert!(
+            shape.frontier && (only_curved_within_reach(body, &e) || across_solids(body, &e)),
+            "{cut}: tier 3′ on its own records: {e:?}"
+        ),
+    }
 }
 
+/// **A bore's square mouth** (`108 − 3π`, mouth at `z = 0`), crossed and
+/// convex. With the rod through: `∪` is one solid touching itself, the
+/// arcs' corner and the rod's trace in the brick's face two valence-2
+/// vertices on one point key; `∩` two solids, valence 3 each (the mouth
+/// arc tied with the trace, and an arc), on one key; mouth `∖` rod valence
+/// 4; rod `∖` mouth valence 6, two tied corners. They share `3π − 8/3`:
+/// the rod's half in the brick less the half bicylinder the bore takes.
 #[test]
-#[ignore = "probe"]
-fn probe_the_class_measured() {
-    let tol = Tol::witness();
-    let s5 = 5.0_f64.sqrt();
-    let rods = |vs: [f64; 3]| {
-        vec![
-            ("through", across(&rod(-4.0, 4.0)), 8.0 * PI, vs[0]),
-            ("cap+", across(&rod(0.0, 4.0)), 4.0 * PI, vs[1]),
-            ("cap-", across(&rod(-4.0, 0.0)), 4.0 * PI, vs[2]),
-        ]
+fn a_bores_square_mouth_through_the_nodes_builds() {
+    let s = 3.0 * PI - 8.0 / 3.0;
+    let capped = [one(&[5]), one(&[3]), one(&[3]), one(&[5])];
+    assert_class(
+        "the square mouth",
+        &square_mouth(),
+        108.0 - 3.0 * PI,
+        rods(
+            [s, s / 2.0, s / 2.0],
+            [
+                [one(&[2, 2]), two(&[3, 3]), one(&[4]), one(&[6])],
+                capped,
+                capped,
+            ],
+        ),
+    );
+}
+
+/// **A rod's foot on a plate** (`108 + 3π`), crossed and reflex: near the
+/// node the complement of the mouth, so the two swap their tables. With
+/// the rod through: `∪` valence 4; `∩` valence 6, two tied corners; post
+/// `∖` rod two solids, the post's arcs' corner and the plate's trace two
+/// valence-2 vertices on one key; rod `∖` post two solids, valence 3
+/// each, tied. They share `3π + 8/3`.
+#[test]
+fn a_rods_foot_on_a_plate_through_the_nodes_builds() {
+    let s = 3.0 * PI + 8.0 / 3.0;
+    let capped = [one(&[3]), one(&[5]), one(&[5]), one(&[3])];
+    assert_class(
+        "the foot",
+        &foot(),
+        108.0 + 3.0 * PI,
+        rods(
+            [s, s / 2.0, s / 2.0],
+            [
+                [one(&[4]), one(&[6]), two(&[2, 2]), two(&[3, 3])],
+                capped,
+                capped,
+            ],
+        ),
+    );
+}
+
+/// **A rod's end cut steeper than the ellipses** (`3√5·π`, at `z = 2y`),
+/// crossed and convex: the rod about `y` cuts the end in a curve tangent
+/// to its rim. With the rod through `∪` valence 6, `∩` 4, end `∖` rod two
+/// solids valence 3 each, rod `∖` end two solids on valence-2 corners on
+/// one key. Any plane through the axes' meeting point halves the
+/// bicylinder: `8/3` through, and `1/3` and `7/3` with the rod over
+/// `y ≥ 0` and `y ≤ 0`.
+#[test]
+fn a_rods_steep_end_through_the_nodes_builds() {
+    let tw = |valences| Shape {
+        solids: 2,
+        valences,
+        frontier: true,
+        edge_edge: 0,
     };
-    let only = std::env::var("PROBE_POSE").ok();
-    let mouth_s = 3.0 * PI - 8.0 / 3.0;
-    let foot_s = 3.0 * PI + 8.0 / 3.0;
-    let mut mouth_partners = rods([mouth_s, mouth_s / 2.0, mouth_s / 2.0]);
-    mouth_partners.push(("foot about y", foot_y(), 40.0 + 4.0 * PI, 20.0 + PI / 2.0 - 4.0 / 3.0));
-    mouth_partners.push(("oblique rod", oblique_rod(), 4.0 * PI, 1.5 * PI - 5.0 / 3.0));
-    let poses: Vec<(&str, Body<f64>, f64, Vec<(&str, Body<f64>, f64, f64)>)> = vec![
-        ("mouth", square_mouth(), 108.0 - 3.0 * PI, mouth_partners),
-        ("foot", foot(), 108.0 + 3.0 * PI, rods([foot_s, foot_s / 2.0, foot_s / 2.0])),
-        (
-            "steep mouth",
-            steep_mouth(),
-            324.0 - 3.0 * s5 * PI,
-            vec![("cap+ (opposite gaps)", across(&rod(0.0, 4.0)), 4.0 * PI, 0.0)],
+    assert_class(
+        "the steep end",
+        &steep_end(),
+        3.0 * 5.0_f64.sqrt() * PI,
+        rods(
+            [8.0 / 3.0, 1.0 / 3.0, 7.0 / 3.0],
+            [
+                [one(&[6]), one(&[4]), two(&[3, 3]), two(&[2, 2])],
+                [one(&[5]), one(&[3]), one(&[5]), one(&[3])],
+                [one(&[7]), one(&[5]), tw(&[3, 4]), tw(&[2, 3])],
+            ],
         ),
-        ("steep end", steep_end(), 3.0 * s5 * PI, rods([8.0 / 3.0, 1.0 / 3.0, 7.0 / 3.0])),
-        (
-            "steep foot",
-            steep_foot(),
-            972.0 + 3.0 * s5 * PI,
-            rods([4.0 * PI + 8.0 / 3.0, 4.0 * PI, 8.0 / 3.0]),
+    );
+}
+
+/// **A rod on a slab as steep** (`972 + 3√5·π`), clear and reflex: no
+/// trace, rays only. Its wall reaches the two rays on the slab's high
+/// side, which the rod's wall crosses into its material, so `∩` is a
+/// corner of two arcs (valence 2), as is rod `∖` foot; `∪` and foot `∖`
+/// rod valence 4. They share `4π + 8/3` through (the plane halves the
+/// rod), `4π` over `y ≥ 0`, where the rod lies in the foot and touches
+/// its rim at the nodes alone, and `8/3` over `y ≤ 0`. The touch: no
+/// germ, no vertex left on a node, and foot `∖` rod records the two
+/// rims' edge–edge touches.
+#[test]
+fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
+    let inside = Shape {
+        solids: 1,
+        valences: &[],
+        frontier: false,
+        edge_edge: 2,
+    };
+    assert_class(
+        "the steep foot",
+        &steep_foot(),
+        972.0 + 3.0 * 5.0_f64.sqrt() * PI,
+        rods(
+            [4.0 * PI + 8.0 / 3.0, 4.0 * PI, 8.0 / 3.0],
+            [
+                [one(&[4]), one(&[2]), one(&[4]), one(&[2])],
+                [one(&[]), one(&[]), inside, EMPTY],
+                [one(&[4]), one(&[4]), one(&[6]), one(&[2])],
+            ],
         ),
-    ];
-    let place = repose_map();
-    for (name, x, vx, partners) in poses {
-        if only.as_deref().is_some_and(|o| o != name) {
-            continue;
-        }
-        for (pname, y, vy, sh) in partners {
-            for (posed, x, y, nodes) in [
-                ("direct", x.clone(), y.clone(), [geom_core::Point3::new(1.0, 0.0, 0.0), geom_core::Point3::new(-1.0, 0.0, 0.0)]),
-                ("re-posed", repose(&x), repose(&y), [place.transform_point(geom_core::Point3::new(1.0, 0.0, 0.0)), place.transform_point(geom_core::Point3::new(-1.0, 0.0, 0.0))]),
-            ] {
-                let (x, y) = (fin(x), fin(y));
-                for (op, r, want) in [
-                    ("x∪y", topo::union(&x, &y, tol), vx + vy - sh),
-                    ("y∪x", topo::union(&y, &x, tol), vx + vy - sh),
-                    ("x∩y", topo::intersect(&x, &y, tol), sh),
-                    ("y∩x", topo::intersect(&y, &x, tol), sh),
-                    ("x∖y", topo::subtract(&x, &y, tol), vx - sh),
-                    ("y∖x", topo::subtract(&y, &x, tol), vy - sh),
-                ] {
-                    eprintln!("{name} / {pname} / {posed} / {op}: {}", measure(&r, want, nodes));
-                }
-            }
-        }
-    }
+    );
+}
+
+/// **Two rims with opposite gaps touch at the nodes alone.** The bore
+/// whose mouth is cut at `z = 2y` (`324 − 3√5·π`) against a rod over
+/// `y ≥ 0`: no ray is left to both walls and the partner's wall crosses
+/// neither cap, so no germ leaves either node. `∪` is the two solids, each
+/// rim joined back across the node, with one edge–edge record per node;
+/// `∩` is Empty; each `∖` returns its operand.
+#[test]
+fn two_rims_with_opposite_gaps_touch_at_the_nodes() {
+    let union = Shape {
+        solids: 2,
+        valences: &[],
+        frontier: true,
+        edge_edge: 2,
+    };
+    assert_class(
+        "the steep mouth",
+        &steep_mouth(),
+        324.0 - 3.0 * 5.0_f64.sqrt() * PI,
+        vec![(
+            "a rod over y ≥ 0",
+            across(&rod(0.0, 4.0)),
+            4.0 * PI,
+            0.0,
+            [union, EMPTY, one(&[]), one(&[])],
+        )],
+    );
+}
+
+/// **The square mouth against a foot about `y`, and against a rod capped
+/// obliquely.** The foot (a plate `[−2.5, 2.5] × [−2, 0] × [−2, 2]` and a
+/// rod over `y ≥ 0`, `40 + 4π`) shares `20 + π/2 − 4/3` with the mouth:
+/// the plate's part in the brick less the bore, and a quarter of the
+/// rod's half less a quarter bicylinder. The oblique rod (`z ≤ y/2`, `4π`)
+/// reaches neither ray the mouth's wall does, yet each cap is crossed by
+/// the other's wall, so the node is no touch: every operation builds at
+/// valence 4. They share `3π/2 − 5/3`.
+#[test]
+fn the_square_mouth_against_a_foot_and_an_oblique_cap_builds() {
+    assert_class(
+        "the square mouth",
+        &square_mouth(),
+        108.0 - 3.0 * PI,
+        vec![
+            (
+                "a foot about y",
+                foot_y(),
+                40.0 + 4.0 * PI,
+                20.0 + PI / 2.0 - 4.0 / 3.0,
+                [one(&[3, 3]), two(&[3, 3]), one(&[4]), one(&[8])],
+            ),
+            (
+                "an obliquely capped rod",
+                oblique_rod(),
+                4.0 * PI,
+                1.5 * PI - 5.0 / 3.0,
+                [one(&[4]); 4],
+            ),
+        ],
+    );
 }
