@@ -258,6 +258,10 @@ impl core::error::Error for BlendRefusal {}
 /// whose levers its reader is handed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendDecision {
+    /// `fillet3_size`: the request's radius or setback is a size the
+    /// band decides positive, read at the door before any predicate
+    /// that quotes it ([`BlendError::Size`]'s definite arm).
+    Size,
     /// `fillet3_radius_headroom`: the ball fits inside the tightest bend
     /// of a support face.
     RadiusHeadroom,
@@ -370,7 +374,8 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
+        Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
         Self::SpineRegularity,
@@ -424,6 +429,7 @@ impl BlendDecision {
     #[must_use]
     pub fn predicate(self) -> &'static str {
         match self {
+            Self::Size => "fillet3_size",
             Self::RadiusHeadroom => "fillet3_radius_headroom",
             Self::FaceClearance => "fillet3_face_clearance",
             Self::SpineRegularity => "fillet3_spine_regularity",
@@ -455,6 +461,7 @@ impl BlendDecision {
     #[must_use]
     pub fn subject(self) -> &'static str {
         match self {
+            Self::Size => "whether the radius or setback is larger than the run's zero",
             Self::RadiusHeadroom => {
                 "whether the radius fits inside the tightest bend of a support face"
             }
@@ -537,6 +544,7 @@ impl BlendDecision {
     #[must_use]
     pub fn lever(self) -> &'static str {
         match self {
+            Self::Size => FILLET3_SIZE_RECOURSE,
             Self::RadiusHeadroom => FILLET3_RADIUS_RECOURSE,
             Self::FaceClearance => FILLET3_CLEARANCE_RECOURSE,
             Self::SpineRegularity => FILLET3_SPINE_RECOURSE,
@@ -571,6 +579,7 @@ impl BlendDecision {
     /// is a miss and not a size (D4 ¶1 (i)), and the contact edge's arm.
     fn sized(self) -> Option<(&'static str, SizedPass)> {
         match self {
+            Self::Size => Some(("size", SizedPass::Positive)),
             Self::RadiusHeadroom | Self::SpineRegularity => {
                 Some(("curvature headroom", SizedPass::Positive))
             }
@@ -1066,6 +1075,9 @@ pub const END_FACE_CURVED: &str = "a straight blend would have to stop against a
 /// only a fillet caller ever reads this sentence.
 pub const FILLET3_RADIUS_RECOURSE: &str =
     "reduce the fillet radius, or blend a support with more curvature headroom";
+/// The lever of `fillet3_size`: a radius or setback the run's tolerance
+/// cannot tell from zero builds no band, so the way out is a larger one.
+pub const FILLET3_SIZE_RECOURSE: &str = "supply a larger radius or setback";
 /// The recourse for a contact edge whose second-order separation the
 /// must-carry rule finds in band (`tangent_second_order` at the
 /// surgery's description pass). The margin the rule meters is
@@ -1542,6 +1554,19 @@ pub enum Breach {
     Scaffolding,
 }
 
+/// **Why the request's radius or setback builds no band**
+/// ([`BlendError::Size`]): the one mint's refusal, or the band's verdict
+/// on the size it minted.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlendSizeRefusal {
+    /// The number is no size ([`geom_core::Size::given`]): a zero, a
+    /// negative, NaN or an unbounded value, told as given.
+    Size(geom_core::SizeRefusal),
+    /// A size the band decides zero (`fillet3_size`): its reading, and
+    /// the band it was judged by.
+    Band(ClassifiedMargin),
+}
+
 /// The shared edge-blend refusal — both verbs' one error vocabulary,
 /// rendered verb-neutral (the door's [`BlendRefusal`] carries the
 /// verb). Closed enum, D3 style. Every variant is one of
@@ -1856,30 +1881,30 @@ pub enum BlendError {
         /// The edge the request repeats.
         edge: EdgeKey,
     },
-    /// **The band's size is not a size** (DESIGN `[sizes]`): the
-    /// request's radius or setback refused at the one mint, as given
-    /// ([`geom_core::Size::given`]), at the door before anything
-    /// resolves. A zero, a negative (at an enclosure scalar, an enclosure
-    /// at or below zero at every point) and NaN are invalid input (D2
-    /// addendum row 1); a size past the float range is a limit (row
-    /// 1(b)), whose lever is the size itself. An enclosure that straddles
-    /// zero is a size, and the battery's predicates read it on the band.
+    /// **The band's size is not one the run can build**: the request's
+    /// radius or setback refused at the one mint, as given
+    /// ([`geom_core::Size::given`]), or a size the band decides zero
+    /// (`fillet3_size`, [`BlendDecision::Size`]), at the door before
+    /// anything resolves. A zero, a negative (at an enclosure scalar, an
+    /// enclosure at or below zero at every point), NaN and a size under
+    /// the band's zero are invalid input (D2 addendum row 1); a size
+    /// past the float range is a limit (row 1(b)), whose lever is the
+    /// size itself. A size the band cannot sign — in band, or an
+    /// enclosure straddling zero — is [`BlendError::Escalated`] at
+    /// [`BlendDecision::Size`].
     ///
-    /// It is refused at the door because a nonpositive size silently
-    /// LEVERS the margins that quote it —
-    /// `fillet3_corner_independence`'s `|det(n₁,n₂,n₃)|·d` collapses
-    /// to zero at `d = 0`, so the consumer would read "a trihedron
-    /// with dependent support normals" about a cube corner whose
-    /// normals are exactly orthonormal — and the arms build their
-    /// conics from it and from sums of it, which no unbounded length is.
-    ///
-    /// **Not a metered predicate, deliberately.** Whether the caller
-    /// handed in a size is a fact about the REQUEST, not a geometric
-    /// quantity of the body, so it takes no `k_stats` name and no band —
-    /// a K-corpus row here would meter the caller.
+    /// It is refused at the door because a size the band cannot tell
+    /// from zero LEVERS the margins that quote it into false facts about
+    /// the body: `fillet3_radius_headroom`'s `r − r²/arm` saturates at
+    /// `r` on a plane, so a sub-band radius reads as one that exceeds a
+    /// plane's curvature headroom, and `fillet3_corner_independence`'s
+    /// `|det(n₁,n₂,n₃)|·d` collapses with `d`, so a cube corner whose
+    /// normals are exactly orthonormal reads as dependent. The arms also
+    /// build their conics from the size and from sums of it, which no
+    /// unbounded length is.
     Size {
-        /// The mint's refusal, its value told as given.
-        refusal: geom_core::SizeRefusal,
+        /// Which read refused it.
+        refusal: BlendSizeRefusal,
     },
     /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
     /// at the one mint ([`geom_core::Size`]), and where:
@@ -2380,10 +2405,19 @@ impl BlendError {
                 f,
                 "the request names one edge twice. Recourse: request each edge once"
             ),
-            Self::Size { refusal } => write!(
+            Self::Size {
+                refusal: BlendSizeRefusal::Size(refusal),
+            } => write!(
                 f,
                 "the band's {refusal}. Recourse: supply a {supply} radius or setback",
                 supply = refusal.wanted(),
+            ),
+            Self::Size {
+                refusal: BlendSizeRefusal::Band(margin),
+            } => write!(
+                f,
+                "the band's radius or setback is not larger than the run's zero ({margin}){}",
+                ended(door.map(|door| BlendDecision::Size.recourse(margin.arm(), door)))
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,
@@ -2494,7 +2528,8 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 32] = [
+pub const ALL_RECOURSES: [(&str, &str); 33] = [
+    ("size", FILLET3_SIZE_RECOURSE),
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2537,12 +2572,12 @@ mod recourse_tests {
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
     use super::{
-        BlendDecision, BlendError, BlendSite, Breach, CHAMFER_ARM_RECOURSE, ClassifiedMargin,
-        Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
-        FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE,
-        FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE,
-        FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
-        UnbuiltEnd,
+        BlendDecision, BlendError, BlendSite, BlendSizeRefusal, Breach, CHAMFER_ARM_RECOURSE,
+        ClassifiedMargin, Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE,
+        FILLET3_CLEARANCE_RECOURSE, FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE,
+        FILLET3_GEOMETRY_RECOURSE, FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE,
+        FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
+        FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge, UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2689,7 +2724,12 @@ mod recourse_tests {
             BlendError::RepeatedEdge { .. } => Recourse::None,
             // Invalid input or a limit, whose own Display ends on its
             // lever, the size.
-            BlendError::Size { .. } => Recourse::None,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Size(_),
+            } => Recourse::None,
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Band(_),
+            } => Recourse::Exactly(FILLET3_SIZE_RECOURSE),
             BlendError::ComputedSize { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
@@ -2826,11 +2866,21 @@ mod recourse_tests {
                 edge: EdgeKey::default(),
             },
             BlendError::Size {
-                refusal: geom_core::Size::given(0.0).expect_err("zero refuses"),
+                refusal: BlendSizeRefusal::Size(
+                    geom_core::Size::given(0.0).expect_err("zero refuses"),
+                ),
             },
             BlendError::Size {
-                refusal: geom_core::Size::given(f64::INFINITY)
-                    .expect_err("an infinite size refuses"),
+                refusal: BlendSizeRefusal::Size(
+                    geom_core::Size::given(f64::INFINITY).expect_err("an infinite size refuses"),
+                ),
+            },
+            BlendError::Size {
+                refusal: BlendSizeRefusal::Band(decided(
+                    BlendDecision::Size.predicate(),
+                    1e-12,
+                    Sign::Zero,
+                )),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),

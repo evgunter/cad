@@ -189,7 +189,7 @@ fn seeds() -> Vec<BlendError> {
             edge: EdgeKey::default(),
         },
         BlendError::Size {
-            refusal: geom_core::SizeRefusal::NaN,
+            refusal: sweep::blend::BlendSizeRefusal::Size(geom_core::SizeRefusal::NaN),
         },
         BlendError::UnsupportedChain {
             edge: EdgeKey::default(),

@@ -2462,7 +2462,9 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::Size {
-                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                refusal: pncad::prelude::BlendSizeRefusal::Size(
+                    pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                ),
             },
             site: Box::default(),
         }),

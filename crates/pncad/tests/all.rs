@@ -393,6 +393,7 @@ fn blend_site_and_convexity_are_matchable(
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
     match decision {
+        BlendDecision::Size => "size",
         BlendDecision::RadiusHeadroom => "radius_headroom",
         BlendDecision::FaceClearance => "face_clearance",
         BlendDecision::SpineRegularity => "spine_regularity",
@@ -417,6 +418,15 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+    }
+}
+
+/// `BlendError::Size`'s refusal: a number that is no size asks for a
+/// positive or finite one, a size the band decides zero for a larger one.
+fn blend_size_refusal_is_matchable(refusal: &BlendSizeRefusal) -> &'static str {
+    match refusal {
+        BlendSizeRefusal::Size(_) => "no_size",
+        BlendSizeRefusal::Band(_) => "under_the_band",
     }
 }
 
@@ -670,6 +680,12 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         "corner_independence"
     );
     assert_eq!(breach_is_matchable(Breach::Unwalked), "unwalked");
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Size(
+            pncad::geom_core::Size::given(0.0).expect_err("zero is no size")
+        )),
+        "no_size"
+    );
 
     // Declarable vs categorically undeclarable, off the same refusal.
     assert!(census_contact_is_matchable(

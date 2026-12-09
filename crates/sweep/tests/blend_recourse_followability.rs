@@ -67,8 +67,8 @@ use sweep::blend::{
     FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
     FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE, FILLET3_CORNER_RECOURSE,
     FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_RADIUS_RECOURSE,
-    FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE,
-    FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
+    FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
+    FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal, UnbuiltEnd,
 };
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
@@ -1136,6 +1136,44 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
         );
     }
     chamfers(&body, &edges, 0.1, "the positive setback it names");
+}
+
+/// **A size under the band's zero advises a larger one, and the request
+/// it names builds**, at both doors: the size's own lever, decided and
+/// in band alike, and no other sentence.
+#[test]
+fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
+    let body = cube(1.0, tol());
+    let edges = query::all_edges(&body);
+    let band = Band::linear(tol()).expect("the run's band forms");
+    for (size, what) in [
+        (band.zero() / 1e3, "a setback the band decides zero"),
+        ((band.zero() + band.escalate()) / 2.0, "a setback in band"),
+    ] {
+        for chamfer in [false, true] {
+            let err = refusal(&body, &edges, size, what, chamfer);
+            assert!(
+                matches!(
+                    err,
+                    BlendError::Size { .. }
+                        | BlendError::Escalated {
+                            decision: BlendDecision::Size,
+                            ..
+                        }
+                ),
+                "{what}: refused at the door, got {err:?}"
+            );
+            carries(&err, FILLET3_SIZE_RECOURSE, what);
+        }
+    }
+    chamfers(&body, &edges, 0.1, "the larger setback it names");
+    fillet_edges(
+        &sweep::test_support::at_rest(&body, tol()),
+        &edges,
+        0.1,
+        tol(),
+    )
+    .expect("the larger radius it names fillets");
 }
 
 /// **`RepeatedEdge` advises "request each edge once", and the request

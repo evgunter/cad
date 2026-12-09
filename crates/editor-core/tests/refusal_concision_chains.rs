@@ -4298,7 +4298,19 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Size",
             E::Size {
-                refusal: geom_core::Size::given(0.0).expect_err("zero is no size"),
+                refusal: sweep::blend::BlendSizeRefusal::Size(
+                    geom_core::Size::given(0.0).expect_err("zero is no size"),
+                ),
+            },
+        ),
+        (
+            "Size(band)",
+            E::Size {
+                refusal: sweep::blend::BlendSizeRefusal::Band(decided(
+                    "fillet3_size",
+                    1e-12,
+                    Sign::Zero,
+                )),
             },
         ),
         (
