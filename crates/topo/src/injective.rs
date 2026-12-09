@@ -49542,6 +49542,28 @@ mod focal_rows {
         };
         for plus in [true, false] {
             let b = seam_section(plus, false);
+            let (e, o) = (&b.edges[0], &b.edges[1]);
+            let ce = chart_curve(&s, e, &e.uses[0], band()).unwrap();
+            let co = chart_curve(&s, o, &o.uses[0], band()).unwrap();
+            let end = at(core::f64::consts::PI * 1.5);
+            eprintln!(
+                "DEBUG reading={:?} continues={} lies_back={} one_conic={:?} lean={:?} reads={} {} ruled={} curved={} {} curves_lean={:?} e_at={:?} o_at={:?} e_rate={:?} o_rate={:?}",
+                reading_in(&s, &b, false, corner, band()),
+                continues(e, o, vertex(1)),
+                lies_back(e, o, vertex(1)),
+                one_conic_read(e, o),
+                corner_lean(&s, &b, vertex(1), e, o, band()),
+                reads_curve(&s, e, band()),
+                reads_curve(&s, o, band()),
+                ruled_run(&s, e, o),
+                is_curved(&s, e),
+                is_curved(&s, o),
+                curves_lean(&s, &b, vertex(1), [(e, &ce), (o, &co)]),
+                ce.at(at(0.0)),
+                co.at(end),
+                [ce.rate(Axis::U, at(0.0)), ce.rate(Axis::V, at(0.0))],
+                [co.rate(Axis::U, end), co.rate(Axis::V, end)],
+            );
             assert!(
                 matches!(
                     reading_in(&s, &b, false, corner, band()),
