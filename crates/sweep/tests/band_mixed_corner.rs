@@ -835,7 +835,7 @@ fn a_pair_edge_too_short_for_its_two_ends_feet_refuses_at_them() {
         assert!(
             matches!(
                 got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge }))
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }))
                     if edge == edges[1]
             ),
             "the pair edge 0.3 long ({verb:?}), got {got:?}",

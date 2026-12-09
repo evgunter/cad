@@ -59,7 +59,8 @@ use crate::blend::surgery::{
     split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
-    BlendDecision, BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused, classify,
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
+    classify_reported,
 };
 
 /// The band's section by the end face, between the two feet.
@@ -1093,9 +1094,7 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
         } else {
             t0 - t1
         };
-        if !feet_in_order(rim, Margin::metered(span, rate), band)? {
-            return Err(unbuilt_end(UnbuiltEnd::FeetCross { edge: rim }));
-        }
+        feet_in_order(rim, Margin::metered(span, rate), band)?;
     }
     Ok(())
 }
@@ -1105,27 +1104,32 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
 /// meter, two cut-offs' feet on a shared rim ([`shared_rims_clear`]) and
 /// a straight link's two feet beside a junction
 /// ([`crate::blend::junction::feet_clear`]). `margin` is the span from the
-/// first foot to the second: `true` where the feet stand definitely
-/// apart in order, `false` where they cross or coincide, which each
-/// caller refuses typed in its own words.
+/// first foot to the second.
 ///
 /// # Errors
 ///
-/// [`BlendError::Escalated`] for feet apart only within the band.
-pub(in crate::blend) fn feet_in_order<T: Decide + Bounds>(
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`], with the margin)
+/// where the feet cross or coincide; [`BlendError::Escalated`] for feet
+/// apart only within the band.
+pub(in crate::blend) fn feet_in_order<T: Decide>(
     edge: EdgeKey,
     margin: Margin<T>,
     band: Band,
-) -> Result<bool, BlendError> {
-    Ok(matches!(
-        classify(
-            BlendSite::Link { edge },
-            BlendDecision::CutOffFeet,
-            margin,
-            band,
-        )?,
-        Sign::Positive
-    ))
+) -> Result<(), BlendError> {
+    let decision = BlendDecision::CutOffFeet;
+    let decided = classify_reported(BlendSite::Link { edge }, decision, margin, band)?;
+    match decided.sign {
+        Sign::Positive => Ok(()),
+        sign @ (Sign::Zero | Sign::Negative) => Err(unbuilt_end(UnbuiltEnd::FeetCross {
+            edge,
+            margin: ClassifiedMargin {
+                predicate: decision.predicate(),
+                reading: decided.margin,
+                band,
+                sign,
+            },
+        })),
+    }
 }
 
 /// **One rim's piece from its foot to the old vertex**: the rim's stored

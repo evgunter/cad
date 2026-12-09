@@ -844,6 +844,34 @@ impl ClassifiedMargin {
     }
 }
 
+/// **Why a link's support pair has no arm** in its verb's table
+/// ([`BlendError::SpineUnsupported`], [`BlendError::ChamferArmUnsupported`]).
+/// One recourse serves both, since each verb's names the kinds it covers
+/// and the axis they must share; what differs is the fact the refusal
+/// was decided on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PairMiss {
+    /// The pair's surface kinds have no row in the table. Read off the
+    /// stored kinds: nothing was measured.
+    Kinds,
+    /// The pair's kinds have a row, whose spine needs the two supports
+    /// to share one axis of revolution or one ruling, and
+    /// `fillet3_support_coaxiality` decided their departure from it
+    /// nonzero.
+    NotCoaxial(ClassifiedMargin),
+}
+
+impl fmt::Display for PairMiss {
+    /// Empty for [`PairMiss::Kinds`], whose payload's `supports` says it
+    /// all; the margin, after it, for a coaxiality refused.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Kinds => Ok(()),
+            Self::NotCoaxial(margin) => write!(f, "; {margin}"),
+        }
+    }
+}
+
 /// A companion quantity a refusal states as a FACT beside the margin —
 /// a gap, a lever arm — rendered as the measurement it is.
 ///
@@ -909,7 +937,7 @@ impl fmt::Display for BlendSite {
 /// only its own site. What a band's end is where it IS built (the corner
 /// patch, the cut-off, the mitre, the overrun) is the battery's private
 /// verdict, so no tag here names a built end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UnbuiltEnd {
     /// The band ends at a vertex of valence other than three, where the
     /// rolling ball's contact set is not a spherical triangle and no end
@@ -927,6 +955,10 @@ pub enum UnbuiltEnd {
     DependentNormals {
         /// The vertex the band ends at.
         vertex: VertexKey,
+        /// `|det(n₁, n₂, n₃)|·r`, as `fillet3_corner_independence`
+        /// decided it; `None` where the corner ball's chart found its
+        /// feet dependent instead, whose frame door reports no reading.
+        margin: Option<ClassifiedMargin>,
     },
     /// The band ends where a CHART SEAM crosses an otherwise smooth rim:
     /// the two edges continuing the rim carry the same support pair, and
@@ -959,6 +991,9 @@ pub enum UnbuiltEnd {
     FeetCross {
         /// The edge both feet stand on.
         edge: EdgeKey,
+        /// The span from the first foot to the second, as
+        /// `fillet3_cut_off_feet` decided it.
+        margin: ClassifiedMargin,
     },
     /// A band would have to stop where its edge runs on smoothly: into an
     /// unrequested edge tangent to its support, or, at a vertex whose
@@ -1000,6 +1035,26 @@ impl UnbuiltEnd {
             | Self::RunOut { odd: None, .. } => FILLET3_CORNER_RECOURSE,
         }
     }
+
+    /// The decision this tag was refused on and the margin it decided,
+    /// where the tag carries one: its ending is that decision's, led by
+    /// [`Self::recourse`].
+    fn decided(self) -> Option<(BlendDecision, ClassifiedMargin)> {
+        match self {
+            Self::DependentNormals {
+                margin: Some(margin),
+                ..
+            } => Some((BlendDecision::CornerIndependence, margin)),
+            Self::FeetCross { margin, .. } => Some((BlendDecision::CutOffFeet, margin)),
+            Self::Valence { .. }
+            | Self::DependentNormals { margin: None, .. }
+            | Self::Seam { .. }
+            | Self::Indeterminate { .. }
+            | Self::CurvedEndFace { .. }
+            | Self::FootInsideAFace { .. }
+            | Self::RunOut { .. } => None,
+        }
+    }
 }
 
 impl fmt::Display for UnbuiltEnd {
@@ -1008,10 +1063,13 @@ impl fmt::Display for UnbuiltEnd {
             Self::Valence { valence, .. } => {
                 write!(f, "a band would end at a valence-{valence} vertex")
             }
-            Self::DependentNormals { .. } => write!(
-                f,
-                "a band would end at a trihedron with dependent support normals"
-            ),
+            Self::DependentNormals { margin, .. } => {
+                f.write_str("a band would end at a trihedron with dependent support normals")?;
+                match margin {
+                    Some(margin) => write!(f, " ({margin})"),
+                    None => Ok(()),
+                }
+            }
             Self::Seam { .. } => write!(
                 f,
                 "a band would end at a chart-seam vertex on a smooth rim, which is not a \
@@ -1031,9 +1089,10 @@ impl fmt::Display for UnbuiltEnd {
             ),
             // Two cut-offs' feet on the rim they share, or a straight
             // link's two ends' feet along it.
-            Self::FeetCross { .. } => f.write_str(
+            Self::FeetCross { margin, .. } => write!(
+                f,
                 "two band ends set their feet along one edge, which is too short for them: \
-                 the feet cross or coincide",
+                 the feet cross or coincide ({margin})"
             ),
             Self::RunOut { odd: None, .. } => f.write_str(PARTIAL_TANGENT_RUN),
             Self::RunOut { odd: Some(_), .. } => {
@@ -1256,11 +1315,13 @@ pub const FOOT_INSIDE_A_FACE_RECOURSE: &str = "request every edge at the vertex 
      ends, or, at a corner whose edges round both ways, the edge rounding unlike the other two \
      alone; where its feet stand just past the rim, a smaller size draws them back onto it";
 /// The recourse of [`UnbuiltEnd::DependentNormals`]: the faces' lean is
-/// the one lever that reaches a decided-dependent trihedron at every
-/// site that reads it. The battery's reading levers `|det(n₁, n₂, n₃)|`
-/// at the size, but the reach's unitless read of an end face tangent to
-/// the spine does not, so no size advice is offered here; the in-band
-/// arm keeps its own ([`FILLET3_CORNER_INDEPENDENCE_RECOURSE`]).
+/// the one lever that reaches a decided-dependent trihedron. A larger
+/// size grows `|det(n₁, n₂, n₃)|·r` only where the determinant is not
+/// zero, which a reading decided Zero does not promise, so the in-band
+/// arm alone offers it ([`FILLET3_CORNER_INDEPENDENCE_RECOURSE`]). Where
+/// the refusal carries its margin, the tolerance that would decide that
+/// margin is offered after this lever, as
+/// [`BlendDecision::CornerIndependence`] sizes it.
 pub const FILLET3_DEPENDENT_NORMALS_RECOURSE: &str = "tilt the faces meeting at the corner so \
      that no one line lies parallel to all three";
 
@@ -1813,6 +1874,9 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
+        /// Whether the kinds missed the table or their coaxiality was
+        /// refused, with the margin it was refused on.
+        miss: PairMiss,
     },
     /// **The CHAMFER's arm table**: the link's support pair is neither
     /// plane–plane, the strip's pair, nor a cylinder meeting a plane in
@@ -1827,6 +1891,9 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
+        /// Whether the kinds missed the table or their coaxiality was
+        /// refused, with the margin it was refused on.
+        miss: PairMiss,
     },
     /// **An edge whose wedge, read whole, settles no side for the band**
     /// (`topo::edge_wedge`, the reading tier 3 accepts a body by): a
@@ -2153,7 +2220,7 @@ impl BlendError {
             | Self::UnsupportedChain { edge, .. }
             | Self::ObliqueMixedCorner { odd: edge, .. }
             | Self::UnbuiltEnd(
-                UnbuiltEnd::FeetCross { edge }
+                UnbuiltEnd::FeetCross { edge, .. }
                 | UnbuiltEnd::RunOut {
                     unrequested: edge, ..
                 },
@@ -2346,20 +2413,31 @@ impl BlendError {
                 "an edge is not {chain} like the rest of the chain ({margin}). Recourse: \
                  {FILLET3_CONVEXITY_RECOURSE}"
             ),
-            Self::UnbuiltEnd(end) => write!(f, "{end}. Recourse: {}", end.recourse()),
+            Self::UnbuiltEnd(end) => match end.decided() {
+                Some((decision, margin)) => write!(
+                    f,
+                    "{end}{}",
+                    ended(door.map(|door| decision.recourse_with(
+                        end.recourse(),
+                        margin.arm(),
+                        door
+                    )))
+                ),
+                None => write!(f, "{end}. Recourse: {}", end.recourse()),
+            },
             Self::ObliqueMixedCorner { .. } => write!(
                 f,
                 "the corner's shared face leans off square to the edge rounding oppositely. \
                  Recourse: {FILLET3_MIXED_CORNER_RECOURSE}"
             ),
-            Self::SpineUnsupported { supports, .. } => write!(
+            Self::SpineUnsupported { supports, miss, .. } => write!(
                 f,
-                "an edge's support pair has no analytic blend ({supports}). Recourse: \
+                "an edge's support pair has no analytic blend ({supports}{miss}). Recourse: \
                  {FILLET3_SPINE_KIND_RECOURSE}"
             ),
-            Self::ChamferArmUnsupported { supports, .. } => write!(
+            Self::ChamferArmUnsupported { supports, miss, .. } => write!(
                 f,
-                "an edge's support pair has no chamfer band ({supports}). Recourse: \
+                "an edge's support pair has no chamfer band ({supports}{miss}). Recourse: \
                  {CHAMFER_ARM_RECOURSE}"
             ),
             // The payload view, without the shared coincidence tail: no
@@ -2542,7 +2620,7 @@ mod recourse_tests {
         FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE,
         FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE,
         FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
-        UnbuiltEnd,
+        PairMiss, UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2727,6 +2805,7 @@ mod recourse_tests {
             band,
             sign,
         };
+        let coaxiality = decided("fillet3_support_coaxiality", 1e-3, Sign::Positive);
         let mut seeds = vec![
             BlendError::Band(BandError::Empty {
                 zero: 1.0,
@@ -2817,10 +2896,22 @@ mod recourse_tests {
             BlendError::SpineUnsupported {
                 edge: EdgeKey::default(),
                 supports: "a support pair with no analytic arm",
+                miss: PairMiss::Kinds,
+            },
+            BlendError::SpineUnsupported {
+                edge: EdgeKey::default(),
+                supports: "a curved support pair off one axis",
+                miss: PairMiss::NotCoaxial(coaxiality),
             },
             BlendError::ChamferArmUnsupported {
                 edge: EdgeKey::default(),
                 supports: "non-(plane–plane)",
+                miss: PairMiss::Kinds,
+            },
+            BlendError::ChamferArmUnsupported {
+                edge: EdgeKey::default(),
+                supports: "non-(plane–plane)",
+                miss: PairMiss::NotCoaxial(coaxiality),
             },
             BlendError::RepeatedEdge {
                 edge: EdgeKey::default(),
@@ -2920,12 +3011,26 @@ mod recourse_tests {
         seeds.extend(
             [
                 UnbuiltEnd::Valence { vertex, valence: 4 },
-                UnbuiltEnd::DependentNormals { vertex },
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: None,
+                },
+                UnbuiltEnd::DependentNormals {
+                    vertex,
+                    margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+                },
                 UnbuiltEnd::Seam { vertex },
                 UnbuiltEnd::Indeterminate { vertex },
                 UnbuiltEnd::CurvedEndFace { vertex },
                 UnbuiltEnd::FootInsideAFace { vertex },
-                UnbuiltEnd::FeetCross { edge },
+                UnbuiltEnd::FeetCross {
+                    edge,
+                    margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+                },
+                UnbuiltEnd::FeetCross {
+                    edge,
+                    margin: decided("fillet3_cut_off_feet", 1e-12, Sign::Zero),
+                },
                 UnbuiltEnd::RunOut {
                     vertex,
                     unrequested: edge,

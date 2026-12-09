@@ -74,11 +74,10 @@ use super::open::end_face::feet_in_order;
 use super::surgery::{
     ContactCarrier, Described, ExpectedSource, SourceFaces, SplitFragments, certified_curve,
     disagrees, halves_of, host_side_half, loop_of_half, op, point_of, retire_fragment,
-    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_end, unbuilt_geometry,
-    unresolved,
+    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_geometry, unresolved,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
-use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
+use super::{BlendError, BlendSite, carrier_frame_refused};
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -917,9 +916,7 @@ pub(super) fn feet_clear<T: Decide + Bounds>(
             };
             let d = (at(chord.to)? - at(chord.from)?).normalize();
             let span = (chord.feet[1] - chord.feet[0]).dot(d);
-            if !feet_in_order(chord.edge, Margin::of(span), band)? {
-                return Err(unbuilt_end(UnbuiltEnd::FeetCross { edge: chord.edge }));
-            }
+            feet_in_order(chord.edge, Margin::of(span), band)?;
         }
     }
     Ok(())

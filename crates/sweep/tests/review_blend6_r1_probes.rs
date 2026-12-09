@@ -23,7 +23,7 @@ use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
     BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
-    OddEdge, UnbuiltEnd,
+    OddEdge, PairMiss, UnbuiltEnd,
 };
 use sweep::test_support::cube;
 use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -103,6 +103,11 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
             vertex: VertexKey::default(),
+            margin: None,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+            vertex: VertexKey::default(),
+            margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::Indeterminate {
             vertex: VertexKey::default(),
@@ -115,6 +120,7 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
             edge: EdgeKey::default(),
+            margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
             vertex: VertexKey::default(),
@@ -136,10 +142,22 @@ fn seeds() -> Vec<BlendError> {
         BlendError::SpineUnsupported {
             edge: EdgeKey::default(),
             supports: "a support pair with no analytic arm",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::SpineUnsupported {
+            edge: EdgeKey::default(),
+            supports: "a curved support pair off one axis",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::ChamferArmUnsupported {
             edge: EdgeKey::default(),
             supports: "non-(plane–plane)",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::ChamferArmUnsupported {
+            edge: EdgeKey::default(),
+            supports: "non-(plane–plane)",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::Escalated {
             site: BlendSite::Chain,

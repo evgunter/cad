@@ -92,7 +92,7 @@ use super::surgery::{
 use super::trihedron::{Misread, Trihedron, VALENCE, shared_face};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, KnifeRefusal, OddEdge,
-    UnbuiltEnd, UnsettledWedge, carrier_frame_refused, classify, classify_positive,
+    PairMiss, UnbuiltEnd, UnsettledWedge, carrier_frame_refused, classify, classify_positive,
     classify_reported,
 };
 
@@ -1037,14 +1037,19 @@ pub fn corner_independence<T: Decide>(
 ) -> Result<(), BlendError> {
     let det = normals[0].dot(normals[1].cross(normals[2]));
     let margin = Margin::levered(det.abs(), corner_arm(radius));
-    match classify(
-        BlendSite::Joint { vertex },
-        BlendDecision::CornerIndependence,
-        margin,
-        band,
-    )? {
+    let decision = BlendDecision::CornerIndependence;
+    let decided = classify_reported(BlendSite::Joint { vertex }, decision, margin, band)?;
+    match decided.sign {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals { vertex })),
+        sign @ (Sign::Zero | Sign::Negative) => Err(unbuilt_end(UnbuiltEnd::DependentNormals {
+            vertex,
+            margin: Some(ClassifiedMargin {
+                predicate: decision.predicate(),
+                reading: decided.margin,
+                band,
+                sign,
+            }),
+        })),
     }
 }
 
@@ -1163,6 +1168,7 @@ pub(crate) fn resolve_link<T: geom_brep::ScalarLanes + Bounds>(
             return Err(BlendError::ChamferArmUnsupported {
                 edge,
                 supports: CHAMFER_SUPPORTS,
+                miss: PairMiss::Kinds,
             });
         }
         // A cusp or slit: a cusp's ball rests in the material, as a
@@ -1316,22 +1322,23 @@ fn row(
 /// implication a CHECKED premise rather than an unstated chain through
 /// somebody else's certificate. The Zero is still a coaxiality decided
 /// from values, so the margin it was decided on is returned for the
-/// link to record.
-fn support_coaxiality<T: Decide + Bounds>(
-    edge: EdgeKey,
+/// link to record; a nonzero one is handed to `refuse`, the verb's own
+/// refusal for a pair its table does not cover.
+fn support_coaxiality<T: Decide>(
     departure: T,
     band: Band,
-    supports: &'static str,
+    refuse: impl FnOnce(PairMiss) -> BlendError,
 ) -> Result<MarginDiag, BlendError> {
-    let decided = classify_reported(
-        BlendSite::Chain,
-        BlendDecision::SupportCoaxiality,
-        Margin::of(departure),
-        band,
-    )?;
+    let decision = BlendDecision::SupportCoaxiality;
+    let decided = classify_reported(BlendSite::Chain, decision, Margin::of(departure), band)?;
     match decided.sign {
         Sign::Zero => Ok(decided.margin),
-        _ => Err(BlendError::SpineUnsupported { edge, supports }),
+        sign => Err(refuse(PairMiss::NotCoaxial(ClassifiedMargin {
+            predicate: decision.predicate(),
+            reading: decided.margin,
+            band,
+            sign,
+        }))),
     }
 }
 
@@ -1375,17 +1382,14 @@ fn classify_arm<T: Decide + Bounds>(
 ) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
     let radius = size.get();
     if matches!(kind, BlendKind::Chamfer) {
-        let unsupported = || BlendError::ChamferArmUnsupported {
+        let refuse = |miss| BlendError::ChamferArmUnsupported {
             edge,
             supports: CHAMFER_SUPPORTS,
+            miss,
         };
+        let unsupported = || refuse(PairMiss::Kinds);
         use geom::SurfaceKind::{Cylinder, Plane};
-        let coaxial = |departure: T| {
-            support_coaxiality(edge, departure, band, CHAMFER_SUPPORTS).map_err(|e| match e {
-                BlendError::SpineUnsupported { .. } => unsupported(),
-                other => other,
-            })
-        };
+        let coaxial = |departure: T| support_coaxiality(departure, band, refuse);
         // The frustum's plane trim against the rim (`frustum_arm`), on
         // whichever support is the plane.
         let plane = if sa.kind() == Plane { faces.0 } else { faces.1 };
@@ -1679,7 +1683,16 @@ fn curved_arm<T: Decide + Bounds>(
     // arm table is asked: a knife on a pair the table does not cover
     // (two planes) has no room, and says so there.
     let room = |ta, tb| room_at(edge, &branch, offset_room(p, ta, tb, radius), radius, band);
-    let unsupported = |supports| BlendError::SpineUnsupported { edge, supports };
+    let unsupported = |supports| BlendError::SpineUnsupported {
+        edge,
+        supports,
+        miss: PairMiss::Kinds,
+    };
+    let not_coaxial = |miss| BlendError::SpineUnsupported {
+        edge,
+        supports: NOT_COAXIAL,
+        miss,
+    };
     let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
     match *carrier {
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
@@ -1695,7 +1708,7 @@ fn curved_arm<T: Decide + Bounds>(
             ) else {
                 return Err(unsupported(ARM_ROSTER));
             };
-            let margin = support_coaxiality(edge, da.max(db), band, NOT_COAXIAL)?;
+            let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::Coaxial, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
@@ -1718,7 +1731,7 @@ fn curved_arm<T: Decide + Bounds>(
             ) else {
                 return Err(unsupported(ARM_ROSTER));
             };
-            let margin = support_coaxiality(edge, da.max(db), band, NOT_COAXIAL)?;
+            let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
