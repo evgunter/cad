@@ -2420,3 +2420,289 @@ slack is the figure that carries the claim. Every sample is warm-cache; a cold
 `python` feature graph costs more than 125 s, and no cold sample was taken —
 the margin above is wide enough that this was judged not worth a run, which is
 a judgement and not a measurement. Nothing re-takes any of this.
+
+## 2026-12-05 — the gate tests the seeds; closure.yml tests the rest of the closure
+
+**The change** (Ev, 2026-12-05, on the tiered-CI proposal's option D:
+*"nonblocking ci that isn't cancelled when the pr merges ... sounds worth
+trying out"*). On a closure-tier PR, ci.yml's `test` job builds and runs the
+default-eps fast set of the SEEDS — the members whose own files changed —
+plus test-utils (`scripts/ci-filter.py`'s `GATE_SHARDS`). The rest of the
+dependent closure (`CLOSURE_SCOPE`) runs in `.github/workflows/closure.yml`,
+on the same test merge, outside `gate ok`, with the gate's 1 s fast-set bar
+(the 0.25 s bar for added tests stays with the seeds, where every added test
+is). It is triggered without `closed` and keyed on its own group, so merging
+the PR does not cancel it. A red is said on the PR; after the merge it also
+files an issue on GREEN's slate unless every failing test is already named by
+an open `work/` item (`scripts/closure-red.py`, in a job of its own: the job
+that runs the PR's code holds a read-only token). The item is pushed with the
+Actions token, which triggers no workflow, so `work/STATUS.md` shows it at the
+next push that touches `work/`. Clippy still reads the whole closure inside the
+gate (`cargo clippy --all-targets --all-features`, median 2.1 min), so an API
+break in a dependent still reds the gate. The `all` tier is unchanged: a
+workspace-level diff is tested whole before it merges.
+
+**What it was taken on** (estimates, sampled 2026-11-21 → 12-05: 260 failing
+and 90 green PR runs; the method is in the PR that landed this):
+
+- **Latency**: the longest job of a median closure-tier run goes from ~18.8 to
+  ~13.8 min. The lint job (~8–10 min) becomes the long pole, and many PRs seed
+  sweep or topo, whose own test binaries are the largest. Testing the seeds'
+  direct dependents as well would have saved almost nothing: low in the stack
+  they are nearly the whole closure (topo dev-depends on mesh, stl and
+  step-export, which depend on topo).
+- **Escapes**: of the PR-caused test reds in the sample (a failing test seen on
+  one branch only, ~93 runs), ~8% failed only in crates the PR did not seed;
+  2–3 of those runs were closure-tier and the rest `all`-tier, which still
+  gates whole. Scaled: **~0.5–1 extra main red a day**, against ~11
+  `main-red-*` items filed a day in the same window. Confidence low to
+  moderate: two annotated tests per step, a heuristic for "PR-caused", a 23%
+  sample.
+- **Runner load is not cut.** The closure is still tested on every PR, now
+  as one more job (`closure.yml`, a single runner, whose own filter pass also
+  runs on docs-tier PRs). The saving is time to merge, not job-minutes.
+
+**History this narrows, stated so it is not mistaken for consistent with it:**
+
+- **2026-09-04, full runs reinstated.** That ruling undid sampling because a
+  PR could go green carrying a break only a later run would see. This change
+  has the same shape in another dimension. It differs in that its subset is
+  the dependency graph, not a hash; in that the left-out tests run on the same
+  PR, so attribution is exact; and in that the trade is latency against a
+  measured escape rate, made on Ev's word. Attribution is exact up to what the
+  PR's last push was merged with: a red that comes from main moving under the
+  PR after that push is still the composition case below.
+- **F3's premise.** The post-merge run was declined because "the next PR's
+  merge-ref tests the landed tree anyway". The next PR now gates only its own
+  seeds; `closure.yml` carries that coverage instead, on the PR that caused
+  it. Composition defects between two PRs green on their own are what F3
+  accepted, and stay so: they surface on a later PR that seeds the affected
+  crate, in that PR's `closure.yml`, or in the nightly.
+- **2026-09-28, no read reach.** A tree-wide guard runs when its own crate is
+  in the closure, and nightly. Inside the gate it now runs when its crate is
+  seeded; in `closure.yml` when it is in the closure. test-utils' reader
+  ledger, 11 of the 18 recorded guard catches, is in every gate.
+
+**Re-open it** when `closure.yml` reds on merged PRs exceed about two a day
+(`work/green/closure-escapes-weekly-count.md`).
+
+## 2026-12-06 — a workspace-crate cache for PR builds: correct, and it does not pay
+
+**The question** (an experiment Ev approved). rust-cache holds
+registry crates only; it purges workspace members, so every gate build
+compiles the lower crates (geom-core, bvh, geom, profile, geom-brep, topo,
+sweep) from source. Could PR builds restore those libraries as main last
+built them? A throwaway branch (`measure/wscache-1`, run 47682546634, since
+deleted with its cache entries) built it and measured it. **It is correct,
+it is fast when the entry matches, and it does not pay at any freshness the
+cache budget can carry. Nothing was landed.** The scripts a future attempt
+would start from are in `docs/perf-data/ws-cache-trial/` (on the trial branch
+they lived under `scripts/`).
+
+### Correctness: cargo's mtime freshness, made to agree with git
+
+Cargo judges a path crate fresh by comparing its sources' mtimes against the
+fingerprint; features, flags, env and the toolchain go by hash. A fresh
+checkout has every mtime "now", so a restored lib is always dirty (safe, and
+useless); aging every file instead makes a real edit invisible (unsafe).
+Checksum freshness exists only as `-Z checksum-freshness`, and stable cargo
+1.97 has no switch for it. `ws-cache-mtimes.sh <cached-sha>`:
+
+1. diffs `<cached-sha>` against the **working tree** (so uncommitted and
+   generated edits count) before touching anything, so a failure leaves the
+   checkout's mtimes and the cache merely misses;
+2. sets every tracked file to a fixed 2000-01-01 epoch;
+3. touches the diffed paths to now. Untracked files are never aged.
+
+Five probes, each the gate's `-p mesh -p test-utils` build with `-v` on the
+restored entry:
+
+| probe | what cargo did |
+|---|---|
+| A: no change since the entry | every cached lib Fresh; only mesh's own units compiled |
+| B: no scheme (checkout mtimes) | every lib Dirty: a safe miss |
+| C-neg: geom-core edited in a commit dated 2000, all files aged, nothing touched | geom-core **Fresh** — the false-fresh hazard, reproduced |
+| C-pos: the same commit, with the scheme | geom-core, bvh, geom, profile, geom-brep, topo, sweep, mesh Dirty; quantity, test-utils, interval-transcendentals Fresh |
+| D: an uncommitted edit to geom-brep | geom-brep, topo, sweep, mesh Dirty; geom-core, bvh, geom, profile Fresh |
+
+The entry must hold **every** unit the primer adds, registry crates included
+(`ws-cache-pack.py <marker>`): a seed-scoped build resolves num-traits, syn,
+either … with features build-default's `--workspace` entry lacks, and
+restoring only the workspace libs rebuilt those and then every lib ("info of
+dependency `num-traits` changed"). The primer is the gate's own
+`cargo test --no-run -p <seed> -p test-utils` with the opt-0 wrapper told
+(`CAD_LIBS_ONLY=1`, `rustc-wrapper-libs-only.patch`) to give each test and
+bin unit only its dep-info and an empty file, so it builds exactly the gate's
+library units, with the gate's hashes, and no binary.
+`cargo build --profile test --features a/f …` is not a substitute: it
+silently drops `sweep/test-support` on a member with a self dev-dependency.
+
+### Size, and what an exact match buys
+
+Three seed variants (editor-core, mesh, topo) were 59 units: 2.76 GB raw,
+**499 MB zstd-3**; the seven lower crates alone 1.79 GB / 360 MB. Paired on
+one 4-vCPU runner, the entry restored first, then the same build from
+rust-cache's restore alone:
+
+| seed | without | with the entry | restore + extract + mtimes | net |
+|---|---|---|---|---|
+| editor-core | 550 s | 424 s | 14 + 11 s | ~−100 s (18%) |
+| mesh | 300 s | 135 s | ~27 s | ~−138 s (46%) |
+| topo | 398 s | 364 s | ~18 s | ~−15 s (4%) |
+
+topo's gate is its own lib-test (260 s) and lib (110 s), which no cache of
+the crates below it touches.
+
+### Why an exact match is rare
+
+**Feature fragmentation.** Cargo unifies features over the packages a build
+selects, dev-dependencies included, and the lower crates' testing features
+are turned on by dev-dependencies: `test-support`, `read-pins-testing`
+(geom-brep), `sym-revalue-testing`, `sym-profile-testing` and
+`identity-pass-testing` (geom-core), `sweep-testing` (topo). geom-core was
+`[test-support]` for a mesh, verbs, stl or step-* seed,
+`[sym-revalue-testing,test-support]` for topo and sweep, and all four for
+editor-core; a different set is a different hash, inherited by every crate
+above. Single-seed variants came to 66 distinct workspace library units, on
+the order of 1–1.2 GB compressed for all of them, and a multi-seed PR (9 of 10
+closure-tier runs sampled) matches none of them.
+
+**Staleness.** Replaying main's first-parent history over 7 days (1124
+commits, counting only `src/` and manifest changes; `staleness.py`, 15-minute
+build lag), the share of PR start times at which a cached lib had already
+changed on main:
+
+| entry age | geom-core | geom-brep | topo | sweep | mesh | editor-core |
+|---|---|---|---|---|---|---|
+| rebuilt at every push | 7% | 12% | 20% | 22% | 20% | 25% |
+| 1 h | 19% | 31% | 51% | 55% | 52% | 61% |
+| 3 h | 36% | 52% | 76% | 79% | 76% | 81% |
+| 6 h | 45% | 70% | 91% | 93% | 91% | 93% |
+
+topo, the expensive lib, is stale more often than not past an hour.
+
+**Eviction.** The repository's Actions cache sat at its 10 GB cap (9.92 GB,
+45 entries, rising to 10.36 GB within the hour). The one trial entry
+(499 MB, i.e. 475 MiB as the cache listing shows it)
+evicted 528 MB of others inside an hour: `viewer-toolkit` (470 MB, a nightly
+lane), `interval-oracle` (38 MB) and `interval-backend` (20 MB). Eviction is
+LRU, so an entry every PR reads survives, as build-default does; the cost
+lands on the entries read least, the nightly lanes first. An hourly refresh
+is ~0.5–1 GB written an hour, the churn F4 recorded for sccache.
+
+**Expected value**, mesh-seeded PR: ≈ +55 s at an hourly refresh (0.45 ×
+165 s all-fresh + 0.2 × 40 s partly fresh − 25 s restore), for ~24 primer
+runs a day and ~1 GB/h of cache writes; ≈ −3 s at a 6-hour refresh.
+topo-seeded PRs, among the most common, lose at every window; editor-core
+gains ≈ +25 s hourly at best.
+
+### Verdict
+
+**Not landed.** F4 failed because sccache cannot cache binaries (82% of the
+unit-seconds) and its entries were evicted within the hour. Here the
+libraries are cacheable and come back Fresh, but they are worth restoring
+only while unchanged, topo's `src` has already changed on main for half of
+PR start times at a one-hour refresh (table above), and
+per-seed feature sets multiply the entry by the number of seed shapes.
+
+**Feature unification, ruled the same day, does not rescue it.** Ev,
+2026-12-06: *"it's fine to have all of those on, i think? nightly could maybe
+catch it if something would break because of that?"* — every seed-scoped
+gate build now resolves the members with the `--workspace` feature set
+(below), which collapses the 66 variants to one per crate. The staleness
+table is untouched by that: ~50% of topo-seeded PRs would still miss at an
+hourly refresh, and the hourly writes are the eviction pressure above. The
+verdict stands.
+
+**Do not re-open without** one of: stable checksum freshness (so restored
+libs survive a checkout without the mtime scheme) together with a lower
+stack that moves much more slowly on main than topo does today; a
+persistent runner whose `target/` survives between PRs (no cache entry, no
+eviction); or a measured staleness curve for the feature-unified gate below
+~20% at the refresh rate the cache budget can carry.
+
+### The gate's one feature set (Ev, 2026-12-06)
+
+**The change.** `crates/gate-features` is an empty member whose
+dev-dependencies name the members' `--workspace` features: geom-core's
+`identity-pass-testing`, `sym-profile-testing`, `sym-revalue-testing`,
+`test-support`; geom-brep's `read-pins-testing`; topo's `sweep-testing`; and
+`test-support` on bvh, geom, profile, sweep, editor-core and pncad. It has no
+test target, so nothing it dev-depends on is built on its account.
+`scripts/ci-filter.py` (`with_gate_features`) appends `-p gate-features` to
+every gate shard and to closure.yml's scope, and both run
+`scripts/check-gate-features.py` on the scope first: a `cargo tree` resolve,
+red when any member resolves with features different from `--workspace`'s
+(a new testing feature that gate-features does not list, or the flag
+dropped from a scope). TEST_SCOPE, clippy's, is unchanged.
+
+**What it turns on that a seed's build did not**, checked 2026-12-06: the
+nightly and TIER=all already compile this set, through `--workspace`. The
+features-off compile is still made on every PR by the lint job's
+`cargo clippy $SCOPE --lib --bins`, which takes no dev-dependency. The
+`cfg(not(feature = …))` sites under these features that change behaviour
+rather than visibility are topo's `sweep-testing` arms
+(`boolean/reduce.rs`'s optional face tree and its idealized candidate set;
+`boolean/ops.rs`'s margin witness), structurally equivalent paths;
+`geom-core/src/sym.rs`'s `Rung` is `pub` under the sym features and
+crate-private without them.
+
+**Cost**, paired on one runner from one build-default restore
+(`cargo test --no-run`, the gate's scope without and with `-p gate-features`):
+
+| seed | runner (4 vCPU) | without | with | registry unit-s without → with |
+|---|---|---|---|---|
+| mesh | EPYC 7763 | 394.4 s | 394.5 s | 23.9 → 23.1 |
+| geom-core | EPYC 7763 | 66.4 s | 68.5 s | 66.1 → 64.3 |
+| topo | Xeon 8573C | 568.9 s | 559.4 s | 34.2 → 35.1 |
+| editor-core | EPYC 9V45 | 516.7 s | 524.4 s | 42.6 → 41.5 |
+
+(run 47690246752 on the throwaway `measure/gate-features-1`, deleted after;
+the same mesh build took 300 s on another CPU model the day before.) The
+unified set costs nothing measurable: each pair is within ±3% (geom-core
++3.2%, the rest under 2%), in both directions. It barely shrinks the work the
+next section is about (40 registry variants to 37): the extra features are
+path crates' own, and add no registry dependency.
+
+### Registry crates the gate recompiles
+
+Ev's second question (2026-12-06): how long does a seed-scoped gate build
+spend recompiling registry crates that build-default lacks, and would priming
+build-default with them pay? build-default is primed by
+`cargo test --no-run --workspace`, and a seed's build resolves a different,
+smaller feature set for some registry crates — syn without `full`,
+num-traits without `libm`, either without `use_std`, rand, getrandom,
+serde_core … — so it compiles those again (different features, different
+hash), and with them everything above them in the registry graph: syn's
+proc-macros (strum_macros, serde_derive), num-bigint, rayon, proptest.
+
+From the timings of the pairs above (`--timings` UNIT_DATA, units outside the
+workspace):
+
+| seed | registry units rebuilt | unit-seconds | geom-core lib starts at |
+|---|---|---|---|
+| mesh | 10 | 23.9 | 13.1 s |
+| topo | 17 | 34.2 | 15.0 s |
+| editor-core | 23 | 42.6 | 11.2 s |
+| geom-core | 28 | 66.1 | 24.1 s (of a 66 s build) |
+
+syn alone is 10–22 s of it, and it sits on the critical path: geom-core's
+`test-support` needs strum, so the whole workspace chain waits for syn →
+strum_macros. A fully primed registry would take ~10–15 s off a mesh, topo or
+editor-core gate build (2–3% of 6–9 minutes) and ~20 s off a geom-core one.
+By `cargo test --unit-graph` (a resolve, no compile), the single-member scopes
+need 40 registry unit variants that the `--workspace` build does not make;
+with the unified gate features it is 37 — the gate features do not collapse
+them to one, because each seed's registry features come from its own
+dependency graph.
+
+**Not primed.** The saving is real and systematic, but small: 2–3% of the
+common seeds' gate build, on a job that is not the PR's long pole while the
+lint job is. Priming it properly is not small: the primer would have to compile ~37 registry variants
+without compiling the workspace members each one sits under (a stub
+`RUSTC_WORKSPACE_WRAPPER`, since cargo has no "dependencies only" build), once
+per member scope, and still miss every multi-seed scope whose union of
+features matches no single seed's (9 of the 10 closure-tier runs sampled
+above seeded two or more members). The cache entry and the
+workflow are unchanged. Re-open it if the gate's test build becomes the PR's
+long pole and its first 10–20 s are what is left to take.

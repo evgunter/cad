@@ -632,8 +632,7 @@ impl SceneMesh {
         }
         let triangles: usize = parts
             .iter()
-            .flat_map(|part| part.mesh.patches.iter())
-            .map(|p| p.triangles.len())
+            .map(|part| pncad::mesh::validate::triangle_count(part.mesh))
             .sum();
         if triangles == 0 {
             return Err(SceneError::EmptyMesh);
@@ -1037,11 +1036,12 @@ pub fn scene_of_body(
 /// - **Over it: the `sagitta_step` curvature.** `mesh::sizing`'s
 ///   `sagitta_step` (cylinders, cones, spheres) is `2·acos(1 − δ/ρ)`,
 ///   steeper than `√δ`, so across a factor of 8 its step shrinks by up
-///   to √8·1.0057 per direction rather than √8. A face sized by it in
-///   both directions then costs up to ~1.1% more per unit of `1/δ` at
+///   to √8·1.0072 per direction rather than √8. A face sized by it in
+///   both directions then costs up to ~1.4% more per unit of `1/δ` at
 ///   the answer than at the rung. The excess vanishes as `δ/ρ → 0` and
-///   reaches 1.1% only where the rung's step sits at the `cap_angular`
-///   cap. `curvature_step` (tori, ellipses, spirics, NURBS grids) is
+///   reaches 1.4% only where the rung's step meets the angular cap
+///   (`mesh::sizing::MAX_ANGULAR_TURNS`, which every angular count
+///   applies). `curvature_step` (tori, ellipses, spirics, NURBS grids) is
 ///   exactly `√δ` and adds nothing.
 /// - **Either way: the `ceil`.** A curved face cut `n_u × n_v` draws
 ///   between 0 and `2(n_u + n_v + 1)` triangles more than its ideal
@@ -1325,9 +1325,9 @@ pub enum ProbeStop {
 ///
 /// What it does not see is the count below that rung, and the same
 /// bound limits it. Across the factor of 8 down to the request a
-/// per-direction step shrinks by at most √8·1.0057 (the `sagitta_step`
-/// term [`TRIANGLE_BUDGET`] states; `cap_angular` only lessens the
-/// shrink), so each `ceil_count` grows at most that much plus one, and
+/// per-direction step shrinks by at most √8·1.0072 (the `sagitta_step`
+/// term [`TRIANGLE_BUDGET`] states; the angular cap only lessens the
+/// shrink), so each count grows at most that much plus one, and
 /// the count drawn at the request is at most about 8.1× the rung's
 /// plus ceil terms: the budget's own band. The NURBS lane's
 /// certificate refinement (`mesh::trimmed`) inserts centroids rather
@@ -1400,7 +1400,7 @@ pub fn fit_delta(
     fit_from_probes(requested, |delta| {
         let mesh = tessellate(body, delta, tol)?;
         Ok(Probe {
-            triangles: triangle_count(&mesh),
+            triangles: pncad::mesh::validate::triangle_count(&mesh),
             extent: extent(&mesh),
         })
     })
@@ -1561,11 +1561,6 @@ fn answer(requested: DisplayTolerance, reading: Reading) -> Result<FittedDelta, 
         largest_probe: reading.largest,
         stop: reading.stop,
     })
-}
-
-/// The triangles a tessellation carries.
-fn triangle_count(mesh: &Mesh) -> usize {
-    mesh.patches.iter().map(|patch| patch.triangles.len()).sum()
 }
 
 /// How far apart a mesh's points are: the diagonal of their bounding

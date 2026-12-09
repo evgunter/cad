@@ -1,7 +1,7 @@
 ---
 id: a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie
 kind: issue
-title: At a tied vertex two faces share alone, a face presented by a curve read through the vertex (Zero::Curve past it) is not read by tied_side, and the pair walks to the depth budget
+title: At a tied vertex two faces share alone, a face presented by a curve read through the vertex (Zero::Curve past it) is not read by tied_side, and the pair refuses at that vertex
 status: open
 opened: 2026-12-04
 priority: P1
@@ -16,9 +16,9 @@ bore wall and the section plane, which share both arcs of the section
 ellipse, are read as the one conic (`corner_of`'s `Corner::both`,
 `both_arcs` in `injective.rs`). The walk then reaches the next pair: the
 cap's segment against the bore wall, at the touch vertex `P` they share
-alone, where the cap's chord is tangent to the wall's ellipse. Tier 3 keeps
-a tie there, so the pair splits rather than refusing at once, and walks to
-the depth budget.
+alone, where the cap's chord is tangent to the wall's ellipse. No reading
+parts the faces there: before main's PR 8129 the pair walked to the depth
+budget, and since it the asks refuse at once at that vertex (Evidence).
 
 Both faces are presented in every cell near `P`:
 - the cap (plane) as two quadrants with their corner at `P`
@@ -39,20 +39,31 @@ No arm parts them:
 
 ## Evidence
 
-Measured on `embedcorner/two-shared-arcs-measure` (`TMP_LENS`, `TMP_GATE`):
-- `a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order`
-  and `…::a_plane_touching_a_bore_rim_keeps_the_lens_ties`, half 0:
-  `Refused(Budget { Depth { 40 }, 4v1, 7v1 })` after 1070–1437 discharges
-  in every pose (5 asks each). Before the unit they refused
-  `Uncertified { Edge, Departure }` after 6. The first row is pinned at
-  that refusal.
-- `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal`:
-  12 asks at `Budget { Depth }` after 1070–1176 discharges (`4v1` × `7v1`,
-  `1v9` × `4v1`, `1v9` × `9v3`, `2v7` × `8v1`), and 4 more refusing
-  `Uncertified { Vertex, Departure }` after 335–402; all 16 refused
-  `Uncertified { Edge, Departure }` after 6 before.
-- The census, both sides, on `measure/two-shared-arcs/` of the measure
-  branch.
+**Since main's PR 8129 (re-measured 2026-12-06 on PR 8195's head, after it
+merged 8188 at `ff91ae2bc` and main):**
+- The asks no longer walk to the depth budget. They refuse at once, after
+  5 or 6 discharges, typed `Uncertified { Vertex, Departure }`.
+- Each stops on a pair at a vertex the two share alone, at the touch
+  point or its copies. The cap `4v1` is in most of them: `4v1` × `9v1` at
+  `7v3`, `4v1` × `9v3` at `6v3`, `4v1` × `10v3`, `4v1` × `8v1` at `2v1`,
+  `9v3` × `10v1` at `6v3`, and `2v7` × `11v3` at `12v1`.
+- Per test:
+  - `a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order`,
+    half 0: `4v1` (cap) × `9v1` (section) at `7v3`, after 5 discharges, in
+    every pose. The row pins that refusal.
+  - `…::a_plane_touching_a_bore_rim_keeps_the_lens_ties`: 5 asks, the same
+    pair.
+  - `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal`:
+    49 E and 32 Vertex/Departure.
+  - `…_at_its_seam_splits_alike…`: 7 E and 4 Vertex/Departure.
+- 8188 merged with main gives the same verdicts and discharge counts
+  without PR 8195.
+- The census, before and after, is on `embedcorner/two-shared-arcs-measure`.
+
+**Before 8129 (2026-12-04, PR 8195's first head):** the same asks walked
+to `Budget { Depth { 40 } }` after 1070–1437 discharges, on the cap ×
+bore wall at `P`. There the wall was presented as `Zero::Curve` past `P`,
+and the cap as `Pair(Point(P), Point(P))`.
 
 ## What a fix needs
 

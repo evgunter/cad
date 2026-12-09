@@ -866,7 +866,7 @@ pub enum StepImport {
         /// of the file's values: no imported cell is a construction of a
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
-        coincidences: Vec<topo::Coincidence>,
+        coincidences: Vec<topo::OwnRow>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -1259,7 +1259,7 @@ fn gate3(
     body: topo::Body<f64>,
     tol: Tol,
     file: geom_core::FileCoincidence,
-) -> Result<(topo::AtRestBody<f64>, Vec<topo::Coincidence>), StepImportError> {
+) -> Result<(topo::AtRestBody<f64>, Vec<topo::OwnRow>), StepImportError> {
     let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
         body.solids().map(|(solid, _)| solid).zip(0..).collect();
     let topo::Censused {
@@ -1284,10 +1284,10 @@ fn gate3_findings(
     body: &topo::Body<f64>,
     tol: Tol,
     instance: &std::collections::BTreeMap<topo::SolidKey, u32>,
-    mut rows: Vec<topo::Coincidence>,
+    mut rows: Vec<topo::OwnRow>,
     mut findings: Vec<topo::ValidationError>,
     file: geom_core::FileCoincidence,
-) -> Result<Vec<topo::Coincidence>, StepImportError> {
+) -> Result<Vec<topo::OwnRow>, StepImportError> {
     // The flush pairs between instances are rows of their own, which no
     // record cites.
     let flush = match geom_core::Band::linear(tol) {

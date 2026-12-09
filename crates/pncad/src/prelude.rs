@@ -199,14 +199,15 @@ pub use ::profile::{
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
-// the value and not name its type; and `circle_split` is the
+// the value and not name its type (and `OpenPath` for the same reason:
+// `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
 // half of the closed-carrier vocabulary a crate away; `rectangle` is
 // the third complete-loop form, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, PartialPath, PathError,
+    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
     PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
     rectangle,
 };
@@ -240,10 +241,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under eight arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc`,
-//   `ArcBelowSceneResolution`, `InconsistentDirection` and
-//   `DirectionBelowSceneResolution` carry one, `NonSimple` and
+// - `SegmentRef` is the rung under that one, and under six arms
+//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
+//   `ArcBelowSceneResolution` carry one, `NonSimple` and
 //   `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
@@ -254,10 +254,6 @@ pub use ::profile::{
 //   off its end, or its sweep out of range — or which one read a
 //   difference the scene could not resolve. Three conditions, and those
 //   arms are the only place the profile says which.
-// - `RecordedDirection` is `InconsistentDirection`'s and
-//   `DirectionBelowSceneResolution`'s: which of a segment's recorded
-//   directions disagreed with its vertices, or that they were the
-//   other kind's.
 // - `FilletLeg` is which side of a corner a fillet did not fit,
 //   incoming or outgoing: `CornerReason` names it in two arms and
 //   `PathError` in a third, and it is the one thing a caller
@@ -305,7 +301,7 @@ pub use ::profile::{
 // re-derives.
 pub use ::profile::{
     ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    LeveredTurn, NoCornerReason, RecordedDirection, SegmentRef, TurnLever,
+    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------

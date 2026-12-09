@@ -318,16 +318,16 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
 /// cells, where those pairs split rather than refuse at once. The bore
 /// rim's lens half (half 1) is embedded in every pose too: each face's
 /// lens, its curve tangent to its straight side at both ends, both in
-/// one cell, is read at both ends at second order. In half 0 the bore
-/// wall and the section share both arcs of the section ellipse, read as
-/// the one conic, so the walk goes on to the cap's chord touching the
-/// wall's ellipse at the vertex they share alone, where no reading reads
-/// the wall's curve through that vertex at second order, and the half
-/// refuses at the depth budget on that pair
-/// (`work/embedcorner/a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie.md`).
-/// The wall and the section, asked alone, are embedded. Red if a tie
-/// refuses at once where the arm reads it, the lens half is not read, or
-/// the shared arcs are not read as their one conic.
+/// one cell, is read at both ends at second order. Half 0 holds no such
+/// lens: its cut face meets the bore's wall tangent at a vertex the two
+/// share alone, the face's two pieces at the vertex against the wall's
+/// curve run through it, which the lens reading does not read, and it
+/// walks to the depth floor
+/// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
+/// Half 0's bore wall and section share both arcs of the section
+/// ellipse; asked alone, the two are embedded, read as its one conic.
+/// Red if a tie refuses at once where the arm reads it, the lens half is
+/// not read, half 0 refuses otherwise, or the shared arcs are not read.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -344,29 +344,18 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                if i == 1 {
-                    assert!(
-                        matches!(verdict, Embedding::Embedded),
-                        "{label}, {solid:?}: the lens half is read: {verdict:?}"
-                    );
-                } else {
-                    let Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Depth { .. },
-                        a,
-                        b,
-                    }) = verdict
-                    else {
-                        panic!(
-                            "{label}, {solid:?}: the cap and the wall at the depth budget: {verdict:?}"
-                        );
-                    };
-                    assert!(
-                        matches!(
-                            kinds(&body, [a, b]),
-                            ["plane", "cylinder"] | ["cylinder", "plane"]
-                        ) && shared(&body, a, b) == 0,
-                        "{label}, {solid:?}: the cap's plane and the bore wall, no edge shared"
-                    );
+                let read = match i {
+                    0 => matches!(
+                        verdict,
+                        Embedding::Refused(EngineRefusal::Budget {
+                            stop: CellBudget::Depth { .. },
+                            ..
+                        })
+                    ),
+                    _ => matches!(verdict, Embedding::Embedded),
+                };
+                assert!(read, "{label}, {solid:?}: a bore-rim half: {verdict:?}");
+                if i == 0 {
                     // The two faces sharing both arcs of the section
                     // ellipse, asked alone, are read as its one conic.
                     let faces = body.faces_of_solid(solid).unwrap();

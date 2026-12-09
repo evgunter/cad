@@ -10,7 +10,6 @@ use topo::{Body, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
-use crate::curved::{Shape, tessellate_curved};
 use crate::memo::{FaceInputs, FaceMemo, PatchKeys, PatchMemo, Placement};
 use crate::nurbs_cert::FaceBounds;
 use crate::planar::tessellate_planar;
@@ -73,8 +72,8 @@ impl PatchVertex {
 }
 
 /// A triangle's corners as the patch holds them: reversed where the
-/// lane flips its chart's counter-clockwise order. The curved and trimmed
-/// lanes both emit through it.
+/// lane flips its chart's counter-clockwise order. The chart lane emits
+/// through it.
 #[derive(Clone, Copy)]
 pub(crate) struct Wound(pub(crate) bool);
 
@@ -90,7 +89,7 @@ impl Wound {
 /// Nothing in this value depends on another face, which is what the
 /// per-face memo and the parallel map over faces both need
 /// (`work/perf/plan.md` §5). The lanes are pure functions of their
-/// face and the shared prefix: the trimmed lane's `bounds:
+/// face and the shared prefix: the chart lane's `bounds:
 /// &FaceBounds` is a `FaceKey`-keyed certificate memo the chord pass
 /// has finished writing before any lane runs, and each lane reads only
 /// its own face's entry (`nurbs_cert::FaceBounds`).
@@ -133,7 +132,7 @@ impl Patch {
     /// arbitrary within that range and this is the smallest of them.
     ///
     /// It materialises a whole copy of the patch, so a caller that has
-    /// nothing to census must not call it (`curved`, `trimmed`).
+    /// nothing to census must not call it (`trimmed`).
     #[cfg(debug_assertions)]
     pub(crate) fn census_ids(&self, shared: &[Point3<f64>]) -> Vec<[u32; 3]> {
         #[allow(clippy::cast_possible_truncation)]
@@ -172,13 +171,11 @@ impl Patch {
 /// # Errors
 ///
 /// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the trimmed-NURBS
-/// inventory (illegal-rational / C⁰-creased — `nurbs_cert`), unsupported
-/// carriers, a curved face whose loops have no reading in one sheet of
-/// its chart, a curved face whose iso domain is not its own UV
-/// rectangle, empty loops, dangling keys, resolution
-/// overflow, certificate failure (a split's halves included), CDT
-/// insertion failure.
+/// faces outside the chart lane's spline inventory (illegal-rational /
+/// C⁰-creased — `nurbs_cert`), unsupported carriers, a curved face whose
+/// loops have no reading in one sheet of its chart, empty loops, dangling
+/// keys, resolution overflow, certificate failure (a split's halves
+/// included), CDT insertion failure.
 pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
@@ -213,14 +210,10 @@ pub struct Tessellation {
 /// every input the lane reads (`crate::memo`'s module docs state it
 /// per lane). What a hit does NOT run is the lane itself, its per-patch
 /// census and, with the `budget` feature, its recording; the cross-face
-/// census at the end runs either way. On a hit the route's doors and its
-/// split-side fact record nothing for the face (they are spliced only
-/// where the lane runs); a trimmed face's domain read, the route's or
-/// the face's own before its key is formed (`Route::ready`), is recorded
-/// on a hit as on a miss, since the read keys the patch as the lane's
-/// own read did.
-/// So a hit's stream is the chord pass's and each trimmed face's domain
-/// read.
+/// census at the end runs either way. A chart-lane face's domain read,
+/// made by the route (`route_of`), is recorded on a hit as on a miss,
+/// since the read keys the patch as the lane's own read did. So a hit's stream is the chord pass's and each chart-lane face's
+/// domain read.
 ///
 /// The memo's lifetime is the caller's: [`PatchMemo::end_picture`]
 /// after every picture is what keeps it one picture's size.
@@ -244,300 +237,91 @@ pub(crate) enum Lane {
     /// `planar::tessellate_planar`: CDT of the boundary in a chart
     /// frame derived from the boundary itself.
     Planar,
-    /// `curved::tessellate_curved`: the iso-rectangle walk plus UV
-    /// grid on a swept analytic chart.
-    Curved,
-    /// `trimmed::tessellate_trimmed`: the chart lane, on every face
-    /// that is no iso-rectangle of its chart, on a ruled rectangle whose
-    /// straight side holds a point that the walk does not take, and on any
-    /// NURBS chart.
+    /// `trimmed::tessellate_trimmed`: the chart lane, on every face that
+    /// is not a plane. It reads the face's domain from its stored lift,
+    /// and walks a cylinder or cone face whose lift is two rows
+    /// (`trimmed::walkable`, `crate::ruled_walk`); every other face takes
+    /// the lattice.
     Trimmed,
-    /// The chart lane's walk (`crate::ruled_walk`), on a ruled rectangle
-    /// whose straight side holds a point and whose loop is the walk's
-    /// (`trimmed::walkable`): no lattice and no CDT, at δ.
-    Walked,
 }
 
-/// The dispatch.
+/// **The dispatch**: a plane is the planar lane's, and every other face
+/// the chart lane's, on its domain (`trimmed::face_domain`), read here so that a
+/// face whose loops have no reading in one sheet of its chart refuses at
+/// the lift's door and sizes nothing.
 ///
-/// Described NURBS faces route through the trimmed lane
-/// unconditionally (M7 — the flip of the historical first-arm
-/// refusal, whose record is on
-/// [`TessellateError::UnsupportedSurface`]): a NURBS face has no
-/// swept-rectangle chart, so the pcurve-driven walk is its only lane.
-/// Illegal-rational/C⁰ classes refuse
-/// [`TessellateError::UnsupportedNurbsFace`] there. An
-/// approximating surface meshes through the SAME lane, on its fit: the
-/// fit is the geometry, so the triangles it produces are the face's
-/// own. The certificate's bound is deliberately NOT folded into the
-/// mesh tolerance — widening `tol` by the fit's ε so the mesh
-/// certifies against the DESCRIPTION is a separate statement, and this
-/// pass makes the plain one.
-///
-/// **An analytic curved face is routed on its domain**, by the first of
-/// these facts that answers, each named by its predicate so a citation
-/// survives a fact inserted before it:
-///
-/// - **A ring** (`face.rings`): a face holding one is no rectangle, and
-///   is the trimmed lane's, which reads every loop of its domain.
-/// - **A pinch** ([`crate::walk::pinches`]): an outer loop that passes
-///   one point record at two distinct vertices — a slit's parted end, or
-///   both ends of a slit run the full height of a full turn. The curved
-///   lane's walk places each junction by inverting its POSITION through
-///   the chart, so two vertices at one position get one chart place, and
-///   which side of the slit each copy lies on is a fact of the loop's
-///   topology that no position carries. The trimmed lane places each
-///   vertex by its own stored chart image, so the face is that lane's,
-///   whether or not its domain is an iso rectangle (the full-height slit's
-///   is). The body states the two vertices one point by giving them one
-///   point record, so the route reads that and no distance.
-/// - **A non-iso chart image** ([`geom_brep::Pcurve::is_non_iso_form`]):
-///   a face whose outer loop stores a chart image of a form no iso line
-///   takes (a projected circle, a focal section, a spiric, a fitted or
-///   general spline) is no iso rectangle, and is the trimmed lane's. The
-///   form is what the mint chose when its class reading showed none of
-///   the chart's iso classes, so the route reads that stored fact and
-///   asks no door.
-/// - **The doors** ([`crate::curved::iso_rectangle_shape`]) route every
-///   other face. A face they certify an iso-parameter rectangle on one
-///   chart branch is the curved lane's, and carries their answer as a
-///   value ([`crate::curved::Rectangle`]), which is the only way into
-///   that lane. A face they decide is none — a notch, an arc through a
-///   pole — is the trimmed lane's only where that lane can read its
-///   domain (`topo::Body::face_lift`); where it cannot, the doors' own
-///   verdict is the refusal, with its recourse. A face the doors cannot
-///   decide, or whose stored data contradicts itself, refuses
-///   [`TessellateError::UnsupportedCurvedShape`] with their cause: no
-///   lane is taken because a door could not answer.
-/// - **A split straight side** ([`crate::walk::splits_a_straight_side`]):
-///   a rectangle the doors certify on a ruled chart (a cylinder or a
-///   cone) whose straight side holds a point between its ends — a ruling
-///   split into several edges, or a cone side run through its apex — is
-///   the trimmed lane's: the curved lane's theorem for a ruled face holds
-///   every triangle between two neighbouring rulings, and that point is a
-///   boundary point off its grid. The doors' [`crate::curved::Rectangle`]
-///   is dropped here unspent, so the token still means what it says (the
-///   doors certified a rectangle) and the curved lane is still reached
-///   through it alone; what the route adds is that the lane is handed
-///   only a ruled rectangle with bare sides, and the lane's own guard
-///   (`curved::SIDE_CHORD_POINT`) refuses one that reaches it otherwise.
+/// A described NURBS face and an approximating surface's fit are the
+/// chart lane's like any other non-planar face (M7 — the flip of the
+/// historical first-arm refusal, whose record is on
+/// [`TessellateError::UnsupportedSurface`]); illegal-rational/C⁰ classes
+/// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
+/// geometry, so the triangles it produces are the face's own. The
+/// certificate's bound is deliberately NOT folded into the mesh tolerance
+/// — widening `tol` by the fit's ε so the mesh certifies against the
+/// DESCRIPTION is a separate statement, and this pass makes the plain
+/// one.
 ///
 /// Read once per face per run, by [`Routes::of`], and handed to the
 /// chord pass, the sizing and the lanes, so no two of them can answer
-/// it differently.
-///
-/// The route reads a face's domain ([`read_domain`]) where the doors
-/// decided it no rectangle, since a domain the chart lane cannot read
-/// makes that face no lane's; every other trimmed face's is read at its
-/// turn ([`Route::ready`]). Answers the route and, where it read the
-/// domain, the K-funnel recording of that read apart from the doors': a
-/// memo hit records the domain read, which keys the patch as the lane's
-/// own read does, and not the doors', which ran in place of the lane's.
+/// it differently. Answers the route and, where it read the domain, the
+/// K-funnel recording of that read, which the fold splices at the face's
+/// turn on every run (a memo hit too: the read keys the patch as the
+/// lane's own read would).
 pub(crate) fn route_of(
     body: &Body<f64>,
     fk: FaceKey,
     surface: &Surface<f64>,
     band: Band,
-) -> Result<(Route, Option<Detached>), TessellateError> {
-    Ok(match *surface {
-        Surface::Nurbs(_) | Surface::Approx(_) => (Route::Trimmed(Trim::Structural), None),
-        Surface::Plane { .. } => (Route::Planar, None),
+) -> (Result<Route, TessellateError>, Option<Detached>) {
+    match *surface {
+        Surface::Plane { .. } => (Ok(Route::Planar), None),
         _ => {
-            let face = body
-                .get_face(fk)
-                .ok_or(TessellateError::MissingEntity { what: "face" })?;
-            if !face.rings.is_empty() || crate::walk::pinches(body, face.outer)? {
-                return Ok((Route::Trimmed(Trim::Structural), None));
-            }
-            let off_iso = crate::walk::loop_half_edges(body, face.outer, fk)?
-                .into_iter()
-                .any(|(hek, _, _)| {
-                    body.pcurve(hek)
-                        .is_some_and(|c| c.pcurve().is_non_iso_form())
-                });
-            if off_iso {
-                return Ok((Route::Trimmed(Trim::Structural), None));
-            }
-            match crate::curved::iso_rectangle_shape(body, fk, face.outer, surface, band)? {
-                Shape::Rectangle(rectangle) => {
-                    if crate::walk::splits_a_straight_side(body, fk, surface)? {
-                        // Fact 4: the token goes unspent; the walk takes the
-                        // face where its loop is the walk's.
-                        if crate::trimmed::walkable(body, fk, surface, band)? {
-                            (Route::Trimmed(Trim::Walked), None)
-                        } else {
-                            (Route::Trimmed(Trim::Structural), None)
-                        }
-                    } else {
-                        (Route::Curved(rectangle), None)
-                    }
-                }
-                Shape::NoRectangle(verdict) => {
-                    let (lift, read) =
-                        k_stats::detached(|| read_domain(body, fk, band, Some(verdict)));
-                    match lift {
-                        Ok(lift) => (Route::Trimmed(Trim::Read(lift)), Some(read)),
-                        Err(refusal) => {
-                            k_stats::splice(read);
-                            return Err(refusal);
-                        }
-                    }
-                }
-            }
+            let (lift, read) = k_stats::detached(|| crate::trimmed::face_domain(body, fk, band));
+            (lift.map(Route::Chart), Some(read))
         }
-    })
+    }
 }
 
-/// **A face's route**: its lane, with what the route knows of it. The
-/// curved lane runs on the doors' "rectangle" answer; the trimmed lane on
-/// the face's domain, which [`Route::ready`] reads at the face's turn.
+/// **A face's route**: its lane, and the chart lane's domain.
 pub(crate) enum Route {
     Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed(Trim),
-}
-
-/// A trimmed face's domain, as far as the route has it.
-pub(crate) enum Trim {
-    /// A fact of the face sends it to the trimmed lane before or past
-    /// the doors (a ring, a stored image of a non-iso form, a ruled
-    /// rectangle whose straight side holds a point, a spline chart); its
-    /// domain is read at its turn ([`Route::ready`]).
-    Structural,
-    /// The doors decided the face no rectangle, and the route read its
-    /// domain ([`route_of`]).
-    Read(topo::pcurves::FaceLift<f64>),
-    /// Fact 4 on a face the walk takes ([`Lane::Walked`]); its domain is
-    /// read at its turn.
-    Walked,
-}
-
-/// **The one read of a trimmed face's domain** (`trimmed::face_domain`),
-/// which the memo key folds and the lane triangulates, with what its
-/// miss answers. Where the doors decided the face no rectangle (their
-/// `verdict`), a domain stored with no image is the lane's refusal, and
-/// one whose loops have no reading in one sheet of the chart (an arc
-/// through a pole, a loop that winds it) is a face no lane takes: the
-/// doors' verdict, with its recourse, is the answer. Every other miss is
-/// the lane's refusal.
-fn read_domain(
-    body: &Body<f64>,
-    fk: FaceKey,
-    band: Band,
-    verdict: Option<geom_brep::props::PropsError>,
-) -> Result<topo::pcurves::FaceLift<f64>, TessellateError> {
-    crate::trimmed::face_domain(body, fk, band).map_err(|unread| match verdict {
-        Some(verdict)
-            if !matches!(
-                &unread,
-                TessellateError::DomainUnread { cause, .. }
-                    if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))
-            ) =>
-        {
-            TessellateError::UnsupportedCurvedShape {
-                face: fk,
-                source: verdict,
-            }
-        }
-        _ => unread,
-    })
+    Chart(topo::pcurves::FaceLift<f64>),
 }
 
 impl Route {
-    /// **The route, ready to run**: a trimmed face's domain, read here
-    /// where the route did not read it ([`read_domain`]).
-    ///
-    /// # Errors
-    ///
-    /// The read's miss.
-    pub(crate) fn ready(
-        self,
-        body: &Body<f64>,
-        fk: FaceKey,
-        band: Band,
-    ) -> Result<Ready, TessellateError> {
-        Ok(match self {
-            Self::Planar => Ready::Planar,
-            Self::Curved(rectangle) => Ready::Curved(rectangle),
-            Self::Trimmed(Trim::Read(lift)) => Ready::Trimmed(lift),
-            Self::Trimmed(Trim::Structural) => Ready::Trimmed(read_domain(body, fk, band, None)?),
-            Self::Trimmed(Trim::Walked) => Ready::Walked(read_domain(body, fk, band, None)?),
-        })
-    }
-}
-
-/// A route with what its lane runs on: [`Route::ready`]'s answer.
-pub(crate) enum Ready {
-    Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed(topo::pcurves::FaceLift<f64>),
-    Walked(topo::pcurves::FaceLift<f64>),
-}
-
-impl Ready {
     /// The lane this runs.
-    fn lane(&self) -> Lane {
+    const fn lane(&self) -> Lane {
         match self {
             Self::Planar => Lane::Planar,
-            Self::Curved(_) => Lane::Curved,
-            Self::Trimmed(_) => Lane::Trimmed,
-            Self::Walked(_) => Lane::Walked,
+            Self::Chart(_) => Lane::Trimmed,
         }
     }
 
-    /// The trimmed lane's domain; `None` on the other lanes, which read
+    /// The chart lane's domain; `None` on the planar lane, which reads
     /// none.
-    fn domain(&self) -> Option<&topo::pcurves::FaceLift<f64>> {
+    const fn domain(&self) -> Option<&topo::pcurves::FaceLift<f64>> {
         match self {
-            Self::Trimmed(lift) | Self::Walked(lift) => Some(lift),
-            Self::Planar | Self::Curved(_) => None,
+            Self::Chart(lift) => Some(lift),
+            Self::Planar => None,
         }
     }
-}
-
-/// One face's entry in [`Routes`]: the lane it was routed to, or the
-/// route's refusal, which the run reports at that face's turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Routed {
-    To(Lane),
-    Refused,
 }
 
 /// One face as [`Routes::of`] routed it: the face, its route or the
-/// route's refusal, and the K-funnel recordings the route made: the
-/// doors' and the split-side fact's (spliced where the lane runs), and
-/// the domain read's where the route read the domain (spliced on every
-/// run). On a ruled face with a split side the fact also asks whether the
-/// walk takes it (`trimmed::walkable`): one `chart_singularity_at_vertex`
-/// per singular point of the chart per vertex of the outer loop. The walk
-/// itself records nothing of its own. Pinned on a split-side body
-/// (`tests/route_rows.rs`, `a_split_side_body_records_the_walks_decisions`).
+/// route's refusal, and the K-funnel recording of its domain read.
 pub(crate) struct FaceRoute {
     pub(crate) face: FaceKey,
     pub(crate) route: Result<Route, TessellateError>,
-    pub(crate) asked: Detached,
     pub(crate) read: Option<Detached>,
 }
 
-/// **Every face's lane, read once per run** ([`route_of`]), in face-arena
-/// order, with the K-funnel recording each face's read made. The fold
-/// splices it in at that face's turn, before the face's own work: the
-/// doors' and the split-side fact's where the lane runs, the domain
-/// read's on a memo hit as well ([`FaceRoute`]).
+/// **Each face's lane as [`route_of`] decided it, read once per run**:
+/// `Some(lane)` for a face routed to a lane, `None` for one whose route
+/// refused, which is reported at its own turn in arena order and sizes
+/// nothing. The chord pass reads a face's lane here rather than deciding
+/// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
-    faces: HashMap<FaceKey, Entry>,
-}
-
-/// One face's entry in [`Routes`]: its lane, a curved-lane face's
-/// carrying the doors' answer, which the chord rule reads beside the
-/// walk ([`Routes::rectangle`]), a trimmed face the walk takes or one it
-/// does not, or the route's refusal.
-enum Entry {
-    Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed,
-    Walked,
-    Refused,
+    lanes: HashMap<FaceKey, Option<Lane>>,
 }
 
 impl Routes {
@@ -546,61 +330,38 @@ impl Routes {
     pub(crate) fn of(body: &Body<f64>, band: Band) -> (Self, Vec<FaceRoute>) {
         let routed: Vec<_> = body
             .faces()
-            .map(|(face, _)| {
-                let (route, asked) = k_stats::detached(|| {
-                    face_surface(body, face).and_then(|surface| route_of(body, face, surface, band))
-                });
-                let (route, read) = match route {
-                    Ok((route, read)) => (Ok(route), read),
-                    Err(error) => (Err(error), None),
-                };
-                FaceRoute {
-                    face,
-                    route,
-                    asked,
-                    read,
+            .map(|(face, _)| match face_surface(body, face) {
+                Ok(surface) => {
+                    let (route, read) = route_of(body, face, surface, band);
+                    FaceRoute { face, route, read }
                 }
+                Err(error) => FaceRoute {
+                    face,
+                    route: Err(error),
+                    read: None,
+                },
             })
             .collect();
-        let faces = routed
+        let lanes = routed
             .iter()
-            .map(|r| {
-                let entry = match &r.route {
-                    Ok(Route::Planar) => Entry::Planar,
-                    Ok(Route::Curved(rectangle)) => Entry::Curved(rectangle.clone()),
-                    Ok(Route::Trimmed(Trim::Walked)) => Entry::Walked,
-                    Ok(Route::Trimmed(_)) => Entry::Trimmed,
-                    Err(_) => Entry::Refused,
-                };
-                (r.face, entry)
-            })
+            .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { faces }, routed)
+        (Self { lanes }, routed)
     }
 
-    /// Face `fk`'s doors' answer, where it routed to the curved lane.
-    pub(crate) fn rectangle(&self, fk: FaceKey) -> Option<&crate::curved::Rectangle> {
-        match self.faces.get(&fk) {
-            Some(Entry::Curved(rectangle)) => Some(rectangle),
-            _ => None,
-        }
-    }
-
-    /// Face `fk`'s entry.
+    /// Face `fk`'s lane this run: `Some` where its route chose one, so
+    /// that lane sizes its boundary, and `None` where its route refused.
     ///
     /// # Errors
     ///
-    /// [`TessellateError::MissingEntity`] for a face the table did not
-    /// route: a key no live face of the body holds.
-    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Routed, TessellateError> {
-        match self.faces.get(&fk) {
-            Some(Entry::Planar) => Ok(Routed::To(Lane::Planar)),
-            Some(Entry::Curved(_)) => Ok(Routed::To(Lane::Curved)),
-            Some(Entry::Trimmed) => Ok(Routed::To(Lane::Trimmed)),
-            Some(Entry::Walked) => Ok(Routed::To(Lane::Walked)),
-            Some(Entry::Refused) => Ok(Routed::Refused),
-            None => Err(TessellateError::MissingEntity { what: "face" }),
-        }
+    /// [`TessellateError::MissingEntity`] (`"face"`) for a key this table
+    /// never routed: every face of the body is routed, so such a key is no
+    /// face of it, which the read this replaced refused the same way.
+    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Option<Lane>, TessellateError> {
+        self.lanes
+            .get(&fk)
+            .copied()
+            .ok_or(TessellateError::MissingEntity { what: "face" })
     }
 
     /// The table alone, at the witness tolerance's band: what a unit
@@ -613,15 +374,6 @@ impl Routes {
             Band::linear(Tol::witness()).expect("the witness band"),
         )
         .0
-    }
-
-    /// This table with face `fk` routed to the curved lane on
-    /// `rectangle`, for a row whose subject is what that lane does with a
-    /// face the route would not hand it.
-    #[cfg(test)]
-    pub(crate) fn with_curved(mut self, fk: FaceKey, rectangle: crate::curved::Rectangle) -> Self {
-        self.faces.insert(fk, Entry::Curved(rectangle));
-        self
     }
 }
 
@@ -682,9 +434,9 @@ fn tessellate_impl(
     let ambient = tol;
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
-    // `Band::linear` prescribes, and read by the route's doors and domain
-    // read, the walk's wrap strip and the trimmed lane's singular
-    // vertices (`SizingTols::band`). Eager on purpose: a run whose
+    // `Band::linear` prescribes, and read by the route's domain read,
+    // the walk's apex and the chart lane's singular vertices
+    // (`SizingTols::band`). Eager on purpose: a run whose
     // ε cannot form a band refuses every body alike, the all-planar
     // ones included, rather than meshing until the first curved face
     // (`TessellateError::Band` says why).
@@ -706,7 +458,7 @@ fn tessellate_impl(
     // Every face's route, read once, before anything sizes a face.
     let (routes, routed) = Routes::of(body, band);
     // Chord pass: per-edge polylines, computed once (crate docs);
-    // `chord_ts` is the matching parameter schedule (the trimmed lane
+    // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
     let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
     // Every id a face can SHARE with another face is now minted:
@@ -773,9 +525,9 @@ fn tessellate_impl(
         eps,
         band,
     };
-    let (faces, recorded): (Vec<_>, Vec<_>) = routed
+    let (faces, reads): (Vec<_>, Vec<_>) = routed
         .into_iter()
-        .map(|r| ((r.face, r.route), (r.asked, r.read)))
+        .map(|r| ((r.face, r.route), r.read))
         .unzip();
     // The meter's arming as a value: a lane runs on a worker thread,
     // which nobody armed (`budget`'s module docs).
@@ -813,9 +565,7 @@ fn tessellate_impl(
                         Ok(surface) => surface,
                         Err(error) => return (None, Err(error)),
                     };
-                    // The trimmed lane's domain, read once and handed to
-                    // the memo key and the lane alike (`Route::ready`).
-                    let route = match route.and_then(|route| route.ready(body, fk, tol.band)) {
+                    let route = match route {
                         Ok(route) => route,
                         Err(error) => return (None, Err(error)),
                     };
@@ -830,30 +580,18 @@ fn tessellate_impl(
                     // projects valid boundaries below spade's
                     // coordinate domain.
                     let run = || match &route {
-                        Ready::Trimmed(lift) | Ready::Walked(lift) => {
-                            crate::trimmed::tessellate_trimmed(
-                                body,
-                                fk,
-                                surface,
-                                &chords,
-                                shared,
-                                &tol,
-                                &bounds,
-                                lift,
-                                crate::trimmed::BOUNDARY_CLEARANCE,
-                                lane == Lane::Walked,
-                            )
-                        }
-                        Ready::Planar => tessellate_planar(body, fk, &chords.ids, shared),
-                        Ready::Curved(rectangle) => tessellate_curved(
+                        Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
                             body,
                             fk,
                             surface,
-                            rectangle,
-                            &chords.ids,
+                            &chords,
                             shared,
                             &tol,
+                            &bounds,
+                            lift,
+                            crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
+                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared),
                     };
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));
@@ -930,7 +668,7 @@ fn tessellate_impl(
                 );
             };
             for w in b.points.windows(2) {
-                carried.push((crate::walk::edge_key(w[0], w[1]), holders));
+                carried.push((crate::boundary::edge_key(w[0], w[1]), holders));
             }
         }
         crate::join::census(&faces, &carried)
@@ -945,16 +683,12 @@ fn tessellate_impl(
     let mut pending: Vec<Option<FaceMemo>> = Vec::with_capacity(work.len());
     let mut split_at: Vec<usize> = Vec::new();
     let mut refusal = None;
-    for (face, (asked, read)) in work.into_iter().zip(recorded) {
+    for (face, read) in work.into_iter().zip(reads) {
         // Both channels, in arena order, up to AND INCLUDING the face
         // that refuses: the serial walk recorded whatever the refusing
         // face decided before it refused, and nothing after it. A face's
-        // route is read before its lane runs, so it is spliced first:
-        // its doors where the lane runs (a memo hit runs no lane), its
-        // domain read on every run (`tessellate_with`).
-        if !matches!(face.place, Ok(Placement::Memo { .. })) {
-            k_stats::splice(asked);
-        }
+        // domain is read by the route before its lane runs, so it is
+        // spliced first, on every run (`tessellate_with`).
         if let Some(read) = read {
             k_stats::splice(read);
         }
@@ -1094,7 +828,7 @@ fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
     }
     // D2 addendum row 5: a shared boundary the two adjacent faces failed
     // to identify with each other leaves each side's copy short of two
-    // uses per chord, which `curved`'s per-patch re-derivation cannot see
+    // uses per chord, which `trimmed`'s per-patch re-derivation cannot see
     // (issue 897). Debug builds re-derive it here, over the same counts.
     #[cfg(debug_assertions)]
     {
@@ -1131,11 +865,13 @@ fn side_uses<'a>(
     let mut uses: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
     for ids in polylines {
         for w in ids.windows(2) {
-            uses.entry(crate::walk::edge_key(w[0], w[1])).or_default().0 += 1;
+            uses.entry(crate::boundary::edge_key(w[0], w[1]))
+                .or_default()
+                .0 += 1;
         }
     }
     for &t in patches.into_iter().flatten() {
-        for (a, b) in crate::walk::sides(t) {
+        for (a, b) in crate::boundary::sides(t) {
             // `a < b` (`edge_key`): both ends are shared when `b` is.
             if b < shared_below {
                 uses.entry((a, b)).or_default().1 += 1;
@@ -1172,7 +908,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
         .filter(|p| {
             p.triangles
                 .iter()
-                .any(|&t| crate::walk::sides(t).contains(&(a, b)))
+                .any(|&t| crate::boundary::sides(t).contains(&(a, b)))
         })
         .map(|p| p.face)
         .collect()
@@ -1210,23 +946,24 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// build is made to panic by it that was not already garbage-in.
 ///
 /// **No closed body is known to reach it.** A closed body one of whose
-/// curved faces walks to a zero-width domain would emit nothing for
+/// curved faces lifts to a zero-width domain would emit nothing for
 /// that face and fire this census, and every such body measured is
 /// answered before it (`mesh/tests/loops_with_no_rim.rs`,
-/// `mesh/tests/the_one_face_ball.rs`): a rimless loop on one column
-/// refuses `SingleColumnCurvedFace` (the torus face bounded by one
-/// meridian circle,
-/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column`), a
-/// slit on two coincident edges has no lift for the band's columns and
-/// refuses `DomainUnread`
+/// `mesh/tests/the_one_face_ball.rs`): a rimless loop that winds its
+/// chart refuses `DomainUnread { OuterOpen }` and one with no stored row
+/// `DomainUnread { Gap }` (the torus face bounded by one meridian
+/// circle and the one-generator cylinder,
+/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door`),
+/// a slit on two coincident edges refuses `DomainUnread`
 /// (`two_coincident_edges_have_no_lift_for_the_walk_to_read`), a slit face
-/// between the one-face ball's tips refuses `SingleColumnCurvedFace`
+/// between the one-face ball's tips refuses `SelfTouchingTrimLoop`
 /// (`a_slit_between_the_tips_is_not_the_strip`), a planar lamina bounded
 /// by two coincident edges refuses `BoundaryBoundsNoRegion`
 /// (`mesh/tests/faces_that_bound_no_region.rs`), and the one-face ball,
-/// its wrap edge whole or split, is placed as the wrap strip
-/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A walk that put the strip's two
-/// sides on one column again is what this census would catch.
+/// its wrap edge whole or split, meshes as the ball
+/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A
+/// lift that put the wrap edge's two sides on one column again is what
+/// this census would catch.
 ///
 /// **The route is documented, not demonstrated, and the difference is
 /// recorded rather than glossed.** A reviewer's probe
@@ -1258,7 +995,7 @@ fn unpaired_chord_segment(
 mod tests {
     //! The cross-face identification census (issue 897), red first.
     //!
-    //! The class is the one the per-patch re-derivation in `curved`
+    //! The class is the one the per-patch re-derivation in `trimmed`
     //! cannot see by construction: each patch is internally consistent
     //! — every one of its own edges used at most twice — and the
     //! failure is only visible when the two patches are read together.
@@ -1279,7 +1016,7 @@ mod tests {
     fn per_patch_max_use(tris: &[[u32; 3]]) -> usize {
         let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
         for &t in tris {
-            for side in crate::walk::sides(t) {
+            for side in crate::boundary::sides(t) {
                 *uses.entry(side).or_insert(0) += 1;
             }
         }

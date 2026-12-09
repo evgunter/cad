@@ -304,3 +304,7 @@ margin decided zero and its zero-band ending, not a defect ending.
 This lowers the Counts table's active P column by one (#20). That table
 is the 2026-10-09 snapshot, which the retirements above did not move
 either, so it is not re-measured here.
+
+## Row 13's premise corrected (2026-12-06, TOPO PR 8526)
+
+Row 13 calls `unreadable_norm` "a norm decided negative: operand poison". That is not the case. A negative norm comes only from a negative lever arm, which is the kernel's own defect, and since `7d7d933ec3` (2026-11-13) the funnel's `gate_rejection` mints it rather than a hand mint. Operand poison (a NaN normal) reaches the plane ladder's Parallel rung instead. PR 8526 refuses it at the maximal-faces gate as `PoisonedCarrierDatum`, and `boolean-unreadable-norm-ends-as-a-kernel-defect` is closed.

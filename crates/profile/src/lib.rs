@@ -20,7 +20,8 @@
 //!   verbatim, plus one canonical [`Segment`] per edge: segment k runs
 //!   from vertex k to vertex k+1, and the **last segment is the
 //!   closing one back to the first vertex** — there is no open/closed
-//!   flag and no way to write an open chain. A segment is a carrier
+//!   flag; an open chain is a different type, the path lattice's
+//!   [`PlanarChain`], whose last leg ends where it ends. A segment is a carrier
 //!   plus a signed interval on it: a [`Segment::Line`] (the chord), or
 //!   a [`Segment::Arc`] (centre, radius, and the signed sweep Δθ,
 //!   positive counterclockwise). The vertices are authoritative;
@@ -166,7 +167,7 @@ mod turn_rows;
 mod validate;
 
 use geom_core::spline::SpanLocate;
-use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec2};
+use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3};
 
 /// The fillet gates' levers, under `test-support` only: prose a caller
 /// reads, so a suite that pins what a caller reads names them rather
@@ -183,15 +184,17 @@ pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
     ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_recording,
+    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
+    replay_open_recording, replay_recording,
 };
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath,
-    PathError, PathErrorKind, PathNoCornerReason, PointLeg, Radius, Recourse, ShapeFault,
-    ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape,
-    chain_states, circle, circle_split, rectangle,
+    FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
+    path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -211,8 +214,8 @@ pub use validate::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
     FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PINNED_UNDER_GUIDANCE,
-    ProfileError, RecordedDirection, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
-    ValidatedSegment, ValueNotAPoint, is_full_turn,
+    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
+    ValueNotAPoint, is_full_turn,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -241,31 +244,24 @@ pub enum Segment<T: Real> {
 
 /// **The unit directions a segment's construction made**: a line's
 /// director, from its start to its end, or an arc's radial at each end,
-/// from its centre to that vertex, as a loop carries them into
-/// validation; a validated segment holds them in the arms of its
-/// [`SegmentKind`].
+/// from its centre to that vertex, as a constructed loop carries them
+/// into validation; a validated segment holds them in the arms of its
+/// [`SegmentKind`]. Each is a [`UnitVec2`], so a unit by the maker that
+/// made it.
 ///
-/// Redundant with the vertices and the carrier, and never trusted:
-/// [`Profile::validate`] checks one a table carries against its vertices,
-/// and one a construction made holds by that construction. The check is
-/// one reading at the run's band, the miss `‖o + ℓ·d − p‖` (`o` the
-/// start or centre, `p` the vertex, `ℓ` the chord or radius), and it is
-/// what "unit" means: `(|d| − 1)·ℓ ≤ ‖o + ℓ·d − p‖` by the triangle
-/// inequality, so an accepted direction is a unit to within `ε` at arm
-/// ℓ and turns by at most `ε/ℓ`; it is stored as written. No at-rest
-/// check reads a stored direction's length, so a director stored as a
-/// plane's normal is a unit only at its chord's lever. A table that
-/// carries none has them decided once, at validate, from its vertices.
+/// Only a construction records them: a loop read as a table
+/// ([`Profile::validate`]) carries none, and has them decided once, at
+/// validate, from its vertices.
 #[derive(Clone, Copy, Debug)]
 pub enum SegmentDirections<T: Real> {
     /// A line's unit director, start to end.
-    Line(Vec2<T>),
+    Line(UnitVec2<T>),
     /// An arc's unit radials, centre to vertex.
     Arc {
         /// At the start vertex.
-        start: Vec2<T>,
+        start: UnitVec2<T>,
         /// At the end vertex.
-        end: Vec2<T>,
+        end: UnitVec2<T>,
     },
 }
 
@@ -274,15 +270,18 @@ pub enum SegmentDirections<T: Real> {
 pub(crate) type DirectedLink<T> = (Point2<T>, Segment<T>, Option<SegmentDirections<T>>);
 
 impl<T: Real> SegmentDirections<T> {
-    /// The same directions read at another scalar: `f` on every
-    /// component, nothing derived.
+    /// The same directions' value channel at `f64`
+    /// ([`UnitVec2::value_channel`]).
     #[must_use]
-    pub fn map<U: Real>(self, f: impl Fn(T) -> U) -> SegmentDirections<U> {
+    pub fn value_channel(self) -> SegmentDirections<f64>
+    where
+        T: geom_core::spline::SpanLocate,
+    {
         match self {
-            Self::Line(d) => SegmentDirections::Line(d.map(&f)),
+            Self::Line(d) => SegmentDirections::Line(d.value_channel()),
             Self::Arc { start, end } => SegmentDirections::Arc {
-                start: start.map(&f),
-                end: end.map(&f),
+                start: start.value_channel(),
+                end: end.value_channel(),
             },
         }
     }
@@ -444,7 +443,7 @@ pub(crate) struct BuiltArc<T: Real> {
     /// along each is the vertex it points at, at every value of the
     /// construction's inputs ([`Arc2::on_radial`]); registered with the
     /// endpoint facts ([`Arc2::register_radials`]).
-    pub(crate) radials: Option<[Vec2<T>; 2]>,
+    pub(crate) radials: Option<[UnitVec2<T>; 2]>,
 }
 
 impl<T: Real> BuiltArc<T> {
@@ -480,7 +479,7 @@ impl<T: Real> BuiltArc<T> {
     /// at every value of its inputs. A construction that holds its
     /// endpoints only to a decision has no radials to give, so asking
     /// for one is a kernel defect, refused here, live in release.
-    pub(crate) fn radial(self, radials: [Vec2<T>; 2]) -> Self {
+    pub(crate) fn radial(self, radials: [UnitVec2<T>; 2]) -> Self {
         assert_eq!(
             self.facts,
             Facts::Registered,
@@ -636,6 +635,12 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 /// assert_eq!(square.vertices().len(), 4);
 /// # Ok::<(), profile::PathError<f64>>(())
 /// ```
+///
+/// A loop read as this table gives up what its verbs made: the
+/// directions they drew each segment along are decided again from its
+/// points at validation, and its constructed joints from values. To keep
+/// them, validate the loop the lattice constructed
+/// ([`ConstructedProfile`]).
 #[derive(Clone, Debug)]
 pub struct ProfileLoop<T: Real> {
     /// The vertices, verbatim, in traversal order (either winding —
@@ -719,16 +724,6 @@ macro_rules! raw_door {
             /// trait has the same shape in both arms.
             fn new(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self;
 
-            /// [`RawLoop::new`] with each segment's recorded directions
-            /// as given, verbatim: a fixture's corrupted direction is
-            /// [`Profile::validate`]'s to refuse.
-            #[cfg(any(test, feature = "test-support"))]
-            fn new_directed(
-                chain: impl IntoIterator<
-                    Item = (Point2<T>, Segment<T>, Option<SegmentDirections<T>>),
-                >,
-            ) -> Self;
-
             /// Builds a loop of straight segments through the given
             /// points — [`RawLoop::new`] with a [`Segment::Line`] per
             /// edge — polygon sugar.
@@ -739,15 +734,6 @@ macro_rules! raw_door {
         impl<T: Real> RawLoop<T> for ProfileLoop<T> {
             fn new(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self {
                 Self::from_chain(chain)
-            }
-
-            #[cfg(any(test, feature = "test-support"))]
-            fn new_directed(
-                chain: impl IntoIterator<
-                    Item = (Point2<T>, Segment<T>, Option<SegmentDirections<T>>),
-                >,
-            ) -> Self {
-                Self::from_directed_chain(chain)
             }
 
             #[cfg(any(test, feature = "test-support"))]
@@ -788,6 +774,8 @@ impl<T: Real> ProfileLoop<T> {
     /// segment's kind, and an arc's carrier and sweep ([`Arc2::map`]). The carrier's consistency with its
     /// vertices is re-verified in the evaluation scalar by
     /// [`Profile::validate`], so nothing is taken on trust by crossing.
+    /// The loop it makes is a table: it carries no directions, and
+    /// validation decides them there from the crossed points.
     ///
     /// With `U::from_f64` — the widening direction, which never refuses
     /// — the crossing is total, and bit-identical for any `U` whose
@@ -798,6 +786,30 @@ impl<T: Real> ProfileLoop<T> {
     /// anticipated doors that do not exist.
     #[must_use]
     pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
+        ProfileLoop::from_chain(
+            self.vertices
+                .iter()
+                .zip(&self.segments)
+                .map(|(pos, segment)| {
+                    let segment = match *segment {
+                        Segment::Line => Segment::Line,
+                        Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
+                    };
+                    (pos.map(&f), segment)
+                }),
+        )
+    }
+
+    /// **The same loop at its `f64` value channel, its directions
+    /// kept**: the positions and carriers through
+    /// [`SpanLocate::value_channel`], and each recorded direction through
+    /// the witness's own read down ([`SegmentDirections::value_channel`]).
+    /// The constructed loop's crossing ([`ConstructedLoop::value_channel`]).
+    pub(crate) fn value_channel(&self) -> ProfileLoop<f64>
+    where
+        T: SpanLocate,
+    {
+        let at = SpanLocate::value_channel;
         ProfileLoop::from_directed_chain(
             self.vertices
                 .iter()
@@ -806,11 +818,25 @@ impl<T: Real> ProfileLoop<T> {
                 .map(|((pos, segment), directions)| {
                     let segment = match *segment {
                         Segment::Line => Segment::Line,
-                        Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
+                        Segment::Arc(arc) => Segment::Arc(arc.map(at)),
                     };
-                    (pos.map(&f), segment, directions.map(|d| d.map(&f)))
+                    (
+                        pos.map(at),
+                        segment,
+                        directions.map(SegmentDirections::value_channel),
+                    )
                 }),
         )
+    }
+
+    /// The same chain, giving up the directions its construction
+    /// recorded: a table's ([`ConstructedLoop::into_loop`]).
+    pub(crate) fn without_directions(self) -> Self {
+        let n = self.vertices.len();
+        Self {
+            directions: vec![None; n],
+            ..self
+        }
     }
 
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
@@ -859,7 +885,7 @@ impl<T: Real> ProfileLoop<T> {
 
     /// The directions each segment's construction made
     /// ([`SegmentDirections`]), `None` where the loop holds only its
-    /// points for that segment.
+    /// points for that segment: every segment of a table.
     pub fn directions(&self) -> &[Option<SegmentDirections<T>>] {
         &self.directions
     }

@@ -93,11 +93,11 @@ impl Part {
         fixture::corner_frame(
             at(name(
                 EntityKind::Edge,
-                RoleSeg::LateralEdge(self.corners[0]),
+                RoleSeg::LateralEdge(self.corners[0].clone()),
             )),
             at(name(
                 EntityKind::Vertex,
-                RoleSeg::CapVertex(end, self.corners[1]),
+                RoleSeg::CapVertex(end, self.corners[1].clone()),
             )),
         )
     }

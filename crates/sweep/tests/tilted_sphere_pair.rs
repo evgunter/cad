@@ -612,19 +612,20 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// unit balls whose centre line leans `s = 0.7 + δ` toward `y`, so the
 /// radical circle passes within about `δ` of the first ball's north
 /// pole. Its rows are projected images whose pieces refine toward the
-/// pole until each piece's azimuth sector holds, so δ down to 1e-5
-/// builds and certifies whole. Through the pole (δ = 0) the pole is a
+/// pole until each piece's azimuth sector holds, so every δ down to
+/// 1e-5 builds and certifies whole, except δ 1e-4 at ε 1e-9: there an
+/// edge stands within the band of the other ball over its whole span,
+/// and its side refuses typed. Through the pole (δ = 0) the pole is a
 /// vertex of the section, so the arc there ends on it, and its image reads
 /// the azimuth at that end off the reduced radial (`geom_brep::PoleEnd`);
 /// that body meshes too, at each δ [`assert_body`] reads.
 ///
-/// **What the mesher answers** (measured in release, PR 5920's second
-/// fix pass; `work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`):
-/// at 1e-4 and 1e-5 the circle's chord schedule near the pole asks
-/// more than the sphere arm's per-edge budget at δ = 1e-2, and refuses
-/// `ChordBudget` at once; at 3e-4 it is under the budget and folds a
-/// triangle beside the pole (`FoldedTriangle`, 0.2 s in release), which
-/// is not meshed here.
+/// **What the mesher answers**: each body off the pole meshes at
+/// δ = 1e-2, enclosing the body and wound outward. The circle's chord
+/// schedule is fine only where it passes the pole (`mesh`'s
+/// `chords::tighten`), so it asks a few hundred chords where a schedule
+/// uniform along the circle asked 10⁴ to 10⁶ (PR 8331, tesslane's
+/// near-pole circle).
 #[test]
 fn a_section_passing_near_a_pole_or_through_it_builds() {
     // Pinned red at ε 1e-12: at δ 1e-4 the radical circle encloses the
@@ -647,26 +648,39 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
             let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
             for d in [0.0, 1e-5, 3e-4, 1e-4] {
                 let (a, b) = pair(d);
-                let out = run(BooleanOp::Union, &a, &b)
-                    .unwrap_or_else(|e| panic!("δ {d}: the section refused: {e:?}"));
+                let got = run(BooleanOp::Union, &a, &b);
+                // At δ 1e-4 an edge of the section leaves a shared vertex
+                // within the band of the other ball over its whole span,
+                // reaching 9.6e-9 at its far end: in band at ε 1e-9 and
+                // nowhere decided off the sphere, so its side refuses
+                // typed rather than read off its tangent
+                // (`work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
+                if d == 1e-4 && Tol::witness().eps() == 1e-9 {
+                    let refused = format!("{got:?}");
+                    assert!(
+                        refused.contains("Coincidence(SectorSide")
+                            && refused.contains("curve_face_departure"),
+                        "δ {d}: the edge in band refuses its departure typed: {refused}"
+                    );
+                    continue;
+                }
+                let out = got.unwrap_or_else(|e| panic!("δ {d}: the section refused: {e:?}"));
                 let body = &out.body().unwrap_or_else(|| panic!("δ {d}: empty")).body;
                 if d == 0.0 {
                     assert_body(&format!("δ {d}"), body, expected);
                 } else {
                     assert_solid(&format!("δ {d}"), body, expected);
                 }
-                if d > 0.0 && d < 2e-4 {
-                    let drawn = mesh::tessellate(body, 1e-2, Tol::witness());
-                    assert!(
-                        matches!(
-                            &drawn,
-                            Err(mesh::TessellateError::SphereTrimShape {
-                                cause: mesh::types::SphereTrimCause::ChordBudget,
-                                ..
-                            })
-                        ),
-                        "δ {d}: the near-pole schedule is past the arm's chord budget, got {:?}",
-                        drawn.map(|m| m.positions.len())
+                if d > 0.0 {
+                    let m = mesh::tessellate(body, 1e-2, Tol::witness()).unwrap_or_else(|e| {
+                        panic!("δ {d}: the near-pole circle meshes, got {e:?}")
+                    });
+                    mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("δ {d}: {e:?}"));
+                    crate::common::differential::assert_meshed_geometry(
+                        &format!("δ {d}"),
+                        body,
+                        &m,
+                        1e-2,
                     );
                 }
             }
@@ -733,7 +747,7 @@ fn a_section_near_a_pole_meshes_at_every_delta() {
 /// and wound outward. At 4e-2 a triangle beside the pole stands on three
 /// boundary points, one of its sides joining two points of the circle
 /// that are not neighbours on it, and it folds over the chord beside it;
-/// the trimmed lane's winding census inserts a point inside it and meshes
+/// the chart lane's winding census inserts a point inside it and meshes
 /// the face again (`mesh::trimmed`, its fold rounds), which takes it off
 /// that chord.
 #[test]

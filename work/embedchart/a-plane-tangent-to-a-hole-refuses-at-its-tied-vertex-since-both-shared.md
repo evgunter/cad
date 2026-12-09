@@ -2,10 +2,12 @@
 id: a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared
 kind: issue
 title: A plane tangent to a hole's wall (8142's tangent-hole witness) refuses Vertex Departure at its tied vertex since both-shared (PR 8129): a slow-set row red on main
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
+closed: 2026-12-06
+pr: 8469
 ---
 
 
@@ -48,3 +50,9 @@ first parent):
 - which corner reading or separator read it before;
 - whether `corner_of`'s new `(true, true)` arm, or `reading_in`'s Both reading,
   now types the cell `Structural` where it split and was read in smaller cells.
+
+## Closed by PR 8469 (2026-12-06)
+
+On main with 8469 (`65cbbeea8f`, merged into PR 8188), the plate ∪ cutter is
+`Embedded` in all four poses again (234, 303, 234 and 293 discharges), and the
+row passes.
