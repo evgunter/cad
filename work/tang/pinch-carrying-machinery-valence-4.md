@@ -267,14 +267,49 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
     a germ of a ring in the piercing body's own face there. Neither is
     shown unreachable, so the refusal is kept.
 
+## Built: U2d (2026-12-09)
+
+Branch `tang/pinch-u2d-star`. A rim through a node builds whatever its
+cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
+
+- **The star** (`boolean/vtxfac.rs`: `read_site`, `site_fan`,
+  `fan_runs`, `mint_node`). Each site's edges and face corners are
+  classed against the partner's material: an edge or a face of the
+  wall by its sector, a cap by its side of the tangent plane, a rim's
+  material its faces' sides joined by "and" (convex) or "or" (reflex).
+  A germ is minted at each change of class, the section of one face
+  pair: a ray (wall × wall), a trace (cap × partner wall, riding that
+  pair's component through the node), or the caps' line. The runs are
+  the fan's arcs between germs. The caps' line's one read
+  (`bool_node_cap_line`) also gives each rim half's side of the
+  partner's cap (`rim_half_in_cap`): no read is added.
+- **No germ is a point touch.** The pass mints nothing; the rims join
+  back across the node where their vertices stand in different solids,
+  and the union records the two rims' edge–edge touch.
+- **Retired:** `rim_clear`, the reflex-rim refusal, the "no two germs"
+  refusal, and `NodeWhy::OnBoundary`. What still refuses has its own
+  reason: `CurvedNeighbour`, `TangentNeighbour`, `Corner`,
+  `EdgesInOneSector` (no row reaches it,
+  `a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`),
+  `TwoVertices` and `ContactsPastNode` (the claim pass's),
+  `UntaggedBoundary` (the untagged edge along a branch), beside
+  `Unplaced`, `EdgeAlongBranch` and `GermOnNode`, which is untouched.
+- **What builds** (`sweep/tests/rim_star_nodes.rs`): the square mouth,
+  the foot, the steep end and the steep foot against a rod through and
+  capped either side; two rims with opposite gaps; the mouth against a
+  foot and against an obliquely capped rod. Every op, both orders, as
+  built and re-posed, at the closed forms, at ε 1e-9, 1e-6 and 1e-12.
+  A touch at a node is two vertices on one point key with no record
+  (the row's table as amended). Two-solid results' tier 3′ is the
+  cross-solid frontier
+  (`census-cross-solid-curved-pairs-undecidable-on-shell-results`).
+
 ## Remaining
 
-U2's four units are built. What is left of the row is on its own rows:
+U2's units are built, U2d with them. What is left of the row is on its own rows:
 
-- the rims the one-sided fan does not build, which keep
-  `NodeWhy::OnBoundary` alive
-  (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`,
-  a design question);
+- the `EdgesInOneSector` refusal no row reaches
+  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`);
 - the refusals that follow the sweep's order
   (`three-crossings-in-band-along-one-seam-refuse-by-sweep-order`,
   `a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`,

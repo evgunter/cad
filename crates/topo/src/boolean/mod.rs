@@ -4568,11 +4568,11 @@ pub enum BooleanError {
     /// does not build.** Two equal cylinder walls whose axes meet cut
     /// each other in two ellipses that cross at two NODES, `p ± r·n̂`
     /// (`n̂ = unit(â₁ × â₂)`), where the walls are tangent. A node inside
-    /// a face of each wall, on a seam of either, or on a rim whose plane
-    /// cap the other wall keeps out of (`vtxfac::rim_clear`: a rod's
-    /// square end, a bore's mouth cut steeper than the ellipses), is
-    /// built (`vtxfac::mint_node`); every other node refuses here, naming
-    /// A's and B's faces and why ([`NodeWhy`]).
+    /// a face of each wall, on a seam of either, or on a rim whose wall
+    /// ends at a plane cap, convex or reflex, is built
+    /// (`vtxfac::mint_node`, reading each operand's vertex as a star);
+    /// every other node refuses here, naming A's and B's faces and why
+    /// ([`NodeWhy`]).
     ///
     /// Radius equality and coplanar axes are decided by their margins
     /// (`geom_brep::cylinder_cylinder_section`); at definitely unequal

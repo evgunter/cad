@@ -52,8 +52,8 @@
 //!    runs and their sides are fixed by construction once the walls'
 //!    senses are read ([`mint_node`] states the rule). An operand's own
 //!    vertex at the node (a seam or a rim through it) is its site
-//!    instead, the null edges landing in its fan; a rim's fan is
-//!    one-sided, the rays beyond it minting no germ.
+//!    instead, read as a star against the other's material, the null
+//!    edges landing in its fan; no germ at all is a point touch.
 //!
 //! **On-edges** (an edge through the pierce vertex lying IN the face's
 //! plane): resolved by the flanking classes — `(In,·,In) → In`,
