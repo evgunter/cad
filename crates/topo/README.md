@@ -2092,9 +2092,10 @@ reads no extent.
   distance from a plane, affine in the point, so each is bounded over
   the face's region by its largest over the face's boundary: at each
   vertex of its loops (scaffold-chord ends and the interior vertices a
-  merge then deletes included), and over each certified edge at the
-  ends of the function's range over the edge's cover (`edge_cover`,
-  `Cover::range_along`), a sound bound whatever the edge's kind. An
+  merge then deletes included), and over each certified edge: a line at
+  its carrier's two ends, any other kind at the ends of the function's
+  range over the edge's cover (`edge_cover`, `Cover::range_along`), a
+  sound bound whatever the edge's kind. An
   edge with no cover reads nothing and refuses typed; a null scaffold
   edge is zero long, its locus its ends. A
   stored vertex lies only within ε of its own plane, so the cell

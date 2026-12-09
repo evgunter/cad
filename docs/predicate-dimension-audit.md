@@ -2148,10 +2148,11 @@ Flagged, NOT fixed here (dispositions):
   record is read against the record it would keep.
   - `class_cell_on_record`: a moved face's cell against the kept record.
     Two planes: the kept plane's offset, affine in the point, read at
-    each vertex and, per certified edge, at the larger magnitude of the
-    ends of its range over the edge's cover (`topo::edge_cover`,
-    `Cover::range_along`, the same instrument the in-plane census reads
-    an edge's standing with), so the reading bounds the face's whole
+    each vertex and, per certified edge, a line at its carrier's two ends
+    (read off the plane's origin, as the vertices are), any other kind at
+    the larger magnitude of the ends of its range over the edge's cover
+    (`topo::edge_cover`, `Cover::range_along`; the in-plane census reads
+    an edge's standing the same two ways), so the reading bounds the face's whole
     region (its boundary bounds an affine function over it); an edge with
     no cover is not decided (`ClassUnread::EdgeUnbounded`). Curved: a vertex or a certified
     edge's interior certification sample, by

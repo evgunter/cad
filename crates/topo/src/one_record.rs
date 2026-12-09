@@ -434,10 +434,12 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   offset; the own plane's offset less `kept`'s, its chart turned
 ///   where `agree` is false), so they are read at each vertex of the
 ///   face's loops (scaffold-chord ends and lone ring vertices included)
-///   and, over each boundary edge, at the ends of the function's range
-///   over the edge's cover ([`crate::cover::edge_cover`],
-///   [`geom::cover::Cover::range_along`]), a sound bound on the whole
-///   edge whatever its kind. An affine function's largest magnitude over
+///   and over each boundary edge: a line at its carrier's two ends, read
+///   off the plane's origin as the vertices are (an affine function on a
+///   segment is largest at an end); any other kind at the ends of the
+///   function's range over the edge's cover
+///   ([`crate::cover::edge_cover`], [`geom::cover::Cover::range_along`]),
+///   a sound bound on the whole edge whatever its kind. An affine function's largest magnitude over
 ///   a planar region is reached on its boundary, so that bounds both on
 ///   the face's whole region. A null scaffold edge is zero long, its
 ///   locus its ends, which are read. An edge with no cover reads nothing
@@ -547,9 +549,22 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         for edge in body.run_edges(&face.half_edges()) {
             match affine {
                 Some(fs) => {
-                    // The edge's cover bounds each affine function on the
-                    // whole edge. A null scaffold edge is zero long: its
-                    // locus is its ends, read above.
+                    // A line edge bounds each affine function at its
+                    // carrier's two ends, read off the plane's origin.
+                    if let Some(curve) = body.proven_edge(edge).certified()
+                        && curve.carrier().as_line().is_some()
+                    {
+                        let (t0, t1) = curve.params();
+                        for p in [t0, t1].map(|t| curve.carrier().eval(t)) {
+                            for (name, (o, n, c)) in NAMES.into_iter().zip(fs) {
+                                read(name, EntityId::Edge(edge), (p - o).dot(n) + c);
+                            }
+                        }
+                        continue;
+                    }
+                    // Any other edge's cover bounds each on the whole
+                    // edge. A null scaffold edge is zero long: its locus
+                    // is its ends, read above.
                     let cover = match crate::cover::edge_cover(body, edge) {
                         Ok(cover) => cover,
                         Err(crate::cover::EdgeUncovered::Scaffold) => continue,
