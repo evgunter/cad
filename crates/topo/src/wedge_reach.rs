@@ -658,44 +658,10 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for Farther<'_, '_, '_, '_, '_, '_,
 #[must_use]
 #[track_caller]
 pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey; 2] {
-    let data = crate::live::proven(&body.edges, edge, EntityId::Edge);
-    [(data.he_plus, "he_plus"), (data.he_minus, "he_minus")].map(|(he, link)| {
-        crate::live::linked(
-            &body.half_edges,
-            he,
-            EntityId::HalfEdge,
-            EntityId::Edge(edge),
-            link,
-        );
-        if let Some(l) = body
-            .half_edges
-            .get(he)
-            .and_then(|h| body.loops.get(h.parent_loop))
-        {
-            if let Some(f) = body.faces.get(l.face) {
-                let parent = body.half_edges[he].parent_loop;
-                if !f.holds_loop(parent) {
-                    if let Ok(path) = std::env::var("CAD_PROBE_LOG") {
-                        use std::io::Write as _;
-                        let bt = std::backtrace::Backtrace::force_capture();
-                        let mut file = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(path)
-                            .expect("probe log");
-                        let name = std::thread::current().name().map(str::to_owned);
-                        let _ = writeln!(
-                            file,
-                            "HOLDS_LOOP_MISS at {} thread {:?}\n{bt}\n----",
-                            std::panic::Location::caller(),
-                            name
-                        );
-                    }
-                    return l.face;
-                }
-            }
-        }
-        body.face_of_linked(he)
+    let data = &body.edges[edge];
+    [data.he_plus, data.he_minus].map(|he| {
+        body.face_of_half_edge(he)
+            .unwrap_or_else(|| unreachable!("{he:?}, a half of live {edge:?}, has no face"))
     })
 }
 

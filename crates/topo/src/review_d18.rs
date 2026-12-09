@@ -4053,6 +4053,11 @@ fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
         ("the wall's top-rim half on a dead loop", &first),
         ("the other face's loop dropped past its rulings", &second),
     ] {
+        if let Ok(only) = std::env::var("CAD_PROBE_ONLY") {
+            if !label.contains(only.as_str()) {
+                continue;
+            }
+        }
         read_every_key(body, &capture).require_each(
             &[&format!("classify_neighborhood: {PREMISE}")],
             1,
