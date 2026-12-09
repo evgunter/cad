@@ -55,9 +55,11 @@ relative outgoing bearing.
 - **`Point`** = {position}. Two flavors, distinguished by type: a
   **plain point** (`start(p)` — position only, no incoming
   carrier) and a **directed point** (a leg end — position plus the
-  leg's incoming end tangent, carried as read-only intrinsic data;
-  `arc_onto` and a fillet whose arrival ends at a point leave one
-  too). A Point's only legal continuation is binding its outgoing
+  incoming end tangent of the piece that arrived, carried as
+  read-only intrinsic data). Every step that draws ends at a
+  directed point, except a step that closes the loop and a fillet
+  run `along` a line, which ends at a relative bearing (below). A
+  Point's only legal continuation is binding its outgoing
   angle (a director, or sugar that computes one).
 - **`Directed`** = {both} — the only state the HEADING-TAKING legs
   and `fillet(Ahead, …)` consume (the legs whose data leave their
