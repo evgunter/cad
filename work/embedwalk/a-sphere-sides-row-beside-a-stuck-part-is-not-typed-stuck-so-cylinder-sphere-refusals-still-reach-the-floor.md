@@ -92,5 +92,5 @@ minutes are the near-zero extent of a face bounded by one closed
 spline edge. Two rows carry them:
 `work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`
 (the extent) and
-`work/embedwalk/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`
+`work/embed/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`
 (the walk).

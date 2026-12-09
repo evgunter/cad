@@ -141,3 +141,27 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - The census misses at least six asks of two dear tests, because the 3 h cap cut them off. Reruns 48173122970 and 48175332153 had not finished at the time of writing.
   - Instrument kept: `embedwalk/split-ground-instrument-2`.
 - 2026-12-08 — The extent-rounding row is parked on EMBED's `the-embedding-question-levers-…` unit (PR 8408), not sent to designers. Ev's ruling on PR 8452 already takes the extent lever out ("no length gates a cell's certificate"), and a face with no free boundary part is asked its farthest point's distance. The fork this log called "next" above is moot. When 8408 lands, re-run the census on the ball-and-donut asks.
+
+- 2026-12-08 — **Handed back (status ready)** at Ev's go-ahead in chat: what remains is blocked on EMBED or is a fresh trace a successor can pick up just as cheaply. State for the next orchestrator:
+  - **P0 thin tube, PR 8769** (`embedwalk/thin-torus-2`, head `93d54264df`, draft). The turned torus and turned rod are Embedded at both scalars. It waits on EMBED's PR 8643 (`embed/framed-support`).
+    - When 8643 merges, drop `Revolved` and the `revolved_notch_bodies/rows.rs` pin change from 8769, keeping the axis direction and the plane arms (`stated_parallel`, banded). Merge main, re-run the gate, re-pin the endpoint census if it moves, and confirm both turned rows still pass. Run 48020796835 already showed they pass with 8643 merged and `Revolved` reverted.
+    - Then a single FULL review on Fable 5.2. Ask it to weigh the banded second-edge reading, a new `SELF_INTERSECTION_ON_SHARED` site; EMBED was asked on 8643 to confirm it is not a fork.
+    - On merge: close the P0 unit, and re-park or open EMBEDGATE's `the-f64-cavity-gate-refuses-thirty-two-valid-shells`, which is parked on it.
+    - Probe branches are deleted. The lane's local worktree and target are removed; everything is on the branch.
+  - **Parked:** the extent-rounding row, on EMBED's `the-embedding-question-levers-…` unit (PR 8408). Re-run the split-ground census (`embedwalk/split-ground-instrument-2`) when it lands.
+  - **Dispatchable P1:**
+    - `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided`, a cell-by-cell trace needing a local build;
+    - `budget-refusals-on-valid-bodies-at-the-merged-gate`, an umbrella whose causes are mostly on other rows now.
+  - **Waits on 8769:** the narrow-sector P1, which is in the same code (`split_axis`, `zero_of`).
+  - **Machine:** the laptop is shared and loaded. Run one local-build lane at most and prefer hosted CI (`probe.yml`).
+  - **Friction:** pushes over ssh to github.com time out intermittently, and twice a push failed silently inside a chain. Verify with `git ls-remote` before waiting on a gate, and never send `work.py lint` to /dev/null inside a `&&` chain.
+- 2026-12-08 — **Five rows moved to EMBED** at Ev's go-ahead in chat. The rows moved by `git mv` with their ids, bodies and priorities unchanged; this is a reshuffle with no design implication. Each one's fix lies in the reading (`crates/topo/src/injective.rs`, EMBED's), not in a window, a dropped cell or where an ask stops. The rows:
+  - `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided` (P1)
+  - `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor` (P1, parked on EMBED's own distance-asks unit)
+  - `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck` (P2)
+  - `a-contradicted-extent-refuses-with-no-typed-cause` (P3)
+  - `a-wall-pieces-images-are-held-apart-from-the-curve-they-were-read-from` (P3)
+
+  **Why.** This sitting's cost fixes mostly landed in the reading (8703, 8722's plane, 8782, 8769's parallel-edge arm), and its blockers are EMBED's PRs 8643 and 8408. The walk's refusal costs were mostly a reading failing, so the seam the 11-22 cut drew had leaked. Merging the programs back was weighed and declined: EMBED is at 60 open rows, and EMBEDWALK's remaining rows are walk-side.
+  - **Stays here:** the P0 (8769 is this program's PR), the narrow-sector P1 (it rides on 8769), and the walk-side rows.
+  - The handback entry above lists the ball-against-torus P1 as dispatchable here; it is now EMBED's.
