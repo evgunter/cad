@@ -116,7 +116,7 @@ pub(crate) fn uniform(half: f64) -> Distribution {
     }
 }
 
-fn band(half: f64) -> Distribution {
+pub(crate) fn band(half: f64) -> Distribution {
     Distribution::Band {
         lo: -half,
         hi: half,

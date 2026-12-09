@@ -32,6 +32,9 @@ workspace = true
 # is what `scripts/gates/test-features-dev-only.sh` skips by
 # construction; what it refuses is the feature on the `[dependencies]`
 # line, which would reach every production dependent.
+#
+# FORWARDS `geom-core/test-support`: the fixtures here enter their
+# numbers through `geom_core::test_support::fixture`, the test's door.
 test-support = ["profile/test-support", "topo/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest

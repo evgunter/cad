@@ -237,7 +237,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // The algebra: open at a point, walk the legs, close at the seam.
 let mm = |v: f64| (v * MM).meters();
-let outline: ProfileLoop<f64> = Open
+let outline: ConstructedLoop<f64> = Open
     .at(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
@@ -262,7 +262,7 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rounded: ProfileLoop<f64> = Open
+let rounded: ConstructedLoop<f64> = Open
     .at(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(40.0), mm(0.0)), tol)?  // sharp corner here, arriving east
     .toward(0.0, 1.0, tol)?                // departure ray: north, the line x = 40
@@ -389,7 +389,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // Enter on the R = 5 circle at its east point, travelling
 // counterclockwise; round where that circle meets the line y = 3.
-let blended: ProfileLoop<f64> = Open
+let blended: ConstructedLoop<f64> = Open
     // incoming side rides the CIRCLE; fillet radius in the same act
     .arc_fillet(
         Center { c: p2(0.0, 0.0), winding: ArcSweep::Ccw, p: p2(5.0, 0.0) },
@@ -545,9 +545,59 @@ else:
     raise AssertionError("degree 3 through three sections evaluated")
 ```
 
+**A profile carried along a path is a sweep.** A path is a PATHS
+chain that ends OPEN: `.end()` on a leg end gives the chain, and
+`Node.path` makes it a node, drawn on its own xy and read only against
+itself. `Node.sweep(profile, path, heading)` carries the profile along
+it rigidly. The path's start stands on the profile: its start at the
+profile's origin, its start tangent along the profile's +z, and its
+left — the side a counterclockwise turn bends toward — along
+`heading`, an angle in the profile's plane from its x axis. Each line
+leg extrudes the section, each arc revolves it, and a corner turns it
+about the corner. The S below is the tour's `s_duct`: a square through
+two opposed quarter arcs, whose centroid rides the path, so its volume
+is the section's area times the path's length.
+
+```python
+import math
+
+from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+
+doc = Doc()
+h, r = 0.25, 2.0
+square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))]))
+s = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .tangent()
+    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .end()
+)
+duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
+assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
+
+# A section centred on a sharp corner reaches across the axis the corner
+# turns it about, and the refusal names the corner and the fix.
+corner = Open.at((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
+bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+try:
+    evaluate(doc).value(bent)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("path_sweep", "corner")
+    assert (refused.place.variant, refused.place.index) == ("corner_after", 0)
+else:
+    raise AssertionError("a section across a corner swept")
+```
+
 A profile becomes usable by turning it into a body. `validated` is
-the one two-call wrapper the façade adds (`Profile::new` then
-`Profile::validate`); `extrude` takes it from there:
+the one two-call wrapper the façade adds (`ConstructedProfile::new`
+then its `validate`, over the loops the algebra constructed); `extrude`
+takes it from there. A loop can also be read as a bare table
+(`ProfileLoop`, through `Profile::new`), which gives up what its verbs
+made: the directions they drew each segment along are decided again
+from its points, and its constructed joints are decided from values.
 
 ```
 use pncad::prelude::*;
@@ -1157,12 +1207,12 @@ document replays to the same bits.
 
 A profile is a list of loops: the outer boundary first, then the
 holes. This is the same `ProfileProgram.loops` the Rust side fills,
-so the two languages say one thing — Rust hands `Profile::new` a
-`Vec<ProfileLoop>`, Python hands `Node.profile` a list.
+so the two languages say one thing — Rust hands `validated` a
+`Vec<ConstructedLoop>`, Python hands `Node.profile` a list.
 
 Nothing about the loop SET is checked at the boundary. Which loop is
 outer, whether the holes nest, whether two loops cross — that is
-`Profile::validate`'s work, and it reaches Python as a typed refusal
+validation's work, and it reaches Python as a typed refusal
 at `insert`, not as a guess.
 
 ```python
@@ -1651,8 +1701,11 @@ handle as `.step`, and `doc.piece(profile, loop, h.leg)` spells the
 piece that step drew in the loop you state — 0 the outer one, then the
 holes in the order the profile describes them — so a hole's band is
 spelled exactly like the outer one. A handle's role accessors are its
-verb's roles: `.leg` on a leg, `.run_in`, `.arc` and `.run_out` on a
-fillet, `.piece(k)` on a `circle`, `circle_split` or `rectangle`. A
+verb's roles: `.leg` on a leg, `.run_in` and `.arc` on a fillet (and
+`.run_out`, the authored arrival arc, on `fillet_arc` and
+`arc_fillet_arc`), `.piece(k)` on a `circle`, `circle_split` or
+`rectangle`. The straight segment after a fillet is the `.leg` of the
+step that draws it. A
 piece stays the name of what its step draws whatever later moves the
 segment, which is why the doors take it rather than a position. And the text is still
 never read or assembled — you name a ROLE, and the door does the rest.

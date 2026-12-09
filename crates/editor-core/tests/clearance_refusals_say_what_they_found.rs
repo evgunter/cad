@@ -248,7 +248,7 @@ fn a_one_face_refusal_names_its_side() {
     };
     assert_eq!(
         collapsed.to_string(),
-        "the chart of face FaceKey(null) of the second side collapses an edge to its vertex \
+        "the chart of face FaceKey(null) of the second side collapses a chart side to its vertex \
          VertexKey(null) near a touching pair, and the monotone certificate reads no collapsed \
          chart",
         "the collapsed chart names its side"

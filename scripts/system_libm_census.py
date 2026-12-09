@@ -76,7 +76,7 @@ LIB_KINDS = ("lib", "bin", "rlib", "cdylib", "proc-macro")
 # `libm`'s trig in a certification file, per (file, function): the
 # sites that exist, held exactly.
 CERTIFICATION_SITES = {
-    ("crates/geom-brep/src/pcurve_cache/speed.rs", "libm::sin"): 2,
+    ("crates/geom-brep/src/pcurve_cache/speed.rs", "libm::sin"): 1,
     ("crates/geom-brep/src/pcurve_cache/speed.rs", "libm::cos"): 1,
     ("crates/geom-brep/src/pcurve_cache/speed.rs", "libm::atan2"): 1,
     ("crates/step-import/src/on_built.rs", "libm::sin"): 1,

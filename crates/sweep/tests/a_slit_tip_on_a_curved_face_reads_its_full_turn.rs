@@ -31,8 +31,8 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{extruded, finished, sketch_from_axes};
 use topo::{
-    AtRestBody, BooleanResult, ContactRecords, SplitPart, intersect, split, subtract, union,
-    validate_geometric, validate_pseudomanifold,
+    AtRestBody, BooleanResult, SplitPart, intersect, split, subtract, union, validate_geometric,
+    validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -162,7 +162,7 @@ fn holds(what: &str, b: &AtRestBody<f64>, want: f64) {
     );
     assert_eq!(validate_geometric(b, tol()), Ok(()), "{what}: tier 3");
     assert_eq!(
-        validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+        validate_pseudomanifold(b, b.records(), tol()),
         Ok(()),
         "{what}: tier 3′"
     );

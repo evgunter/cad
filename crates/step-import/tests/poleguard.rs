@@ -1,10 +1,8 @@
-//! **Issue 896: the route argument's single home.** The mesh walk's
-//! pole guard (`mesh::walk::loop_polygon`, beside #895's) asserts
-//! that no junction emitted `pole: false` lies within ε of a chart
-//! pole. This file holds the measured claim that no minting door in
-//! this build can put that state in front of `mesh::tessellate` —
-//! the other sites (`walk.rs`'s REACHABILITY comment,
-//! `tier_gate.rs`'s poleguard section) cross-reference here.
+//! **Issue 896: the route argument's single home.** Can a minting door
+//! put a boundary junction within ε of a chart pole, stated as no
+//! vertex of it, in front of `mesh::tessellate`? This file holds the
+//! measured claim that no minting door in this build can; `tier_gate.rs`'s
+//! poleguard section cross-references here.
 //!
 //! # The argument, both firing branches
 //!
@@ -134,9 +132,9 @@ fn a_junction_inside_the_pole_band_cannot_enter_through_the_import_door() {
         let out = import_step(&fixture(name), &ImportOptions::default(), Tol::witness());
         let Err(e) = out else {
             panic!(
-                "{name} imported at eps {eps:e}: the route to walk's pole guard is open \
-                 and issue 896's fixture question must be re-asked — route the body to \
-                 `mesh::tessellate` and demonstrate the guard, then re-pin this row"
+                "{name} imported at eps {eps:e}: a junction inside the pole band reaches \
+                 `mesh::tessellate`, and issue 896's fixture question must be re-asked — \
+                 mesh the body and pin what the chart lane answers, then re-pin this row"
             );
         };
         let shape = format!("{e:?}");
@@ -163,18 +161,17 @@ fn a_junction_inside_the_pole_band_cannot_enter_through_the_import_door() {
 /// ships:
 ///
 /// - At 1e-6 the vertex is identified with the pole, no joinable
-///   vertex, and the body ships as stated and TESSELLATES WATERTIGHT,
-///   guard quiet — the identified half the guard deliberately does not
-///   assert, live in tree.
+///   vertex, and the body ships as stated and TESSELLATES WATERTIGHT:
+///   the chart lane decides the vertex the pole at the run's band and
+///   places its chart points on the pole's row, where the stored images
+///   of its two meridians end a hair either side of it.
 /// - At 1e-9 the vertex lies in the band of the pole, neither on it nor
 ///   off it, and the import refuses typed rather than guess.
 /// - At 1e-12 the vertex is off the pole, so the arc holds the pole
 ///   inside it: import splits the arc there and joins the vertex, a
 ///   regular point. The body ships the pole as a vertex of two meridian
-///   halves, and tessellates watertight; the pole-crossing arc the walk's one-azimuth-per-meridian model
-///   refuses (`UnsupportedCurvedShape` carrying props'
-///   `NotOneChartBranch`, issue 1571) no longer arrives through this
-///   door.
+///   halves, and tessellates watertight; a pole-crossing arc (issue
+///   1571) no longer arrives through this door.
 #[test]
 fn the_halfcap_eps7_witness_is_band_shaped() {
     let eps = Tol::witness().get().eps;
@@ -266,7 +263,7 @@ fn the_halfcap_eps7_witness_is_band_shaped() {
         mesh::validate::check_mesh(&mesh).expect("watertight");
     }
     // Other ambient bands: the import and the no-panic assertions
-    // above still ran; the walk outcome is unpinned there.
+    // above still ran; the mesh outcome is unpinned there.
 }
 
 /// **The singularity's ambiguity read at the FILE's band names the ε_in
@@ -305,19 +302,20 @@ fn the_singularitys_file_band_ending_names_the_eps_in_that_decides_it() {
     };
     let text = e.render();
     assert!(
-        text.contains(
+        test_utils::pinned_text::reads(
+            &text,
             "Recourse: move the face's boundary, or its vertex, onto that point or clear of it, \
-             or, if this distance is intended, import with ε_in below 1.0000000011961913e-10 m"
+             or, if this distance is intended, import with ε_in below ⟨1e-10..1.1e-10⟩ m"
         ),
         "the ending names the move and the ε_in that decides it: {text}"
     );
     assert_eq!(
-        text.contains("tighten the tolerance below 1.0000000011961913e-10 m"),
-        eps >= 1.0000000011961913e-10,
+        test_utils::pinned_text::reads(&text, "tighten the tolerance below ⟨1e-10..1.1e-10⟩ m"),
+        eps >= 1e-10 * 1.0000000012,
         "the run's tolerance is named exactly where it does not already decide: {text}"
     );
     assert!(
-        text.contains("with ε_in ≥ 1.0000000011961913e-9 m"),
+        test_utils::pinned_text::reads(&text, "with ε_in ≥ ⟨1e-9..1.1e-9⟩ m"),
         "and the ε_in that reads it as one: {text}"
     );
 }
