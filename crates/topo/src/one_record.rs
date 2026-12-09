@@ -304,6 +304,12 @@ impl ClassUnheld {
     }
 }
 
+/// REVIEW R1: runtime-switched mutants (`R1_MUTANT=a,b`); none set is
+/// the head's behaviour.
+fn r1_mutant(name: &str) -> bool {
+    std::env::var("R1_MUTANT").is_ok_and(|v| v.split(',').any(|m| m == name))
+}
+
 /// A cell's reading with the size it was read at (the reading's own
 /// magnitude, unreported), for choosing which cell a refusal names.
 type Read<T> = (EntityId, ClassReading, T);
@@ -408,22 +414,34 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             Some(((ko, kn), (oo, on))) => {
                 let k = geom::plane_offset(ko, kn, p);
                 let o = geom::plane_offset(oo, on, p);
-                read("class_cell_on_record", cell, k);
-                read(
-                    "class_description_on_record",
-                    cell,
-                    if agree { o - k } else { -o - k },
-                );
+                if !r1_mutant("nocell") {
+                    read("class_cell_on_record", cell, k);
+                }
+                if !r1_mutant("nodesc") {
+                    read(
+                        "class_description_on_record",
+                        cell,
+                        if agree || r1_mutant("agree") {
+                            o - k
+                        } else {
+                            -o - k
+                        },
+                    );
+                }
             }
-            None => read(
-                "class_cell_on_record",
-                cell,
-                geom_brep::implicit_residual(kept, p),
-            ),
+            None => {
+                if !r1_mutant("nocell") {
+                    read(
+                        "class_cell_on_record",
+                        cell,
+                        geom_brep::implicit_residual(kept, p),
+                    )
+                }
+            }
         };
         for member in face.boundary() {
             let v = member.vertex();
-            if seen.insert(v) {
+            if seen.insert(v) && !r1_mutant("novert") {
                 let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
                     unreachable!(
                         "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
@@ -434,8 +452,29 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         }
         for edge in body.run_edges(&face.half_edges()) {
             let Some(curve) = body.proven_edge(edge).certified() else {
+                if std::env::var("R1_TRACE").is_ok() {
+                    eprintln!(
+                        "[r1 trace] moved face {f:?} ({:?} onto {:?}): edge {edge:?} is not \
+                         certified, so no interior point of it is read",
+                        own.kind(),
+                        kept.kind()
+                    );
+                }
                 continue;
             };
+            if std::env::var("R1_TRACE").is_ok()
+                && planes.is_some()
+                && !matches!(curve.carrier(), geom::Curve3::Line(_))
+            {
+                eprintln!(
+                    "[r1 trace] moved PLANE face {f:?}: edge {edge:?} is curved, read at its \
+                     {} interior samples only",
+                    geom_brep::CERT_SAMPLES - 2
+                );
+            }
+            if r1_mutant("nosamp") {
+                continue;
+            }
             for i in 1..(geom_brep::CERT_SAMPLES - 1) {
                 at(
                     EntityId::Edge(edge),
@@ -466,7 +505,14 @@ fn region_bound<T: geom_brep::ScalarLanes>(
     let b = crate::face_normal::carrier_desc_on(record, kept)?;
     let cover = crate::cover::face_cover(body, f, band).ok()?;
     let ball = geom_brep::ExtentBall::of_cover(&cover).readable()?;
-    geom_brep::carrier_eq::displacement_over(&a, &b, ball)
+    if r1_mutant("boundnone") {
+        return None;
+    }
+    let bound = geom_brep::carrier_eq::displacement_over(&a, &b, ball);
+    if r1_mutant("bound0") {
+        return bound.map(|_| T::zero());
+    }
+    bound
 }
 
 /// **The class reading: the one mint of a [`OneRecord`]** (module docs).
@@ -532,11 +578,12 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
         .iter()
         .zip(&read)
         .find_map(|(w, r)| r.as_ref().filter(|_| w.worn_outside))
+        .filter(|_| !r1_mutant("noworn") && !r1_mutant("keepfirst"))
     {
         return Err(refusal.clone());
     }
     let holding: Vec<usize> = (0..class.len())
-        .filter(|&i| class[i].may_keep && read[i].is_none())
+        .filter(|&i| class[i].may_keep && (read[i].is_none() || r1_mutant("keepfirst")))
         .collect();
     let Some(&first_holding) = holding.first() else {
         let worn: Vec<(usize, bool)> = (0..class.len())
