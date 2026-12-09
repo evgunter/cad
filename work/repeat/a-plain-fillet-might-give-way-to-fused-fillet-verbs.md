@@ -2,11 +2,13 @@
 id: a-plain-fillet-might-give-way-to-fused-fillet-verbs
 kind: issue
 title: A plain fillet might give way to fused X_fillet_Y verbs, as fillet_arc already is
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
 design: true
+pr: 8631
+closed: 2026-12-09
 ---
 
 
@@ -37,3 +39,6 @@ Ev, in chat: the walk carries the tip's lattice state and nothing else, so no st
 This retires the arrival states, the `ArcOnto*` states, `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival` and `FarEndAnchorWithoutFillet`. The seam fillet no longer retrims the first piece: it draws its own straight to the entry point, so `SeamRetrimsArcFirstSide` retires too. Written into `docs/PATHS-DESIGN.md` (§2, §2a items 4 and 6, §2c amendment, §3) on `[ev]` PR 8631.
 
 The same day, on an audit of what else a step reads, Ev ruled four more points. The state is what is known about position, the incoming bearing and the outgoing bearing, and the joint kind is the outgoing bearing's mode. Junction and seam levers use the current step's own leg only. The run line is a representation of the direction value. `line_to` is checked from any tip whose bearing is known.
+
+## Closed
+2026-12-09, `[ev]` PR 8631 merged (Ev). The fillet family became one `fillet(from, r, to)`, and the walk carries only what is known. The build is `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`.
