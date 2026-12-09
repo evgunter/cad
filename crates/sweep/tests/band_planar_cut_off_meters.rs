@@ -247,12 +247,12 @@ fn two_cut_offs_on_one_rim_build_apart_and_refuse_crossing() {
                     );
                     let text = BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })
                         .render(geom_brep::recourse::Reading::Build);
-                    let offers = text.contains("if this separation of the feet is intended");
+                    // Under the floor ε a run admits, the tolerance is
+                    // named as out of reach rather than offered.
+                    let offers = text.contains("if this separation of the feet is intended")
+                        || text.contains("no tolerance a run admits decides this separation");
                     if dh > 0.0 {
-                        assert!(
-                            offers,
-                            "{at}: feet apart under ε offer the tolerance: {text}"
-                        );
+                        assert!(offers, "{at}: feet apart under ε are sized: {text}");
                     } else if dh < 0.0 {
                         assert!(!offers, "{at}: crossed feet keep no separation: {text}");
                     }

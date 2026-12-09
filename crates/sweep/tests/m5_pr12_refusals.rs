@@ -651,15 +651,19 @@ fn trio_corner_independence() {
         "|det(n)|·r at r = 1"
     );
     let text = under.render(geom_brep::recourse::Reading::Build);
+    // Sized either way: the tolerance that decides it is offered, or,
+    // under the floor ε a run admits, named as out of reach.
+    let sized = |text: &str| {
+        text.contains("if this spread of the face normals is intended")
+            || text.contains("no tolerance a run admits decides this spread")
+    };
     assert!(
-        text.contains(&margin.to_string())
-            && text.contains("if this spread of the face normals is intended")
-            && text.contains("tighten"),
-        "a decided Zero that shows a size offers the tolerance that decides it: {text}"
+        text.contains(&margin.to_string()) && sized(&text),
+        "a decided Zero that shows a size ends on the tolerance that decides it: {text}"
     );
     let exact_text = exact.render(geom_brep::recourse::Reading::Build);
     assert!(
-        !exact_text.contains("is intended"),
+        !sized(&exact_text),
         "an exactly dependent trihedron shows no size to keep: {exact_text}"
     );
 }
