@@ -354,3 +354,66 @@ fn a_bump_wall_is_no_finished_body() {
     println!("{}", text.chars().take(200).collect::<String>());
     assert!(text.contains("MergeableFacesAtRest"), "{text}");
 }
+
+/// **A staircase across a filled notch, through the Boolean.** A
+/// U-shaped block whose two lands stand `2·h` ε apart (two records,
+/// not adjacent, so the block is a finished body), united with a brick
+/// filling the notch whose top stands midway. Every adjacent pair of
+/// tops is within `h` ε; the middle record holds all three within `h`,
+/// the end records do not once `2·h > 1`. Prints how each height ends.
+#[test]
+fn a_staircase_across_a_filled_notch_prints_its_end() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    for h in [0.4, 0.75, 6.5] {
+        let (y1, y2, ym) = (1.0, 1.0 - 2.0 * h * eps, 1.0 - h * eps);
+        let u = topo::test_support::prism_z::<f64>(
+            &[
+                (0.0, 0.0),
+                (3.0, 0.0),
+                (3.0, y2),
+                (2.0, y2),
+                (2.0, 0.5),
+                (1.0, 0.5),
+                (1.0, y1),
+                (0.0, y1),
+            ],
+            0.0,
+            1.0,
+            tol,
+        )
+        .body;
+        let fill = topo::test_support::prism_z::<f64>(
+            &[(1.0, 0.5), (2.0, 0.5), (2.0, ym), (1.0, ym)],
+            0.0,
+            1.0,
+            tol,
+        )
+        .body;
+        let a = topo::test_support::finished("the U block", u, tol);
+        let b = topo::test_support::finished("the fill", fill, tol);
+        for (name, order) in [("U then fill", [&a, &b]), ("fill then U", [&b, &a])] {
+            let members: [topo::NaryMember<'_, f64>; 2] = [
+                topo::NaryMember { body: order[0], rank: 0 },
+                topo::NaryMember { body: order[1], rank: 1 },
+            ];
+            let run = topo::nary_boolean(
+                topo::NaryOp::Union,
+                &members,
+                topo::SweepStrategy::Realized,
+                tol,
+            );
+            match &run.end {
+                topo::NaryEnd::Refused(topo::NaryRefusal::Step { member, error }) => println!(
+                    "staircase h={h}ε, {name}: refused at member {member}: kind {:?}: {}",
+                    error.kind(),
+                    error.to_string().chars().take(420).collect::<String>()
+                ),
+                other => println!(
+                    "staircase h={h}ε, {name}: {}",
+                    format!("{other:?}").chars().take(200).collect::<String>()
+                ),
+            }
+        }
+    }
+}
