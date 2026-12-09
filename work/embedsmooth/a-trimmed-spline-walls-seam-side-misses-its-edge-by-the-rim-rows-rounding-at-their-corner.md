@@ -2,7 +2,7 @@
 id: a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner
 kind: issue
 title: At the corner where two trimmed spline walls' seam meets the row that trims them, the seam side starts a rounding off its edge, so the pair splits to the depth floor
-status: dispatched
+status: review
 opened: 2026-11-25
 priority: P0
 cost: M
@@ -207,3 +207,14 @@ and the crossing rods' `A ∪ B` and `A ∖ B` mirrored
 The remaining readers of a row/column corner off a row's own image are
 filed on CHARTTAIL:
 `work/charttail/four-readers-still-read-a-row-column-corner-off-a-rows-own-image.md`.
+
+## Reconciled with EMBEDCHART's design K (2026-12-09)
+
+Main gained PR 8328 (`embedchart/clip-end-k`), which read an image's
+end at a corner as the meet only where its map ends within `few_ulps`
+of it (`clearance::corner_or_map`), the map's end elsewhere. That
+guard leaves this row's 2.5e-14 gap unread, and it contradicts the
+lift row's enclosure reading for the certificate's door (Ev, PR 7991).
+Merged with the enclosure kept: `clearance::image_ends` now hulls
+`Lift::joint_reading`'s three points; `corner_or_map` is gone; K's two
+`clearance::image_end_rows` rows are restated for the enclosure.

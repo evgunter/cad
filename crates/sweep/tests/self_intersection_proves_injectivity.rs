@@ -11304,9 +11304,9 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
 /// each wall's rectangle is clipped below at the row its rim's image holds,
 /// a rounding (2.5e-14 dyadic, 1.2e-14 off the grid) under the seam's
 /// joint, where the door's root put the seam's end. The seam side's chart
-/// ends are the lift's corners, the meet of the seam's column and the
-/// rim's row, so the side reaches the clip's line exactly and is on its
-/// edges at the corner cell
+/// end there is its joint's one enclosure, which holds the meet of the
+/// seam's column and the rim's row, so the side reaches the clip's line
+/// and is on its edges at the corner cell
 /// (`work/embedsmooth/a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner.md`).
 /// Red if a use's ends are read off its image at the span's ends: the
 /// walls then split their corner cell to the depth floor. On the dyadic
