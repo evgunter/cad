@@ -2039,3 +2039,18 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - Fixing the words is separate work across three files.
     - Dropping the samples would regress item 4.
   - **Re-review** (the fix brief's promise, single, Opus): R1 (session_013QoYWVSGL31TrPiuBpNvoc), which reviewed `6b33da0ab0`, now re-reviews the fix head on eight claims; the report goes to `embedcorner/review-gate-standing-fix`. Tier reason: the same unit's fix pass, read by a reviewer who holds the original findings; the dual tier was spent on the design, and the re-review checks that the fixes landed.
+
+- 2026-12-09 17:50Z — **gate-standing (8269) re-review: NOT MERGEABLE, one blocker** (R1, `review/gate-standing-fix.md` on `embedcorner/review-gate-standing-fix`, `579b3e941e`; head `b823bb5eef`).
+  - **The blocker is my call reversed.** The editor-core concision row passes on main `06ad98a850` and fails on the head, on exactly the 13 new samples. The words predate the PR, but the red would be new on main. `implementer-discipline.md`'s closure rule makes a red the change caused the PR's to fix before merging, filed or not.
+  - **CLASS: a filed row does not make a red that the PR itself introduces into a "known" one.** Closure-red's known-red machinery is for reds main already has.
+  - **Fix list sent to the lane:**
+    - **The blocker:** re-word the 13 sentences where they are written, and close the P2 row in this PR.
+    - **m1:** make the agreement row exact on class, with R1's mutant.
+    - **m2:** poisoned margins and `KeptBoundaryOffFace` stand as their words read; the post-pass goes.
+    - **m4:** an order-free rule for `Margin` beside `Unsettled`.
+    - **m5:** correct the `Ray` disclosure.
+    - **Two P3 rows to file:** m3 (`classify_*` literal pairs) and m6 (main's census routing).
+    - **The NOTEs:** the germ seed, both defect constants in `offer_key`, the S5 tie-break.
+  - **The MAJOR is fixed**: the M1 witness stands `Margin` ×6, no defect-ending sample stands typed, and MX and the direction mutant red the row.
+- **8191 is blocked on committing.** Its lane's clean main merge was refused three times by its permission classifier: "Sensitive Information Leakage", with the identity printed in the same call, then "Undermining Oversight" twice. Everything is green on the uncommitted merge, and no verdict moved. I asked Ev whether I should make the merge commit from my session; I have not made it.
+- **Ev merged `[ev]` PR 8813** (16:45Z): `CLAUDE.md` and `memories/git-workflow.md` now say agents commit under the session's default identity.
