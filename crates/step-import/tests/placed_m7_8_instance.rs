@@ -5,7 +5,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use geom_core::test_support::upper;
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::construction::Construct;
 
@@ -69,7 +68,7 @@ fn class_count(body: &topo::Body<f64>) -> usize {
 /// Inward the cap plane still crosses the wall's patch, so the offset
 /// succeeds and the class survives; outward by `0.25` the plane misses
 /// the patch, which ends at the cap, by exactly that distance, and the
-/// lane refuses the moved rim with the measured gap (`OnLocus`).
+/// lane refuses the moved rim as off the wall, with the measured gap.
 fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
@@ -102,14 +101,15 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
                 error:
                     topo::EulerOpError::DescriptionUncertified {
                         error:
-                            geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
-                                limb: geom_brep::SsiLimb::OnLocus,
-                                margin,
-                            }),
+                            geom_brep::CertifyError::PlaneNurbs(
+                                geom_brep::PlaneNurbsRefusal::WallImage(
+                                    geom_brep::WallImageStop::OffWall { distance, .. },
+                                ),
+                            ),
                         ..
                     },
                 ..
-            }) => assert!((upper(margin) - 0.25).abs() < 1e-9, "the gap: {margin}"),
+            }) => assert!((distance - 0.25).abs() < 1e-9, "the gap: {distance}"),
             other => panic!("cap {cap:?} outward: {:?}", other.map(|_| ())),
         }
     }
