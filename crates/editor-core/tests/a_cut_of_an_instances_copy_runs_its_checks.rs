@@ -1,16 +1,18 @@
 //! A cut of a copy of an instance, and a cut of a pick of an instance's
-//! piece, run their checks: the at-rest census rows the cut's value
-//! carries are asked at the door against copies the document can name.
+//! piece, run their checks: the cut censuses the part's pieces, and the
+//! row it records between two of them is reported, left through the
+//! part.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
 use editor_core::{
-    Bodies, CheckId, ChecksConfig, DocEdit, DocumentId, Node, Operand, ProfileDoc, RecipeNodeId,
-    VarId, apply,
+    Bodies, CheckEvidence, CheckId, ChecksConfig, DocEdit, DocumentId, FindingSubject, Node,
+    Operand, ProfileDoc, RecipeNodeId, Unreplayed, VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
+use topo::{DecisionSite, Relation};
 
 /// A block of half-width `half` centred at `(x, y)`, from `0` to
 /// `height`, a construction in a space of its own.
@@ -100,21 +102,41 @@ fn tool(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     put(doc, fixture::stood(t))
 }
 
-/// The `unproven-coincidence` rows the checks report on `doc`.
-fn unproven(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> Vec<editor_core::CheckFinding> {
+/// The checks on `doc`, which run; and of their `unproven-coincidence`
+/// rows, how many are census rows between two copies, each asserted to
+/// be the cut's census over the part's pieces: two faces read one
+/// carrier, left through the part, not replayed.
+fn census_rows_between_copies(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> usize {
     let ev = run(doc, opts);
-    editor_core::run_checks(
+    let report = editor_core::run_checks(
         doc,
         &ev,
         &ChecksConfig::default(),
         &editor_core::Stop::default(),
         Tol::witness(),
     )
-    .expect("the checks run")
-    .findings
-    .into_iter()
-    .filter(|f| f.check == CheckId::UnprovenCoincidence)
-    .collect()
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    report
+        .findings
+        .iter()
+        .filter(|f| f.check == CheckId::UnprovenCoincidence)
+        .filter(|f| matches!(f.subject, FindingSubject::Copies { .. }))
+        .map(|f| {
+            let CheckEvidence::UnprovenCoincidence { row, residual, .. } = &f.evidence else {
+                panic!("an unproven row between copies is the door's own: {f:?}")
+            };
+            assert_eq!(
+                (row.site, row.relation),
+                (DecisionSite::CensusAtRest, Relation::SameOpposite),
+                "the bolt's foot on the plate's top, decided at rest: {f:?}"
+            );
+            assert_eq!(
+                residual.replay,
+                Unreplayed::ThroughAPart,
+                "the row's cells are the part's pieces, read through no replay: {f:?}"
+            );
+        })
+        .count()
 }
 
 #[test]
@@ -132,8 +154,11 @@ fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
         },
     );
     let host = set_product(&host, cut);
-    let rows = unproven(&host, &opts);
-    panic!("DEBUG {rows:#?}");
+    assert_eq!(
+        census_rows_between_copies(&host, &opts),
+        1,
+        "the cut's census over the seat reports the one meeting"
+    );
 }
 
 #[test]
@@ -162,6 +187,9 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
         },
     );
     let host = set_product(&host, cut);
-    let rows = unproven(&host, &opts);
-    panic!("DEBUG {rows:#?}");
+    assert_eq!(
+        census_rows_between_copies(&host, &opts),
+        1,
+        "the cut's census over the seat reports the one meeting"
+    );
 }

@@ -85,8 +85,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left; a node's row on a part is not replayed
-//! ([`Unreplayed::ThroughAPart`]).
+//! row is left; a node's row on a part, and a row at rest between a
+//! part's own pieces, is not replayed ([`Unreplayed::ThroughAPart`]).
 
 use core::fmt;
 
@@ -306,8 +306,10 @@ pub enum Unreplayed {
     /// tell.
     Numeric,
     /// The row stands on a part instance the replay resolves no part
-    /// for: an at-rest row the door was handed no resolver for, or a
-    /// node's row, which the replay does not read through a part.
+    /// for: an at-rest row the door was handed no resolver for, a
+    /// node's row, or an at-rest row between a part's pieces (a cut of
+    /// an instance's copy), neither of which the replay reads through a
+    /// part.
     ThroughAPart,
     /// The row is not replayed: an at-rest census row between cells
     /// other than two faces one carrier (the census itself is not

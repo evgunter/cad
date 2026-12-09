@@ -162,10 +162,12 @@ pub(super) fn rungs(
                         if row.site == topo::DecisionSite::CensusAtRest {
                             // The census is not re-run: its row is read
                             // off the copies.
-                            if reads_copies(row) {
-                                Ok(())
-                            } else {
+                            if !reads_copies(row) {
                                 unread(Unreplayed::NotReplayed)
+                            } else if in_a_part(doc, row) {
+                                unread(Unreplayed::ThroughAPart)
+                            } else {
+                                Ok(())
                             }
                         } else if on_a_part {
                             unread(Unreplayed::ThroughAPart)
@@ -248,6 +250,16 @@ fn reads_copies(row: &NamedCoincidence) -> bool {
             cell,
             NamedCell::Entity { name, .. } if name.kind == crate::names::EntityKind::Face
         )))
+}
+
+/// **Whether an at-rest row names a cell in a part**: a cut of an
+/// instance's copy censuses the part's pieces, each named by the read
+/// it entered the part's `⊔` through, which this document does not
+/// resolve and the replay does not read through the part.
+fn in_a_part(doc: &crate::doc::Doc<ProfileProgram>, row: &NamedCoincidence) -> bool {
+    row.cells.iter().any(|cell| {
+        matches!(cell, NamedCell::Entity { input, .. } if doc.read_operation(*input).is_none())
+    })
 }
 
 /// **Whether `node` stands on a part**: it, or a node upstream of it,
