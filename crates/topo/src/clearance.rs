@@ -4487,7 +4487,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 loops = loops.zip(each).map(|(all, h)| {
                     [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
                 });
-                let ends = image_ends(&rows, lift);
+                let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
                     let hull = extent_of(periodic, meet, lifted());
@@ -4577,17 +4577,17 @@ fn boundary_of<T: Decide + CertifiedBounds>(
 /// At a corner, where the row's coordinate line meets one on the other
 /// axis, that holds the meet, the other line's own held value, which its
 /// [`iso_of`] reads, and each image's own end there.
-fn image_ends<T: Decide + CertifiedBounds>(
+fn image_ends<T: Decide>(
     rows: &crate::pcurves::Lift<T>,
-    lift: Lift<'_, T>,
+    of: impl Fn(T) -> Interval,
 ) -> Vec<[Point2<Interval>; 2]> {
-    let hull = geom_core::interval::certification::Certification::hull;
+    let hull = geom_core::spline::SpanLocate::enclosure_hull;
     (0..rows.rows().len())
         .map(|i| {
             let joint = |exit: bool| {
                 let [a, b, c] = rows
                     .joint_reading(i, exit)
-                    .map(|q| Point2::new(lift.of(q.x), lift.of(q.y)));
+                    .map(|q| Point2::new(of(q.x), of(q.y)));
                 Point2::new(hull(hull(a.x, b.x), c.x), hull(hull(a.y, b.y), c.y))
             };
             let (entry, exit) = (joint(false), joint(true));
@@ -6151,7 +6151,7 @@ mod image_end_rows {
     }
 
     fn ends(chain: &Chain<Interval>) -> Vec<[Point2<Interval>; 2]> {
-        super::certified_lift(|lift| super::image_ends(chain, lift)).unwrap()
+        super::certified_lift(|lift| super::image_ends(chain, |x| lift.of(x))).unwrap()
     }
 
     fn holds(outer: Interval, inner: Interval) -> bool {
