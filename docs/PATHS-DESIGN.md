@@ -83,9 +83,8 @@ kinds"):
 
 - **What is known so far about the incoming bearing** — the
   direction the curve arriving at the tip has there — is: known at
-  every leg end, and nothing at the entry and at
-  a plain point. This is the plain point versus
-  leg end shape of a Point. `.tangent()`, `.cusp()`, `.turn(δ)` and
+  every leg end, and nothing at the start. This is what separates
+  a plain point from a leg end. `.tangent()`, `.cusp()`, `.turn(δ)` and
   the junction check read it; nothing sets it but the leg that
   arrives.
 - **What is known so far about the outgoing bearing** — the
