@@ -9064,10 +9064,7 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 /// a row is certified against its carrier at its mint and re-read by the
 /// body's own validation, so a body at rest holds the two within ε.
 fn ruled_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
-    matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. })
-        && conic_arc(e)
-        && conic_arc(o)
-        && under_a_turn(o)
+    matches!(s, Surface::Cylinder { .. }) && conic_arc(e) && conic_arc(o) && under_a_turn(o)
 }
 
 /// Whether an edge's carrier is a conic: a circle or an ellipse.
