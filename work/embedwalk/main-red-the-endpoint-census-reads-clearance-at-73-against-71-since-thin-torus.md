@@ -1,0 +1,36 @@
+---
+id: main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus
+kind: issue
+title: main red: certified_endpoint_census reads topo clearance.rs at (73, 20) where the roster pins (71, 20), since PR 8722
+status: open
+opened: 2026-12-09
+priority: P1
+cost: E
+---
+
+
+## Finding
+
+Filed from PR 8795's hosted run 48261674030 (job `test (kernel)`, step
+"test (the slow-set tests this diff adds or edits)"). The census ran there
+because that diff edits the census file for another reason: its `gated_to!`
+gains `crates/gate-features-app/src/`, an empty crate.
+
+`geom-core::all certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`
+(`crates/geom-core/tests/certified_endpoint_census.rs`, the assert near
+line 1225) fails with "the certification endpoint-read census moved". The one
+entry that differs is
+
+- tree: `("crates/topo/src/clearance.rs", 73, 20)`
+- roster (`ROSTER`, the `clearance.rs` row): `("crates/topo/src/clearance.rs", 71, 20)`
+
+The last main merge that touched `crates/topo/src/clearance.rs` is PR 8722
+(`embedwalk/thin-torus`, merge `4fc4b91ab1`, 2026-12-07). Its gate did not
+select the census: the census is a slow test in a file it did not edit.
+The two new reads are among the 53 that do not ask `is_certified()`.
+
+## Fix
+
+Find the two reads 8722 added in `clearance.rs`. Ask `is_certified()` at
+each one, or argue it safe at its site. Then move the row to 73 and add the
+reads to that row's prose.
