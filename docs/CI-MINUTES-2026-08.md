@@ -2664,6 +2664,22 @@ unified set costs nothing measurable: each pair is within ±3% (geom-core
 next section is about (40 registry variants to 37): the extra features are
 path crates' own, and add no registry dependency.
 
+**The doc-test regression it caused (2026-12-09).** That measurement was
+of `cargo nextest run --no-run`, which builds no dev-dependency of a
+package with no test target. The test job's `doc-tests` step,
+`cargo test --doc $SCOPE`, does: it builds every selected package's
+dev-dependencies. gate-features pinned editor-core and pncad, so every
+kernel shard compiled verbs, editor-core and pncad for its doc-tests alone,
+and the step went from ~6 s to a 4–6 min median (one kernel log:
+"Compiling verbs … gate-features … editor-core … pncad", then "Finished in
+5m 06s"). The app shard builds those anyway and did not move. The fix
+splits the app-layer pins into `crates/gate-features-app`, which ci-filter
+adds only to a scope holding a member that resolves them (`APP_PINNED`:
+editor-core, pncad, pncad-py, viewer) and the workspace kernel shard
+`--exclude`s; check-gate-features still reds either shard on any drift from
+`--workspace`, and ci-filter's selftest reds if gate-features comes to pin
+an app-shard member again. Timings: see the PR that landed it (below).
+
 ### Registry crates the gate recompiles
 
 Ev's second question (2026-12-06): how long does a seed-scoped gate build
