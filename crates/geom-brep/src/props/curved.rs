@@ -207,14 +207,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
         }),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            cylinder_material_sign(
-                origin,
-                axis,
-                radius.get(),
-                crate::uniform_curvature_arm(surface),
-                loops,
-                band,
-            )
+            cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -430,14 +423,7 @@ pub fn iso_rectangle_sides<T: Decide>(
         }),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            let b = cylinder_boundary(
-                origin,
-                axis,
-                radius.get(),
-                crate::uniform_curvature_arm(surface),
-                outer,
-                band,
-            )?;
+            let b = cylinder_boundary(origin, axis, radius.get(), outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -446,7 +432,7 @@ pub fn iso_rectangle_sides<T: Decide>(
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             let (sin_a, cos_a) = half_angle.sin_cos();
-            let b = cone_boundary(surface, apex, axis, sin_a, cos_a, outer, band)?;
+            let b = cone_boundary(apex, axis, sin_a, cos_a, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -640,9 +626,10 @@ impl<T: Real> IsoChart<T> {
         let class = match (self, &e.carrier) {
             (Self::Cylinder { .. } | Self::Cone { .. }, Curve3::Line(_) | Curve3::Circle(_))
             | (Self::Sphere { .. } | Self::Torus { .. }, Curve3::Circle(_)) => {
-                return PropsError::Defect {
-                    what: "an iso parse refused a carrier kind it reads",
-                };
+                unreachable!(
+                    "every caller hands a carrier the chart does not read ([`IsoChart::reads`]): \
+                     a parse's non-line, non-circle arm, or a carrier `reads` refused"
+                )
             }
             (Self::Cylinder { .. }, Curve3::Ellipse(..)) => {
                 return not_iso(
@@ -976,7 +963,10 @@ pub fn require_one_chart_branch<T: Decide>(
 /// admits it, because extent is not a shape question (a degenerate
 /// rectangle is a rectangle) and the flux lanes refuse a face of no
 /// area on their own terms.
-fn linear_rims_at_extremes<T: Decide>(b: &LinearBoundary<T>, band: Band) -> Result<(), PropsError> {
+fn linear_rims_at_extremes<T: Decide, L: RimLevel<T>>(
+    b: &LinearBoundary<T, L>,
+    band: Band,
+) -> Result<(), PropsError> {
     let (lo, hi) = min_max(&b.levels)?;
     match unanimous_rim_side(b, (lo, hi), band) {
         Ok(_) | Err(PropsError::DegenerateFace) => Ok(()),
@@ -992,7 +982,7 @@ fn linear_rims_at_extremes<T: Decide>(b: &LinearBoundary<T>, band: Band) -> Resu
 /// edge into the meridian they carry, so its span is the meridian's
 /// whole span however many edges carry it.
 struct TorusParse<T: Real> {
-    rims: Vec<Rim<T>>,
+    rims: Vec<Rim<T, UnitLevel<T>>>,
     anchor: TorusMeridian<T>,
     orient: NonzeroSign,
     /// Each edge's iso family, in loop order, as [`torus_classify`]
@@ -1041,7 +1031,7 @@ fn torus_rims_at_extremes<T: Decide>(
     let (s0, c0, s1, c1) = torus_ends(&p.anchor, center, axis, major, minor, p.orient);
     require_rims_at_extremes(
         &p.rims,
-        (RimLevel::Unit(s0, c0), RimLevel::Unit(s1, c1)),
+        (UnitLevel(s0, c0), UnitLevel(s1, c1)),
         torus_arms(major, tube_arm),
         band,
     )?;
@@ -1176,36 +1166,125 @@ fn require_rim_incidence<T: Decide>(
 /// expression. The ratified ε semantics (D4) make every `classify`
 /// comparand a LENGTH — the point deviation the difference induces —
 /// and the level payload's dimension varies by surface kind, so the
-/// metering choice is forced here at the constructor, not left to
+/// metering choice is forced here at the type, not left to
 /// convention at the comparison site. (The uniform `× arm` this
 /// replaces turned a cone's already-length level difference into an
 /// AREA — two lengths multiplied — and shrank the mm-scale
 /// `cone_trunc` rim separation into the ambiguity band of the sweep
 /// leg that found it (`CAD_TOLERANCE_EPS=1e-7`, not the compiled
 /// default): the project's first in-band K landing, #89.)
+///
+/// **One type per kind's dimension**, [`LengthLevel`] and
+/// [`UnitLevel`]: a face's rims, its extremes and its lever arms are
+/// all typed by the one level type its surface parses to, so a rim and
+/// an extreme of two representations is no value of any type here.
+trait RimLevel<T: Real>: Copy {
+    /// The lever a level difference turns about ([`RimArms::level`]):
+    /// none for a length, which is already the point deviation.
+    type Arm: Copy;
+
+    /// How far apart two levels are, **in the level's own units**:
+    /// meters for a [`LengthLevel`], the dimensionless direction CHORD
+    /// for a [`UnitLevel`].
+    fn gap(self, other: Self) -> T;
+
+    /// The level's primary coordinate, the one the face's extent
+    /// `(lo, hi)` is folded over: `v` for a length, `sin v` for a
+    /// direction pair.
+    fn primary(self) -> T;
+
+    /// A difference in the level's own units as a point deviation.
+    fn meter(d: T, arm: Self::Arm) -> Margin<T>;
+
+    /// The face's extreme levels `(lo, hi)` lifted into this
+    /// representation, `cosines` the ones carried beside `levels`
+    /// ([`LinearBoundary::cosines`]).
+    fn ends(levels: &[T], cosines: &[T], lo_hi: (T, T)) -> (Self, Self);
+}
+
+/// Cylinder/cone: the level is the axial/slant arc length `v` itself,
+/// in meters — a difference is ALREADY the point deviation and reaches
+/// `classify` bare.
 #[derive(Clone, Copy)]
-enum RimLevel<T: Real> {
-    /// Cylinder/cone: the level is the axial/slant arc length `v`
-    /// itself, in meters — a difference is ALREADY the point
-    /// deviation and reaches `classify` bare.
-    Length(T),
-    /// Sphere/torus: the dimensionless direction pair
-    /// `(sin v, cos v)`. Two of them are
-    /// compared by the CHORD `√(Δs² + Δc²)` at the level lever arm
-    /// ([`RimArms::level`], meters) — on both kinds that chord IS the
-    /// point deviation, everywhere on the surface (an axial-only pair
-    /// would shrink by `cos v̄` toward the sphere's poles and merge
-    /// genuinely distinct rims). **That claim is the chord's**, not
-    /// every sphere margin's: the side test in [`rim_side`] reads the
-    /// primary component alone (`lo + hi − 2s`, at the same arm), and
-    /// still shrinks by `cos v̄` near the poles, in the REFUSING
-    /// direction only (audit note N8).
-    Unit(T, T),
+struct LengthLevel<T>(T);
+
+/// Sphere/torus: the dimensionless direction pair `(sin v, cos v)`.
+/// Two of them are compared by the CHORD `√(Δs² + Δc²)` at the level
+/// lever arm ([`RimArms::level`], meters) — on both kinds that chord IS
+/// the point deviation, everywhere on the surface (an axial-only pair
+/// would shrink by `cos v̄` toward the sphere's poles and merge
+/// genuinely distinct rims). **That claim is the chord's**, not every
+/// sphere margin's: the side test in [`rim_side`] reads the primary
+/// component alone (`lo + hi − 2s`, at the same arm), and still shrinks
+/// by `cos v̄` near the poles, in the REFUSING direction only (audit
+/// note N8).
+#[derive(Clone, Copy)]
+struct UnitLevel<T>(T, T);
+
+impl<T: Real> RimLevel<T> for LengthLevel<T> {
+    type Arm = ();
+
+    fn gap(self, other: Self) -> T {
+        (self.0 - other.0).abs()
+    }
+
+    fn primary(self) -> T {
+        self.0
+    }
+
+    fn meter(d: T, (): ()) -> Margin<T> {
+        Margin::of(d)
+    }
+
+    fn ends(_: &[T], _: &[T], (lo, hi): (T, T)) -> (Self, Self) {
+        (Self(lo), Self(hi))
+    }
+}
+
+impl<T: Real> RimLevel<T> for UnitLevel<T> {
+    type Arm = Lever<T>;
+
+    fn gap(self, other: Self) -> T {
+        // powi(2), not x*x: the interval square is tight and
+        // nonnegative, so the sqrt stays fully in-domain even when the
+        // difference encloses zero (an x*x interval product has a
+        // negative lower bound there, and the domain-clamped sqrt's
+        // decoration would poison the margin — found live on the
+        // interval-lane donut).
+        ((self.0 - other.0).powi(2) + (self.1 - other.1).powi(2)).sqrt()
+    }
+
+    fn primary(self) -> T {
+        self.0
+    }
+
+    fn meter(d: T, arm: Lever<T>) -> Margin<T> {
+        Margin::levered(d, arm)
+    }
+
+    /// Each extreme's cosine is the one carried beside the level at it,
+    /// selected by sine; the interval scalar hulls the cosines of levels
+    /// its sines cannot tell apart, which near a pole are one latitude's.
+    fn ends(levels: &[T], cosines: &[T], (lo, hi): (T, T)) -> (Self, Self) {
+        let (Some((&s0, rest)), Some(&c0)) = (levels.split_first(), cosines.first()) else {
+            unreachable!("the extent (lo, hi) was folded over these levels, so there is one")
+        };
+        let at = |toward: T| {
+            let (mut s, mut c) = (s0, c0);
+            for (&si, &ci) in rest.iter().zip(&cosines[1..]) {
+                // `≤ 0` when `si` is at least as far toward the extreme.
+                let d = (si - s) * toward;
+                (s, c) = (d.select_le_zero(si, s), d.select_le_zero(ci, c));
+            }
+            c
+        };
+        (Self(lo, at(T::one())), Self(hi, at(-T::one())))
+    }
 }
 
 /// A classified rim: `u`-traversal direction (`d_u_sign`), parameter
 /// span (`dt`, the face's `Δu` candidate), and its iso-level payload.
-struct Rim<T: Real> {
+struct Rim<T: Real, L> {
     /// The traversal direction in `u` as a **discrete** definite sign:
     /// sign(carrier axis · surface axis) × the stored traversal bool,
     /// both discrete at origin (a definite `classify` outcome and a
@@ -1219,12 +1298,12 @@ struct Rim<T: Real> {
     /// Carrier parameter span `t1 − t0` (angle-true; `Δu`), decided
     /// within certification's per-edge bound ([`Rim::decided`]).
     dt: Extent<T>,
-    /// The rim's iso-level, dimension carried by the variant (see
+    /// The rim's iso-level, its dimension carried by its type (see
     /// [`RimLevel`] and the per-surface call sites).
-    level: RimLevel<T>,
+    level: L,
 }
 
-impl<T: Decide> Rim<T> {
+impl<T: Decide, L> Rim<T, L> {
     /// **The one door a rim is minted through, on every kind**: the
     /// stored span is decided ([`require_rim_span`], at the rim
     /// circle's radius `r_c` — certification's lever), so every reader
@@ -1234,7 +1313,7 @@ impl<T: Decide> Rim<T> {
     fn decided(
         e: &LoopEdge<T>,
         d_u_sign: NonzeroSign,
-        level: RimLevel<T>,
+        level: L,
         r_c: T,
         band: Band,
     ) -> Result<Self, PropsError> {
@@ -1251,31 +1330,37 @@ impl<T: Decide> Rim<T> {
 /// the torus they are different radii — `minor` and `major`, ~4× apart
 /// on a real donut and 1000× apart on a gasket.
 ///
-/// A `RimLevel::Unit` difference is a difference of DIRECTIONS; the
+/// A [`UnitLevel`] difference is a difference of DIRECTIONS; the
 /// point deviation it induces is that difference at the radius the
 /// direction turns about, which is the **level** arm (the sphere's `R`,
 /// the torus's `minor`). A Δu angle difference is azimuthal, and the
 /// point deviation it induces is at the **azimuthal** arm (the
 /// sphere's `R`, the torus's `major`). The two coincide on every kind
 /// but the torus, which is why one scalar was enough until it was not.
+/// A [`LengthLevel`] kind (the cylinder and cone) has no level arm:
+/// `A` is its [`RimLevel::Arm`], `()`.
 #[derive(Clone, Copy)]
-struct RimArms<T> {
-    /// The lever a [`RimLevel::Unit`] difference turns about: the
-    /// surface's radius of curvature across the rims.
-    /// **Never consumed for a [`RimLevel::Length`] kind** — an axial or
-    /// slant level difference is already the point deviation and
-    /// reaches the funnel bare.
-    level: Lever<T>,
+struct RimArms<T, A> {
+    /// The lever a level difference turns about: the surface's radius
+    /// of curvature across the rims.
+    level: A,
     /// The rate (metres per radian) an azimuthal difference (Δu) is
     /// metered at.
     azimuth: T,
 }
 
-impl<T: Real> RimArms<T> {
-    /// The cylinder and sphere, whose level and azimuth turn about the
-    /// same radius `R`; and the cone, whose azimuth is metered at its
-    /// first rim's own radius ([`cone_arm`]) and whose levels, lengths,
-    /// read no arm.
+impl<T> RimArms<T, ()> {
+    /// The cylinder and cone, whose levels are lengths and read no
+    /// arm; the azimuth is the cylinder's radius, and the cone's first
+    /// rim's own radius ([`cone_arm`]).
+    fn lengths(azimuth: T) -> Self {
+        Self { level: (), azimuth }
+    }
+}
+
+impl<T> RimArms<T, Lever<T>> {
+    /// The sphere, whose level and azimuth turn about the same radius
+    /// `R`.
     fn uniform(r: T, arm: Lever<T>) -> Self {
         Self {
             level: arm,
@@ -1291,7 +1376,7 @@ impl<T: Real> RimArms<T> {
 }
 
 /// **Whether a rim level is one of the face's two extremes**, for
-/// [`require_rims_at_extremes`], on three axes:
+/// [`require_rims_at_extremes`], on two axes:
 ///
 /// * **the metric.** A `Unit` pair's deviation is the CHORD
 ///   `√(Δs² + Δc²)` between the two directions, at `arms.level`.
@@ -1313,64 +1398,17 @@ impl<T: Real> RimArms<T> {
 ///   `major / minor` — audit note N1, now retired: the arms are
 ///   separate fields, so the azimuthal margins keep `major` without
 ///   the level margin borrowing it.
-/// * **the fail direction.** A mixed representation is structurally
-///   impossible (one surface builds every rim of a face AND both its
-///   ends), and it REFUSES here — [`mixed_levels`].
 ///
 /// The NEARER extreme is what is decided (`props_rim_level`), so a rim
 /// sitting exactly on one extreme is not made to escalate by the other.
-fn level_coincides_as<T: Decide>(
-    level: RimLevel<T>,
-    (lo, hi): (RimLevel<T>, RimLevel<T>),
-    arms: RimArms<T>,
+fn level_coincides_as<T: Decide, L: RimLevel<T>>(
+    level: L,
+    (lo, hi): (L, L),
+    arms: RimArms<T, L::Arm>,
     band: Band,
 ) -> Result<bool, PropsError> {
-    let name = "props_rim_level";
-    let (Some(a), Some(b)) = (level_gap(level, lo), level_gap(level, hi)) else {
-        return Err(mixed_levels(name));
-    };
-    let gap = a.min(b);
-    let margin = match level {
-        RimLevel::Length(_) => Margin::of(gap),
-        RimLevel::Unit(..) => Margin::levered(gap, arms.level),
-    };
-    Ok(classify_as(name, margin, band, PropsCheck::Inventory)? == Sign::Zero)
-}
-
-/// How far apart two rim levels are, **in the level's own units**:
-/// meters for [`RimLevel::Length`] (already a point deviation) and the
-/// dimensionless direction CHORD for [`RimLevel::Unit`] (a point
-/// deviation once levered). `None` for a mixed pair, which
-/// [`level_coincides_as`] turns into a refusal.
-fn level_gap<T: Real>(a: RimLevel<T>, b: RimLevel<T>) -> Option<T> {
-    match (a, b) {
-        (RimLevel::Length(la), RimLevel::Length(lb)) => Some((la - lb).abs()),
-        (RimLevel::Unit(sa, ca), RimLevel::Unit(sb, cb)) => {
-            // powi(2), not x*x: the interval square is tight and
-            // nonnegative, so the sqrt stays fully in-domain even when
-            // the difference encloses zero (an x*x interval product has
-            // a negative lower bound there, and the domain-clamped
-            // sqrt's decoration would poison the margin — found live on
-            // the interval-lane donut).
-            Some(((sa - sb).powi(2) + (ca - cb).powi(2)).sqrt())
-        }
-        _ => None,
-    }
-}
-
-/// The refusal a mixed-representation level pair gets: typed, named
-/// for the predicate that asked, and **not routed through the
-/// funnel** — the pair has no comparand, so there is nothing to
-/// decide and no verdict to spend.
-///
-/// The state is kernel-bug-only (one surface builds every rim of a
-/// face AND both its ends), and this file answers that class elsewhere
-/// with `unreachable!`. That is not adopted here: the ruling belongs to
-/// the file-wide census
-/// `props-curved-carries-two-readings-of-d9-unreachable-vs-poison`, and
-/// a decision taken at one site would pre-empt it.
-fn mixed_levels(name: &'static str) -> PropsError {
-    PropsError::Defect { what: name }
+    let margin = L::meter(level.gap(lo).min(level.gap(hi)), arms.level);
+    Ok(classify_as("props_rim_level", margin, band, PropsCheck::Inventory)? == Sign::Zero)
 }
 
 /// **The iso-rectangle predicate**: every rim sits at one of the
@@ -1422,8 +1460,7 @@ fn mixed_levels(name: &'static str) -> PropsError {
 /// `ends` are the two extreme levels in the SAME representation the
 /// rims carry ([`RimLevel`]) — the torus's from its anchor meridian's
 /// stored span, the linearly-leveled kinds' from `min_max`. Every
-/// decision below is [`level_coincides_as`], including the fail
-/// direction.
+/// decision below is [`level_coincides_as`].
 ///
 /// **The margin is not always exactly zero.** On the ordinary
 /// `Length`-leveled domain it is: `min_max` folds the rim levels
@@ -1438,10 +1475,10 @@ fn mixed_levels(name: &'static str) -> PropsError {
 /// off the vertex its meridian starts at is already refused by
 /// `certify`'s `carrier_endpoint_start`, a length residual at the
 /// same band.
-fn require_rims_at_extremes<T: Decide>(
-    rims: &[Rim<T>],
-    ends: (RimLevel<T>, RimLevel<T>),
-    arms: RimArms<T>,
+fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
+    rims: &[Rim<T, L>],
+    ends: (L, L),
+    arms: RimArms<T, L::Arm>,
     band: Band,
 ) -> Result<(), PropsError> {
     for rim in rims {
@@ -1463,15 +1500,15 @@ fn require_rims_at_extremes<T: Decide>(
 /// drifting apart. The flux lane and [`boundary_material_sign`] each
 /// need all four, and a kind's lever arms are not a thing two callers
 /// may each choose: change a kind's arms here and both move.
-struct LinearBoundary<T: Real> {
+struct LinearBoundary<T: Real, L: RimLevel<T>> {
     /// The face's rims, in traversal order.
-    rims: Vec<Rim<T>>,
+    rims: Vec<Rim<T, L>>,
     /// Every level the face's boundary touches — rim levels, meridian
     /// ENDPOINT levels and, on the sphere, each meridian arc's
     /// span-derived pole extremes — the list [`min_max`] folds.
     levels: Vec<T>,
     /// The kind's lever arms ([`RimArms`]).
-    arms: RimArms<T>,
+    arms: RimArms<T, L::Arm>,
     /// On the sphere, each level's latitude cosine, beside it in
     /// `levels` and read where the level is found (a rim's `r_c/R`, a
     /// meridian end's distance from the axis over `R`, a pole's zero):
@@ -1484,31 +1521,11 @@ struct LinearBoundary<T: Real> {
     sides: Vec<IsoFamily>,
 }
 
-impl<T: Decide> LinearBoundary<T> {
+impl<T: Decide, L: RimLevel<T>> LinearBoundary<T, L> {
     /// The face's extreme levels `(lo, hi)` lifted into the rims' own
-    /// [`RimLevel`] representation: `Length` for the cylinder and cone,
-    /// the latitude `Unit` pair for the sphere, its cosine the one
-    /// carried beside the level at that extreme (selected by sine; the
-    /// interval scalar hulls the cosines of levels its sines cannot
-    /// tell apart, which near a pole are one latitude's).
-    fn ends(&self, (lo, hi): (T, T)) -> (RimLevel<T>, RimLevel<T>) {
-        let (Some((&s0, rest)), Some(&c0)) = (self.levels.split_first(), self.cosines.first())
-        else {
-            return (RimLevel::Length(lo), RimLevel::Length(hi));
-        };
-        let at = |toward: T| {
-            let (mut s, mut c) = (s0, c0);
-            for (&si, &ci) in rest.iter().zip(&self.cosines[1..]) {
-                // `≤ 0` when `si` is at least as far toward the extreme.
-                let d = (si - s) * toward;
-                (s, c) = (d.select_le_zero(si, s), d.select_le_zero(ci, c));
-            }
-            c
-        };
-        (
-            RimLevel::Unit(lo, at(T::one())),
-            RimLevel::Unit(hi, at(-T::one())),
-        )
+    /// [`RimLevel`] representation ([`RimLevel::ends`]).
+    fn ends(&self, lo_hi: (T, T)) -> (L, L) {
+        L::ends(&self.levels, &self.cosines, lo_hi)
     }
 }
 
@@ -1526,17 +1543,15 @@ impl<T: Decide> LinearBoundary<T> {
 /// **Not a door.** It carries no premise of its own; its one home is
 /// [`unanimous_rim_side`], which reads every rim under
 /// `props_rim_level`.
-fn rim_side<T: Decide>(
-    rim: &Rim<T>,
+fn rim_side<T: Decide, L: RimLevel<T>>(
+    rim: &Rim<T, L>,
     lo: T,
     hi: T,
-    arms: RimArms<T>,
+    arms: RimArms<T, L::Arm>,
     band: Band,
 ) -> Result<Sign, PropsError> {
-    let margin = match rim.level {
-        RimLevel::Length(v) => Margin::of(lo + hi - v - v),
-        RimLevel::Unit(s, _) => Margin::levered(lo + hi - s - s, arms.level),
-    };
+    let v = rim.level.primary();
+    let margin = L::meter(lo + hi - v - v, arms.level);
     match classify_as("props_rim_side", margin, band, PropsCheck::Inventory)? {
         Sign::Positive => Ok(rim.d_u_sign.into()),
         Sign::Negative => Ok(rim.d_u_sign.flip().into()),
@@ -1557,8 +1572,8 @@ fn rim_side<T: Decide>(
 /// EXEMPTION there instead. It needs no sense bit: it says the rims
 /// agree with EACH OTHER, not that they agree with the face's stored
 /// orientation.
-fn unanimous_rim_side<T: Decide>(
-    b: &LinearBoundary<T>,
+fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
+    b: &LinearBoundary<T, L>,
     (lo, hi): (T, T),
     band: Band,
 ) -> Result<Option<Sign>, PropsError> {
@@ -1602,11 +1617,10 @@ fn cylinder_face<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
     radius: T,
-    arm: Lever<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let chart = cylinder_chart(origin, axis, radius, arm, loops, band)?;
+    let chart = cylinder_chart(origin, axis, radius, loops, band)?;
     let mut va = Vec3::new(T::zero(), T::zero(), T::zero());
     for edges in loops {
         va = va + loop_vector_area(edges, origin)?;
@@ -1663,7 +1677,6 @@ fn cylinder_chart<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
     radius: T,
-    arm: Lever<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<CylinderChart<T>, PropsError> {
@@ -1677,19 +1690,14 @@ fn cylinder_chart<T: Decide>(
         let length_before = length;
         // The carriers first: an edge off the surface, or one this
         // closed form has no arm for, refuses as itself.
-        let b = cylinder_boundary(origin, axis, radius, arm, edges, band)?;
+        let b = cylinder_boundary(origin, axis, radius, edges, band)?;
         for e in edges.iter() {
             if !e.carrier.is_curved() {
                 length = length + (e.p1() - e.p0()).norm();
             }
         }
         for rim in &b.rims {
-            let RimLevel::Length(v) = rim.level else {
-                return Err(PropsError::Defect {
-                    what: "a cylinder rim carried a non-length level",
-                });
-            };
-            rims.push((v, rim.d_u_sign.unit::<T>() * rim.dt.get()));
+            rims.push((rim.level.0, rim.d_u_sign.unit::<T>() * rim.dt.get()));
         }
         levels.extend(b.levels);
         spans.push((first_rim, length - length_before));
@@ -1914,11 +1922,10 @@ fn cylinder_material_sign<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
     radius: T,
-    arm: Lever<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
-    let chart = cylinder_chart(origin, axis, radius, arm, loops, band)?;
+    let chart = cylinder_chart(origin, axis, radius, loops, band)?;
     chart_area_side(radius * chart.area, chart.length, band)
 }
 
@@ -1976,14 +1983,7 @@ pub fn curved_face_holding<T: Decide>(
         }),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            cylinder_face(
-                origin,
-                axis,
-                radius.get(),
-                crate::uniform_curvature_arm(surface),
-                loops,
-                band,
-            )
+            cylinder_face(origin, axis, radius.get(), loops, band)
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -2206,11 +2206,10 @@ fn cylinder_boundary<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
     radius: T,
-    arm: Lever<T>,
     edges: &[LoopEdge<T>],
     band: Band,
-) -> Result<LinearBoundary<T>, PropsError> {
-    let mut rims: Vec<Rim<T>> = Vec::new();
+) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
+    let mut rims = Vec::new();
     let mut levels: Vec<T> = Vec::new();
     let mut sides = Vec::with_capacity(edges.len());
     for e in edges {
@@ -2320,7 +2319,7 @@ fn cylinder_boundary<T: Decide>(
                 rims.push(Rim::decided(
                     e,
                     rim_dir(s, e.forward),
-                    RimLevel::Length(v),
+                    LengthLevel(v),
                     r_c,
                     band,
                 )?);
@@ -2340,13 +2339,12 @@ fn cylinder_boundary<T: Decide>(
             }
         }
     }
-    // The cylinder's level and azimuth turn about the same radius, and
-    // its levels are axial arc length — already meters, so the lift is
-    // `Length` and `arms.level` is never consumed.
+    // The cylinder's levels are axial arc length, already meters; its
+    // azimuth turns about its radius.
     Ok(LinearBoundary {
         rims,
         levels,
-        arms: RimArms::uniform(radius, arm),
+        arms: RimArms::lengths(radius),
         cosines: Vec::new(),
         sides,
     })
@@ -2764,7 +2762,9 @@ fn require_on_cone<T: Decide>(
             )
             .map(|_| ())
         }
-        Curve3::Ellipse(..) => require_cone_ellipse(apex, axis.get(), sin_a, cos_a, e, band),
+        Curve3::Ellipse(conic_k) => {
+            require_cone_ellipse(apex, axis.get(), sin_a, cos_a, conic_k, e, band)
+        }
         Curve3::Nurbs(_) | Curve3::Spiric { .. } | Curve3::Periodic(_) => {
             Err(PropsError::Unimplemented)
         }
@@ -2875,12 +2875,10 @@ fn require_cone_ellipse<T: Decide>(
     axis: Vec3<T>,
     sin_a: T,
     cos_a: T,
+    conic_k: geom::Ellipse<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
-    let Curve3::Ellipse(conic_k) = e.carrier else {
-        return Err(PropsError::Unimplemented);
-    };
     let (center, n, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let (a, b) = (u_ref * semi_u, n.cross(u_ref) * semi_v);
@@ -3846,15 +3844,14 @@ fn cone_loop_winding<T: Decide>(
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn cone_boundary<T: Decide>(
-    cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
     sin_a: T,
     cos_a: T,
     edges: &[LoopEdge<T>],
     band: Band,
-) -> Result<LinearBoundary<T>, PropsError> {
-    let mut rims: Vec<Rim<T>> = Vec::new();
+) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
+    let mut rims = Vec::new();
     let mut levels: Vec<T> = Vec::new();
     let mut generators = false;
     let mut sides = Vec::with_capacity(edges.len());
@@ -3891,7 +3888,7 @@ fn cone_boundary<T: Decide>(
                 rims.push(Rim::decided(
                     e,
                     rim_dir(s, e.forward),
-                    RimLevel::Length(v),
+                    LengthLevel(v),
                     r_c,
                     band,
                 )?);
@@ -3912,11 +3909,9 @@ fn cone_boundary<T: Decide>(
             }
         }
     }
-    // Cone levels are the signed SLANT arc length — `Length`, bare —
-    // so the level arm is never consumed, and is the cone's own answer
-    // with no point to read at ([`crate::uniform_curvature_arm`]). The
-    // azimuth is metered at the first rim's own radius ([`cone_arm`]).
-    let arms = RimArms::uniform(cone_arm(&rims, sin_a), crate::uniform_curvature_arm(cone));
+    // Cone levels are the signed SLANT arc length, bare; the azimuth is
+    // metered at the first rim's own radius ([`cone_arm`]).
+    let arms = RimArms::lengths(cone_arm(&rims, sin_a));
     let mut b = LinearBoundary {
         rims,
         levels,
@@ -3951,7 +3946,7 @@ fn cone_boundary<T: Decide>(
 /// step earlier, under `props_rim_only_extent`: the bare slant
 /// difference, as `require_extent`'s cone call reads it.
 fn cone_apex_level<T: Decide>(
-    b: &mut LinearBoundary<T>,
+    b: &mut LinearBoundary<T, LengthLevel<T>>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<(), PropsError> {
@@ -4038,7 +4033,7 @@ fn require_rim_only_closed<T: Decide>(
 
 /// The traversal direction EVERY rim of a boundary shares, or `None`
 /// where the set is empty or divided.
-fn unanimous_rim_dir<T: Real>(rims: &[Rim<T>]) -> Option<NonzeroSign> {
+fn unanimous_rim_dir<T: Real, L>(rims: &[Rim<T, L>]) -> Option<NonzeroSign> {
     let (first, rest) = rims.split_first()?;
     rest.iter()
         .all(|r| r.d_u_sign == first.d_u_sign)
@@ -4049,7 +4044,7 @@ fn unanimous_rim_dir<T: Real>(rims: &[Rim<T>]) -> Option<NonzeroSign> {
 /// spans, asked only where a fold has already established one group
 /// (one level, one direction); `None` for no rims. It decides nothing
 /// and records nothing; the deciding is [`require_rim_only_closed`]'s.
-fn span_sum<T: Real>(rims: &[Rim<T>]) -> Option<Extent<T>> {
+fn span_sum<T: Real, L>(rims: &[Rim<T, L>]) -> Option<Extent<T>> {
     rims.iter().map(|r| r.dt).reduce(|acc, dt| acc + dt)
 }
 
@@ -4062,14 +4057,9 @@ fn span_sum<T: Real>(rims: &[Rim<T>]) -> Option<Extent<T>> {
 /// whether there is a rim — but the fold that reads it runs only on a
 /// non-empty rim list, and [`unanimous_rim_side`] reads no arm on an
 /// empty one.
-fn cone_arm<T: Real>(rims: &[Rim<T>], sin_a: T) -> T {
-    match rims.first() {
-        Some(Rim {
-            level: RimLevel::Length(v),
-            ..
-        }) => v.abs() * sin_a,
-        _ => T::one(),
-    }
+fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
+    rims.first()
+        .map_or(T::one(), |rim| rim.level.0.abs() * sin_a)
 }
 
 // ---------------------------------------------------------------------
@@ -5557,7 +5547,7 @@ fn sphere_meridian_pole_margins<T: Decide>(
     let w0 = e.p0() - center;
     let sa = w0.dot(axis) / radius;
     let ca = n_c.cross(w0).dot(axis) / radius;
-    // powi(2), not x*x (the one argument lives at `level_gap`).
+    // powi(2), not x*x (the one argument lives at `UnitLevel::gap`).
     let r0 = (sa.powi(2) + ca.powi(2)).sqrt();
     let dt = e.t1 - e.t0;
     // The north pole (λ = +r0) sits at the span-relative direction
@@ -5588,7 +5578,7 @@ fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
     let (sd2, cd2) = (dt * T::from_f64(0.5)).sin_cos();
     let (sdt, cdt) = dt.sin_cos();
     let f = ps * cd2 + pc * sd2 - cd2;
-    // powi(2), not x*x (see `level_gap`).
+    // powi(2), not x*x (see `UnitLevel::gap`).
     let chord_a = ((ps - T::one()).powi(2) + pc.powi(2)).sqrt();
     let chord_b = ((ps - cdt).powi(2) + (pc - sdt).powi(2)).sqrt();
     // `copysign` transfers the membership sign onto the chord; at an
@@ -5665,8 +5655,8 @@ fn sphere_boundary<T: Decide>(
     axis: UnitVec3<T>,
     edges: &[LoopEdge<T>],
     band: Band,
-) -> Result<LinearBoundary<T>, PropsError> {
-    let mut rims: Vec<Rim<T>> = Vec::new();
+) -> Result<LinearBoundary<T, UnitLevel<T>>, PropsError> {
+    let mut rims = Vec::new();
     let (mut levels, mut cosines): (Vec<T>, Vec<T>) = (Vec::new(), Vec::new());
     // A point's latitude, its sine and cosine each off its own offset
     // from the centre: along the axis, and out from it.
@@ -5723,7 +5713,7 @@ fn sphere_boundary<T: Decide>(
                 // at R everywhere on the sphere; the axial component
                 // alone shrinks by `cos v̄` toward the poles and merges
                 // distinct near-polar rims.
-                let level = RimLevel::Unit(sin_v, cos_v);
+                let level = UnitLevel(sin_v, cos_v);
                 rims.push(Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?);
                 levels.push(sin_v);
                 cosines.push(cos_v);
@@ -5807,7 +5797,7 @@ fn sphere_boundary<T: Decide>(
 /// turn about different radii, which is what [`RimArms`] exists for:
 /// `minor` is the exact lever for a minor-circle direction pair,
 /// `major` for the `Δu` angle and the ±1 traversal difference.
-fn torus_arms<T: Real>(major: T, tube_arm: Lever<T>) -> RimArms<T> {
+fn torus_arms<T: Real>(major: T, tube_arm: Lever<T>) -> RimArms<T, Lever<T>> {
     RimArms::split(tube_arm, major)
 }
 
@@ -6098,11 +6088,7 @@ fn torus_chart<T: Decide>(
             let step = match edge {
                 TorusEdge::Rim(rim) => {
                     first_rim_dir.get_or_insert(rim.d_u_sign);
-                    let RimLevel::Unit(sin_v, cos_v) = rim.level else {
-                        return Err(PropsError::Defect {
-                            what: "a torus rim carried a non-angle level",
-                        });
-                    };
+                    let UnitLevel(sin_v, cos_v) = rim.level;
                     let sign = rim.d_u_sign.unit::<T>();
                     let step = TorusStep::Rim {
                         sin_v,
@@ -6146,7 +6132,10 @@ fn torus_chart<T: Decide>(
         }
         if let Tube::Sheet(side) = tube {
             sheet_apex_jumps(center, axis, major, minor, &mut pieces, side, band)?;
-            if let (Some(dir), true) = (first_rim_dir, pieces.iter().all(|p| p.rising.is_none())) {
+            let rims_alone = pieces
+                .iter()
+                .all(|p| matches!(p.step, TorusStep::Rim { .. }));
+            if let (Some(dir), true) = (first_rim_dir, rims_alone) {
                 sheet_tip_closure(
                     center,
                     axis.get(),
@@ -6321,9 +6310,7 @@ fn sheet_tip_closure<T: Decide>(
         return Err(PropsError::LoopsWindChart);
     }
     let TorusStep::Rim { sin_v, cos_v, .. } = first.step else {
-        return Err(PropsError::Defect {
-            what: "a sheet loop of rims alone began on a meridian",
-        });
+        unreachable!("the one caller hands a loop whose every piece is a rim")
     };
     let mut turn = T::zero();
     for p in pieces.iter() {
@@ -6405,9 +6392,9 @@ fn torus_chart_loop<T: Decide>(
     let turns = pieces.iter().map(|p| {
         let (a, b) = p.edge.traversal_ends();
         let Curve3::Circle(conic_k) = p.edge.carrier else {
-            return Err(PropsError::Defect {
-                what: "a torus piece that is no circle",
-            });
+            unreachable!(
+                "every torus piece's edge passed `torus_classify`, which reads circles only"
+            )
         };
         let frame = conic_k.frame();
         let centre = frame.origin();
@@ -6748,13 +6735,13 @@ struct TorusArc<'a, T: Real> {
 
 /// A torus boundary edge classified, in loop order, before the fold.
 enum TorusEdge<'a, T: Real> {
-    Rim(Rim<T>),
+    Rim(Rim<T, UnitLevel<T>>),
     Arc(TorusArc<'a, T>),
 }
 
 /// A torus face's boundary as the consumers read it: its rims, and
 /// its meridians after the fold.
-type TorusParts<T> = (Vec<Rim<T>>, Vec<TorusMeridian<T>>);
+type TorusParts<T> = (Vec<Rim<T, UnitLevel<T>>>, Vec<TorusMeridian<T>>);
 
 /// Classify a torus face's boundary into (rims, meridians) — the shape
 /// door's parse, read by [`torus_parse`] (the flux and side readers
@@ -6850,7 +6837,7 @@ fn torus_classify<'a, T: Decide>(
                 }
                 require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band)?;
                 // Dimensionless minor-angle direction pair.
-                let level = RimLevel::Unit(sin_v, cos_v);
+                let level = UnitLevel(sin_v, cos_v);
                 classified.push(TorusEdge::Rim(Rim::decided(
                     e,
                     rim_dir(s, e.forward),
@@ -7182,58 +7169,6 @@ mod rim_level_review_probe {
     use super::*;
     use geom_core::Tol;
 
-    /// The structurally-impossible mixed-kind arm must refuse typed,
-    /// never panic and never answer false.
-    #[test]
-    fn mixed_kind_levels_refuse_typed() {
-        let band = Band::linear(Tol::witness()).expect("band");
-        let unit = RimLevel::Unit(0.5, 0.5);
-        let got = level_coincides_as(
-            RimLevel::Length(1.0_f64),
-            (unit, unit),
-            RimArms::uniform(1.0, unit_sphere_arm()),
-            band,
-        );
-        assert!(got.is_err(), "mixed kinds must refuse typed: {got:?}");
-    }
-
-    /// **One rule, so one fail direction** (#714's review asked for the
-    /// two to point the same way; S81 gave them one home). Both call
-    /// sites of [`level_coincides_as`] refuse a mixed representation, and
-    /// the predicate's own entry is pinned here in both orders:
-    /// whatever the poisoned classify does, a mixed-representation face
-    /// never measures and never groups.
-    #[test]
-    fn mixed_representation_rim_and_ends_never_measure() {
-        let band = Band::linear(Tol::witness()).expect("band");
-        let rim = Rim {
-            d_u_sign: NonzeroSign::Positive,
-            dt: Extent::between(0.0, 1.0),
-            level: RimLevel::Unit(0.5, 0.5),
-        };
-        // Rim is `Unit`, the ends are `Length`.
-        let got = require_rims_at_extremes(
-            std::slice::from_ref(&rim),
-            (RimLevel::Length(0.0), RimLevel::Length(1.0)),
-            RimArms::uniform(1.0, unit_sphere_arm()),
-            band,
-        );
-        assert!(got.is_err(), "mixed rim/ends must not measure: {got:?}");
-
-        // And the other way round: `Length` rim, `Unit` ends.
-        let rim = Rim {
-            level: RimLevel::Length(0.5),
-            ..rim
-        };
-        let got = require_rims_at_extremes(
-            std::slice::from_ref(&rim),
-            (RimLevel::Unit(0.0, 1.0), RimLevel::Unit(1.0, 0.0)),
-            RimArms::uniform(1.0, unit_sphere_arm()),
-            band,
-        );
-        assert!(got.is_err(), "mixed ends/rim must not measure: {got:?}");
-    }
-
     /// **The metric is the chord** (S81). A `Unit` rim level whose two
     /// components are each inside the coincidence band of an extreme but
     /// whose CHORD is not is not at that extreme.
@@ -7258,11 +7193,11 @@ mod rim_level_review_probe {
         let rim = Rim {
             d_u_sign: NonzeroSign::Positive,
             dt: Extent::between(0.0, 1.0),
-            level: RimLevel::Unit(d, d),
+            level: UnitLevel(d, d),
         };
         let got = require_rims_at_extremes(
             std::slice::from_ref(&rim),
-            (RimLevel::Unit(0.0, 0.0), RimLevel::Unit(1.0, 0.0)),
+            (UnitLevel(0.0, 0.0), UnitLevel(1.0, 0.0)),
             RimArms::uniform(1.0, unit_sphere_arm()),
             band,
         );
@@ -7282,8 +7217,8 @@ mod rim_level_review_probe {
         let d = band.zero() * 0.1;
         assert!(
             level_coincides_as(
-                RimLevel::Unit(0.0, 0.0),
-                (RimLevel::Unit(d, d), RimLevel::Unit(d, d)),
+                UnitLevel(0.0, 0.0),
+                (UnitLevel(d, d), UnitLevel(d, d)),
                 RimArms::uniform(1.0, unit_sphere_arm()),
                 band,
             )
