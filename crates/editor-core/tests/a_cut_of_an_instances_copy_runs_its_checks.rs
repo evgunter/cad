@@ -77,16 +77,22 @@ fn assembled(doc: ProfileDoc, members: &[RecipeNodeId]) -> (ProfileDoc, RecipeNo
 /// A part whose product is a seat: a bolt standing on a plate, `bolt ⊔
 /// plate`, the two meeting on the plate's top face.
 fn seat_part(label: &str) -> (fixture::resolver::PartStore, editor_core::DocRef) {
-    let d = doc(label);
-    let (d, plate) = block(d, [0.0; 2], 1.0, 0.2);
-    let (d, plate) = put(d, fixture::stood(plate));
-    let (d, bolt) = block(d, [0.0; 2], 0.2, 1.0);
-    let (d, bolt) = fixture::slid(d, plate, bolt, [0.0, 0.0, 0.2]);
+    let (d, bolt, plate) = seat_edits(doc(label));
     let (d, seat) = assembled(d, &[bolt, plate]);
     let d = set_product(&d, seat);
     let mut store = fixture::resolver::PartStore::default();
     let r = store.insert(d, Tol::witness());
     (store, r)
+}
+
+/// The seat's pieces in `d`, before they are assembled: the plate, and
+/// the bolt standing on it. Returns the bolt and the plate.
+fn seat_edits(d: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (d, plate) = block(d, [0.0; 2], 1.0, 0.2);
+    let (d, plate) = put(d, fixture::stood(plate));
+    let (d, bolt) = block(d, [0.0; 2], 0.2, 1.0);
+    let (d, bolt) = fixture::slid(d, plate, bolt, [0.0, 0.0, 0.2]);
+    (d, bolt, plate)
 }
 
 fn instance(doc: ProfileDoc, r: editor_core::DocRef) -> (ProfileDoc, RecipeNodeId) {
@@ -102,11 +108,16 @@ fn tool(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     put(doc, fixture::stood(t))
 }
 
-/// The checks on `doc`, which run; and of their `unproven-coincidence`
-/// rows, how many are census rows between two copies, each asserted to
-/// be the cut's census over the part's pieces: two faces read one
-/// carrier, left through the part, not replayed.
-fn census_rows_between_copies(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> usize {
+/// The checks on `doc`, which run; and their `unproven-coincidence`
+/// rows between two copies, each asserted to be the cut's census over
+/// the part's pieces: two faces read one carrier, left through the part
+/// with no assertion offered, and found at `cut`, the door that
+/// censused it, its copies having entered through `instance`.
+fn census_rows_between_copies(
+    doc: &ProfileDoc,
+    opts: &editor_core::EvalOptions,
+    (cut, instance): (RecipeNodeId, RecipeNodeId),
+) -> usize {
     let ev = run(doc, opts);
     let report = editor_core::run_checks(
         doc,
@@ -116,34 +127,49 @@ fn census_rows_between_copies(doc: &ProfileDoc, opts: &editor_core::EvalOptions)
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("the checks run: {e}"));
-    report
-        .findings
-        .iter()
-        .filter(|f| f.check == CheckId::UnprovenCoincidence)
-        .filter(|f| matches!(f.subject, FindingSubject::Copies { .. }))
-        .map(|f| {
-            let CheckEvidence::UnprovenCoincidence { row, residual, .. } = &f.evidence else {
-                panic!("an unproven row between copies is the door's own: {f:?}")
-            };
-            assert_eq!(
-                (row.site, row.relation),
-                (DecisionSite::CensusAtRest, Relation::SameOpposite),
-                "the bolt's foot on the plate's top, decided at rest: {f:?}"
-            );
-            assert_eq!(
-                residual.replay,
-                Unreplayed::ThroughAPart,
-                "the row's cells are the part's pieces, read through no replay: {f:?}"
-            );
-        })
-        .count()
+    let mut rows = 0;
+    for f in &report.findings {
+        let FindingSubject::Copies { a, b } = f.subject else {
+            continue;
+        };
+        let CheckEvidence::UnprovenCoincidence {
+            row,
+            residual,
+            quieting,
+            ..
+        } = &f.evidence
+        else {
+            panic!("a finding between copies is an unproven row: {f:?}")
+        };
+        assert_eq!(
+            (row.site, row.relation),
+            (DecisionSite::CensusAtRest, Relation::SameOpposite),
+            "the bolt's foot on the plate's top, decided at rest: {f:?}"
+        );
+        assert_eq!(
+            (residual.replay.clone(), quieting.is_none()),
+            (Unreplayed::ThroughAPart, true),
+            "the row's cells are the part's pieces: left through the part, offering no \
+             assertion: {f:?}"
+        );
+        assert_eq!(
+            [(a.node, a.through), (b.node, b.through)],
+            [(cut, Some(instance)); 2],
+            "each copy is found at the cut that censused it, entered through the instance"
+        );
+        rows += 1;
+    }
+    rows
 }
 
-#[test]
-fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
-    let (store, part) = seat_part("cut-of-a-placed-instance-part");
-    let opts = fixture::resolver::with_resolver(store);
-    let (host, i) = instance(doc("cut-of-a-placed-instance-host"), part);
+/// A part whose product is [`seat_part`]'s seat, instanced in `host`
+/// and cut, through a copy of the instance, by [`tool`]: the host's
+/// product. Returns the host, its cut and the instance.
+fn cut_of_a_copy(
+    host: ProfileDoc,
+    part: editor_core::DocRef,
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (host, i) = instance(host, part);
     let (host, t) = tool(host);
     let (host, placed) = put(host, fixture::stood(i));
     let (host, cut) = put(
@@ -153,9 +179,41 @@ fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
             tool: t.into(),
         },
     );
-    let host = set_product(&host, cut);
+    (set_product(&host, cut), cut, i)
+}
+
+#[test]
+fn a_cut_of_a_placement_of_an_instance_runs_its_checks() {
+    let (store, part) = seat_part("cut-of-a-placed-instance-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(doc("cut-of-a-placed-instance-host"), part);
     assert_eq!(
-        census_rows_between_copies(&host, &opts),
+        census_rows_between_copies(&host, &opts, (cut, i)),
+        1,
+        "the cut's census over the seat reports the one meeting"
+    );
+}
+
+/// A host whose first edits are the part's own mints the part's var
+/// ids, so the part's reads name the host's own bodies too: the row is
+/// still the part's, as the gather found it, whatever the host's ids.
+#[test]
+fn a_cut_of_an_instance_in_a_host_sharing_the_parts_ids_runs_its_checks() {
+    let (part, pbolt, pplate) = seat_edits(doc("cut-of-a-forked-instance-part"));
+    let (part, seat) = assembled(part, &[pbolt, pplate]);
+    let part = set_product(&part, seat);
+    let (host, bolt, plate) = seat_edits(doc("cut-of-a-forked-instance-host"));
+    assert_eq!(
+        (host.output(bolt, 0), host.output(plate, 0)),
+        (part.output(pbolt, 0), part.output(pplate, 0)),
+        "premise: the same edits mint the same ids"
+    );
+    let mut store = fixture::resolver::PartStore::default();
+    let part = store.insert(part, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(host, part);
+    assert_eq!(
+        census_rows_between_copies(&host, &opts, (cut, i)),
         1,
         "the cut's census over the seat reports the one meeting"
     );
@@ -188,7 +246,7 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
     );
     let host = set_product(&host, cut);
     assert_eq!(
-        census_rows_between_copies(&host, &opts),
+        census_rows_between_copies(&host, &opts, (cut, i)),
         1,
         "the cut's census over the seat reports the one meeting"
     );

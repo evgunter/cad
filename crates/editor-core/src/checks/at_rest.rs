@@ -1099,14 +1099,24 @@ pub(crate) fn keyed_by(name: &StableName, read: VarId) -> Option<&StableName> {
 }
 
 /// **One copy, as a finding names it**: the placement's output
-/// variable, and which member of that placement's value it is (0 for a
-/// placement of one body).
+/// variable, which member of that placement's value it is (0 for a
+/// placement of one body), and the operation of this document it is
+/// found at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyRef {
-    /// The placement's output variable.
+    /// The placement's output variable: for a part's piece, the part's
+    /// read, spelled in the part's document.
     pub var: VarId,
     /// The output-body index within the placement's value.
     pub member: u32,
+    /// The operation the copy is found at, as its gather records it
+    /// ([`crate::product::GatheredCopy::node`]): the piece's own
+    /// operation, or for a part's piece the door that censused it.
+    pub node: crate::RecipeNodeId,
+    /// The instance a part's piece entered this document through;
+    /// `None` for a copy of this document
+    /// ([`crate::product::GatheredCopy::through`]).
+    pub through: Option<crate::RecipeNodeId>,
 }
 
 /// **A face of a copy**, as the copy's own name table spells it, which
@@ -1485,6 +1495,8 @@ fn copy_ref<T: Decide + topo::AtRestPolicy>(copy: &GatheredCopy<T>) -> CopyRef {
     CopyRef {
         var: copy.var,
         member: copy.output,
+        node: copy.node,
+        through: copy.through,
     }
 }
 
@@ -1733,7 +1745,6 @@ pub(crate) fn of_copies<T: Decide + topo::AtRestPolicy>(
                  row,
              }| AtRestRow {
                 copies: (by(a), by(b)),
-                at: copies[a as usize].node,
                 row,
             },
         )

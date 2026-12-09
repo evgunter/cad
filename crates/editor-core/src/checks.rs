@@ -1710,10 +1710,14 @@ pub(crate) struct DoorRow {
 /// product and on each other `⊔` it carries
 /// ([`crate::Product::assembles`]), in their order; each
 /// under the subject it is reported against — the node that decided it,
-/// or the two copies the census found in contact. Every row, a node's
-/// or an at-rest one, is quiet under the row half of the quieting
-/// rule ([`at_rest::quiet_row`]), read here, where the evaluation
-/// that decided it is in hand.
+/// or the two copies the census found in contact, asked at the first
+/// copy's [`at_rest::CopyRef::node`]. Every row of this document's
+/// cells, a node's or an at-rest one, is quiet under the row half of
+/// the quieting rule ([`at_rest::quiet_row`]), read here, where the
+/// evaluation that decided it is in hand. A row between a part's pieces
+/// ([`in_a_part`]) is spelled in the part's document, where no
+/// assertion of this one reads its cells: nothing quiets it, and no
+/// assertion is offered.
 pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
@@ -1769,14 +1773,52 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
         })
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(node, rows)| (FindingSubject::Node(node), node, rows))
-        // A row of two copies is proved at its first copy's piece, which
-        // is no decision the replay retakes: the door reads a census row
-        // off the replay's copies.
         .chain(at_rest.into_iter().map(|r| {
             let (a, b) = r.copies;
-            (FindingSubject::Copies { a, b }, r.at, vec![judged(&r.row)])
+            let subject = FindingSubject::Copies { a, b };
+            let asked = match in_a_part(&subject) {
+                Some(_) => DoorRow {
+                    row: r.row.clone(),
+                    quiet: None,
+                    quieting: None,
+                },
+                None => judged(&r.row),
+            };
+            (subject, a.node, vec![asked])
         }))
         .collect()
+}
+
+/// **The instance a row between a part's pieces entered through**:
+/// either copy's ([`at_rest::CopyRef::through`]); `None` for a subject
+/// of this document's.
+fn in_a_part(subject: &FindingSubject) -> Option<RecipeNodeId> {
+    match subject {
+        FindingSubject::Copies { a, b } => a.through.or(b.through),
+        _ => None,
+    }
+}
+
+/// **A row between a part's pieces, as the door leaves it**: its cells
+/// are spelled in the part's document, which neither the walk nor the
+/// replay enters, so it is unproven through the part
+/// ([`crate::coincide::Unreplayed::ThroughAPart`]).
+fn left_in_a_part(
+    row: &crate::coincide::NamedCoincidence,
+    instance: RecipeNodeId,
+) -> crate::coincide::Proof {
+    crate::coincide::Proof::Unproven {
+        residual: crate::coincide::Residual {
+            constructions: row
+                .cells
+                .iter()
+                .map(|_| Err(crate::coincide::Unwalked::InAPart(instance)))
+                .collect(),
+            replay: crate::coincide::Unreplayed::ThroughAPart,
+            axes: None,
+        },
+        recourse: crate::coincide::Recourse::Assert,
+    }
 }
 
 /// **The rows `ev`'s parts owe their own doors**: every evaluated
@@ -1810,12 +1852,26 @@ fn door_findings<P: crate::ProfilePayload>(
         .iter()
         .map(|(_, _, rows)| rows.iter().map(|asked| asked.row.clone()).collect())
         .collect();
+    // A part's rows are left as they stand; the door proves the rest.
     let nodes: Vec<(RecipeNodeId, &[crate::coincide::NamedCoincidence])> = rows
         .iter()
         .zip(&named)
+        .filter(|((subject, _, _), _)| in_a_part(subject).is_none())
         .map(|((_, node, _), rows)| (*node, &rows[..]))
         .collect();
-    let proofs = crate::coincide::prove(doc, &nodes, resolver, tol, stop)?;
+    let mut proved = crate::coincide::prove(doc, &nodes, resolver, tol, stop)?.into_iter();
+    let proofs: Vec<Vec<crate::coincide::Proof>> = rows
+        .iter()
+        .map(|(subject, _, rows)| match in_a_part(subject) {
+            Some(instance) => rows
+                .iter()
+                .map(|asked| left_in_a_part(&asked.row, instance))
+                .collect(),
+            None => proved
+                .next()
+                .unwrap_or_else(|| unreachable!("the door answers each row set it is handed")),
+        })
+        .collect();
     let mut findings: Vec<CheckFinding> = Vec::new();
     for ((subject, _, rows), proofs) in rows.iter().zip(proofs) {
         let unproven: Vec<_> = rows

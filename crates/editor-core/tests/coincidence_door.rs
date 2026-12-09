@@ -2062,8 +2062,8 @@ fn an_unproven_row_says_why_the_replay_left_it() {
             "with every variable a symbol, neither the carriers' verdict nor the deciding \
              margin is shown identically zero within the door's budget",
             "the row is not replayed with every variable a symbol",
-            "the row stands on a part, and the replay with every variable a symbol resolves no \
-             part",
+            "the row stands on a part, which the replay with every variable a symbol does not \
+             read through",
         ]
     );
 }
