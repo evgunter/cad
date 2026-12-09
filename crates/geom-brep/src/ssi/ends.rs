@@ -39,7 +39,7 @@
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, Point3};
+use geom_core::{Band, Margin, Point2, Point3};
 
 use super::boundary::Crossing;
 use super::exhaust::UvRect;
@@ -176,6 +176,20 @@ impl<'a> Operands<'a> {
                 .map_err(|e| certify::located_image_refusal(e, fitted, None, band))?;
                 Ok((Some(pa), Some(pb)))
             }
+        }
+    }
+
+    /// **The chart points a state names**, one per wall image
+    /// ([`Self::images`]'s order): the wall's own on the 1×2 lane, each
+    /// chart's on the pair lane.
+    fn chart_points(&self, state: &[f64]) -> [Option<Point2<f64>>; 2] {
+        let at = |i: usize| match (state.get(i), state.get(i + 1)) {
+            (Some(&u), Some(&v)) => Some(Point2::new(u, v)),
+            _ => None,
+        };
+        match self {
+            Self::Implicit { .. } => [None, at(0)],
+            Self::Pair { .. } => [at(0), at(2)],
         }
     }
 
@@ -985,9 +999,45 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             from: a.at,
             to: b.at,
         };
-        self.certified(carrier, end, march_tol)
+        let branch = self.certified(carrier, end, march_tol)?;
+        // Two crossings at one point of space (a branch leaving a closed
+        // chart's seam and coming back to it from the far side) are no
+        // distance apart: the candidate between them is a point, which
+        // the certificate passes on either side of the seam, and it is
+        // no branch. Its image then stands at one crossing's chart point
+        // from end to end, so an image that does not run from its own
+        // crossing's chart point to the other's is refused, and the
+        // caller marches.
+        let (from, to) = (
+            self.operands.chart_points(&a.state),
+            self.operands.chart_points(&b.state),
+        );
+        let runs = [&branch.pcurve_a, &branch.pcurve_b]
+            .into_iter()
+            .zip(from.into_iter().zip(to))
+            .all(|(image, ends)| {
+                let (Some(image), (Some(from), Some(to))) = (image, ends) else {
+                    return true;
+                };
+                let (t0, t1) = image.knot_values().domain();
+                let (start, stop) = (image.eval(t0), image.eval(t1));
+                (start - from).norm() <= (start - to).norm()
+                    && (stop - to).norm() <= (stop - from).norm()
+            });
+        if !runs {
+            return Err(SsiError::UnsupportedCertificate {
+                what: HERMITE_IMAGE_ENDS,
+            });
+        }
+        Ok(branch)
     }
 }
+
+/// What the Hermite candidate's refusal says where its wall image does
+/// not run from its own crossing's chart point to the other's
+/// (`Ends::hermite`).
+pub(crate) const HERMITE_IMAGE_ENDS: &str = "the Hermite candidate's wall image does not run from its crossing's chart point to the \
+     far crossing's";
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
