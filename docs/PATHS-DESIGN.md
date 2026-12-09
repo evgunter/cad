@@ -2151,8 +2151,24 @@ shapes, plus `Closed`:
 | known | `Continued` | continued bearing |
 
 The outgoing bearing's mode lives in the type, so the joint kind is
-read off the type; the replay driver's `DynTip` has exactly these
-arms. Binders are written once, generic over the slots they do not
+read off the type. The outgoing slot is bounded by the incoming one,
+so the table is the impl list and a sixth shape cannot be named:
+
+```rust
+trait Outgoing<I> {}
+impl Outgoing<Absent> for Unbound {}
+impl Outgoing<Absent> for Written {}
+impl Outgoing<Known> for Unbound {}
+impl Outgoing<Known> for Written {}
+impl Outgoing<Known> for Continued {}
+struct Tip<I, O: Outgoing<I>> { /* private */ }
+```
+
+`Tip<Absent, Continued>` does not satisfy the bound, so a continued
+bearing without an incoming one is not a type, not a refused value.
+The replay driver's `DynTip` mirrors it as a nested enum, a start arm
+holding `Unbound` or `Written` and an after-the-start arm holding
+`Unbound`, `Written` or `Continued`, and has exactly these arms. Binders are written once, generic over the slots they do not
 touch; `.tangent()` and `.cusp()` exist only at the leg-end shape;
 the junction check reads the incoming bearing at the corner shape.
 Fields are private and binders and legs the only constructors. No
