@@ -2,11 +2,12 @@
 id: a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds
 kind: issue
 title: At Interval a cut cone's two section arcs are held as enclosures, which one_conic's lifted arm never reads as one value, so the body refuses on its cut cap where the f64 body holds
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
-refs: [two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic, a-balls-seam-meridians-in-one-bracket-are-not-one-plane-so-its-pole-refuses-at-interval, 7605]
+refs: [a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading]
+closed: 2026-12-09
 ---
 
 
@@ -155,3 +156,11 @@ splits, the same at both. Not re-run at 1e-12.
 lifted arm's brackets at a cone cap cut's two-arc vertex at `Interval`.
 Its one body, the half-turn cap cut, is also the P1's, and the wall's
 reading alone would likely release it. The row adds no body of its own.
+
+## Closed (2026-12-09, EMBEDCONE orchestrator)
+
+Subsumed. Every wall cut is `Embedded` at both scalars, and `one_conic`'s
+lifted arm is reached only at a cone cap cut's two-arc vertex, where the
+refusal at `Interval` is the cone wall's unread side. That is
+`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`,
+whose fix does not rest on `one_conic` (its re-measure says why).

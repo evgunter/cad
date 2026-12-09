@@ -2,10 +2,11 @@
 id: a-partial-revolves-cut-cone-refuses-departure-with-no-focal-row-on-its-section-arc
 kind: issue
 title: A partial revolve's frustum cut by a tilted plane refuses Departure after about 35,000 splits: its section arc on the cone is no focal row, so nothing of the cone's readings is reached
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-09
 ---
 
 
@@ -110,3 +111,9 @@ traced. The row's question is answered by the rows above: the arc is a
 focal row, so a missing focal row is not the cause on main.
 
 Not measured: ε rows other than the default.
+
+## Closed (2026-12-09, EMBEDCONE orchestrator)
+
+Answered on main (the section above): every section arc on the partial
+revolve's cone face is a `FocalSection` row, and all 128 asks (16 bodies,
+four poses, both scalars) are `Embedded`. No refusing pair is left.

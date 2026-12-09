@@ -1,7 +1,7 @@
 ---
 id: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
 kind: issue
-title: A wall and a cap that share two arcs of one conic and the vertex between them refuse at depth 0: corner_of names no corner where both of the vertex's edges are on the shared cell
+title: A cone wall and a cap that share two arcs of one section ellipse and the vertex between them refuse at depth 0: the wall reads its focal arcs as no curve, and no run crosses the cone's seam
 status: open
 opened: 2026-11-30
 priority: P1
@@ -243,3 +243,13 @@ verdict above changes. On the cap of the `f64` half-turn cut the arcs
 meet at one vertex only (their far ends are on the top rim at two
 vertices), so the far-end join does not apply, and `one_way` holds on a
 valid loop: that `Embedded` should stand. Likely, not run.
+
+## Disposition (2026-12-09, EMBEDCONE orchestrator)
+
+Narrowed to the cone and retitled: the cylinder's side is answered on main
+(PR 8747, `cylinder_run`). The fix reads the cone wall's two focal arcs as one
+run through the vertex across the seam, without resting on `one_conic`.
+`a-cones-section-arc-is-presented-as-a-curve-by-no-reading` (the focal form on
+`embed/cone-form`) is the half of that reading which presents a focal arc as a
+curve at all; it rides with this row at P1 and they land as one unit, this row's
+`CAP_CUT` bodies its verdict-bearing body.
