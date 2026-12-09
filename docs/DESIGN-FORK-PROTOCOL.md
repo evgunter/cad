@@ -82,3 +82,15 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
    forks are framed and reconciled. They live on a branch under
    `analysis/design-fork/`; an orchestrator with a fork in flight
    should not read them.
+8. **When Fable is unavailable** (Ev, in chat, 2026-12-09). If a Fable
+   designer cannot run because the account's Fable usage limit is
+   exhausted (a dispatch, or an agent mid-report, refused with the
+   limit error), the orchestrator asks Ev whether to weigh the fork on
+   Opus or to wait until the limit resets, stating the reset time, and
+   dispatches nothing in the Fable designer's place until Ev answers.
+   If Ev says proceed, every designer slot runs on Opus until the
+   limit resets, and **no draw is taken and no row is recorded for any
+   fork whose designers were dispatched during the outage**; the
+   `[ev]` PR still carries each designer's `For Ev` section, labelled
+   and unattributed. Draws resume, and rows are recorded again, with
+   the first fork dispatched after the reset.

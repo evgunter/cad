@@ -20,6 +20,11 @@ the Opus/Fable model comparison (`docs/MODEL-COMPARE-PROTOCOL.md`),
 under which a dual-tier unit's reviewers are one Opus and one Fable. Units whose
 reviews were already dispatched still finish here; nothing new enters.
 
+**Protocol note (Ev, in chat, 2026-12-09): Fable outage.** Rule 12
+added: this protocol's pairs are Opus-only, so a Fable outage does not
+touch them; where its instrument runs the second-reviewer experiment's
+pairs, that protocol's outage rule (no draws, no rows) governs.
+
 **Instrument note (Ev, in-chat, 2026-11-10): FABLE 5.2 RELEASE
 BOUNDARY.** Fable 5.2 released 2026-11-09. Every reviewer here is
 Opus 5.5, so the reviewing instrument does not cross the mark. What
