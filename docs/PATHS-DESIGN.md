@@ -74,49 +74,42 @@ not.
 
 **The state is what is known so far about the tip's position, about
 its incoming bearing and about its outgoing bearing, and nothing
-else.** These are three slots of knowledge, not properties of the
-tip: each says how much the program has fixed so far. The position
-is known from the entry on (`start(p)`). The two bearings are the
-two kinds of
-direction below ("incoming and outgoing directions are different
-kinds"):
+else.** Each of the three says how much the program has fixed so
+far, not a property of the tip. The position is known at every tip,
+from `start(p)` on. The two bearings are different kinds of
+direction:
 
-- **What is known so far about the incoming bearing** — the
-  direction the curve arriving at the tip has there — is: known at
-  every leg end, and nothing at the start. This is what separates
-  a plain point from a leg end. `.tangent()`, `.cusp()`, `.turn(δ)` and
-  the junction check read it; nothing sets it but the leg that
-  arrives.
-- **What is known so far about the outgoing bearing** — the
-  direction the next piece leaves along — has a MODE, which is what
-  it depends on:
-  - **unbound** (not yet known) — at the entry's plain point
-    (`start(p)`), and at every leg end before a director. A
-    self-aiming leg consumes an unbound outgoing bearing and derives
-    it from its own data;
-  - **absolute** — known independently of the incoming bearing:
-    `.angle`, `.toward`, and the entry's director;
-  - **relative** — known from the incoming bearing: `.tangent()`
-    (equal to it), `.cusp()` (its reverse) and `.turn(δ)` (turned
-    from it by δ).
-    Relative needs a known incoming bearing, which is why all three
-    are ill-typed at the start.
+- **The incoming bearing** is the direction of the curve arriving at
+  the tip. It is known at every leg end and absent at the start,
+  which is what separates a leg end from a plain point. Only the
+  arriving piece sets it. `.tangent()`, `.cusp()`, `.turn(δ)` and the
+  junction check read it.
+- **The outgoing bearing** is the direction the next piece leaves
+  along. Its mode says what it depends on:
+  - **unbound**: not known yet. This is the state at `start(p)` and
+    at every leg end until a director binds it or a self-aiming leg
+    derives it from its own data.
+  - **absolute**: known independently of the incoming bearing, from
+    `.angle` or `.toward`.
+  - **relative**: known from the incoming bearing, from `.tangent()`
+    (equal to it), `.cusp()` (its reverse) or `.turn(δ)` (turned from
+    it by δ). It needs an incoming bearing, so all three are
+    ill-typed at the start.
 
-The JOINT at the tip is part of what is known about the outgoing
-bearing's VALUE, not its mode and not a type: **smooth**
-(`.tangent()`), **reversed**
-(`.cusp()`), or **corner** (`.turn(δ)`, and `.angle`/`.toward` at a
-leg end). It affects no admissibility — every leg is admitted after
-any bound bearing — only the junction check at the leg that leaves
-the tip (§4 item 1): a corner must turn beyond tolerance, and smooth
-and reversed joints are constructed, with nothing to check. A smooth
-joint is declared by the verb `.tangent()`, never inferred from a
-turn that happens to be zero: `.tangent()` is not `.turn(0)`, and
-`turn(0)` refuses with `.tangent()` as its recourse, so a parameter
-sweeping through 0 never changes the loop's structure (every
-zero-turn joint is a declared tangent joint, 2026-09-02). At the
-start an absolute bearing makes no joint there; the seam check
-examines it at the close.
+The **joint** at the tip is part of the outgoing bearing's value, not
+its mode and not a type: **smooth** after `.tangent()`, **reversed**
+after `.cusp()`, and a **corner** after `.turn(δ)`, or after
+`.angle`/`.toward` at a leg end. It decides no admissibility (every
+leg is admitted after any bound bearing). Only the junction check at
+the leg that leaves the tip reads it (§4 item 1): a corner must turn
+beyond tolerance, and a smooth or reversed joint is constructed, so
+nothing is checked. A smooth joint is declared by `.tangent()`, never
+inferred from a turn that happens to be zero: `.tangent()` is not
+`.turn(0)`, and `turn(0)` refuses with `.tangent()` as its recourse,
+so a parameter sweeping through 0 never changes the loop's structure
+(every zero-turn joint is a declared tangent joint, 2026-09-02). An
+absolute bearing at the start makes no joint there; the seam check
+examines that joint at the close.
 
 **The walk carries that state and nothing else.** Between two steps
 the walk holds what is known so far about position and the two bearings, and no
