@@ -3874,27 +3874,50 @@ impl<T: Decide> Link<T> {
         }
         let mut read: Vec<(Point3<T>, T, Option<bool>)> = Vec::new();
         let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
+        // Where a stationary least is, is structure: a point scalar reads
+        // the candidate as the point it is, so a derivative of the least
+        // is the offset's at that point (the envelope's), not the root
+        // formula's, which a near-degenerate denominator blows up. A tie
+        // is a kink of the envelope, where the offset still moves along
+        // the segment, so it keeps its root's motion, the tie locus's. A
+        // double root is a tangent touch, where the envelope is smooth,
+        // and is read as stationary. An enclosure keeps every point it
+        // stands for.
+        let still = |t: T| t.point_value().map_or(t, T::from_computed);
+        let on_segment = |t: T| x0 + e * t.max(T::zero()).min(T::one());
+        let mut candidates = Vec::new();
         let tied = ties.into_iter().map(|t| (t, true));
         for (t, tie) in ts.into_iter().map(|t| (t, false)).chain(tied) {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            // Where a stationary least is, is structure: a point scalar
-            // reads the candidate as the point it is, so a derivative of
-            // the least is the offset's at that point (the envelope's),
-            // not the root formula's, which a near-degenerate denominator
-            // blows up. A tie is a kink of the envelope, where the offset
-            // still moves along the segment, so it keeps the tie's own
-            // motion: the root's derivative is the tie locus's. A double
-            // root is a tangent touch, where the envelope is smooth, and
-            // is read as stationary. An enclosure keeps every point it
-            // stands for.
+            candidates.push((t, tie));
+        }
+        let tie_points: Vec<(Point3<T>, T)> = candidates
+            .iter()
+            .filter(|&&(_, tie)| tie)
+            .map(|&(t, _)| (on_segment(t), t))
+            .collect();
+        for (t, tie) in candidates {
+            // A stationary candidate a tie joins is that kink (a piece's
+            // nearest point where two others tie, as about a symmetric
+            // edge), so it moves as the tie does: the tie's tangent, on
+            // its own value. A segment of points only; `s − still(s)` is
+            // that tangent alone.
             let t = if tie {
                 t
             } else {
-                t.point_value().map_or(t, T::from_computed)
+                let at = still(t);
+                let x = on_segment(at);
+                match tie_points
+                    .iter()
+                    .find(|&&(y, _)| point && joined(Distance::apart(x, y)))
+                {
+                    Some(&(_, s)) => at + (s - still(s)),
+                    None => at,
+                }
             };
-            let x = x0 + e * t.max(T::zero()).min(T::one());
+            let x = on_segment(t);
             match self.reading(x, rd) {
                 Ok((d, Some(true))) => read.push((x, -d, Some(true))),
                 Ok((d, held)) => read.push((x, d, held)),

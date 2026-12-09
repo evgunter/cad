@@ -450,14 +450,18 @@ fn at_contact_the_derivative_is_a_faces() {
 /// direction, at `Dual` against a central difference of the `f64`
 /// reading. A tie is a kink of the lower envelope, not a stationary
 /// point of either branch, so the tie's parameter moves with the ends.
-/// Red if the candidate is read with its parameter held fixed (the ridge
-/// reads `0.5` or `0` for `0.25`).
+/// On the first two ridges the ruling's nearest point is the tie too.
+/// Red if the tie is read with its parameter held fixed (the ridge reads
+/// `0.5` or `0` for `0.25`), or the ruling's nearest point there is.
 #[test]
 fn through_a_tie_the_derivative_is_the_total_one() {
     type D = Dual<f64>;
     let b = band();
     type Seg = (Point3<f64>, Vec3<f64>, Point3<f64>, Vec3<f64>);
-    let rows: Vec<(&str, Link<f64>, Link<D>, Seg, Option<f64>)> = vec![
+    // Each row: its name, the link at both scalars, the segment and a
+    // derivative by hand.
+    type Row = (&'static str, Link<f64>, Link<D>, Seg, Option<f64>);
+    let rows: Vec<Row> = vec![
         (
             "ridge, two planes",
             edge(false, 0.0),
