@@ -1,0 +1,33 @@
+census vertex refusals 356
+  census 175 UNATTRIBUTED
+  census 148 ('cone-wall two arcs (focalsection, unread)', 'f64')
+  census 16 ('cone-wall two arcs (focalsection, unread)', 'Interval')
+  census 9 ('other both-stuck Cone/Cone', 'f64')
+  census 8 ('cylinder-wall two arcs (one_conic false)', 'Interval')
+     23 a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families | UNATTRIBUTED
+     8 a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families | other both-stuck Cone/Cone
+     2 a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings | UNATTRIBUTED
+     1 a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings | other both-stuck Cone/Cone
+     12 a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound | UNATTRIBUTED
+     1 a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound | UNATTRIBUTED
+     30 a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound | UNATTRIBUTED
+     2 a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound | UNATTRIBUTED
+     23 a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round | UNATTRIBUTED
+     82 a_split_through_a_wrap_edges_vertex::a_split_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round | UNATTRIBUTED
+     46 reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces | cone-wall two arcs (focalsection, unread)
+     8 self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone | cone-wall two arcs (focalsection, unread)
+     12 self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim | cone-wall two arcs (focalsection, unread)
+     6 self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap | cone-wall two arcs (focalsection, unread)
+     12 self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall | cone-wall two arcs (focalsection, unread)
+     80 self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap | cone-wall two arcs (focalsection, unread)
+     8 self_intersection_proves_injectivity::a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold | cylinder-wall two arcs (one_conic false)
+suite (door asks in tests, not the census door)
+  suite 16 cone-wall two arcs (focalsection, unread)
+  suite 8 cylinder-wall two arcs (one_conic false)
+  suite 2 other both-stuck Cylinder/Plane
+     7 self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim | cone-wall two arcs (focalsection, unread)
+     1 self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap | cone-wall two arcs (focalsection, unread)
+     7 self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall | cone-wall two arcs (focalsection, unread)
+     1 self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap | cone-wall two arcs (focalsection, unread)
+     8 self_intersection_proves_injectivity::a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold | cylinder-wall two arcs (one_conic false)
+     2 self_intersection_proves_injectivity::a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold | other both-stuck Cylinder/Plane
