@@ -544,9 +544,13 @@ coordinates value-matching.
   item 6): `.tangent().arc_to(End { p: Start.arrives_tangent() })`
   constructs the departure and checks the arrival,
   `arc_onto(StartArrivesTangent)` supplies the arrival and
-  checks the departure. On the stadium itself the second would
-  derive a departure tangent to the incoming straight and refuse
-  `JunctionTurnWithinTolerance`, whose recourse names the first.
+  checks the departure. On the stadium itself, from the leg end
+  with no bearing yet, the second would derive a departure tangent
+  to the incoming straight and refuse `JunctionTurnWithinTolerance`,
+  whose recourse names `.tangent()`; after `.tangent()`,
+  `arc_onto(StartArrivesTangent)` is the checked row and closes the
+  stadium when its derived departure agrees with the continued
+  bearing.
 - Straight-run seam: a straight leg CONTINUING its run onto the
   entry is `.tangent().line_to(Start)` (§4, BOOL-11). `.tangent()`
   DECLARES the continuation, and the joint it mints is a declared
@@ -809,7 +813,8 @@ along a `Direction2` by a `Length` (`[variables.poses]`):
   segment (a `Zero` fit's run, a run N1 merges onto its neighbour) still
   has the start its construction gives it, though a name on it
   vanishes;
-- `Heading { piece, sense }` — a straight piece's ray, with or against
+- `Heading { piece, sense }` — the departure tangent of any drawn
+  piece (a straight's ray, an arc's start tangent), with or against
   it; `AlongTrace` is the same read off a traced face's tangent, and
   it names that face (and its crossing) as its own data: it does not
   read the face an earlier trace step ran onto.
@@ -821,7 +826,10 @@ writes one; after a plain-point entry (`Open.at(p)`) it is a read,
 as that piece's own data derive it (a straight's ray, an arc's start
 tangent, `arc_onto`'s chord-reflected departure). It is defined, not
 remembered: a step that reads `Start` reads that definition, after
-the first piece in program order, as every read is.
+the first piece in program order, as every read is. So
+`Open.at(p).fillet(Center{…}, r, Line::along(Start))` refuses as a
+read before the read piece is drawn: its arrival reads the
+departure of the very arc the step is drawing.
 
 A read is a definition, not an output: the profile keeps its one
 `profile` output, and a definition reading piece `s` may be read only by
@@ -1011,9 +1019,14 @@ direction; §2c's 2026-12-08 amendment.)
 reflected direction: a target at the tip is a degenerate chord
 (`DegenerateArcChord`); a direction along the chord ahead is a straight
 segment, not an arc; behind it is the full turn (`DegenerateArcChord`).
-Both ends tangent refuses at the departure, so the stadium stays
-`.tangent().arc_to(End { p: Start.arrives_tangent() })` and the
-both-ends-tangent seam stays the seam fillet's.
+From a leg end whose outgoing bearing is not yet known, an arc whose
+derived departure is tangent to the incoming curve refuses
+`JunctionTurnWithinTolerance` at the departure (recourse
+`.tangent()`). After `.tangent()` it is the checked row: on the
+stadium, `.tangent().arc_onto(StartArrivesTangent)` checks its
+derived departure against the continued bearing and closes when the
+data agree, as `.tangent().arc_to(End { p: Start.arrives_tangent() })`
+does from the other end.
 
 **What it is not.** Not a fillet verb and not an `ArcData` mode, so it
 has no fused form: an arrival direction on a fused arc would be met
@@ -1085,7 +1098,10 @@ arguments. Nothing else about the chain is knowable.** "What
 leg produced this point" is not a fact any verb can consult:
 being NURBS-adjacent, arc-adjacent, or line-adjacent is
 UNREPRESENTABLE knowledge, so no verb can branch on it, refuse
-on it, or silently depend on it. (The retired
+on it, or silently depend on it. [Current statement: §2, "The
+state is what is known so far …" and "The walk carries that
+state and nothing else", which adds the values the program
+names — `Start`, `Next`, a named definition.] (The retired
 `FilletCarrierUnsupported` wall was possible exactly because
 this axiom was not load-bearing in the ratified text — a
 carrier-aware refusal is unwritable under it.)
@@ -1635,7 +1651,8 @@ ends exactly at the anchor, so its recourse values both levers.
    otherwise move the geometry". `.tangent()` makes the joint exact
    by construction; an arc that aimed itself by a bulge, a
    through-point, a centre or an end tangent drops that datum for
-   `End`'s, and at the seam the declaration is the arrival token or
+   `End`'s, or keeps it and is checked (`DepartureOffDirection`),
+   and at the seam the declaration is the arrival token or
    the seam fillet. Both factors ride the payload as data; the
    message never forks on exactly-on vs in-band.
    A margin zero at tolerance whose cosine, levered by the same arm,
