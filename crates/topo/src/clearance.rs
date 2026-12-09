@@ -63,7 +63,10 @@
 //! Which finding is first is fixed by the walk's order
 //! ([`Sweep::run`]).
 //!
-//! # The one place a verdict is loose, stated at the door
+//! # Where a verdict is loose, stated at the door
+//!
+//! A verdict is loose in two places: the window, read one way, and a
+//! plane face's part of a cell, read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -82,8 +85,8 @@
 //! `Inside` and its stations are admitted with neither door asked
 //! (`Region::Whole`).
 //!
-//! So the looseness runs one way, and it is the safe way for a defect
-//! gate. `Holds` covers strictly more than the faces and is therefore
+//! So the window's looseness runs one way, and it is the safe way for a
+//! defect gate. `Holds` covers strictly more than the faces and is therefore
 //! sound about them. A violation's candidate offers the verifier only
 //! stations the faces' point doors place on the faces
 //! ([`Candidate::on_face_stations`]), so a witness is a pair of face
@@ -92,6 +95,26 @@
 //! cells, and the cells of a face whose point door does not read its
 //! region. [`BoundReport::decided`] counts the cells and witness
 //! stations the doors decided.
+//!
+//! **The second looseness runs the other way.** Under the injectivity
+//! question, a pair the cells' own supports leave open is read once
+//! more with each plane face's cell narrowed to the face's part of it
+//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! carrier past the corner too, which may reach a face the face itself
+//! stands clear of. That part is the injectivity arms' presentation of
+//! the cell, and a presentation drops points of the face
+//! ([`crate::injective`]'s *The ε concessions*): each within a few ulps,
+//! in the chart, of a line the boundary is placed on, within the band
+//! of a corner's other edge or of a vertex, or within `4ε` of a joint.
+//! So a pair this reading parts may hold face points that close to the
+//! boundary which the hull it read leaves out, and the verdict leans
+//! toward `Embedded` by that much: two faces whose dropped points come
+//! within a few ε of each other may read parted. The pair is parted only
+//! where the hulls' gap is decided `Positive` at the band
+//! ([`CLEARANCE_SUPPORT_GAP`]), so the faces' true separation is that
+//! gap less those few ε. Nothing in this reading checks the
+//! concessions: they are the presentation's, granted there, and a
+//! touching pair's certificate leans on them the same way.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -129,6 +152,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
+use std::rc::Rc;
 
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
@@ -679,9 +703,9 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
-    /// A face whose chart collapses an edge to a point (a null edge's
-    /// vertex) near a touching pair: the monotone arm reads no
-    /// collapsed spline chart.
+    /// A face whose chart collapses a side to a point (a null edge's
+    /// vertex, or one tier 3 placed on the chart's singular set) near a
+    /// touching pair: the monotone arm reads no collapsed spline chart.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -933,7 +957,7 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses an edge to its vertex {vertex:?} near a touching pair, and the \
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
                      monotone certificate reads no collapsed chart"
                 )
             }
@@ -2594,7 +2618,9 @@ where
         // faces' depths. Those are a fact of the faces, the same at
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
-        // split has made (`depth` counts the splits above a pair).
+        // split has made (`depth` counts the splits above a pair). The
+        // injectivity question then reads a plane face's part of its cell
+        // ([`parted_on_faces`]).
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
@@ -2602,7 +2628,8 @@ where
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
-            && along.unwrap_or_else(|| support(lo))
+            && (along.unwrap_or_else(|| support(lo))
+                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
         {
             r.below = Some(Reading::Clear);
         }
@@ -2724,9 +2751,9 @@ where
             }
             return ControlFlow::Continue(());
         }
-        // The injectivity question halves a cell along its length in
-        // metres; every other question keeps the relative rule its
-        // receipts were taken under.
+        // The injectivity question halves a cell by the touching rule
+        // ([`Axes::Metric`]); every other question keeps the relative rule
+        // its receipts were taken under.
         let axes = if self.injective {
             Axes::Metric
         } else {
@@ -2926,7 +2953,17 @@ fn meeting_stations<T: Real>(
 /// question depends only on the face and the cell.
 #[derive(Default)]
 struct LocalMemo {
-    seen: BTreeMap<(bool, usize, u64, u64, u64, u64), Local>,
+    seen: BTreeMap<CellKey, Local>,
+    /// Each plane face's part of a cell ([`parted_on_faces`]), read once.
+    parts: BTreeMap<CellKey, Option<Rc<[Point3<Interval>]>>>,
+}
+
+/// A cell of one side's window: the side, the window's index on it, and
+/// the cell's own bits ([`Cell::bits`]).
+type CellKey = (bool, usize, [u64; 4]);
+
+fn cell_key(side_b: bool, index: usize, c: Cell) -> CellKey {
+    (side_b, index, c.bits())
 }
 
 impl LocalMemo {
@@ -2938,18 +2975,35 @@ impl LocalMemo {
         c: Cell,
         band: Band,
     ) -> Local {
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
         self.seen
-            .entry(key)
+            .entry(cell_key(side_b, index, c))
             .or_insert_with(|| Local::of(&w.boundary, ball_of(&w.surface, c), band))
             .clone()
+    }
+
+    /// The corners of a plane face's part of the cell
+    /// ([`injective::plane_part_corners`]), read once per cell; `None`
+    /// off a plane, and wherever that reader reads none.
+    fn part<T: Real>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        c: Cell,
+        band: Band,
+    ) -> Option<Rc<[Point3<Interval>]>> {
+        // Off a plane nothing is read, so nothing is kept.
+        if !matches!(w.surface, Surface::Plane { .. }) {
+            return None;
+        }
+        let key = cell_key(side_b, index, c);
+        if let Some(part) = self.parts.get(&key) {
+            return part.clone();
+        }
+        let local = self.get(side_b, index, w, c, band);
+        let part = injective::plane_part_corners(&piece_of(w, c, &local), band).map(Rc::from);
+        self.parts.insert(key, part.clone());
+        part
     }
 }
 
@@ -3678,7 +3732,7 @@ enum Region {
 struct RegionMemo {
     /// The band every cell and station is decided at: the sweep's.
     band: Band,
-    seen: BTreeMap<(bool, usize, u64, u64, u64, u64), CellRegion>,
+    seen: BTreeMap<CellKey, CellRegion>,
     /// The witness stations the point doors were asked to place, by the
     /// same bitwise key, and where they placed them.
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
@@ -3704,14 +3758,7 @@ impl RegionMemo {
         w: &Window<'_, T>,
         c: Cell,
     ) -> CellRegion {
-        let key = (
-            side_b,
-            index,
-            c.u.0.to_bits(),
-            c.u.1.to_bits(),
-            c.v.0.to_bits(),
-            c.v.1.to_bits(),
-        );
+        let key = cell_key(side_b, index, c);
         if let Some(&known) = self.seen.get(&key) {
             return known;
         }
@@ -4963,15 +5010,19 @@ impl Cell {
 
     /// Whether two cells are one: the split rule's own bits.
     fn same_cell(&self, other: &Self) -> bool {
-        let bits = |c: &Self| {
-            [
-                c.u.0.to_bits(),
-                c.u.1.to_bits(),
-                c.v.0.to_bits(),
-                c.v.1.to_bits(),
-            ]
-        };
-        bits(self) == bits(other)
+        self.bits() == other.bits()
+    }
+
+    /// The cell's bounds' bits, which name it: every cell is a split of
+    /// its root window by the one rule, so two cells of a window with
+    /// one set of bits are one cell.
+    fn bits(&self) -> [u64; 4] {
+        [
+            self.u.0.to_bits(),
+            self.u.1.to_bits(),
+            self.v.0.to_bits(),
+            self.v.1.to_bits(),
+        ]
     }
 
     /// The relative width of each axis against the root window — the
@@ -5054,12 +5105,67 @@ fn separated_by_support<T: Real>(
     c: Interval,
     band: Band,
 ) -> bool {
-    support_separation((x, pair.a), (y, pair.b)).is_some_and(|d| {
+    let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+}
+
+/// [`separated_by_support`] over the hulls `ha` and `hb` of what is
+/// read of each cell.
+fn apart_by_support<T: Real>(
+    (x, a, ha): (&Window<'_, T>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, T>, Cell, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    support_separation((x, a, ha), (y, b, hb)).is_some_and(|d| {
         matches!(
             decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
             Ok(Sign::Positive)
         )
     })
+}
+
+/// **Whether two cells are apart by more than `c` along a direction,
+/// each plane face's cell read as the face's part of it**:
+/// [`apart_by_support`] over the corners of each plane face's part of
+/// its cell ([`injective::plane_part_corners`]). A side whose part is
+/// not read (a curved face, a cell whose ball is clear of its face's
+/// boundary, an unpresented cell) is read as its whole cell, as
+/// [`separated_by_support`] reads it, so a plane face's part may be read
+/// against a curved face's cell. Where neither side's part is read it
+/// is [`separated_by_support`]'s reading, which the caller has taken,
+/// and this answers `false`. A side whose face has no point in its cell
+/// parts the pair, and the other side is not read.
+///
+/// A face's part is read in its body's frame, the frame its boundary is
+/// lifted in, so only the injectivity question reads it: its two sides
+/// are one body. What the part leaves out is the presentation's ε
+/// concessions (the module docs' *Where a verdict is loose*).
+fn parted_on_faces<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let pair = task.pair;
+    let pa = locals.part(false, task.i, x, pair.a, band);
+    if pa.as_ref().is_some_and(|p| p.is_empty()) {
+        return true;
+    }
+    let pb = locals.part(true, task.j, y, pair.b, band);
+    if pb.as_ref().is_some_and(|p| p.is_empty()) {
+        return true;
+    }
+    if pa.is_none() && pb.is_none() {
+        return false;
+    }
+    let hull = |p: Option<Rc<[Point3<Interval>]>>, w: &Window<'_, T>, cell: Cell| {
+        p.and_then(Hull::part)
+            .unwrap_or_else(|| Hull::of(&w.surface, cell))
+    };
+    let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
+    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
 }
 
 /// **Whether two faces' depths part them by more than `c`**: a gap
@@ -5117,9 +5223,15 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
 /// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box.
+/// [`NurbsSurface::rect_net`] refuses, the cell's box; or the corners of
+/// a plane face's part of it ([`parted_on_faces`]).
 enum Hull {
+    /// Points whose convex hull holds what is read of the cell; never
+    /// empty, since only [`Hull::net`] builds one.
     Net(Vec<Point3<Interval>>),
+    /// The corners of a plane face's part of the cell, shared with the
+    /// walk's memo; never empty, since only [`Hull::part`] builds one.
+    Part(Rc<[Point3<Interval>]>),
     /// The carrier's point at the cell's centre, its two partials
     /// enclosed over the whole cell, and the cell's offset from the
     /// centre along each axis.
@@ -5134,6 +5246,18 @@ enum Hull {
 }
 
 impl Hull {
+    /// A net of `points`; `None` where there are none, which hold no
+    /// cell.
+    fn net(points: Vec<Point3<Interval>>) -> Option<Self> {
+        (!points.is_empty()).then_some(Self::Net(points))
+    }
+
+    /// A face's part of a cell read off its `corners`; `None` where there
+    /// are none, a cell holding no point of its face.
+    fn part(corners: Rc<[Point3<Interval>]>) -> Option<Self> {
+        (!corners.is_empty()).then_some(Self::Part(corners))
+    }
+
     fn of(surface: &Surface<Interval>, c: Cell) -> Self {
         let Some(net) = surface.spline_chart() else {
             let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
@@ -5148,10 +5272,9 @@ impl Hull {
                 v: span(c.v) - point(mv),
             };
         };
-        match net.rect_net(c.u, c.v) {
-            Some(points) => Self::Net(points),
-            None => Self::Box(c.enc),
-        }
+        net.rect_net(c.u, c.v)
+            .and_then(Self::net)
+            .unwrap_or(Self::Box(c.enc))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5159,7 +5282,8 @@ impl Hull {
     /// With every restricted weight certified positive (which
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
-    /// linear `⟨P, n⟩` lies in the hull of its values at them.
+    /// linear `⟨P, n⟩` lies in the hull of its values at them; so does
+    /// each point of a plane face's part of the cell, of its corners.
     ///
     /// An analytic chart is smooth, and the cell is convex, so for each
     /// `(u, v)` of the cell the mean-value theorem, applied to
@@ -5180,7 +5304,12 @@ impl Hull {
                 .iter()
                 .map(|&p| at(p))
                 .reduce(geom_core::SpanLocate::enclosure_hull)
-                .unwrap_or_else(|| unreachable!("`rect_net` answers no empty net")),
+                .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
+            Self::Part(ref corners) => corners
+                .iter()
+                .map(|&p| at(p))
+                .reduce(geom_core::SpanLocate::enclosure_hull)
+                .unwrap_or_else(|| unreachable!("a part is never empty: Hull::part builds it")),
             Self::Jet {
                 at: p,
                 du,
@@ -5202,10 +5331,11 @@ impl Hull {
 /// line between the two boxes' centres — and only chooses: the bound is
 /// true along any `n`, so `n` itself is not certified. The raw compares
 /// here are that choice and each direction's choice of orientation;
-/// neither decides anything. `None` where no direction is finite.
+/// neither decides anything. `None` where no direction is finite. Each
+/// support is read off the cell's hull as the caller hands it.
 fn support_separation(
-    (x, a): (&Window<'_, impl Real>, Cell),
-    (y, b): (&Window<'_, impl Real>, Cell),
+    (x, a, ha): (&Window<'_, impl Real>, Cell, &Hull),
+    (y, b, hb): (&Window<'_, impl Real>, Cell, &Hull),
 ) -> Option<Interval> {
     let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let normal = |s: &Surface<Interval>, c: Cell| {
@@ -5218,7 +5348,6 @@ fn support_separation(
         mid(b.enc.y) - mid(a.enc.y),
         mid(b.enc.z) - mid(a.enc.z),
     );
-    let (ha, hb) = (Hull::of(&x.surface, a), Hull::of(&y.surface, b));
     [normal(&x.surface, a), normal(&y.surface, b), centres]
         .into_iter()
         .filter(|n| n.checked_nonzero_length().is_ok())
@@ -5266,15 +5395,84 @@ enum Axes {
     /// The axis of greatest relative width against the root window: the
     /// distance test's rule ([`split`]).
     Relative,
-    /// The axis of greatest extent in metres at the cell's centre: a
-    /// touching pair's, whose certificates fail on what the surface does
-    /// along its length, not across a narrow strip. Where the chart
-    /// collapses in the cell — an axis whose speed at one of the cell's
-    /// nine stations is under an eighth of its most, as at a cone's apex
-    /// — the relative rule instead: there the length across shrinks with
-    /// the length along, so metres alone would only ever halve toward
-    /// the collapse and never narrow the turn the certificates need.
+    /// A touching pair's rule. Where the cell's chart line turns a
+    /// [`TURN_FLOOR`] or more along one axis only, that axis, whatever its
+    /// metres: this outranks the collapse rule below. Else, where the
+    /// chart collapses in the cell — an axis whose speed at one of the
+    /// cell's nine stations is under an eighth of its most, as at a
+    /// cone's apex — the relative rule: there the length across shrinks
+    /// with the length along, so metres alone would only ever halve
+    /// toward the collapse and never narrow the turn the certificates
+    /// need. Else the axis of greatest extent in metres at the cell's
+    /// centre, since the certificates mostly fail on what the surface
+    /// does along its length, not across a narrow strip.
     Metric,
+}
+
+/// **The turn along one axis alone that a touching cell is halved on
+/// first**, in radians ([`Axes::Metric`], [`turned_axis`]): a tenth
+/// short of a quarter turn.
+///
+/// A touching pair is read across its shared side by the sign of a
+/// separator's derivative over the whole cell, and the face leaves the
+/// separator along its heading at that side. Where the chart line across
+/// turns a quarter turn it runs square to that heading, so the
+/// derivative can vanish in the cell, and halving the other axis never
+/// narrows that turn. A half tube thin against its length is the case
+/// that needs it: its cell holds both of the face's seams as opposite
+/// sides, which no presentation reads (`injective`'s `zero_of`), and
+/// metres would halve it along its length until it is about as long as
+/// the tube is round. Cut between its seams, it is read along its length
+/// under the plane through them.
+///
+/// Why short of a quarter turn: halving a whole-turn chart lands a cell
+/// on exactly a quarter turn, where a floor at a quarter turn would be
+/// decided by the rounding of [`turn_of`]'s reading. The floor is set
+/// between the eighth and the quarter turns that whole-turn halvings
+/// land on, so none of their cells sits near it. A chart short of a
+/// whole turn lands cells elsewhere: the nearest above the floor read
+/// about 0.955 of a quarter turn, some 6% over it (an arc spine short of
+/// a full turn, the S-duct, a windowed tube's caps), and the nearest
+/// below it 0.81. Either side is sound, since an axis choice decides
+/// nothing; only the cost moves.
+///
+/// It does not reach every cell holding two shared sides opposite each
+/// other. Where they are less than the floor apart across, as on a narrow
+/// sector of a tube, metres still choose
+/// (`work/embedwalk/a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length.md`).
+const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
+
+/// A chart line's unit direction from its derivative's enclosure, read
+/// at its midpoints; `None` where it does not normalise (a collapsed
+/// side).
+fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
+    let [x, y, z] = [d.x, d.y, d.z].map(|c| geom::mid_param(c.lo(), c.hi()));
+    let n = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
+    let unit = [x / n, y / n, z / n];
+    unit.iter().all(|c| c.is_finite()).then_some(unit)
+}
+
+/// **How far a chart line turns** over three directions along it, at its
+/// two ends and its midpoint: the two angles between them, summed. It
+/// chooses an axis and decides nothing, so it reads at `f64`; a line
+/// with a direction that does not normalise turns `0`, and the metric
+/// rule's own collapse reading takes it.
+fn turn_of(ds: [Option<[f64; 3]>; 3]) -> f64 {
+    let angle = |a: [f64; 3], b: [f64; 3]| {
+        Real::acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0))
+    };
+    match ds {
+        [Some(a), Some(b), Some(c)] => angle(a, b) + angle(b, c),
+        _ => 0.0,
+    }
+}
+
+/// The axis a cell is halved on by its turn alone (`true` for `v`): the
+/// one that turns [`TURN_FLOOR`] or more where the other does not;
+/// `None` where both do or neither does.
+fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
+    let (u, v) = (tu >= TURN_FLOOR, tv >= TURN_FLOOR);
+    (u != v).then_some(v)
 }
 
 /// The axis `cell` of `root` is halved on: `true` for `v`.
@@ -5283,23 +5481,26 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
             let stations = |(lo, hi): (f64, f64)| [lo, geom::mid_param(lo, hi), hi];
+            let jets =
+                stations(cell.u).map(|u| stations(cell.v).map(|v| root.surface.point_jet(u, v)));
             let (mut u_least, mut u_most) = (f64::INFINITY, 0.0f64);
             let (mut v_least, mut v_most) = (f64::INFINITY, 0.0f64);
-            for u in stations(cell.u) {
-                for v in stations(cell.v) {
-                    let j = root.surface.point_jet(u, v);
-                    let (su, sv) = (j.du.norm().hi(), j.dv.norm().hi());
-                    (u_least, u_most) = (u_least.min(su), u_most.max(su));
-                    (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
-                }
+            for j in jets.iter().flatten() {
+                let (su, sv) = (j.du.norm().hi(), j.dv.norm().hi());
+                (u_least, u_most) = (u_least.min(su), u_most.max(su));
+                (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
+            }
+            // The `u` line at the middle `v` station, and the `v` line at
+            // the middle `u` one.
+            let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
+            let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
+            if let Some(axis_v) = turned_axis(tu, tv) {
+                return axis_v;
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
                 cell.relative(root)
             } else {
-                let j = root.surface.point_jet(
-                    geom::mid_param(cell.u.0, cell.u.1),
-                    geom::mid_param(cell.v.0, cell.v.1),
-                );
+                let j = &jets[1][1];
                 (
                     j.du.norm().hi() * (cell.u.1 - cell.u.0),
                     j.dv.norm().hi() * (cell.v.1 - cell.v.0),
@@ -5343,8 +5544,7 @@ const LEAN: f64 = 2.0;
 /// reading presents them. One axis only: cut on both, the corner is at
 /// the four quarters' common corner, and each quarter holds the face
 /// opposite it across a vertex alone. The axis is the one halving
-/// would take ([`Axes::Metric`]), so the cell still narrows along its
-/// length.
+/// would take ([`Axes::Metric`]).
 fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
     let (axis, (lo, hi)) = if axis_v {
         (Axis::V, cell.v)
@@ -5411,8 +5611,8 @@ fn split_by<T: Real>(
     }
 }
 
-/// **A cell paired with itself, split**: the cell halved on its
-/// metrically longer axis ([`Axes::Metric`]), and the three pairs of its
+/// **A cell paired with itself, split**: the cell halved on the axis the
+/// touching rule takes ([`Axes::Metric`]), and the three pairs of its
 /// halves — each against itself and the two against each other. `None`
 /// where the axis cannot be bisected.
 fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3]> {
@@ -9965,5 +10165,62 @@ mod loop_hull_rows {
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
+    }
+}
+
+/// **The turn rule's readings** ([`turn_of`], [`turned_axis`]): what a
+/// touching cell is halved on by its turn alone.
+#[cfg(test)]
+mod turn_rows {
+    use super::{Interval, Vec3, direction, turn_of, turned_axis};
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+
+    /// The unit direction at `a` radians round a circle, as a derivative.
+    fn at(a: f64) -> Option<[f64; 3]> {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        direction(Vec3::new(p(-a.sin()), p(a.cos()), p(0.0)))
+    }
+
+    /// A circle's arc turns its angle, read to rounding; a line, none.
+    #[test]
+    fn an_arc_turns_its_angle_and_a_line_none() {
+        for (span, what) in [
+            (FRAC_PI_4, "an eighth turn"),
+            (FRAC_PI_2, "a quarter turn"),
+            (PI, "a half turn"),
+        ] {
+            let t = turn_of([at(0.0), at(span / 2.0), at(span)]);
+            assert!((t - span).abs() < 1e-12, "{what} reads {t}");
+        }
+        let line = turn_of([at(0.3), at(0.3), at(0.3)]);
+        assert!(line.abs() < 1e-12, "a line turns nothing: {line}");
+    }
+
+    /// A direction that does not normalise (a collapsed side) turns the
+    /// line nothing, and the metric rule's collapse reading takes it.
+    #[test]
+    fn a_collapsed_direction_turns_nothing() {
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let none = direction(Vec3::new(zero, zero, zero));
+        assert!(none.is_none(), "a zero derivative has no direction");
+        assert_eq!(turn_of([at(0.0), none, at(PI)]), 0.0);
+    }
+
+    /// The axis that alone turns a quarter turn is halved, whichever it
+    /// is; where both turn so or neither does, metres choose. A quarter
+    /// turn as read, rounding and all, reaches the floor, and an eighth
+    /// turn does not.
+    #[test]
+    fn the_axis_that_alone_turns_a_quarter_turn_is_halved() {
+        let quarter = turn_of([at(0.0), at(FRAC_PI_4), at(FRAC_PI_2)]);
+        let eighth = turn_of([at(0.0), at(FRAC_PI_4 / 2.0), at(FRAC_PI_4)]);
+        assert_eq!(turned_axis(quarter, 0.0), Some(false), "u alone turns");
+        assert_eq!(turned_axis(eighth, quarter), Some(true), "v alone turns");
+        assert_eq!(turned_axis(quarter, PI), None, "both turn: metres choose");
+        assert_eq!(
+            turned_axis(eighth, 0.0),
+            None,
+            "neither turns: metres choose"
+        );
     }
 }

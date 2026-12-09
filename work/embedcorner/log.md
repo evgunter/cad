@@ -1957,3 +1957,62 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **The track stays `active` while this orchestrator shepherds the in-flight stack**, 8188 → 8195 → 8191: Ev merges 8188, then I merge the other two on green. Finishing in-flight units is not working the tail. Once the stack lands, the track goes `ready`, since the P2 rows are dispatchable.
   - B (P2, `a-plane-face-whose-every-vertex-lies-in-one-cell-…`) is left for a successor. It carries a design question.
   - Check-ins drop to hourly.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 12:58Z — **8188 re-merged main three times while it waited on Ev**: at 01:55Z, 04:58Z and 12:11Z, each time on `scripts/gates/lever-fixtures.counts`.
+  - That file is a running count, and every main merge adding a topo fixture lever bumps it. The lane sets it each time from the gate's own reading.
+  - **The last merge brought EMBEDCHART's PR 8681** (`notch_apart` in `departure`, among others; see EMBEDCHART's note above). The lane re-ran 440 topo rows, the four witnesses and the plate row: no verdict moved.
+  - One fix outside the conflict: 8681's notch row now builds its `Corner` with `lens: false`.
+  - Head `ed25b5ddbd`, CI green, commented for Ev.
+  - When 8195 and 8191 restack after Ev's merge, their lanes re-run against 8681 too, and say what moved.
+
+- 2026-12-07 — **EMBEDCHART's four-walls reading touches this track's reach code, parked on `embedchart/plane-four-walls` @ `fee65f4046`** (row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, parked behind `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - `beside_wall`, `unread_corners` and `graph_read`'s walls-beside each get an additive `beside_leave` arm: a straight wall beside the read curve that ends at the corner's vertex is told by `leaving_edge` (the corner's other-edge test, generalized), not by `graph_beside`.
+  - A vertex with three or four walls, two of them a readable corner and the rest straight, is typed `Local` instead of `Structural` (`beside_read`).
+  - No existing reading changes. Measured on the two witnesses only: the census door is unchanged. The presentation suite and the tour are owed when it lands.
+- 2026-12-07 — **EMBEDCHART's `embedchart/periodic-both-shared` widens a corner reading this track's typing reads** (row `a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run`).
+  - A cylinder's corner of two shared conic arcs at a straight angle, the other under a turn (`cylinder_run`), now has `Reading::Curve` (one run through the vertex), in `reading_in`'s both-shared arm and `graph_read`'s `runs_on`.
+  - `corner_read` / `unread_corners`, read by `beside_curve`, therefore no longer type such a vertex `Structural` at once: it is presented, or `Local` where a cell does not read it, and splits deeper.
+  - `unsigned_against` is unchanged (it reads only `Reading::Conic`).
+  - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
+
+- 2026-12-08 23:30Z — **8188 re-run against EMBEDCHART's PR 8747 (`periodic-both-shared`), which landed on main at 05:27Z after 8188's green head `0171960325`.**
+  - The merge itself was clean, so the hourly merge-tree check passed, but that check could not see that a heads-up branch reaching 8188's own `corner_read`/`unread_corners` path had landed. **CLASS:** a shepherding check tests whether every announced heads-up branch has landed, not only whether the PR still merges. Hourly check-ins from 06:00Z to 21:45Z missed it; the 22:45Z check caught it.
+  - The lane merged main (`2ad337dfe1`); the counts file was unchanged. One fix on top: 8747's `seam_corner` row now builds its `Corner` with `lens: false`.
+  - The lane re-ran all 518 `injective::` rows, the four witnesses and the plate row: no verdict moved. The plate's `Budget{Depth 40}` half kept its verdict, but its split receipts moved to 430/448/430/522 (from 406/464/406/526). That is likely 8747's cylinder reading changing which cells split; it was not traced.
+  - Head `5998e94327`, CI green on every job, commented for Ev (issuecomment-7534664986).
+  - 8195 and 8191 re-run against 8681 and 8747 when they restack.
+
+- 2026-12-09 02:45Z — **8195 restacked onto 8188 @ `5998e94327` ahead of Ev's merge** (stack, don't wait). The move had left 8195 dirty against its base.
+  - The one conflict, in `present_corner`'s both-arcs-shared paragraph, was doc-only and keeps both sentences.
+  - `reading_in` still asks `both_arcs` before 8747's Both branch. So a Both corner of one conic that fails the w-join or `one_way` still has no reading; it does not fall through to `cylinder_run`.
+  - Head `1debfc38f9`, CI green. No verdict moved through 8195:
+    - topo `injective`/`tied_vertex`/`tier3` 611/611;
+    - the census door is identical between base and head.
+  - The split row's mix (8 Budget and 2 Edge, out of 32 Vertex, since the census before 8469) comes from main's side (8469/8681/8747). Not separated.
+  - **CLASS: `scripts/run-gates.sh` does not cover rustdoc.** It runs `scripts/gates/*.sh`; `scripts/doc-gate.sh` is a separate step of CI's `lint` job.
+    - A lane that reports "run-gates clean" can still go red on doc-gate. 8195's first push (`e019e97b64`) did: a link to `graph_of`, which main has made `#[cfg(test)]`.
+    - Briefs from here name `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` beside `run-gates.sh`.
+  - 8191's lane was sent to restack on the new head.
+
+- 2026-12-09 03:40Z — **8191 restacked onto 8195 @ `1debfc38f9`**. Head `b10f6fc561`, CI green on every job. **The whole stack (8188 → 8195 → 8191) is now current with main as of 8747 and waits only on Ev's merge of 8188.**
+  - One non-test line changed: 8681 added `Through.notch`, and 8191's join branch in `through_of` builds a `Through`, so it gains `notch: false`.
+    - A join is a corner of an edge with itself, with no other edge past the vertex, so it is never a notch. This is the same default as `through_of`'s own path.
+    - Mechanical, so no census re-run.
+  - Runs on the new head, all green:
+    - topo `injective::` 547/547 at ε 1e-9, 1e-6 and 1e-12;
+    - the four tied-vertex rows, the alone row among them (plate, both halves and the 16 alone all `Embedded`);
+    - fmt, clippy, `run-gates.sh`, `doc-gate.sh --workspace-pass --skip-viewer-toolkit` and `work.py lint`.
+
+    No verdict moved.
+  - **CLASS: `scripts/gates/lever-fixtures.counts` can auto-merge silently to a wrong number.** When both sides bump the same count by the same step (366 → 368 each), git sees one identical change and keeps 368, but the true count is 370.
+    - The `lever-fixtures` gate catches it, so a merge that runs `run-gates.sh` is safe.
+    - A merge that trusts a clean git merge for this file is not.
+    - Lanes set it from the gate's reading even when git reports no conflict.

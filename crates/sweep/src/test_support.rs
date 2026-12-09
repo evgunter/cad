@@ -221,7 +221,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// cells across, between two section-ellipse arcs whose plane faces have
 /// no interior point, so each joins the points of its arc freely and
 /// the tessellation splits sides of them where the patches join. One home
-/// for `mesh`'s trimmed-lane and join rows and `editor_core`'s pick-memo
+/// for `mesh`'s chart-lane and join rows and `editor_core`'s pick-memo
 /// row.
 ///
 /// # Panics
@@ -883,8 +883,8 @@ pub fn ball_poled_z_at<T: Decide + topo::AtRestPolicy>(r: T, c: Vec3<T>, tol: To
 /// axis, and a plane×sphere section is polar for the ball's chart only
 /// when the plane is normal to that axis. A pip is cut by a face plane,
 /// so its ball is charted with the pole along that face's normal and
-/// the section stays polar by construction, which keeps its faces
-/// inside the iso-rectangle inventory the tessellator walks.
+/// the section stays polar by construction: each face is a band between
+/// two latitudes of its own chart.
 /// [`ball_poled_y`] and [`ball_poled_z`] name the two poles suites use
 /// most; this door takes any.
 pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> {

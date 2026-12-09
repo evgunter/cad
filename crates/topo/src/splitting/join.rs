@@ -1649,6 +1649,7 @@ mod torn_hop_rows {
                         on_margins: SecondaryMap::new(),
                         lies: std::collections::BTreeMap::new(),
                         on_lines: Vec::new(),
+                        one_run: Vec::new(),
                     },
                     edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),

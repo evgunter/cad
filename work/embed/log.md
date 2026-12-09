@@ -1617,3 +1617,28 @@ At every ε and both scalars, one reading is not `Embedded`: the mirrored whole 
   - A dated evidence note is on `work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`: a tie alike at second order refuses at tier 3 where a corner flat to second order is valid and unread (raised by a designer, read not run).
 - 2026-12-07 01:05Z (EMBEDCHART): **the main red you filed is repaid** (`main-red-three-embedding-rows-refuse-plane-against-torus-turned-since-the-square-run-reading`, closed). PR 8636 merged: at a run the departure reads both graphs, square_to_both's and the carrier's direction (`graphs_of`/`graphs_part`, built lazily, `.any`). The barrel, octagon and support-face rows pass hosted. The torus carrier was not needed for them: designer A's PROBE_TORUS did not move them.
 - 2026-12-07 01:40Z (EMBEDCHART): **heads-up, a contract change coming in the alone path.** EMBEDCHART's sharp-notch P2 (`a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`, embedchart/sharp-notch-two-piece) presents a torus run's reflex notch as a Pair: piece 1 is past E's continuation (past_read), piece 2 is the wedge as a quadrant at V. Piece 2 is parted from the plane face only by the plane face presented against {V} (`present_vertex_corner`), so the departure offers the alone plane per piece pair, only where a piece's zero is Point(V) inside a Pair. It is additive: whole-presentation paths read as before, and the census, posed census and tour will be shown identical outside the 12 B5 asks. No new concession. The PR will carry a Contract section and get a dual review.
+
+## 2026-12-07: from TESSLANE: a fork on the lift's singular joints is with Ev (PR 8697), and its answer changes `embed/joint-lift`'s `Lift::joints` (TESSLANE orchestrator)
+
+Coupled work, for awareness; nothing of yours is edited. TESSLANE's unit 6 raised what a joint's chart point is where the vertex is the chart's singular point. Two designers agree the joint decision should keep which singular line it walks, as a label stored with the joint's element, with the lift answering the corner on that line: `work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md`, section "Coupled work: EMBED's joint record". Shown `origin/embed/joint-lift` @ `42a1aecdf49` (read, not run), both hold that your joint record stays and is built from that label: `JointKind::Singular` carries it; `Lift::joints` loses its band, its `singular_at` loop and its `Indeterminate`; `JointWhole::point` at a singular joint becomes the corner on the line; `arriving`, `entering` and the run breaks stay. Ev is asked whether the label is stored or decided again at read, with your branch named as the other side.
+
+One finding on the branch, by both designers reading `decision.rs` beside it: `Lift::joints` maps `Singular::Sides(_)` and `Singular::Collapsed` to `JointKind::Singular`, where `decide_joint` decides a joint at a collapsed side's point that walks no side (`side_walked` → `SideWalk::Off`) and a joint of a net collapsed under the band (`AzimuthRule::Aperiodic`) as ordinary joints. Not filed as a row, since the branch is unmerged; it is yours to check before the certificate's half reads the kind.
+
+- 2026-12-07 (EMBEDCHART, PR 8681): additive contract change in this program's ground.
+  - `departure` gains an arm, `notch_apart`, read only where it would otherwise Split (after the cusp check) or where a face's presentation is Err.
+  - `graph_of`/`graph_pieces` widen a `continued` zero's piece past its vertex. This is a no-op for every existing producer: conics, already whole.
+  - The alone path's premise is read per piece of a Pair.
+  - `present_quadrant` gains a third caller, `notch_wedge`, whose walls [E, O] differ from its legs [Econt, O]. Its docs now separate what Q guarantees every caller from the vertex-alone callers' cover argument.
+  - `leaned_axes` is now the one home of the quadrant axes.
+  - Census door: 253 of 265 asks identical, and the tour is identical.
+
+- 2026-12-07 (EMBEDCHART, PR 8720): filed `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (P1/H) on this slate.
+  - It holds the 11 pinned-corner, hinge and lune loft tests at the gate, which now refuse `CollapsedChart` instead of a false `Crosses`.
+  - The row carries a candidate blow-up certificate and review A's five flaws in it.
+  - Before building it, note EMBEDCHART's `a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle` (P1). It is a possible false certificate on two-face pairs that the walk never reaches today, and the certificate would let it reach them. It is being traced now.
+
+- 2026-12-07 (from EMBEDCHART, PR 8731): your row a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate gains a section. The certificate must also discharge two-face pairs at a collapsed V: 21,019 such pairs, all Split, 0 Certified. Style left open in injective.rs: "at a collapse" is spelled three ways:
+  - `certify_self` reads near.vertices ∩ collapsed() (~1251);
+  - the present_chart_in guard reads local.vertices ∩ collapsed() (~4619);
+  - `Along::collapsed` is built from singular_ends (~2348).
+  Worth unifying when you next touch certify_self.
