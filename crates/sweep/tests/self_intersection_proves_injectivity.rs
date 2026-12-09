@@ -10223,23 +10223,27 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     }
 }
 
-/// **A cone cut out through its base settles its census, at both
-/// scalars, in every placement.** The section's ellipse arc ends on the
-/// base rim at two vertices, which it shares with the two rim arcs the
-/// wall's wrap edge leaves, and the census reads each such pair's
+/// **A cone cut out through its base or its cap settles its census, at
+/// both scalars, in every placement.** Through the base, the section's
+/// ellipse arc ends on the base rim at two vertices, which it shares
+/// with the two rim arcs the wall's wrap edge leaves; through the cap,
+/// its arcs end on the top rim and on the chord the cut leaves across
+/// the cap, in the arcs' own plane. The census reads each such pair's
 /// meetings ([`topo::validate_pseudomanifold`]): at the shared ends
-/// alone. The ellipse is held at its anchor, its arc's middle, which is
-/// where its height over the base plane crests, so the slope its roots
-/// on that plane are posed on is zero there and its `Interval`
-/// enclosure straddles zero. Red where the roots are read through both
-/// sides of that slope's sign at once: each root's enclosure is then
-/// most of the turn, and the census escalates on
-/// `curve_pair_pose_root_gap` with a gap enclosure of `[0, 2.97]`,
-/// far from the band. Below ε = 1e-11 the mirror's rows are not
-/// completed on the grid ([`a_cone_cut_out_through_its_base_holds_in_every_placement`]),
-/// and that leg is skipped.
+/// alone. An arc is held at an anchor where the residual its roots are
+/// solved on crests (its height over the base plane; its distance from
+/// the chord), so the slope those roots are posed on is zero there and
+/// its `Interval` enclosure straddles zero. Red where
+/// the roots are read through both sides of that slope's sign at once:
+/// each root's enclosure is then most of the turn, and the census
+/// escalates on `curve_pair_pose_root_gap` through the base (a gap
+/// enclosure of `[0, 2.97]`, far from the band) and refuses on
+/// `curve_pair_pose_level_arc` through the cap. Below ε = 1e-11 the
+/// mirror's rows are not completed on the grid
+/// ([`a_cone_cut_out_through_its_base_holds_in_every_placement`]), and
+/// that leg is skipped.
 #[test]
-fn a_cone_cut_out_through_its_base_settles_its_census_in_every_placement() {
+fn a_cone_cut_out_through_its_base_or_its_cap_settles_its_census_in_every_placement() {
     fn settles<T: Scalar>(what: &str, body: &Body<T>) {
         let found =
             topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
@@ -10250,11 +10254,12 @@ fn a_cone_cut_out_through_its_base_settles_its_census_in_every_placement() {
     }
     let tight = tol().eps() < 1e-11;
     for pose in SPLIT_POSES {
-        for (grid, cut) in [(false, THROUGH_BASE), (true, THROUGH_BASE_ON_GRID)] {
-            let what = format!(
-                "the base cut {} the grid {pose:?}",
-                if grid { "on" } else { "off" }
-            );
+        for (what, grid, cut) in [
+            ("the base cut off the grid", false, THROUGH_BASE),
+            ("the base cut on the grid", true, THROUGH_BASE_ON_GRID),
+            ("the cap cut", false, CAP_CUT),
+        ] {
+            let what = format!("{what} {pose:?}");
             settles(&format!("{what} at f64"), &split_cone::<f64>(cut, pose));
             let at_interval = format!("{what} at Interval");
             match try_split_cone::<Interval>(cut, pose) {
