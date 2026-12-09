@@ -322,8 +322,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<usize>(valence);
             "valence"
         }
-        UnbuiltEnd::DependentNormals { vertex } => {
+        UnbuiltEnd::DependentNormals { vertex, margin } => {
             named::<VertexKey>(vertex);
+            named::<Option<ClassifiedMargin>>(margin);
             "dependent_normals"
         }
         // Not a corner at all, and the one tag whose recourse names a
@@ -345,8 +346,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
         }
-        UnbuiltEnd::FeetCross { edge } => {
+        UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
+            named::<ClassifiedMargin>(margin);
             "feet_cross"
         }
         UnbuiltEnd::RunOut {
@@ -387,6 +389,40 @@ fn blend_site_and_convexity_are_matchable(
         Convexity::Concave => false,
     };
     (where_it_broke, removes_material)
+}
+
+/// A definite blend refusal's margin, read whole: the `Sign` it decided
+/// is the branch a caller takes (a decided Zero is one a tighter
+/// tolerance passes).
+fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
+    let ClassifiedMargin {
+        predicate,
+        reading,
+        band,
+        sign,
+    } = margin;
+    named::<&'static str>(predicate);
+    named::<MarginDiag>(reading);
+    named::<Band>(band);
+    match sign {
+        Sign::Negative => "negative",
+        Sign::Zero => "zero",
+        Sign::Positive => "positive",
+    }
+}
+
+/// `SpineUnsupported`'s and `ChamferArmUnsupported`'s reason, and
+/// `KnifeEdge`'s.
+fn pair_miss_and_knife_refusal_are_matchable(
+    miss: PairMiss,
+    knife: KnifeRefusal,
+) -> (&'static str, f64) {
+    let why = match miss {
+        PairMiss::Kinds => "kinds",
+        PairMiss::NotCoaxial(margin) => classified_margin_is_matchable(margin),
+    };
+    let KnifeRefusal::NoRoom { radius } = knife;
+    (why, radius)
 }
 
 /// `BlendError::Escalated`'s decision: which question could not be
@@ -670,6 +706,27 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         "corner_independence"
     );
     assert_eq!(breach_is_matchable(Breach::Unwalked), "unwalked");
+    let band = Band::new(1e-9, 1e-6).expect("a band");
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::NotCoaxial(ClassifiedMargin {
+                predicate: "fillet3_support_coaxiality",
+                reading: MarginDiag::value(1e-3),
+                band,
+                sign: Sign::Positive,
+            }),
+            KnifeRefusal::NoRoom { radius: 0.5 },
+        ),
+        ("positive", 0.5)
+    );
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::Kinds,
+            KnifeRefusal::NoRoom { radius: 0.5 }
+        )
+        .0,
+        "kinds"
+    );
 
     // Declarable vs categorically undeclarable, off the same refusal.
     assert!(census_contact_is_matchable(
