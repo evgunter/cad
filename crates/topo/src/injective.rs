@@ -7167,8 +7167,9 @@ impl Form {
     /// **The form [`present_curved`] reads a chart curve in on
     /// `surface`**: a harmonic row whose image is a [`Trig`]
     /// ([`Trig::of`]: on a plane or a cylinder); a wall image on its
-    /// torus ([`WallImage::of`]); a projected row, or a spiric's image on
-    /// its cutting plane, by its enclosures alone ([`Form::Row`]).
+    /// torus ([`WallImage::of`]); a projected or spline row, or a
+    /// spiric's image on its cutting plane, by its enclosures alone
+    /// ([`Form::Row`]).
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
@@ -7178,9 +7179,12 @@ impl Form {
     /// nothing (on a cone it is what a line's corner reads leaving the
     /// line, [`reading`]'s line arm,
     /// `work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
-    /// a harmonic row no [`Trig`] images; and a general or fitted row,
-    /// which no reading reads: [`present_curved`] types its side unread
-    /// (`chart_curve_rows::a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading`).
+    /// and a harmonic row no [`Trig`] images, which [`present_curved`]
+    /// types unread. A general or fitted row is a [`Form::Row`]: a spline
+    /// image read by its net's enclosures and rate boxes, on the
+    /// carrier's own parameter, within its certified envelope of the
+    /// carrier as a projected row is
+    /// (`chart_curve_rows::a_general_or_fitted_row_is_read_by_its_enclosures_alone`).
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
         if let Some(h) = chart.harmonic() {
             return Trig::of(surface, &h).map(|image| Self::Harmonic {
@@ -7722,14 +7726,17 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// the curved readings are argued on**: off the apex (`v = 0`) or the
 /// poles (`v = ±π/2`), where every `u` is one point, so the chart is no
 /// longer one-to-one and a chart length along `u` is no length at all.
-/// Under a turn wide in `u` too, there the chart is one-to-one and
-/// orthogonal (`|S_v| = 1` and `|S_u| = |v|·sin α` on a cone,
-/// `|S_v| = r` and `|S_u| = r·cos v` on a sphere), as
-/// [`present_line_corner`]'s region argument and [`on_vertex`]'s metre
-/// bound take it to be; on a sphere it is the principal sheet, the one
-/// a projected row's latitude is read on. Every other chart is such a
-/// rectangle wherever those readings read it: a cylinder's and a ring
-/// torus's never collapse. A turn wide is not asked here: the one caller,
+/// Under a turn wide in `u` too, there the chart is one-to-one with
+/// speeds bounded off zero (`|S_v| = 1` and `|S_u| = |v|·sin α` on a
+/// cone, `|S_v| = r` and `|S_u| = r·cos v` on a sphere), as
+/// [`present_line_corner`]'s region argument takes it to be; on a sphere
+/// it is the principal sheet, the one a projected row's latitude is read
+/// on. Every other chart is such a rectangle wherever those readings
+/// read it: a cylinder's and a ring torus's never collapse. A spline
+/// chart is passed as one too: its line corner's levers are its net's
+/// speed bounds over the rectangle ([`rect_jet`]), upper bounds wherever
+/// the net collapses, and a derivative a collapse zeroes decides no sign
+/// ([`sign_on`]). A turn wide is not asked here: the one caller,
 /// the line corner, refuses a rectangle that [`wraps`] first, which bars
 /// every width this would.
 ///
@@ -8243,13 +8250,15 @@ impl ChartCurve {
         matches!(*self.row, geom_brep::Pcurve::FocalSection(_))
     }
 
-    /// Whether the row is a projected image, or a spiric's image on its
-    /// cutting plane: the rows read by their enclosures alone
-    /// ([`Form::Row`]).
+    /// Whether the row is a projected image, a spline image (general or
+    /// fitted), or a spiric's image on its cutting plane: the rows read
+    /// by their enclosures alone ([`Form::Row`]).
     fn is_enclosed_only(&self) -> bool {
         matches!(
             *self.row,
             geom_brep::Pcurve::Projected(_)
+                | geom_brep::Pcurve::General(_)
+                | geom_brep::Pcurve::Fitted(_)
                 | geom_brep::Pcurve::Spiric {
                     image: geom_brep::SpiricImage::Cap { .. },
                     ..
@@ -9189,13 +9198,14 @@ pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corn
 /// bound over the rectangle: exact on a constant-speed chart (a plane's,
 /// a cylinder's), an upper bound on a torus's and on a cone's, whose
 /// speed along `u` is `|v|·sin α` and is taken at the rectangle's far
-/// slant. Every chart read through a
-/// corner is orthogonal (`S_u ⊥ S_v`), so the root of the two levered
-/// squares bounds the metres between the two points over the rectangle,
-/// and a gap decided `Zero` on it is within the band.
+/// slant. Along the chart segment between the two points the image
+/// moves by `S_u·du + S_v·dv`, so the sum of the two levered gaps bounds
+/// the metres between them on any chart, its axes square to each other
+/// or not (a spline chart's, an affine frame's), and a gap decided
+/// `Zero` on it is within the band.
 fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) -> bool {
-    let off = |i: usize| ((a[i] - b[i]) * at(speed[i])).powi(2);
-    let gap = (off(0) + off(1)).sqrt();
+    let off = |i: usize| ((a[i] - b[i]) * at(speed[i])).abs();
+    let gap = off(0) + off(1);
     matches!(
         decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(gap), band),
         Ok(Sign::Zero)
@@ -9606,7 +9616,9 @@ enum Reading {
     /// projected image; or a parallel or a meridian of a sphere's, the
     /// other edge a circle off it, its projected image; or, on any of
     /// the four, the shared edge a coordinate line and the other edge
-    /// another. The other edge's chart path over its parameters
+    /// another; or, on a spline chart, the shared edge a coordinate line
+    /// and the other edge another or a curve read by its enclosures
+    /// ([`Form::Row`]). The other edge's chart path over its parameters
     /// ([`wall_paths`]). Where the curve is not decided onto the line's
     /// face side, the two are read as one run by the curve
     /// ([`run_from_line`]) where the [`Reflex`] says so.
@@ -9739,7 +9751,9 @@ fn reading_in(
         // which the wall's azimuth can turn, and a harmonic curve, which
         // can turn on both axes, are not argued. On a cone the line is a
         // ruling or a rim's arc and the curve a section ellipse's focal
-        // image.
+        // image. On a spline chart the line is an iso of the net and the
+        // curve a row read by its enclosures; nothing there is periodic,
+        // and its run with the line is not read.
         //
         // The other edge may be a coordinate line too: its path is the
         // segment between its ends' chart points ([`wall_paths`]), whose
@@ -9767,6 +9781,7 @@ fn reading_in(
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
+            Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
         };
         Some(Reading::Line(path, reflex))
@@ -27910,18 +27925,20 @@ mod presentation_rows {
         });
     }
 
-    /// **The fold-back reads a projected row alone of the rows with no
-    /// form past their span.** A cylinder face whose curve (edge 0) is a
-    /// general row, a spline drawn in the chart from `(1, ½)` to `(0, 1)`,
-    /// level at first (`u = 1 − t`, `v = ½ + ½t²`), with no form past its
-    /// span; the ruling `u = 1` (edge 1) runs up to it from `(1, 0)`, the
-    /// fold-back's shape over `u`. A general, fitted or arc-rim row is read
-    /// by no curved presentation ([`Form::of`]), so the corner has no
-    /// reading at any depth and the fold-back is never asked.
+    /// **The fold-back reads a general row as it reads a projected one.**
+    /// A cylinder face whose curve (edge 0) is a general row, a spline
+    /// drawn in the chart from `(1, ½)` to `(0, 1)`, level at first
+    /// (`u = 1 − t`, `v = ½ + ½t²`), with no form past its span; the
+    /// ruling `u = 1` (edge 1) runs up to it from `(1, 0)`, the fold-back's
+    /// shape over `u`. A general row is read by its enclosures
+    /// ([`Form::Row`]), so the corner is presented by `R` stopping at the
+    /// vertex's column, the curve up to the vertex its zero, read past
+    /// nothing.
     ///
-    /// Red if a corner reads such a row: its own argument is unmade.
+    /// Red if the corner refuses for the row's kind, or if the curve is
+    /// read on past the vertex.
     #[test]
-    fn a_general_row_at_a_corner_is_read_by_no_reading_the_fold_back_included() {
+    fn a_general_row_at_a_corner_folds_back_as_a_projected_one_does() {
         let net = geom::NurbsCurve2::new(
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
                 .expect("knots"),
@@ -28006,10 +28023,27 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
+        let got = present_chart(&piece, &[0], &[vertex(1)], band());
+        let Ok(Presentation::Of(q)) = &got else {
+            panic!("the corner is presented: {:?}", got.err());
+        };
+        let Zero::Curve(_, c) = &q.zero else {
+            panic!("the curve is the zero: {:?}", q.zero);
+        };
+        assert!(
+            matches!(c.form, Form::Row(_)),
+            "the general row is read by its enclosures"
+        );
         assert_eq!(
-            present_chart(&piece, &[0], &[vertex(1)], band()).err(),
-            Some(Unpresented::Structural(Stuck::at(vertex(1)))),
-            "the corner has no reading"
+            (c.past, c.run),
+            (None, None),
+            "read up to the vertex and no further"
+        );
+        assert!(0.0 <= c.t.0 && c.t.1 <= 1.0, "within the span: {:?}", c.t);
+        assert!(
+            q.x.1 <= 1.0 + 1e-9,
+            "R stops at the vertex's column: {:?}",
+            q.x
         );
     }
 
@@ -50181,11 +50215,13 @@ mod chart_curve_rows {
         }
     }
 
-    /// **A general or fitted row is presented as a curve by no reading**
-    /// ([`super::Form::of`]): no form on the cylinder or on a plane, so
-    /// [`super::present_curved`] types the side unread.
+    /// **A general or fitted row is read by its enclosures alone**
+    /// ([`super::Form::of`]): a [`super::Form::Row`] on the cylinder and on
+    /// a plane, so [`super::present_curved`] reads its side by membership
+    /// and never by a separator's value along it. Red if either is given
+    /// no form, which types a trimmed spline face's side unread.
     #[test]
-    fn a_general_or_fitted_row_is_presented_as_a_curve_by_no_reading() {
+    fn a_general_or_fitted_row_is_read_by_its_enclosures_alone() {
         use super::Form;
         let (_, cylinder) = ring();
         let plane = Surface::Plane {
@@ -50200,7 +50236,10 @@ mod chart_curve_rows {
         for (what, row) in [("general", row), ("fitted", fitted)] {
             let c = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
             for surface in [&cylinder, &plane] {
-                assert!(Form::of(surface, c.clone()).is_none(), "{what}: no form");
+                assert!(
+                    matches!(Form::of(surface, c.clone()), Some(Form::Row(_))),
+                    "{what}: a row read by its enclosures"
+                );
             }
         }
     }
