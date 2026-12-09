@@ -660,14 +660,14 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for Farther<'_, '_, '_, '_, '_, '_,
 pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey; 2] {
     let data = crate::live::proven(&body.edges, edge, EntityId::Edge);
     [(data.he_plus, "he_plus"), (data.he_minus, "he_minus")].map(|(he, link)| {
-        crate::live::linked(
+        let half = crate::live::linked(
             &body.half_edges,
             he,
             EntityId::HalfEdge,
             EntityId::Edge(edge),
             link,
         );
-        body.face_of_linked(he)
+        body.face_of_parent_loop(he, half.parent_loop)
     })
 }
 

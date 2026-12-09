@@ -3510,17 +3510,7 @@ const READ_FIXTURES: [(&str, BuildFixture); 6] = [
         );
         prism.body
     }),
-    ("minted cylinder-wall sheet", |tol| {
-        let mut body = Body::new();
-        crate::test_support_fixtures::cyl_wall_sheet(
-            &mut body,
-            crate::test_support_fixtures::CylFrame::canonical(1.0),
-            (0.2, 1.4),
-            (0.0, 1.0),
-            tol,
-        );
-        body
-    }),
+    ("minted cylinder-wall sheet", |tol| minted_sheet(tol).0),
 ];
 
 /// One read off the torn `body`, judged as [`READ_DOORS`] says. `call`
@@ -3975,17 +3965,17 @@ fn torn_bodies_fail_reads_only_on_a_row_four_premise() {
     );
 }
 
-/// The minted cylinder-wall sheet as [`READ_FIXTURES`] builds it, which
-/// the pinned read rows below tear by hand, and its wall face.
+/// The minted cylinder-wall sheet [`READ_FIXTURES`] reads, and its wall
+/// face, which the pinned read rows below tear by hand.
 #[cfg(not(debug_assertions))]
-fn torn_read_sheet() -> (Body<f64>, FaceKey) {
+fn minted_sheet(tol: Tol) -> (Body<f64>, FaceKey) {
     let mut body = Body::new();
     let wall = crate::test_support_fixtures::cyl_wall_sheet(
         &mut body,
         crate::test_support_fixtures::CylFrame::canonical(1.0),
         (0.2, 1.4),
         (0.0, 1.0),
-        Tol::witness(),
+        tol,
     );
     (body, wall)
 }
@@ -4001,7 +3991,10 @@ fn torn_read_sheet() -> (Body<f64>, FaceKey) {
 /// never reads, and its `parent_loop` names a loop that does not
 /// resolve. Every read door the sweep drives reads each torn body
 /// ([`read_every_key`], judged as [`judge_read`] says), and the
-/// neighborhood read panics on its premise.
+/// neighborhood read panics on its premise. The split it drives reaches
+/// the joint read of [`a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise`]
+/// on these bodies too, so a premise-less panic there reds this row
+/// first.
 ///
 /// - the wall's top-rim half names a dead loop, and the wall half
 ///   before it names the other face's loop (the first seed's `he_minus`);
@@ -4011,19 +4004,14 @@ fn torn_read_sheet() -> (Body<f64>, FaceKey) {
 #[test]
 #[cfg(not(debug_assertions))]
 fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
-    let (sheet, wall) = torn_read_sheet();
+    let (sheet, wall) = minted_sheet(Tol::witness());
     let capture = PanicCapture::install();
     let wall_loop = sheet.faces[wall].outer;
     let (other_loop, _) = sheet
         .loops()
         .find(|&(l, _)| l != wall_loop)
         .expect("the sheet's other face holds a loop");
-    let dead = {
-        let mut scratch = sheet.clone();
-        let key = scratch.loops.insert(scratch.loops[wall_loop].clone());
-        scratch.loops.remove(key);
-        key
-    };
+    let dead = crate::entity::LoopKey::default();
     let height = |he: HalfEdgeKey| sheet.points[sheet.vertices[sheet.half_edges[he].start].point].z;
     let halves_of = |l| -> Vec<HalfEdgeKey> {
         sheet
@@ -4075,7 +4063,7 @@ fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
 #[test]
 #[cfg(not(debug_assertions))]
 fn a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise() {
-    let (sheet, _) = torn_read_sheet();
+    let (sheet, _) = minted_sheet(Tol::witness());
     let capture = PanicCapture::install();
     let mut census = Exposure::new("review_d18 jumped claimants");
     for (he, _) in sheet.half_edges() {
