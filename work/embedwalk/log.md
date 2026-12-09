@@ -155,3 +155,13 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
   - **Waits on 8769:** the narrow-sector P1, which is in the same code (`split_axis`, `zero_of`).
   - **Machine:** the laptop is shared and loaded. Run one local-build lane at most and prefer hosted CI (`probe.yml`).
   - **Friction:** pushes over ssh to github.com time out intermittently, and twice a push failed silently inside a chain. Verify with `git ls-remote` before waiting on a gate, and never send `work.py lint` to /dev/null inside a `&&` chain.
+- 2026-12-08 — **Five rows moved to EMBED** at Ev's go-ahead in chat. The rows moved by `git mv` with their ids, bodies and priorities unchanged; this is a reshuffle with no design implication. Each one's fix lies in the reading (`crates/topo/src/injective.rs`, EMBED's), not in a window, a dropped cell or where an ask stops. The rows:
+  - `a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided` (P1)
+  - `a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor` (P1, parked on EMBED's own distance-asks unit)
+  - `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck` (P2)
+  - `a-contradicted-extent-refuses-with-no-typed-cause` (P3)
+  - `a-wall-pieces-images-are-held-apart-from-the-curve-they-were-read-from` (P3)
+
+  **Why.** This sitting's cost fixes mostly landed in the reading (8703, 8722's plane, 8782, 8769's parallel-edge arm), and its blockers are EMBED's PRs 8643 and 8408. The walk's refusal costs were mostly a reading failing, so the seam the 11-22 cut drew had leaked. Merging the programs back was weighed and declined: EMBED is at 60 open rows, and EMBEDWALK's remaining rows are walk-side.
+  - **Stays here:** the P0 (8769 is this program's PR), the narrow-sector P1 (it rides on 8769), and the walk-side rows.
+  - The handback entry above lists the ball-against-torus P1 as dispatchable here; it is now EMBED's.
