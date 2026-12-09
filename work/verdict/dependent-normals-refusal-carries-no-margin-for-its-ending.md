@@ -2,12 +2,15 @@
 id: dependent-normals-refusal-carries-no-margin-for-its-ending
 kind: issue
 title: blend: UnsupportedCorner(DependentNormals) carries no margin, so its band-decided Zero arm cannot offer the valued tighten its in-band sibling does
-status: open
+status: closed
 opened: 2026-10-01
 priority: P3
 cost: E
 parent: blend-payloads-outside-the-margin-family
 rides_with: blend-payloads-outside-the-margin-family
+closed: 2026-12-09
+pr: 8814
+branch: verdict/blend-payloads
 ---
 
 
@@ -37,3 +40,15 @@ on the tag, or on `UnsupportedCorner`), and end it through
 other definite arms now do.
 
 - 2026-11-02 — moved from BANDRULE to BAND by `git mv` when BANDRULE merged into BAND, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and BANDRULE had fallen far under it).
+
+## Closed
+
+PR 8814 (`verdict/blend-payloads`). `UnbuiltEnd::DependentNormals`
+carries `margin: Option<ClassifiedMargin>`. `battery::corner_independence`
+fills it. The corner chart's frame raiser (`build::corner_frame_refused`)
+cannot fill it, because `UnitVec3Error::Degenerate` hands back no
+reading; that consumer is now evidence on SCALAR's
+`unit-direction-doors-drop-the-decided-margin-of-a-zero-length`. A
+decided tag ends through `BlendDecision::CornerIndependence.recourse_with`,
+led by its own size-free lever, which adds the valued tighten on a
+decided Zero that shows a size. `trio_corner_independence` pins this.
