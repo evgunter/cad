@@ -2126,6 +2126,21 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
+- **F49** (added by TOPO's glued-class unit, PR 8550) `class_worst_cell`
+  — `topo/src/one_record.rs` `worse`: which of two cells, already read
+  off the kept record at one standing (both in band, or both definitely
+  off), a class refusal names, read as the difference of their unsigned
+  residuals. **No reader rests on the pick**: the class refuses either
+  way, at the standing the two share, so the act, its error variant and
+  its ladder standing are the same whichever cell is named; the pick
+  steers only the cell and margin the refusal's text reports. A tie
+  keeps the cell read first.
+
+  **Carried as `k_stats::choose(.., "F49")`**. Its K samples reach the
+  sink under `class_worst_cell`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `a_glued_class_is_read_whole`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

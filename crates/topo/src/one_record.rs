@@ -293,9 +293,9 @@ impl ClassUnheld {
 type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
-/// in band; within a standing, the one whose size the classify seam
-/// decides larger at the least band (a heuristic's choice of which cell
-/// to name, never a tolerance), the earlier kept where it cannot say.
+/// in band; within a standing, the one whose size is larger, a
+/// heuristic's choice of which cell to name (ledger row F49), the
+/// earlier kept at a tie.
 fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
         ClassReading::Unread(_) => 3,
@@ -306,12 +306,11 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::decide_reported(
+            && geom_core::k_stats::choose(
                 "class_worst_cell",
                 geom_core::Margin::of(a.2 - b.2),
-                Band::least(),
-            )
-            .is_ok_and(|decided| decided.sign == Sign::Positive))
+                "F49",
+            ) == geom_core::k_stats::Pick::Positive)
 }
 
 /// **The worst cell of `faces`, all wearing one record, against the
