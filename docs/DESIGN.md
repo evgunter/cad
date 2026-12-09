@@ -533,9 +533,14 @@ curve pairs.
   a comparison of values. A verdict glues the cells it read, as they
   stand: pair verdicts propose which cells may be one and never
   compose, and an act that makes several cells one keeps one
-  description that holds every cell it moves, read where each cell
-  is. Once glued, the cell is one, and later questions read it whole. A body is valid when every question its
-  topology poses decides definite, or Zero and recorded.
+  description that holds, within ε, every cell it moves and the
+  description each moved cell wore, read over the region each
+  covers. The bound is the operation's: however many acts one
+  operation runs, each reads the cells and descriptions its operands
+  handed it, through the operation's lineage, never what an earlier
+  act of it left. Once glued, the cell is one, and later questions
+  read it whole. A body is valid when every question its topology
+  poses decides definite, or Zero and recorded.
 - At `T = Interval` an indeterminate predicate aborts the operation:
   predicates return `Result<Sign, Indeterminate>` (the trichotomy is
   the primitive; bool predicates are projections) and construction code
@@ -2084,7 +2089,8 @@ class it read (the boolean's edge join) records it. A verdict that faces lie on 
 leaves them on one surface record, and the row records why; a verdict
 decided from values moves a face only onto a description it read that
 face against. Several faces become one only where some record they
-wear holds every cell the act moves within ε, read at the cells; the
+wear holds within ε every operand cell the faces came from and the
+record each wore, read over the region each face covers; the
 kept record is one that holds, and none is fitted to them. Two distinct
 records at rest are two surfaces.
 
