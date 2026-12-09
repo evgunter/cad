@@ -267,6 +267,25 @@ fn tmp_kind(s: &Surface<Interval>) -> String {
         .collect()
 }
 
+fn tmp_bound(b: &Boundary) -> String {
+    let rims: Vec<String> = b
+        .edges
+        .iter()
+        .map(|e| {
+            let isos: Vec<String> = e
+                .uses
+                .iter()
+                .map(|u| match u.iso {
+                    Some(i) => format!("{:?}={:?}", i.held, i.at),
+                    None => "-".into(),
+                })
+                .collect();
+            format!("{:?}{:?}{isos:?}", e.key, e.ends)
+        })
+        .collect();
+    format!("extent={:?} rims={rims:?}", b.extent)
+}
+
 fn tmp_clip(c: &Clip) -> String {
     format!(
         "{:?}@{:?} e{:?} col{:?}{}",
@@ -14622,7 +14641,7 @@ fn first_order(
     let py = present(y, &ey, &near.vertices, band, &sy);
     tmp::push(|| {
         format!(
-            "PRES {:?} {} u{:?} v{:?} {} | {:?} {} u{:?} v{:?} {} ; ex={:?} ey={:?} near_v={:?}",
+            "PRES {:?} {} u{:?} v{:?} {} | {:?} {} u{:?} v{:?} {} ; ex={:?} ey={:?} near_v={:?}\n  BX {}\n  BY {}",
             x.face,
             tmp_kind(x.surface),
             x.u,
@@ -14635,7 +14654,9 @@ fn first_order(
             tmp_pres(&py),
             ex,
             ey,
-            near.vertices
+            near.vertices,
+            tmp_bound(x.boundary),
+            tmp_bound(y.boundary)
         )
     });
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
@@ -14732,7 +14753,21 @@ fn first_order(
                             Some(Departs::At(_, rate)) => Some(parts([rate], &psi, extent, band)),
                             _ => None,
                         };
-                        format!("{:?} raw={raw:?} parts={pr:?}", p.zero)
+                        let det = match &p.zero {
+                            Zero::Side(sd, _) => {
+                                let f = p.leaving(*sd);
+                                let (bx, by) = p.side_box(*sd, p.span(*sd));
+                                format!(
+                                    "on={:?} val={:?} sine={:?}",
+                                    side_on(&psi, p, *sd, band),
+                                    on_side(&psi, p, bx, by),
+                                    psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm())
+                                )
+                            }
+                            Zero::None => format!("val={:?}", psi.value(p.whole())),
+                            _ => String::new(),
+                        };
+                        format!("{:?} raw={raw:?} parts={pr:?} {det}", p.zero)
                     })
                     .collect();
                 format!(
