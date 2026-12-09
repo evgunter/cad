@@ -760,7 +760,7 @@ fn a_spun_snowman_builds_under_every_boolean() {
 /// volume is `∬ (√(1 − y² − z²) − ½) dy dz` over the bar's square
 /// section, integrated here in `z` in closed form and in `y` by
 /// Simpson's rule. The sphere faces left are bounded by circles tilted
-/// against the ball's chart, and mesh through the trimmed lane's sphere
+/// against the ball's chart, and mesh through the chart lane's sphere
 /// arm.
 #[test]
 fn a_bar_through_a_ball_builds_under_every_boolean() {

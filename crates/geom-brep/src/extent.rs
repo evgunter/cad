@@ -201,7 +201,7 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     pub fn enclosing(parts: &[Self]) -> Option<Self> {
         let first = parts.first()?;
-        let n = T::count(parts.len());
+        let n = T::integer(parts.len());
         let sum = parts
             .iter()
             .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |acc, b| {
@@ -511,12 +511,12 @@ pub(crate) fn farthest_pair<T: Real>(points: &[Point3<T>]) -> T {
 /// The carrier's points at `t₀ + k·(t₁ − t₀)/n`, `k = 0..=n`, the ends
 /// exact.
 fn schedule<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), n: u32) -> Vec<Point3<T>> {
-    let step = (t1 - t0) / T::count(n);
+    let step = (t1 - t0) / T::integer(n);
     (0..=n)
         .map(|k| match k {
             0 => carrier.eval(t0),
             k if k == n => carrier.eval(t1),
-            k => carrier.eval(t0 + step * T::count(k)),
+            k => carrier.eval(t0 + step * T::integer(k)),
         })
         .collect()
 }
@@ -786,7 +786,7 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
     let fold = (span.min(T::pi()) * T::from_f64(0.5)).sin();
     let lipschitz = || {
         farthest_pair(&schedule(carrier, (t0, t1), EXTENT_PIECES))
-            + speed_sup(carrier) * span / T::count(EXTENT_PIECES)
+            + speed_sup(carrier) * span / T::integer(EXTENT_PIECES)
     };
     match carrier {
         Curve3::Line(_) => chord,
@@ -795,9 +795,9 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             chord.max(two * radius * fold)
         }
         Curve3::Ellipse(e) => {
-            let step = (t1 - t0) / T::count(ELLIPSE_PIECES);
+            let step = (t1 - t0) / T::integer(ELLIPSE_PIECES);
             let pieces = (0..ELLIPSE_PIECES).fold(T::zero(), |far, k| {
-                let s0 = t0 + step * T::count(k);
+                let s0 = t0 + step * T::integer(k);
                 let x = carrier.eval(s0 + step * T::from_f64(0.5));
                 far.max(cover_far(carrier, (t0, t1), x) + cover_far(carrier, (s0, s0 + step), x))
             });
@@ -825,21 +825,36 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
 
 /// The largest `measure` of the edge's points at `t₀ + k·(t₁ − t₀)/16`,
 /// `k = 0..=16`: each a point of the edge, so the edge's largest
-/// `measure` is never below it.
+/// `measure` is never below it. [`sampled_along`] with one measure.
 fn sampled_reach<T: SpanLocate>(
     carrier: &Curve3<T>,
     span: (T, T),
     measure: impl Fn(Point3<T>) -> T,
 ) -> T {
+    let [far] = sampled_along(carrier, span, [&measure]);
+    far
+}
+
+/// The largest of each of `measures` over the edge's points at
+/// `t₀ + k·(t₁ − t₀)/16`, `k = 0..=16`, off one sampling, each never
+/// below zero: each a point of the edge, so the edge's largest of each
+/// is never below it.
+fn sampled_along<T: SpanLocate, const N: usize>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    measures: [&dyn Fn(Point3<T>) -> T; N],
+) -> [T; N] {
     schedule(carrier, span, EXTENT_PIECES)
         .into_iter()
-        .fold(T::zero(), |far, x| far.max(measure(x)))
+        .fold([T::zero(); N], |far, x| {
+            core::array::from_fn(|i| far[i].max(measures[i](x)))
+        })
 }
 
 /// **Whether the region an edge's cover holds is the edge's own**, so a
 /// far distance or a coordinate range read off it is exact: on a line
 /// and on a circle arc, on no other kind. The one home of that split,
-/// which [`edge_reach_bounds`], [`edge_coordinate_reach_below`] and
+/// which [`edge_reach_bounds`], [`edge_coordinate_along_below`] and
 /// topo's arc distance floor (whether a piece walk follows the cover)
 /// read.
 #[must_use]
@@ -852,25 +867,28 @@ pub fn cover_is_exact<T: Real>(carrier: &Curve3<T>) -> bool {
     }
 }
 
-/// **An edge's largest `|coordinate|`, bounded from below**: the session
-/// box's measure (`[tolerance.units]`: no coordinate of a model is larger
-/// in magnitude than the box). `world_box` is the box the region the edge
-/// occupies spans along the world axes, which the caller reads off that
-/// region (topo reads its edge's cover, `Cover::box_in` at
+/// **An edge's farthest coordinate along each of `alongs`, bounded from
+/// below**: the session box's measure (`[tolerance.units]`: no
+/// coordinate of a model is larger in magnitude than the box), read
+/// toward each face of the box, each `along` that face's signed
+/// coordinate (`p.x`, `-p.x`, …). `world_box` is the box the region the
+/// edge occupies spans along the world axes, which the caller reads off
+/// that region (topo reads its edge's cover, `Cover::box_in` at
 /// `BoxAxes::World`). Where the cover is the edge's own
-/// ([`cover_is_exact`]) the box's largest `|coordinate|` is exact;
-/// otherwise, and where there is no box, the samples' largest, each a
-/// point of the edge. So a missing cover reads the edge's own points,
-/// never poison.
-pub fn edge_coordinate_reach_below<T: SpanLocate>(
+/// ([`cover_is_exact`]) the box's corner is exact (a signed coordinate
+/// is largest at one of its two corners); otherwise, and where there is
+/// no box, the largest of the edge's sampled points, read off one
+/// sampling, each a point of the edge. So a missing cover reads the
+/// edge's own points, never poison. Never below zero.
+pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
     carrier: &Curve3<T>,
     span: (T, T),
     world_box: Option<(Point3<T>, Point3<T>)>,
-) -> T {
-    let origin = Point3::origin();
+    alongs: [&dyn Fn(Point3<T>) -> T; N],
+) -> [T; N] {
     match world_box.filter(|_| cover_is_exact(carrier)) {
-        Some((lo, hi)) => (lo - origin).norm_inf().max((hi - origin).norm_inf()),
-        None => sampled_reach(carrier, span, |x| (x - origin).norm_inf()),
+        Some((lo, hi)) => alongs.map(|along| T::zero().max(along(lo)).max(along(hi))),
+        None => sampled_along(carrier, span, alongs),
     }
 }
 
@@ -2000,18 +2018,15 @@ impl<T: SpanLocate> BoundaryStations<T> {
         };
         let below = |p: Point3<T>| match &locus {
             Locus::About(_) => locus.distance_below(p),
-            Locus::Pieces { gauge, .. } => {
-                let near = covers
-                    .iter()
-                    .map(|cover| {
-                        cover
-                            .as_ref()
-                            .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
-                    })
-                    .reduce(T::min)
-                    .unwrap_or_else(T::zero);
-                Gauge::joined(gauge.as_ref(), near, p)
-            }
+            Locus::Pieces { .. } => covers
+                .iter()
+                .map(|cover| {
+                    cover
+                        .as_ref()
+                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                })
+                .reduce(T::min)
+                .unwrap_or_else(T::zero),
         };
         Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
     }
@@ -2153,8 +2168,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, or
 /// against the locus's pieces' covers ([`Cover::range_about`],
-/// [`Pieced::nearest_from`]); an ellipse's is also read by its
-/// [`Gauge`], the one distance spelled here.
+/// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
     /// A line or a circle, whole: the station's distance about it,
@@ -2166,122 +2180,12 @@ enum Locus<T: Real> {
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
-    ///
-    /// An ellipse's pieces read it about its mean circle, within half
-    /// the difference of its semi-axes ([`Cover::arc`]): each piece's
-    /// cover is the annulus between the two semi-axes over the piece's
-    /// angle, and a station inside that annulus reads zero, though it
-    /// can stand far from the ellipse (the middle of a chord across a
-    /// long ellipse). So an ellipse is read by its [`Gauge`] too, and
-    /// a station's distance is the greater of the two readings, each a
-    /// distance from below.
     Pieces {
         // Read only by `run_from_edge_by_covers`, a test-support reference.
         #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
         over: (T, T),
         pieces: Pieced<T>,
-        gauge: Option<Gauge<T>>,
     },
-}
-
-/// **An ellipse's gauge, as a distance from below is read from it**.
-/// The ellipse is `c + A·cos t + B·sin t`; a point `p` at height `h`
-/// off its plane, whose foot is `c + s·A + t·B`, has gauge
-/// `g = √(s² + t²)`, which is a norm of the foot's offset and is 1
-/// exactly on the ellipse. With `σ` the least singular value of
-/// `[A B]`, `g(v) ≤ |v|/σ` for every offset `v` in the plane, so for
-/// every point `q` of the ellipse `|1 − g(p)| = |g(q − c) − g(foot − c)|
-/// ≤ g(q − foot) ≤ |q − foot|/σ`, and `|p − q|² = h² + |q − foot|²`:
-/// the distance from `p` to the ellipse is at least
-/// `√(h² + σ²·(1 − g)²)`. On a circle it is the exact `√(h² + (ρ − r)²)`.
-///
-/// `c`, `A` and `B` are read off the curve's points at `0`, `π/2` and
-/// `π` (`c` as [`centre_line`]'s origin is, `oval_middle`), never off a
-/// stored centre. `A` and `B` are taken independent, as an ellipse's
-/// are.
-///
-/// At `f64` the reading is computed: `c`, `A` and `B` carry the
-/// rounding of the curve's points, and `σ²`, read as `det` over the
-/// greatest eigenvalue so that neither a near circle nor a thin
-/// ellipse cancels, is the Gram matrix's least eigenvalue to a few
-/// ulps of the coordinates those points carry. The bound is then a true
-/// lower bound to a few ulps of the curve's coordinates, as the
-/// kernel's other exact-arithmetic readings are. At a box
-/// scalar every step is enclosed, and the low end is a lower bound.
-///
-/// Where `det` nears zero (an ellipse so thin its two vectors are
-/// nearly dependent) the foot's coordinates divide by it. Twice out
-/// along the minor axis of a unit minor semi-axis, the `f64` reading
-/// stays at or under the distance out to semi-axes `10¹⁶` apart; the
-/// `Interval` enclosure widens from about `10¹²` apart, its low end
-/// falls to a quarter at `10¹⁴`, and it stops certifying from `10¹⁵`.
-/// An exactly zero `det` reads NaN, which the join's `Real::max`
-/// carries on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Gauge<T: Real> {
-    centre: Point3<T>,
-    a: Vec3<T>,
-    b: Vec3<T>,
-    /// The Gram matrix of `A` and `B`, `[[aa, ab], [ab, bb]]`, and its
-    /// determinant.
-    gram: (T, T, T),
-    det: T,
-    /// `σ²`, the least eigenvalue of the Gram matrix.
-    least: T,
-}
-
-impl<T: SpanLocate> Gauge<T> {
-    /// The gauge of an ellipse; `None` for any other carrier.
-    pub(crate) fn of(carrier: &Curve3<T>) -> Option<Self> {
-        carrier.as_ellipse()?;
-        let centre = oval_middle(carrier);
-        let a = carrier.eval(T::zero()) - centre;
-        let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
-        let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
-        let det = aa * bb - ab.powi(2);
-        // The least eigenvalue as `det` over the greatest, the greatest
-        // `(A + B)/2 + √(((A − B)/2)² + C²)` as `geom::cover`'s
-        // `gram_top` reads it: neither cancels, on a near circle or a
-        // thin ellipse. `gram_low`'s mean less the root cancels on a thin
-        // ellipse, and the trace's discriminant `trace² − 4·det` on a
-        // near circle; either reads `σ` past the true one at `f64`.
-        let half = T::from_f64(0.5);
-        let top = (aa + bb) * half + (((aa - bb) * half).powi(2) + ab.powi(2)).sqrt();
-        let least = (det / top).max(T::zero());
-        Some(Self {
-            centre,
-            a,
-            b,
-            gram: (aa, ab, bb),
-            det,
-            least,
-        })
-    }
-
-    /// `near`, a reading of `p`'s distance from the locus from below,
-    /// joined with the locus's gauge where it has one: the greater of
-    /// the two, each a distance from below.
-    fn joined(gauge: Option<&Self>, near: T, p: Point3<T>) -> T {
-        gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
-    }
-
-    /// How far `p` stands from the ellipse, from below. At a box
-    /// scalar `p` may be a box, and the reading is below the distance
-    /// of every point in it: `|1 − g|` is enclosed, so its low end is
-    /// zero where the box straddles the ellipse.
-    pub(crate) fn distance_below(&self, p: Point3<T>) -> T {
-        let w = p - self.centre;
-        let (aa, ab, bb) = self.gram;
-        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
-        // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
-        let s = (bb * wa - ab * wb) / self.det;
-        let t = (aa * wb - ab * wa) / self.det;
-        let gauge = (s.powi(2) + t.powi(2)).sqrt();
-        let foot = self.a * s + self.b * t;
-        let height = (w - foot).norm();
-        let across = self.least.sqrt() * (T::one() - gauge).abs();
-        (height.powi(2) + across.powi(2)).sqrt()
-    }
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.
@@ -2308,7 +2212,6 @@ impl<T: SpanLocate> Locus<T> {
         let pieced = |over: (T, T)| Self::Pieces {
             over,
             pieces: span_pieced(carrier, over).1,
-            gauge: Gauge::of(carrier),
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
@@ -2337,15 +2240,12 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
-            Self::Pieces { pieces, gauge, .. } => {
-                let near = pieces
-                    .nearest_from(&Site::Point(p))
-                    .into_iter()
-                    .map(|near| near.unwrap_or_else(T::zero))
-                    .reduce(T::min)
-                    .unwrap_or_else(T::zero);
-                Gauge::joined(gauge.as_ref(), near, p)
-            }
+            Self::Pieces { pieces, .. } => pieces
+                .nearest_from(&Site::Point(p))
+                .into_iter()
+                .map(|near| near.unwrap_or_else(T::zero))
+                .reduce(T::min)
+                .unwrap_or_else(T::zero),
         }
     }
 }
@@ -2360,16 +2260,41 @@ mod tests {
     use super::*;
     use geom::Surface;
 
-    /// **The sampled arm reads coordinates, not distances**: an ellipse
-    /// out on the box's diagonal, centred at `(700, 700, 0)` with semi-axes
-    /// 150 and 100 in the `xy` plane, has every coordinate within 850 m and
-    /// points up to about 1.14 km from the origin. Its largest `|coordinate|`
-    /// from below is the samples' (the `x` extreme, 850, is a sample), in
-    /// the box; a distance read there is past it. Red against the sampled
-    /// arm reading `norm()`. A line or arc with no cover reads its samples
-    /// too, never poison.
+    /// The six signed coordinates toward the session box's faces, `+x`,
+    /// `-x`, `+y`, `-y`, `+z`, `-z`.
+    fn toward_each_face(
+        carrier: &Curve3<f64>,
+        span: (f64, f64),
+        world_box: Option<(Point3<f64>, Point3<f64>)>,
+    ) -> [f64; 6] {
+        edge_coordinate_along_below(
+            carrier,
+            span,
+            world_box,
+            [
+                &|p: Point3<f64>| p.x,
+                &|p: Point3<f64>| -p.x,
+                &|p: Point3<f64>| p.y,
+                &|p: Point3<f64>| -p.y,
+                &|p: Point3<f64>| p.z,
+                &|p: Point3<f64>| -p.z,
+            ],
+        )
+    }
+
+    /// **The sampled arm reads signed coordinates, not distances**,
+    /// against the curves' own extremes worked by hand: an ellipse out on
+    /// the box's diagonal, centred at `(700, 700, 0)` with semi-axes 150
+    /// along `x` and 100 along `y`, reaches `x = 850` (its sample at
+    /// `t = 0`) and `y = 800` (at `t = π/2`, a sample), and nowhere
+    /// negative, so `-x`, `-y` and both `z` read zero; its points reach
+    /// about 1.14 km from the origin, so a distance read there would be
+    /// past the box. A line with no cover reads its samples, never
+    /// poison: from the origin along `(1, 1, 0)` for 1200 m, `1200/√2`
+    /// toward `+x` and `+y`. *Breaks if* the sampled arm reads `norm()`,
+    /// or misses a sign.
     #[test]
-    fn an_edge_out_on_the_diagonal_reads_its_largest_coordinate() {
+    fn an_edge_out_on_the_diagonal_reads_each_signed_coordinate() {
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(
                 Point3::new(700.0, 700.0, 0.0),
@@ -2379,19 +2304,61 @@ mod tests {
             geom_core::Size::fixture(150.0),
             geom_core::Size::fixture(100.0),
         ));
-        let reach = edge_coordinate_reach_below(&ellipse, (0.0, core::f64::consts::TAU), None);
-        assert!((reach - 850.0).abs() < 1e-9, "{reach}");
-        assert!(reach < geom_core::tolerance::SESSION_BOX_EXTENT);
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), None);
+        for (got, want) in read.into_iter().zip([850.0, 0.0, 800.0, 0.0, 0.0, 0.0]) {
+            assert!((got - want).abs() < 1e-9, "{read:?}");
+        }
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)),
         });
-        let reach = edge_coordinate_reach_below(&line, (0.0, 1200.0), None);
-        assert!(
-            reach.is_finite(),
-            "an uncovered line reads its samples: {reach}"
+        let read = toward_each_face(&line, (0.0, 1200.0), None);
+        let far = 1200.0 / 2f64.sqrt();
+        for (got, want) in read.into_iter().zip([far, 0.0, far, 0.0, 0.0, 0.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "an uncovered line reads its samples: {read:?}"
+            );
+        }
+    }
+
+    /// **The exact arm reads the cover's corners, not the samples**: a
+    /// line from `(-3, 2, -5)` along `x`, handed the box its segment over
+    /// `[0, 10]` spans, reads each signed coordinate at that box's
+    /// corners, worked by hand: `7` toward `+x`, `3` toward `-x`, `2`
+    /// toward `+y`, `0` toward `-y` (never below zero), `0` toward `+z`,
+    /// `5` toward `-z`; an ellipse handed a box past its own points
+    /// reads its samples instead. *Breaks if* the corner arm reads one
+    /// corner alone, or the box of a carrier whose cover is not its own.
+    #[test]
+    fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::new(-3.0, 2.0, -5.0),
+            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        });
+        let span = (Point3::new(-3.0, 2.0, -5.0), Point3::new(7.0, 2.0, -5.0));
+        let read = toward_each_face(&line, (0.0, 10.0), Some(span));
+        assert_eq!(read, [7.0, 3.0, 2.0, 0.0, 0.0, 5.0]);
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let loose = (
+            Point3::new(-50.0, -50.0, -50.0),
+            Point3::new(50.0, 50.0, 50.0),
         );
-        assert!((reach - 1200.0 / 2f64.sqrt()).abs() < 1e-9, "{reach}");
+        let read = toward_each_face(&ellipse, (0.0, core::f64::consts::TAU), Some(loose));
+        for (got, want) in read.into_iter().zip([2.0, 2.0, 1.0, 1.0, 0.0, 0.0]) {
+            assert!(
+                (got - want).abs() < 1e-9,
+                "an inexact cover reads samples: {read:?}"
+            );
+        }
     }
 
     /// **A conic span's lever reaches every point of the span** from any
@@ -3550,8 +3517,8 @@ mod tests {
     /// - A half-ellipse of semi-axes 3 and 1 on its major axis, read
     ///   from its arc: its chord's middle is the centre, 1 from the
     ///   ellipse. The mean-circle bound reads zero there (the centre is
-    ///   within half the axes' difference of the mean circle); the gauge
-    ///   reads the minor semi-axis, the true run.
+    ///   within half the axes' difference of the mean circle); the
+    ///   cover's gauge reads the minor semi-axis, the true run.
     /// - The same shape at semi-axes 2 and 1.9: the run is at least
     ///   1.9 less 0.05.
     /// - A face whose far edge is a segment 5 above an ellipse's plane:
@@ -3807,195 +3774,12 @@ mod tests {
         .unwrap()
     }
 
-    /// `carrier`'s gauge at `f64` and at `Interval` (each its own
-    /// reading off the lifted curve's points), read at `at`: the `f64`
-    /// reading and the enclosure's two ends.
-    fn gauge_both(carrier: &Curve3<f64>, at: Point3<f64>) -> (f64, (f64, f64)) {
-        use geom_core::{Bounds, Interval};
-        let float = Gauge::of(carrier).expect("an ellipse").distance_below(at);
-        let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
-        let boxed = Gauge::of(&lifted)
-            .expect("an ellipse")
-            .distance_below(at.map(Interval::from_f64));
-        (float, (boxed.lo(), boxed.hi()))
-    }
-
-    /// **The gauge reads its closed form**: on the ellipse of semi-axes
-    /// 3 and 1 about the origin in the `xy` plane, `√(h² + (1 − g)²)`
-    /// with `g = √((x/3)² + y²)` and the minor semi-axis 1, and on the
-    /// near circle of semi-axes 2 and `2 − 10⁻⁹` its own closed form. At
-    /// `f64` within a few ulps of the value, and at `Interval` an
-    /// enclosure whose low end is under it and within `10⁻⁶`.
-    ///
-    /// Red if the bound is read any larger (a reading past the distance
-    /// levers a pair further than its faces reach) or any smaller,
-    /// down to the mean circle's zero inside the annulus.
-    #[test]
-    fn the_gauge_reads_its_closed_form() {
-        let z = v(0.0, 0.0, 1.0);
-        let long = ellipse_at(p(0.0, 0.0, 0.0), z, (3.0, 1.0), v(1.0, 0.0, 0.0));
-        let round = ellipse_at(p(0.0, 0.0, 0.0), z, (2.0, 2.0 - 1e-9), v(1.0, 0.0, 0.0));
-        let cases = [
-            ("the centre", &long, p(0.0, 0.0, 0.0), 1.0),
-            ("half way to the vertex", &long, p(1.5, 0.0, 0.0), 0.5),
-            (
-                "inside, off both axes",
-                &long,
-                p(1.8, 0.6, 0.0),
-                1.0 - 0.6_f64.hypot(0.6),
-            ),
-            (
-                "twice out along the major axis",
-                &long,
-                p(6.0, 0.0, 0.0),
-                1.0,
-            ),
-            (
-                "two above the centre",
-                &long,
-                p(0.0, 0.0, 2.0),
-                5.0_f64.sqrt(),
-            ),
-            ("on the ellipse", &long, p(0.0, 1.0, 0.0), 0.0),
-            (
-                "inside the near circle",
-                &round,
-                p(0.5, 0.0, 0.0),
-                (2.0 - 1e-9) * (1.0 - 0.25),
-            ),
-            ("above the near circle", &round, p(0.0, 2.0, 1.0), 1.0),
-        ];
-        for (what, carrier, at, want) in cases {
-            let (float, (lo, hi)) = gauge_both(carrier, at);
-            // The certified reading is the oracle: the f64 reading lies
-            // in its enclosure, which holds the closed form.
-            assert!(
-                lo <= float && float <= hi,
-                "{what}: the gauge reads {float} outside its enclosure [{lo}, {hi}]"
-            );
-            assert!(
-                lo <= want + 1e-12 && lo >= want - 1e-6 && hi >= lo && hi <= want + 1e-6,
-                "{what}: the gauge's enclosure [{lo}, {hi}] against {want}"
-            );
-        }
-    }
-
-    /// **The gauge's `σ` is the least semi-axis to a few ulps, on a near
-    /// circle and on a thin ellipse**: ellipses of minor semi-axis
-    /// `10⁻³`, 1 or 37, their major `1 + 10⁻¹⁰` to `1 + 10⁻⁴` times it
-    /// or `10²` to `10⁶` times it, in random frames about random centres.
-    /// Twice out along the minor axis the true distance is the minor
-    /// semi-axis exactly (the minor vertex is nearest), and the gauge
-    /// reads `σ` there: at `f64` and at `Interval`'s low end it is held
-    /// at or under the certified distance to the curve's own point at
-    /// `π/2`, an upper bound of the true one. Shape 1, on
-    /// `CAD_FUZZ_SEED`.
-    ///
-    /// This is the one row that holds the gauge's tight UPPER side at
-    /// `f64`; [`a_strip_of_a_long_ellipse_runs_under_its_true_run`] holds
-    /// its tight lower side. Neither is covered by another row.
-    ///
-    /// Red if `σ²` is read through `trace² − 4·det` (which cancels on a
-    /// near circle: `5·10⁻⁹` over at `a/b − 1 = 10⁻⁸`) or as the mean
-    /// less the root (which cancels on a thin ellipse).
-    #[test]
-    fn the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse() {
-        use test_utils::fuzz;
-        let mut rng = fuzz::start("extent::gauge_sigma_near_circle_and_thin");
-        let unit = |rng: &mut fuzz::Rng| loop {
-            let w = v(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            );
-            if w.norm() > 0.2 && w.norm() < 1.0 {
-                return w.normalize();
-            }
-        };
-        for ratio in [
-            1.0 + 1e-10,
-            1.0 + 1e-9,
-            1.0 + 1e-8,
-            1.0 + 1e-6,
-            1.0 + 1e-4,
-            1e2,
-            1e4,
-            1e6,
-        ] {
-            for _ in 0..fuzz::scaled(20) {
-                let b = [1e-3, 1.0, 37.0][rng.below(3)];
-                let axis = unit(&mut rng);
-                let u_ref = {
-                    let w = unit(&mut rng);
-                    (w - axis * w.dot(axis)).normalize()
-                };
-                let centre = p(
-                    rng.range(-5.0, 5.0),
-                    rng.range(-5.0, 5.0),
-                    rng.range(-5.0, 5.0),
-                );
-                let carrier = ellipse_at(centre, axis, (b * ratio, b), u_ref);
-                let out = centre + axis.cross(u_ref) * (2.0 * b);
-                let (float, (lo, _)) = gauge_both(&carrier, out);
-                // The oracle: the certified distance from the point to the
-                // curve's own minor vertex, never under the true distance.
-                let vertex = carrier
-                    .map_scalar(geom_core::lift::Stated(geom_core::Interval::from_f64))
-                    .eval(geom_core::Interval::from_f64(core::f64::consts::FRAC_PI_2));
-                let oracle =
-                    geom_core::Bounds::hi((out.map(geom_core::Interval::from_f64) - vertex).norm());
-                assert!(
-                    float <= oracle && float >= b * (1.0 - 1e-6),
-                    "a/b = {ratio}, b = {b}: the gauge reads {float} against {b}; {}",
-                    fuzz::replay()
-                );
-                assert!(
-                    lo <= oracle,
-                    "a/b = {ratio}, b = {b}: the gauge's low end {lo} against {b}; {}",
-                    fuzz::replay()
-                );
-            }
-        }
-    }
-
-    /// **A box about the ellipse's centre reads a certified enclosure
-    /// under the closed form**: on the ellipse of semi-axes 3 and 1 at
-    /// `Interval`, a point at the centre and a box a thousandth wide
-    /// about it, whose foot's coordinates straddle zero. Each reading
-    /// certifies, and its low end is within `2·10⁻³` under the minor
-    /// semi-axis, the distance from the centre.
-    ///
-    /// Red if a straddling coordinate is squared as `x · x`: its low end
-    /// is negative, the gauge's root of the sum decorates the length as
-    /// uncertified, and `injective::Facts::of` drops a run read with it,
-    /// so a body refuses across every ellipse edge at `Interval`.
-    #[test]
-    fn a_box_about_the_ellipses_centre_reads_a_certified_enclosure() {
-        use geom_core::{Bounds, Interval};
-        let long = ellipse_at(
-            p(0.0, 0.0, 0.0),
-            v(0.0, 0.0, 1.0),
-            (3.0, 1.0),
-            v(1.0, 0.0, 0.0),
-        );
-        let gauge = Gauge::of(&long.map_scalar(geom_core::lift::Stated(Interval::from_f64)))
-            .expect("an ellipse");
-        for pad in [0.0, 1e-3] {
-            let boxed = || Interval::from_bounds(-pad, pad);
-            let read = gauge.distance_below(Point3::new(boxed(), boxed(), boxed()));
-            assert!(
-                read.is_certified() && read.lo() <= 1.0 && read.lo() >= 1.0 - 2e-3,
-                "the box of half-width {pad} about the centre reads {read:?}"
-            );
-        }
-    }
-
     /// **The joined reading keeps the pieces' where it is the greater**:
     /// twice out along the major axis of the ellipse of semi-axes 3 and
     /// 1, the point is 3 from the ellipse. The gauge reads 1 there and
-    /// the pieces nearly 3, and the run of a face with that one station
-    /// reads the pieces'. Red if the gauge's reading replaces the
-    /// pieces' rather than joining it.
+    /// the pieces' annulus nearly 3, and the run of a face with that one
+    /// station reads the annulus. Red if the cover's gauge replaces its
+    /// annulus reading rather than joining it.
     #[test]
     fn the_joined_reading_keeps_the_pieces_where_they_read_more() {
         let long = ellipse_at(
@@ -4038,110 +3822,6 @@ mod tests {
             (float - sag).abs() <= 1e-12 && lo >= sag - 1e-9 && hi <= sag + 1e-9,
             "the segment runs {float}, [{lo}, {hi}] from its chord, against its sagitta {sag}"
         );
-    }
-
-    /// **The gauge is under the distance it bounds**, over random
-    /// ellipses (`a = b`, `a ≥ b`, `a/b` in `(1, 1 + 10⁻⁶]`, `a ≫ b`) in
-    /// random frames, held at their centres or on their arcs, and points
-    /// inside, outside, on the axes, near a vertex and off the plane, at
-    /// `f64` and at `Interval`'s low end. The distance is the least over
-    /// 12 000 points of the curve, never under the true one; a reading
-    /// past it by more than `10⁻⁹·(a + |p − c|)`, the rounding the
-    /// coordinates allow, is red. So an overshoot is seen once it passes
-    /// that slack plus the samples' own excess over the true distance,
-    /// at most half the longest step between them. Shape 1 (a
-    /// counterexample search), on `CAD_FUZZ_SEED`.
-    #[test]
-    fn the_gauge_stays_under_the_distance_from_an_ellipse() {
-        use test_utils::fuzz;
-        let mut rng = fuzz::start("extent::gauge_under_the_distance_from_an_ellipse");
-        let unit = |rng: &mut fuzz::Rng| loop {
-            let w = v(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            );
-            if w.norm() > 0.2 && w.norm() < 1.0 {
-                return w.normalize();
-            }
-        };
-        let samples = 12_000;
-        for case in 0..fuzz::scaled(60) {
-            let a = rng.log_uniform(0.05, 20.0);
-            let b = match case % 4 {
-                0 => a,
-                1 => a * rng.range(0.3, 1.0),
-                2 => a / (1.0 + rng.log_uniform(1e-12, 1e-6)),
-                _ => a * rng.log_uniform(1e-3, 0.05),
-            };
-            let axis = unit(&mut rng);
-            let u_ref = {
-                let w = unit(&mut rng);
-                (w - axis * w.dot(axis)).normalize()
-            };
-            let v_ref = axis.cross(u_ref);
-            let centre = p(
-                rng.range(-50.0, 50.0),
-                rng.range(-50.0, 50.0),
-                rng.range(-50.0, 50.0),
-            );
-            // Half the cases held on their arcs, the centre derived.
-            let carrier = if rng.below(2) == 0 {
-                ellipse_at(centre, axis, (a, b), u_ref)
-            } else {
-                Curve3::ellipse_anchored(
-                    centre + u_ref * a,
-                    axis,
-                    u_ref,
-                    (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
-                )
-                .unwrap()
-            };
-            let curve: Vec<Point3<f64>> = (0..samples)
-                .map(|k| carrier.eval(core::f64::consts::TAU * f64::from(k) / f64::from(samples)))
-                .collect();
-            let step = curve
-                .windows(2)
-                .map(|w| (w[1] - w[0]).norm())
-                .fold(0.0, f64::max);
-            let off =
-                |s: f64, t: f64, h: f64| centre + u_ref * (a * s) + v_ref * (b * t) + axis * h;
-            let lean = rng.range(0.0, core::f64::consts::TAU);
-            let at = [
-                (
-                    "inside",
-                    off(rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), 0.0),
-                ),
-                ("outside", off(2.0 * lean.cos(), 2.0 * lean.sin(), 0.0)),
-                ("on the major axis", off(rng.range(-1.5, 1.5), 0.0, 0.0)),
-                ("on the minor axis", off(0.0, rng.range(-1.5, 1.5), 0.0)),
-                (
-                    "near a vertex",
-                    off(1.0 - rng.log_uniform(1e-6, 1e-2), 0.0, 0.0),
-                ),
-                (
-                    "off the plane",
-                    off(
-                        rng.range(-1.2, 1.2),
-                        rng.range(-1.2, 1.2),
-                        a * rng.range(-2.0, 2.0),
-                    ),
-                ),
-            ];
-            for (what, point) in at {
-                let near = curve
-                    .iter()
-                    .map(|q| (point - *q).norm())
-                    .fold(f64::INFINITY, f64::min);
-                let (float, (lo, _)) = gauge_both(&carrier, point);
-                let slack = 1e-9 * (a + (point - centre).norm());
-                assert!(
-                    float <= near + slack && lo <= near + slack,
-                    "case {case}, {what}, a {a}, b {b}: the gauge reads {float} (box low {lo}) past the distance {near} (step {step:e}); {}",
-                    fuzz::replay()
-                );
-            }
-        }
     }
 
     /// The farthest any of `face` stands from the nearest of `locus`:
@@ -4194,8 +3874,8 @@ mod tests {
     /// Red if a station reads past the face (a lever past the run), or
     /// the run falls back to the mean circle's zero. This is the one row
     /// that holds the gauge's tight LOWER side (the gauge ×0.9999999 is
-    /// red here alone);
-    /// [`the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`]
+    /// red here alone); `geom::cover`'s
+    /// `gauge_rows::the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`
     /// holds its tight upper side.
     #[test]
     fn a_strip_of_a_long_ellipse_runs_under_its_true_run() {

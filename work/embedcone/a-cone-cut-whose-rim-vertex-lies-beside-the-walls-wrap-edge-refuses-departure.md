@@ -2,10 +2,12 @@
 id: a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure
 kind: issue
 title: A cone cut whose rim vertex lies beside the wall's wrap edge refuses departure
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-06
+refs: [8075, 8152]
 ---
 
 
@@ -102,3 +104,14 @@ read `Embedded` at `BASE_CUT_BESIDE_THE_WRAP, AsBuilt` against its pin.
   `work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`.
 
 Evidence: `embedchart/nodes-union-repin-measure`, `measure/nodes-union/`.
+
+## Closed (2026-12-06, EMBEDCONE orchestrator)
+
+Answered on main. Both conditions the rows above set are met: `psi`
+0.4 is pinned `Embedded` in every pose at both scalars by
+`a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+(PR 8152), and `psi` 0.45 was asked there and reads `Embedded` on all
+eight legs, its exit traced sound (PR 8075's ellipse piece walk; the
+mutant with the walk off refuses as this row said). The one refusal
+left beside it, the 0.45 cut at `1e-12` and `Interval` on the base
+against the cut cap, is `work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`'s.

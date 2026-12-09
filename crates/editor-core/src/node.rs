@@ -33,6 +33,7 @@ use crate::var::VarId;
 macro_rules! name_free_node {
     () => {
         $crate::node::Node::Profile(_)
+            | $crate::node::Node::Path(_)
             | $crate::node::Node::Extrude { .. }
             | $crate::node::Node::Revolve { .. }
             | $crate::node::Node::Tube { .. }
@@ -305,6 +306,9 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
+    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// copies it draws, read as the index it repeats over.
+    Index,
 }
 
 impl StepArg {
@@ -350,6 +354,7 @@ impl StepArg {
             Self::Bulge2 => "arrival bulge",
             Self::Width => "width",
             Self::Height => "height",
+            Self::Index => "index",
         }
     }
 
@@ -384,6 +389,7 @@ impl StepArg {
                 Dimension::Angle
             }
             Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::Index => Dimension::Count,
         }
     }
 
@@ -432,7 +438,8 @@ impl StepArg {
             | Self::ArcLenVal2
             | Self::Bulge2
             | Self::Width
-            | Self::Height => false,
+            | Self::Height
+            | Self::Index => false,
         }
     }
 }
@@ -529,15 +536,16 @@ pub enum SlotId {
     /// `= c` hold the low end, `≤ c` the high end, a band both
     /// ([`crate::measure::ClearanceBounds`]).
     ClearanceBound(crate::measure::BoundEnd),
-    /// A loft's / sweep's v-direction interpolation degree (Book
-    /// §10.3) — STRUCTURAL: changing it changes the produced
-    /// surface's knot vector, so it is Count-typed like every other
+    /// A loft's v-direction interpolation degree (Book §10.3) —
+    /// STRUCTURAL: changing it changes the produced surface's knot
+    /// vector, so it is Count-typed like every other
     /// structure-selecting slot (spec D3/A8).
     VDegree,
-    /// A sweep's station count: how many rigid copies of the profile
-    /// the path is instantiated at before skinning (Book §10.4) —
-    /// STRUCTURAL, same rule.
-    Stations,
+    /// A path sweep's heading: the direction in the profile's plane,
+    /// from the profile's x axis about its normal, of the path's left,
+    /// the side a counterclockwise turn bends toward (Angle), read as
+    /// [`SlotId::AxisHeading`] is.
+    Heading,
     /// An OPERAND field (D10: an operand is a read): the slot holds a
     /// read of a variable of [`crate::OperandSlot::kind`]'s kind, written
     /// through the same door as an expression slot
@@ -671,16 +679,19 @@ impl SlotId {
             | Self::TubeWall => Dimension::Length,
             Self::RevolveAngle
             | Self::AxisHeading
+            | Self::Heading
             | Self::TubeWindowStart
             | Self::TubeWindowEnd => Dimension::Angle,
-            Self::VDegree | Self::Stations | Self::Index { .. } => Dimension::Count,
+            Self::VDegree | Self::Index { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
             Self::ValueSpin { .. } => Dimension::Angle,
-            // Profile-program roles carry V2's per-role table; none is
-            // Count, so `is_structural` stays false for every StepArg:
-            // program structure is the STEP LIST, which no slot
+            // Profile-program roles carry V2's per-role table. One is
+            // Count, a block's index, which is structural as every
+            // count slot is: which index a block repeats over is how
+            // many copies it draws. Every other is not: program
+            // structure is otherwise the STEP LIST, which no slot
             // addresses — it changes by `DocEdit::SetProgram`, which
             // rewrites no name and reports every one whose piece the
             // new program does not draw, unless the old one under the
@@ -753,7 +764,7 @@ impl SlotId {
             Self::TubeWindowEnd => "tube window end".to_owned(),
             Self::TubeWall => "tube wall".to_owned(),
             Self::VDegree => "v degree".to_owned(),
-            Self::Stations => "stations".to_owned(),
+            Self::Heading => "heading".to_owned(),
             Self::Operand(operand) => operand.label(),
             Self::Index { seat, k: 0 } => format!("{} index", seat.label()),
             Self::Index { seat, k } => {
@@ -808,7 +819,7 @@ impl SlotId {
             | Self::TubeWindowEnd
             | Self::TubeWall
             | Self::VDegree
-            | Self::Stations
+            | Self::Heading
             | Self::Operand(_)
             | Self::Index { .. }
             | Self::Profile { .. }
@@ -1207,6 +1218,7 @@ macro_rules! expr_table {
         match $node {
             Node::Assertion(claim @ crate::measure::Claim::Value { .. }) => $wrap(claim.$exprs()),
             $rest @ (Node::Profile(_)
+            | Node::Path(_)
             | Node::Extrude { .. }
             | Node::Revolve { .. }
             | Node::Tube { .. }
@@ -1326,7 +1338,7 @@ impl SitedRef {
 /// ```
 /// use editor_core::pose::PoseDef;
 /// use editor_core::{
-///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, SitedFace,
+///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, MateSense, Sensed, SitedFace,
 ///     StableName,
 /// };
 /// let face = FaceName::new(StableName {
@@ -1340,13 +1352,10 @@ impl SitedRef {
 ///         face: SitedFace::at_mint(face).into(),
 ///     }))
 /// };
-/// let flipped = Operand::Pose(Box::new(PoseDef::Flip {
-///     pose: plane(face.clone()).into(),
-/// }));
 /// let _: Mate<Formula> = Mate {
-///     on: plane(face).into(),
-///     to: flipped.into(),
-///     orient: editor_core::Orientation::IDENTITY,
+///     on: plane(face.clone()).into(),
+///     to: plane(face).into(),
+///     sensed: Some(Sensed::new(MateSense::Opposed)),
 /// };
 /// ```
 ///
@@ -1588,6 +1597,13 @@ impl AssertionBoundFault {
 pub enum Node<P, S: Slot = crate::VarId> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
+    /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
+    /// chain of line and arc legs, written in the PATHS steps with no
+    /// closing step, its numbers read only against each other. It
+    /// holds the profile's payload, held to one chain drawn on no frame
+    /// ([`crate::ProfilePayload::path_fault`]), and replays it as a
+    /// path (`profile::replay_open`).
+    Path(P),
     /// Extrude an upstream profile by a signed Length depth `d` along
     /// its own `z`, in the profile's coordinates: its material lies
     /// between the profile's plane and `d` along `z`. A `+` depth is a
@@ -1739,27 +1755,23 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// evaluation against the resolved value.
         v_degree: S,
     },
-    /// **Sweep** — a rigid profile carried along a path (The NURBS
-    /// Book §10.4; C11, M5 PR 10), scope-boxed exactly as C11 boxes
-    /// it: rigid profile, translational or path-following, **no**
-    /// variable sections and **no** scaling laws.
-    ///
-    /// Evaluated by §10.4's *instantiate and skin*: rigid copies of the
-    /// profile are placed at `stations` points along the path and
-    /// skinned. Under Q8 (see [`Node::Loft`]) that is not an
-    /// approximation of a swept locus — it is the definition of one.
+    /// **A path sweep** (D10 `[variables.kinds]`): the exact swept
+    /// solid of a profile carried rigidly along a path, without
+    /// turning about it. The path's start frame stands on the profile:
+    /// its start at the profile's origin, its start tangent along the
+    /// profile's +z, and its left (the side a counterclockwise turn
+    /// bends toward) along `heading`, so a clockwise turn bends away
+    /// from it.
     Sweep {
-        /// The profile node swept.
+        /// The profile swept.
         profile: S::Read,
-        /// The path node: a profile whose FIRST loop's chain is the
-        /// trajectory (an open or closed polyline/arc chain).
+        /// The path it is carried along ([`crate::VarKind::Path`]).
         path: S::Read,
-        /// How many stations the path is instantiated at
-        /// ([`SlotId::Stations`]); must be ≥ 2.
-        stations: S,
-        /// The v-direction interpolation degree ([`SlotId::VDegree`]);
-        /// must satisfy `1 ≤ degree ≤ stations − 1`.
-        v_degree: S,
+        /// The direction in the profile's plane, from its x axis about
+        /// its normal, of the path's left: the side its counterclockwise
+        /// turns bend toward — Angle, [`SlotId::Heading`]: `0` is along
+        /// x and `turn/4` along y.
+        heading: S,
     },
     /// Constant-radius rolling-ball fillets on a selection of one body's
     /// edges.
@@ -2160,7 +2172,7 @@ macro_rules! node_rows {
             // A profile's slots are its program's. The payload keys its
             // rows by program address, so it answers `S::Profile` and
             // no other slot.
-            Node::Profile(p) => {
+            Node::Profile(p) | Node::Path(p) => {
                 for ((loop_, step, arg), e) in p.$rows() {
                     $out.push((S::Profile { loop_, step, arg }, e));
                 }
@@ -2219,12 +2231,8 @@ macro_rules! node_rows {
             Node::Sweep {
                 profile: _,
                 path: _,
-                stations,
-                v_degree,
-            } => {
-                $out.push((S::Stations, stations));
-                $out.push((S::VDegree, v_degree));
-            }
+                heading,
+            } => $out.push((S::Heading, heading)),
             // A placement's slots are its shapes' indices, then each
             // constraint's: a world read's scalars and a value's number,
             // addressed by the constraint.
@@ -2406,7 +2414,9 @@ impl<P> Node<P> {
             // A clearance's two seats are operands; its bounds are
             // payload.
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![(O::Cleared(0), *a), (O::Cleared(1), *b)],
-            Node::Profile(p) => p.read_rows().into_iter().map(|(o, &r)| (o, r)).collect(),
+            Node::Profile(p) | Node::Path(p) => {
+                p.read_rows().into_iter().map(|(o, &r)| (o, r)).collect()
+            }
             Node::Extrude {
                 profile,
                 distance: _,
@@ -2431,8 +2441,7 @@ impl<P> Node<P> {
             Node::Sweep {
                 profile,
                 path,
-                stations: _,
-                v_degree: _,
+                heading: _,
             } => vec![(O::Profile, *profile), (O::Path, *path)],
             Node::Fillet {
                 radius: _,
@@ -2513,7 +2522,7 @@ impl<P> Node<P> {
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => {
                 vec![(O::Cleared(0), a), (O::Cleared(1), b)]
             }
-            Node::Profile(p) => p.read_rows_mut(),
+            Node::Profile(p) | Node::Path(p) => p.read_rows_mut(),
             Node::Extrude {
                 profile,
                 distance: _,
@@ -2538,8 +2547,7 @@ impl<P> Node<P> {
             Node::Sweep {
                 profile,
                 path,
-                stations: _,
-                v_degree: _,
+                heading: _,
             } => vec![(O::Profile, profile), (O::Path, path)],
             Node::Fillet {
                 radius: _,
@@ -2911,6 +2919,7 @@ impl<P, S: Slot> Node<P, S> {
         const SPACE: OutputPort = OutputPort::of("space", VarKind::Space);
         match self {
             Self::Profile(_) => vec![OutputPort::of("profile", VarKind::Profile)],
+            Self::Path(_) => vec![OutputPort::of("path", VarKind::Path)],
             // A construction's body is born in a space of its own,
             // its last port (D10 `[variables.kinds]`: `a.space`).
             Self::Revolve { .. } => vec![BODY, OutputPort::of("axis", VarKind::Axis), SPACE],
@@ -2974,6 +2983,7 @@ impl<P, S: Slot> Node<P, S> {
         use crate::OperandSlot as O;
         Ok(match self {
             Node::Profile(p) => Node::Profile(payload(p, f, read)?),
+            Node::Path(p) => Node::Path(payload(p, f, read)?),
             Node::Extrude { profile, distance } => Node::Extrude {
                 profile: read(O::Profile, profile)?,
                 distance: f(distance)?,
@@ -3027,13 +3037,11 @@ impl<P, S: Slot> Node<P, S> {
             Node::Sweep {
                 profile,
                 path,
-                stations,
-                v_degree,
+                heading,
             } => Node::Sweep {
                 profile: read(O::Profile, profile)?,
                 path: read(O::Path, path)?,
-                stations: f(stations)?,
-                v_degree: f(v_degree)?,
+                heading: f(heading)?,
             },
             Node::Fillet { radius, selection } => Node::Fillet {
                 radius: f(radius)?,
@@ -3133,6 +3141,7 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Assemble { members, .. } => members.rows(),
             Node::Place { source, .. } => vec![(O::Source, source)],
             Node::Profile(_)
+            | Node::Path(_)
             | Node::Extrude { .. }
             | Node::Revolve { .. }
             | Node::Tube { .. }
@@ -3370,7 +3379,7 @@ impl<P: crate::ProfilePayload> Node<P> {
             .collect();
         dims.extend(self.payload_reads(doc).into_iter().flatten());
         let mut payload = None;
-        if let Node::Profile(p) = self {
+        if let Node::Profile(p) | Node::Path(p) = self {
             payload = Some(p.authored_with(reader, operand));
         }
         let mut read = |var: &VarId| {
@@ -3683,7 +3692,9 @@ impl<P> Node<P, crate::Formula> {
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
             // A drawn profile's traced faces.
-            Node::Profile(p) => p.read_rows().into_iter().map(|(_, read)| read).collect(),
+            Node::Profile(p) | Node::Path(p) => {
+                p.read_rows().into_iter().map(|(_, read)| read).collect()
+            }
             Node::Extrude { .. }
             | Node::Revolve { .. }
             | Node::Tube { .. }

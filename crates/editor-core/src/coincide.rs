@@ -757,6 +757,10 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::CensusAtRest => "two cells at rest the census read as one",
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",
+        topo::DecisionSite::ArcOnFace => "an arc a boolean read lying in a face and parted",
+        topo::DecisionSite::LineOnCurvedFace => {
+            "a line a boolean read lying in a curved face and parted"
+        }
     }
 }
 
@@ -1112,6 +1116,7 @@ fn leaves_along_a_trace(
     let crate::names::ProfileEdgeRef::Piece {
         step,
         role: profile::PieceRole::Leg,
+        ..
     } = piece
     else {
         return None;
@@ -1121,7 +1126,9 @@ fn leaves_along_a_trace(
         .iter()
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
-    let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
+    // A block's steps are its body's, drawn once per member alike.
+    let lp = program.loops.get(loop_)?;
+    let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
         return None;
     };
     // The two steps drawn before it, read where the kernel draws them
@@ -1179,7 +1186,7 @@ fn constructions<P: crate::ProfilePayload>(
                 tol,
             )),
             NamedCell::Piece { profile, piece } => Ok(Construction {
-                origin: Origin::Piece(*profile, *piece),
+                origin: Origin::Piece(*profile, piece.clone()),
                 maps: Vec::new(),
             }),
         })
@@ -1342,9 +1349,10 @@ fn lies_on<P: crate::ProfilePayload>(
             else {
                 return false;
             };
+            // Its blocks' members are the document's to list.
             program
-                .pieces(&doc.var_env::<f64>(), tol)
-                .is_ok_and(|pieces| pieces.bounds(run, v))
+                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
 }
@@ -1688,9 +1696,8 @@ pub(crate) struct RowInputs<'a> {
 ///
 /// # Panics
 ///
-/// For a cell of a body the node did not read: a result cell, which
-/// only the at-rest census records and whose rows never come here, or
-/// operand B's of a node that reads one body. The kernel records only the operands it was handed.
+/// For operand B's cell of a node that reads one body: the kernel
+/// records only the operands it was handed.
 pub(crate) fn name_rows(
     rows: &[topo::Coincidence],
     inputs: &RowInputs<'_>,
@@ -1706,11 +1713,6 @@ pub(crate) fn name_rows(
                     role: read.role,
                 })
                 .ok_or_else(unnamed),
-            topo::RowCell::Result { cell } => unreachable!(
-                "a node's coincidence row names result cell {cell:?}, though the at-rest census is \
-                 the only producer of a result cell (no import mints one) and its rows reach the \
-                 at-rest checks, never `name_rows`"
-            ),
             topo::RowCell::Input { input, cell } => {
                 let (node, table) = match input {
                     topo::Operand::A => inputs.a,
@@ -1784,7 +1786,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     for (loop_index, lp) in validated.loops().iter().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
-            let Some(&piece) = pieces
+            let Some(piece) = pieces
                 .edges
                 .get(loop_index)
                 .and_then(|edges| edges.get(segment))
@@ -1795,7 +1797,10 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
                      are built from one program by one pass"
                 )
             };
-            NamedCell::Piece { profile, piece }
+            NamedCell::Piece {
+                profile,
+                piece: piece.clone(),
+            }
         };
         for decided in lp.decided_joints() {
             let joint = decided.joint;

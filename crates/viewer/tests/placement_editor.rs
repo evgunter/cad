@@ -163,9 +163,7 @@ fn two_picks_one_choice_one_committed_edit() {
         "the values seat post_b",
     );
     // And every row still evaluates (the mate node included).
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 #[test]
@@ -546,9 +544,7 @@ fn a_pattern_placed_pick_is_a_target_the_shelf_rests_on() {
         "the mate read copy 1's cap, not the master's: {:?}",
         cap.origin
     );
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **A9 — a pick on a pattern copy OVER A PLACEMENT is a target**, read
@@ -1139,9 +1135,7 @@ fn a_nested_copy_pick_is_a_target_and_seats() {
         common::solve(&session, doc, tol).fault(mate.placement)
     );
     assert_faces_rest(&session, &nested, &shelf_bottom, "a nested copy");
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **A pick on a read of a family's member is a target, and the shelf
@@ -1199,9 +1193,7 @@ fn a_part_over_a_pattern_pick_is_a_target_and_seats() {
         common::solve(&session, doc, tol).fault(mate.placement)
     );
     assert_faces_rest(&session, &picked, &shelf_bottom, "a read member");
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **The panel names a held pick's node by the landed label**, after a
@@ -1528,9 +1520,9 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         let (pb, pa) = (p(&before), p(&after));
         let dxy = (pa[0] - pb[0]).abs().max((pa[1] - pb[1]).abs());
         let orient = match session.committed_doc().node(bench.post_b) {
-            Some(Node::InstantiatePart { constraints, .. }) => {
-                constraints.iter().find_map(|c| c.mate().map(|m| m.orient))
-            }
+            Some(Node::InstantiatePart { constraints, .. }) => constraints
+                .iter()
+                .find_map(|c| c.mate().map(|m| m.orient())),
             _ => None,
         };
         println!("snap z={zt} x={xt}: orient {orient:?} turn err {dcol:e} point xy err {dxy:e}");
@@ -1547,7 +1539,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
 
 /// **A pattern's member opens the pattern's placement from every door,
 /// and the panel names it as the pattern**: a pick on member 1 in the
-/// picture, the family picked in the tree, and the Properties'
+/// picture, the family picked in the graph, and the Properties'
 /// `edit placement` each open the family's placement, and each says
 /// "editing the pattern …: 2 members, its values read …".
 #[test]
@@ -1564,7 +1556,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
             common::view_picked(doc, member).unwrap_or_else(|event| panic!("{event}")),
         ),
         (
-            "a tree pick on the family",
+            "a graph pick on the family",
             common::tree_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
         ),
         (
@@ -1600,8 +1592,8 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
     );
 }
 
-/// **A tree pick opens the copy's placement, as a pick in the picture
-/// does, and seats nothing**: the Place tool fed a tree pick on post_b
+/// **A graph pick opens the copy's placement, as a pick in the picture
+/// does, and seats nothing**: the Place tool fed a graph pick on post_b
 /// is the editor on its bundle as written, no row focused.
 #[test]
 fn a_tree_pick_opens_the_copys_placement_and_seats_nothing() {
@@ -1623,7 +1615,7 @@ fn a_tree_pick_opens_the_copys_placement_and_seats_nothing() {
     assert_eq!(
         tools.placement(),
         Some(&loaded),
-        "the tree pick opens post_b's placement, its bundle as written"
+        "the graph pick opens post_b's placement, its bundle as written"
     );
     assert_eq!(loaded.active(), None, "no row is focused on load");
 }
@@ -1960,7 +1952,7 @@ fn a_turn_chosen_with_no_row_focused_is_refused() {
     assert!(tool.chosen(unturned).is_ok(), "no turn, nothing dropped");
 }
 
-/// **A tree pick with a placement open on no datum says why** it seats
+/// **A graph pick with a placement open on no datum says why** it seats
 /// nothing.
 #[test]
 fn a_tree_pick_on_no_datum_with_a_placement_open_says_why() {

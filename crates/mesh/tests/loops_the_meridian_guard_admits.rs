@@ -1,42 +1,17 @@
-//! **Degenerate loops that DO carry a meridian**, so
-//! `walk::require_a_meridian` admits them, measured for what
-//! `tessellate` then answers. They are the known edge of that guard:
-//! it asks whether a meridian traversal exists, and these loops have
-//! one.
-//!
-//! The zero-width loops that used to be measured here — meridians only,
-//! all on one column — are refused typed by the walk's other premise, on
-//! the EDGES their iso sides open
-//! ([`mesh::TessellateError::SingleColumnCurvedFace`]), and their rows
-//! live with that guard's class in `loops_with_no_rim.rs`. What is left
-//! here is the one shape the meridian guard admits and nothing else
-//! refuses structurally:
-//!
-//! * **A rim-only cap wearing a spur** — a meridian strut from the rim
-//!   toward the pole, walked up and back.
+//! **A rim-only cap wearing a spur** — a meridian strut from the rim
+//! toward the pole, walked up and back — measured for what `tessellate`
+//! answers, beside the valid seamed cap it only looks like.
 //!
 //! **A cap wearing a strut stands outside `tessellate`'s contract.** The
 //! strut is a scaffolding edge (`EdgeCurveSpec::arc_of_circle`), not the
 //! face's wrap edge, and its tip is a valence-1 vertex: `topo::validate`
 //! passes the body and `topo::validate_closed` refuses it
-//! (`ScaffoldingStrutVertex`), whether the strut stops short of the pole
-//! or reaches it. `mesh::tessellate` asks for "a closed solid at rest
-//! (tier 2, with tier-3 geometry)" and does not re-validate, and the
-//! census where it joins the patches names this very input, a tier-1
-//! scaffolding strut, as a broken precondition of its assertion
-//! (`tessellate::joined`'s docs). So the strut's cells are no promise
-//! about a valid body. They record what the lanes answer today on a body
-//! tier 2 refuses, kept until mesh's door refuses a strut typed
-//! (`work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`
-//! carries that unit and its conditions):
-//!
-//! * the meridian guard admits the strutted loop, which is the one claim
-//!   about the guard;
-//! * the strut that stops short leaves the pole interior, and its answer
-//!   changes cell by cell (the row's doc says how). A STEP file
-//!   stating it never reaches this lane: import makes the pole the
-//!   tip of one wrap edge, the seamed statement
-//!   (`step-import/tests/chart_singularity_vertex.rs`).
+//! (`ScaffoldingStrutVertex`). The strut that stops short leaves the pole
+//! interior, so the cap's lift winds the chart round the pole, and the
+//! chart lane's domain read refuses it typed (`DomainUnread`). A STEP
+//! file stating it never reaches this lane: import makes the pole the
+//! tip of one wrap edge, the seamed statement
+//! (`step-import/tests/chart_singularity_vertex.rs`).
 //!
 //! **The valid body is the seamed cap**: the same shape with a WRAP edge
 //! from rim to pole and back (`the_one_face_ball::wrap_tip_hemisphere`,
@@ -179,39 +154,11 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 }
 
 /// **A strutted cap outside the contract and the valid seamed cap, at
-/// two δ each: four cells, pinned as what they answer today.** The module
-/// docs say what the strutted body is (`topo::validate_closed` refuses
-/// it) and why its cells are no promise.
-///
-/// * The guard admits both loops: each has a meridian, so no answer is
-///   `MeridianFreeCurvedFace`. That is the row's one claim about a guard.
-/// * The VALID seamed cap (a wrap edge from rim to pole and back,
-///   tier-3 valid) meshes watertight at both δ. These two cells are a
-///   promise: a valid body, meshed.
-/// * The strut that stops SHORT of the pole refuses `Triangulation` at
-///   these two δ.
-///   **That is two cells of a face whose answer changes at the
-///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
-///   to 10⁻³ the face refuses `Triangulation` at most cells, and at
-///   the rest its sphere face certifies and the join's
-///   census panics ("chord segment … is an edge of N face triangles"),
-///   which is the broken precondition that census' doc names and not a
-///   defect of a valid body. No scan is committed: a row that pinned a
-///   panic is not wanted, and one that forbade it cannot pass until the
-///   door refuses the strut.
-///
-///   How the refusal comes about is true of this body only. The walk
-///   reads the strut as a column, so the face's polygon is no box: the
-///   triangulation's hull has sides that are no constraint. The
-///   correction puts a point at such a side's middle; where rounding
-///   leaves it a hair inside, the hull side stays, with the point as the
-///   apex of a sliver on it, and that sliver asks for the same middle
-///   again: a point at a vertex already there, which the lane refuses
-///   (`mesh::correction`, "A point that cannot be inserted"). A valid
-///   rectangle face's hull is its polygon, every side a constraint, and
-///   an interior side with a point beside its middle is flipped away.
-///   Nothing but a certificate stands between this body and that
-///   census, and a certificate is no guard.
+/// two δ each: four cells, pinned as what they answer today.** The VALID
+/// seamed cap (a wrap edge from rim to pole and back, tier-3 valid)
+/// meshes watertight at both δ: a promise, a valid body meshed. The strut
+/// that stops SHORT of the pole refuses at the lift's door
+/// (`DomainUnread`), which reads no δ.
 #[test]
 fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned() {
     let seamed = crate::the_one_face_ball::wrap_tip_hemisphere();
@@ -234,16 +181,9 @@ fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned
         [0.01, 0.1].map(|delta| (name, delta, disposition(&body, SurfaceKind::Sphere, delta)))
     })
     .collect();
-    for (name, delta, got) in &measured {
-        assert_ne!(
-            got.as_str(),
-            "refused: MeridianFreeCurvedFace",
-            "{name}, δ = {delta}: the loop carries a meridian"
-        );
-    }
     let want = [
-        ("a strut short of the pole", 0.01, "refused: Triangulation"),
-        ("a strut short of the pole", 0.1, "refused: Triangulation"),
+        ("a strut short of the pole", 0.01, "refused: DomainUnread"),
+        ("a strut short of the pole", 0.1, "refused: DomainUnread"),
         (
             "the valid seamed cap",
             0.01,

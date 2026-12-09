@@ -777,26 +777,23 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 ///
 /// The same crescent between faces aligned (a holed plate standing on
 /// `z = 0` beside the boss, its hole tangent inside the boss's rim)
-/// overlaps the operands. In the one-segment form the plate's top cuts
-/// the boss's wall at the hole's vertex, and the piece of wall between
-/// the two floors has every edge on the plate's boundary: its rims in
-/// the plate's top and floor, its wrap edge along the hole's wall. No
-/// witness reads that curved face's interior, and the boss's floor is
-/// flush with the plate's, so the join reads the floor rim's section
-/// loops at their seam (`boolean::join`'s `seam_germ_side`), its closed
-/// rim chords levered by their length. The unions build at their closed
-/// form, `SOUND`. The intersections refuse `MixedSeam` and the
-/// differences `EdgeUndescribed`, typed, past the join. The two-arc
-/// form refuses at the join, `UnpairedLooseEnds`.
+/// overlaps the operands, and the floors' sectors read it as they read
+/// it opposed: the hole's rim leaves the touch inside the boss's wall
+/// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
+/// form in one shell, in both forms. ∩ is the crescent prism pinched
+/// along the ruling through the touch, in the form main builds for a
+/// nested internal kiss: each wall's own π seam on the ruling and an
+/// edge–edge record of the two, `SOUND`, while the mesher welds the two
+/// seams into one edge four triangles use. Its crescents are material,
+/// so D1 tier 3 owes two coincident cusp edges there; the cells are
+/// pinned as they stand and turn when that row's typed refusal lands
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
-    use Reads::{Loose, Sound};
     for pose in poses() {
         by_pose(pose, None);
     }
-    // The one segment form reads its section loops at the seam; the two
-    // arc form refuses at the join.
-    let aligned = |form: bool| {
+    for form in [true, false] {
         let boss = fin(
             "the boss",
             extruded(vec![rim(form, 0.0, 0.3, 0.0)], 0.0, 1.0),
@@ -806,24 +803,46 @@ fn a_boss_over_a_hole_by_pose() {
             extruded(vec![square(), rim(form, 0.2, 0.1, 0.0)], 0.0, 0.5),
         );
         let v = (PI * 0.09, (4.0 - PI * 0.01) * 0.5, PI * 0.04);
-        every_op_both_orders(&boss, &beside, v, tol())
-    };
-    for (op, r, want) in aligned(true) {
-        let row = format!("aligned, one segment: {op}");
-        match op {
-            "A ∪ B" | "B ∪ A" => reads_as(&row, r, want, Sound(1)),
-            "A ∩ B" | "B ∩ A" => assert!(
-                matches!(r, Err(BooleanError::MixedSeam { .. })),
-                "{row}: {r:?}"
-            ),
-            _ => assert!(
-                matches!(r, Err(BooleanError::EdgeUndescribed { .. })),
-                "{row}: {r:?}"
-            ),
+        let what = if form {
+            "aligned, one segment"
+        } else {
+            "aligned, two arcs"
+        };
+        // ∩ is the crescent prism, pinched along the ruling through the
+        // touch: each wall's own seam lies on it, and the mesher welds the
+        // two (TANG's nested internal kiss row; pinned as it stands).
+        let pinched = if form {
+            [1, 4, 0, 6, 2]
+        } else {
+            [1, 6, 0, 12, 6]
+        };
+        for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
+            let row = format!("{what}: {op}");
+            if !op.contains('∩') {
+                holds(&row, r, want, VOLUME_PAD_BUDGET);
+                continue;
+            }
+            let Ok(BooleanResult::Body(b)) = &r else {
+                panic!("{row}: a body, got {:?}", r.as_ref().map(|_| ()));
+            };
+            assert_eq!(census(&b.body), pinched, "{row}: census");
+            let m =
+                mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
+            match mesh::validate::check_mesh(&m) {
+                Err(mesh::validate::MeshError::NonManifoldEdge { edge, count: 4 }) => {
+                    for i in [edge.0, edge.1] {
+                        let p = m.positions[i as usize];
+                        assert!(
+                            (p.x - 0.3).abs() < 1e-9 && p.y.abs() < 1e-9,
+                            "{row}: the welded edge's end {p:?} off the ruling"
+                        );
+                    }
+                }
+                got => panic!("{row}: mesh {got:?}"),
+            }
+            let j = judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET);
+            assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
         }
-    }
-    for (op, r, _) in aligned(false) {
-        reads_as(&format!("aligned, two arcs: {op}"), r, 0.0, Loose(4));
     }
 }
 
@@ -1058,16 +1077,14 @@ fn a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch() {
 /// orders, at rest and turned. Each cell builds its closed form in one
 /// shell (read through `differential::outcome`, unmeshed: the mesher's
 /// certificate on `B`'s wall is its own question), or meets one of
-/// two pinned limits:
+/// two pinned limits. `A ∪ B` and `B ∩ A` keep `A`'s top, flush in
+/// `B`'s, and with `A`'s vertex at the touch the join walls its rim off
+/// in `B`'s top at that vertex (`boolean::join`'s `closes_at_its_site`):
+/// those cells build, with no limit. The limits:
 ///
-/// - With `A`'s vertex at the touch, where the op reads the two tops
-///   facing one way and keeps `A`'s, the join does not take a rim lying
-///   flush in a face at its one vertex (`boolean::join`'s `stands_on`),
-///   and `A ∪ B` and `B ∩ A` refuse `SingleSiteSectionLoop`
-///   (`work/tang/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
 /// - Where a seam ruling lies on the tangent line, `A`'s with its
 ///   vertex at the touch (any other op) or `B`'s with its vertex there
-///   (`B ∖ A`), the op may refuse `EdgeInFaceGap::CurvedFace` rather
+///   (`B ∖ A`), the op may refuse `EdgeInFaceGap::Tangent` rather
 ///   than carry the ruling as one edge lying in the partner's wall where
 ///   the crescent's two cusps owe two ([`one_shell_or_gap_at`]).
 /// - With both vertices at the touch, `B ∖ A` joins `B`'s seam whole
@@ -1101,12 +1118,7 @@ fn a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
             for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, va), tol()) {
                 let row = format!("A's vertex at {a_az}, B's at {b_az}, {turn}: {op}");
                 if a_az == 0.0 && matches!(op, "A ∪ B" | "B ∩ A") {
-                    assert!(
-                        matches!(&r, Err(BooleanError::Join(j))
-                            if matches!(j.error(), JoinError::SingleSiteSectionLoop { count: 1 })),
-                        "{row}: {:?}",
-                        r.map(|_| ())
-                    );
+                    one_shell_or_gap_at(&row, r, want, false);
                 } else if a_az == 0.0 && b_az == 0.0 && op == "B ∖ A" {
                     sound_or_unread_self_touch(&row, r, want);
                 } else {
@@ -1172,10 +1184,9 @@ fn sound_or_unread_self_touch(row: &str, r: Result<BooleanResult<f64>, BooleanEr
 
 /// `r` holds its closed form `want` (`differential::outcome`) in one
 /// shell (an empty result where it is empty), or with `gap` refuses
-/// `EdgeInFaceGap::CurvedFace`, the parting declining to build a
-/// crescent's two cusps on a curved face until
-/// `work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`
-/// builds them.
+/// `EdgeInFaceGap::Tangent`, the parting declining to build a
+/// crescent's two cusps, whose reading on a line of coincident edges is
+/// not built.
 fn one_shell_or_gap_at(
     row: &str,
     r: Result<BooleanResult<f64>, BooleanError>,
@@ -1187,7 +1198,7 @@ fn one_shell_or_gap_at(
         _ => 0,
     };
     let line = outcome(r, want, tol());
-    if gap && line.contains("gap: CurvedFace") {
+    if gap && line.contains("gap: Tangent") {
         return;
     }
     if want == 0.0 {
@@ -1210,16 +1221,15 @@ fn one_shell_or_gap_at(
 /// both one-segment over `z ∈ [0, 1]`, tangent at `(0.3, 0)` where the
 /// boss's vertex lies. Every op in both orders, at its closed form in
 /// one shell, at rest and turned, but that a difference of the second
-/// pose may refuse `EdgeInFaceGap::CurvedFace`, the boss's seam ruling
-/// lying in the hole's wall on the tangent line, until
-/// `work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`
-/// builds it ([`one_shell_or_gap_at`]).
+/// pose may refuse `EdgeInFaceGap::Tangent`, the boss's seam ruling
+/// lying in the hole's wall on the tangent line, where each of its two
+/// edges would bound a cusp ([`one_shell_or_gap_at`]).
 ///
 /// The first pose's `A ∩ B` is the one that turns on the bend. The
 /// second is the one-segment form of the same contact, the cut's end
 /// the boss's one vertex: it reaches the reading at both of a corner's
 /// bounds, and its cells are read at their closed forms or the
-/// `CurvedFace` limit.
+/// `Tangent` limit.
 #[test]
 fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
     for (turn, placed) in [("at rest", None), ("turned", Some(torax_pose()))] {

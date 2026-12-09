@@ -34,7 +34,7 @@
 //! | `expect "label"` | fail unless `label` is on screen |
 //! | `dump` | print every visible painting as `x,y wxh text` |
 //! | `dumpall` | print every painting, clipped or not, with its clip rect |
-//! | `tree` | print the feature tree's rows |
+//! | `nodes` | print every node's row: name, status, placed, readout |
 //! | `picture path.png` | render the window as the last frame painted it, chrome and viewport, to a PNG |
 //! | `echo text` | print `text` |
 //!
@@ -174,7 +174,7 @@ fn modifiers(word: Option<&String>) -> Result<egui::Modifiers, String> {
 
 /// Where the `nth` visible painting of `label` is: exactly `label`,
 /// or, when it ends in `*`, any text starting with what comes before
-/// it — for a tree row, whose tag is minted afresh in every document
+/// it — for a node's name, whose tag is minted afresh in every document
 /// a run creates.
 fn located(driver: &Driver, label: &str, nth: usize) -> Result<egui::Pos2, String> {
     let Some(prefix) = label.strip_suffix('*') else {
@@ -276,7 +276,7 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
             print!("{}", driver.dump_all());
             Ok(())
         }
-        "tree" => {
+        "nodes" => {
             for row in driver.session().tree_rows() {
                 println!(
                     "{} {:?}{}{}",

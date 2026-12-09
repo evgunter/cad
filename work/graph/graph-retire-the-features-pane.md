@@ -2,13 +2,15 @@
 id: graph-retire-the-features-pane
 kind: unit
 title: graph: retire the Features pane; the graph takes its dock slot; re-point drivers, tests and docs
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
 branch: graph/retire-the-tree
+closed: 2026-12-06
+pr: 8538
 ---
 
 

@@ -2,11 +2,13 @@
 id: a-finish-carries-the-embedding-facts-of-unchanged-face-pairs
 kind: issue
 title: A finish reuses the embedding answers of face pairs it finds unchanged in a finished operand and asks only the rest; the budget stays a backstop on one ask and a carried answer keeps no count (Ev, PR 7101)
-status: open
+status: dispatched
 opened: 2026-11-18
 priority: P0
 cost: H
 refs: [the-at-rest-gate-certifies-embedding, a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing]
+branch: embedgate/carry
+pr: 8519
 ---
 
 
@@ -73,9 +75,62 @@ Still being measured: the carried share of the gate's seconds by
 finish site and by test binary, with the misses split by cause (a new
 face; two operands; an old shared edge with a face trimmed elsewhere).
 
+## Measured (the carry lane, 2026-12-06)
+
+`embedgate/carry` at `66ca8ae4f7`, with the gate lane's harness
+(`CAD_GATE_LOG`, from `embedgate/gate-measure`) and a switch that
+turns the carry off, so both runs use one binary. Each run was the `topo` and
+`sweep` suites' fast sets (`--profile ci`, 7,815 tests), built as CI builds them (opt-level 1),
+four test threads on one 4-core box, run one after the other. Seconds
+are each ask's own wall time, the walk alone: the carry's comparison
+(`carry::Carry`) is outside them. It is inside the suites' test time,
+which fell by about as much as the gate's seconds did (`sweep::all`:
+8,089 s uncarried, 7,856 s carried), so the comparison costs no time
+these runs can see.
+
+| | uncarried | carried |
+|---|---:|---:|
+| solid asks | 24,415 | 22,561 |
+| solids carried whole (graft, moved leaf, every pair matched) | 0 | 1,856 |
+| face pairs asked | 750,137 | 659,651 |
+| holding asks' seconds | 5,121 | 4,795 |
+| refusing asks' seconds (131 asks) | 2,679 | 2,769 |
+| gate seconds, `sweep::all` | 7,770 | 7,536 |
+| share of `sweep::all`'s test time | 96% | 96% |
+| gate seconds, `topo::all` | 24 | 22 |
+| failing tests | 177 | 173 |
+
+No test fails with the carry that passes without it; the four that
+fail only without it are this unit's count pins.
+
+**The carry buys 3% of `sweep`'s gate seconds and 12% of the pairs.**
+Of the carried run's 22,561 asks, 4,686 had something carried (1,564
+s; 50,000 of their 242,000 pairs carried). The other 17,875 (6,004 s)
+asked every pair: no finished operand was handed, or no face matched.
+On the 60 tests with the most seconds in such asks (2,102 of their
+3,456 s), by finish site:
+
+| site | asks | seconds |
+|---|---:|---:|
+| a test's own finish of a fixture (`topo::test_support::Finishing`) | 296 | 819 |
+| split, every face touched (a cylinder cut at its rim vertex) | 4 | 451 |
+| extrude (a leaf) | 77 | 211 |
+| Boolean, every face touched | 41 | 175 |
+| revolve (a leaf) | 42 | 52 |
+| blend, every face touched | 8 | 23 |
+
+and on those tests the Boolean's partial asks took 179 s and the
+blend's 99 s. The price is the first finish of each body, which nothing
+carries, and the refusing asks (37% of the carried run's gate seconds,
+2,129 s of them in one test,
+`sweep` `a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume`).
+
 ## Not verified
 
-- That a shelled solid's outer faces carry.
+Nothing left from the first list. A shelled solid's outer faces carry
+(the carry lane, 2026-12-06): a brick opened at its top and shelled
+keeps its five outer faces, and every pair of them is carried
+(`topo` `a_finish_carries_unchanged_face_pairs::a_shells_outer_faces_carry`).
 
 Verified since (the gate lane, 2026-11-18, interim over the first
 1,300 tests): a Boolean's untouched faces match their operand's bit

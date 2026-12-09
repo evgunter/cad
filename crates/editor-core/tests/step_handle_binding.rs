@@ -6,7 +6,7 @@
 //!
 //! The chain is the README's own: `at`, `toward(+x)`, `fillet(r)`,
 //! `toward(+y)`, `to (2, 2)`, `line_to(0, 2)`, `line_to(Start)`, whose
-//! right wall is the fillet's `RunOut`.
+//! right wall is the far end's `Leg`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -30,6 +30,7 @@ use profile::{Open, Start, Step, Verb};
 /// recording it closes to.
 struct Authored {
     fillet: AuthoredStep,
+    far: AuthoredStep,
     top: AuthoredStep,
     close: AuthoredStep,
     program: Vec<Step<f64>>,
@@ -46,18 +47,19 @@ fn authored(s: f64) -> Authored {
         .fillet(0.5, t)
         .unwrap();
     let fillet = AuthoredStep::after(filleted.recorded()).unwrap();
-    let topped = filleted
+    let far_end = filleted
         .toward(0.0, 1.0, t)
         .unwrap()
         .to(Point2::new(s, s), t)
-        .unwrap()
-        .line_to(Point2::new(0.0, s), t)
         .unwrap();
+    let far = AuthoredStep::after(far_end.recorded()).unwrap();
+    let topped = far_end.line_to(Point2::new(0.0, s), t).unwrap();
     let top = AuthoredStep::after(topped.recorded()).unwrap();
     let closed = topped.line_to(Start, t).unwrap();
     let close = AuthoredStep::after(&closed.program).unwrap();
     Authored {
         fillet,
+        far,
         top,
         close,
         program: closed.program,
@@ -118,19 +120,20 @@ fn a_handle_binds_to_the_id_its_placement_minted() {
         q.step(0, &a.top),
         "one loop placed twice resolves one handle to two ids"
     );
-    // The README's right wall: the fillet's run out, drawn and named.
-    let wall = p.piece(0, &a.fillet, PieceRole::RunOut).unwrap();
+    // The README's right wall: the far end's leg, drawn and named.
+    let wall = p.piece(0, &a.far, PieceRole::Leg).unwrap();
     assert_eq!(
         wall,
         ProfileEdgeRef::Piece {
-            step: p.ids[0][2],
-            role: PieceRole::RunOut
+            step: p.ids[0][4],
+            role: PieceRole::Leg,
+            member: Vec::new(),
         }
     );
     let drawn = p.pieces(&doc.var_env(), tol()).unwrap();
     assert!(
         drawn.edges[0].contains(&wall),
-        "the run out is a drawn piece: {drawn:?}"
+        "the far end's leg is a drawn piece: {drawn:?}"
     );
 }
 
@@ -189,13 +192,16 @@ fn a_piece_door_refuses_a_role_its_verb_never_draws() {
             role: PieceRole::Arc
         })
     );
-    assert_eq!(
-        p.piece(0, &a.fillet, PieceRole::Leg),
-        Err(StepHandleRefusal::RoleNotDrawn {
-            verb: Verb::Fillet,
-            role: PieceRole::Leg
-        })
-    );
+    for role in [PieceRole::Leg, PieceRole::RunOut] {
+        assert_eq!(
+            p.piece(0, &a.fillet, role),
+            Err(StepHandleRefusal::RoleNotDrawn {
+                verb: Verb::Fillet,
+                role
+            }),
+            "a fillet draws no {role}"
+        );
+    }
     let bind = AuthoredStep::of_program(&p.loops[0], 1).unwrap();
     assert!(
         matches!(
