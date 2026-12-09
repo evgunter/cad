@@ -266,8 +266,12 @@ never panics. Finiteness is decided at the mint and nowhere else.
 ### Failure is loud, and its kind is plain `[loud-failure]`
 
 Nothing absorbs a failure: no silent discard, no hidden healing, no
-fallback that answers where a method declined, no loosening to make
-something pass. A miss is surfaced, whoever caused it: absorbing it
+fallback that answers where a method declined, no answer where a
+method has not been shown to apply, no loosening to make something
+pass. A door answers only on input whose every premise its method rests
+on is decided, by a check or by type (row 0 of [failure.taxonomy]); a
+premise a spec or doc asserts but nothing decides is undecided, and the
+input it would admit is refused (row 1 or 2). A miss is surfaced, whoever caused it: absorbing it
 hides it, and the recourse it names says whether the model or the
 kernel is at fault ([tolerance.recourse]). A failure caused
 by a kernel bug is a different kind of thing from a failure caused by
@@ -2520,6 +2524,15 @@ swallowed.
   key) is row 4: `unreachable!`, its message naming the record and why
   it cannot dangle. A key the caller passed that does not resolve is
   row 1, a typed refusal stating the fact, and never the same variant.
+- *A wrong answer takes no row.* A definite answer that admitted input
+  reaches and the kernel cannot stand behind is a kernel bug no row
+  announced, the worst kind because nothing shows it. Its fix refuses
+  first: the answer is withdrawn at once to a typed refusal at the
+  premise the lane failed to decide, coarsely if that is all that is
+  decidable now, and the input takes its row-1 or row-2 standing;
+  building the answer is then row-2 work. A test asserting the wrong
+  answer is never its disposition. A live one is P0 (`work/README.md`,
+  Priority).
 - *Row 5's boundary:* `debug_assert` also serves the expensive check
   whose failure PROBABLY indicates a bug — a tripwire, not a proof.
   Its contract: (i) the assertion's absence never changes shipped

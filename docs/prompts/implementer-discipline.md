@@ -132,6 +132,11 @@ When you do run locally:
   `assert!(msg.contains(…))`. A lane that rewrote text asserted anywhere and ran
   only builds has verified nothing about it.
 
+**A diff that turns a refusal into an answer owes rows against independent
+truth over what it newly admits.** A premise you believe is decided is the
+one a list of premises cannot catch; a row that computes the answer another
+way can (DESIGN.md `[loud-failure]`, `[failure.taxonomy]`).
+
 **Write assertions a bug could break.** Name the runtime value that would make
 one false; where there is none — a predicate over things fixed at compile time,
 or one its neighbours already subsume — it is documentation, and deleting it is
