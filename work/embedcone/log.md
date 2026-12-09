@@ -74,3 +74,23 @@ Review tier: orchestrator's read (measurement only, no code).
 - Friction: the measure branch's pre-push rustfmt pass over 226 files outlasted
   GitHub's SSH idle timeout; the lane pushed over HTTPS. Load average on this
   laptop sits near 27 on 8 cores; local builds are the bottleneck.
+
+## 2026-12-09 — two units dispatched (EMBEDCONE orchestrator)
+
+- `embedcone/cone-two-arc-run` (Opus 5.5): plan item 1, the cone wall's two
+  focal arcs read as one run across the seam at the vertex the wrap edge ends
+  on, with the focal curve form ported from `e0e2e2de45` (`embed/cone-form`,
+  an ancestor of main whose `Focal` main later reshaped). **Review tier: dual**
+  — a certifying arm in the certificate, on a chart whose seam a run crosses;
+  a missed unsoundness would be a false `Embedded`.
+- `embedcone/apex-planes` (Opus 5.5): plan item 2, shapes B, B′, S then A, C of
+  the apex census row; D and E traced only. **Review tier: single, FULL, Fable
+  5.2** — a separator's sign at the apex is read-and-believe only with the
+  crossing body beside it, so the claims lane runs.
+- Both touch `crates/topo/src/injective.rs`; they are independent unless the
+  apex lane reaches `present_curved`, `corner_of` or `reading_in`, which its
+  brief says to declare. Not a design fork as dispatched: item 1 is the cone's
+  counterpart of PR 8747's ratified `cylinder_run`; each brief says to stop
+  and report a fork if one appears.
+- Both lanes lean on hosted `probe.yml`; this laptop's load sits near 27 on 8
+  cores.
