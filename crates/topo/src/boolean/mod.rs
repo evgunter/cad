@@ -4840,15 +4840,21 @@ pub enum BooleanError {
     /// every finding, each read through its family. The operands are
     /// finished bodies, so no finding is carried in from an operand:
     /// each is a defect in what the door built, a wrong verdict of the
-    /// validator's own, or a reading in band its family's lever reaches.
-    /// A refusal every finding of which is the census reading a recorded
-    /// pair in band is not this but [`Self::Escalated`] with
-    /// [`BooleanDecision::Census`] ([`crate::NotFinished::census_escalation`]).
+    /// validator's own, a reading in band its family's lever reaches, or
+    /// a reading the kernel has not built an act for. A refusal every
+    /// finding of which is the census reading a recorded pair in band is
+    /// not this but [`Self::Escalated`] with [`BooleanDecision::Census`]
+    /// ([`crate::NotFinished::census_escalation`]).
     ///
-    /// No ladder reads it (raised by the result's gate, after the reduction where every reader of
-    /// [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in for a class it does not
-    /// have: its findings mix tier 3's readings in band and kernel faults. The first ladder that
-    /// reads one splits it by cause.
+    /// Its standing is its findings' ([`crate::NotFinished::refusal`],
+    /// `[tolerance]`'s structural act refused at the result's gate), each
+    /// finding standing as its ending at rest reads: any finding that
+    /// aborts (a definite one, a defect) makes it an abort, whatever
+    /// stands beside it; else any unbuilt one (a Zero with no act built,
+    /// a kernel limit, a reading not yet made) makes it unbuilt, row 2;
+    /// else readings in band are the operands' ill-conditioning, row 1,
+    /// ranked by the binding margin where each offers a tolerance;
+    /// else it is unsettled.
     ResultInvalid {
         /// The finish's findings.
         findings: crate::NotFinished,
@@ -5524,12 +5530,16 @@ impl BooleanError {
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).
     /// A variant raised only after the reduction (the join's output stage,
-    /// the finish and the gates) reaches none of them.
+    /// the finish and the gates) reaches none of them; its standing is
+    /// what it is to the Boolean's caller, and a gate refusal's is its
+    /// findings' ([`Self::ResultInvalid`]).
     ///
     /// # Errors
     ///
     /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel fault,
-    /// or a payload no ladder reads, which is not split by cause; and each
+    /// or the coplanar merge's refusal, which no ladder reads and which is
+    /// not split by cause ([`Self::Merge`]); a gate refusal any of whose
+    /// findings aborts ([`crate::NotFinished::refusal`]); and each other
     /// payload's own aborts.
     pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         use geom_brep::ladder::{Aborts, Refusal};
@@ -5546,22 +5556,12 @@ impl BooleanError {
                 ToolFuseRefusal::Step(error) => error.refusal(),
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
+            Self::ResultInvalid { findings } => findings.refusal(),
             Self::ShellWitnessExhausted { first_in_band, .. } => first_in_band
                 .as_ref()
                 .map_or(Ok(Refusal::InBand), PointInSolidError::refusal),
             Self::JoinPartnersTied | Self::JoinPairsTied => Ok(Refusal::InBand),
-            Self::JoinUndecided(u) => match &u.reading {
-                edge_join::JoinReading::Regularity(diag)
-                | edge_join::JoinReading::Crease(diag)
-                | edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
-                    diag,
-                ))
-                | edge_join::JoinReading::Carrier(diag) => Ok(Refusal::Margin(*diag)),
-                edge_join::JoinReading::CarrierUnwalked(why) => Ok(why.refusal()),
-                edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
-                    Err(Aborts)
-                }
-            },
+            Self::JoinUndecided(u) => u.refusal(),
             Self::LineMaterialUnread { why, .. } => Ok(match why {
                 LineUnread::Along | LineUnread::NoReference => Refusal::Limit,
                 LineUnread::Unplaced | LineUnread::Contradicted => Refusal::InBand,
@@ -5641,7 +5641,6 @@ impl BooleanError {
             | Self::SeamOrientation { .. }
             | Self::ZipCorrespondence { .. }
             | Self::Merge(_)
-            | Self::ResultInvalid { .. }
             | Self::GraftRecertify(_)
             | Self::Pieces(_) => Err(Aborts),
         }

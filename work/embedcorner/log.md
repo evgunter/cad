@@ -2065,3 +2065,27 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Minor, fixed here:** the `ROW_TWO_WITH_A_LEVER` entry `"TiedVertexUnread"` excuses the whole family, so a poisoned tie arm forced back to `Limit` passes unseen. The fix gives the tie samples their cause in their names, so the entry names only `CurveAlike` and `Narrow(Zero)`.
   - **CLASS, again: a re-wording that clears one concision row has to run every row that admits the old words.** An admission red on a stale entry by design, so the old words' admissions are part of the change.
 - **Main red, not ours:** geom-brep `recourse_roster::every_decided_name_is_read` misses `WALL_FRAME` (`crates/geom-brep/src/curve_face/carrier_distance.rs:202`). It is red on main `06ad98a850` and an instance of the open class row `work/ciw/main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site.md`. Left to its owner.
+
+- 2026-12-09 22:15Z — **8269 merged** (`ce6be96014`), pinned to the reviewed head `98e3dc0234`.
+  - **R1's second re-check: MERGEABLE** (`review/gate-standing-recheck2.md`, `dacbfe6ce4`).
+    - The stale admissions are gone, and the 18 `refusal_concision` rows pass.
+    - The tie entry is narrowed to `CurveAlike` and `Narrow(Zero)`: R1's mutant reds it.
+    - The lane's closure of `work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md` holds. Main's `8d48cdac95` had already re-shaped `ResultEscalated`; it now renders 35 words, with no keys, ending in its recourse. The touch is logged on cleavetail's log.
+  - **Why merged with kernel and closure still running on `98e3dc0234`:** `31444dd0d8` was green apart from main's reds, and the gain since is only sample renames, one list and work rows, all reviewed (`orchestration-model.md`, "Merging is your judgement"). I read the hosted run when it lands.
+  - **P1 `a-rim-fifteen-zeros-…` closed here.** The PR body said it closed the row, but it did not set the status. The rim row now pins each offset's class; `an_edge_near_a_node…` passes; `the_near_node_poses_at_the_witness_band` is held by green's row. The lane and R1 are archived.
+- **A P1 main red from our 8188**, filed by EMBEDSMOOTH at 18:13Z: `work/embedcorner/main-red-the-endpoint-census-reads-injective-at-341-against-335-since-lens-second-order.md`.
+  - The endpoint census reads `injective.rs` at 341 against its pin of 335. 8188 added six uncertified endpoint reads, and its gate did not select the slow census.
+  - **Dispatched:** lane `embedcorner/census-injective-341` (session_013QoYWUmi6KqCTSLAxQKyN1), brief `briefs/census-injective-341.md` (`655eb5a207`).
+  - **Tier: single, on Opus**, STYLE plus the claim that each read's disposition is sound. Six reads, each argued at its site; a reviewer can check six.
+  - The lane stops if an ask would move a verdict.
+- **The track is not handed back yet:** this P1 is dispatchable. The other open P1s are 8191's (`a-curve-read-through-…` and `a-closed-curve-touching-…`, both closed on 8191's branch).
+
+- 2026-12-09 23:00Z — **census-injective-341 (PR 8827) merged** (`02a71cadfb`), pinned to `2676caff33`; the P1 row is closed on main.
+  - **What it does:** argues all six of 8188's reads safe under the endpoint census's class (2), lifted spans that `boundary_of` certifies through `certified_lift`. It adds no asks, re-pins (341, 117), and writes the six into class (2)'s prose.
+  - **Review: single, Opus** (session_013QoYWX4sWm1wM14rus2dJ4, `review/census-injective-341.md` on `embedcorner/review-census-injective-341`, `531696ab21`). MERGEABLE; C1–C5 hold. The spans come only from `clearance.rs:4549-4559` inside `certified_lift`.
+  - **Merged on a red kernel**, whose one red is the census test on `clearance.rs` (67/65): main's, and EMBEDWALK's row. That row's title still says 73/71; a note is left on EMBEDWALK's log.
+- **Three pre-existing findings from 8188, filed** (none P1, by the bands in `work/README.md`):
+  - P3 `lens-graphs-far-vertex-check-compares-the-curve-with-itself` (S1): `lens_graph`'s far-vertex `on_vertex` check compares the curve with itself, so it cannot fail. This is latent unsoundness.
+  - **CLASS:** P2 `a-lifted-spans-outer-end-is-read-as-the-vertex-parameter` (N1). `End::pick` on a lift's outer end is read as the vertex parameter, a point rather than an enclosure. This is interval propagation, and `graph_pieces` and `present_curved_as` do the same.
+  - P3 `lens-runs-takes-a-raw-span-whose-cover-is-argued-only-in-the-census` (S2).
+- Both sessions are archived. **The track's one open P1 work is 8191**, waiting on Ev's answer about its commit; its two P1 rows close when it merges. Check-ins are hourly while nothing else runs.
