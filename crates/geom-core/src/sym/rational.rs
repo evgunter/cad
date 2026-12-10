@@ -489,6 +489,17 @@ impl Rat {
 
     /// The exact value of a finite `f64`; `None` for a non-finite one
     /// (which cannot be a coefficient of a real polynomial).
+    /// `n / d` from two big integers, under the ring's bound; `None`
+    /// where it refuses.
+    pub(super) fn of_bigints(n: BigInt, d: BigInt) -> Option<Self> {
+        Self::from_parts(Int::from_big(n), Int::from_big(d), 0)
+    }
+
+    /// The value as `(n, d, e)` with `self = n/d · 2^e`.
+    pub(super) fn parts(&self) -> (BigInt, BigInt, i32) {
+        (self.num.big(), self.den.big(), self.exp2)
+    }
+
     pub(super) fn of_f64(x: f64) -> Option<Self> {
         if !x.is_finite() {
             #[cfg(feature = "sym-profile-testing")]

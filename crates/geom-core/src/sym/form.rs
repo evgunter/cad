@@ -41,8 +41,11 @@ use std::cell::Cell;
 
 #[cfg(feature = "sym-profile-testing")]
 use super::profile;
+use std::sync::Arc;
+
+use super::gcd;
 use super::rational::Rat;
-use super::{Hash128, SymBudget};
+use super::{AtomInfo, Hash128, IndetMap, SymBudget, SymOp};
 
 /// A monomial: indeterminate ids with their exponents, sorted by id and
 /// carrying no zero exponent. The empty vector is the constant monomial.
@@ -241,7 +244,7 @@ impl Poly {
             refused(Refusal::Budget);
             return None;
         };
-        if pairs > budget.max_terms {
+        if pairs > budget.max_work() {
             #[cfg(feature = "sym-profile-testing")]
             profile::note(profile::FreezeCause::Terms);
             refused(Refusal::Budget);
@@ -340,6 +343,21 @@ impl Poly {
     /// and the note is never read — `form_in` clears it before the next
     /// `combine`.
     pub(super) fn div_exact(&self, d: &Self, budget: SymBudget) -> Option<Self> {
+        self.div_exact_capped(d, budget.max_terms)
+    }
+
+    /// **`Q` with `self = Q·d` exactly, for any non-zero `d`** — a
+    /// constant divides every polynomial — under a fixed step cap; the
+    /// division the lowest-terms normalisation and the gcd's check run.
+    pub(super) fn div_exact_any(&self, d: &Self) -> Option<Self> {
+        match d.as_constant() {
+            Some(c) if c.is_zero() => None,
+            Some(c) => self.scaled(&c.recip()?),
+            None => self.div_exact_capped(d, DIV_STEPS_CAP),
+        }
+    }
+
+    fn div_exact_capped(&self, d: &Self, cap: usize) -> Option<Self> {
         use std::collections::BTreeMap;
         use std::collections::btree_map::Entry;
 
@@ -357,7 +375,7 @@ impl Poly {
             .collect();
         let mut q: Vec<(Mono, Rat)> = Vec::new();
         while let Some((GrlexKey(rm), rc)) = rest.pop_last() {
-            if q.len() >= budget.max_terms {
+            if q.len() >= cap {
                 return None;
             }
             #[cfg(test)]
@@ -389,6 +407,10 @@ impl Poly {
         Self::from_sorted_terms(q)
     }
 }
+
+/// The step cap of [`Poly::div_exact_any`]: a quotient past it is not
+/// one a held form could carry.
+const DIV_STEPS_CAP: usize = 1 << 16;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
 /// [`Poly::div_exact`], so the leading term is the map's last.
@@ -556,14 +578,95 @@ fn merge_sorted<T, K: Ord + ?Sized>(
     Some(())
 }
 
-/// **The normal form: a quotient of two polynomials** over the parameter
-/// symbols, π and the opaque atoms — with exact rational coefficients,
-/// a denominator that is never the zero polynomial, and NO common-factor
-/// cancellation.
+/// **One factor of a denominator**: a non-constant polynomial, monic
+/// under [`grlex`] (leading coefficient one), held with the digest it
+/// is ordered by. A form's denominator is a product of these, kept as
+/// the list ([`Keys`]) beside its expansion.
+pub(super) type Key = Arc<Poly>;
+
+/// **A denominator as its factors** `(digest, key, exponent)`, sorted
+/// by digest, each key once, every exponent positive. The empty list
+/// is the denominator one.
+pub(super) type Keys = Vec<(u128, Key, u32)>;
+
+/// **The arithmetic's context**: the session's budget, and — in the
+/// walk that applies them — the algebraic atoms whose squares the
+/// arithmetic knows ([`Roots`]).
+#[derive(Clone, Copy)]
+pub(super) struct Cx<'a> {
+    pub(super) budget: SymBudget,
+    pub(super) roots: Option<Roots<'a>>,
+}
+
+/// **The `sqrt` and `abs` atoms the product reduces**: `sqrt(X)² = X`
+/// for every `Sqrt` atom of the table and, where `abs` is set,
+/// `abs(X)² = X²` for every `Abs` atom. ERROR-DESIGN E12's identity
+/// test: no form carries one of these to a power of two or more, and
+/// no denominator carries one at all.
+#[derive(Clone, Copy)]
+pub(super) struct Roots<'a> {
+    pub(super) atoms: &'a IndetMap<AtomInfo>,
+    pub(super) abs: bool,
+}
+
+impl<'a> Cx<'a> {
+    /// Every atom opaque: the plain walk's arithmetic.
+    pub(super) fn plain(budget: SymBudget) -> Self {
+        Self {
+            budget,
+            roots: None,
+        }
+    }
+
+    /// The square of an algebraic atom: `X` for `sqrt(X)`, `X²` for
+    /// `abs(X)`. `None` for any other indeterminate.
+    fn square(&self, id: u128) -> Option<Form> {
+        let roots = self.roots?;
+        let info = roots.atoms.get(&id)?;
+        let arg = info.args[0].as_ref()?;
+        match info.op {
+            SymOp::Sqrt => Some((**arg).clone()),
+            SymOp::Abs if roots.abs => arg.mul(arg, *self),
+            _ => None,
+        }
+    }
+
+    fn is_root(&self, id: u128) -> bool {
+        self.roots.is_some_and(|r| {
+            r.atoms
+                .get(&id)
+                .is_some_and(|i| i.op == SymOp::Sqrt || (r.abs && i.op == SymOp::Abs))
+        })
+    }
+}
+
+/// **The normal form: a quotient of two polynomials IN LOWEST TERMS**
+/// over the parameter symbols, π and the atoms, with exact rational
+/// coefficients and a denominator that is never the zero polynomial.
 ///
-/// # Why a quotient and not a polynomial
+/// # The invariants every constructor keeps
 ///
-/// The module docs carry it, with the row that measured it.
+/// - **The denominator is a product of keys** ([`Keys`]), each monic,
+///   never multiplied out to be read: [`Form::den`] is their expansion,
+///   held beside them for the readers that ask a polynomial. A sum takes
+///   the keys' least common multiple, a product adds exponents, and a
+///   reciprocal MINTS keys from the old numerator — split
+///   ([`gcd::squarefree`]) into square-free, pairwise-coprime factors.
+///   No constant stands below the line: a reciprocal's scale goes into
+///   the numerator.
+/// - **No key divides the numerator**, and no key shares a factor with
+///   it: after every operation each key is tried by exact division (the
+///   fast path) and then by [`gcd::gcd`], and a key that shares a proper
+///   factor is split. So `x²/x` is `x`, `0/D` is `0`, and `N/(r·N)` is
+///   the constant `1/r`. Where a gcd declines on its work bound the
+///   form keeps the factor — a cancellation missed, a larger form, never
+///   a wrong one.
+/// - **In the walk that knows the roots** ([`Cx::roots`]) no `sqrt` or
+///   `abs` atom appears to a power past one, in a product as it is
+///   formed (`sqrt(X)² → X`), and none appears below the line at all: a
+///   reciprocal multiplies by conjugates first. That is what reaches a
+///   nested root: `|ê| = sqrt(ê·ê)` keys the constant one, because its
+///   argument's inner roots have already cancelled.
 ///
 /// # Why the zero test stays a theorem
 ///
@@ -575,24 +678,16 @@ fn merge_sorted<T, K: Ord + ?Sized>(
 /// there, so the interval decoration drops to `Trv`, `Trv` propagates, and
 /// `certified_bracket()` refuses the margin before the identity test is
 /// ever asked. The clause was there for `sqrt(-1)`; it covers `1/0` by the
-/// same sentence.
-///
-/// # What is deliberately absent
-///
-/// No common-factor cancellation IN THE PLAIN WALK, so there `x²/x`
-/// and `x/1` are DIFFERENT forms and an atom over one does not cancel
-/// against an atom over the other. (The EARLY walk cancels the shared
-/// monomial and canonicalises the scale — [`quotient`](super::quotient),
-/// `SymRules::common_factor`, a dial — so it is absent from the plain
-/// form. The one normalisation the plain form makes is the constant
-/// denominator's fold, which divides by a number and cancels nothing.) That is the conservative direction — a missed cancellation is
-/// a numeric decision, which is what the kernel did before the tier
-/// existed — and it keeps the form's cost linear in the expression
-/// rather than in a polynomial GCD.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// same sentence. A cancelled factor is one of those denominators, so
+/// dividing it out is an equality wherever the expression has a value;
+/// `sqrt(X)² = X` holds wherever the atom has a real value, which is the
+/// same clause.
+#[derive(Clone, Debug)]
 pub(super) struct Form {
     pub(super) num: Poly,
+    /// The expansion of [`Form::keys`]: monic, one where there are none.
     pub(super) den: Poly,
+    pub(super) keys: Keys,
     /// **This form is not a rational function of the parameters** — it
     /// was built through a division by the ZERO polynomial, so it has
     /// no value anywhere and nothing derived from it may be declared
@@ -620,43 +715,71 @@ pub(super) struct Form {
     pub(super) poisoned: bool,
 }
 
+/// Two forms are equal when they are the same quotient: the keys are
+/// how the denominator is held, not part of what it is.
+impl PartialEq for Form {
+    fn eq(&self, other: &Self) -> bool {
+        self.poisoned == other.poisoned && self.num == other.num && self.den == other.den
+    }
+}
+
+impl Eq for Form {}
+
+/// The key list's expansion.
+fn expand(keys: &Keys, budget: SymBudget) -> Option<Poly> {
+    let mut out = Poly::one();
+    for (_, k, e) in keys {
+        for _ in 0..*e {
+            out = out.mul(k, budget)?;
+        }
+    }
+    Some(out)
+}
+
+/// `b`'s exponents added into `a`'s, `times` over.
+fn add_keys(a: &mut Keys, b: &Keys, times: u32) {
+    for (d, k, e) in b {
+        let e = e * times;
+        match a.binary_search_by(|t| t.0.cmp(d)) {
+            Ok(i) => a[i].2 += e,
+            Err(i) => a.insert(i, (*d, Arc::clone(k), e)),
+        }
+    }
+}
+
+/// The work a gcd may spend under `budget`.
+fn gcd_work(budget: SymBudget) -> gcd::Work {
+    gcd::Work(budget.max_work() as u64)
+}
+
 impl Form {
-    /// The one place a form with a value is assembled (the module docs'
-    /// constant fold): its denominator is one or holds an indeterminate.
-    /// Every constructor of this file ends here; no other file of `sym`
-    /// writes a `Form` literal (`sym_constant_denominator_rows`' source
-    /// row).
-    fn held(num: Poly, den: Poly) -> Self {
-        debug_assert!(
-            den.as_constant().is_none_or(|c| c == Rat::one()),
-            "a constant denominator stands below the line: {den:?}"
-        );
-        Self {
+    /// The one place a form with a value is assembled: `den` is the
+    /// expansion of `keys`.
+    fn held(num: Poly, keys: Keys, budget: SymBudget) -> Option<Self> {
+        let den = expand(&keys, budget)?;
+        Some(Self {
             num,
             den,
+            keys,
+            poisoned: false,
+        })
+    }
+
+    pub(super) fn poly(num: Poly) -> Self {
+        Self {
+            num,
+            den: Poly::one(),
+            keys: Keys::new(),
             poisoned: false,
         }
     }
 
-    pub(super) fn poly(num: Poly) -> Self {
-        Self::held(num, Poly::one())
-    }
-
-    /// **`num / den`, a constant denominator folded** (the module
-    /// docs' constant fold): where `den` is a non-zero constant `c` the
-    /// form is `num` with every coefficient divided by `c`, over one;
-    /// otherwise `num` over `den` as given. POISON when `den` is the
-    /// zero polynomial, which is no rational function. `None` where the
-    /// ring refuses a divided coefficient, for the caller to freeze.
-    pub(super) fn quotient(num: Poly, den: Poly) -> Option<Self> {
-        if den.is_zero() {
-            return Some(Self::poison());
-        }
-        let (num, den) = match den.as_constant() {
-            Some(c) if c != Rat::one() => (num.scaled(&c.recip()?)?, Poly::one()),
-            _ => (num, den),
-        };
-        Some(Self::held(num, den))
+    /// **`num / den`** in lowest terms: `num` times the reciprocal of
+    /// `den` ([`Form::recip`]), POISON where `den` is the zero
+    /// polynomial. `None` where the ring or the budget refuses, for the
+    /// caller to freeze.
+    pub(super) fn quotient(num: Poly, den: Poly, cx: Cx) -> Option<Self> {
+        Self::poly(num).mul(&Self::poly(den).recip(cx)?, cx)
     }
 
     pub(super) fn zero() -> Self {
@@ -670,6 +793,7 @@ impl Form {
         Self {
             num: Poly::one(),
             den: Poly::one(),
+            keys: Keys::new(),
             poisoned: true,
         }
     }
@@ -680,52 +804,147 @@ impl Form {
         self.poisoned || other.poisoned
     }
 
+    /// The denominator's stored terms.
+    pub(super) fn den_terms(&self) -> usize {
+        self.den.terms().len()
+    }
+
     pub(super) fn is_zero(&self) -> bool {
         !self.poisoned && self.num.is_zero()
     }
 
-    pub(super) fn add(&self, other: &Self, budget: SymBudget) -> Option<Self> {
+    /// The sum over the keys' least common multiple. A sum of two
+    /// reduced numerators times root-free cofactors is reduced, so no
+    /// root relation is asked.
+    pub(super) fn add(&self, other: &Self, cx: Cx) -> Option<Self> {
         if self.tainted(other) {
             return Some(Self::poison());
         }
-        // A shared denominator adds numerators, which is both cheaper
-        // and tighter against the budget than cross-multiplying two
-        // copies of the same polynomial.
-        if self.den == other.den {
-            return Some(Self::held(self.num.add(&other.num)?, self.den.clone()));
+        if self.is_zero() {
+            return Some(other.clone());
         }
-        Some(Self::held(
-            self.num
-                .mul(&other.den, budget)?
-                .add(&other.num.mul(&self.den, budget)?)?,
-            self.den.mul(&other.den, budget)?,
-        ))
+        if other.is_zero() {
+            return Some(self.clone());
+        }
+        if self.keys == other.keys {
+            let num = self.num.add(&other.num)?;
+            return settle(num, self.keys.clone(), cx);
+        }
+        let mut lcm = self.keys.clone();
+        for (d, k, e) in &other.keys {
+            match lcm.binary_search_by(|t| t.0.cmp(d)) {
+                Ok(i) => lcm[i].2 = lcm[i].2.max(*e),
+                Err(i) => lcm.insert(i, (*d, Arc::clone(k), *e)),
+            }
+        }
+        let cofactor = |keys: &Keys| -> Keys {
+            lcm.iter()
+                .filter_map(|(d, k, e)| {
+                    let have = keys
+                        .binary_search_by(|t| t.0.cmp(d))
+                        .map_or(0, |i| keys[i].2);
+                    (*e > have).then(|| (*d, Arc::clone(k), e - have))
+                })
+                .collect()
+        };
+        let ma = expand(&cofactor(&self.keys), cx.budget)?;
+        let mb = expand(&cofactor(&other.keys), cx.budget)?;
+        let num = self
+            .num
+            .mul(&ma, cx.budget)?
+            .add(&other.num.mul(&mb, cx.budget)?)?;
+        settle(num, lcm, cx)
     }
 
     pub(super) fn neg(&self) -> Option<Self> {
         if self.poisoned {
             return Some(Self::poison());
         }
-        Some(Self::held(self.num.neg()?, self.den.clone()))
+        Some(Self {
+            num: self.num.neg()?,
+            den: self.den.clone(),
+            keys: self.keys.clone(),
+            poisoned: false,
+        })
     }
 
-    pub(super) fn mul(&self, other: &Self, budget: SymBudget) -> Option<Self> {
+    /// The product: numerators multiplied and reduced by the root
+    /// relations, exponents of the keys added.
+    pub(super) fn mul(&self, other: &Self, cx: Cx) -> Option<Self> {
         if self.tainted(other) {
             return Some(Self::poison());
         }
-        Some(Self::held(
-            self.num.mul(&other.num, budget)?,
-            self.den.mul(&other.den, budget)?,
-        ))
+        if self.is_zero() || other.is_zero() {
+            return Some(Self::zero());
+        }
+        let mut keys = self.keys.clone();
+        add_keys(&mut keys, &other.keys, 1);
+        let num = self.num.mul(&other.num, cx.budget)?;
+        let (num, more) = reduce_roots(num, cx)?;
+        add_keys(&mut keys, &more, 1);
+        settle(num, keys, cx)
     }
 
-    /// The reciprocal — POISON when the numerator is identically zero,
-    /// which is not a rational function and has no value at any point.
-    pub(super) fn recip(&self) -> Option<Self> {
+    /// The form with every `sqrt`/`abs` square the context knows
+    /// reduced — the identity for a form built by the arithmetic, and
+    /// the normalisation of one a rule assembled from polynomials.
+    pub(super) fn reduced(&self, cx: Cx) -> Option<Self> {
+        if self.poisoned || cx.roots.is_none() {
+            return Some(self.clone());
+        }
+        let squared = self
+            .num
+            .monos()
+            .flat_map(|m| m.iter())
+            .any(|&(id, e)| e >= 2 && cx.is_root(id));
+        let below = self
+            .den
+            .monos()
+            .flat_map(|m| m.iter())
+            .any(|&(id, _)| cx.is_root(id));
+        if !squared && !below {
+            return Some(self.clone());
+        }
+        Self::poly(self.num.clone()).mul(&Self::poly(self.den.clone()).recip(cx)?, cx)
+    }
+
+    /// **The reciprocal**: the old denominator over the old numerator,
+    /// the numerator first made root-free by conjugates
+    /// (`(A + B·s)(A − B·s) = A² − B²·X`) and then minted into keys.
+    /// POISON when the numerator is identically zero — or a conjugate
+    /// product reduces to zero, which no value of a real denominator
+    /// does.
+    pub(super) fn recip(&self, cx: Cx) -> Option<Self> {
         if self.poisoned || self.num.is_zero() {
             return Some(Self::poison());
         }
-        Self::quotient(self.den.clone(), self.num.clone())
+        let mut top = self.num.clone();
+        let mut above = Self::poly(self.den.clone());
+        loop {
+            let Some(id) = top
+                .monos()
+                .flat_map(|m| m.iter())
+                .map(|&(id, _)| id)
+                .find(|&id| cx.is_root(id))
+            else {
+                break;
+            };
+            let conj = conjugate(&top, id)?;
+            let (t, k) = reduce_roots(top.mul(&conj, cx.budget)?, cx)?;
+            if t.is_zero() {
+                return Some(Self::poison());
+            }
+            top = t;
+            above = above.mul(&Self::poly(conj), cx)?;
+            // `1/(t/K) = K/t`: the keys the reduction put under `t`
+            // go above the line.
+            above = above.mul(&Self::poly(expand(&k, cx.budget)?), cx)?;
+        }
+        let (scale, keys) = mint(&top, cx)?;
+        let num = above.num.scaled(&scale.recip()?)?;
+        let mut all = above.keys.clone();
+        add_keys(&mut all, &keys, 1);
+        settle(num, all, cx)
     }
 
     /// The form's canonical digest — the key an opaque atom is minted
@@ -741,6 +960,180 @@ impl Form {
             .wide(self.den.digest())
             .finish()
     }
+}
+
+/// `p` with the sign of every term odd in `id` flipped: the conjugate
+/// of `A + B·id`.
+fn conjugate(p: &Poly, id: u128) -> Option<Poly> {
+    let mut out = Poly::zero();
+    for (m, c) in p.terms() {
+        let c = if exp_of(m, id) % 2 == 1 { c.neg()? } else { c.clone() };
+        out.insert(m.clone(), c)?;
+    }
+    Some(out)
+}
+
+/// **A new denominator's keys**: `p = scale · Π keyᵢ^eᵢ`, the keys
+/// square-free and pairwise coprime ([`gcd::squarefree`]) where the
+/// split runs, `p` made monic as one key where it declines.
+fn mint(p: &Poly, cx: Cx) -> Option<(Rat, Keys)> {
+    if let Some(c) = p.as_constant() {
+        return Some((c, Keys::new()));
+    }
+    let (scale, m) = gcd::monic(p)?;
+    let pieces = gcd::squarefree(&m, &mut gcd_work(cx.budget)).unwrap_or_else(|| vec![(m, 1)]);
+    let mut keys = Keys::new();
+    for (k, e) in pieces {
+        add_keys(&mut keys, &vec![(k.digest(), Arc::new(k), e)], 1);
+    }
+    Some((scale, keys))
+}
+
+/// **Lowest terms**: every key tried against the numerator — exact
+/// division first, then the gcd, which splits a key that shares a
+/// proper factor — and the form assembled. `0/D` is `0`.
+fn settle(mut num: Poly, keys: Keys, cx: Cx) -> Option<Form> {
+    if num.is_zero() {
+        return Some(Form::zero());
+    }
+    let mut out = Keys::new();
+    let mut todo: Vec<(Key, u32)> = keys.into_iter().map(|(_, k, e)| (k, e)).collect();
+    while let Some((k, mut e)) = todo.pop() {
+        while e > 0 {
+            match num.div_exact_any(&k) {
+                Some(q) => {
+                    num = q;
+                    e -= 1;
+                }
+                None => break,
+            }
+        }
+        if e == 0 {
+            continue;
+        }
+        match gcd::gcd(&num, &k, &mut gcd_work(cx.budget)) {
+            Some(g) if g.as_constant().is_none() => {
+                let rest = k.div_exact_any(&g)?;
+                let (_, rest) = gcd::monic(&rest)?;
+                todo.push((Arc::new(g), e));
+                if rest.as_constant().is_none() {
+                    todo.push((Arc::new(rest), e));
+                }
+            }
+            _ => add_keys(&mut out, &vec![(k.digest(), k, e)], 1),
+        }
+    }
+    Form::held(num, out, cx.budget)
+}
+
+/// **The root relations applied to a numerator**: every `sqrt`/`abs`
+/// atom the context knows, to a power past one, replaced by its square
+/// — `s^e → X^(e/2)·s^(e%2)` — over one common denominator, until none
+/// is left. Terminates because an atom's argument was built before the
+/// atom, so a substitution trades a square for squares of strictly
+/// older atoms. Answers the reduced numerator and the keys of the
+/// denominators the squares brought in.
+fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
+    let mut keys = Keys::new();
+    if cx.roots.is_none() {
+        return Some((num, keys));
+    }
+    loop {
+        let Some(id) = num
+            .monos()
+            .flat_map(|m| m.iter())
+            .find(|&&(id, e)| e >= 2 && cx.is_root(id))
+            .map(|&(id, _)| id)
+        else {
+            return Some((num, keys));
+        };
+        let x = cx.square(id)?;
+        if x.poisoned {
+            return None;
+        }
+        let h = num.monos().map(|m| exp_of(m, id) / 2).max().unwrap_or(0);
+        let mut nums = vec![Poly::one()];
+        let mut dens = vec![Poly::one()];
+        for _ in 0..h {
+            nums.push(nums.last()?.mul(&x.num, cx.budget)?);
+            dens.push(dens.last()?.mul(&x.den, cx.budget)?);
+        }
+        let mut acc = Poly::zero();
+        for (mono, coeff) in num.terms() {
+            let e = exp_of(mono, id);
+            let rest: Mono = mono
+                .iter()
+                .filter(|(i, _)| *i != id || e % 2 == 1)
+                .map(|&(i, ex)| if i == id { (i, 1) } else { (i, ex) })
+                .collect();
+            let k = (e / 2) as usize;
+            let factor = nums[k].mul(&dens[h as usize - k], cx.budget)?;
+            acc = acc.add(&Poly::term(rest, coeff.clone()).mul(&factor, cx.budget)?)?;
+            if acc.terms().len() > cx.budget.max_work() {
+                refused(Refusal::Budget);
+                return None;
+            }
+        }
+        num = acc;
+        add_keys(&mut keys, &x.keys, h);
+    }
+}
+
+/// **The monomial in both `a` and `b`** — per indeterminate, the
+/// smaller exponent, and nothing where either lacks it.
+fn shared(a: &Mono, b: &Mono) -> Mono {
+    a.iter()
+        .filter_map(|&(id, e)| {
+            let k = e.min(exp_of(b, id));
+            (k > 0).then_some((id, k))
+        })
+        .collect()
+}
+
+/// The monomial every term of `p` is divisible by — the same
+/// min-exponent merge as [`shared`], folded over the terms. The empty
+/// monomial for the zero polynomial and wherever the terms share no
+/// indeterminate.
+///
+/// The decision read ([`super::signed`]) divides it out of a decision's
+/// halves to read a sign through the positive factors dressing it.
+pub(super) fn content(p: &Poly) -> Mono {
+    let mut it = p.monos();
+    let Some(first) = it.next() else {
+        return Mono::new();
+    };
+    let mut g: Mono = first.clone();
+    for m in it {
+        if g.is_empty() {
+            break;
+        }
+        g = shared(&g, m);
+    }
+    g
+}
+
+/// `p` with every term divided by `g`, or `None` where `g` does not
+/// divide one — the caller's invariant is that it does (`g` is the
+/// shared content of both halves), and refusing rather than dropping
+/// an indeterminate costs one comparison and keeps a future caller
+/// from getting a silently wrong polynomial.
+///
+/// **The result is re-sorted, not re-used in place.** Dividing does NOT
+/// preserve the monomial order — `[(1,1),(2,1)] < [(1,2)]`, but after
+/// dividing by `[(1,1)]` the first is `[(2,1)]` and the second
+/// `[(1,1)]`, and the order has flipped — so the terms are collected
+/// and sorted ONCE, which is `n log n` against the `n` binary-searched
+/// inserts (each an `O(n)` memmove) the first spelling cost.
+pub(super) fn divide(p: &Poly, g: &Mono) -> Option<Poly> {
+    if g.is_empty() {
+        return Some(p.clone());
+    }
+    let mut terms: Vec<(Mono, Rat)> = Vec::with_capacity(p.terms().len());
+    for (m, c) in p.terms() {
+        terms.push((mono_div(m, g)?, c.clone()));
+    }
+    terms.sort_by(|(a, _), (b, _)| a.cmp(b));
+    Poly::from_sorted_terms(terms)
 }
 
 /// **What refused a form**, noted at each site that refuses one, so the
@@ -786,7 +1179,7 @@ pub(super) fn within(budget: SymBudget, f: &Form) -> bool {
 
 /// `base^n` for `n >= 0`, budget-checked at every step so a large
 /// exponent freezes rather than allocating its way to the ceiling.
-pub(super) fn powi_form(base: &Form, n: u32, budget: SymBudget) -> Option<Form> {
+pub(super) fn powi_form(base: &Form, n: u32, cx: Cx) -> Option<Form> {
     // `x^0` is 1 only where `x` has a value; a poisoned base has none,
     // so the exponent cannot rescue it.
     if base.poisoned {
@@ -794,8 +1187,8 @@ pub(super) fn powi_form(base: &Form, n: u32, budget: SymBudget) -> Option<Form> 
     }
     let mut acc = Form::poly(Poly::one());
     for _ in 0..n {
-        acc = acc.mul(base, budget)?;
-        if !within(budget, &acc) {
+        acc = acc.mul(base, cx)?;
+        if !within(cx.budget, &acc) {
             refused(Refusal::Budget);
             return None;
         }

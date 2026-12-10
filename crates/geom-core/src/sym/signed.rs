@@ -54,7 +54,7 @@ use core::f64::consts::PI;
 
 use super::form::{Form, Mono, Poly, leading, mono_div, trailing};
 use super::rational::Rat;
-use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest, quotient};
+use super::{AtomInfo, INDET_PI, IndetMap, Session, SymBudget, SymOp, manifest};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 
@@ -358,12 +358,12 @@ fn strip_positive_content(p: &Poly, sess: &Session) -> Poly {
     // monomial every term is divisible by, then the division. What is
     // this rule's own is the middle line — keeping only the factors
     // whose sign the form settles.
-    let mut common = quotient::content(p);
+    let mut common = super::form::content(p);
     common.retain(|&(id, _)| manifest::indet_positive(id, sess));
     if common.is_empty() {
         return p.clone();
     }
-    quotient::divide(p, &common).unwrap_or_else(|| p.clone())
+    super::form::divide(p, &common).unwrap_or_else(|| p.clone())
 }
 
 /// **The decision read** for `Select(d, when_le, when_gt)`:
@@ -440,11 +440,10 @@ pub(super) fn order(
     a: &Form,
     b: &Form,
     sess: &Session,
-    budget: SymBudget,
 ) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();
-    let diff = b.neg().and_then(|nb| a.add(&nb, budget));
+    let diff = b.neg().and_then(|nb| a.add(&nb, sess.cx(true)));
     #[cfg(feature = "sym-profile-testing")]
     super::profile::read_order(t0, diff.as_ref().is_none_or(|d| d.poisoned));
     let diff = diff?;

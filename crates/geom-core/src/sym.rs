@@ -1050,6 +1050,9 @@ pub mod deferred;
 /// and the pure operations on a form.
 #[path = "sym/form.rs"]
 mod form;
+/// The multivariate gcd over `Q` that keeps a form in lowest terms.
+#[path = "sym/gcd.rs"]
+mod gcd;
 /// Rule F: the manifest sign — `copysign` and `abs` atoms whose sign
 /// the form already shows, and the non-negativity predicate rule D
 /// shares with it.
@@ -1073,10 +1076,6 @@ pub mod profile;
 /// of the document's variables, asked of the expression.
 #[path = "sym/question.rs"]
 mod question;
-/// Rule E: the quotient's common factor — the shared monomial divided
-/// out, and a constant ratio folded to its constant.
-#[path = "sym/quotient.rs"]
-mod quotient;
 /// The coefficient tower: the exact rational the normal form's
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
@@ -1446,7 +1445,24 @@ pub struct SymBudget {
     pub max_degree: u32,
 }
 
+/// The work bound per term of reach ([`SymBudget::max_work`]).
+const WORK_PER_TERM: usize = 128;
+
 impl SymBudget {
+    /// **The WORK bound**: the most term pairs one product may form, the
+    /// most terms a root substitution's running sum may reach, and the
+    /// coefficient operations one gcd may spend — a cost, failing typed
+    /// (`Budget`), where [`SymBudget::max_terms`] is the REACH, the size
+    /// a held form may keep per half after its cancellations. A form in
+    /// lowest terms passes through products far larger than itself on
+    /// its way back down (the box mitre's largest is 20 358 pairs for a
+    /// form that cancels to 276 terms), so the product is not gated on
+    /// the reach; [`WORK_PER_TERM`] sets the ratio.
+    #[must_use]
+    pub const fn max_work(&self) -> usize {
+        self.max_terms.saturating_mul(WORK_PER_TERM)
+    }
+
     /// A budget of zero terms: every form freezes, so every decision
     /// falls to the numeric channel. The differential that shows the
     /// tier's only effect is the identities it discharges.
@@ -2867,6 +2883,21 @@ impl NodeRecord {
 }
 
 impl Session {
+    /// The arithmetic's context for one walk: the session's budget and,
+    /// in the early walk under rule A, the `sqrt`/`abs` atoms whose
+    /// squares the product knows (`form::Roots`; `abs` behind rule G
+    /// and its companion as well).
+    fn cx(&self, early: bool) -> form::Cx<'_> {
+        let r = self.rules;
+        form::Cx {
+            budget: self.budget,
+            roots: (early && r.early && r.sqrt_square).then_some(form::Roots {
+                atoms: &self.atoms,
+                abs: r.canonical_root && r.abs_square,
+            }),
+        }
+    }
+
     /// Records `a ≡ b` in the open node's registry as
     /// [`Sym::register_equal`] does past its witness: resolved through
     /// the registry first, and dropped where the two are already one
@@ -3875,12 +3906,11 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     // A quotient is read as `a·b⁻¹`.
     let recip;
     let (op, b) = if node.op == SymOp::Quotient {
-        recip = b.recip()?;
+        recip = b.recip(sess.cx(early))?;
         (SymOp::Mul, &recip)
     } else {
         (node.op, b)
     };
-    let budget = sess.budget;
     // Where A0 applies: in the early walk when one is configured
     // (ALONGSIDE — the plain form is untouched and can lose nothing),
     // otherwise in the plain form (REPLACING — cheaper, and measured
@@ -3930,37 +3960,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
         SymOp::Pi => Some(Form::poly(Poly::indet(INDET_PI))),
-        // **The zero normalization the algebra needs** (early walk,
-        // with a rule that expands atoms on): `0/d + x = x`, `0/d · x =
-        // 0`. The quotient form cancels no common factor, so a zero
-        // NUMERATOR keeps its denominator and drags it into every sum
-        // it joins — an arc's `n̂ · apothem` at bulge one is `0/‖chord‖`,
-        // its centre becomes `mid · ‖chord‖/‖chord‖`, and rule A then
-        // expands the `‖chord‖²` that ride along into polynomials of
-        // rising degree with 53-bit coefficients, which is what froze
-        // the plate's odd-sample residuals at every ring width. Sound
-        // by the argument the quotient form already rests on: `0/d` is
-        // the zero rational function, and a point where `d` vanishes is
-        // one clause 1 has already refused. Kept behind the algebra
-        // dials so the tier with them off is the earlier one bit for
-        // bit; the plain walk never takes it.
-        SymOp::Add | SymOp::Sub | SymOp::Mul
-            if early
-                && (sess.rules.early_ab || sess.rules.trig_of_atan)
-                && !a.tainted(b)
-                && (a.is_zero() || b.is_zero()) =>
-        {
-            Some(match (op, a.is_zero()) {
-                (SymOp::Mul, _) => Form::zero(),
-                (SymOp::Add, true) => b.clone(),
-                (SymOp::Add, false) => a.clone(),
-                (_, true) => b.neg()?,
-                (_, false) => a.clone(),
-            })
-        }
-        SymOp::Add => a.add(b, budget),
-        SymOp::Sub => a.add(&b.neg()?, budget),
-        SymOp::Mul => a.mul(b, budget),
+        SymOp::Add => a.add(b, sess.cx(early)),
+        SymOp::Sub => a.add(&b.neg()?, sess.cx(early)),
+        SymOp::Mul => a.mul(b, sess.cx(early)),
         SymOp::Neg => a.neg(),
         SymOp::Quotient => unreachable!("a quotient is read as a product above"),
         // `form_in` reads a reading as its child, and no walk reaches a
@@ -3970,8 +3972,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         SymOp::Powi => {
             let n = node.payload as u32 as i32;
             match u32::try_from(n) {
-                Ok(n) => powi_form(a, n, budget),
-                Err(_) => powi_form(&a.recip()?, n.unsigned_abs(), budget),
+                Ok(n) => powi_form(a, n, sess.cx(early)),
+                Err(_) => powi_form(&a.recip(sess.cx(early))?, n.unsigned_abs(), sess.cx(early)),
             }
         }
         // A0: a sqrt/abs of a CONSTANT form folds exactly; then rule F
@@ -4156,7 +4158,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // asked last, behind every fold that reads no value.
             if read
                 && matches!(node.op, SymOp::Min | SymOp::Max)
-                && let Some(f) = signed::order(node.op, a, b, sess, budget)
+                && let Some(f) = signed::order(node.op, a, b, sess)
             {
                 return Some(f);
             }
@@ -4404,6 +4406,9 @@ fn form_in(
             form::take_refusal();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
+            // A form a rule assembled from polynomials is brought to
+            // the invariant the arithmetic keeps (`Form::reduced`).
+            let combined = combined.map(|f| f.reduced(sess.cx(early)).unwrap_or(f));
             // The per-node A/B reduction (`SymRules::early_ab`),
             // bounded in steps and in the size of the form it is asked
             // over, falling back to the un-reduced form when it does
@@ -4448,25 +4453,6 @@ fn form_in(
                     }
                     reduced.filter(|g| within(budget, g)).unwrap_or(f)
                 })
-            } else {
-                combined
-            };
-            // **Rule E**, after the per-node A/B reduction and before
-            // the budget check. AFTER is the order that lets the rule
-            // act on what the reduction leaves, and the walk ledger
-            // (`editor-core/tests/m10_sym_profile_interval`) pins it:
-            // planted BEFORE the reduction, the plate's
-            // `Early/Decision` digest reds (the same 308 calls build the
-            // same 24,376 forms, none frozen, with other contents) and
-            // the slab's lines hold. It is also the order
-            // `trig::sqrt_atom` applies to a form it builds by hand,
-            // which is what makes the two spellings of one arc key one
-            // atom.
-            // Before the budget check, because the rule can only
-            // SHRINK a form in terms and degree, so one it cancels may
-            // fit where the raw one would have frozen.
-            let combined = if early && sess.rules.common_factor {
-                combined.map(quotient::cancel_shared)
             } else {
                 combined
             };
@@ -4589,7 +4575,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     let out = algebra::reduce_noting(
         f,
         rules,
-        sess.budget,
+        sess.cx(true),
         &sess.atoms,
         EARLY_STEPS,
         &mut absent,
@@ -5133,7 +5119,7 @@ fn rungs(
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            algebra::reduce(plain, rules, sess.budget, &sess.atoms)
+            algebra::reduce(plain, rules, form::Cx::plain(sess.budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
@@ -6846,24 +6832,22 @@ mod tests {
                 let sess = slot.as_mut().expect("a session");
                 let sixth = Form::poly(Poly::term(vec![(INDET_PI, 1)], Rat::new(1, 6, 0).unwrap()));
                 let s = turn::mint(SymOp::Sin, &sixth, sess).expect("the atom");
+                let cx = form::Cx::plain(sess.budget);
                 let lin = |c: i128, k: i128| {
                     Form::poly(Poly::constant(Rat::new(c, 1, 0).unwrap()))
                         .add(
-                            &s.mul(
-                                &Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())),
-                                sess.budget,
-                            )
-                            .unwrap(),
-                            sess.budget,
+                            &s.mul(&Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())), cx)
+                                .unwrap(),
+                            cx,
                         )
                         .unwrap()
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
-                let den = a.mul(&b, sess.budget).unwrap();
+                let den = a.mul(&b, cx).unwrap();
                 let settled =
-                    turn::settle(&Form::quotient(Poly::one(), a.num.clone()).unwrap(), sess);
+                    turn::settle(&Form::quotient(Poly::one(), a.num.clone(), cx).unwrap(), sess);
                 let linearised =
-                    turn::linearise(&Form::quotient(Poly::one(), den.num).unwrap(), sess);
+                    turn::linearise(&Form::quotient(Poly::one(), den.num, cx).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });
@@ -7844,7 +7828,9 @@ mod tests {
 
     fn sqrt_atom() -> (u128, Form) {
         let x = Form::poly(Poly::indet(indet_param(1)));
-        let arg = x.add(&Form::poly(Poly::one()), budget()).unwrap();
+        let arg = x
+            .add(&Form::poly(Poly::one()), form::Cx::plain(budget()))
+            .unwrap();
         (indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]), arg)
     }
 
@@ -7866,7 +7852,7 @@ mod tests {
     /// The reduction itself, under the session's rules at the ring
     /// bound in force.
     fn direct(sess: &Session, f: &Form) -> Option<Form> {
-        algebra::reduce_steps(f, sess.rules, sess.budget, &sess.atoms, EARLY_STEPS)
+        algebra::reduce_steps(f, sess.rules, sess.cx(true), &sess.atoms, EARLY_STEPS)
     }
 
     /// The memo's answer, and whether an ENTRY answered it.

@@ -190,7 +190,7 @@
 
 use std::sync::Arc;
 
-use super::form::{Form, Poly};
+use super::form::{Cx, Form, Poly};
 use super::rational::Rat;
 use super::{AtomInfo, Session, SymOp, indet_atom, manifest, mint_atom, signed};
 
@@ -245,7 +245,7 @@ fn sqrt_rational(c: &Rat, sess: &mut Session) -> Option<Form> {
     }
     let (s, f) = c.split_square()?;
     let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
-    k.mul(&Form::poly(Poly::constant(s)), sess.budget)
+    k.mul(&Form::poly(Poly::constant(s)), sess.cx(true))
 }
 
 /// The sign of a polynomial's LAST term in STORAGE order — `Mono`'s own
@@ -290,7 +290,7 @@ fn sign_normalised(f: &Form) -> Option<Form> {
 /// `abs` NODES a document writes, which are keyed on the form as
 /// written. A document's `|R|` and a walk's `sqrt(R²)` are exactly
 /// that pair.
-fn magnitude_key(f: &Form) -> Option<(Rat, Form)> {
+fn magnitude_key(f: &Form, cx: Cx) -> Option<(Rat, Form)> {
     let (cn, mut n) = content_split(&f.num)?;
     let (cd, mut d) = content_split(&f.den)?;
     if last_stored_is_negative(&n)? {
@@ -300,7 +300,7 @@ fn magnitude_key(f: &Form) -> Option<(Rat, Form)> {
         d = d.neg()?;
     }
     let k = cn.mul(&cd.recip()?)?;
-    Some((k, Form::quotient(n, d)?))
+    Some((k, Form::quotient(n, d, cx)?))
 }
 
 /// **The `Abs` atom's door**: the indeterminate an `abs` NODE mints
@@ -323,9 +323,9 @@ pub(super) fn magnitude_atom(arg: &Form, sess: &mut Session) -> Option<Form> {
 }
 
 fn magnitude_atom_in(arg: &Form, sess: &mut Session) -> Option<Form> {
-    let (k, primitive) = magnitude_key(arg)?;
+    let (k, primitive) = magnitude_key(arg, sess.cx(true))?;
     let a = atom(SymOp::Abs, primitive, sess);
-    a.mul(&Form::poly(Poly::constant(k)), sess.budget)
+    a.mul(&Form::poly(Poly::constant(k)), sess.cx(true))
 }
 
 /// `|R|` for the exact polynomial root `R` of a perfect square — the
@@ -398,10 +398,10 @@ fn sqrt_poly(p: &Poly, sess: &mut Session) -> Option<Form> {
         Some(r) => magnitude_of_root(r, sess)?,
         None => atom(SymOp::Sqrt, Form::poly(primitive), sess),
     };
-    let mut out = base.mul(&Form::poly(Poly::constant(s)), sess.budget)?;
+    let mut out = base.mul(&Form::poly(Poly::constant(s)), sess.cx(true))?;
     if f != Rat::one() {
         let k = atom(SymOp::Sqrt, Form::poly(Poly::constant(f)), sess);
-        out = out.mul(&k, sess.budget)?;
+        out = out.mul(&k, sess.cx(true))?;
     }
     Some(out)
 }
@@ -504,7 +504,7 @@ fn split(arg: &Form, sess: &mut Session) -> Option<Form> {
     note!("declined: a half's root");
     let num = sqrt_poly(&n, sess)?;
     let den = sqrt_poly(&d, sess)?;
-    let out = num.mul(&den.recip()?, sess.budget)?;
+    let out = num.mul(&den.recip(sess.cx(true))?, sess.cx(true))?;
     #[cfg(feature = "sym-profile-testing")]
     super::profile::root_renote(branch);
     Some(out)
