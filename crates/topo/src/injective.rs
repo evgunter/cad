@@ -4972,7 +4972,7 @@ fn present_chart_in<'a>(
                 let mm = 0.5 * (line.lo() + line.hi());
                 let m = Interval::from_bounds(mm, mm);
                 if within_touch(m, far, out, (few_ulps(far), f64::INFINITY)) {
-                    eprintln!(
+                    panic!(
                         "[rp-touch] miss: line [{:e}, {:e}] w {:e} far {far} few {:e} surf {}",
                         line.lo(),
                         line.hi(),
