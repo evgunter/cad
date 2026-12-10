@@ -2,11 +2,12 @@
 id: a-gestures-read-back-divides-by-a-gram-determinant-that-rounds-to-zero
 kind: issue
 title: A gesture's read-back solves the slides' Gram system and divides by its determinant, which can be exactly zero at f64, writing NaN values
-status: dispatched
+status: review
 opened: 2026-12-01
 priority: P2
 cost: E
 branch: msolve/the-read-back-solves-on-the-directions
+pr: 8876
 ---
 
 
