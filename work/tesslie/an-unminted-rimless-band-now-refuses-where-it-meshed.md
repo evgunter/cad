@@ -33,4 +33,12 @@ minted body (and the Euler-built fixtures mint before meshing), or
 whether the curved lane should mint a rowless loop's lift itself. Either
 way this row records the move, and the decision is the contract's.
 
+## Re-read against the tree (2026-12-10)
 
+PR 8613 retired `mesh::walk` and the curved lane. The contract change this row records survives in a wider form. Every non-planar face now has its lift read at the route:
+- `tessellate::route_of` calls `trimmed::face_domain`, which calls `Body::face_lift`.
+- So any unminted body's curved face refuses `DomainUnread { Gap }`, not only a rimless band. A rimmed face was walked without a lift before 8613.
+- `TessellateError::DomainUnread`'s doc states it: "A face with no stored row, on a body whose rows were never completed … refuses here too (`Gap`)".
+- PR 8613 made the d9 corpus's unminted witnesses (keyway, oblique_lens, pole_crossing_half_cap, apex_crossing_bowtie) mint first. That is the fixture half of this row's first option.
+
+The decision this row leaves open is still open. `tessellate`'s own contract doc (`tessellate::tessellate`) asks for "a closed solid at rest (tier 2, with tier-3 geometry)" and does not say the body must be minted. The other option, the lane minting a rowless loop's lift itself, is not taken either. The site is `trimmed::face_domain`, read from `tessellate::route_of`. The title's "rimless band" now understates the scope: the change covers every curved face.

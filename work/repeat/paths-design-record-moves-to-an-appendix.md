@@ -2,10 +2,12 @@
 id: paths-design-record-moves-to-an-appendix
 kind: unit
 title: PATHS-DESIGN's rulings record moves to an appendix, leaving the rules as the document
-status: open
+status: closed
 opened: 2026-12-09
 priority: P2
 cost: M
+pr: 8801
+closed: 2026-12-10
 ---
 
 
@@ -18,3 +20,6 @@ From the second full read of `docs/PATHS-DESIGN.md` on `[ev]` PR 8631 (2026-12-0
 4. No sentence changes meaning. Wording changes only where a moved passage's reference would otherwise dangle.
 
 **Done when:** the diff is moves plus redirects, and the PR lists each moved block with its old and new location. Opened after `[ev]` PRs 8631 and 8561 merge (Ev, 2026-12-09), since they rewrite the same text.
+
+## Closed
+2026-12-10, PR 8801 merged (Ev).

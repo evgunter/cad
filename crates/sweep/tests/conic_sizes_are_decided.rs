@@ -37,6 +37,7 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
     use geom_core::SizeRefusal;
+    use sweep::blend::BlendSizeRefusal;
     let t = Tol::witness();
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
@@ -46,7 +47,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
         matches!(
             f.error,
             BlendError::Size {
-                refusal: SizeRefusal::Unbounded { .. }
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
             }
         ),
         "fillet: {f:?}"
@@ -56,7 +57,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
         matches!(
             c.error,
             BlendError::Size {
-                refusal: SizeRefusal::Unbounded { .. }
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
             }
         ),
         "chamfer: {c:?}"

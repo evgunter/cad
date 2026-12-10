@@ -40,3 +40,14 @@ state other failures, so each is filed here.
    before.
 
 Signed: (GERM U4d implementer)
+
+## 2026-12-10 — item 3's current stop (TANG U2d, PR 8825)
+
+`bisector_nodes::the_near_node_poses_at_the_witness_band` now stops
+earlier: at A's cap δ = 1e-8, direct (A, B), ∪, "the rim's placement in
+band", got `ResultInvalid { findings: NotFinished { findings:
+[TiedVertexUnread { …, cause: Narrow(Zero) }, …] } }`. The same on main
+`6ca4d76d3` (measured by TANG U2d) and `fee3fe683` (the TANG
+orchestrator's delta check), and on PR 8825's heads, whose change (the
+node pass) mints no node in that cell. PR 8825's hosted gate at
+`9001e6746` is red on it.

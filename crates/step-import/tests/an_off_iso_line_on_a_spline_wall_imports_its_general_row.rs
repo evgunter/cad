@@ -220,4 +220,25 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
         Ok(()),
         "tier 3 re-certifies the imported body"
     );
+    // The wall's General diagonal bounds it against the slanted plane:
+    // the departure arm reads the wall along that row, and at the
+    // diagonal's ends the iso parabolas meet it at the wall's line
+    // corners, so the body reads embedded at rest.
+    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let at_rest = topo::finish(topo::Built::of((*body).clone()), Tol::witness())
+        .unwrap_or_else(|e| panic!("the tetrahedron finishes: {e:?}"));
+    let report = topo::clearance::embedded(
+        &at_rest.geometric(),
+        faces,
+        geom_core::Band::linear(Tol::witness()).expect("a band"),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(
+        report.verdict,
+        topo::clearance::Embedding::Embedded,
+        "the tetrahedron is embedded at rest: {report:?}"
+    );
 }
