@@ -12043,9 +12043,7 @@ fn a_narrow_sector_of_a_thin_rod_is_embedded_in_every_pose() {
                     "a hundred units out",
                     moved(
                         &sector_rod(r, theta, 0.0),
-                        &geom_core::Affine3::translation(geom_core::Vec3::new(
-                            100.3, -99.7, 100.1,
-                        )),
+                        &geom_core::Affine3::translation(geom_core::Vec3::new(100.3, -99.7, 100.1)),
                     ),
                 ),
                 ("off the grid", sector_rod(1.3 * r, theta, 0.3)),
