@@ -1220,3 +1220,6 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - New `NodeWhy::SeamAlongTrace`.
   - Recording cost: about 71 records per boolean, negligible.
   - Second review dispatched on the fix head, reviewing the whole unit, as the sequential tier's drawn arm requires.
+- 2026-12-10 — U2e, PR 8839, review 2 (head dc973ad57): APPROVE-WITH-FIXES, no MAJOR.
+  - R1's (a) to (d) confirmed fixed and pinned. 816 cells per ε build where main refused, with no aborts; seams at the node and seams off answer alike; 5 of 6 mutants killed.
+  - Last short pass: pin the all-in-one-sector refusal; rewrite the residue row's done-when to PR 8848's build; file the cap-ring refusal (P3); a doc fix; style.
