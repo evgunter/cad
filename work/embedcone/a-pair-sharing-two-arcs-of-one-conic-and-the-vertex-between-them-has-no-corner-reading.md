@@ -2,12 +2,13 @@
 id: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
 kind: issue
 title: A cone wall and a cap that share two arcs of one section ellipse and the vertex between them refuse at depth 0: the wall reads its focal arcs as no curve, and no run crosses the cone's seam
-status: review
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
 pr: 8806
 branch: embedcone/cone-two-arc-run
+closed: 2026-12-10
 ---
 
 
@@ -293,3 +294,13 @@ the suite's cone rows re-pinned to what they read at 1e-12, every leg
 gathered; the census re-measured over its 227 cone and cylinder
 tests, before and after (164 refusals to `Embedded`, none the other
 way). Details in the PR body.
+
+## Closed (2026-12-10, EMBEDCONE orchestrator)
+
+Landed by PR 8806 (`embedcone/cone-two-arc-run`): a cone's focal section row is
+read as a curve (`Form::Row`, its set named once by `ChartCurve::enclosed_on`),
+and `ruled_run` reads the wall's two focal arcs as one run through the vertex its
+wrap edge ends on. The `CAP_CUT` bodies hold in five poses at both scalars; the
+227-test census slice moved 164 asks `Departure` → `Embedded` and none the other
+way. Dual review (two reports, both APPROVE-WITH-FIXES, no false certificate),
+every finding taken in the fix pass; gate green on `a369c5a443`.

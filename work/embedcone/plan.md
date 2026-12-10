@@ -3,16 +3,7 @@
 The re-measure on main is done (2026-12-08 and 09, the log). Both P0 rows and
 four P1 rows closed on it. What is left at P0 and P1:
 
-1. **The cone wall's two-arc vertex** — one unit carrying
-   `a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`
-   (P1, H) and the row riding with it,
-   `a-cones-section-arc-is-presented-as-a-curve-by-no-reading` (P1, M). The
-   wall reads its two focal section arcs as one run through the vertex where
-   the wrap edge ends, across the seam (the cone's counterpart of the
-   cylinder's run of PR 8747, now `ruled_run` for both), on the focal form of `present_curved`
-   (code on `embed/cone-form`). It must not rest on `one_conic`, which
-   confirms the two arcs only at `f64` and only a half turn apart. Measure:
-   the `CAP_CUT` bodies and the 164 census refusals at that vertex. Review: dual.
+1. **The cone wall's two-arc vertex**: landed (PR 8806).
 2. **The apex** —
    `the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex`
    (P1, M): 16 tests by shape. Shapes B, B′ and S are one pair, a plane

@@ -149,3 +149,16 @@ run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
   base, which took about 90 minutes for a two-file orphan draw record on this
   laptop and failed outright from an orphan checkout. It now gates the orphan
   commit's own `.rs` blobs (0.6 s; an unformatted blob is still refused).
+
+## 2026-12-10 — PR 8806 lands (EMBEDCONE orchestrator)
+
+Fix pass reported on `a369c5a443`, gate green. Both rows closed. The fix pass
+also re-pinned the file's cone rows at ε = 1e-12 (all 20 cone and pencil rows
+pass there), which clears this track's part of the nightly's red, and filed
+`work/embed/the-tour-walk-the-embed-programs-measure-by-is-run-by-no-workflow.md`.
+Unchecked: whether the parked
+`two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic`'s symptom
+("no cut cone is embedded") still holds, now that the cone wall's run reads past
+`one_conic`; re-read it when its trigger fires. From here on, tracker and log
+commits ride unit PRs rather than PRs of their own (Ev, in chat: CI is the
+bottleneck).
