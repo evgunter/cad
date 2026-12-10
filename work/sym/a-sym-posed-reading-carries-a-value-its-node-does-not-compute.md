@@ -2,12 +2,13 @@
 id: a-sym-posed-reading-carries-a-value-its-node-does-not-compute
 kind: issue
 title: Sym's posed readings (difference_dot, harmonic_belly) carry a value their DAG node does not compute, so revalue drifts on every plane offset
-status: review
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [main-red-revalue-corpus-carrier-and-witness-on-surface-drift-since-7411]
 branch: sym/valuation
+closed: 2026-12-10
 ---
 
 
