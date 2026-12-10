@@ -13031,6 +13031,41 @@ mod tests {
         );
     }
 
+    /// **Two ends each on the other's line but off its span do not
+    /// meet.** At ε = 10⁻¹², `a = (0,0)→(1,0)` and `b` starting
+    /// `g = 2⁻³⁸ ≈ 3.6ε` past `a1` on `a`'s line, running off at
+    /// `(8, 1)`. `b0` reads Zero on `a`'s line (exactly on it) and `a1`
+    /// Zero on `b`'s (`g/√65 ≈ 0.45ε` off it); the far ends read
+    /// definite, on one side each, so neither pair is separated or
+    /// collinear. The gap screen reads the `3.6ε` gap in band, not apart.
+    /// The segments are `g` apart, in band: `Unsure`, in either order,
+    /// never a meeting.
+    #[test]
+    fn ends_on_each_others_line_but_off_both_spans_do_not_meet() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let g = 2f64.powi(-38);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a0, a1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let (b0, b1) = (
+            Point3::new(1.0 + g, 0.0, 0.0),
+            Point3::new(9.0 + g, 1.0, 0.0),
+        );
+        for (order, got) in [
+            ("a first", lines_meet(a0, a1, b0, b1, n, band)),
+            ("b first", lines_meet(b0, b1, a0, a1, n, band)),
+        ] {
+            assert!(
+                matches!(got, EdgePair::Unsure(_)),
+                "[{order}] segments {g:e} apart read {}",
+                match got {
+                    EdgePair::Apart => "apart",
+                    EdgePair::Meet => "meeting",
+                    EdgePair::Unsure(_) => "unsure",
+                }
+            );
+        }
+    }
+
     /// **An open round and an unresolved one stay apart once the
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
