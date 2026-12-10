@@ -3641,7 +3641,9 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // pair budget, or on the `f64` grid — is REFUSED: it was
         // examined, and its own `separation_lo` floors the bracket.
         if walk
-            .split(task, |floor| split(pair, x, y, floor).map(|(lo, hi)| [lo, hi]))
+            .split(task, |floor| {
+                split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
+            })
             .is_err()
         {
             self.floor = self.floor.min(sep.lo());
@@ -5763,7 +5765,7 @@ fn split_by<T: Real>(
         failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
-    let halve = |split_b: bool, named: Option<Axis>| {
+    let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
         let axis = named.unwrap_or_else(|| {
             if split_axis(cell, root, axes) {
@@ -5875,7 +5877,11 @@ fn halves<T: Real>(
 /// An axis `root` spans no width of counts whole: no cut narrows it.
 fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halvings: f64) -> bool {
     let share = |(lo, hi): (f64, f64), (rlo, rhi): (f64, f64)| {
-        if rhi > rlo { (hi - lo) / (rhi - rlo) } else { 1.0 }
+        if rhi > rlo {
+            (hi - lo) / (rhi - rlo)
+        } else {
+            1.0
+        }
     };
     share(u, root.u) * share(v, root.v) < (-halvings - 0.5).exp2()
 }
