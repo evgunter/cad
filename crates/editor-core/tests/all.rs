@@ -779,6 +779,8 @@ mod m10_9_pins_interval;
 
 #[path = "m10_9_r2_probes_interval.rs"]
 mod m10_9_r2_probes_interval;
+#[path = "decide_tangency_probe.rs"]
+mod decide_tangency_probe;
 
 #[path = "kernel_runs_take_the_callers_stop.rs"]
 mod kernel_runs_take_the_callers_stop;
