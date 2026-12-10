@@ -808,12 +808,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        67,
+        69,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 47, `overlap`'s 4 \
+         crossed, the test whether the meet moved it). Of the other 49, `Hull::support`'s 2 \
+         join a cell's cover's range along `n` into one enclosure, its low end's low and its \
+         high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4, \
          `direction`'s 2 (a chart line's derivative read at its middles, for the turn that \

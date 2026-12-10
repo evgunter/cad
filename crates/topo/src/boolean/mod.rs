@@ -4684,15 +4684,25 @@ pub enum BooleanError {
     },
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
-    /// ([`crate::Body::one_record`]): the glue decided the pair one
-    /// carrier over every face it moves, so the boundary lay within the
-    /// band of the kept carrier, and a certificate that refuses it
-    /// contradicts that verdict.
+    /// ([`crate::Body::one_record`]): the class reading held every cell
+    /// it moves within ε of the kept record, but the gate reads with its
+    /// own instrument, and a cell held at the band's edge can read in
+    /// band there (`work/topo/a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate.md`). The two disagreeing is the kernel's defect.
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
+    },
+    /// A one-carrier glue would leave its faces on one record, but the
+    /// record its census keeps does not hold every cell of the faces it
+    /// moves within ε ([`crate::one_record::ClassUnheld`]): the input's
+    /// geometry, refused with the class's lever. In a fold step, the
+    /// moved faces are read against the record they land on, whatever
+    /// verdict proposed the pair.
+    ClassUnheld {
+        /// The class reading's refusal.
+        refusal: crate::one_record::ClassUnheld,
     },
     /// The A/B lockstep invariant failed during joining, finishing, or
     /// the combine door (a kernel bug or corrupt reduction, loudly).
@@ -5232,6 +5242,8 @@ pub enum BooleanErrorKind {
     CarryRefused,
     /// [`BooleanError::OneRecordUncertified`].
     OneRecordUncertified,
+    /// [`BooleanError::ClassUnheld`].
+    ClassUnheld,
     /// [`BooleanError::JoinDesync`].
     JoinDesync,
     /// [`BooleanError::Carve`].
@@ -5512,6 +5524,7 @@ impl BooleanError {
             Self::JoinCarrierUnsupported { .. } => BooleanErrorKind::JoinCarrierUnsupported,
             Self::CarryRefused { .. } => BooleanErrorKind::CarryRefused,
             Self::OneRecordUncertified { .. } => BooleanErrorKind::OneRecordUncertified,
+            Self::ClassUnheld { .. } => BooleanErrorKind::ClassUnheld,
             Self::JoinDesync { .. } => BooleanErrorKind::JoinDesync,
             Self::Carve { .. } => BooleanErrorKind::Carve,
             Self::LineageRow { .. } => BooleanErrorKind::LineageRow,
@@ -5583,6 +5596,7 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { why, .. } => why.refusal(),
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
+            Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
@@ -6619,6 +6633,7 @@ impl BooleanError {
                 "a face the Boolean decided one carrier with its partner does not certify on \
                  the record they were left on: {source}. {KERNEL_DEFECT_ENDING}"
             ),
+            Self::ClassUnheld { refusal } => write!(f, "the Boolean's glue: {refusal}"),
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -10237,6 +10252,11 @@ mod merge_lift {
     /// undescribed edge reaches a caller one way.
     impl From<MergeCoplanarError> for BooleanError {
         fn from(error: MergeCoplanarError) -> Self {
+            // The output merge's class reading refuses as the glue's does,
+            // typed, at the glue's standing.
+            if let MergeCoplanarError::ClassUnheld { refusal } = error {
+                return Self::ClassUnheld { refusal };
+            }
             match error.kept_boundary() {
                 Some(described) => super::ops::of_describe(described),
                 None => Self::Merge(BooleanMerge(error)),
@@ -11341,6 +11361,7 @@ mod tests {
                 BooleanErrorKind::JoinCarrierUnsupported => "JoinCarrierUnsupported",
                 BooleanErrorKind::CarryRefused => "CarryRefused",
                 BooleanErrorKind::OneRecordUncertified => "OneRecordUncertified",
+                BooleanErrorKind::ClassUnheld => "ClassUnheld",
                 BooleanErrorKind::JoinDesync => "JoinDesync",
                 BooleanErrorKind::Carve => "Carve",
                 BooleanErrorKind::LineageRow => "LineageRow",

@@ -1571,6 +1571,12 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
             join_refusal_tag(refusal)
         }
         SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
+        // The merge a side ends with refuses a class it cannot read whole
+        // in the Boolean's own word.
+        SplitOpError::Finish(SplitFinishError::Merge {
+            error: pncad::topo::MergeCoplanarError::ClassUnheld { .. },
+            ..
+        }) => "class_unheld",
         SplitOpError::Finish(SplitFinishError::ResultEscalated { .. }) => "escalated",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
@@ -1708,6 +1714,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::JoinCarrierUnsupported => "join_carrier_unsupported",
         BooleanErrorKind::CarryRefused => "carry_refused",
         BooleanErrorKind::OneRecordUncertified => "one_record_uncertified",
+        BooleanErrorKind::ClassUnheld => "class_unheld",
         BooleanErrorKind::JoinDesync => "join_desync",
         BooleanErrorKind::Carve => "carve",
         BooleanErrorKind::LineageRow => "lineage_row",
@@ -2425,6 +2432,14 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::WallColumnStructure { .. } => "wall_column_structure",
         StepImportError::RecognitionAmbiguous { .. } => "recognition_ambiguous",
         StepImportError::Join { .. } => "join",
+        StepImportError::Merge { refusal, .. }
+            if matches!(
+                **refusal,
+                pncad::topo::MergeCoplanarError::ClassUnheld { .. }
+            ) =>
+        {
+            "class_unheld"
+        }
         StepImportError::Merge { .. } => "merge",
         StepImportError::SingularityUndecided { .. } => "singularity_undecided",
         StepImportError::SingularitySideUndecided { .. } => "singularity_side_undecided",
