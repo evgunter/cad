@@ -2689,8 +2689,8 @@ where
         // witness, though, does not need the enclosure to be narrow: it
         // needs ONE pair of points, and so does an upper bound's proof.
         // So an indeterminate cell pair is offered to the verifier
-        // before it is split, at the places a probe is worth its cost:
-        // the root of the subtree the distance test decides (a
+        // before it is split, at the two places a probe is worth its
+        // cost — the root of the subtree the distance test decides (a
         // candidate's root, or the first pair below a touching one),
         // where a contact, an overlap or a near pair shows up
         // immediately, and the depth floor, where the alternative is a
