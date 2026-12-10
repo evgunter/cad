@@ -2089,3 +2089,17 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **CLASS:** P2 `a-lifted-spans-outer-end-is-read-as-the-vertex-parameter` (N1). `End::pick` on a lift's outer end is read as the vertex parameter, a point rather than an enclosure. This is interval propagation, and `graph_pieces` and `present_curved_as` do the same.
   - P3 `lens-runs-takes-a-raw-span-whose-cover-is-argued-only-in-the-census` (S2).
 - Both sessions are archived. **The track's one open P1 work is 8191**, waiting on Ev's answer about its commit; its two P1 rows close when it merges. Check-ins are hourly while nothing else runs.
+
+- 2026-12-10 03:00Z — **8191 merged** (`43746c1491`), pinned to `c52ae85d6a`; both its P1 rows are closed on main.
+  - **Ev answered yes in chat** (about 02:20Z): the orchestrator made the main-merge commit that the lane's classifier had refused three times.
+  - **How it ran:**
+    - A fresh worktree; `git merge origin/main` was clean.
+    - Lever-sources OK at the gate's reading (983 fixture levers at their pins); lever-doors OK; doc-gate `--workspace-pass` OK.
+    - **Ev asked whether pushing alone would do.** It would: CI's lint job runs those gates and the kernel job runs `injective::`. The local test run was stopped, and the commit went through.
+    - `gate ok` was green on `c52ae85d6a`. I merged with the closure job still running.
+  - **Ev's answer is recorded at the top of 8191's body, and `[ev]` is off its title.** The lane is archived.
+- **The track is not handed back.** A P1 became dispatchable:
+  - **`tier-3-hands-a-coincident-tie-to-the-gate`** was parked on PR 7481, which merged 2026-12-06. Ev's ruling (PR 8208, DESIGN `[topology.tiers]` item 3) and both designer reports are on main. The row is unparked here, with `blocked_on` removed.
+  - **`a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`** (P1, parked on the unit) rides in the same lane: its witness is the two-arcs-of-one-curve `HigherOrder` case the unit changes.
+  - **Dispatched:** lane `embedcorner/coincident-tie-to-gate` (session_013QoYWWfsfdAzyy9GrJkQMV), brief `briefs/coincident-tie-to-gate.md` (`64858bae54`). It traces the witnesses first, and stops on any case the ruling does not fit.
+  - **Tier: dual, both on Opus** (Fable unavailable; Ev asked for dual Opus where a dual is indicated). It changes where tier 3 ends and the gate begins for every coincident pair (59 tests reach one), a broad seam that would be hard to change later. `docs/SECOND-REVIEWER-PROTOCOL.md` is read at review dispatch.
