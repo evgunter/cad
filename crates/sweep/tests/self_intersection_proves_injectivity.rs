@@ -11993,3 +11993,78 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+// RIMPHASE-PROBE (scratch, not committed)
+#[test]
+fn rimphase_probe() {
+    use sweep::blend::fillet_edges;
+    fn drum_on<T: Scalar>(plane: SketchPlane<T>, top: f64) -> topo::AtRestBody<T> {
+        let disc = profile::circle(Point2::new(T::zero(), T::zero()), T::one(), tol()).unwrap();
+        let disc = Profile::new(plane, vec![disc.into()]).validate(tol()).unwrap();
+        let drum = sweep::test_support::taken::<T>(
+            extrude(&disc, to_offset(2.0), tol()).unwrap().body,
+            tol(),
+        )
+        .expect("the drum is a finished body");
+        let rim: Vec<topo::EdgeKey> = drum
+            .edges()
+            .filter(|(_, e)| {
+                matches!(
+                    drum.get_curve_geom(e.curve).unwrap().certified().map(|g| g.carrier().clone()),
+                    Some(geom::Curve3::Circle(c @ geom::Circle { .. })) if (mid(c.frame().origin().z) - top).abs() < 1e-9
+                )
+            })
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(rim.len(), 1, "one top rim");
+        fillet_edges(&drum, &rim, T::from_f64(0.3), tol())
+            .map_err(|e| e.error)
+            .expect("the rim fillets")
+            .body
+    }
+    let which = std::env::var("RP").unwrap_or_default();
+    let mut out = String::new();
+    // A sketch frame turned about z by one radian: u_ref inexact.
+    let turned = |s: f64| geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0), geom_core::Vec3::new(0.0, 0.0, 1.0), s);
+    for (what, angle) in [("turned 1 rad", 1.0), ("turned 0.1 rad", 0.1), ("turned pi/3", core::f64::consts::FRAC_PI_3)] {
+        if !which.is_empty() && !what.contains(&which) { continue; }
+        let m = turned(angle);
+        let pf = SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol()));
+        let pi = SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64));
+        let b = drum_on::<f64>(pf, 2.0).into_body();
+        let r = injective(&b, None, BUDGET);
+        out += &format!("[rimphase] {what} f64: {:?} {:?}\n", r.verdict, r.receipt);
+        let bi = drum_on::<Interval>(pi, 2.0).into_body();
+        let ri = injective(&bi, None, BUDGET);
+        out += &format!("[rimphase] {what} Interval: {:?} {:?}\n", ri.verdict, ri.receipt);
+    }
+    for (what, pose) in generic_poses() {
+        let what = format!("posed {what}");
+        if !which.is_empty() && !what.contains(&which) { continue; }
+        fn at<T: Scalar>(pose: Pose) -> Body<T> {
+            let home = drum_on::<T>(SketchPlane::xy(), 2.0);
+            let a = T::from_f64;
+            match pose {
+                Pose::AsBuilt => home.into_body(),
+                Pose::Moved(m) => moved(&home, &m).into_body(),
+                Pose::Mirrored(p, n) => {
+                    let across = topo::Reflection::across(
+                        Point3::new(a(p[0]), a(p[1]), a(p[2])),
+                        geom_core::Vec3::new(a(n[0]), a(n[1]), a(n[2])),
+                        tol(),
+                    ).unwrap();
+                    let image = topo::mirror_body(&home.into_body(), &across).unwrap();
+                    topo::test_support::completed(image, tol()).unwrap()
+                }
+            }
+        }
+        let b = at::<f64>(pose);
+        let r = injective(&b, None, BUDGET);
+        out += &format!("[rimphase] {what} f64: {:?} {:?}\n", r.verdict, r.receipt);
+        let bi = at::<Interval>(pose);
+        let ri = injective(&bi, None, BUDGET);
+        out += &format!("[rimphase] {what} Interval: {:?} {:?}\n", ri.verdict, ri.receipt);
+    }
+    panic!("RIMPHASE REPORT\n{out}");
+}
