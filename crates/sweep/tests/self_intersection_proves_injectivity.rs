@@ -10116,6 +10116,140 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap_row() {
     assert!(refused.is_empty(), "every leg embedded: {refused:#?}");
 }
 
+/// Reviewer probe (PR 8806): the flap of
+/// `a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds`
+/// on either cap cut, its struts stated: the first `inner` in from the
+/// wall and `0.3` down, the second `(out, down, along)`.
+fn rv_flapped<T: Scalar>(
+    cut: SplitCone,
+    inner: f64,
+    (o1, d1, a1): (f64, f64, f64),
+) -> (Body<T>, FaceKey, FaceKey) {
+    use geom_brep::EdgeCurveSpec;
+    use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+    use topo::test_support::plane;
+
+    let mut body = split_cone::<T>(cut, SplitPose::AsBuilt);
+    let face_of = |body: &Body<T>, he| {
+        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+            .unwrap()
+            .face
+    };
+    let wall = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
+        .unwrap();
+    let seam = body
+        .edges()
+        .find(|(_, e)| face_of(&body, e.he_plus) == wall && face_of(&body, e.he_minus) == wall)
+        .unwrap()
+        .0;
+    let (a, b) = body.edge_vertices(seam).unwrap();
+    let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let y = |v| mid(point(v).y);
+    let v = if y(a) > y(b) { a } else { b };
+    let cap = |body: &Body<T>, f: FaceKey| matches!(surface(body, f), Surface::Plane { .. });
+    let h = body
+        .edges()
+        .flat_map(|(_, e)| [e.he_plus, e.he_minus])
+        .find(|&he| body.get_half_edge(he).unwrap().start == v && cap(&body, face_of(&body, he)))
+        .unwrap();
+    let p = point(v);
+    let (px, py, pz) = (mid(p.x), mid(p.y), mid(p.z));
+    let r = (px * px + pz * pz).sqrt();
+    let (out, along) = ((px / r, pz / r), (-pz / r, px / r));
+    let at = |o: f64, d: f64, a: f64| {
+        Point3::new(
+            T::from_f64(px + o * out.0 + a * along.0),
+            T::from_f64(py - d),
+            T::from_f64(pz + o * out.1 + a * along.1),
+        )
+    };
+    let (a0, a1) = (at(-inner, 0.3, 0.0), at(o1, d1, a1));
+    let fan = MevSite::Fan { he1: h, he2: h };
+    let strut0 = body.mev_line(fan, a0, tol()).unwrap();
+    let strut1 = body.mev_line(fan, a1, tol()).unwrap();
+    let flap = body
+        .mef(
+            MefSite::Chords {
+                he1: strut0.he_minus,
+                he2: strut1.he_minus,
+            },
+            EdgeCurveSpec::line_between(a0, a1),
+            FaceSurface::New {
+                surface: plane(&[a0, p, a1], tol()),
+                sense: true,
+            },
+            tol(),
+        )
+        .unwrap()
+        .face;
+    (body, wall, flap)
+}
+
+/// Reviewer probe (PR 8806): flaps from the two-arc vertex through the
+/// wall of both cap cuts (the half-turn cut's two arcs are one stated
+/// conic at `f64`), steep, shallow and grazing, and one that stays
+/// inside. Always red: it reports every verdict.
+#[test]
+fn rv_probe_flaps_through_both_cap_cuts() {
+    let mut out = Vec::new();
+    let mut wrong = 0;
+    for (name, cut) in [
+        ("CAP_CUT", CAP_CUT),
+        ("CAP_CUT_HALF_TURN", CAP_CUT_HALF_TURN),
+    ] {
+        let ((r0, r1, h), _, _) = cut;
+        for (what, inner, strut) in [
+            ("the row's flap", 0.2, (0.2, 0.3, 0.1)),
+            ("no shear", 0.2, (0.2, 0.3, 0.0)),
+            ("far out", 0.2, (0.6, 0.3, 0.1)),
+            ("shallow", 0.2, (0.16, 0.3, 0.05)),
+            ("along the wall", 0.05, (0.2, 0.3, 0.25)),
+            ("short", 0.05, (0.06, 0.05, 0.02)),
+            ("inside", 0.2, (0.02, 0.3, 0.0)),
+        ] {
+            let (body, wall, flap) = rv_flapped::<f64>(cut, inner, strut);
+            let (twin, tw, tf) = rv_flapped::<Interval>(cut, inner, strut);
+            // Whether the second strut's end is outside the frustum.
+            let point =
+                |v: topo::VertexKey| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let far = body
+                .vertices()
+                .map(|(k, _)| point(k))
+                .map(|q| (q.x * q.x + q.z * q.z).sqrt() - (r0 + (r1 - r0) * q.y / h))
+                .fold(f64::NEG_INFINITY, f64::max);
+            let crosses = far > 1e-6;
+            let (of, twin_of) = (
+                sheet(&body, "ScaffoldAtRest"),
+                sheet(&twin, "ScaffoldAtRest"),
+            );
+            for (scalar, pair, whole) in [
+                (
+                    "f64",
+                    injective_on(&of, Some(vec![wall, flap]), BUDGET),
+                    injective_on(&of, None, BUDGET),
+                ),
+                (
+                    "Interval",
+                    injective_on(&twin_of, Some(vec![tw, tf]), BUDGET),
+                    injective_on(&twin_of, None, BUDGET),
+                ),
+            ] {
+                let (pc, wc) = (class(&pair.verdict), class(&whole.verdict));
+                if crosses && (pc == "Holds" || wc == "Holds") {
+                    wrong += 1;
+                }
+                out.push(format!(
+                    "{name}, {what}, {scalar}: outermost vertex {far:+.4} off the wall, crosses {crosses}: pair {pc} | whole {wc}"
+                ));
+            }
+        }
+    }
+    panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+}
+
 /// **A flap through a cap cut cone's wall at its two-arc vertex never
 /// holds**, at either scalar. Below [`CAP_CUT`] the wall's two shared
 /// section arcs meet at the vertex `V` where its wrap edge ends, the
