@@ -248,10 +248,11 @@ fn offset_square_prism() -> topo::Body<f64> {
 ///   takes the `Intersection` rung; the bowed walls' four straight cap
 ///   rims do, the plane × NURBS certificate taking their line). State the same seam in a foreign form —
 ///   this restates one control point one ULP up in `z`, the smallest
-///   difference a decimal round-trip can make — and the seam certifies
-///   through the declare-and-check plane × NURBS rung and CHARTS on
-///   both of its faces: the plane side through the affine chart, the
-///   NURBS side through the boundary-column iso image.
+///   difference a decimal round-trip can make — and the seam, which
+///   the plane meets on a level row of the wall, is stated as the
+///   wall's boundary iso at import exactly as our own bytes' seams are:
+///   it CHARTS on the wall through the boundary-column iso image and
+///   no seam takes the declare-and-check rung.
 ///
 /// **The ε posture is the honest one, not a gap.** This seam's
 /// certified between-samples sup is ~3.55e-14 m, so the first-class
@@ -340,52 +341,46 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
             );
             topo::validate_geometric(&*body, Tol::witness())
                 .expect("the foreign restatement is tier-valid at rest, exactly like our own");
-            let seams = plane_nurbs_seams(&body);
-            assert_eq!(
-                seams.len(),
-                1,
-                "exactly the restated seam takes the declare-and-check rung: {seams:?}"
+            // The restated seam is a level row of its wall (the plane
+            // holds the wall's boundary column), so it is stated the
+            // wall's iso at import, exactly as our own bytes' seams are:
+            // no seam takes the declare-and-check rung.
+            assert!(
+                plane_nurbs_seams(&body).is_empty(),
+                "the restated seam is stated as its wall's iso, like our own bytes'"
             );
             assert_eq!(
                 plane_nurbs_intersections(&body).len(),
-                5,
-                "beside the restated seam, the same four cap rims as our own bytes"
+                4,
+                "the same four cap rims as our own bytes"
             );
-            let (curve, _, wall) = &seams[0];
-            // The seam CHARTS. The NURBS wall stores its side (the
-            // boundary-column iso image); the plane keeps M2's
-            // derive-on-demand status, so it stores nothing — one
-            // stored cache for the edge is the whole statement.
-            let stored: Vec<topo::Pcurve<f64>> = body
-                .edges()
-                .filter(|(_, e)| e.curve == *curve)
-                .flat_map(|(_, e)| [e.he_plus, e.he_minus])
-                .filter_map(|he| body.pcurve(he).map(|c| c.pcurve().clone()))
-                .collect();
+            let charted = wall_charted(&body);
             assert_eq!(
-                stored.len(),
-                1,
-                "the NURBS wall charts the seam; the plane derives on demand: {stored:?}"
+                charted.len(),
+                wall_charted(own_body).len(),
+                "every seam our own bytes chart on a wall, the restatement charts there too"
             );
-            let topo::Pcurve::IsoLine { line, at0, .. } = stored[0] else {
-                panic!("a seam's chart image is the wall's boundary iso line: {stored:?}");
-            };
-            assert_eq!(
-                line.axis,
-                geom_brep::ChartAxis::U,
-                "a seam image holds u constant: {line:?}"
-            );
-            let p0 = line.point(at0);
-            let (du0, du1) = wall.knots_u_f64_interim().domain();
-            assert!(
-                p0.x == du0 || p0.x == du1,
-                "on the chart's OWN boundary column, not a [0, 1] literal: \
-                 u = {} of [{du0}, {du1}]",
-                p0.x
-            );
+            for (pcurve, wall) in &charted {
+                let topo::Pcurve::IsoLine { line, at0, .. } = pcurve else {
+                    panic!("a seam's chart image is the wall's boundary iso line: {pcurve:?}");
+                };
+                assert_eq!(
+                    line.axis,
+                    geom_brep::ChartAxis::U,
+                    "a seam image holds u constant: {line:?}"
+                );
+                let p0 = line.point(*at0);
+                let (du0, du1) = wall.knots_u_f64_interim().domain();
+                assert!(
+                    p0.x == du0 || p0.x == du1,
+                    "on the chart's OWN boundary column, not a [0, 1] literal: \
+                     u = {} of [{du0}, {du1}]",
+                    p0.x
+                );
+            }
             println!(
-                "M8-4 integral twin @ eps={eps:e}: first-class; seam charted at u = {}",
-                p0.x
+                "M8-4 integral twin @ eps={eps:e}: first-class; {} seams charted as their walls' isos",
+                charted.len()
             );
         }
         // The ε-fine cell, pinned as a REFUSAL with its own number:
@@ -619,6 +614,26 @@ fn plane_nurbs_seams(
     plane_nurbs_intersections(body)
         .into_iter()
         .filter(|(_, plane, _)| !is_cap(plane))
+        .collect()
+}
+
+/// Every edge described in a NURBS wall's chart, with its image there
+/// and the wall: a seam stated as its wall's boundary iso.
+fn wall_charted(body: &topo::Body<f64>) -> Vec<(topo::Pcurve<f64>, geom::NurbsSurface<f64>)> {
+    let surfaces: std::collections::BTreeMap<_, _> = body.described_surfaces().collect();
+    body.curves()
+        .filter_map(|(_, geom)| {
+            let topo::CurveGeom::Certified(curve) = geom else {
+                return None;
+            };
+            let geom_brep::EdgeDescription::Chart(chart) = curve.description() else {
+                return None;
+            };
+            match surfaces.get(&chart.surface) {
+                Some(geom::Surface::Nurbs(n)) => Some((chart.pcurve.clone(), (**n).clone())),
+                _ => None,
+            }
+        })
         .collect()
 }
 
