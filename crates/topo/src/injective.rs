@@ -4125,7 +4125,7 @@ fn spline_ends(
             let axis = Axis::from(side.fixed);
             let low = side.end == ChartEnd::Low;
             let (lo, hi) = domain[axis.index()];
-            (Side::of(axis, low), if low { lo } else { hi }, point)
+            (Side::of(axis, low), hi, point)
         })
         .collect();
     let one_real = |p: Point3<Interval>| [p.x, p.y, p.z].iter().all(|c| c.lo() == c.hi());
