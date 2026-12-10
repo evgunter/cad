@@ -2061,7 +2061,7 @@ impl Walk {
         let depth = CellBudget::Depth {
             max_cell_depth: self.budgets.max_cell_depth,
         };
-        let bound = if task.pair.depth >= 4 * self.budgets.max_cell_depth {
+        let bound = if task.pair.depth >= 2 * self.budgets.max_cell_depth {
             depth
         } else {
             match cut() {
@@ -5782,12 +5782,11 @@ fn split_by<T: Real>(
 /// under `2^-DEFAULT_MAX_CELL_DEPTH` of its window's: the depth floor read
 /// per axis of one cell, not per pair.
 fn below_floor<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> bool {
+    // fork-rate-A cellarea variant: the floor on the cell's area (both
+    // axes' halvings together), not on the halved axis alone.
+    let _ = axis;
     let (ru, rv) = cell.relative(root);
-    let r = match axis {
-        Axis::U => ru,
-        Axis::V => rv,
-    };
-    r < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32)
+    ru * rv < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32)
 }
 
 /// PROBE ONLY (fork-rate-A): whether either cell of `pair` has an axis
@@ -5795,7 +5794,7 @@ fn below_floor<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> bool {
 fn near_floor<T: Real>(pair: CellPair, x: &Window<'_, T>, y: &Window<'_, T>) -> bool {
     let near = |c: Cell, w: &Window<'_, T>| {
         let (ru, rv) = c.relative(w);
-        ru.min(rv) < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32 - 1)
+        ru * rv < 0.5f64.powi(DEFAULT_MAX_CELL_DEPTH as i32 - 1)
     };
     near(pair.a, x) || near(pair.b, y)
 }
