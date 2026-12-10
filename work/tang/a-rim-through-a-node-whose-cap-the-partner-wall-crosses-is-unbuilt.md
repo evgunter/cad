@@ -2,9 +2,10 @@
 id: a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt
 kind: issue
 title: design - a rim through a node whose cap the partner wall crosses (a bore's square mouth, a rod's foot on a plate) is not built
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
+closed: 2026-12-09
 ---
 
 
@@ -86,14 +87,14 @@ The test for a touch is that no germ is left, not that no ray is common. A rod c
   - a rod standing on a steep slab (clear, reflex).
 - Near the node the mouth and the foot are complements, so their op tables swap.
 
-**At rest.** Per node, with the partner rod through. A *tied* corner is one where a rim half and the trace leave along one ray: tier 3's tied vertex, decided because the curvatures differ by the sector term. A trace line whose two halves are a solid's only edges at the node is joined across it (maximal edges).
+**At rest.** Per node, with the partner rod through. A *tied* corner is one where a rim half and the trace leave along one ray: tier 3's tied vertex, decided because the curvatures differ by the sector term. Where the result touches itself or two of its solids touch at the node, the op knows the vertices there to be one point, so they share a point key (DESIGN.md, the finished body: "two vertices it knows to be one point share a point key, and any other touch is its contact record"); no record names the touch where only one operand has a vertex at the node, and the sweep's vertex–vertex contact is carried as one where both do (`work/heldrecords/a-node-touch-is-recorded-by-whether-both-operands-have-a-vertex-there.md`); the join takes no vertex that shares its key (`boolean/edge_join.rs`), so the trace's two halves stay two edges.
 
 | op | square mouth | rod's foot on a plate |
 |---|---|---|
-| rimmed ∪ rod | one solid touching itself; the arcs' valence-2 vertex lies on the trace line, which runs through; a vertex–edge self-touch record | one solid, valence 4 |
-| rimmed ∩ rod | two solids, valence 3 each, tied, on one point key; point record | one solid, valence 6, two tied corners |
-| rimmed ∖ rod | one solid, valence 4 | two solids; one solid's valence-2 corner lies on the other's trace line; vertex–edge record |
-| rod ∖ rimmed | one solid, valence 6, two tied corners | two solids, valence 3 each, tied; point record |
+| rimmed ∪ rod | one solid touching itself: the arcs' corner and the trace's, valence 2 each, on one point key | one solid, valence 4 |
+| rimmed ∩ rod | two solids, valence 3 each, tied, on one point key | one solid, valence 6, two tied corners |
+| rimmed ∖ rod | one solid, valence 4 | two solids: the post's arcs' corner and the plate's trace's, valence 2 each, on one point key |
+| rod ∖ rimmed | one solid, valence 6, two tied corners | two solids, valence 3 each, tied, on one point key |
 
 Two rims with opposite gaps: ∪ is two solids with an edge–edge record per node, ∩ is Empty, and each ∖ returns its operand.
 
@@ -103,3 +104,26 @@ Two rims with opposite gaps: ∪ is two solids with an edge–edge record per no
 - What `OnBoundary` keeps is named on `pinch-carrying-machinery-valence-4` (the U2 design's last line). `GermOnNode` is untouched.
 
 **Done when** the star reading is built and the class's poses (the three above, the steep rod end, the steep foot, and the mouth against a foot) answer every op as the table says. Each refusal that remains carries its own named reason.
+
+## Closed (2026-12-09, branch `tang/pinch-u2d-star`)
+
+The star reading is built (`boolean/vtxfac.rs`: `read_site`,
+`site_fan`, `fan_runs`, `rim_half_in_cap`, `caps_line_into`,
+`mint_node`), and with the seams off the nodes every pose of the class
+answers every operation in both orders, as built and re-posed, at the
+closed forms (`crates/sweep/tests/rim_star_nodes.rs`). With a seam at
+the node beside a rim the class refuses `EdgesInOneSector`, carried on
+`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it` (P1). The square mouth, the foot,
+the steep end and the steep foot each against a rod through and capped
+either side; two rims with opposite gaps; the mouth against a foot and
+against an obliquely capped rod. Measured on main first: all 180 cells
+refused `NodeUnbuilt(OnBoundary)`.
+
+The table above was re-read against the code before it was pinned: the
+designers' "vertex–edge record" assumed the join takes the trace's
+valence-2 vertex, which the ratified convention forbids (Ev, PR 4057;
+DESIGN.md, the finished body). The two-solid results' tier 3′ answers
+the cross-solid frontier, filed on
+`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`.
+What still refuses at a node is named on
+`pinch-carrying-machinery-valence-4` ("Built: U2d").

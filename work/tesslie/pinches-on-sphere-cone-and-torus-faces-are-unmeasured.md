@@ -33,3 +33,15 @@ pinch, so it reaches the curved lane. If its tip is off the bbox, the
 lane's domain guard refuses it typed (`UnsupportedCurvedDomain`), but
 whether it panics or meshes wrong first is unmeasured. No door is known to
 build the form.
+
+## Re-read against the tree (2026-12-10)
+
+PR 8613 retired the router's pinch fact (`walk::pinches`) and the curved lane with its `curved::PINCHED_FACE_ROUTED_HERE` refusal. There is no routing left to get wrong: every curved face meshes on the chart lane. That lane places each vertex by its own lifted image (`trimmed::loop_polygon`) and holds a pinch's vertices as one CDT handle per location (`planar::Pinches`, read in `TrimmedFace::insert_points` and `emit`).
+
+What the row says is unmeasured still is:
+- Whether that lane meshes a pinched outer loop (one point record at two vertices) on a sphere, cone or torus face. Only the cylinder rows in `sweep/tests/a_slit_tip_on_a_curved_face_reads_its_full_turn.rs` measure it.
+  - `sweep/tests/a_cone_apex_on_a_plane_through_it.rs` meshes a cone face pinched at the apex. Its lobes meet at ONE vertex, so it is not this row's pinch.
+  - Its two-vertex sibling refuses at props' gate before meshing.
+- The unparted slit (two edges ending at one boundary vertex). It no longer meets the curved lane's domain guard. It now meets the chart lane: `trimmed::one_location_per_branch` for a vertex met twice on one branch, and `face_domain`'s `DomainUnread`. What it answers there has not been built.
+
+The site is now `trimmed::tessellate_trimmed` (`loop_polygon`, `one_location_per_branch`, `Pinches`).

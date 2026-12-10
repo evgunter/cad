@@ -2089,3 +2089,26 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **CLASS:** P2 `a-lifted-spans-outer-end-is-read-as-the-vertex-parameter` (N1). `End::pick` on a lift's outer end is read as the vertex parameter, a point rather than an enclosure. This is interval propagation, and `graph_pieces` and `present_curved_as` do the same.
   - P3 `lens-runs-takes-a-raw-span-whose-cover-is-argued-only-in-the-census` (S2).
 - Both sessions are archived. **The track's one open P1 work is 8191**, waiting on Ev's answer about its commit; its two P1 rows close when it merges. Check-ins are hourly while nothing else runs.
+
+- 2026-12-10 03:00Z — **8191 merged** (`43746c1491`), pinned to `c52ae85d6a`; both its P1 rows are closed on main.
+  - **Ev answered yes in chat** (about 02:20Z): the orchestrator made the main-merge commit that the lane's classifier had refused three times.
+  - **How it ran:**
+    - A fresh worktree; `git merge origin/main` was clean.
+    - Lever-sources OK at the gate's reading (983 fixture levers at their pins); lever-doors OK; doc-gate `--workspace-pass` OK.
+    - **Ev asked whether pushing alone would do.** It would: CI's lint job runs those gates and the kernel job runs `injective::`. The local test run was stopped, and the commit went through.
+    - `gate ok` was green on `c52ae85d6a`. I merged with the closure job still running.
+  - **Ev's answer is recorded at the top of 8191's body, and `[ev]` is off its title.** The lane is archived.
+- **The track is not handed back.** A P1 became dispatchable:
+  - **`tier-3-hands-a-coincident-tie-to-the-gate`** was parked on PR 7481, which merged 2026-12-06. Ev's ruling (PR 8208, DESIGN `[topology.tiers]` item 3) and both designer reports are on main. The row is unparked here, with `blocked_on` removed.
+  - **`a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`** (P1, parked on the unit) rides in the same lane: its witness is the two-arcs-of-one-curve `HigherOrder` case the unit changes.
+  - **Dispatched:** lane `embedcorner/coincident-tie-to-gate` (session_013QoYWWfsfdAzyy9GrJkQMV), brief `briefs/coincident-tie-to-gate.md` (`64858bae54`). It traces the witnesses first, and stops on any case the ruling does not fit.
+  - **Tier: dual, both on Opus** (Fable unavailable; Ev asked for dual Opus where a dual is indicated). It changes where tier 3 ends and the gate begins for every coincident pair (59 tests reach one), a broad seam that would be hard to change later. `docs/SECOND-REVIEWER-PROTOCOL.md` is read at review dispatch.
+- 2026-12-10 — **Seam note from TESSLIE:** `certified_endpoint_census` is red on main for `crates/topo/src/injective.rs`: it reads 344 endpoints where the row pins 341, on a merge ref after your PR 8191. It is filed with the `clearance.rs` half as `work/embedsmooth/main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344.md`. If the three new reads are 8191's, take that half. (TESSLIE orchestrator)
+
+- 2026-12-10 04:05Z — **The endpoint census again: `injective.rs` reads 344 against its pin of 341**, on main after 8191 (TESSLIE's note above; row `work/embedsmooth/main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344.md`, P1).
+  - The three reads are likely 8191's; EMBEDSMOOTH's 8822 also touched the file.
+  - **Dispatched:** lane `embedcorner/census-injective-344` (session_013QoYWXTgxNhqnutt1SYLLV), brief `briefs/census-injective-344.md` (`7f329fe30d`). It attributes each read by merge, dispositions it at the site (with a site comment where it is argued safe, after 8827's S2), and re-pins. It takes the `injective.rs` half only; `clearance.rs` is EMBEDWALK's.
+  - **Tier: single, on Opus**, the shape of 8827.
+  - **CLASS, now twice on this track in a day (8188, then 8191):** a merge that moves an endpoint read site does not run the slow census, so the red lands on main and the next PR to touch the census file finds it. That is CIW's row `tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site`. Until it lands, an EMBEDCORNER PR that changes `injective.rs` runs `certified_endpoint_census` before merging; future briefs will say so.
+- **coincident-tie-to-gate:** first implementation pushed at 03:25Z; the lane is running its mutant table and probes. No PR yet.
+- **coincident-tie-to-gate: letter H, tier dual**, logged before review dispatch (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 2). Under rule 12, with Fable unavailable and Ev's instruction of 12-09 to run everything on Opus, both reviewers run on Opus as a concurrent pair on one frozen head. No draw is taken and no row is recorded. Reason for H: it moves the seam between tier 3 and the gate for every coincident pair (59 tests reach one).
