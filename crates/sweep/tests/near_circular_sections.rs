@@ -415,6 +415,20 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 /// of the box's face the rod's corner leaves on in band.
 const SECTOR_SIDE: &str = "curve_face_departure";
 
+/// A rod-minus-box row held at main's stop on every ε row, given as
+/// `(ε, site, in-band reading)`: the subtract at the first site it tries
+/// escalates on [`SECTOR_SIDE`] at that margin and band
+/// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
+fn pinned_rod_row(what: &str, stops: [(f64, &str, &str); 3], row: fn()) {
+    let eps = tol().eps();
+    let says: Vec<&str> = stops
+        .iter()
+        .filter(|(at, ..)| test_utils::kernel_limit::at_row(eps, &[*at]))
+        .flat_map(|(_, site, read)| [*site, *read])
+        .collect();
+    test_utils::pinned_red::row(eps, &stops.map(|(at, ..)| at), what, &says, row);
+}
+
 /// The disk of radius `r` about `z` extruded over `z ∈ [0, r]`.
 fn rod(r: f64) -> Body<f64> {
     sweep::test_support::prism(
@@ -504,11 +518,25 @@ fn a_near_square_split_of_a_rod_validates_its_halves() {
 /// and the cut's wedges cancel about it.
 #[test]
 fn a_near_square_rod_minus_a_box_builds() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+    pinned_rod_row(
         "the near-square rod minus a box",
-        &["PIN_A"],
+        [
+            (
+                1e-9,
+                "r 1e-2, sin θ 4e-6: ",
+                "-4.897e-9 in Band { zero: 1e-9, escalate: 1e-8 }",
+            ),
+            (
+                1e-6,
+                "r 1e-2, sin θ 3.999999999999999e-3: ",
+                "-4.820e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
+            ),
+            (
+                1e-12,
+                "r 1e-2, sin θ 3.9999999999999994e-9: ",
+                "-4.897e-12 in Band { zero: 1e-12, escalate: 1e-11 }",
+            ),
+        ],
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -944,11 +972,25 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 /// the tilt, in the turned frame.
 #[test]
 fn a_turned_near_square_rod_minus_a_box_builds() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+    pinned_rod_row(
         "the turned near-square rod minus a box",
-        &["PIN_T"],
+        [
+            (
+                1e-9,
+                "turned, r 1e0, sin θ 6.000000000000001e-8: ",
+                "-7.345e-9 in Band { zero: 1e-9, escalate: 1e-8 }",
+            ),
+            (
+                1e-6,
+                "turned, r 1e0, sin θ 5.9999999999999995e-5: ",
+                "-7.343e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
+            ),
+            (
+                1e-12,
+                "turned, r 1e0, sin θ 6e-11: ",
+                "-7.345e-12 in Band { zero: 1e-12, escalate: 1e-11 }",
+            ),
+        ],
         a_turned_near_square_rod_minus_a_box_builds_row,
     );
 }
