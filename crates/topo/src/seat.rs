@@ -15,7 +15,7 @@
 //! aggregate's data, so that door moves the body whole and asks the
 //! session box of the image, as every move does.
 
-use geom_core::{RigidMotion, RigidMotionError};
+use geom_core::{RigidMotion, RigidMotionError, UnitVec3};
 
 use crate::body::Body;
 
@@ -75,6 +75,13 @@ impl<'b, T: geom_core::Real> Seat<'b, T> {
     #[must_use]
     pub fn vec(&self, v: geom_core::Vec3<T>) -> geom_core::Vec3<T> {
         self.at.map_or(v, |m| m.transform_vec(v))
+    }
+
+    /// A unit direction of the body, in the reader's frame
+    /// ([`RigidMotion::turn`]).
+    #[must_use]
+    pub fn turn(&self, d: UnitVec3<T>) -> UnitVec3<T> {
+        self.at.map_or(d, |m| m.turn(d))
     }
 
     /// A surface of the body, in the reader's frame

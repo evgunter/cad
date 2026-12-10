@@ -299,23 +299,21 @@ pub enum LoftError {
         section: usize,
     },
     /// An interior section's rim found no image on the row `v = 1` of the
-    /// slab wall below it (degree 1 through `k ≥ 3` sections only).
+    /// slab wall below it (degree 1 through `k ≥ 3` sections only): the
+    /// arc-rim pick reads no row holding it, decided off or in band. The
+    /// rim's description is a lane choice (D3), so both readings end in
+    /// the same lever, never a tolerance offer.
     ///
-    /// `None`: no arc-rim image holds the rim. No input is known to
-    /// reach this: the loft cuts every wall at each sub-arc joint any
-    /// section puts in it, so a rim is one rational-quadratic span, at
-    /// end weights the arc rim's image states, and the case that did
-    /// reach it (sections whose arcs split into different numbers of
-    /// sub-arcs) builds
+    /// No input is known to reach this: the loft cuts every wall at each
+    /// sub-arc joint any section puts in it, so a rim is one
+    /// rational-quadratic span, at end weights the arc rim's image
+    /// states, and the case that did reach it (sections whose arcs split
+    /// into different numbers of sub-arcs) builds
     /// (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
     /// It stays typed rather than assumed away.
-    ///
-    /// `Some`: the pick was undecided in band.
     SectionRim {
         /// The section.
         section: usize,
-        /// The pick's escalation, where it was undecided.
-        source: Option<Indeterminate>,
     },
     /// One SLAB definitely stacks AGAINST its own base section's plane
     /// normal. The canonical assembly orients caps and walls by the
@@ -572,27 +570,11 @@ impl LoftError {
                 "a section's loop or segment structure disagrees with the skinned \
                  geometry or with another section (kernel bug, not an input fault)"
             ),
-            Self::SectionRim {
-                section,
-                source: None,
-            } => write!(
+            Self::SectionRim { section } => write!(
                 f,
                 "loft section {section}'s arc rim has no image on the degree-1 wall below it, \
                  though the wall is one rational-quadratic span along it. Recourse: loft at \
                  v-degree 2 or more, whose walls span every section, so the section is no rim"
-            ),
-            Self::SectionRim {
-                section,
-                source: Some(source),
-            } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "which row of the wall below loft section {section} holds its rim"
-                    ),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE),
-                )
             ),
             Self::SectionNotFinite { section } => write!(
                 f,
@@ -1241,8 +1223,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
 ///
 /// # Errors
 ///
-/// [`LoftError::SectionRim`] where no arc-rim image holds the circle or
-/// the pick is undecided; the certified setter's refusals.
+/// [`LoftError::SectionRim`] where the pick reads no row holding the
+/// circle, decided off or in band; the certified setter's refusals.
 fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1266,20 +1248,15 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     };
     let (t0, t1) = (spec.param_start, spec.param_end);
     let image = match spec.carrier {
-        Curve3::Circle(..) => geom_brep::pick_arc_rim(
+        Curve3::Circle(..) => match geom_brep::pick_arc_rim(
             &spec.carrier,
             (t0, t1 - t0),
             &Surface::Nurbs(Arc::clone(wall)),
             band,
-        )
-        .map_err(|source| LoftError::SectionRim {
-            section,
-            source: Some(source),
-        })?
-        .ok_or(LoftError::SectionRim {
-            section,
-            source: None,
-        })?,
+        ) {
+            Ok(Some(image)) => image,
+            Ok(None) | Err(_) => return Err(LoftError::SectionRim { section }),
+        },
         _ => geom_brep::Pcurve::iso_row(T::one(), (T::zero(), T::one()), (t0, t1)),
     };
     body.restate_stored_edge(

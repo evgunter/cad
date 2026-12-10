@@ -1224,9 +1224,8 @@ fn crossings<T: Decide>(
                         let d = rim.center() - ce;
                         let (ux, dist) = d.direction_and_length();
                         if maybe_nonzero(dist) {
-                            let x = (dist.powi(2) + re.powi(2) - rim.radius().powi(2))
-                                / (dist * T::from_f64(2.0));
-                            let y2 = re.powi(2) - x.powi(2);
+                            let pair = geom_core::Circles::new(dist, re, rim.radius());
+                            let (x, y2) = (pair.radical(), pair.half_chord_squared());
                             if maybe_not_positive(-y2) {
                                 let uy = ae.cross(ux);
                                 let y = y2.max(T::zero()).sqrt();
@@ -2073,6 +2072,66 @@ mod arc_end_rows {
             matches!(got, Err(RimUnread::InBand(ref d)) if is_straddle(d)),
             "the touch piece at the arc's end escalates: {got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod coplanar_circle_rows {
+    use super::*;
+    use geom_core::{Size, Tol, Vec3};
+
+    /// **A short arc of a large circle keeps both crossings with a small
+    /// coplanar rim**: an arc of radius 100 about `z` against a rim of
+    /// radius `1.37e-4` centred on the large circle, both crossings
+    /// strictly inside the arc. The textbook foot and half-chord
+    /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) place each candidate off
+    /// the rim by up to about `u·R²/r`: here a few ε, inside the band, so
+    /// `on_locus` escalates where the crossings are clear. On
+    /// `geom_core::Circles` they sit a few ulps of `R` off both circles.
+    #[test]
+    fn a_large_arc_keeps_both_crossings_with_a_small_coplanar_rim() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (big, small) = (100.0_f64, 1.37e-4_f64);
+        let theta = 0.93_f64;
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(big),
+            Vec3::unit_x(),
+        );
+        let (t0, t1) = (theta - 0.02, theta + 0.03);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let edge = geom_brep::EdgeCurve::certify(
+            spec,
+            carrier.eval(t0),
+            carrier.eval(t1),
+            |_| Err(crate::SurfaceMiss::Stale),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(big)),
+            band,
+            geom_brep::NurbsLane::certified(),
+        )
+        .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"));
+        let centre = carrier.eval(theta);
+        let rim = Rim::about(
+            centre,
+            UnitVec3::exact_z(),
+            Size::fixture(small),
+            Vec3::unit_x(),
+        );
+        let got = crossings(&edge, Locus::Rim(rim), band)
+            .expect("the crossings decide")
+            .expect("a circle edge's crossings are solved");
+        assert_eq!(got.len(), 2, "both crossings are kept: {got:?}");
+        for q in got {
+            let on_rim = ((q - centre).norm() - small).abs();
+            let on_arc = ((q - Point3::origin()).norm() - big).abs();
+            assert!(
+                on_rim <= band.zero() && on_arc <= band.zero(),
+                "{q:?} lies on both circles: off the rim {on_rim:e}, off the arc {on_arc:e}"
+            );
+        }
     }
 }
 
