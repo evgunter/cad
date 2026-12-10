@@ -1216,29 +1216,6 @@ fn deferred_carrier(
     Ok(carrier)
 }
 
-/// **The meridian circle at the azimuth `radial`** about `axis`, centred
-/// at `center`: normal `radial × axis`, reference direction `radial`.
-/// `radial` is a direction the caller already decided off the axis
-/// (`checked_direction`), so the frame is the one the pair states about
-/// the normal, unit by the pair's squareness and held as such
-/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
-/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
-/// its stated-point read kept.
-fn meridian(
-    center: Point3<f64>,
-    (radial, axis): (Vec3<f64>, Vec3<f64>),
-    radius: geom_core::Size<f64>,
-) -> Curve3<f64> {
-    Curve3::Circle(geom::Circle::new(
-        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-            center,
-            geom_core::UnitVec3::held(radial.cross(axis)),
-            radial,
-        )),
-        radius,
-    ))
-}
-
 /// **A periodic surface's own generators through `p`**: the ruling of a
 /// cylinder or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
@@ -1300,7 +1277,12 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 ))
             });
             [
-                Some(meridian(center, (radial, axis), radius.size())),
+                Some(geom::pole_form::sphere_meridian(
+                    center,
+                    radius.size(),
+                    geom_core::UnitVec3::held(axis),
+                    geom_core::UnitVec3::held(radial),
+                )),
                 parallel,
             ]
             .into_iter()
@@ -1331,10 +1313,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                     ))
                 });
             [
-                Some(meridian(
+                Some(geom::pole_form::sphere_meridian(
                     center + radial * major_radius,
-                    (radial, axis),
                     ring.minor(),
+                    geom_core::UnitVec3::held(axis),
+                    geom_core::UnitVec3::held(radial),
                 )),
                 parallel,
             ]

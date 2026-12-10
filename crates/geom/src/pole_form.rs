@@ -21,7 +21,9 @@ use crate::Curve3;
 /// The sphere's meridian at azimuth `d`: the circle through both poles
 /// with normal `axis × d` and reference direction `axis`, so `θ = 0` is
 /// the pole `center + axis·radius`, `θ = π/2` the equator point
-/// `center + d·radius`, and `θ = π` the other pole. `axis` and `d` are
+/// `center + d·radius`, and `θ = π` the other pole. Centred on a torus's
+/// core circle at azimuth `d`, with the tube's radius, it is the torus's
+/// meridian there, on the same seam. `axis` and `d` are
 /// directions the caller holds, `d` square to `axis` (the sphere frame's
 /// seam, or a radial the caller decided off the axis), so nothing is
 /// decided here: the frame is the one they state about the normal
