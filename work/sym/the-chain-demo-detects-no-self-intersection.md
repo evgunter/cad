@@ -90,7 +90,7 @@ bars, written as a user writes it (release at opt-level 1, default ε):
 | same | `Interval` / `Sym<Interval>` (`assertion_at`) | refused `budget` (65 536 cell pairs) | refused `budget` |
 | `≥ 1 µm`, `≥ 10 µm` | `f64` | — | 512/512 undecided |
 | same | `Interval` / `Sym<Interval>` | **Violated** | **Violated** |
-| the product's `⊔` census (`run_checks`) | `f64`, per draw | contact rows, no overlap | overlap at every joint in 512/512 draws (423 of the 1 536 findings unlocalized, still overlaps) |
+| the product's `⊔` census (`run_checks`) | `f64`, per draw | adjacent bars: contact rows, no overlap; besides them 10 interference findings, each pin inside the bars it joins and the tip pin inside its target (`tests/gallery.rs` pins the 10) | adjacent bars overlap at every joint in 512/512 draws (423 of the 1 536 bar-bar findings unlocalized, still overlaps); the pin findings stand at every draw |
 | same | `Interval` | overlaps decided, all `Unlocalized` (no lane) | refused: the product does not finish |
 | same | `Sym<Interval>` | see the ATREST row | refused (product) or nested-session panic |
 
@@ -112,13 +112,26 @@ lane yet.
 
 ## Landed
 
-- `chain::overlapping_joints`: the joints whose two links the census
-  reports overlapping at one evaluation (the at-rest resident only).
-- `mcchain`: each replayed draw runs it, and the cell asserts that the
-  links only touch at nominal and that every draw bent more than
-  100 ε at a joint overlaps there. It prints the count per joint.
-- `tests/chain.rs`: a two-link fixture. Nominal and a base turn
-  overlap nowhere, and joint 2 at ±3σ overlaps at joint 2.
+- `chain::census` reads the product's census at one evaluation, with
+  only the at-rest resident on. It returns the joints whose two bars
+  overlap, the count of every other overlap (the pins), and the count
+  of places the census could not look. A could-not-look finding names
+  no pair, so a joint left out of the set is undecided while that
+  count is non-zero. `chain::bent` is the shared "set the joints,
+  evaluate" step that the cell and the test both use.
+- `mcchain` runs the census on each replayed draw. It asserts that no
+  two bars overlap at nominal. It asserts that every joint bent past
+  `2·K·ε` of wedge depth, in a draw where the census looked
+  everywhere, is reported overlapping. Each joint must be asserted at
+  least once at the ε in force; by the cell's own estimate that is
+  nearly all 1 536 joint draws at the default ε, a few hundred at
+  1e-6, and all at 1e-12. The cell prints the whole census: the pin
+  overlaps at nominal and per draw, the draws where it could not
+  look, and the per-joint counts.
+- `tests/chain.rs`, in the tour's slow set: a two-link fixture. At
+  nominal and with only the base turned, no two bars overlap. With
+  joint 2 at ±3σ, joint 2 overlaps. In every case the census looks
+  everywhere.
 
 ## Filed
 

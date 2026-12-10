@@ -34,6 +34,12 @@ no certified one:
   refuses `ChecksError::Product`: the product does not finish, 33 ×
   "an edge's stored curve does not certify against its faces … Recourse:
   narrow the box, or evaluate at the symbolic scalar".
+  This is the mechanism of BOXFINISH's
+  `work/boxfinish/a-chains-link-refuses-at-an-edges-stored-curve-with-the-box-arm-off.md`
+  (same chain, the same "stored curve does not certify" at the edge
+  certificate). Its fix reaches `drive.rs`, which is BOXFINISH and
+  CERTREAD ground, so the plain-`Interval` half of this row waits on
+  it.
 - **`Sym<Interval>`, the whole box**, evaluated inside
   `geom_core::sym::with_session_retry` (the leaf certifies there:
   `demos/tour/src/chaintol.rs`) and the registry run after the session

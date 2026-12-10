@@ -101,18 +101,22 @@
 //!    note, with a longer document under it: a changed joint angle
 //!    changes the content key of every node below it, which for this
 //!    chain is most of the chain.
+//! 4. **The advisory lane carries no census.** `monte_carlo` reduces
+//!    each draw to measures and assertion verdicts, and the `⊔`
+//!    census — the door that says two links interpenetrate — is not
+//!    among them, so this cell replays every draw and runs the check
+//!    registry on it itself (`work/sym/the-advisory-lane-counts-no-interference.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use pncad::analysis::{
     AnalysisPolicy, DEFAULT_SAMPLES, McConfig, analyzed_box, monte_carlo, sample_offsets, summarize,
 };
 use pncad::document::{
-    CancelToken, DocEdit, EvalOptions, Evaluation, FreeValue, ProfileDoc, RecipeNodeId,
-    ValuePayload, VarId, apply, evaluate,
+    CancelToken, EvalOptions, Evaluation, RecipeNodeId, ValuePayload, VarId, evaluate,
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
@@ -120,8 +124,8 @@ use pncad::tolerance::DEFAULT_EPS;
 use pncad::topo::{Body, LoopBoundary};
 
 use crate::chain::{
-    CERTIFIED_PIN_BOX, Chain, JOINT_SIGMA, LINK_HEIGHT, LINK_LENGTH, LINKS, PIN_RADIUS,
-    POSITION_BOUND, joint_name, overlapping_joints, pin_axis, study,
+    CERTIFIED_PIN_BOX, Chain, JOINT_SIGMA, JointCensus, LINK_HEIGHT, LINK_LENGTH, LINKS,
+    PIN_RADIUS, POSITION_BOUND, bent, census, joint_name, pin_axis, study,
 };
 
 /// Metres to millimetres, for every printed number.
@@ -206,11 +210,12 @@ struct Sample {
     pins: Vec<(f64, f64)>,
     /// The tip-position `Measure`'s value at this sample.
     position: f64,
-    /// The drawn angle at each joint, joint 1 first, in radians.
+    /// Each joint's angle at this sample (its nominal plus the draw),
+    /// joint 1 first, in radians.
     joints: Vec<f64>,
-    /// The joints whose two links the `⊔` census found sharing
-    /// material at this sample ([`overlapping_joints`]).
-    overlapping: BTreeSet<usize>,
+    /// What the product's `⊔` census reported at this sample
+    /// ([`census`]).
+    census: JointCensus,
 }
 
 /// The body a node evaluated to.
@@ -270,45 +275,32 @@ fn bar_outline(body: &Body<f64>) -> Vec<(f64, f64)> {
 /// tip's position read back out of it.
 fn replay(base: &Chain, samples: usize, config: &McConfig, tol: Tol) -> Vec<Sample> {
     let analyzed = analyzed_box(&base.doc, &AnalysisPolicy::default());
-    let nominal: Vec<(VarId, f64)> = analyzed
+    let nominal: BTreeMap<VarId, f64> = analyzed
         .varying()
         .map(|(var, p)| (var, p.nominal))
         .collect();
+    assert_eq!(
+        nominal.len(),
+        base.bars.len(),
+        "the study's only varying parameters are its joints"
+    );
 
     (0..samples)
         .map(|i| {
             let offsets = sample_offsets(&base.doc, &analyzed, config, i)
                 .expect("the study's laws are sampleable");
-            let joints = (1..=base.bars.len())
+            // Each joint at its nominal plus this sample's draw, the
+            // value `monte_carlo` evaluated it at.
+            let joints: Vec<f64> = (1..=base.bars.len())
                 .map(|k| {
                     let var = base
                         .doc
                         .var_named(joint_name(k).as_str())
                         .expect("every joint is declared");
-                    offsets[&var]
+                    nominal[&var] + offsets[&var]
                 })
                 .collect();
-            let mut doc: ProfileDoc = base.doc.clone();
-            for (var, value) in &nominal {
-                let offset = offsets[var];
-                let applied = apply(
-                    &doc,
-                    &DocEdit::SetVarValue {
-                        var: (*var).into(),
-                        value: FreeValue::Continuous(value + offset),
-                    },
-                    tol,
-                )
-                .expect("a nominal moves to a drawn value");
-                doc = applied.doc;
-            }
-            let ev: Evaluation<f64> = evaluate(
-                &doc,
-                None,
-                &CancelToken::new(),
-                &EvalOptions::default(),
-                tol,
-            );
+            let (doc, ev) = bent(base, &joints, tol);
             let bars = base
                 .bars
                 .iter()
@@ -331,8 +323,8 @@ fn replay(base: &Chain, samples: usize, config: &McConfig, tol: Tol) -> Vec<Samp
                 bars,
                 pins,
                 position,
+                census: census(base, &doc, &ev, tol),
                 joints,
-                overlapping: overlapping_joints(base, &doc, &ev, tol),
             }
         })
         .collect()
@@ -516,13 +508,34 @@ pub fn narration(tol: Tol) -> String {
 }
 
 /// **The links' interference, as the product's `⊔` census reports
-/// it**: at nominal the adjacent bars only touch, and at every drawn
-/// bend the two bars at that joint share a wedge of material.
+/// it** ([`census`]): at nominal no two bars share material, and at
+/// every draw bent deep enough for the census to decide, the two bars
+/// at that joint do.
 ///
-/// The wedge at joint `k` is about half the bar's height times
-/// `|sin θ_k|` deep, so a census that misses one deeper than a hundred
-/// ε is the runtime value that makes this false; a draw shallower than
-/// that is counted and not asserted either way.
+/// The census reports more than the joints, and the cell says all of
+/// it: every pin is a solid inside the bars it joins, and the tip pin
+/// one inside its target, so those overlaps stand at nominal and at
+/// every draw (`tests/gallery.rs` pins their count at nominal). The
+/// joint count is the subset between two bars.
+///
+/// **What is asserted, and from what depth.** Bent by `θ`, the deepest
+/// corner of each bar sits about `(LINK_HEIGHT / 2)·|sin θ|` inside
+/// the other. The census decides a side from a margin, and a margin
+/// inside the run's ambiguity band, `(ε, K·ε)`, is undecided by
+/// design; past its upper end it is not. So a joint whose wedge is
+/// deeper than TWICE `K·ε` must be reported — the factor two keeps
+/// the corner's depth, read off a placement composed through rounded
+/// trigonometry, clear of the band's edge — and a shallower one is
+/// counted and not asserted either way. A draw where the census could
+/// not look somewhere asserts nothing about its joints either: a
+/// could-not-look finding names no pair, so a joint missing there is
+/// undecided, not clear.
+///
+/// At the default ε that floor is a bend of about 1.3e-5 rad, which
+/// nearly every draw passes; at ε = 1e-6 it is about 1.3σ, so a few
+/// hundred of the 1 536 joint draws are asserted; at 1e-12 all of them
+/// are. Each joint must be asserted at least once whatever the ε, or
+/// the row has asserted nothing about it and says so by failing.
 fn interference(base: &Chain, samples: &[Sample], tol: Tol) {
     let ev: Evaluation<f64> = evaluate(
         &base.doc,
@@ -531,44 +544,77 @@ fn interference(base: &Chain, samples: &[Sample], tol: Tol) {
         &EvalOptions::default(),
         tol,
     );
-    let at_nominal = overlapping_joints(base, &base.doc, &ev, tol);
+    let at_nominal = census(base, &base.doc, &ev, tol);
     assert!(
-        at_nominal.is_empty(),
-        "at nominal every joint is straight and its two bars only touch, yet the census \
-         reports joints {at_nominal:?} overlapping"
+        at_nominal.overlapping.is_empty(),
+        "at nominal every joint is straight and its two bars share no material, yet the \
+         census reports joints {:?} overlapping",
+        at_nominal.overlapping
     );
+    let floor = 2.0 * tol.k() * tol.eps();
     let joints = 2..=base.bars.len();
-    let mut overlapping = vec![0usize; base.bars.len() + 1];
+    let mut found = vec![0usize; base.bars.len() + 1];
+    let mut asserted = vec![0usize; base.bars.len() + 1];
     let mut shallow = 0usize;
+    let mut blind = 0usize;
     for (i, sample) in samples.iter().enumerate() {
+        let looked = sample.census.could_not_look == 0;
+        blind += usize::from(!looked);
         for k in joints.clone() {
+            let overlaps = sample.census.overlapping.contains(&k);
+            found[k] += usize::from(overlaps);
             let depth = 0.5 * LINK_HEIGHT * sample.joints[k - 1].sin().abs();
-            let found = sample.overlapping.contains(&k);
-            overlapping[k] += usize::from(found);
-            if depth <= 100.0 * tol.eps() {
+            if depth <= floor {
                 shallow += 1;
                 continue;
             }
+            if !looked {
+                continue;
+            }
+            asserted[k] += 1;
             assert!(
-                found,
-                "sample {i}: joint {k} bends {:e} rad, a wedge {depth:e} m deep, and the \
-                 census does not report its two links overlapping",
+                overlaps,
+                "sample {i}: joint {k} bends {:e} rad, a wedge {depth:e} m deep (past the \
+                 {floor:e} m floor), and the census, which looked everywhere, does not \
+                 report its two links overlapping",
                 sample.joints[k - 1]
             );
         }
     }
-    let any = samples.iter().filter(|s| !s.overlapping.is_empty()).count();
+    for k in joints.clone() {
+        assert!(
+            asserted[k] > 0,
+            "joint {k}: no draw was both deeper than the {floor:e} m floor and fully looked \
+             at, so this cell asserted nothing about it at ε = {:e}",
+            tol.eps()
+        );
+    }
+    let others: Vec<usize> = samples.iter().map(|s| s.census.other_overlaps).collect();
     println!(
-        "   interference (the product's ⊔ census): at nominal the adjacent links touch end \
-         to end and do not overlap; {any} of {} samples have links sharing material — joint \
-         {} — and {shallow} joint draws were bent too little to assert either way. A \
-         clearance assertion between two links cannot say this: the distance between them \
-         is zero whether they touch or overlap",
+        "   interference (the product's ⊔ census, at rest): at nominal it reports {} \
+         overlap(s), none between two bars — the pins inside the bars they join and the \
+         tip pin inside its target, separate solids by the document's own convention — \
+         and {} place(s) it could not look",
+        at_nominal.other_overlaps, at_nominal.could_not_look
+    );
+    println!(
+        "   per sample: {}..={} pin overlaps as at nominal; the census could not look \
+         somewhere in {blind} of {} samples; the two bars at joint {} share material \
+         ({} of them asserted, deeper than {floor:e} m and looked at; {shallow} joint \
+         draws shallower than that). A clearance assertion between two links cannot say \
+         this: the distance between them is zero whether they touch or overlap",
+        others.iter().min().copied().unwrap_or(0),
+        others.iter().max().copied().unwrap_or(0),
         samples.len(),
         joints
-            .map(|k| format!("{k}: {}", overlapping[k]))
+            .clone()
+            .map(|k| format!("{k} in {} samples", found[k]))
             .collect::<Vec<_>>()
-            .join(", joint ")
+            .join(", joint "),
+        joints
+            .map(|k| asserted[k].to_string())
+            .collect::<Vec<_>>()
+            .join(" + "),
     );
 }
 
