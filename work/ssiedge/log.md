@@ -103,3 +103,18 @@ main on this ground).
   `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`):
   bisect, diagnose, fix at the cause or stop. Tier: single FULL review
   (Fable), dropped to the orchestrator's read if the fix is mechanical.
+- 2026-12-10 — **Fork weighed and sent to Ev: `[ev]` PR 8918.** Two
+  rounds; the designers converged on one chart-row derivation in
+  geom-brep (shared with the pcurve mint), limbs 1–2 on a spline chart
+  read off that row, derive-only, and the image's own miss never
+  refusing the edge. A probe (`ssiedge/probe-limb2-climb`, not for
+  merge) measured the plane lane on `general_chart_image`: the tilted
+  prism's marched rim certifies at 1e-6, 1e-9 and 1e-12, m8_4
+  bit-identical. Provenance: the C2 degree-1 sentence and
+  `PXN_IMAGE_DEGREE`'s "no second rung" are agent text; DESIGN [edges]'
+  phrase sits in Ev's PR 5216 passage, so the PR waits.
+- 2026-12-10 — **Unit `ssiedge/plane-lane-climb`** dispatched without
+  waiting on 8918: the plane lane reads the climb, right under any
+  answer (sequencing, recommended option taken). Tier: single FULL on
+  Opus 5.5 — small diff, effect measured by the probe, and the design
+  proper lands after Ev; Fable kept for the P0's review.
