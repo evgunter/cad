@@ -16076,10 +16076,11 @@ mod tests {
     }
 
     /// The sibling discriminator-free fold: `face_box` (boolean lane)
-    /// on the masquerade, and whether its partially poisoned box PRUNES
-    /// against a box that is disjoint on a finite axis.
+    /// on the masquerade, a net poisoned in one channel: its box is
+    /// poison on every axis, so it prunes neither against a box disjoint
+    /// on the channels the net leaves finite nor against a near one.
     #[test]
-    fn n2r2_face_box_partial_poison_prunes_on_finite_axes() {
+    fn n2r2_face_box_partial_poison_prunes_on_no_axis() {
         let mut body = Body::<f64>::new();
         let (_w1, _cyl) = unit_cyl_sheet(
             &mut body,
@@ -16106,12 +16107,6 @@ mod tests {
             b.overlaps(&far),
             b.overlaps(&near)
         );
-        // EXPECTATION UPDATED BY THE FIX PASS, and this is the row that
-        // records the repair: the probe was written when this fold
-        // answered a box poisoned in x and finite in y/z, which pruned
-        // against `far`. The door it calls is `geom`'s
-        // `nurbs_surface_aabb`, which now screens on poison ANYWHERE, so
-        // the box is poison on every axis and prunes against neither.
         assert!(
             b.overlaps(&far) && b.overlaps(&near),
             "the boolean lane's face box must not prune on a net it cannot bound"

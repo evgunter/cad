@@ -1776,6 +1776,39 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     );
 }
 
+/// **A finite count no `i64` holds is refused, not saturated.** The
+/// cast saturates there too (`1e30` would commit `i64::MAX`), so the
+/// door refuses both ends; the largest values inside the range still
+/// come back as the counts they name, `i64::MIN` exactly.
+#[test]
+fn a_count_slot_refuses_a_finite_value_no_i64_holds() {
+    use pncad::document::DimensionError;
+
+    for value in [
+        1e30,
+        -1e30,
+        9.3e18,
+        -9.3e18,
+        f64::MAX,
+        f64::MIN,
+        2f64.powi(63),
+    ] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Err(DimensionError::CountOutOfRange),
+            "a Count slot read {value}, which no i64 holds"
+        );
+    }
+    let below = 2f64.powi(63) - 1024.0;
+    for (value, expected) in [(-(2f64.powi(63)), i64::MIN), (below, below as i64)] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Ok(SlotValue::Count(expected)),
+            "a Count slot refused {value}, which an i64 holds"
+        );
+    }
+}
+
 /// **A rename moves the name and nothing keyed by the id.**
 ///
 /// `RenameVar` commits exactly one `DocEdit::RenameVar` and one undo
