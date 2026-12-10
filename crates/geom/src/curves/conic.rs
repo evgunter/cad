@@ -711,13 +711,10 @@ pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
 /// height less the level. In `φ = θ − θ₀` it is
 /// `h + P·(cos φ − 1) + Q·sin φ`, and with `t = tan(φ/2)`
 /// `(h − 2P)·t² + 2Q·t + h = 0`; its roots are read as `w/(h − 2P)` and
-/// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, which cancel nothing,
-/// each turned to `φ = 2·atan2(num, den)` without a division. Either
-/// sign of the square root solves the same two roots, `w₊·w₋ = (h − 2P)·h`
-/// exchanging them, so `Q`'s sign is a choice of conditioning and not a
-/// reading (`conic_anchored_root_side`, ledger row F49): undecided, `Q`
-/// is within its enclosure of zero, where neither side cancels, and the
-/// side `Q ≤ 0` takes is taken. Where the
+/// `h/w`, `w = −(Q + sign(Q)·√(Q² − (h − 2P)·h))`, each turned to
+/// `φ = 2·atan2(num, den)` without a division. `Q`'s sign is a choice
+/// of conditioning, not a reading (`conic_anchored_root_side`, why in
+/// ledger row F49); undecided, the side `Q ≤ 0` takes is taken. Where the
 /// discriminant is not positive the harmonic does not cross zero (or
 /// touches it), and both are the extreme nearer it, read from the
 /// extremes' own values.
@@ -1170,10 +1167,12 @@ impl<T: Decide> Height<T> {
     /// the less, to that extreme's own relative precision, the crest's
     /// angle plus and less the half-chord. About the anchor the roots
     /// solve the evaluator's own form in `t = tan(φ/2)`, `φ = θ − θ₀` the
-    /// angle from the anchor, by the pair that cancels nothing, so a root
-    /// beside the anchor reads to its own relative precision however far
-    /// the centre lies. Where the height does not reach `level`, both are
-    /// its extreme nearer it.
+    /// angle from the anchor, by the pair that cancels nothing where the
+    /// slope at the anchor is decided, so a root beside the anchor reads
+    /// to its own relative precision however far the centre lies. Where
+    /// that slope is undecided its enclosure widens the roots, by its
+    /// width against the square root (ledger row F49). Where the height
+    /// does not reach `level`, both are its extreme nearer it.
     #[must_use]
     pub fn roots(&self, level: T) -> [T; 2] {
         let h = self.at - level;
@@ -1191,7 +1190,7 @@ impl<T: Decide> Height<T> {
     /// as a fraction of the swing ([`crest_roots`]), so a shallow crossing
     /// of a far-centred conic reads its roots to the belly's precision,
     /// where `c₀ ∓ A` formed here would cancel; about the anchor the
-    /// roots are [`Self::roots`]', which cancel nothing.
+    /// roots are [`Self::roots`]', the extremes unread.
     #[must_use]
     pub fn roots_from(&self, level: T, (lo, hi): (T, T)) -> [T; 2] {
         match self.held {

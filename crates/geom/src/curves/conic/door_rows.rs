@@ -395,10 +395,8 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
 /// so the slope `Q` its roots are posed on is zero there, and an
 /// enclosure of the direction leaves it straddling zero. Offset by
 /// `a·(1 − cos 1)`, the height is `a·(cos θ − cos 1)`: roots at `θ = ±1`,
-/// falling then rising. The side of the square root `w` is taken with
-/// `Q`'s sign only to keep it clear of cancellation, and either side
-/// solves the same pair of roots, so a straddling `Q` still reads each
-/// root to the enclosure's width. Red where the two sides' hull is taken
+/// falling then rising. `Q`'s sign is a choice of conditioning (ledger
+/// row F49). Red where the two sides' hull is taken
 /// (a `w` straddling zero, each root's enclosure most of the turn): the
 /// frustum's tilted base cut reads its section arc against the base rim
 /// there and refused on `curve_pair_pose_root_gap`.
@@ -427,4 +425,55 @@ fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() 
             "the {what} root {root:?}, want {want} to within the enclosure"
         );
     }
+}
+
+/// **A straddling slope's roots enclose every member's, label for
+/// label** (ledger row F49). For a spread of `(h, p)` and a slope
+/// enclosure `±d·|p|` across zero, the roots read at `Interval` from
+/// that enclosure hold the `f64` roots of members of it on both sides of
+/// zero and at it, falling with falling and rising with rising. Red if
+/// the side chosen at a tie drops a member's root: the choice is sound
+/// only because either side solves the same pair.
+#[test]
+fn a_straddling_slope_encloses_every_members_roots() {
+    use super::anchored_roots;
+    let pt = Interval::from_f64;
+    let one = (1.0f64, 0.0f64);
+    let cases: [(f64, f64); 8] = [
+        (1.0 - 1f64.cos(), 1.0),
+        (1e-6, 1.0),
+        (1e-12, 1.0),
+        (1.9, 1.0),
+        (1.999_999, 1.0),
+        (-0.3, -1.0),
+        (0.2, 3e8),
+        (1e-9, 1e9),
+    ];
+    let mut missed = Vec::new();
+    for (h, p) in cases {
+        for d in [1e-16, 1e-12, 1e-9, 1e-6, 1e-3] {
+            let dq = d * p.abs();
+            let read = anchored_roots(
+                pt(h),
+                pt(p),
+                Interval::from_bounds(-dq, dq),
+                (pt(1.0), pt(0.0)),
+            );
+            for frac in [-1.0, -0.5, 0.0, 1.0 / 3.0, 1.0] {
+                let q = frac * dq;
+                let member = anchored_roots(h, p, q, one);
+                for k in 0..2 {
+                    let (lo, hi, t) = (read[k].lo(), read[k].hi(), member[k]);
+                    let slack = 1e-12 * (1.0 + t.abs());
+                    if !(lo - slack <= t && t <= hi + slack) {
+                        missed.push(format!(
+                            "h {h:e} p {p:e} d {d:e} q {q:+e} root[{k}] {t:+.15e} \
+                             not in [{lo:+.15e}, {hi:+.15e}]"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(missed.is_empty(), "not enclosed:\n{}", missed.join("\n"));
 }
