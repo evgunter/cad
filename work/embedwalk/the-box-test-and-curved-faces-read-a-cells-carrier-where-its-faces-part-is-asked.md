@@ -2,9 +2,13 @@
 id: the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked
 kind: issue
 title: The box test and curved faces still read a cell's carrier where the face's part is asked
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
+closed: 2026-12-10
+pr: 8923
+branch: embedwalk/curved-part
+cost: M
 ---
 
 
@@ -91,3 +95,17 @@ reaches `y = 1` over the part's columns, so the gap is not seen.
 The row is banded P1. The P1 row
 `the-inflection-ruling-box-refuses-budget-on-26-asks-untraced` is
 parked on it.
+
+## Closed (2026-12-10, PR 8923)
+
+A curved face's cell is read as its face's part on the distance path
+(`injective::chart_part_rects`): the stored chart's presentation of the
+cell with nothing held out, each piece cut to the face's side of a lone
+curve and met with the cell, the carrier read over each rectangle
+(`Hull::Pieces`). On `review_6020_seam_poses` 8 asks move from
+`Budget(Depth)` to `Uncertified { Departure }` at a vertex. The other
+witnesses read as on main: their curved cells are clear of the
+boundary, filled by the face, or unpresented (trace run 48638536048),
+which is `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`.
+The box test, latent, is
+`the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked`.

@@ -38,8 +38,8 @@ nothing held out reads (`present_chart` with no near edge or vertex,
 | `band_mixed_chain_across_a_cut::a_{chamfer,fillet}_band_crosses_a_posts_cut_as_one_face_at_interval` | Plane `1v1` / Cylinder `5v1` | `5v1`: 230 `whole` (two edges and their vertex), 16 empty, 12 `unread` |
 
 The gate's asks on those six tests read the same verdicts with the
-curved part as without it (runs 48632057940 → 48632079143). Only
-`review_6020_seam_probes::review_6020_seam_poses` moved: 4 asks at
+curved part as without it (runs 48632057940 → 48632079143, and main `33ba70962a` → PR 8923's head, 48641720505 → 48641732182). Only
+`review_6020_seam_probes::review_6020_seam_poses` moved: 8 of 944 asks at
 Plane `4v1` / Cylinder `7v1` and Cylinder `1v9` / Plane `4v1` went from
 `Budget(Depth)` to `Uncertified { Departure }` at a vertex.
 
