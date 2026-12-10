@@ -2,10 +2,12 @@
 id: main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus
 kind: issue
 title: main red: certified_endpoint_census reads topo clearance.rs at (73, 20) where the roster pins (71, 20), since PR 8722
-status: open
+status: review
 opened: 2026-12-09
 priority: P1
 cost: E
+pr: 8853
+branch: embedwalk/census-reads
 ---
 
 
