@@ -5670,9 +5670,10 @@ const LEAN: f64 = 2.0;
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves** (`true` for `v`): at the line on that axis of one of the
 /// face's reflex chart corners the cell holds, inside it or on a side
-/// that line crosses ([`injective::corner_cut`]), and at the midpoint
-/// where it holds none, or where that line does not strictly split the
-/// cell.
+/// that line crosses, the line enclosed within the touch of the cut
+/// ([`injective::corner_cut`]), and at the midpoint where it holds
+/// none, where that line is enclosed wider, or where it does not
+/// strictly split the cell.
 ///
 /// No presentation reads a cell with a reflex corner strictly inside:
 /// the face's part of it is the cell less a quadrant

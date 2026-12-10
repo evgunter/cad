@@ -3368,6 +3368,10 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// line is that side ([`on_cell_side`]), and at `f64` the bound is the
 /// stored value. The other half holds the enclosure, so it reaches past
 /// the true line onto the face's side by up to the enclosure's width.
+/// That holds only where the enclosure is within the touch of the cut
+/// ([`line_on_side`], the presentation's own test, on the face-side
+/// half); a line enclosed wider stays inside that half at every depth,
+/// so no corner of it is cut and the cell is halved at its midpoint.
 ///
 /// The corner's edge along the line may run on to a convex corner the
 /// cell also holds. The half the face leaves at the line then holds
@@ -3426,7 +3430,18 @@ pub(crate) fn corner_cut(
                 return None;
             }
             let at = inside(held, at)?;
-            Some(if side? > 0.0 { at.hi() } else { at.lo() })
+            let above = side? > 0.0;
+            let cut = if above { at.hi() } else { at.lo() };
+            // The half on the face's side reads the line as its side
+            // only where the line's whole enclosure is within the touch
+            // of the cut; a wider one stays inside that half at every
+            // depth, so the cell is halved instead.
+            let half = if above { (cut, hi) } else { (lo, cut) };
+            let half = match axis {
+                Axis::U => (half, cell.1),
+                Axis::V => (cell.0, half),
+            };
+            line_on_side(at, Side::of(held, above), half).then_some(cut)
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
 }
@@ -44311,7 +44326,8 @@ mod presentation_rows {
     /// corner's other line, so each half holds it at a corner. Red if the
     /// reflex test is dropped (the convex corner `(2, 1)` cuts), the
     /// touch is (the corner a rounding inside the cell cuts it into a
-    /// sliver), or a corner on a side is not cut across it.
+    /// sliver), a corner on a side is not cut across it, or a cut line
+    /// enclosed wider than the touch cuts.
     #[test]
     fn a_cell_is_cut_at_a_reflex_corner_strictly_inside_it() {
         let l = staircase(&[
@@ -44350,6 +44366,23 @@ mod presentation_rows {
             corner_cut(&l, &s, Axis::V, touch),
             Some(1.0),
             "a corner on the cell's side is cut across it"
+        );
+        // The corner's `u` line enclosed wider than the touch: the half
+        // on the face's side would hold it inside at every depth, so
+        // the cell is halved instead; its thin `v` line still cuts.
+        let mut wide = l.clone();
+        if let Some(iso) = wide.edges[3].uses[0].iso.as_mut() {
+            iso.at = Interval::from_bounds(1.0 - 1e-14, 1.0 + 1e-14);
+        }
+        assert_eq!(
+            corner_cut(&wide, &s, Axis::U, whole),
+            None,
+            "a cut line wider than the touch is no side of the half"
+        );
+        assert_eq!(
+            corner_cut(&wide, &s, Axis::V, whole),
+            Some(1.0),
+            "the thin line still cuts"
         );
     }
 

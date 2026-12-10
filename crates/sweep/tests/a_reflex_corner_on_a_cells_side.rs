@@ -371,17 +371,6 @@ fn at_interval(
     move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
-/// **The bar mirrored across a generic plane** refuses its union on two
-/// tori and its difference on a plane and a torus, at `f64`
-/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`).
-fn mirrored_bar(op: &str, pose: &str) -> Option<Kinds> {
-    match (op, pose) {
-        ("T ∪ P", "mirrored across a generic plane") => Some(TORI),
-        ("T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
-        _ => None,
-    }
-}
-
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
 /// poses at `f64`. Red if a cell whose side holds `B`'s reflex corner is
 /// refused.
@@ -410,8 +399,10 @@ fn the_coaxial_seam_refuses_at_interval() {
 }
 
 /// **The bar on the donut's meridian plane at `f64`**: every op is
-/// embedded in the five poses, but the mirrored `T ∪ P` and `T − P`
-/// ([`mirrored_bar`]). The torus's meridians at `u = 0` and `π` span its
+/// embedded in the five poses. Mirrored, `T ∪ P` and `T − P` hold a
+/// reflex corner on a cell's side, which the walk cuts across that side
+/// at the corner's other line, so each half holds it at a corner
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`). The torus's meridians at `u = 0` and `π` span its
 /// whole turn, so its window is the turn from the middle of the widest
 /// gap between them, and the meridian through the reflex corners is a
 /// line strictly inside it, where the walk cuts a cell holding a corner.
@@ -420,14 +411,14 @@ fn the_coaxial_seam_refuses_at_interval() {
 /// it), or a cell holding a corner is halved.
 #[test]
 fn the_bar_on_the_meridian_plane_at_f64() {
-    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), mirrored_bar);
+    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |_, _| None);
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
 /// `T − P` refuse in every pose. `T − P` and the mirrored `T ∪ P` on a
 /// plane and a torus ([`at_interval`]); the other `T ∪ P` on its two
-/// tori across their shared parallel, as the mirrored `T ∪ P` does at
-/// `f64` ([`mirrored_bar`]), once the plane's pair is cut at its corner.
+/// tori across their shared parallel, once the plane's pair is cut at
+/// its corner.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(

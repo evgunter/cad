@@ -61,3 +61,9 @@ cell and whose other line is inside it or on its side up to
 `f64` reads `Embedded`; the row's pin is dropped
 (`the_notched_half_donut_is_embedded_at_f64`, all five poses). The
 `Interval` poses still refuse on the clip-end row.
+
+The side cut is gated (2026-12-10, the side-cut fork, designer 2's
+reading): a corner is cut only where the cut line's enclosure is within
+the touch of the cut (`line_on_side` on the face-side half), else the
+cell is halved; that restored `the_vertex_on_the_box_face_at_interval`,
+which the ungated side cut refused, and kept this row's pose `Embedded`.
