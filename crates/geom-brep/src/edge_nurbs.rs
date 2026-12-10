@@ -1157,8 +1157,10 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     // on `Partner`, whose methods carry no certification bound.
     let schedule = Schedule::new(&eval, domain, ends);
     let pcurve = match read {
-        Partner::Plane(_) => chart_image(schedule, wall, per_sample),
-        Partner::Curved(_) => general_chart_image(schedule, wall, band, per_sample),
+        // PROBE (ssiedge, not for merge): the plane lane reads the mint's climb too.
+        Partner::Plane(_) | Partner::Curved(_) => {
+            general_chart_image(schedule, wall, band, per_sample)
+        }
     }?;
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
     // today — the per-sample `decide` above escalates on its levered
