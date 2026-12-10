@@ -15207,19 +15207,6 @@ fn rates_on<const N: usize>(
     x: (f64, f64),
     y: (f64, f64),
 ) -> [Interval; N] {
-    rates_halved_on(psi, p, axes, x, y).map(|(rate, _)| rate)
-}
-
-/// [`rates_on`], each rate with the chart axis whose halving alone would
-/// sign it ([`halving`]), read off its centred form; `None` with no
-/// centred form.
-fn rates_halved_on<const N: usize>(
-    psi: &Psi,
-    p: &Presented<'_>,
-    axes: [Axis; N],
-    x: (f64, f64),
-    y: (f64, f64),
-) -> [(Interval, Option<Axis>); N] {
     let whole = x == p.x && y == p.y;
     let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
@@ -15227,7 +15214,7 @@ fn rates_halved_on<const N: usize>(
         Axis::U => fx,
         Axis::V => fy,
     };
-    let boxed = axes.map(|axis| (psi.rate(image, along(axis, (fx, fy))), None));
+    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
     let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
         return boxed;
     };
@@ -15235,47 +15222,52 @@ fn rates_halved_on<const N: usize>(
     let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
     let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
     let mut out = boxed;
-    for ((read, named), axis) in out.iter_mut().zip(axes) {
+    for (read, axis) in out.iter_mut().zip(axes) {
         let (_, fww) = p.along_twice_on(axis, x, y);
         let (dx, dy) = match axis {
             Axis::U => (fww, fxy),
             Axis::V => (fxy, fww),
         };
-        let (middle, across) = (
-            n.dot(along(axis, (mx, my))),
-            [n.dot(dx) * sx, n.dot(dy) * sy],
-        );
-        *read = meet(*read, middle + across[0] + across[1]);
-        *named = halving(middle, across);
+        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        *read = meet(*read, centred);
     }
     out
 }
 
-/// **How many halvings of one axis a rate's reading asks for at most**
-/// ([`halving`]).
+/// [`rates_on`] along one axis.
+fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+    let [rate] = rates_on(psi, p, [axis], x, y);
+    rate
+}
+
+/// **How many halvings across a zero side a departure asks of the walk
+/// at most** ([`halving_across`]).
 const RATE_HALVINGS: i32 = 6;
 
-/// **The chart axis a centred rate's straddle is the width of**:
-/// `middle + across[0] + across[1]` ([`rates_halved_on`]), the two
-/// spreads being `u`'s and `v`'s. The axis of the wider spread, where the
-/// rate with that spread gone excludes zero by more than that spread
-/// halved [`RATE_HALVINGS`] times: the straddle is then that axis's
-/// width, which only halving that axis narrows (a cell beside a cone's
-/// ruling, wide across it, under a plane near the cone's tangent there).
-/// Where the rest straddles zero, or clears it by less, no axis is named:
-/// the rate is near zero at the cell's middle, and halving one axis is
-/// no better a bet than the walk's own rule. A cost alone: it names a
-/// split, never a sign.
-fn halving(middle: Interval, across: [Interval; 2]) -> Option<Axis> {
-    let width = |i: Interval| i.hi() - i.lo();
-    let (named, spread, rest) = if width(across[1]) > width(across[0]) {
-        (Axis::V, across[1], across[0])
-    } else {
-        (Axis::U, across[0], across[1])
+/// **The axis across zero side `s` where halving it would sign the
+/// departure rate** that `s`'s cell straddles ([`signed_or_halved`]):
+/// where the rate on `s` itself, its centred form along `s`
+/// ([`rates_on`] over the side), clears zero by more than the rate's own
+/// spread across the cell (`n·Φ_ww` times its width) halved
+/// [`RATE_HALVINGS`] times. The cell beside `s` that many halvings across
+/// it reads the rate within that spread of the rate on `s`, so it is
+/// signed. A plane near a cone's tangent along a shared ruling is the
+/// case: the rate across the ruling turns within a cell wide across it,
+/// and halving along the ruling never narrows that. Where the rate on `s`
+/// does not clear zero, or clears it by less, no axis is named. A cost
+/// alone: it names a split, never a sign.
+fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
+    let n = psi.linear().filter(|_| c1_chart(p.surface))?;
+    let (axis, at_s) = (s.axis(), p.bound(s));
+    let ((x, y), width) = match axis {
+        Axis::U => (((at_s, at_s), p.y), p.x.1 - p.x.0),
+        Axis::V => ((p.x, (at_s, at_s)), p.y.1 - p.y.0),
     };
-    let left = middle + rest;
-    let clear = left.lo().max(-left.hi());
-    (clear > width(spread) * 0.5f64.powi(RATE_HALVINGS + 1)).then_some(named)
+    let [on_s] = rates_on(psi, p, [axis], x, y);
+    let clear = on_s.lo().max(-on_s.hi());
+    let (_, fww) = p.along_twice(axis);
+    let spread = n.dot(fww).abs().hi() * width;
+    (clear > spread * 0.5f64.powi(RATE_HALVINGS)).then_some(axis)
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -15350,19 +15342,13 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod rates_on_rows {
-    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rates_on};
+    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rate_on};
     use geom::Surface;
     use geom_core::interval::Interval;
     use geom_core::{Bounds as _, Point3, Vec3};
 
     const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
     const U0: f64 = 0.7;
-
-    /// [`rates_on`] along one axis.
-    fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
-        let [rate] = rates_on(psi, p, [axis], x, y);
-        rate
-    }
 
     fn cone() -> Surface<Interval> {
         Surface::Cone {
@@ -15655,71 +15641,41 @@ pub(crate) mod rates_on_rows {
         );
     }
 
-    /// **A straddling rate names the axis of its wider spread, where the
-    /// rest clears zero.** Read off the centred form's three terms: the
-    /// wider spread's axis where the middle with the other spread clears
-    /// zero by more than the wider spread halved [`super::RATE_HALVINGS`]
-    /// times, else none. Red if the spreads are compared the wrong way,
-    /// if the rest is not checked, or if the halvings are not counted.
+    /// **A departure across a cone's ruling, straddling over a cell wide
+    /// across it, names the axis across, and halving that signs it.** The
+    /// plane two thousandths past the tangent along `u₀` meets the cone
+    /// again about `0.0028` across. Beside the ruling at `u₀`, over
+    /// `u ∈ (u₀, u₀ + 0.05)`, `v ∈ (0.5, 0.5003)`, the rate along `u`
+    /// turns over the cell's width and straddles; on the ruling it is
+    /// `v·sin α·sin δ`, clear of zero by more than `n·Φ_uu` over the width
+    /// halved [`super::RATE_HALVINGS`] times, so `u` is named, and halved
+    /// five times toward the ruling the rate is signed. Named nothing: a
+    /// cell ten times as wide (past the halvings), and a cell at the apex,
+    /// where the rate on the ruling runs to zero. Red if the side's rate,
+    /// the spread or the halvings are misread.
     #[test]
-    fn a_rate_names_the_axis_of_its_wider_spread_where_the_rest_clears_zero() {
-        use super::halving;
-        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
-        let spread = |h: f64| iv(-h, h);
-        for (middle, across, named, what) in [
-            (1.0, [2.0, 0.1], Some(Axis::U), "u's spread the wider"),
-            (1.0, [0.1, 2.0], Some(Axis::V), "v's spread the wider"),
-            (-1.0, [2.0, 0.1], Some(Axis::U), "a negative middle"),
-            (0.05, [2.0, 0.1], None, "the rest straddles"),
-            (
-                1.0,
-                [50.0, 0.0],
-                Some(Axis::U),
-                "signed within the halvings",
-            ),
-            (1.0, [100.0, 0.0], None, "past the halvings"),
-        ] {
-            let got = halving(at(middle), across.map(spread));
-            assert_eq!(got, named, "{what}");
-        }
-    }
-
-    /// **Only halving `u` signs a cone's rate across its ruling over a
-    /// cell wide across it.** The plane two thousandths past the tangent
-    /// along `u₀` meets the cone again about `0.0028` across; over
-    /// `u ∈ (u₀, u₀ + 0.05)`, `v ∈ (0.5, 0.5003)` the rate along `u`
-    /// straddles by `n·Φ_uu` over the width across, and the reading names
-    /// `u`. Halved five times toward the ruling on `u` it is signed;
-    /// halved as often on `v` it is not. Red if the named axis is `v` or
-    /// none.
-    #[test]
-    fn a_rate_across_a_ruling_names_the_axis_across_it_and_halving_that_signs_it() {
-        use super::rates_halved_on;
+    fn a_rate_straddling_across_a_ruling_names_the_axis_across_it_where_halving_signs_it() {
+        use super::{Side, halving_across};
         let surface = cone();
         let (_, psi) = plane(2e-3);
-        let read = |x: (f64, f64), y: (f64, f64)| {
-            let [got] = rates_halved_on(&psi, &presented(&surface, x, y), [Axis::U], x, y);
-            got
+        let named = |x: (f64, f64), y: (f64, f64)| {
+            halving_across(&psi, &presented(&surface, x, y), Side::XLo)
         };
         let (x, y) = ((U0, U0 + 0.05), (0.5, 0.5003));
-        let (rate, named) = read(x, y);
+        let rate = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
         assert!(
             rate.lo() < 0.0 && rate.hi() > 0.0,
             "the rate straddles: {rate:?}"
         );
-        assert_eq!(named, Some(Axis::U), "the axis across the ruling");
+        assert_eq!(named(x, y), Some(Axis::U), "the axis across the ruling");
         let narrow = (U0, U0 + 0.05 / 32.0);
-        let (rate, _) = read(narrow, y);
+        let rate = rate_on(&psi, &presented(&surface, narrow, y), Axis::U, narrow, y);
         assert!(
             rate.is_certified() && rate.lo() > 0.0,
-            "halved on u, the rate is signed: {rate:?}"
+            "halved across, the rate is signed: {rate:?}"
         );
-        let short = (0.5, 0.5 + 0.0003 / 32.0);
-        let (rate, _) = read(x, short);
-        assert!(
-            rate.lo() < 0.0 && rate.hi() > 0.0,
-            "halved on v, it still straddles: {rate:?}"
-        );
+        assert_eq!(named((U0, U0 + 0.5), y), None, "past the halvings");
+        assert_eq!(named(x, (0.0, 0.3)), None, "at the apex");
     }
 
     /// **`meet` fails loud on disjoint enclosures** in a debug build.
@@ -16045,8 +16001,9 @@ fn sign_on(
 }
 
 /// [`sign_on`], and where it reads no side because a departure's rate
-/// straddles zero, the chart axis whose halving alone would sign that rate
-/// ([`halving`]): `Err(Some(axis))`. Every other failure is `Err(None)`.
+/// straddles zero, the axis across the zero side whose halving would sign
+/// it ([`halving_across`]): `Err(Some(axis))`. Every other failure is
+/// `Err(None)`.
 fn signed_or_halved(
     psi: &Psi,
     on: Option<&On>,
@@ -16074,8 +16031,8 @@ fn signed_or_halved(
     let (_, _, fxy) = p.jet();
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
-        let [(rate, halve)] = rates_halved_on(psi, p, [s.axis()], p.x, p.y);
-        departing(rate * at(s.into()) / (grad_norm * p.leaving(s).norm())).ok_or(halve)
+        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+        departing(rate / (grad_norm * p.leaving(s).norm())).ok_or_else(|| halving_across(psi, p, s))
     };
     match &p.zero {
         Zero::None => interval_sign_as(
