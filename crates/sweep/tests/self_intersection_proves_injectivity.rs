@@ -12000,7 +12000,9 @@ fn rimphase_probe() {
     use sweep::blend::fillet_edges;
     fn drum_on<T: Scalar>(plane: SketchPlane<T>, top: f64) -> topo::AtRestBody<T> {
         let disc = profile::circle(Point2::new(T::zero(), T::zero()), T::one(), tol()).unwrap();
-        let disc = Profile::new(plane, vec![disc.into()]).validate(tol()).unwrap();
+        let disc = Profile::new(plane, vec![disc.into()])
+            .validate(tol())
+            .unwrap();
         let drum = sweep::test_support::taken::<T>(
             extrude(&disc, to_offset(2.0), tol()).unwrap().body,
             tol(),
@@ -12025,23 +12027,41 @@ fn rimphase_probe() {
     let which = std::env::var("RP").unwrap_or_default();
     let mut out = String::new();
     // A sketch frame turned about z by one radian: u_ref inexact.
-    let turned = |s: f64| geom_core::Affine3::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0), geom_core::Vec3::new(0.0, 0.0, 1.0), s);
-    for (what, angle) in [("turned 1 rad", 1.0), ("turned 0.1 rad", 0.1), ("turned pi/3", core::f64::consts::FRAC_PI_3)] {
-        if !which.is_empty() && !what.contains(&which) { continue; }
+    let turned = |s: f64| {
+        geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+            s,
+        )
+    };
+    for (what, angle) in [
+        ("turned 1 rad", 1.0),
+        ("turned 0.1 rad", 0.1),
+        ("turned pi/3", core::f64::consts::FRAC_PI_3),
+    ] {
+        if !which.is_empty() && !what.contains(&which) {
+            continue;
+        }
         let m = turned(angle);
         let pf = SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol()));
-        let pi = SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64));
+        let pi = SketchPlane::from_frame(
+            geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64),
+        );
         let b = drum_on::<f64>(pf, 2.0).into_body();
         let r = injective(&b, None, BUDGET);
         out += &format!("[rimphase] {what} f64: {:?} {:?}\n", r.verdict, r.receipt);
         let bi = drum_on::<Interval>(pi, 2.0).into_body();
         let ri = injective(&bi, None, BUDGET);
-        out += &format!("[rimphase] {what} Interval: {:?} {:?}\n", ri.verdict, ri.receipt);
+        out += &format!(
+            "[rimphase] {what} Interval: {:?} {:?}\n",
+            ri.verdict, ri.receipt
+        );
     }
     for (what, pose) in generic_poses() {
         let what = format!("posed {what}");
-        if !which.is_empty() && !what.contains(&which) { continue; }
+        if !which.is_empty() && !what.contains(&which) {
+            continue;
+        }
         fn at<T: Scalar>(pose: Pose) -> Body<T> {
             let home = drum_on::<T>(SketchPlane::xy(), 2.0);
             let a = T::from_f64;
@@ -12053,7 +12073,8 @@ fn rimphase_probe() {
                         Point3::new(a(p[0]), a(p[1]), a(p[2])),
                         geom_core::Vec3::new(a(n[0]), a(n[1]), a(n[2])),
                         tol(),
-                    ).unwrap();
+                    )
+                    .unwrap();
                     let image = topo::mirror_body(&home.into_body(), &across).unwrap();
                     topo::test_support::completed(image, tol()).unwrap()
                 }
@@ -12064,7 +12085,10 @@ fn rimphase_probe() {
         out += &format!("[rimphase] {what} f64: {:?} {:?}\n", r.verdict, r.receipt);
         let bi = at::<Interval>(pose);
         let ri = injective(&bi, None, BUDGET);
-        out += &format!("[rimphase] {what} Interval: {:?} {:?}\n", ri.verdict, ri.receipt);
+        out += &format!(
+            "[rimphase] {what} Interval: {:?} {:?}\n",
+            ri.verdict, ri.receipt
+        );
     }
     panic!("RIMPHASE REPORT\n{out}");
 }
