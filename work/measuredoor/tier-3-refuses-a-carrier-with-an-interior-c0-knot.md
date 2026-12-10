@@ -8,6 +8,7 @@ priority: P1
 cost: E
 refs: [loft-of-three-or-more-sections-at-degree-one-is-unmeshable]
 branch: measuredoor/tier-3-crease
+pr: 8861
 ---
 
 
