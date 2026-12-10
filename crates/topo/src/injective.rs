@@ -39298,7 +39298,11 @@ mod presentation_rows {
         let read = |psi: Psi, p: &Presented<'_>| sign_on(&psi, Some(&on), p, None, band());
         for (what, d, signed) in [
             ("a third of the band", zero / 3.0, true),
-            ("three quarters of the band, twice that as ψ", 0.75 * zero, true),
+            (
+                "three quarters of the band, twice that as ψ",
+                0.75 * zero,
+                true,
+            ),
             ("ten bands", 10.0 * zero, false),
         ] {
             for (arm, got) in [
@@ -39310,7 +39314,10 @@ mod presentation_rows {
                     signed,
                     "the banded {arm} at {what}: {got:?}"
                 );
-                assert!(signed || got.is_none(), "the banded {arm} at {what}: {got:?}");
+                assert!(
+                    signed || got.is_none(),
+                    "the banded {arm} at {what}: {got:?}"
+                );
             }
         }
     }
