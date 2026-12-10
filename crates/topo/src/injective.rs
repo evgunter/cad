@@ -15315,15 +15315,6 @@ const RATE_HALVINGS: i32 = 6;
 fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
     psi.linear().filter(|_| c1_chart(p.surface))?;
     let (axis, at_s) = (s.axis(), p.bound(s));
-    let (fx, fy, _) = p.jet();
-    let (dx, dy) = (p.x.1 - p.x.0, p.y.1 - p.y.0);
-    let (across, along) = match axis {
-        Axis::U => (fx.norm().hi() * dx, fy.norm().hi() * dy),
-        Axis::V => (fy.norm().hi() * dy, fx.norm().hi() * dx),
-    };
-    if !(across * 2f64.powi(RATE_HALVINGS) >= along) {
-        return None;
-    }
     let strip = |(lo, hi): (f64, f64)| {
         let w = (hi - lo) * 0.5f64.powi(RATE_HALVINGS);
         if at_s == lo {

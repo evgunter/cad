@@ -1954,6 +1954,7 @@ impl Sweep {
                         b,
                         depth: 0,
                         fresh: true,
+                        named: 0,
                     },
                     open,
                 });
@@ -3433,6 +3434,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
                     b,
                     depth: 0,
                     fresh: false,
+                    named: 0,
                 },
                 open: Open {
                     below: true,
@@ -5189,6 +5191,9 @@ struct CellPair {
     /// The root of a subtree the distance test decides: a candidate's
     /// root, or the child of a touching pair. The exhibit arm probes it.
     fresh: bool,
+    /// PROBE: how many halvings of this pair's line took an axis a
+    /// reading named.
+    named: u8,
 }
 
 /// One entry of a walk's frontier: which candidate pair it belongs to,
@@ -5678,6 +5683,9 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// (too much).
 const LEAN: f64 = 2.0;
 
+/// PROBE: how many named halvings one pair's line follows.
+const NAMED_HALVINGS: u8 = 8;
+
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves**: at the line on that axis of one of the
 /// face's reflex chart corners the cell holds strictly inside
@@ -5750,16 +5758,22 @@ fn split_by<T: Real>(
             Axis::U => (on((lo, mid), cell.v), on((mid, hi), cell.v)),
         };
         let depth = pair.depth + 1;
+        let followed = pair.named + u8::from(named.is_some());
         let of = |c: Cell| CellPair {
             a: if split_b { pair.a } else { c },
             b: if split_b { c } else { pair.b },
             depth,
             fresh: false,
+            named: followed,
         };
         Some((of(first), of(second)))
     };
     match leaned {
-        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
+        Some(r) => halve(
+            r.side == Which::Second,
+            r.axis.filter(|_| pair.named < NAMED_HALVINGS),
+        )
+        .or_else(|| halve(larger_b, None)),
         None => halve(larger_b, None),
     }
 }
@@ -5788,6 +5802,7 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
         b,
         depth,
         fresh: false,
+        named: pair.named,
     };
     Some([of(p, p), of(p, q), of(q, q)])
 }
@@ -8187,6 +8202,7 @@ mod trv_rows {
                 b: cb,
                 depth: 0,
                 fresh: false,
+                named: 0,
             },
             open: super::Open {
                 below: true,
@@ -8539,6 +8555,7 @@ mod support_rows {
             b: Cell::of(&wb),
             depth: 0,
             fresh: false,
+            named: 0,
         };
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
@@ -8633,6 +8650,7 @@ mod depth_rows {
                 b: Cell::of(&wb),
                 depth: 0,
                 fresh: false,
+                named: 0,
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
@@ -10104,6 +10122,7 @@ mod first_finding_rows {
                 b: point(Cell::of(y)),
                 depth: 0,
                 fresh: true,
+                named: 0,
             },
             open: Open {
                 below: true,
