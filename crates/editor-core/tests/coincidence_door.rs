@@ -1784,7 +1784,7 @@ fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
         }
     });
     eprintln!("DOOR total {:?} {counts:?}", t.elapsed());
-    for terms in [1_048_576usize, 4_194_304, 16_777_216] {
+    for terms in [16_777_216usize] {
         let t = std::time::Instant::now();
         let ((), counts) = deferred::with_deferred_session(
             SymBudget {
@@ -1803,7 +1803,7 @@ fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
                     eprintln!("  T{terms} SIZE {f}");
                 }
                 if d.is_err() {
-                    for f in deferred::explain_frozen(r.margin, 6) {
+                    for f in deferred::explain_frozen(r.margin, 3) {
                         eprintln!("  T{terms} FROZE {f}");
                     }
                 }
