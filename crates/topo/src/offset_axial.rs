@@ -3061,14 +3061,18 @@ fn uncertified_arc<T: Real>(
 
 /// **Whether an edge's tube refusal says the tube could not certify the
 /// arc**: no enclosure of an operand, every rung's enclosure refused
-/// somewhere, a decided straddle, or a decided one-arc shortfall. A
-/// band escalation (`Escalated`, a one-arc proof left undecided) is the
+/// somewhere, a decided sliver or an enclosure that holds zero
+/// ([`geom_brep::AnalyticRung3Refusal::tube_straddled`]), or a decided
+/// one-arc shortfall. A band escalation (`Escalated`, a one-arc proof left undecided) is the
 /// input's ambiguity at the tolerance and keeps its own ending, and so
 /// do an empty ladder (the extent's recourse), a silent ladder with
 /// nothing refused and a degenerate tube, which are no reading of the arc.
 fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::edge_nurbs::TubeRefusal;
+    if refusal.tube_straddled() {
+        return true;
+    }
     match refusal {
         A::NoTubeEnclosure { .. } | A::TubeStraddles { .. } => true,
         A::TubeNotOneArc { cause, .. } => {
@@ -3907,7 +3911,8 @@ mod tests {
     /// becomes [`ReplaceFaceError::TogetherConicArc`] or stands as handed.
     /// Red if a band escalation, an empty or silent-unrefused ladder, or
     /// a degenerate tube is folded into the conic arc's not-yet, or if a
-    /// refused or straddling tube is not; and the edge must be one the
+    /// refused tube, a decided sliver or an escalation on an enclosure
+    /// that holds zero is not; and the edge must be one the
     /// door minted.
     #[test]
     fn a_cone_arcs_tube_refusal_is_the_doors_own_only_where_the_tube_failed() {
@@ -3942,7 +3947,7 @@ mod tests {
                 true,
             ),
             (
-                "a decided straddle",
+                "a decided sliver",
                 A::TubeStraddles {
                     verdict: straddle,
                     boxes: 4,
@@ -3973,6 +3978,19 @@ mod tests {
                     cause: undecided,
                 },
                 false,
+            ),
+            (
+                "a tube escalation on an enclosure that holds zero",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        margin: MarginDiag::enclosure(-1e-3, 1e-3),
+                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE),
+                        ..undecided
+                    },
+                },
+                true,
             ),
             (
                 "an empty ladder",

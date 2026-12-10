@@ -2834,6 +2834,12 @@ fn node_ends<T: CertifiedBounds>(
     })
 }
 
+/// **Limb 3's straddle row**: a transversality enclosure that holds
+/// zero, its two ends decided on either side of the band
+/// ([`geom_core::k_stats::straddle`]). It proves no bound, so it is the
+/// tube's failure to read the crossing, not a reading in the band.
+pub const TUBE_STRADDLE: &str = "ssi_tube_transversality_straddle";
+
 /// Limb 3's verdict on the chosen rung. A [`Clearance::Clear`] is
 /// interval arithmetic's zero-free lower bound (`f64`, C9) and `arm` the
 /// caller's scalar, so the product — the number the trilean classifies —
@@ -2842,7 +2848,7 @@ fn node_ends<T: CertifiedBounds>(
 /// enclosure is levered and decided, and the two either agree on zero,
 /// the whole enclosure inside the zero band (a sliver, decided on its
 /// far end), or straddle the band, which escalates with the enclosure
-/// as its margin (`ssi_tube_transversality_straddle`). The refusal carries the verdict
+/// as its margin ([`TUBE_STRADDLE`]). The refusal carries the verdict
 /// and the reporting margin the classifier saw. Its `Negative` arm is
 /// unreachable while `arm` is positive: a clearance is never negative,
 /// and a straddle's negative end only straddles.
@@ -2876,12 +2882,7 @@ fn tube_transversality<T: Decide>(
                 // so the two agree only on zero.
                 (Ok(lower), Ok(upper)) => match crate::recourse::Refused::of(upper, band) {
                     Some(verdict) if lower.sign == upper.sign => BandVerdict::Refused(verdict),
-                    _ => BandVerdict::Undecided(straddle(
-                        "ssi_tube_transversality_straddle",
-                        lower,
-                        upper,
-                        band,
-                    )),
+                    _ => BandVerdict::Undecided(straddle(TUBE_STRADDLE, lower, upper, band)),
                 },
             }
         }

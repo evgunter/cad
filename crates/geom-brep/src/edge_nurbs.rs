@@ -2893,6 +2893,22 @@ pub enum AnalyticRung3Refusal {
 }
 
 impl AnalyticRung3Refusal {
+    /// **Whether the tube escalated on an enclosure that holds zero**
+    /// ([`crate::ssi::certify::TUBE_STRADDLE`]): no bound was proved, so
+    /// the tube could not read the arc, which no tolerance in the band
+    /// answers.
+    #[must_use]
+    pub fn tube_straddled(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated {
+                limb: Rung3Limb::Tube,
+                cause,
+                ..
+            } if cause.predicate == Some(crate::ssi::certify::TUBE_STRADDLE)
+        )
+    }
+
     fn of_offset(operand: geom::SurfaceKind, e: crate::PcurveCertifyError) -> Self {
         match e {
             crate::PcurveCertifyError::Escalated { cause, .. } => Self::Escalated {
