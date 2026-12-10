@@ -27174,6 +27174,76 @@ mod presentation_rows {
         );
     }
 
+    /// **A plane face's part of a cell at a two-line corner stays at the
+    /// cell** ([`plane_part_corners`], [`in_cell`]). The [`floor`]'s
+    /// sector from `+x` round to `θ` (acute, obtuse, reflex), in a cell
+    /// `10⁻²` wide across one rim, `0.3` out from the vertex, both rims in
+    /// its reach and the vertex not: the pieces run out to the vertex,
+    /// and the part is clipped back to within a few cell widths of the
+    /// cell. It still holds every sampled point of the face in the cell,
+    /// read along 24 directions of the chart. Red if the pieces are not
+    /// clipped: their corners reach the vertex.
+    #[test]
+    fn a_plane_cells_part_at_a_two_line_corner_is_clipped_to_the_cell() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        for (theta, at) in [(60.0, 0.0), (120.0, 120.0), (240.0, 0.0)] {
+            let s = sector_at_vertex_1(PZ, PX, heading(theta), (1, 2));
+            let [cx, cy, _] = heading(at).map(|c| 0.3 * c);
+            let h = 5e-3;
+            let (u, v) = ((cx - h, cx + h), (cy - h, cy + h));
+            let got = plane_part_corners(&cell_of(&s, &local, u, v), band())
+                .unwrap_or_else(|| panic!("θ = {theta}: the cell is read"));
+            assert!(
+                !got.is_empty(),
+                "θ = {theta}: the face has points in the cell"
+            );
+            let reach = 10.0 * h;
+            for p in &got {
+                assert!(
+                    p.x.lo() >= u.0 - reach
+                        && p.x.hi() <= u.1 + reach
+                        && p.y.lo() >= v.0 - reach
+                        && p.y.hi() <= v.1 + reach,
+                    "θ = {theta}: the part's corner {p:?} lies within {reach} of the cell \
+                     {u:?} × {v:?}"
+                );
+            }
+            let support = |n: (f64, f64)| {
+                got.iter()
+                    .map(|p| {
+                        n.0 * if n.0 > 0.0 { p.x.hi() } else { p.x.lo() }
+                            + n.1 * if n.1 > 0.0 { p.y.hi() } else { p.y.lo() }
+                    })
+                    .fold(f64::MIN, f64::max)
+            };
+            let tau = std::f64::consts::TAU;
+            for i in 0..=10 {
+                for j in 0..=10 {
+                    let (x, y) = (
+                        u.0 + (u.1 - u.0) * f64::from(i) / 10.0,
+                        v.0 + (v.1 - v.0) * f64::from(j) / 10.0,
+                    );
+                    let ang = y.atan2(x).rem_euclid(tau).to_degrees();
+                    if !(1e-6 < ang && ang < theta - 1e-6) {
+                        continue;
+                    }
+                    for k in 0..24 {
+                        let a = tau * f64::from(k) / 24.0;
+                        let n = (a.cos(), a.sin());
+                        assert!(
+                            n.0 * x + n.1 * y <= support(n) + 1e-12,
+                            "θ = {theta}: the face's point ({x}, {y}) lies in the part \
+                             along {n:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// **A rim folded on itself is a cusp; across it, an annulus
     /// certifies.** [`certify_pair_in`] on the cell `(0.69, 0.71) × (0.1,
     /// 0.11)` beside the rim of a [`disk`], paired with the same cell of
