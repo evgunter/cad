@@ -2665,6 +2665,308 @@ fn off_axis_sphere_bodies_hold_within_a_small_walk() {
     );
 }
 
+/// The unit cube with the three edges at `(1, 1, 1)` filleted at
+/// `0.25`: its corner's ball is an octant charted with a pole at one of
+/// its corners.
+fn filleted_cube_corner<T: Scalar>() -> Body<T> {
+    let cube = sweep::test_support::cube::<T>(1.0, tol());
+    let at_corner: Vec<topo::EdgeKey> = cube
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&e| {
+            let (s, t) = cube.edge_vertices(e).unwrap();
+            [s, t].into_iter().any(|v| {
+                let p = *cube.get_point(cube.get_vertex(v).unwrap().point).unwrap();
+                [p.x, p.y, p.z]
+                    .into_iter()
+                    .all(|c| (mid(c) - 1.0).abs() < 1e-9)
+            })
+        })
+        .collect();
+    assert_eq!(at_corner.len(), 3, "three edges meet at the corner");
+    sweep::blend::fillet_edges(
+        &sweep::test_support::at_rest(&cube, tol()),
+        &at_corner,
+        T::from_f64(0.25),
+        tol(),
+    )
+    .map_err(|e| e.error)
+    .expect("the corner fillets")
+    .body
+    .into_body()
+}
+
+/// **A pole-cornered ball's window, with its cap outset, holds its
+/// face**: [`filleted_cube_corner`]'s ball, as built and turned about a
+/// generic axis, at both scalars. Its window narrows `u` to about the
+/// octant's quarter turn and ends `v` past the pole at its corner, and
+/// carries a cap outset. Every sampled point of the octant lies in the
+/// window. Every point of the sphere within the outset of the pole, at
+/// every azimuth, lies in the enclosure of each cell whose `v` reaches
+/// the pole, from the window's whole to thin wedges; the cell's image
+/// alone holds the pole but misses some of those points, which is the
+/// control: red if the outset is dropped, or if the window ends short of
+/// the pole.
+#[test]
+fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn read<T: Scalar>(what: &str, body: &Body<T>) {
+        let ball = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| kind(body, k) == "sphere")
+            .expect("the corner's ball");
+        let Ok(Surface::Sphere { frame, radius }) = body.face(ball).unwrap().surface() else {
+            unreachable!("a sphere face");
+        };
+        let at = |p: Point3<T>| Point3::new(mid(p.x), mid(p.y), mid(p.z));
+        let dir = |v: geom_core::Vec3<T>| Vec3::new(mid(v.x), mid(v.y), mid(v.z));
+        let (c, k, x) = (at(frame.origin()), dir(frame.axis()), dir(frame.u_ref()));
+        let y = k.cross(x);
+        let r = mid(radius.get());
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let windows = Side { body, faces }
+            .windows(Which::First)
+            .unwrap_or_else(|e| panic!("{what}: windows: {e:?}"));
+        let caps = windows.caps();
+        let [(face, north, outset)] = caps[..] else {
+            panic!("{what}: one capped window, the ball's: {caps:?}");
+        };
+        assert_eq!(face, ball, "{what}: the cap is the ball's");
+        assert!(outset > 0.0 && outset < 1e-6, "{what}: outset {outset}");
+        let (_, wu, wv) = windows
+            .rects()
+            .into_iter()
+            .find(|w| w.0 == ball)
+            .expect("the ball's window");
+        assert!(
+            wu.1 - wu.0 < PI,
+            "{what}: u narrowed to about a quarter turn: {wu:?}"
+        );
+        assert!(
+            if north {
+                wv.1 > FRAC_PI_2
+            } else {
+                wv.0 < -FRAC_PI_2
+            },
+            "{what}: v ends past the pole: {wv:?}"
+        );
+        let pole = if north { c + k * r } else { c - k * r };
+        let pd = if north { k } else { -k };
+        // The octant: the ball's directions from its centre spanned by
+        // those to its three corners, each weight at least zero.
+        let corners: Vec<Vec3<f64>> = body
+            .face(ball)
+            .unwrap()
+            .loops()
+            .flat_map(|(lk, _, _)| {
+                let LoopBoundary::Cycle { first } = body.get_loop(lk).unwrap().boundary else {
+                    unreachable!("the ball's loop is a cycle");
+                };
+                body.loop_cycle(first).unwrap()
+            })
+            .map(|he| {
+                let v = body.get_half_edge(he).unwrap().start;
+                let p = at(*body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+                (p - c) * (1.0 / r)
+            })
+            .collect();
+        let [e0, e1, e2] = corners[..] else {
+            panic!("{what}: the ball has three corners: {corners:?}");
+        };
+        let mut sampled = 0;
+        for i in 0..=8 {
+            for j in 0..=8 {
+                for l in 0..=8 {
+                    let n = e0 * f64::from(i) + e1 * f64::from(j) + e2 * f64::from(l);
+                    if n.norm() == 0.0 {
+                        continue;
+                    }
+                    let n = n * (1.0 / n.norm());
+                    let p = c + n * r;
+                    // A point within the outset of the pole is the cap's,
+                    // which the cells' outset holds (below), not the chart.
+                    if (p - pole).norm() <= outset {
+                        continue;
+                    }
+                    let d = p - c;
+                    let v = (d.dot(k) / r).clamp(-1.0, 1.0).asin();
+                    let u = d.dot(y).atan2(d.dot(x));
+                    let u = u + ((wu.0 - u) / TAU).ceil() * TAU;
+                    assert!(
+                        u <= wu.1 && wv.0 <= v && v <= wv.1,
+                        "{what}: the octant's point {p:?} at ({u}, {v}) lies outside {wu:?} × {wv:?}"
+                    );
+                    sampled += 1;
+                }
+            }
+        }
+        assert!(sampled > 200, "{what}: {sampled} points sampled");
+        let holds = |e: &Point3<Interval>, p: Point3<f64>| {
+            [(e.x, p.x), (e.y, p.y), (e.z, p.z)]
+                .into_iter()
+                .all(|(i, x)| i.lo() <= x && x <= i.hi())
+        };
+        let top = |h: f64| {
+            if north {
+                (wv.1 - h, wv.1)
+            } else {
+                (wv.0, wv.0 + h)
+            }
+        };
+        let um = geom::mid_param(wu.0, wu.1);
+        let mut missed = 0;
+        for (u, v) in [
+            (wu, wv),
+            ((wu.0, um), top(0.125)),
+            ((um, wu.1), top(1e-6)),
+            ((wu.0, wu.0 + 1e-3 * (wu.1 - wu.0)), top(1e-9)),
+        ] {
+            let (enc, image) = windows
+                .cell_enclosures(ball, u, v)
+                .expect("the ball's window");
+            assert!(
+                holds(&image, pole),
+                "{what}: the image of {u:?} × {v:?} holds the pole"
+            );
+            for t in [0.25, 0.5, 0.999] {
+                let theta = 2.0 * (t * outset / (2.0 * r)).asin();
+                for m in 0..32 {
+                    let phi = TAU * f64::from(m) / 32.0;
+                    let q =
+                        c + (pd * theta.cos() + (x * phi.cos() + y * phi.sin()) * theta.sin()) * r;
+                    assert!(
+                        holds(&enc, q),
+                        "{what}: the cap's point {q:?}, {t} of the outset off the pole, \
+                         lies outside the cell {u:?} × {v:?} widened: {enc:?}"
+                    );
+                    missed += usize::from(!holds(&image, q));
+                }
+            }
+        }
+        assert!(
+            missed > 0,
+            "{what}: the control: some cap point lies outside a cell's image alone"
+        );
+    }
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(0.48, -0.6, 0.64),
+        1.0,
+    );
+    let at_rest = |b: Body<f64>| sweep::test_support::finished("the corner", b, tol());
+    let built = filleted_cube_corner::<f64>();
+    read("the corner", &built);
+    read(
+        "the corner, turned",
+        &moved(&at_rest(built), &turn).into_body(),
+    );
+    let at_rest = |b: Body<Interval>| sweep::test_support::finished("the corner", b, tol());
+    let built = filleted_cube_corner::<Interval>();
+    read("the corner at Interval", &built);
+    read(
+        "the corner at Interval, turned",
+        &moved(&at_rest(built), &turn).into_body(),
+    );
+}
+
+/// **A ball face reaching both poles keeps the whole turn**: the
+/// quarter ball (a half circle revolved a quarter turn about its
+/// diameter), whose one sphere face runs pole to pole. Its parallel's
+/// radius falls to the floor at both ends of its latitude, so no `u`
+/// narrower than a turn holds it under the slack, and the window takes
+/// the whole turn with no cap outset.
+#[test]
+fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
+    let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+    let lune: Body<f64> = revolved_about_y_at(
+        vec![p(-0.3, 0.0), p(0.3, -1.0)],
+        Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        tol(),
+    );
+    let faces: Vec<FaceKey> = lune.faces().map(|(k, _)| k).collect();
+    let windows = Side { body: &lune, faces }
+        .windows(Which::First)
+        .expect("the quarter ball's windows");
+    assert!(windows.caps().is_empty(), "no cap: {:?}", windows.caps());
+    let mut balls = 0;
+    for (face, u, v) in windows.rects() {
+        if kind(&lune, face) == "sphere" {
+            balls += 1;
+            assert!(
+                u.1 - u.0 >= TAU,
+                "the ball face keeps the whole turn: {u:?}"
+            );
+            assert!(
+                v.0 < -core::f64::consts::FRAC_PI_2 && v.1 > core::f64::consts::FRAC_PI_2,
+                "the ball face's v ends past both poles: {v:?}"
+            );
+        }
+    }
+    assert_eq!(balls, 1, "the quarter ball has one ball face");
+}
+
+/// **The bracket filleted a hair short of its bands' crossing is
+/// embedded as built, a hundred units off and off the dyadic grid**:
+/// [`band_mixed_corner`]'s bored bracket, every edge filleted at
+/// `0.249`, `0.002` short of where its plate's top and bottom bands
+/// cross, at `f64` within the default budget. Each pair of its corner
+/// balls, one above the other `0.002` apart, crosses along a circle on
+/// neither face; with a ball's window its whole sphere the walk split
+/// toward that circle and ran out of pairs. Each ball's window now
+/// ends at its face, with a cap outset at its pole.
+///
+/// Turned about a generic axis and mirrored, every ball is still
+/// capped, but the walk runs out of pairs on another cost: the plate's
+/// side-wall planes against their fillet bands, split along their
+/// tangent lines in the touching branch, which sit on dyadic grid lines
+/// only as built. That residue is
+/// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
+/// the two poses are pinned at their refusal, so this row goes red the
+/// day they move either way.
+///
+/// [`band_mixed_corner`]: crate::band_mixed_corner
+#[test]
+fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed() {
+    use crate::band_mixed_corner::{boreless, every_edge};
+    use geom_core::{Affine3, Vec3};
+    let bore =
+        sweep::test_support::cylinder_of_arcs_at(2, 0.3, Point2::new(3.0, 2.0), -0.5, 1.5, tol());
+    let bored = sweep::test_support::realized(
+        topo::boolean::BooleanOp::Subtract,
+        &boreless::<f64>(),
+        &bore,
+        tol(),
+    );
+    let body = rounded("the bracket", &bored, &every_edge(&bored), 0.249)
+        .expect("the bracket fillets at 0.249");
+    let off_grid = moved(
+        &body,
+        &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
+    );
+    let seams_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
+                         a: FaceKey(4v1), b: FaceKey(31v1) }";
+    let mut wrong = Vec::new();
+    for (pose, posed) in FOUR_POSES
+        .into_iter()
+        .map(|pose| (pose, in_named_pose(body.clone(), pose)))
+        .chain([("off the dyadic grid", off_grid)])
+    {
+        let want = match pose {
+            "turned about a generic axis" | "mirrored" => seams_refusal,
+            _ => "Embedded",
+        };
+        let of = posed.geometric();
+        let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
+        println!("the bracket at 0.249, {pose}: {got}");
+        if got != want {
+            wrong.push(format!("{pose}: {got}, want {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "the bracket at 0.249: {wrong:#?}");
+}
+
 /// **A filleted cube corner's ball holds against the faces it touches
 /// at its pole**: the unit cube with the three edges at `(1, 1, 1)`
 /// filleted. The corner's sphere is charted with a pole at the vertex
@@ -2673,35 +2975,12 @@ fn off_axis_sphere_bodies_hold_within_a_small_walk() {
 /// sphere read across the pole as a collapsed side of its chart.
 #[test]
 fn a_filleted_corners_ball_holds_against_a_face_at_its_pole() {
-    fn corner<T: Scalar>() -> Body<T> {
-        let cube = sweep::test_support::cube::<T>(1.0, tol());
-        let at_corner: Vec<topo::EdgeKey> = cube
-            .edges()
-            .map(|(k, _)| k)
-            .filter(|&e| {
-                let (s, t) = cube.edge_vertices(e).unwrap();
-                [s, t].into_iter().any(|v| {
-                    let p = *cube.get_point(cube.get_vertex(v).unwrap().point).unwrap();
-                    [p.x, p.y, p.z]
-                        .into_iter()
-                        .all(|c| (mid(c) - 1.0).abs() < 1e-9)
-                })
-            })
-            .collect();
-        assert_eq!(at_corner.len(), 3, "three edges meet at the corner");
-        sweep::blend::fillet_edges(
-            &sweep::test_support::at_rest(&cube, tol()),
-            &at_corner,
-            T::from_f64(0.25),
-            tol(),
-        )
-        .map_err(|e| e.error)
-        .expect("the corner fillets")
-        .body
-        .into_body()
-    }
-    holds_at_both("the filleted corner", corner(), corner());
-    let body: &Body<f64> = &corner::<f64>();
+    holds_at_both(
+        "the filleted corner",
+        filleted_cube_corner(),
+        filleted_cube_corner(),
+    );
+    let body: &Body<f64> = &filleted_cube_corner::<f64>();
     let ball = body
         .faces()
         .map(|(k, _)| k)
@@ -10333,13 +10612,25 @@ const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true)
 /// `Departure` where it is first asked, each stuck in a cell that holds
 /// the other's vertex too.
 ///
+/// **Each placed side's census settles** ([`census_settles`]), in every
+/// leg that is placed: the section's ellipse arc against the two base-rim
+/// arcs it shares its ends with meets them there alone. The arc is held
+/// at an anchor where its height over the base plane crests, so the
+/// slope its roots are posed on straddles zero at `Interval` (ledger row
+/// F49). Red where the roots are read through both sides of that slope's
+/// sign at once: the census then escalates on
+/// `curve_pair_pose_root_gap`, a gap enclosure of `[0, 2.97]` far from
+/// the band. The cap cut's census is
+/// [`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`].
+///
 /// **Below ε = 1e-11 the `Interval` twin holds in one placement.** The
 /// `f64` legs hold at every ε. At 1e-12 the `Interval` twin holds off
 /// the grid as built and refuses `Departure` in the other placed legs,
 /// at the walk's depth floor (13,536 to 34,096 splits measured), and the
 /// mirror's rows are not completed on the grid, the build limit
-/// [`a_split_cone_refuses_on_a_pair_holding_its_wall`] reads. Each leg
-/// is pinned by what it reads; none reads `Crosses`.
+/// [`a_split_cone_refuses_on_a_pair_holding_its_wall`] reads, and that
+/// leg stands down (cause unmeasured). Each leg is pinned by what it
+/// reads; none reads `Crosses`.
 ///
 /// **The exit those legs pin** is the wall against the CUT CAP across
 /// their shared section edge, not the pair this row is about. Traced on
@@ -10378,17 +10669,23 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
                 "the base cut {} the grid {pose:?}",
                 if grid { "on" } else { "off" }
             );
-            holds(&format!("{what} at f64"), &split_cone::<f64>(cut, pose));
+            let side = split_cone::<f64>(cut, pose);
+            census_settles(&format!("{what} at f64"), &side);
+            holds(&format!("{what} at f64"), &side);
             let at_interval = format!("{what} at Interval");
             if !tight {
-                holds(&at_interval, &split_cone::<Interval>(cut, pose));
+                let twin = split_cone::<Interval>(cut, pose);
+                census_settles(&at_interval, &twin);
+                holds(&at_interval, &twin);
                 continue;
             }
             match try_split_cone::<Interval>(cut, pose) {
                 Ok(twin) if !grid && matches!(pose, SplitPose::AsBuilt) => {
+                    census_settles(&at_interval, &twin);
                     holds(&at_interval, &twin);
                 }
                 Ok(twin) => {
+                    census_settles(&at_interval, &twin);
                     let verdict = door(&twin, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
                     assert!(
                         matches!(
@@ -10405,13 +10702,52 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
                 Err(SplitConeRefusal::Rows(refusal))
                     if grid && matches!(pose, SplitPose::Mirrored) =>
                 {
-                    println!(
-                        "SKIPPED (ε = {:e}): {at_interval} is not placed: {refusal:?}",
-                        tol().eps()
+                    // Why the mirror image's rows do not complete here
+                    // is not measured; the refusal is carried whole.
+                    test_utils::vacuity::stood_down(
+                        &format!("ε = {:e}", tol().eps()),
+                        &format!(
+                            "{at_interval} is not placed, so neither its census \
+                             nor its verdict is asserted: {refusal:?}"
+                        ),
                     );
                 }
                 Err(refusal) => panic!("{at_interval} is placed: {refusal:?}"),
             }
+        }
+    }
+}
+
+/// **The census settles a split cone's side**: every curved edge pair's
+/// meetings are read ([`topo::validate_pseudomanifold`]).
+fn census_settles<T: Scalar>(what: &str, body: &Body<T>) {
+    let found =
+        topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+    assert!(
+        found.is_ok(),
+        "{what}: the census settles the side: {found:?}"
+    );
+}
+
+/// **A cone cut out through its cap settles its census, at both
+/// scalars, in every placement.** Its section's two arcs end on the top
+/// rim and on the chord the cut leaves across the cap, in the arcs' own
+/// plane, and the census reads each arc against that chord at their
+/// shared ends alone. Each arc is held at an anchor where its distance
+/// from the chord crests, so the slope its roots are posed on straddles
+/// zero at `Interval` (ledger row F49). Red where the roots are read
+/// through both sides of that slope's sign at once: the census then
+/// refuses on `curve_pair_pose_level_arc`. Its own row beside
+/// [`a_cone_cut_out_through_its_base_holds_in_every_placement`], which
+/// pins the base cuts' census, so that each cut reds on its own.
+#[test]
+fn a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement() {
+    for pose in SPLIT_POSES {
+        let what = format!("the cap cut {pose:?}");
+        census_settles(&format!("{what} at f64"), &split_cone::<f64>(CAP_CUT, pose));
+        match try_split_cone::<Interval>(CAP_CUT, pose) {
+            Ok(twin) => census_settles(&format!("{what} at Interval"), &twin),
+            Err(refusal) => panic!("{what} at Interval is placed: {refusal:?}"),
         }
     }
 }
