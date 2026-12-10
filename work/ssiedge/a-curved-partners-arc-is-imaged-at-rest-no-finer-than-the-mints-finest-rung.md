@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-12
 priority: P0
 cost: M
+parent: a-node-arcs-chord-misses-its-at-rest-chart-image
 ---
 
 
