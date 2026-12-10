@@ -701,7 +701,7 @@ pub mod test_support {
     /// The radius of each solid's ball about `aim` (`solid_contain`'s
     /// `selection_ball`): an aimed ray from `aim` starts a radius before
     /// the ball's near end, and the pins read the ball's scale off it.
-    pub fn aim_ball_radius(
+    pub fn aim_reach(
         body: &Body<f64>,
         aim: geom_core::Point3<f64>,
         band: geom_core::Band,
