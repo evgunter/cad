@@ -15304,13 +15304,13 @@ const RATE_HALVINGS: i32 = 6;
 /// departure** that `s`'s cell straddles ([`Straddle::refine`]): where
 /// the departure read over the strip beside `s`, the cell halved
 /// [`RATE_HALVINGS`] times across it, is signed, so that many halvings
-/// sign the cell beside `s`; and only while the cell is no narrower
-/// across `s`, in metres, than along it, so a named axis never thins a
-/// cell past the walk's own rule would. A plane near a cone's tangent
+/// sign the cell beside `s`; and only while the cell, in metres, is no
+/// narrower across `s` than along it by more than as many halvings, so
+/// a named axis thins a cell at most that far past the walk's own rule. A plane near a cone's tangent
 /// along a shared ruling is the case: the rate across the ruling turns
 /// within a cell wide across it, and halving along the ruling never
 /// narrows that. Where the strip does not sign, or the cell is already
-/// the narrower across, no axis is named. A cost alone: it names a
+/// that thin across, no axis is named. A cost alone: it names a
 /// split, never a sign.
 fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
     psi.linear().filter(|_| c1_chart(p.surface))?;
@@ -15321,7 +15321,7 @@ fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
         Axis::U => (fx.norm().hi() * dx, fy.norm().hi() * dy),
         Axis::V => (fy.norm().hi() * dy, fx.norm().hi() * dx),
     };
-    if !(across >= along) {
+    if !(across * 2f64.powi(RATE_HALVINGS) >= along) {
         return None;
     }
     let strip = |(lo, hi): (f64, f64)| {
