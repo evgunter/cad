@@ -5746,6 +5746,9 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
+        if named.is_some() {
+            crate::gate_measure::named();
+        }
         let axis = named.unwrap_or_else(|| {
             if split_axis(cell, root, axes) {
                 Axis::V
@@ -6233,6 +6236,28 @@ pub struct EmbeddingReport {
 /// edges; `band` is the question's own, the one every departure is held
 /// against.
 pub fn embedded<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
+    // MEASUREMENT ONLY: every answer logged.
+    if crate::gate_measure::on() {
+        let n = faces.len();
+        let _ = crate::gate_measure::named_take();
+        let t = std::time::Instant::now();
+        let report = embedded_unlogged(of, faces, band, budgets);
+        let named = crate::gate_measure::named_take();
+        crate::gate_measure::log(of.body(), n, &report, t.elapsed().as_secs_f64(), named);
+        return report;
+    }
+    embedded_unlogged(of, faces, band, budgets)
+}
+
+/// MEASUREMENT ONLY: [`embedded`], unlogged.
+fn embedded_unlogged<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
     of: &crate::Geometric<'_, T>,
