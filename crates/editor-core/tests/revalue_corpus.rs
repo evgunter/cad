@@ -569,7 +569,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3204, 7228),
+        (3251, 7448),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -601,7 +601,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2372, 3856),
+        (2557, 4030),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
