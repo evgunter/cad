@@ -1006,10 +1006,9 @@ mod continuation {
         /// The one-key rung on two faces' records: one surface and one
         /// `sense` continue, one surface and two senses are a slit, and
         /// two surfaces are not this rung's (`None` outside).
-        pub(super) fn one_key(
-            [r1, r2]: [&crate::entity::Face; 2],
-        ) -> Option<Option<Self>> {
-            (r1.surface == r2.surface).then(|| (r1.sense == r2.sense).then_some(Self(Grounds::OneKey)))
+        pub(super) fn one_key([r1, r2]: [&crate::entity::Face; 2]) -> Option<Option<Self>> {
+            (r1.surface == r2.surface)
+                .then(|| (r1.sense == r2.sense).then_some(Self(Grounds::OneKey)))
         }
 
         /// The face-pair door's verdict on two faces as a continuation:
