@@ -2775,11 +2775,15 @@ after is this change's. Each was run twice:
 | run | test (kernel) | slow job | run start → `gate ok` path |
 |---|---|---|---|
 | before 48493470975, attempt 1 | 11.7 min (build 4.4, fast 0.8, slow 5.5; Xeon 6975P-C, factor 0.84) | — | 11.7 |
-| before, attempt 2 | 17.0 (build 6.2, fast 1.5, slow 8.5) | — | 17.0 |
+| before, attempt 2 | 17.0 (build 6.2, fast 1.5, slow 8.5; EPYC 7763, factor 1.23) | — | 17.0 |
 | after 48493475276 | 8.3 (build 6.1, fast 1.3; Xeon 8573C, factor 1.115) | 15.0 (build 5.9, slow 8.5) | 15.0 |
-| after 48495948646 | 5.9 (build 4.4, fast 0.8) | 14.7 (build 5.8, slow 8.4) | 14.7 |
+| after 48495948646 | 5.9 (build 4.4, fast 0.8; EPYC 9V45, factor 0.765) | 14.7 (build 5.8, slow 8.4; Xeon 8573C) | 14.7 |
 
-The slow tests alone take 5.5–8.5 min depending on the runner, which is
+Scaled by the runner factor to the 8573C that ran the second slow job, the
+two before-runs come to 15.5 and 15.4 min, against 14.7 after: about 0.7 min
+(5%) saved, which is what the model gives for a shape with no eps rows (the
+fast set and the doc-tests, less the second job's setup). Unscaled, the slow
+tests alone take 5.5–8.5 min depending on the runner, which is
 more than the 1–2 min this shape saves (the fast set and the doc-tests),
 so two pairs cannot show the saving directly. They do confirm how the
 change behaves: once the slow tests leave the kernel job it finishes in
