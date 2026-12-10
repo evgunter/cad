@@ -833,8 +833,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        342,
-        117,
+        348,
+        123,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
@@ -846,7 +846,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
          certify or is unbounded, each chord asked before the shorter is formed), an \
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
-         (`PastVertex::off_strip`). The others are \
+         (`PastVertex::off_strip`), a spline side's point read as one real only where each \
+         coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

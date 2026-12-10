@@ -4128,7 +4128,11 @@ fn spline_ends(
             (Side::of(axis, low), if low { lo } else { hi }, point)
         })
         .collect();
-    let one_real = |p: Point3<Interval>| [p.x, p.y, p.z].iter().all(|c| c.lo() == c.hi());
+    let one_real = |p: Point3<Interval>| {
+        [p.x, p.y, p.z]
+            .iter()
+            .all(|c| c.is_certified() && c.lo() == c.hi())
+    };
     let sound = ends
         .iter()
         .all(|&(_, line, point)| line.is_certified() && one_real(point));
