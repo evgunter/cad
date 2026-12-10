@@ -251,3 +251,121 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
         "the cut's census over the seat reports the one meeting"
     );
 }
+
+// ---- R2 review probes (not for the PR branch) ----
+
+/// R2 probe 1: an instance inside a part inside the host.
+#[test]
+fn r2_a_cut_of_a_copy_of_an_instance_of_a_part_that_instances_the_seat() {
+    let (mut store, seat) = seat_part("r2-nested-seat");
+    let (mid, inner) = instance(doc("r2-nested-mid"), seat);
+    let mid = set_product(&mid, inner);
+    let mid = store.insert(mid, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(doc("r2-nested-host"), mid);
+    assert_eq!(census_rows_between_copies(&host, &opts, (cut, i)), 1);
+}
+
+/// R2 probe 2: an intersect over a copy of the instance (`combine_members`).
+#[test]
+fn r2_an_intersect_of_a_copy_of_an_instance() {
+    let (store, part) = seat_part("r2-meet-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(doc("r2-meet-host"), part);
+    let (host, big) = block(host, [0.0; 2], 0.9, 5.0);
+    let (host, big) = put(host, fixture::stood(big));
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, meet) = put(
+        host,
+        Node::Intersect {
+            members: Bodies::spelled(vec![
+                editor_core::BodyRead::plain(Operand::Node(placed)),
+                editor_core::BodyRead::plain(Operand::Node(big)),
+            ]),
+        },
+    );
+    let host = set_product(&host, meet);
+    assert_eq!(census_rows_between_copies(&host, &opts, (meet, i)), 1);
+}
+
+/// R2 probe 3: a cut by two tools (`combine_members`' subtract).
+#[test]
+fn r2_a_cut_of_a_copy_of_an_instance_by_two_tools() {
+    let (store, part) = seat_part("r2-two-tools-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(doc("r2-two-tools-host"), part);
+    let (host, t1) = tool(host);
+    let (host, t2) = block(host, [-0.8, -0.8], 0.1, 0.1);
+    let (host, t2) = put(host, fixture::stood(t2));
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: placed.into(),
+            tool: Bodies::spelled(vec![
+                editor_core::BodyRead::plain(Operand::Node(t1)),
+                editor_core::BodyRead::plain(Operand::Node(t2)),
+            ]),
+        },
+    );
+    let host = set_product(&host, cut);
+    assert_eq!(census_rows_between_copies(&host, &opts, (cut, i)), 1);
+}
+
+/// The seat with the bolt sunk into the plate: the two overlap.
+fn clash_edits(d: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (d, plate) = block(d, [0.0; 2], 1.0, 0.2);
+    let (d, plate) = put(d, fixture::stood(plate));
+    let (d, bolt) = block(d, [0.0; 2], 0.2, 1.0);
+    let (d, bolt) = fixture::slid(d, plate, bolt, [0.0, 0.0, 0.1]);
+    (d, bolt, plate)
+}
+
+fn dump(doc: &ProfileDoc, opts: &editor_core::EvalOptions) -> String {
+    let ev = run(doc, opts);
+    let report = editor_core::run_checks(
+        doc,
+        &ev,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    report
+        .findings
+        .iter()
+        .map(|f| {
+            let all = format!("{f:?}");
+            let cut: String = all.chars().take(1500).collect();
+            format!("FINDING check={:?} quiet={:?} :: {cut}\n", f.check, f.quiet)
+        })
+        .collect()
+}
+
+/// R2 probe 4: an interference between a part's pieces under a host cut:
+/// do the checks run, and what do they say? Fails on purpose to print.
+#[test]
+fn r2_dump_an_interference_between_a_parts_pieces_under_a_cut() {
+    let (part, pbolt, pplate) = clash_edits(doc("r2-clash-part"));
+    let (part, seat) = assembled(part, &[pbolt, pplate]);
+    let part = set_product(&part, seat);
+    let mut store = fixture::resolver::PartStore::default();
+    let part = store.insert(part, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(doc("r2-clash-host"), part);
+    panic!("R2DUMP plain cut={cut:?} instance={i:?}\n{}", dump(&host, &opts));
+}
+
+/// R2 probe 5: the same, in a host forked from the part (shared ids).
+#[test]
+fn r2_dump_an_interference_between_a_parts_pieces_in_a_forked_host() {
+    let (part, pbolt, pplate) = clash_edits(doc("r2-clash-fork-part"));
+    let (part, seat) = assembled(part, &[pbolt, pplate]);
+    let part = set_product(&part, seat);
+    let (host, _, _) = clash_edits(doc("r2-clash-fork-host"));
+    let mut store = fixture::resolver::PartStore::default();
+    let part = store.insert(part, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(host, part);
+    panic!("R2DUMP forked cut={cut:?} instance={i:?}\n{}", dump(&host, &opts));
+}
