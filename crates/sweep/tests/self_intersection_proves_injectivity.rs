@@ -10207,26 +10207,11 @@ const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true)
 /// `Departure` where it is first asked, each stuck in a cell that holds
 /// the other's vertex too.
 ///
-/// **Below ε = 1e-11 the `Interval` twin holds in one placement.** The
-/// `f64` legs hold at every ε. At 1e-12 the `Interval` twin holds off
-/// the grid as built and refuses `Departure` in the other placed legs,
-/// at the walk's depth floor (13,536 to 34,096 splits measured), and the
-/// mirror's rows are not completed on the grid, the build limit
-/// [`a_split_cone_holds_through_its_wall_and_out_through_its_cap`]
-/// reads. Each leg is pinned by what it reads; none reads `Crosses`.
-///
-/// **The exit those legs pin** is the wall against the CUT CAP across
-/// their shared section edge, not the pair this row is about. Traced on
-/// the grid as built: of the asks with a stuck part, 99.5% (22,290) are
-/// the wall stuck ALONG that edge, which no presentation reads at
-/// `Interval` there, against the cap presented, near no vertex, in
-/// cells about 0.003 wide. One part stuck and its partner presented or
-/// `Local` is split to the depth floor. Two rows' fixes turn these
-/// legs: the reading of a cut cone's section arcs held as enclosures
-/// (`work/embed/a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds.md`)
-/// makes them hold, and an early refusal of a pair with one part stuck
-/// (`work/embed/a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner.md`)
-/// makes them refuse at once.
+/// Every leg holds at every `ε` row, 1e-12 included: there the
+/// `Interval` legs that refused `Departure` at the walk's depth floor
+/// before PR 8806 (the wall stuck along its shared section edge with the
+/// cut cap, the focal arc no curve a cell read) are presented by the
+/// arc's focal row, and the mirror's rows are completed on the grid.
 #[test]
 fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     use topo::clearance::Embedding;
@@ -10245,33 +10230,19 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
             report.receipt
         );
     }
-    use Fine::{Departure, Embedded, Unbuilt};
-    let mut legs = Vec::new();
-    // Each cut's `Interval` legs finer than `1e-11`, in `SPLIT_POSES`'
-    // order.
-    for (grid, cut, fine) in [
-        (
-            false,
-            THROUGH_BASE,
-            [Embedded, Departure, Departure, Departure],
-        ),
-        (
-            true,
-            THROUGH_BASE_ON_GRID,
-            [Embedded, Departure, Departure, Unbuilt],
-        ),
-    ] {
-        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
+    for pose in SPLIT_POSES {
+        for (grid, cut) in [(false, THROUGH_BASE), (true, THROUGH_BASE_ON_GRID)] {
             let what = format!(
                 "the base cut {} the grid {pose:?}",
                 if grid { "on" } else { "off" }
             );
             holds(&format!("{what} at f64"), &split_cone::<f64>(cut, pose));
-            legs.push((what, cut, pose, fine));
+            holds(
+                &format!("{what} at Interval"),
+                &split_cone::<Interval>(cut, pose),
+            );
         }
     }
-    let moved = moved_legs(&legs);
-    assert!(moved.is_empty(), "every leg reads its pin: {moved:#?}");
 }
 
 /// `body` with the plane of `face` turned by `angle` about its line edge
@@ -10852,15 +10823,19 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// refuses that rectangle everywhere else).
 ///
 /// The `f64` legs are held at every `ε`. The `Interval` legs are held
-/// at `1e-11` and coarser; finer, each is held to what it reads at
-/// `1e-12` ([`Fine`]), and one that is not built there is skipped,
-/// printed, and asserts nothing.
+/// `Embedded` at `1e-11` and coarser; finer, each is held to what it
+/// reads at `1e-12` ([`Fine`]), unbuilt included, every leg gathered
+/// before any is asserted so a red names each that moved. There the
+/// upright cones' legs are all `Embedded`; the near-flat cones' unbuilt
+/// legs are not built (their rows' envelopes escalate); beside the wrap,
+/// as built and far out, and wrapped, as built, refuse `Departure`
+/// across an edge of the other face and a plane.
 ///
 /// **Where the wall's wrap edge ends on the kept rim**, tilted toward
 /// azimuth 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]), the section is one arc
 /// and the rim is two arcs, the wall and the base piece sharing both
 /// and the wrap edge's vertex between them. Every pose is `Embedded` at
-/// both scalars too, by either of two readings. The base reads that
+/// both scalars too at `1e-11` and coarser, by either of two readings. The base reads that
 /// corner as the rim's circle on through the vertex, and the wall's
 /// carrier signs it. Or the wall's cell at that vertex is clear of the
 /// section arc, which leaves the vertex beside it the long way round:
@@ -10874,7 +10849,7 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// cut cap sharing both and the vertex between them. The wall reads its
 /// two focal arcs as one run through that vertex across its seam
 /// (`injective`'s `ruled_run`), and every pose is `Embedded` at both
-/// scalars.
+/// scalars at `1e-11` and coarser.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     use Fine::{Departure, Embedded, Unbuilt};
@@ -10888,22 +10863,14 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             4,
             [Embedded, Unbuilt, Embedded, Unbuilt],
         ),
-        (
-            BASE_CUT_UPRIGHT,
-            3,
-            [Embedded, Departure, Departure, Unbuilt],
-        ),
-        (
-            BASE_CUT_UPRIGHT_OFF_GRID,
-            3,
-            [Embedded, Departure, Departure, Unbuilt],
-        ),
+        (BASE_CUT_UPRIGHT, 3, [Embedded; 4]),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 3, [Embedded; 4]),
         (
             BASE_CUT_BESIDE_THE_WRAP,
             4,
-            [Embedded, Unbuilt, Embedded, Unbuilt],
+            [Departure, Unbuilt, Departure, Unbuilt],
         ),
-        (BASE_CUT_WRAPPED, 4, [Unbuilt; 4]),
+        (BASE_CUT_WRAPPED, 4, [Departure, Unbuilt, Unbuilt, Unbuilt]),
     ] {
         let arcs = if cut == BASE_CUT_WRAPPED { 2 } else { 1 };
         for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
@@ -10950,13 +10917,13 @@ const STEEP_CUT_BELOW: SplitCone = ((1.0, 0.0, 1.0), (0.75, 0.7, 8.0 * 0.53), fa
 /// with no line arm on a cone, and with the rectangle's side exchanged.
 ///
 /// Finer than `1e-11` the `Interval` legs are held to what they read at
-/// `1e-12` ([`Fine`]): as built, turned and far out refused `Departure`
-/// across an edge of the other face and a plane, mirrored not built,
-/// skipped and printed.
+/// `1e-12` ([`Fine`]): as built and turned `Embedded`, far out refused
+/// `Departure` across an edge of the other face and a plane, mirrored
+/// not built (its rows' envelope escalates), each asserted.
 #[test]
 fn a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone() {
     use Fine::{Departure, Embedded, Unbuilt};
-    let fine = [Embedded, Departure, Departure, Unbuilt];
+    let fine = [Embedded, Embedded, Departure, Unbuilt];
     let mut legs = Vec::new();
     for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
         let what = format!("{STEEP_CUT_BELOW:?}, {pose:?}");

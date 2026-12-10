@@ -44726,7 +44726,8 @@ mod presentation_rows {
         [one, two]: [Point3<Interval>; 2],
     ) -> Boundary {
         let rim =
-            |(key, ends), ((carrier, span), row): ((Curve3<Interval>, (f64, f64)), ChartCurve)| {
+            |(key, ends): (u64, (u64, u64)),
+             ((carrier, span), row): ((Curve3<Interval>, (f64, f64)), ChartCurve)| {
                 Rim {
                     stated: None,
                     key: edge(key),
