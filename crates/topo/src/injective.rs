@@ -7564,9 +7564,7 @@ impl Trig {
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
                 over(trig(k, t), lever)
             }
-            // A torus's distance along a circle carries a root of a
-            // trigonometric polynomial, no `trig` form.
-            Psi::Carrier(Implicit::Torus { .. }) | Psi::Graph { .. } => None,
+            Psi::Graph { .. } => None,
         }
     }
 }
@@ -14877,15 +14875,6 @@ enum Implicit {
         sin: Interval,
         nappe: Interval,
     },
-    /// A torus or a spindle sheet: the distance from its meridian
-    /// circles' centres' circle, less the meridian radius `r`. `R` is
-    /// signed, negative on a lemon sheet ([`implicit_of`]).
-    Torus {
-        o: Point3<Interval>,
-        axis: UnitVec3<Interval>,
-        big_r: Interval,
-        r: Interval,
-    },
 }
 
 /// **The separator** `ψ`, metres.
@@ -14939,14 +14928,6 @@ impl Psi {
                 }
                 .height_and_distance(p);
                 rho * cos - nappe * h * sin
-            }
-            Self::Carrier(Implicit::Torus { o, axis, big_r, r }) => {
-                let (h, rho) = geom::Line {
-                    origin: o,
-                    dir: axis,
-                }
-                .height_and_distance(p);
-                ((rho - big_r).powi(2) + h.powi(2)).sqrt() - r
             }
             Self::Graph { .. } => return None,
         })
@@ -15004,17 +14985,6 @@ impl Psi {
                 radial(line.offset(p)).dot(square_to(axis.get(), v)) * cos
                     - axis.get().dot(v) / axis.get().norm() * (nappe * sin)
             }
-            Self::Carrier(Implicit::Torus { o, axis, big_r, .. }) => {
-                let line = geom::Line {
-                    origin: o,
-                    dir: axis,
-                };
-                let (h, rho) = line.height_and_distance(p);
-                let (across, up) = (rho - big_r, h);
-                (radial(line.offset(p)).dot(square_to(axis.get(), v)) * across
-                    + axis.get().dot(v) / axis.get().norm() * up)
-                    / (across.powi(2) + up.powi(2)).sqrt()
-            }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
     }
@@ -15038,9 +15008,7 @@ impl Psi {
     fn gradient_norm(&self) -> Interval {
         match *self {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
-            Self::Carrier(
-                Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
-            ) => at(1.0),
+            Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
             Self::Graph { m, t, slope, .. } => {
                 let per_component = (m - t * slope).norm();
@@ -15096,7 +15064,7 @@ impl Psi {
                 };
                 self.rate(p, a) + bend(line.offset(p), square_to(axis.get(), v)) * cos
             }
-            Self::Carrier(Implicit::Torus { .. }) | Self::Graph { .. } => return None,
+            Self::Graph { .. } => return None,
         })
     }
 
@@ -16145,18 +16113,6 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 nappe: at(if positive { 1.0 } else { -1.0 }),
             }
         }
-        Surface::Torus { frame, ring } => Implicit::Torus {
-            o: frame.origin(),
-            axis: frame.axis_unit(),
-            big_r: ring.major_radius(),
-            r: ring.minor_radius(),
-        },
-        Surface::Spindle { frame, sheet } => Implicit::Torus {
-            o: frame.origin(),
-            axis: frame.axis_unit(),
-            big_r: sheet.major_radius(),
-            r: sheet.minor_radius(),
-        },
         _ => return None,
     })
 }
