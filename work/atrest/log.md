@@ -363,3 +363,9 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - `link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term` (M): single FULL review on Fable 5.2 — derivative bookkeeping at a kink; execute the row before fixing.
   - `the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` (M): single FULL review on Fable 5.2 — certified curve-pair reach; the lane returns early if the count is undecidable in band, which would be a design question.
 - 2026-12-09 — (ATREST orchestrator) **`each-space-runs-its-census-between-arrivals` closed (PR 8799).** The lane's re-read found all four bullets built on main; the PR adds three witnesses, tests only. Tier re-set at adjudication from single FULL to the orchestrator's read: a tests-only diff with no `src` change, green gate and closure. `the-in-arrival-census-check-retires` stays parked on `boolean-door-runs-the-census-over-its-result` alone.
+- 2026-12-09 — (ATREST orchestrator) **`run-checks-panics-on-a-cut-of-an-instances-copy` closed (PR 8803).** Reviewed in two rounds on Fable 5.2:
+  - R1: MAJOR, the viewer twin of the panic; MINOR, part-ness inferred from a lookup failure.
+  - R2: mergeable, with MINOR 1 the interference half of the same rule left open. Fixed in the PR rather than filed, since it was a few lines with `through` in hand and failed quiet.
+  - The last pass merged on the orchestrator's read. Its one unrequested change (`through_part` drops a part's nested censuses) was checked: an instance's carry holds no census of its own, so `Carry::kept` is unchanged.
+  - Residue at P2: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+  - Contracts changed for siblings: `CopyRef` gains `node`/`through`; `Unwalked::InAPart`; `AtRestRow::at` is gone.

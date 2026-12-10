@@ -6912,6 +6912,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let copy = |n| editor_core::CopyRef {
         var: editor_core::VarId::new(0, tagged(n)),
         member: 0,
+        node: editor_core::RecipeNodeId(editor_core::MintId::new(0, tagged(n))),
+        through: None,
     };
     let interference = |overlap| editor_core::InterferenceFinding {
         a: copy(7),

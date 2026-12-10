@@ -1909,6 +1909,11 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
 pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// The variable the `⊔` read it through.
     pub read: crate::VarId,
+    /// **The instance it entered this document through**, where it is
+    /// a part's piece: its `read`, its names and its rows are then
+    /// spelled in the part's document, which this one does not resolve
+    /// them in. `None` for a piece of this document.
+    pub through: Option<crate::RecipeNodeId>,
     /// Its bodies in the holder's space, each at its place: one, or a
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
