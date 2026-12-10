@@ -1,0 +1,5 @@
+Designer B, round 1 (2026-12-10). Position: CHANGED to A's per-cell area floor alone, owned by the walk, no rate channel; C2 withdrawn. If a channel is ever needed, C's chart-coordinate cut licensed by B's claim; no measured row needs it.
+Runs: 48642817797 (floor + C2 sweep) vs 48632457344; 48643266657 (mesh) vs 48632480591. Floor+C2 = floor alone on every row's refusals (30° 0, r1_other 4, partial_windows 0, apex_down 4, virtual-apex box 0, 80°/across/along 0, r2 0, thousandth 0, millionth same rate); torus/ball/rods/holed plate Embedded; pins red: thousandth, millionth, bracket (floor's movement) + main's frustum cap.
+Diagnosis: A was short of halvings, not of the axis; with a per-cell floor the metric rule halves u in time. Torus chain finding stands as an argument against a channel.
+Q2: acceptable; verdict class unchanged; bounded by the pair budget; fix the lost refusal name (report the touching arm a budget-stopped lineage kept splitting) as a separate row; do not keep the shared 40 cap.
+Q3: the cut is the right carrier, B's claim the license; build neither now.

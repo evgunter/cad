@@ -15,3 +15,27 @@ Protocol `docs/DESIGN-FORK-PROTOCOL.md`. Dispatched 2026-12-10.
 
 Agreement on the final state: **no**. Reconciliation rounds follow (rule 5).
 Tokens as the harness reports them (first report): A 198,814; B (pending final count); C 181,599.
+
+Token counts, first report: B 243,826.
+
+## Round 1 (2026-12-10)
+
+Each designer was shown the other two first reports (orchestrator-condensed, with
+branches and run ids; a relaxation of "shown the others' latest reports", logged)
+and three questions. Positions:
+
+| label | position | final state |
+|---|---|---|
+| A | combined | the per-cell area floor carries every verdict; a grounded rate channel is an optional later cost unit (carried as a cut) |
+| B | changed | the per-cell area floor alone; C2 withdrawn; build no channel now |
+| C | changed | the per-cell area floor is the fix; C's cut withdrawn (it regressed 33 asks on the floor, run 48643326496); C2 optional cost unit later |
+
+**Converged** on the fork's question: the walk's depth floor is read off each
+cell's own area (2⁻⁴⁰ of its window) instead of one 40-deep count per pair; no
+rate-named axis in this change. They differ only on an optional later cost
+channel (A and C: worth a cost unit, 20–45% fewer splits on four apex rows; B:
+not needed), which is not this fork's final state. Not put to Ev: converged, no
+ratified text in the way (the floor's meaning is code documentation), the change
+can only move a refusal to `Embedded` where cells are genuinely signed, or move a
+refusal's kind.
+Tokens (harness, round 1 total): A 219,863; C 221,725; B pending.
