@@ -89,6 +89,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
     NameCarrier::Const("TUBE_STRADDLE"),
+    NameCarrier::Const("TUBE_STRADDLE_END"),
     // Whether a fold's arm sets a reach at both bounds
     // (`ReachBounds::above`).
     NameCarrier::Const("REACH_FOLD_BINDS"),

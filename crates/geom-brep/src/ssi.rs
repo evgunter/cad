@@ -550,17 +550,16 @@ pub enum SsiError {
         refused: u32,
     },
     /// Limb 3 decided the crossing angle zero over the narrowest rung's
-    /// chain: its zero-free lower bound lies inside the zero band, or an
-    /// enclosure that holds zero lies wholly inside it. The two branches
-    /// pass within the band of each other, a sliver (F6) at this
-    /// tolerance. An enclosure that holds zero and reaches past the band
-    /// proves nothing, and escalates instead
-    /// ([`SsiError::CertificateEscalated`] on [`SsiLimb::Tube`]).
+    /// chain: its transversality enclosure lies wholly inside the zero
+    /// band, both ends decided zero. The two branches pass within the
+    /// band of each other, a sliver (F6) at this tolerance. An enclosure
+    /// that does not clear the band but reaches past it proves nothing,
+    /// and escalates instead ([`SsiError::CertificateEscalated`] on
+    /// [`SsiLimb::Tube`], [`SsiError::tube_enclosure_undecided`]).
     TubeStraddles {
         /// The verdict on the chain's transversality: a dimensionless
         /// sine-like bound levered by the feature extent, so a length in
-        /// metres — the zero-free lower bound, or the far end of an
-        /// enclosure that holds zero.
+        /// metres — the enclosure's upper end.
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
@@ -1331,6 +1330,21 @@ impl core::fmt::Display for SsiError {
 impl std::error::Error for SsiError {}
 
 impl SsiError {
+    /// **Whether limb 3 escalated on a transversality enclosure it could
+    /// not decide** ([`certify::tube_enclosure_undecided`]): the tube's
+    /// failure to read the crossing, as against a decided sliver
+    /// ([`SsiError::TubeStraddles`]) or an in-band clearance.
+    #[must_use]
+    pub fn tube_enclosure_undecided(&self) -> bool {
+        matches!(
+            self,
+            Self::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                cause,
+            } if certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
