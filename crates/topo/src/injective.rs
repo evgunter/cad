@@ -3624,7 +3624,10 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
     }
-    let read = match (piece.local.edges.as_slice(), piece.local.vertices.is_empty()) {
+    let read = match (
+        piece.local.edges.as_slice(),
+        piece.local.vertices.is_empty(),
+    ) {
         (&[e], true) if curved_wall(piece.surface, piece.boundary, e) => {
             present_curved(piece, e, None, &[e], &[], band)
         }
@@ -3677,7 +3680,7 @@ fn face_side_of(
     } else {
         (lo, hi.min(g.hi()))
     };
-    (rows.0 <= rows.1).then(|| match axis {
+    (rows.0 <= rows.1).then_some(match axis {
         Axis::U => (rows, p.y),
         Axis::V => (p.x, rows),
     })
@@ -26819,9 +26822,9 @@ mod presentation_rows {
             top <= 0.7 + 1e-12,
             "the part stops at the rim, not at the cell's top 0.702: {top}"
         );
-        let (lo, hi) = across
-            .iter()
-            .fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.y.lo()), hi.max(p.y.hi())));
+        let (lo, hi) = across.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+            (lo.min(p.y.lo()), hi.max(p.y.hi()))
+        });
         for i in 0..=20 {
             for j in 0..=20 {
                 let x = u.0 + (u.1 - u.0) * f64::from(i) / 20.0;
