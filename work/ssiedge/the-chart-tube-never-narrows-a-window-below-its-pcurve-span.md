@@ -83,7 +83,9 @@ their `blocked_on`.
 
 ## 2026-12-10: the cleared ladder is another edge's; both cures are design
 
-Measured by the `ssiedge/lily8-chart-tube` lane, `ci-tour`, ε 1e-6,
+Measured by the `ssiedge/lily8-chart-tube` lane at `b0cbd034df`
+(before PR 8922's later limb-3 enclosure rule, `896179f3cc`, which is
+not re-measured here), `ci-tour`, ε 1e-6,
 with each `certify_branch` chart-arm call printed with its lane, its
 pcurve's span count, knot domain and end hulls, and its call stack.
 
