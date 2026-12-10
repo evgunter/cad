@@ -2,7 +2,7 @@
 id: a-creation-op-added-on-main-leaves-node-labels-red-until-a-branch-touches-it
 kind: issue
 title: node_labels' creation roster is closed by a hand-kept sample list in the slow set, so a creation op added on main leaves it red until a branch touches the row
-status: dispatched
+status: review
 opened: 2026-12-04
 priority: P3
 cost: E
