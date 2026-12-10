@@ -5595,11 +5595,7 @@ fn split_by<T: Real>(
         hints
             .iter()
             .find(|(hs, r, _)| {
-                *hs == s
-                    && r[0] < cell.u.1
-                    && cell.u.0 < r[1]
-                    && r[2] < cell.v.1
-                    && cell.v.0 < r[3]
+                *hs == s && r[0] < cell.u.1 && cell.u.0 < r[1] && r[2] < cell.v.1 && cell.v.0 < r[3]
             })
             .map(|h| h.2)
     };
