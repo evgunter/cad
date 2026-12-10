@@ -10162,7 +10162,7 @@ mod part_support_rows {
     use std::rc::Rc;
 
     use super::Hull;
-    use geom_core::{Interval, Point3, Real, Vec3};
+    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
     /// A quadrilateral spanning `x ∈ [lo, hi]` on the `x` axis, its
     /// first corner's `x` moved by `shift`.
