@@ -190,20 +190,17 @@ pub enum PlaneNurbsRefusal {
         /// door's words on it.
         margin: MarginDiag,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a genuine sliver of the operand pair
-    /// along the locus at this tolerance (F6: escalate, never guess).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the operand pair along the locus at this tolerance (F6): its
+    /// zero-free lower bound lies inside the zero band, or an enclosure
+    /// that holds zero lies wholly inside it. An enclosure that holds
+    /// zero and reaches past the band proves nothing, and escalates
+    /// ([`PlaneNurbsRefusal::Escalated`] on the tube).
     TubeStraddles {
-        /// The verdict on the transversality enclosure's **certified
-        /// clearance from zero**, levered — NOT a measurement of how far
-        /// the sliver straddles. An enclosure that contains zero has
-        /// certified clearance exactly `0.0` by construction (rung 3's
-        /// `zero_free_lower_bound`), and containing zero is what this
-        /// refusal reports, so the margin is `0.0` on every straddling
-        /// refusal and a small positive number only on the levered
-        /// rungs that failed the band instead. Read it as the bound the
-        /// certificate could prove, never as the geometry's own extent;
-        /// the informative companion is `boxes`.
+        /// The verdict on the chain's transversality, levered: the
+        /// zero-free lower bound, or the far end of an enclosure that
+        /// holds zero. A bound the certificate read, not the geometry's
+        /// own extent.
         verdict: Refused,
         /// How many boxes of the tube's chain the clearance above was
         /// certified over — the resolution the verdict was reached at.
@@ -766,9 +763,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
             },
             Self::TubeStraddles { verdict, boxes } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — a sliver of \
-                 the surface pair along the locus at this tolerance; the bound reads {:e} m, \
-                 which is what the certificate could prove and not the sliver's own extent",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a sliver of the \
+                 surface pair along the locus at this tolerance; the bound reads {:e} m, which \
+                 is what the certificate read and not the sliver's own extent",
                 crate::certify::TUBE_CROSSING_BOUND,
                 verdict.margin()
             ),
@@ -2866,10 +2863,9 @@ pub enum AnalyticRung3Refusal {
         /// The operand.
         operand: geom::SurfaceKind,
     },
-    /// The uniqueness tube's lower bound on the crossing angle is not
-    /// clear of the zero band — a sliver of the pair along the carrier
-    /// at this tolerance ([`PlaneNurbsRefusal::TubeStraddles`] reads the
-    /// same verdict).
+    /// The uniqueness tube decided the crossing angle zero — a sliver of
+    /// the pair along the carrier at this tolerance
+    /// ([`PlaneNurbsRefusal::TubeStraddles`] reads the same verdict).
     TubeStraddles {
         /// The verdict on the transversality's certified clearance.
         verdict: Refused,
@@ -3109,12 +3105,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
             ),
             Self::TubeStraddles { verdict, boxes } => write!(
                 f,
-                "{} is not clear of the zero band over {boxes} boxes of the chain — {}'s \
-                 enclosure straddles zero, from a near-tangency of the two surfaces along the \
-                 carrier or from the enclosure's slack; the bound reads {:e} m, which is what \
-                 the certificate could prove",
+                "{} lies inside the zero band over {boxes} boxes of the chain — a near-tangency \
+                 of the two surfaces along the carrier at this tolerance; the bound reads {:e} \
+                 m, which is what the certificate read",
                 crate::certify::TUBE_CROSSING_BOUND,
-                crate::certify::CROSSING_ANGLE,
                 verdict.margin()
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(

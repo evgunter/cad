@@ -732,7 +732,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.band,
             |states, limbs| {
                 let fitted = fit_states(self.sys, states)?;
-                // A node end's grading climbs while the tube straddles
+                // A node end's grading climbs while the tube's
+                // transversality is not proved, refused or undecided
                 // (Self::graded); every other refusal stands at once.
                 let mut level = 0;
                 loop {
@@ -747,7 +748,12 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     ) {
                         Ok(cert) => return Ok((carrier, pa, pb, cert)),
                         Err(certify::Located {
-                            error: SsiError::TubeStraddles { .. },
+                            error:
+                                SsiError::TubeStraddles { .. }
+                                | SsiError::CertificateEscalated {
+                                    limb: super::SsiLimb::Tube,
+                                    ..
+                                },
                             ..
                         }) if matches!(end, BranchEnd::Node { .. })
                             && level + 1 < NODE_GRADE_LEVELS =>

@@ -844,8 +844,8 @@ impl ChartPhi<'_> {
 /// derivative numerators' vector terms ([`CellNet::transverse_readings`],
 /// `∇f` over the window's box), so a rigid map that carries the partner with the wall moves
 /// the margin by its rounding width. `Ok(None)` when the stretch or
-/// `‖∇f‖` has no finite bound; `NaN` where `∇φ`'s enclosure is refused
-/// ([`tube_margin`]), which measured nothing.
+/// `‖∇f‖` has no finite bound; `Ok(Some(None))` where `∇φ`'s enclosure
+/// is refused ([`tube_margin`]), which measured nothing.
 ///
 /// # Errors
 ///
@@ -857,7 +857,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     phi: ChartPhi<'_>,
     rect: UvWindow,
     tangent: (f64, f64, f64),
-) -> Result<Option<f64>, SsiError> {
+) -> Result<Option<Option<Clearance>>, SsiError> {
     let (tx, ty, tn) = tangent;
     // e⊥ = (−t.y, t.x)/‖t‖; the transverse derivative of φ.
     let ex = Interval::point(-ty / tn);
@@ -893,18 +893,64 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     }
     // A lower bound over an upper bound stays one only rounded down.
     let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
-    Ok(Some(
-        tube_margin(phi).map_or(f64::NAN, |m| div_down(m, per)),
-    ))
+    Ok(Some(tube_margin(phi).map(|c| match c {
+        Clearance::Clear(m) => Clearance::Clear(div_down(m, per)),
+        Clearance::Straddles(i) => Clearance::Straddles(i / Interval::point(per)),
+    })))
+}
+
+/// **What a uniqueness tube's transversality enclosure proves of its
+/// distance from zero**, one box's or, folded by [`Clearance::least`],
+/// a chain's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Clearance {
+    /// The enclosure is zero-free: its certified distance from zero
+    /// ([`zero_free_lower_bound`]).
+    Clear(f64),
+    /// The enclosure holds zero, so it proves no distance from zero. It
+    /// is kept whole: a straddle is no measured margin of `0`, and the
+    /// verdict decides it as the enclosure it is.
+    Straddles(Interval),
+}
+
+impl Clearance {
+    /// The positive clearance, where the enclosure proved one.
+    pub(crate) fn clear(self) -> Option<f64> {
+        match self {
+            Self::Clear(m) if m > 0.0 => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The chain's reading of two of its boxes': a straddle over a
+    /// clearance, of two straddles the one nearer zero at its far end
+    /// (the narrower claim of a sliver), and of two clearances the
+    /// lesser.
+    pub(crate) fn least(self, other: Self) -> Self {
+        let reach = |i: Interval| i.lo().abs().max(i.hi().abs());
+        match (self, other) {
+            (Self::Clear(a), Self::Clear(b)) => Self::Clear(a.min(b)),
+            (Self::Straddles(a), Self::Straddles(b)) => {
+                Self::Straddles(if reach(b) < reach(a) { b } else { a })
+            }
+            (s @ Self::Straddles(_), Self::Clear(_)) | (Self::Clear(_), s @ Self::Straddles(_)) => {
+                s
+            }
+        }
+    }
 }
 
 /// A uniqueness tube's reading of one transversality enclosure: its
-/// certified distance from zero ([`zero_free_lower_bound`]), or `None`
-/// where the enclosure is refused. A refused enclosure measured
-/// nothing, so its rung is not probed; read as `0` it would be a
-/// sliver's margin.
-pub(crate) fn tube_margin(i: Interval) -> Option<f64> {
-    i.is_certified().then(|| zero_free_lower_bound(i))
+/// [`Clearance`], or `None` where the enclosure is refused. A refused
+/// enclosure measured nothing, so its rung is not probed.
+pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
+    i.is_certified().then(|| {
+        if i.lo() > 0.0 || i.hi() < 0.0 {
+            Clearance::Clear(zero_free_lower_bound(i))
+        } else {
+            Clearance::Straddles(i)
+        }
+    })
 }
 
 /// The certified distance of an enclosure from zero: `0` when it
@@ -2221,6 +2267,16 @@ pub(super) mod tests {
         margins: Vec<f64>,
     }
 
+    /// A chart margin's distance from zero, the rigid-map rows' reading
+    /// of it: a straddle's is `0`, and a refused enclosure's `NaN`.
+    fn mignitude(margin: Option<Clearance>) -> f64 {
+        match margin {
+            Some(Clearance::Clear(m)) => m,
+            Some(Clearance::Straddles(_)) => 0.0,
+            None => f64::NAN,
+        }
+    }
+
     /// The windows [`chart_readings`] reads the margin over: the whole
     /// domain, a sub-rectangle across span cells, and one cut inside a
     /// cell.
@@ -2245,9 +2301,10 @@ pub(super) mod tests {
         let margins = MARGIN_WINDOWS
             .into_iter()
             .map(|rect| {
-                chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
+                let margin = chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
                     .expect("no window is degenerate")
-                    .expect("every stretch is finite")
+                    .expect("every stretch is finite");
+                mignitude(margin)
             })
             .collect();
         ChartReadings {
@@ -2917,6 +2974,8 @@ pub(super) mod tests {
             )
             .expect("the window is not degenerate")
             .expect("the stretch is finite")
+            .and_then(Clearance::clear)
+            .unwrap_or(f64::NAN)
         };
         let (unit, large) = (margin(1.0), margin(100.0));
         for (r, m) in [(1.0, unit), (100.0, large)] {
@@ -2969,7 +3028,9 @@ pub(super) mod tests {
             (0.0, 1.0, 1.0),
         )
         .expect("the window is not degenerate")
-        .expect("the stretch is finite");
+        .expect("the stretch is finite")
+        .and_then(Clearance::clear)
+        .unwrap_or(f64::NAN);
         let least = (0..=20)
             .flat_map(|i| (0..=20).map(move |j| (f64::from(i) / 20.0, f64::from(j) / 20.0)))
             .map(|(x, y)| (x + 1.0) / (x + 1.0).hypot(y - 0.5))
@@ -3611,7 +3672,9 @@ pub(super) mod tests {
             let cut = plane([0.0, 0.0, sigma], [0.0, 0.0, 1.0]);
             let m = graph_margin(&c, &cut, b, Vec3::new(0.0, 1.0, 0.0));
             assert!(
-                tube_margin(m).is_some_and(|m| (m - half).abs() < 1e-2),
+                tube_margin(m)
+                    .and_then(Clearance::clear)
+                    .is_some_and(|m| (m - half).abs() < 1e-2),
                 "nappe {sigma}: the graph margin {m:?}, against |sin α| = {half}"
             );
         }

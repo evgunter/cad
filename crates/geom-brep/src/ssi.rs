@@ -549,17 +549,18 @@ pub enum SsiError {
         /// rest built no chain.
         refused: u32,
     },
-    /// Limb 3's lower bound on the crossing angle is not clear of the
-    /// zero band over the tube chain at any rung (its enclosure straddles
-    /// zero, or the bound lies inside the band). Either two branches pass
-    /// within the band of each other, a genuine sliver (F6), or the
-    /// enclosure's remaining slack does not resolve the pair; both
-    /// escalate, typed, never retried.
+    /// Limb 3 decided the crossing angle zero over the narrowest rung's
+    /// chain: its zero-free lower bound lies inside the zero band, or an
+    /// enclosure that holds zero lies wholly inside it. The two branches
+    /// pass within the band of each other, a sliver (F6) at this
+    /// tolerance. An enclosure that holds zero and reaches past the band
+    /// proves nothing, and escalates instead
+    /// ([`SsiError::CertificateEscalated`] on [`SsiLimb::Tube`]).
     TubeStraddles {
-        /// The verdict on the certified transversality clearance: a
-        /// dimensionless sine-like lower bound levered by the feature
-        /// extent, so a length in metres (zero when the enclosure
-        /// straddles).
+        /// The verdict on the chain's transversality: a dimensionless
+        /// sine-like bound levered by the feature extent, so a length in
+        /// metres — the zero-free lower bound, or the far end of an
+        /// enclosure that holds zero.
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
@@ -1055,8 +1056,8 @@ impl core::fmt::Display for SsiError {
             ),
             Self::TubeStraddles { verdict, boxes } => write!(
                 f,
-                "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound {:e} \
-                 m), so a second branch may lie inside the tube",
+                "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
+                 so a second branch may lie inside the tube",
                 crate::certify::TUBE_CROSSING_BOUND,
                 verdict.margin()
             ),
@@ -5951,8 +5952,8 @@ mod budget_tests {
     /// **A sliver pair refuses on few tries.** The two branches of
     /// [`bend_pair`] 1e-4 m apart, straight and then bending by
     /// `−½(u − ½)²`: the wall's slope across them is 1e-4, so no tube
-    /// around either is proved clear of the other and the certificate
-    /// refuses, at ε 1e-6. Each march's step is the curvature's, kept by
+    /// around either is proved clear of the other: the tube's enclosure
+    /// straddles, and the certificate escalates, at ε 1e-6. Each march's step is the curvature's, kept by
     /// its residual and restarted at twice the last kept, so the refusal
     /// comes under a budget of 40 tries a branch, every halving counted
     /// (20 spend it).
@@ -5979,8 +5980,13 @@ mod budget_tests {
             "20 tries a branch spend the budget"
         );
         match run(40) {
-            Err(SsiError::TubeStraddles { .. }) => {}
-            other => panic!("under 40 tries a branch: expected the tube's refusal, got {other:?}"),
+            Err(SsiError::CertificateEscalated {
+                limb: super::SsiLimb::Tube,
+                ..
+            }) => {}
+            other => {
+                panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
+            }
         }
     }
 }

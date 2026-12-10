@@ -323,7 +323,10 @@ A component outside the chain is C3's exhaustiveness obligation, a
 separate theorem. Refusal
 is typed, never a retry loop: an enclosure that does not clear the
 band at any rung escalates (`ssi_tube_transversality`,
-`SsiError::TubeStraddles`). Two branches passing within the band of
+`SsiError::CertificateEscalated` on the tube), and one decided inside
+the zero band refuses (`SsiError::TubeStraddles`). An enclosure that
+holds zero proves no bound, so it is never read as a margin of zero.
+Two branches passing within the band of
 each other is a genuine sliver of the operand pair, and escalation is
 correct for it, F6's ladder speaking. The enclosure's own remaining
 slack can straddle too, and escalates the same way. Hull bounds are an entry requirement: no schedule-max-only

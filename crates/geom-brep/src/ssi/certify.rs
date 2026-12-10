@@ -99,12 +99,15 @@
 //! Which rung speaks when none certifies is [`limb_three`]'s: the
 //! narrowest probed, as the most specific reading of the carrier.
 //!
-//! An enclosure that **straddles** zero at every rung escalates, typed,
-//! never retried: `ssi_tube_transversality` lands in `Sign::Zero` and
-//! refuses toward C7. Two branches passing within the band of each
-//! other is a genuine sliver of the operand pair, where F6's ladder says
-//! escalate; the enclosure's remaining slack can also straddle, and
-//! escalates the same way.
+//! An enclosure that **straddles** zero proves no bound, so it is never
+//! read as a margin of `0`: [`tube_transversality`] decides both of its
+//! ends, and it escalates, typed, never retried, unless the whole
+//! enclosure lies inside the zero band. Two branches passing within the
+//! band of each other is a genuine sliver of the operand pair, where
+//! F6's ladder says escalate; the enclosure's remaining slack can also
+//! straddle, and escalates the same way. A sliver decided — a lower
+//! bound or a whole enclosure inside the zero band — refuses
+//! `TubeStraddles` toward C7.
 //!
 //! # The witness is unchanged
 //!
@@ -126,10 +129,11 @@ use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::descent::{Descent, Work};
 use crate::dihedral::{decide_positive, decide_reported};
+use geom_core::k_stats::straddle;
 
 use super::enclose::{
-    Box3, ChartPhi, NurbsBoxes, UvWindow, chart_transverse_margin, graph_margin, tube_margin,
-    zero_free_lower_bound,
+    Box3, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin, graph_margin,
+    tube_margin, zero_free_lower_bound,
 };
 use super::exhaust::UvRect;
 use super::one_arc::{Shortfall, dominant_axis, one_arc, one_arc_r3};
@@ -1399,16 +1403,16 @@ fn box_chain<T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// One rung of either arm's probe: the tube it records, the chain's
-/// smallest zero-free margin (dimensionless, the `sin θ` scale), its box
-/// count, and, where the margin is zero-free, what the one-arc proof
+/// least [`Clearance`] (dimensionless, the `sin θ` scale), its box
+/// count, and, where the clearance is positive, what the one-arc proof
 /// found. `one_arc` is `None` where the chain is no graph, so the proof
 /// had no hypothesis; it never reads as proved where nothing was. The
-/// margin is `NaN` where a box's transversality enclosure was refused
-/// ([`Rung::unmeasured`]).
+/// clearance is `None` where a box's transversality enclosure was
+/// refused ([`Rung::unmeasured`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rung {
     pub(crate) tube: SsiTube<f64>,
-    pub(crate) margin: f64,
+    pub(crate) clearance: Option<Clearance>,
     pub(crate) boxes: u32,
     pub(crate) one_arc: Option<Result<(), Shortfall>>,
 }
@@ -1420,7 +1424,7 @@ impl Rung {
     fn unmeasured(tube: SsiTube<f64>) -> Self {
         Self {
             tube,
-            margin: f64::NAN,
+            clearance: None,
             boxes: 0,
             one_arc: None,
         }
@@ -1437,7 +1441,7 @@ fn box_graph_margin<T: CertifiedBounds>(
     s2: &Surface<T>,
     bx: Box3,
     e: Vec3<T>,
-) -> Option<f64> {
+) -> Option<Clearance> {
     tube_margin(graph_margin(s1, s2, bx, e))
 }
 
@@ -1465,7 +1469,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     if chain.is_empty() {
         return None;
     }
-    let mut worst = f64::INFINITY;
+    let mut worst = Clearance::Clear(f64::INFINITY);
     let mut prev: Option<Box3> = None;
     let mut padded = Vec::with_capacity(chain.len());
     for (raw, e, _) in chain.iter() {
@@ -1484,16 +1488,14 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         let Some(m) = box_graph_margin(s1, s2, bx, *e) else {
             return Some(Rung::unmeasured(SsiTube::Spatial { radius }));
         };
-        if m < worst {
-            worst = m;
-        }
+        worst = worst.least(m);
     }
     let axis =
         |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| geom::mid_param(c.lo(), c.hi())));
     let (Some((_, e0, _)), Some((_, e1, _))) = (chain.first(), chain.last()) else {
         return None;
     };
-    let one_arc = (worst > 0.0).then(|| {
+    let one_arc = worst.clear().map(|_| {
         one_arc_r3(
             s1,
             s2,
@@ -1505,7 +1507,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     #[allow(clippy::cast_possible_truncation)]
     Some(Rung {
         tube: SsiTube::Spatial { radius },
-        margin: worst,
+        clearance: Some(worst),
         boxes: chain.len() as u32,
         one_arc,
     })
@@ -1782,7 +1784,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         pad_v: pad.1,
         nodes,
     };
-    let mut worst = f64::INFINITY;
+    let mut worst = Clearance::Clear(f64::INFINITY);
     let mut probed = Vec::with_capacity(windows.len());
     for w in windows {
         let ((u0, u1), (v0, v1)) = (w.rect.u, w.rect.v);
@@ -1816,18 +1818,16 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         let Some(margin) = chart_transverse_margin(boxes, phi, rect, (tx, ty, tn))? else {
             return Ok(None);
         };
-        if margin.is_nan() {
+        let Some(margin) = margin else {
             return Ok(Some(Rung::unmeasured(tube)));
-        }
-        if margin < worst {
-            worst = margin;
-        }
+        };
+        worst = worst.least(margin);
         probed.push((w, (-ty / tn, tx / tn)));
     }
     if probed.is_empty() {
         return Ok(None);
     }
-    let one = (worst > 0.0).then(|| {
+    let one = worst.clear().map(|_| {
         let domain = boxes.domain();
         // An `Undecided` here stays unnamed: past the side arm it may come
         // from that arm's own in-band readings, which are indeterminate.
@@ -1836,7 +1836,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     #[allow(clippy::cast_possible_truncation)]
     Ok(Some(Rung {
         tube,
-        margin: worst,
+        clearance: Some(worst),
         boxes: probed.len() as u32,
         one_arc: one,
     }))
@@ -1927,7 +1927,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
         let (da, db) = (pa.deriv(t), pb.deriv(t));
         super::four::scaled_unit([da.x.hi(), da.y.hi(), db.x.hi(), db.y.hi()], speeds)
     };
-    let mut worst = f64::INFINITY;
+    let mut worst = Clearance::Clear(f64::INFINITY);
     let mut boxes = Vec::with_capacity(chain.len());
     for (x, mid) in chain {
         // A chain box's midpoint steers which determinant is asked: a
@@ -1940,7 +1940,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
         let Some(m) = tube_margin(graph_margin(&pair, x, e)) else {
             return Some(Rung::unmeasured(SsiTube::TwoChart { rung, pad_a, pad_b }));
         };
-        worst = worst.min(m);
+        worst = worst.least(m);
         boxes.push(x);
     }
     // An end's state is a point the one-arc proof looks for inside an
@@ -1956,7 +1956,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     let [Some(e0), Some(e1)] = [t0, t1].map(tangent) else {
         return None;
     };
-    let one = (worst > 0.0).then(|| {
+    let one = worst.clear().map(|_| {
         let ends = [(t0, e0), (t1, e1)].map(|(t, raw)| {
             let e: [f64; 4] = core::array::from_fn(|k| raw[k] / speeds[k]);
             (state(t), dominant(&pair, e))
@@ -1983,7 +1983,7 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     #[allow(clippy::cast_possible_truncation)]
     Some(Rung {
         tube: SsiTube::TwoChart { rung, pad_a, pad_b },
-        margin: worst,
+        clearance: Some(worst),
         boxes: boxes.len() as u32,
         one_arc: one,
     })
@@ -2195,7 +2195,10 @@ pub(crate) fn coarse_tube_spans(
     box_chain(carrier)
         .into_iter()
         .filter(|(raw, e, _)| {
-            raw.width() > up && !box_graph_margin(s1, s2, raw.pad(up), *e).is_some_and(|m| m > 0.0)
+            raw.width() > up
+                && box_graph_margin(s1, s2, raw.pad(up), *e)
+                    .and_then(Clearance::clear)
+                    .is_none()
         })
         .map(|(_, _, (lo, hi))| RefusedSpan { lo, hi })
         .collect()
@@ -2326,27 +2329,27 @@ fn limb_three<T: Decide>(
     }
     let mut not_one_arc = 0u32;
     let mut refused = 0u32;
-    let mut narrowest: Option<Rung> = None;
+    let mut narrowest: Option<(Rung, Clearance)> = None;
     for radius in ladder.iter().copied() {
         let Some(rung) = probe(radius)? else {
             continue;
         };
-        if rung.margin.is_nan() {
+        let Some(clearance) = rung.clearance else {
             refused += 1;
             continue;
-        }
-        match (rung.margin > 0.0, rung.one_arc) {
+        };
+        match (clearance.clear().is_some(), rung.one_arc) {
             (true, Some(Ok(()))) => {
-                let t = tube_transversality(rung.margin, extent, rung.boxes, band)?;
+                let t = tube_transversality(clearance, extent, rung.boxes, band)?;
                 return Ok((rung, t));
             }
             // A graph whose proof did not run never reads as proved.
             (true, _) => not_one_arc += 1,
             (false, _) => {}
         }
-        narrowest = Some(rung);
+        narrowest = Some((rung, clearance));
     }
-    let Some(rung) = narrowest else {
+    let Some((rung, clearance)) = narrowest else {
         // Rungs were offered and none answered. Structural, and it
         // carries no margin: nothing was ever measured, so there is no
         // honest number to report.
@@ -2356,11 +2359,11 @@ fn limb_three<T: Decide>(
             refused,
         });
     };
-    let shortfall = match (rung.margin > 0.0, rung.one_arc) {
+    let shortfall = match (clearance.clear().is_some(), rung.one_arc) {
         (true, Some(Err(shortfall))) => shortfall,
         (true, _) => Shortfall::Undecided,
         (false, _) => {
-            let t = tube_transversality(rung.margin, extent, rung.boxes, band)?;
+            let t = tube_transversality(clearance, extent, rung.boxes, band)?;
             return Ok((rung, t));
         }
     };
@@ -2831,32 +2834,65 @@ fn node_ends<T: CertifiedBounds>(
     })
 }
 
-/// Limb 3's verdict on the chosen rung. `clearance` is interval
-/// arithmetic's zero-free lower bound (`f64`, C9) and `arm` the caller's
-/// scalar, so the product — the number the trilean classifies — is
-/// scalar-typed. The refusal carries the verdict and the reporting
-/// margin the classifier saw. Its `Negative` arm is unreachable while
-/// `arm` is positive: `zero_free_lower_bound` never returns a negative
-/// clearance.
+/// Limb 3's verdict on the chosen rung. A [`Clearance::Clear`] is
+/// interval arithmetic's zero-free lower bound (`f64`, C9) and `arm` the
+/// caller's scalar, so the product — the number the trilean classifies —
+/// is scalar-typed; it passes, or the band decides it in the band or
+/// zero. A [`Clearance::Straddles`] proves no bound: each end of its
+/// enclosure is levered and decided, and the two either agree on zero,
+/// the whole enclosure inside the zero band (a sliver, decided on its
+/// far end), or straddle the band, which escalates with the enclosure
+/// as its margin (`ssi_tube_transversality_straddle`). The refusal carries the verdict
+/// and the reporting margin the classifier saw. Its `Negative` arm is
+/// unreachable while `arm` is positive: a clearance is never negative,
+/// and a straddle's negative end only straddles.
 fn tube_transversality<T: Decide>(
-    clearance: f64,
+    clearance: Clearance,
     arm: T,
     boxes: u32,
     band: Band,
 ) -> Result<T, SsiError> {
     // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
-    let transversality = Margin::levered(
-        T::from_computed(clearance),
-        geom_core::Lever::unsourced(arm),
-    );
-    match band_verdict("ssi_tube_transversality", transversality, band) {
-        None => Ok(transversality.value()),
-        Some(BandVerdict::Refused(verdict)) => Err(SsiError::TubeStraddles { verdict, boxes }),
-        Some(BandVerdict::Undecided(cause)) => Err(SsiError::CertificateEscalated {
+    let arm = geom_core::Lever::unsourced(arm);
+    let verdict = match clearance {
+        Clearance::Clear(clearance) => {
+            let transversality = Margin::levered(T::from_computed(clearance), arm);
+            match band_verdict("ssi_tube_transversality", transversality, band) {
+                None => return Ok(transversality.value()),
+                Some(verdict) => verdict,
+            }
+        }
+        Clearance::Straddles(i) => {
+            let end = |x: f64| {
+                decide_reported(
+                    "ssi_tube_transversality",
+                    Margin::bound_levered(x, arm),
+                    band,
+                )
+            };
+            match (end(i.lo()), end(i.hi())) {
+                (Err(cause), _) | (_, Err(cause)) => BandVerdict::Undecided(cause),
+                // The lower end is never positive nor the upper negative,
+                // so the two agree only on zero.
+                (Ok(lower), Ok(upper)) => match crate::recourse::Refused::of(upper, band) {
+                    Some(verdict) if lower.sign == upper.sign => BandVerdict::Refused(verdict),
+                    _ => BandVerdict::Undecided(straddle(
+                        "ssi_tube_transversality_straddle",
+                        lower,
+                        upper,
+                        band,
+                    )),
+                },
+            }
+        }
+    };
+    Err(match verdict {
+        BandVerdict::Refused(verdict) => SsiError::TubeStraddles { verdict, boxes },
+        BandVerdict::Undecided(cause) => SsiError::CertificateEscalated {
             limb: SsiLimb::Tube,
             cause,
-        }),
-    }
+        },
+    })
 }
 
 #[cfg(test)]
@@ -2988,14 +3024,14 @@ mod tests {
     /// **Limb 3's construction site carries the verdict and the margin
     /// it classified.** A clearance inside the zero band refuses `Zero`
     /// with the reporting margin the classifier saw — the levered
-    /// clearance, positive or exactly zero: a point at `f64`, a point
-    /// enclosure at `Interval` — and a clear one passes. `Negative` has
-    /// no row: the clearance is never negative (`zero_free_lower_bound`)
-    /// and the arm is positive.
+    /// clearance: a point at `f64`, a point enclosure at `Interval` — and
+    /// a clear one passes. A straddling enclosure wholly inside the zero
+    /// band refuses `Zero` on its far end. `Negative` has no row: the
+    /// clearance is never negative and the arm is positive.
     #[test]
-    #[allow(clippy::unwrap_used, clippy::panic)]
+    #[allow(clippy::unwrap_used)]
     fn the_tube_site_carries_its_verdict_and_margin() {
-        use super::{SsiError, tube_transversality};
+        use super::{Clearance, SsiError, tube_transversality};
         use crate::recourse::{Classified, Refused};
         use geom_core::interval::certification::Certification;
         use geom_core::{Band, Interval, MarginDiag};
@@ -3006,23 +3042,24 @@ mod tests {
             Err(other) => panic!("not the tube's refusal: {other}"),
         };
         let zero = |margin| Some(Refused::Zero(Classified { margin, band }));
+        let sliver = Clearance::Straddles(Interval::from_bounds(-1e-10, 2.5e-10));
         for (clearance, arm, levered) in [
-            (5e-10, 1.0, Some(5e-10)),
-            (2.5e-10, 2.0, Some(5e-10)),
-            (0.0, 1.0, Some(0.0)),
-            (1e-6, 1.0, None),
+            (Clearance::Clear(5e-10), 1.0, Some(5e-10)),
+            (Clearance::Clear(2.5e-10), 2.0, Some(5e-10)),
+            (sliver, 2.0, Some(5e-10)),
+            (Clearance::Clear(1e-6), 1.0, None),
         ] {
             let at_f64 = tube_transversality(clearance, arm, 4, band);
             assert_eq!(
                 verdict(at_f64.map(|_| ())),
                 levered.and_then(|m| zero(MarginDiag::value(m))),
-                "f64: {clearance:e} at {arm}"
+                "f64: {clearance:?} at {arm}"
             );
             let at_interval = tube_transversality(clearance, Interval::point(arm), 4, band);
             assert_eq!(
                 verdict(at_interval.map(|_| ())),
                 levered.and_then(|m| zero(MarginDiag::enclosure(m, m))),
-                "Interval: {clearance:e} at {arm}"
+                "Interval: {clearance:?} at {arm}"
             );
         }
     }
@@ -3219,9 +3256,12 @@ mod tests {
             .expect("the unit patch's chart is not degenerate")
             .expect("the probe must reach a verdict");
             assert!(
-                probe.margin > 0.0,
-                "certified normal gave margin {}",
-                probe.margin
+                probe
+                    .clearance
+                    .and_then(crate::ssi::enclose::Clearance::clear)
+                    .is_some(),
+                "certified normal gave clearance {:?}",
+                probe.clearance
             );
             assert!(probe.boxes > 0, "no span was probed: the row is vacuous");
             assert_eq!(
@@ -3980,7 +4020,14 @@ mod tests {
                 Some(Ok(())),
                 "branch {i}: the recorded pad's chain is not one arc"
             );
-            let (margin, boxes) = (probe.margin, probe.boxes);
+            let (Some(margin), boxes) = (
+                probe
+                    .clearance
+                    .and_then(crate::ssi::enclose::Clearance::clear),
+                probe.boxes,
+            ) else {
+                panic!("branch {i}: the recorded pad proved one arc with no clearance");
+            };
             // Unsourced lever: the production row's own arm, `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
             let levered =
                 Margin::levered(margin, geom_core::Lever::unsourced(domain.extent)).value();
@@ -4002,7 +4049,12 @@ mod tests {
             )
             .unwrap();
             assert!(
-                at_fold.is_none_or(|c| c.margin.to_bits() != margin.to_bits()),
+                at_fold.is_none_or(|c| {
+                    c.clearance
+                        .and_then(crate::ssi::enclose::Clearance::clear)
+                        .map(f64::to_bits)
+                        != Some(margin.to_bits())
+                }),
                 "FIXTURE: branch {i}'s margin does not depend on the pad, so the \
                  agreement above says nothing about which pad was probed"
             );
@@ -4042,18 +4094,18 @@ mod tests {
     /// reads `first` and every narrower one `rest`.
     #[allow(clippy::unwrap_used)]
     fn ladder_of(
-        first: (f64, Option<Result<(), super::Shortfall>>),
-        rest: (f64, Option<Result<(), super::Shortfall>>),
+        first: (super::Clearance, Option<Result<(), super::Shortfall>>),
+        rest: (super::Clearance, Option<Result<(), super::Shortfall>>),
     ) -> Result<(super::Rung, f64), crate::ssi::SsiError> {
         use super::{Rung, SsiTube, limb_three};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let mut widest = true;
         limb_three((1.0, 1.0), band, |radius| {
-            let (margin, one_arc) = if widest { first } else { rest };
+            let (clearance, one_arc) = if widest { first } else { rest };
             widest = false;
             Ok(Some(Rung {
                 tube: SsiTube::Spatial { radius },
-                margin,
+                clearance: Some(clearance),
                 boxes: 4,
                 one_arc,
             }))
@@ -4066,7 +4118,7 @@ mod tests {
     /// proof as proved.
     #[test]
     fn a_graph_with_no_proof_is_not_proved_one_arc() {
-        let got = ladder_of((0.5, None), (0.5, None));
+        let got = ladder_of((CLEAR, None), (CLEAR, None));
         assert!(
             matches!(
                 got,
@@ -4079,18 +4131,42 @@ mod tests {
         );
     }
 
+    /// A clearance well past the band.
+    const CLEAR: super::Clearance = super::Clearance::Clear(0.5);
+
+    /// A straddling enclosure whose ends lie past the band either side.
+    fn straddle() -> super::Clearance {
+        super::Clearance::Straddles(geom_core::Interval::from_bounds(-0.5, 0.5))
+    }
+
     /// **The narrowest rung speaks.** A wide rung that is a graph but
     /// not one arc, and narrower rungs that all straddle: the straddle is
-    /// the more specific reading of the same carrier, and its band
-    /// verdict is the refusal.
+    /// the more specific reading of the same carrier, and its verdict is
+    /// the refusal — undecided, since an enclosure that holds zero proves
+    /// nothing, its margin the enclosure levered. Red under a straddle
+    /// read as a measured margin of zero, which decides `Zero` and
+    /// refuses `TubeStraddles`.
     #[test]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, clippy::panic)]
     fn a_narrower_straddle_speaks_over_a_wider_rung_not_one_arc() {
         use super::Shortfall;
-        let got = ladder_of((0.5, Some(Err(Shortfall::Count(4)))), (0.0, None));
-        assert!(
-            matches!(got, Err(crate::ssi::SsiError::TubeStraddles { .. })),
-            "{got:?}"
+        use geom_core::MarginDiag;
+        let got = ladder_of((CLEAR, Some(Err(Shortfall::Count(4)))), (straddle(), None));
+        let Err(crate::ssi::SsiError::CertificateEscalated {
+            limb: crate::ssi::SsiLimb::Tube,
+            cause,
+        }) = got
+        else {
+            panic!("a straddle is not decided: {got:?}");
+        };
+        assert_eq!(
+            (cause.margin, cause.predicate, cause.terminal_sliver),
+            (
+                MarginDiag::enclosure(-0.5, 0.5),
+                Some("ssi_tube_transversality_straddle"),
+                false
+            ),
+            "the escalation carries the straddling enclosure: {cause:?}"
         );
     }
 
@@ -4103,7 +4179,7 @@ mod tests {
         use super::{OneArcRefusal, Shortfall, tube_ladder};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let rungs = tube_ladder(1.0, band).count() as u32;
-        let got = ladder_of((0.0, None), (0.5, Some(Err(Shortfall::Unlinked))));
+        let got = ladder_of((straddle(), None), (CLEAR, Some(Err(Shortfall::Unlinked))));
         assert!(
             matches!(
                 got,
@@ -4123,8 +4199,8 @@ mod tests {
     fn an_undecided_walk_escalates_through_the_funnel() {
         use super::{OneArcRefusal, Shortfall};
         let got = ladder_of(
-            (0.5, Some(Err(Shortfall::Undecided))),
-            (0.5, Some(Err(Shortfall::Undecided))),
+            (CLEAR, Some(Err(Shortfall::Undecided))),
+            (CLEAR, Some(Err(Shortfall::Undecided))),
         );
         let Err(crate::ssi::SsiError::TubeNotOneArc {
             cause: OneArcRefusal::Undecided(cause),
@@ -4403,22 +4479,23 @@ mod tests {
     }
 
     /// **A tube reads a refused enclosure as no reading**, a straddling
-    /// one as zero, and a clear one as its distance from zero.
+    /// one as the enclosure it is, never a clearance, and a clear one as
+    /// its distance from zero.
     #[test]
     fn the_tube_margin_tells_a_refusal_from_a_straddle() {
-        use super::tube_margin;
-        use geom_core::Interval;
+        use super::{Clearance, tube_margin};
         use geom_core::interval::certification::Certification;
-        assert_eq!(tube_margin(Interval::refused()), None, "refused");
-        assert_eq!(
-            tube_margin(Interval::from_bounds(-1.0, 2.0)),
-            Some(0.0),
-            "straddle"
+        use geom_core::{Bounds, Interval};
+        assert!(tube_margin(Interval::refused()).is_none(), "refused");
+        let straddle = tube_margin(Interval::from_bounds(-1.0, 2.0));
+        assert!(
+            matches!(straddle, Some(Clearance::Straddles(i)) if (Bounds::lo(i), Bounds::hi(i)) == (-1.0, 2.0)),
+            "straddle: {straddle:?}"
         );
-        assert_eq!(
-            tube_margin(Interval::from_bounds(-3.0, -0.5)),
-            Some(0.5),
-            "clear"
+        let clear = tube_margin(Interval::from_bounds(-3.0, -0.5));
+        assert!(
+            matches!(clear, Some(Clearance::Clear(0.5))),
+            "clear: {clear:?}"
         );
     }
 
@@ -4712,11 +4789,11 @@ mod node_end_rows {
     /// settle reaches. A chain along `v = ½` halving toward the node
     /// and ending on it certifies, its end the node's. The same chain
     /// carried on past the node by twenty band escalations or a
-    /// centimetre, or turning onto `u = ½` within its last span, refuses:
-    /// limb 3's transverse enclosure straddles at the node, which no node
-    /// box waives. Ending short of it by 1.56 cm, it is an arc's end and
+    /// centimetre, or turning onto `u = ½` within its last span,
+    /// escalates: limb 3's transverse enclosure straddles at the node,
+    /// which no node box waives. Ending short of it by 1.56 cm, it is an arc's end and
     /// no node's. One span onto the node is the node's just inside that
-    /// cap and refuses just past it, on the saddles of least singular
+    /// cap and escalates just past it, on the saddles of least singular
     /// value 1 and 4, at every band.
     ///
     /// Red against: the node box read over the end span's reach with no
@@ -4762,8 +4839,14 @@ mod node_end_rows {
         for (what, pts) in refusals {
             let got = certified(&pts);
             assert!(
-                matches!(got, Err(SsiError::TubeStraddles { .. })),
-                "{what}: refuses at the node, not {got:?}"
+                matches!(
+                    got,
+                    Err(SsiError::CertificateEscalated {
+                        limb: crate::ssi::SsiLimb::Tube,
+                        ..
+                    })
+                ),
+                "{what}: escalates at the node, not {got:?}"
             );
         }
         // The farthest an end span may reach from the node, in chart
@@ -4788,8 +4871,15 @@ mod node_end_rows {
             );
             let past = onto(1.01 * cap);
             assert!(
-                matches!(past, Err(SsiError::TubeStraddles { .. })),
-                "σ {sigma}: one span reaching 1.01 of the cap {cap:e} refuses at the node: {past:?}"
+                matches!(
+                    past,
+                    Err(SsiError::CertificateEscalated {
+                        limb: crate::ssi::SsiLimb::Tube,
+                        ..
+                    })
+                ),
+                "σ {sigma}: one span reaching 1.01 of the cap {cap:e} escalates at the node: \
+                 {past:?}"
             );
         }
     }

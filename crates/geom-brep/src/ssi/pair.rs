@@ -1370,6 +1370,10 @@ mod r2_ellipse_rows {
             }
             Err(
                 SsiError::TubeStraddles { .. }
+                | SsiError::CertificateEscalated {
+                    limb: crate::ssi::SsiLimb::Tube,
+                    ..
+                }
                 | SsiError::TubeNotOneArc { .. }
                 | SsiError::SelfCrossingLocus { .. },
             ) => {}
