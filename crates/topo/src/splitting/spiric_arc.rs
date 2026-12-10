@@ -21,7 +21,8 @@ use crate::geometry::SurfaceKey;
 use crate::splitting::pieced_arc::{PieceBall, PiecedArc};
 
 /// A spiric oval: [`geom::Curve3::Spiric`]'s data, named so that a
-/// [`SpiricArc`] can only be built from one.
+/// [`SpiricArc`] can only be built from one. The one home of a spiric's
+/// data in topo: the ring lane's oval arc (`ring_path`) holds one too.
 #[derive(Clone, Copy)]
 pub(crate) struct Oval<T: geom_core::Real> {
     /// The stored spiric's frame, carried.
@@ -29,6 +30,33 @@ pub(crate) struct Oval<T: geom_core::Real> {
     /// The stored spiric's ring, its torus's.
     pub(crate) ring: geom::RingTorus<T>,
     pub(crate) offset: T,
+}
+
+impl<T: geom_core::Real> Oval<T> {
+    /// The oval a spiric carrier is; `None` on any other kind.
+    pub(crate) fn of(carrier: &geom::Curve3<T>) -> Option<Self> {
+        match *carrier {
+            geom::Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Some(Self {
+                frame,
+                ring,
+                offset,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The oval's carrier.
+    pub(crate) fn carrier(&self) -> geom::Curve3<T> {
+        geom::Curve3::Spiric {
+            frame: self.frame,
+            ring: self.ring,
+            offset: self.offset,
+        }
+    }
 }
 
 /// An arc of a spiric oval.
@@ -62,12 +90,7 @@ impl<T: Decide> SpiricArc<T> {
 
     /// The oval's carrier.
     fn carrier(&self) -> geom::Curve3<T> {
-        let o = self.oval;
-        geom::Curve3::Spiric {
-            frame: o.frame,
-            ring: o.ring,
-            offset: o.offset,
-        }
+        self.oval.carrier()
     }
 
     /// The point at carrier parameter `v`.
@@ -348,11 +371,7 @@ mod tests {
             geom::mid_param(va, vb),
             h,
         );
-        let c = geom::Curve3::Spiric {
-            frame: k.oval.frame,
-            ring: k.oval.ring,
-            offset: k.oval.offset,
-        };
+        let c = k.oval.carrier();
         let (mut s, mut a) = (0.0_f64, 0.0_f64);
         for i in 0..=samples {
             let v = va + (vb - va) * f64::from(i) / f64::from(samples);
