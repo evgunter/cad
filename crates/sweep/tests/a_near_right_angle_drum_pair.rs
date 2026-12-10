@@ -152,30 +152,29 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// and its partner's part there is bounded by the section, a row no
 /// carrier signs (`injective::unsigned_by_row`): no arm reads the cells
 /// holding that vertex at any depth, so the walk refuses on reaching
-/// them, under 256 splits in at the default band. Read at the depth floor
-/// instead, each ask took over 1,000 splits to the same refusal.
+/// them. [`EARLY`] tells that refusal from the same refusal read at the
+/// depth floor.
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
     // Pinned red at 1e-12: the union itself refuses its sector side there,
     // its bound reaching the charged reading
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
-    // Pinned red at 1e-6: the ask refuses past the row's split ceiling
-    // (`work/embedwalk/the-drum-unions-ask-refuses-past-its-split-ceiling-at-1e-6.md`).
-    let eps = Tol::witness().eps();
-    // The pins hold `A ∪ B`'s stop alone.
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
-        &["A ∪ B: builds, got CurvedSectorSideUnsupported"]
-    } else {
-        &["A ∪ B: refuses where the stuck wall meets the row, not at the depth floor: 265 splits"]
-    };
+    // The pin holds `A ∪ B`'s stop alone.
     test_utils::pinned_red::row(
-        eps,
-        &[1e-6, 1e-12],
+        Tol::witness().eps(),
+        &[1e-12],
         "the microradian union's ask",
-        says,
+        &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
         unions_ask_refuses_early,
     );
 }
+
+/// **The most splits an early refusal takes.** Each order's ask refuses
+/// early in 221 to 278 splits at the default band and at 1e-6, and at the
+/// depth floor in 935 to 1,630 (`unsigned_by_row` acting nowhere). 512
+/// sits about 1.8 times past the most of the first and short of the least
+/// of the second.
+const EARLY: usize = 512;
 
 fn unions_ask_refuses_early() {
     let tol = Tol::witness();
@@ -205,7 +204,7 @@ fn unions_ask_refuses_early() {
             report.verdict
         );
         assert!(
-            report.receipt.splits <= 256,
+            report.receipt.splits <= EARLY,
             "{label}: refuses where the stuck wall meets the row, not at the depth floor: {} \
              splits",
             report.receipt.splits
