@@ -6,11 +6,12 @@ priority-seam cut across the infra group (`work/green/log.md`).
 ## State
 
 No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
-of 2026-12-09 closed every P0 and P1 row: the tiered closure gate (seen
+of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
+(the near-square rod minus a box): the tiered closure gate (seen
 firing with its scope), three closure.yml reds (one pncad doctest, fixed
 on main), and four sweep reds, by re-pin where main's new reading is
 right and by `pinned_red::row` with the fix filed on its owner where it
-is a miss (PRs 8793, 8802, 8805). What a pin of a typed escalation owes:
+is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
 its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.

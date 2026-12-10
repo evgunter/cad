@@ -578,11 +578,15 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
 /// general image with a crease (a double knot at degree 2) at `0.4`,
 /// read at an interior point, at the crease and at the domain's end, at
 /// both scalars, and a projected net on a plane's chart read at a break
-/// and at its knot. At a point away from a crease the box is the one
-/// derivative, within a one-sided chord's slope of it; at the crease it
-/// holds the slope of a chord on either side, which differ. Red if a
-/// point is read as a stretch of no width (`NetUnbounded`), or by one
-/// side alone.
+/// and at its knot, and over a span ending exactly on the break. At a
+/// point away from a crease the box is the one derivative, within a
+/// one-sided chord's slope of it; at the crease it holds the slope of a
+/// chord on either side, which differ, and is no wider than their
+/// spread, and read from one side ([`Pcurve::rate_from`]) it is that
+/// side's alone. The span ending on the break reads the piece past it at
+/// the break and holds the chords on both sides. Red if a point is read
+/// as a stretch of no width (`NetUnbounded`), by one side alone, as a
+/// box degraded past the two sides, or from the side not asked.
 #[test]
 fn a_net_image_read_at_a_point_holds_its_derivative_there() {
     const H: f64 = 1e-7;
@@ -636,6 +640,30 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
                 (below[0] - above[0]).abs() > 0.1,
                 "the two sides' slopes differ at the crease: {below:?} {above:?}"
             );
+            let w = at_f64(&image)(t, t).unwrap_or_else(|e| panic!("the crease is read: {e:?}"));
+            for (axis, r) in w.iter().enumerate() {
+                let spread = (below[axis] - above[axis]).abs();
+                assert!(
+                    r.1 - r.0 <= spread + 1e-4,
+                    "the crease's axis {axis} box {r:?} is no wider than the sides' spread {spread}"
+                );
+            }
+            for (side, chord) in [
+                (geom::ParamSide::Below, below),
+                (geom::ParamSide::Above, above),
+            ] {
+                let w = image
+                    .rate_from(t, side)
+                    .unwrap_or_else(|e| panic!("the crease from {side:?} is read: {e:?}"));
+                let w = [(w.u_min, w.u_max), (w.v_min, w.v_max)];
+                holds(&format!("from {side:?} at the crease"), w, chord, 1e-5);
+                for (axis, r) in w.iter().enumerate() {
+                    assert!(
+                        r.1 - r.0 <= 1e-12,
+                        "from {side:?}, axis {axis} is that side's one value: {r:?}"
+                    );
+                }
+            }
         }
     }
     let turning = turning_net(&[1.0, 1.0, 20.0, 1.0]);
@@ -655,6 +683,12 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
         };
         holds(&format!("projected at {t}"), w, chord(t - H, t), 1e-4);
         holds(&format!("projected at {t}"), w, chord(t, t + H), 1e-4);
+        if t == 0.3 {
+            let w = at_f64(&plane)(0.1, t)
+                .unwrap_or_else(|e| panic!("a span ending on the break is read: {e:?}"));
+            holds("a span ending on the break", w, chord(t - H, t), 1e-4);
+            holds("a span ending on the break", w, chord(t, t + H), 1e-4);
+        }
     }
 }
 

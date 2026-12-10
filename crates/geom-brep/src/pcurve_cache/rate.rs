@@ -35,12 +35,15 @@
 //!   stretch's homogeneous controls (the
 //!   convex-hull property boxes `A′`, `w′`, `w` and `C`), so a rational
 //!   image is read as a polynomial one is; at a point, the derivative
-//!   there from either side (`point_rate`).
+//!   there, from one side ([`Pcurve::rate_from`]) or the hull of both
+//!   (`point_rate`).
 //!
 //! **Typed refusals** ([`NoSpeedBound`]): a span with no forward bracket
 //! (`NotASpan`); a net read past its
 //! domain (`OutsideDomain`), or one with a stretch of no positive weight
-//! (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
+//! (`NetUnbounded`; `net_rate`'s refusal of a stretch of fewer than two
+//! controls or of no positive width is fail-loud only, since every
+//! stretch its callers hand it has both); an arc rim with no sub-arc (`NoSubArc`); a
 //! closed form off its regime (`OffRegime`: a spiric off the two-oval
 //! regime, a focal section with `|β|` not decidedly below 1); a projected
 //! piece whose lever off the chart's singular set does not decide
@@ -167,10 +170,39 @@ impl<T: SpanLocate> Pcurve<T> {
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
     /// or whose azimuth is read off a pole end's reduced radial;
-    /// `NetUnbounded` for a net whose stretch has no positive weight. A
-    /// net read at a point (`t₀ = t₁`) holds both one-sided derivatives
-    /// there.
+    /// `NetUnbounded` for a net whose stretch has no positive weight.
+    ///
+    /// A net read at a point (`t₀ = t₁`) holds both one-sided derivatives
+    /// there ([`Pcurve::rate_from`] reads one). A projected image's span
+    /// with an end exactly on an interior break between its pieces can
+    /// read the neighbouring piece at that one point (at `f64` a break
+    /// is the start of the piece after it, so a span ending on one does),
+    /// and then, read with no side as every span is, its box holds the
+    /// derivative there from both sides, past the span's end too.
     pub fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+        self.rate_box_sided(t0, t1, None)
+    }
+
+    /// **The image's signed rate at the point `t` read from `side`**: a
+    /// net's derivative there from that side alone, which at a crease is
+    /// the one direction the image leaves `t` in toward `side`; every
+    /// other form's [`Pcurve::rate_box`] at `t`, which holds it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pcurve::rate_box`]'s over `[t, t]`.
+    pub fn rate_from(&self, t: T, side: geom::ParamSide) -> Result<ChartWindow<T>, NoSpeedBound> {
+        self.rate_box_sided(t, t, Some(side))
+    }
+
+    /// [`Pcurve::rate_box`], a net read at a point from `side` where one
+    /// is given and from both where none is.
+    fn rate_box_sided(
+        &self,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<ChartWindow<T>, NoSpeedBound> {
         match (t0.structure_bracket(), t1.structure_bracket()) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSpeedBound::NotASpan),
@@ -193,7 +225,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 ends,
                 ..
             } => iso_arc_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
-            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1),
+            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1, side),
             Pcurve::Spiric {
                 major,
                 minor,
@@ -201,7 +233,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 image,
             } => spiric_rate_box((*major, *minor, *offset), image, t0, t1),
             Pcurve::FocalSection(image) => focal_rate_box(image, t0, t1),
-            Pcurve::Projected(image) => image.rate_box(t0, t1),
+            Pcurve::Projected(image) => image.rate_box(t0, t1, side),
         }
     }
 
@@ -358,11 +390,13 @@ fn focal_rate_box<T: SpanLocate>(
 
 /// A general (2-D NURBS) image's rate box over `[t0, t1]`
 /// ([`net_rate`] on each Bézier stretch of the span, hulled); at a
-/// point, the derivative there ([`point_rate`]).
+/// point, the derivative there from `side`, or from both
+/// ([`point_rate`]).
 fn net2_rate_box<T: SpanLocate>(
     image: &geom::NurbsCurve2<T>,
     t0: T,
     t1: T,
+    side: Option<geom::ParamSide>,
 ) -> Result<ChartWindow<T>, NoSpeedBound> {
     let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket()) else {
         return Err(NoSpeedBound::NotASpan);
@@ -371,14 +405,15 @@ fn net2_rate_box<T: SpanLocate>(
     if !(a >= lo && b <= hi) {
         return Err(NoSpeedBound::OutsideDomain);
     }
+    // A point is a span whose bracket's two ends are one number; a span
+    // one ulp wide is a stretch, read by `net_rate` as wide as its
+    // difference quotient makes it.
     if a == b {
-        let t = super::projected::held_param(image.knot_values(), a);
-        let [below, above] = [geom::ParamSide::Below, geom::ParamSide::Above]
-            .map(|side| image.ders1_from(t, side).1);
-        return Ok(window(
-            point_rate(below.x, above.x),
-            point_rate(below.y, above.y),
-        ));
+        let [u, v] = point_rate(image.knot_values(), a, side, |t, side| {
+            let d = image.ders1_from(t, side).1;
+            [d.x, d.y]
+        });
+        return Ok(window(u, v));
     }
     let range = ParamRange::new(a, b).ok_or(NoSpeedBound::NotASpan)?;
     let homogeneous = |i: usize| {
@@ -396,13 +431,27 @@ fn net2_rate_box<T: SpanLocate>(
     acc.ok_or(NoSpeedBound::NotASpan)
 }
 
-/// **A net's rate at a point parameter**, from its derivative read from
-/// below and from above ([`geom::NurbsCurve2::ders1_from`]): the two
-/// one-sided derivatives' hull, one value where the net is `C¹` there.
-/// A stretch restricted to a point has no width to difference its net
-/// over, so a point is read through the derivative instead.
-pub(super) fn point_rate<T: Real>(below: T, above: T) -> Range<T> {
-    (below.min(above), below.max(above))
+/// **A net's rate at the point parameter `v`**, per axis of its
+/// derivative (`derivative`, a net's `ders1_from` at its held parameter
+/// for `v`): the derivative read from `side`, or with no side the hull
+/// of the two one-sided derivatives, one value where the net is `C¹` at
+/// `v` and both directions at a crease. The one door both nets' point
+/// reads go through, whatever the net's dimension: a point has no width
+/// to difference a stretch over.
+pub(super) fn point_rate<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    v: f64,
+    side: Option<geom::ParamSide>,
+    derivative: impl Fn(T, geom::ParamSide) -> [T; N],
+) -> [Range<T>; N] {
+    use geom::ParamSide::{Above, Below};
+    let t = super::projected::held_param(knots, v);
+    let [below, above] = match side {
+        Some(side) => [side; 2],
+        None => [Below, Above],
+    }
+    .map(|side| derivative(t, side));
+    core::array::from_fn(|i| (below[i].min(above[i]), below[i].max(above[i])))
 }
 
 /// **The rate of one Bézier stretch** of a rational net over its
