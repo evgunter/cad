@@ -16678,7 +16678,10 @@ fn first_order(
     let halve = std::cell::Cell::new(None);
     let parted = |qx, qy| {
         pieces_parted(x, y, near, qx, qy, extent, band)
-            .map_err(|h| halve.set(halve.get().or(h)))
+            .map_err(|h| {
+                let first = halve.take();
+                halve.set(first.or(h));
+            })
             .is_ok()
     };
     if every_piece_pair(&qxs, &qys, parted) {
@@ -16787,7 +16790,7 @@ fn first_order(
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
-        refine: refine.or_else(|| halve.get().and_then(Straddle::refine)),
+        refine: refine.or_else(|| halve.take().and_then(Straddle::refine)),
     }
 }
 
@@ -16939,10 +16942,11 @@ fn signed_apart(
 /// because its departure rate across `zero` straddles
 /// ([`apart_or_straddled`]): what a split of `side`'s cell may ask for,
 /// read only where the pair splits ([`Straddle::refine`]).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Straddle<'p, 'a> {
     side: Which,
-    psi: Psi,
+    /// Boxed: a separator is large, and a straddle is rare.
+    psi: Box<Psi>,
     piece: &'p Presented<'a>,
     zero: Side,
 }
@@ -16971,7 +16975,7 @@ fn apart_or_straddled<'p, 'a>(
     let straddle = |side, piece, zero| {
         Err(Some(Straddle {
             side,
-            psi,
+            psi: Box::new(psi),
             piece,
             zero,
         }))
