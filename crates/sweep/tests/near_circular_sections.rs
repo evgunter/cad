@@ -413,7 +413,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 /// The predicate a rod's subtract escalates on where it reads which side
 /// of the box's face the rod's corner leaves on in band.
-const SECTOR_SIDE: &str = "bool_sector_within";
+const SECTOR_SIDE: &str = "curve_face_departure";
 
 /// The disk of radius `r` about `z` extruded over `z ∈ [0, r]`.
 fn rod(r: f64) -> Body<f64> {
@@ -533,7 +533,7 @@ fn a_near_square_rod_minus_a_box_builds_row() {
             let in_band = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
             let got = got.unwrap_or_else(|e| {
                 panic!(
-                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at} DEBUG {e:?}",
+                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
@@ -974,7 +974,7 @@ fn a_turned_near_square_rod_minus_a_box_builds_row() {
             let in_band = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
             let got = got.unwrap_or_else(|e| {
                 panic!(
-                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at} DEBUG {e:?}",
+                    "{what}: the subtract refused, in band on {SECTOR_SIDE}: {in_band:?}: {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
