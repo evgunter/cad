@@ -177,9 +177,12 @@ fn scenes() -> Vec<Scene> {
     ]
 }
 
+/// A fold's end: (faces across the tops' normal, faces), or its refusal.
+type End = Result<[usize; 2], String>;
+
 /// The n-ary union of `blocks` in `order`: its faces square to `up` and
 /// its faces in all, or its refusal.
-fn nary(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> Result<[usize; 2], String> {
+fn nary(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> End {
     let members: Vec<topo::NaryMember<'_, f64>> = order
         .iter()
         .zip(0..)
@@ -206,7 +209,7 @@ fn nary(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> Result<[us
 
 /// The binary chain `((m0 ∪ m1) ∪ m2) ∪ …` of `blocks` in `order`, as
 /// [`nary`] reports.
-fn chain(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> Result<[usize; 2], String> {
+fn chain(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> End {
     let mut acc = blocks[order[0]].clone();
     for &i in &order[1..] {
         acc = match topo::union(&acc, &blocks[i], tol()) {
@@ -228,7 +231,7 @@ fn chain(blocks: &[AtRestBody<f64>], order: &[usize], up: [f64; 3]) -> Result<[u
 #[test]
 fn every_member_order_of_each_scene_builds_or_refuses_alike() {
     for scene in scenes() {
-        let ends: Vec<(Vec<usize>, Result<[usize; 2], String>)> = orders(scene.blocks.len())
+        let ends: Vec<(Vec<usize>, End)> = orders(scene.blocks.len())
             .into_iter()
             .map(|order| {
                 let end = nary(&scene.blocks, &order, scene.up);
