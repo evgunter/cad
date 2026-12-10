@@ -11,7 +11,7 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `tau`) is a
+//! `sin_of_a_twelfth`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -67,8 +67,6 @@ pub(super) enum Posed {
     QuarticDepth = 4,
     /// [`Real::sin_of_a_twelfth`], over nothing.
     SinOfATwelfth = 5,
-    /// [`Real::tau`], over nothing.
-    Tau = 6,
 }
 
 impl Posed {
@@ -79,7 +77,6 @@ impl Posed {
             Self::QuarticDisc,
             Self::QuarticDepth,
             Self::SinOfATwelfth,
-            Self::Tau,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -158,7 +155,6 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::QuarticDisc => pair(Pair::Quartic, x)[0],
             Posed::QuarticDepth => pair(Pair::Quartic, x)[1],
             Posed::SinOfATwelfth => T::sin_of_a_twelfth(),
-            Posed::Tau => T::tau(),
         },
     })
 }
@@ -549,6 +545,7 @@ pub(super) mod readings {
         (T::tau() / c(12.0)).sin_cos().0 * x
     }
 
+    /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.
     pub(in crate::sym) fn tau<T: Real>(x: T, _: T) -> T {
         T::tau() * x
     }

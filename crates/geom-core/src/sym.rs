@@ -5546,10 +5546,11 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::Pi, 0, [])
     }
 
-    /// A reading over `2·π`, numbered `T::tau()`: the base scalar's own
-    /// constant, which at an enclosure is tighter than `2·π`'s.
+    /// `2·π`: doubling is exact at every scalar (an enclosure's product
+    /// by a point power of two pads nothing), so its number is `T::tau()`
+    /// bit for bit.
     fn tau() -> Self {
-        Self::reading(Posed::Tau, Self::from_f64(2.0) * Self::pi(), &[])
+        Self::from_f64(2.0) * Self::pi()
     }
 
     fn sqrt(self) -> Self {

@@ -45,7 +45,7 @@ Evaluation:
   - **Sym:** `Quotient(Lit p, Lit q)`, read by the form as `p·q⁻¹`, which it folds to the exact rational p/q instead of `Rat::of_f64(0.1)`'s dyadic.
 
   A `den == 1` ratio skips the division.
-- `Turn` evaluates to `T::tau()`. That is the tight enclosure at Interval and at Sym a reading over the node `2·π`, numbered `T::tau()` (`sym.rs` `tau`). `turn/4` evaluates in f64 to the bits of `FRAC_PI_2`, because division by 4 is exact.
+- `Turn` evaluates to `T::tau()`. That is the tight enclosure at Interval and the node `2·π` at Sym (`sym.rs` `tau`). `turn/4` evaluates in f64 to the bits of `FRAC_PI_2`, because division by 4 is exact.
 - `Integer` is today's `CountLiteral`.
 
 Deleted from `Expr`:
