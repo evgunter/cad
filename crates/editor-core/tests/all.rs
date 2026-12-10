@@ -834,6 +834,8 @@ mod wire_selection_kind_doors;
 #[path = "witness_premises_rows.rs"]
 mod witness_premises_rows;
 
+#[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
+mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
 mod a_cut_through_a_conventional_vertex_reads_its_edge;
 #[path = "a_datum_is_a_placed_frame.rs"]
