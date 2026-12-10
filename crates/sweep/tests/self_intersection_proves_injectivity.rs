@@ -10250,6 +10250,84 @@ fn rv_probe_flaps_through_both_cap_cuts() {
     panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
 }
 
+/// Reviewer probe (PR 8806): a WIDENING frustum (its wall on the stored
+/// cone's `v > 0` nappe, where every cone body row of the PR is a
+/// narrowing one) cut out through its top cap: the door's verdicts in
+/// two poses at both scalars, its section arcs, and flaps through its
+/// wall from the two-arc vertex. Always red: it reports.
+#[test]
+fn rv_probe_a_widening_frustums_cap_cut() {
+    let mut out = Vec::new();
+    let mut wrong = 0;
+    for (name, cut) in [
+        (
+            "widening, toward 0.7",
+            ((0.31, 0.7, 0.9), (0.86, 0.3, 0.7), false),
+        ),
+        (
+            "widening, toward a ruling",
+            ((0.31, 0.7, 0.9), (0.86, 0.3, 0.0), false),
+        ),
+        (
+            "widening, off the grid",
+            ((0.33, 0.71, 0.93), (0.87, 0.31, 0.45), false),
+        ),
+    ] {
+        for pose in [SplitPose::AsBuilt, SplitPose::Turned, SplitPose::OffGrid] {
+            let body = split_cone::<f64>(cut, pose);
+            let twin = split_cone::<Interval>(cut, pose);
+            out.push(format!(
+                "{name}, {pose:?}: {} section arcs, f64 {} | Interval {}",
+                section_arcs(&body).len(),
+                door_class(&body),
+                door_class(&twin)
+            ));
+        }
+        let ((r0, r1, h), _, _) = cut;
+        for (what, inner, strut) in [
+            ("out and down", 0.2, (0.2, 0.3, 0.1)),
+            ("short", 0.05, (0.06, 0.05, 0.02)),
+            ("inside", 0.3, (-0.25, 0.3, 0.05)),
+        ] {
+            let (body, wall, flap) = rv_flapped::<f64>(cut, inner, strut);
+            let (twin, tw, tf) = rv_flapped::<Interval>(cut, inner, strut);
+            let point =
+                |v: topo::VertexKey| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let far = body
+                .vertices()
+                .map(|(k, _)| point(k))
+                .map(|q| (q.x * q.x + q.z * q.z).sqrt() - (r0 + (r1 - r0) * q.y / h))
+                .fold(f64::NEG_INFINITY, f64::max);
+            let crosses = far > 1e-6;
+            let (of, twin_of) = (
+                sheet(&body, "ScaffoldAtRest"),
+                sheet(&twin, "ScaffoldAtRest"),
+            );
+            for (scalar, pair, whole) in [
+                (
+                    "f64",
+                    injective_on(&of, Some(vec![wall, flap]), BUDGET),
+                    injective_on(&of, None, BUDGET),
+                ),
+                (
+                    "Interval",
+                    injective_on(&twin_of, Some(vec![tw, tf]), BUDGET),
+                    injective_on(&twin_of, None, BUDGET),
+                ),
+            ] {
+                let (pc, wc) = (class(&pair.verdict), class(&whole.verdict));
+                if crosses && (pc == "Holds" || wc == "Holds") {
+                    wrong += 1;
+                }
+                out.push(format!(
+                    "{name}, flap {what}, {scalar}: outermost vertex {far:+.4} off the wall, crosses {crosses}: pair {pc} | whole {wc}"
+                ));
+            }
+        }
+    }
+    panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+}
+
 /// **A flap through a cap cut cone's wall at its two-arc vertex never
 /// holds**, at either scalar. Below [`CAP_CUT`] the wall's two shared
 /// section arcs meet at the vertex `V` where its wrap edge ends, the
