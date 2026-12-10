@@ -89,7 +89,10 @@ fn r1_claim5_a_u_shaped_first_member_whose_record_is_worn_outside() {
     let z = move |x: f64| if x <= 1.0 { 1.0 } else { 1.0 - s * (x - 1.0) };
     let u = {
         let base = fin("the U's slab", slab(-3.0, 1.0, z));
-        let notch = fin("the notch", brick((-2.0, 0.0), (0.5, 2.0), (-1.0, 2.0), tol()));
+        let notch = fin(
+            "the notch",
+            brick((-2.0, 0.0), (0.5, 2.0), (-1.0, 2.0), tol()),
+        );
         match topo::subtract(&base, &notch, tol()) {
             Ok(topo::BooleanResult::Body(b)) => b.body,
             other => panic!("the U: {other:?}"),
@@ -114,8 +117,7 @@ fn r1_claim5_a_u_shaped_first_member_whose_record_is_worn_outside() {
         for order in orders(3) {
             println!(
                 "CLAIM5 [{name}] {order:?}: {:?}",
-                nary(topo::NaryOp::Union, blocks, &order, [0.0, 1.0, 0.0])
-                    .map(|(a, f, _)| (a, f))
+                nary(topo::NaryOp::Union, blocks, &order, [0.0, 1.0, 0.0]).map(|(a, f, _)| (a, f))
             );
         }
     }
@@ -132,8 +134,14 @@ fn r1_claim2_an_nary_subtract_with_flush_tool_tops() {
     let eps = tol().eps();
     for lift in [0.0, 0.3 * eps, -0.3 * eps] {
         let block = fin("block", brick((0.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol()));
-        let t1 = fin("t1", brick((1.0, 2.0), (-1.0, 2.0), (0.5, 1.0 + lift), tol()));
-        let t2 = fin("t2", brick((3.0, 4.0), (-1.0, 2.0), (0.5, 1.0 + lift), tol()));
+        let t1 = fin(
+            "t1",
+            brick((1.0, 2.0), (-1.0, 2.0), (0.5, 1.0 + lift), tol()),
+        );
+        let t2 = fin(
+            "t2",
+            brick((3.0, 4.0), (-1.0, 2.0), (0.5, 1.0 + lift), tol()),
+        );
         let t3 = fin("t3", brick((4.5, 5.0), (-1.0, 2.0), (0.5, 2.0), tol()));
         let blocks = [block, t1, t2, t3];
         for tools in orders(3) {
@@ -172,20 +180,21 @@ fn r1_claim2_three_coaxial_drums_whose_radii_step() {
     let eps = tol().eps();
     let drum = |r: f64, z0: f64| {
         let b = seamless_drum::<f64>(r, 1.0, tol());
-        let m = geom_core::test_support::rigid(
-            &Affine3::translation(Vec3::new(0.0, 0.0, z0)),
-            tol(),
-        );
+        let m =
+            geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.0, 0.0, z0)), tol());
         fin("drum", topo::transform_rigid(&b, &m).expect("moved"))
     };
     for step in [0.0, 0.6 * eps] {
-        let blocks = [drum(1.0, 0.0), drum(1.0 + step, 1.0), drum(1.0 + 2.0 * step, 2.0)];
+        let blocks = [
+            drum(1.0, 0.0),
+            drum(1.0 + step, 1.0),
+            drum(1.0 + 2.0 * step, 2.0),
+        ];
         for order in orders(3) {
             println!(
                 "DRUMS step {:.1}ε {order:?}: {:?}",
                 step / eps,
-                nary(topo::NaryOp::Union, &blocks, &order, [0.0, 0.0, 1.0])
-                    .map(|(a, f, _)| (a, f))
+                nary(topo::NaryOp::Union, &blocks, &order, [0.0, 0.0, 1.0]).map(|(a, f, _)| (a, f))
             );
         }
     }
