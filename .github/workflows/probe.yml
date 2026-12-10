@@ -77,6 +77,12 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
+      - name: the PR's probe-gated rows at the default eps (scratch measurement)
+        run: |
+          set +e
+          cargo test -p profile --features probe --test all -- scalar_channels_probe:: 2>&1 | grep -E '^test |panicked|left|right|no sample' | cut -c1-300
+          cargo test -p sweep --features probe --test all -- ray_wall_margin_twins:: review_ring_clearance_r1_probes:: 2>&1 | grep -E '^test |panicked|left|right|\[r1\]|pinned' | cut -c1-300
+          cargo test -p topo --features probe --test all -- rim_dim_boolean_twins:: 2>&1 | grep -E '^test |panicked|nonlinear|FLAG' | cut -c1-300
       - name: editor-core m4_pr8 at every row (scratch measurement)
         run: |
           set +e
