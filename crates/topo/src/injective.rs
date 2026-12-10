@@ -14539,7 +14539,13 @@ const REACH: u32 = 8;
 /// **A chart curve's reach on `axis` over the parameters between `a` and
 /// `b`**, in either order: the hull of its [`REACH`] slices' enclosures.
 fn sliced(chart: &ChartCurve, axis: Axis, (a, b): (f64, f64)) -> Option<Interval> {
-    let slice = |j: u32| a + (b - a) * f64::from(j) / f64::from(REACH);
+    let slice = |j: u32| {
+        if j == REACH {
+            b
+        } else {
+            a + (b - a) * f64::from(j) / f64::from(REACH)
+        }
+    };
     (0..REACH)
         .map(|j| {
             let (s, e) = (slice(j), slice(j + 1));
@@ -26788,17 +26794,22 @@ mod presentation_rows {
 
     /// **A plane face's part of a cell beside its curved rim stops at the
     /// curve** ([`plane_part_corners`]). The [`disk`] of radius `0.7`,
-    /// the face inside it, in cells at the top of the rim, where the curve
-    /// is a graph over `u` and the face lies below it: a cell across the
-    /// rim reads its part up to the curve's reach over its columns, `v ≤
-    /// 0.7`, holding every point of the face sampled in the cell; a cell
-    /// wholly outside the rim, the rim in its ball, reads an empty part.
-    /// Red if the part is the presentation's whole rectangle, which
-    /// reaches the cell's top `v = 0.702` and holds the outside cell.
+    /// the face inside it, in a cell across the rim on each of its four
+    /// sides: at the top and bottom the curve is a graph over `u` and the
+    /// part is cut on `v`, the face below the curve at the top and above
+    /// it at the bottom; at `±x` it is a graph over `v` and the part is cut
+    /// on `u`. Each part stays on the face's side of the curve's extreme
+    /// over the cell's columns, and holds the face's points a hair inside
+    /// the curve at 21 columns and the cell's far side: a cut at the wrong
+    /// end of the curve's reach drops those points. A cell wholly outside
+    /// the rim, the rim in its ball, reads an empty part. Red if the part
+    /// is the presentation's whole rectangle, or cut on the wrong side or
+    /// at the wrong end of the curve's reach.
     #[test]
     fn a_plane_part_beside_a_curved_rim_stops_at_the_curve() {
         let s = floor();
-        let b = disk(0.7, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let r: f64 = 0.7;
+        let b = disk(r, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
         let part = |u: (f64, f64), v: (f64, f64)| {
             let local = Local::of(&b, chart_ball(&s, u, v), band());
             assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
@@ -26814,25 +26825,52 @@ mod presentation_rows {
             };
             plane_part_corners(&piece, band())
         };
-        let (u, v) = ((-0.0014, 0.0014), (0.697, 0.702));
-        let across = part(u, v).expect("the cell across the rim is read");
-        assert!(!across.is_empty(), "the face has points in {u:?} × {v:?}");
-        let top = across.iter().map(|p| p.y.hi()).fold(f64::MIN, f64::max);
-        assert!(
-            top <= 0.7 + 1e-12,
-            "the part stops at the rim, not at the cell's top 0.702: {top}"
-        );
-        let (lo, hi) = across.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-            (lo.min(p.y.lo()), hi.max(p.y.hi()))
-        });
-        for i in 0..=20 {
-            for j in 0..=20 {
-                let x = u.0 + (u.1 - u.0) * f64::from(i) / 20.0;
-                let y = v.0 + (v.1 - v.0) * f64::from(j) / 20.0;
-                if x * x + y * y < 0.49 {
+        // The rim's row over a column, `rows_on_v` saying which axis is
+        // the row, `sign` which half of the circle.
+        let rim = |a: f64, sign: f64| sign * (r * r - a * a).sqrt();
+        for (what, u, v, rows_on_v, sign, above) in [
+            ("top", (0.1, 0.11), (0.68, 0.7), true, 1.0, false),
+            ("bottom", (0.1, 0.11), (-0.7, -0.68), true, -1.0, true),
+            ("+x", (0.68, 0.705), (0.1, 0.11), false, 1.0, false),
+            ("-x", (-0.705, -0.68), (0.1, 0.11), false, -1.0, true),
+        ] {
+            let got = part(u, v).unwrap_or_else(|| panic!("{what}: the cell is read"));
+            assert!(!got.is_empty(), "{what}: the face has points in the cell");
+            let (cols, rows) = if rows_on_v { (u, v) } else { (v, u) };
+            let row = |p: &Point3<Interval>| if rows_on_v { p.y } else { p.x };
+            let col = |p: &Point3<Interval>| if rows_on_v { p.x } else { p.y };
+            let span = |f: &dyn Fn(&Point3<Interval>) -> Interval| {
+                got.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                    (lo.min(f(p).lo()), hi.max(f(p).hi()))
+                })
+            };
+            let ((clo, chi), (rlo, rhi)) = (span(&col), span(&row));
+            let (g0, g1) = (rim(cols.0, sign), rim(cols.1, sign));
+            if above {
+                assert!(
+                    rlo >= g0.min(g1) - 1e-4,
+                    "{what}: the part starts at the rim, not the cell's {}: {rlo}",
+                    rows.0
+                );
+            } else {
+                assert!(
+                    rhi <= g0.max(g1) + 1e-4,
+                    "{what}: the part stops at the rim, not the cell's {}: {rhi}",
+                    rows.1
+                );
+            }
+            for i in 0..=20 {
+                let a = cols.0 + (cols.1 - cols.0) * f64::from(i) / 20.0;
+                let (near, far) = if above {
+                    (rim(a, sign) + 1e-9, rows.1)
+                } else {
+                    (rim(a, sign) - 1e-9, rows.0)
+                };
+                for h in [near, far] {
                     assert!(
-                        lo <= y && y <= hi,
-                        "the face's point ({x}, {y}) lies in the part's {lo}..{hi}"
+                        clo <= a && a <= chi && rlo <= h && h <= rhi,
+                        "{what}: the face's point at column {a}, row {h}, lies in the part's \
+                         {clo}..{chi} × {rlo}..{rhi}"
                     );
                 }
             }
@@ -42196,6 +42234,43 @@ mod presentation_rows {
         assert!(
             !matches!(r, Read::Of(..)),
             "a cell whose face has points on both sides of the run is presented by one side: {r:?}"
+        );
+    }
+
+    /// **A curve read on through a vertex in its columns bounds no part**
+    /// ([`face_side_of`]): in [`bulb`]'s cell `(0.9, 1.04) × (−0.1, 0.1)`
+    /// the upper arc ends at the vertex `(1, 0)` inside the columns and the
+    /// small circle runs on from it, so the curve's reach over the columns
+    /// is not the face's side there and the rectangle is kept whole. Red if
+    /// a curve read past a vertex or run on is cut.
+    #[test]
+    fn a_curve_read_on_through_a_vertex_cuts_no_part() {
+        let s = floor();
+        let b = bulb(core::f64::consts::PI);
+        let (u, v) = ((0.9, 1.04), (-0.1, 0.1));
+        let ball = chart_ball(&s, u, v);
+        let local = Local::of(&b, ball, band());
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball,
+        };
+        let Ok(Presentation::Of(q)) = present_plane(&piece, &[0], &[], band()) else {
+            panic!("the cell is presented by one run");
+        };
+        assert!(
+            matches!(&q.zero, Zero::Curve(_, c) if c.past.is_some() && c.run.is_some()),
+            "the curve is read past the vertex and on along the next edge"
+        );
+        assert_eq!(
+            face_side_of(&q, (u, v)),
+            Some((q.x, q.y)),
+            "a curve read on through a vertex keeps the whole rectangle"
         );
     }
 

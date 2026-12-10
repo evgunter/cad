@@ -4,7 +4,7 @@ kind: issue
 title: The box along a fillet's line-arc junction, its pair beside the shared edge parted, refuses Uncertified Departure at the edge on every ask that refused Budget
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: M
 ---
 

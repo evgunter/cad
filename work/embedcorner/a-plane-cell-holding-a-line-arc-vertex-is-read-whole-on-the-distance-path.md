@@ -49,7 +49,8 @@ cell from the partner.
   same way, `8v3`'s cell holding the vertex `12v1` and two edges.
 
 `a_box_along_an_inflection_ruling` still refuses `Budget(Depth)` on 26
-asks after that row's fix and is not traced.
+asks after that row's fix and is not traced; it has its own row,
+`work/embedwalk/the-inflection-ruling-box-refuses-budget-on-26-asks-untraced.md`.
 
 ## What a fix needs
 
