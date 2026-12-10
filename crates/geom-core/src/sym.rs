@@ -1084,9 +1084,6 @@ mod rational;
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
 pub mod report;
-/// The scalar and the one function that makes its numbers (EX2).
-#[path = "sym/scalar.rs"]
-mod scalar;
 /// The re-valuation instrument: a decision's DAG evaluated at another
 /// parameter point, against the build there (test-only).
 #[cfg(feature = "sym-revalue-testing")]
@@ -1096,6 +1093,9 @@ pub mod revalue;
 /// split rests on.
 #[path = "sym/root.rs"]
 mod root;
+/// The scalar and the one function that makes its numbers (EX2).
+#[path = "sym/scalar.rs"]
+mod scalar;
 /// The decision read — the one value the tier reads (a parameter
 /// bracket in certification arithmetic) and the arm it certifies at the
 /// decision door and at `min`/`max` — and the exact polynomial square
@@ -1113,9 +1113,9 @@ mod turn;
 use form::{Form, Poly, powi_form, within};
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
-pub use scalar::Sym;
-use scalar::Posed;
 use rational::Rat;
+use scalar::Posed;
+pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
 
@@ -5859,7 +5859,9 @@ impl<T: Decide> Sym<T> {
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
         let numeric = self.value().sign_within(band);
-        if let Some(deferred) = deferred::defer(self.node(), numeric, self.value().enclosure_probe()) {
+        if let Some(deferred) =
+            deferred::defer(self.node(), numeric, self.value().enclosure_probe())
+        {
             count_decision(false);
             return deferred;
         }

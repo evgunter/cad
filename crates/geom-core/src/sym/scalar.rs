@@ -311,7 +311,11 @@ impl<T: Real> Sym<T> {
     ///
     /// `N` is not `op`'s arity (a debug assertion), or `op` is an input.
     pub(super) fn of<const N: usize>(op: SymOp, payload: u64, operands: [Self; N]) -> Self {
-        debug_assert!(N == op.arity() && N <= 3, "{op:?} takes {} operands", op.arity());
+        debug_assert!(
+            N == op.arity() && N <= 3,
+            "{op:?} takes {} operands",
+            op.arity()
+        );
         let value = operands.map(|x| x.value);
         let mut kids = [SymId::UNRECORDED; 3];
         for (k, x) in kids.iter_mut().zip(operands) {
@@ -366,8 +370,14 @@ impl<T: Real> Sym<T> {
     pub(super) fn quartic_pair(operands: [Self; 3], plain: [Self; 2]) -> [Self; 2] {
         let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
         [
-            Self::minted(Self::reading_node(Posed::QuarticDisc, plain[0], &operands), disc),
-            Self::minted(Self::reading_node(Posed::QuarticDepth, plain[1], &operands), depth),
+            Self::minted(
+                Self::reading_node(Posed::QuarticDisc, plain[0], &operands),
+                disc,
+            ),
+            Self::minted(
+                Self::reading_node(Posed::QuarticDepth, plain[1], &operands),
+                depth,
+            ),
         ]
     }
 
@@ -403,7 +413,10 @@ impl<T: Real> Sym<T> {
     /// because the margin's reading is the caller's and not the
     /// identity's evaluation over the box
     /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
-    pub(super) fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
+    pub(super) fn identity_over_free(
+        self,
+        identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self,
+    ) -> Self {
         let free = |at: Self| Self::free(at.value);
         Self {
             value: self.value,
