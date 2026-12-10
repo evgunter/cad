@@ -2,14 +2,13 @@
 id: two-shared-spline-arcs-at-a-smooth-knot-vertex-have-no-lean-so-no-corner-reading
 kind: issue
 title: Two shared spline rows meeting smoothly at a knot vertex read no lean, so neither face's corner there has a reading and the pair refuses at the vertex
-status: closed
+status: review
 opened: 2026-12-09
 priority: P0
 cost: M
 refs: [a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm]
 branch: embedsmooth/spline-corners
 pr: 8830
-closed: 2026-12-10
 ---
 
 
@@ -81,7 +80,9 @@ floor, which has a cause of its own (traced there).
 A net read at a point reads its derivative there: `net2_rate_box`
 and the projected net's piece read `ders1_from` from below and from
 above at the point and hull the two (`rate::point_rate`), one value
-where the net is C¹ there and both one-sided derivatives at a crease.
+where the net is C¹ there and both one-sided derivatives at a crease;
+an edge's tangent at its end (`tangent_away`) reads its own side alone
+(`Pcurve::rate_from`).
 With it the two arcs' lean at vertex 9 is undecided (a straight
 angle), the both-shared arm reads them as one run on both faces, and
 `seam_edge` reads `Embedded` at rest.
