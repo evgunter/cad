@@ -456,8 +456,13 @@ curve pairs.
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
   conventions: f64 tangents are branch-consistent with the value
-  channel (abs′(0) = +1, ties keep self); the interval instantiation
-  carries the *Clarke subdifferential enclosure* (straddle hulls).
+  channel (abs′(0) = +1). At an exact value tie, where the value takes
+  no branch, `min` takes the lesser tangent and `max` the greater: the
+  derivative as the parameter increases, whatever the argument order.
+  A non-finite tangent on one tied argument yields the other's, and
+  +0 ties −0; `select_le_zero` and `copysign` keep their own rules.
+  The interval instantiation carries the *Clarke subdifferential
+  enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
   branches on it; keys are *body-lineage-scoped* (key identity across
