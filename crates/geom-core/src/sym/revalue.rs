@@ -234,6 +234,7 @@ mod tests {
 mod r2_seal_probe {
     use super::super::{ParamSymbol, Sym, SymBudget, with_session};
     use super::revalue;
+    use crate::real::Real;
     const B: SymBudget = SymBudget {
         max_terms: 4096,
         max_degree: 64,
