@@ -2,11 +2,11 @@
 id: an-f64-dual-tangent-carries-left-and-right-slopes
 kind: unit
 title: An f64 Dual tangent carries left and right slopes, and a sensitivity reports both at a kink
-status: parked
+status: open
 opened: 2026-12-10
 priority: P2
 cost: H
-blocked_on: [link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term]
+refs: [link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term]
 ---
 
 
@@ -25,6 +25,7 @@ The two designers' sections on #8890 carry the rules, the cost estimate and the 
 - `geom_core::dual`'s f64 tangent carries two lanes with the ruled rules. The tests that pin "ties keep self" are re-baselined (`dual.rs` `min_max_ties_keep_self_and_derivative_follows`, `review_m0_pr5::f64_kink_semantics`).
 - The stackup reports both sides at a kink, and `TangentDegraded` is per side.
 - `Link::lowest_on`'s order picks (from #8797) become plain `min`/`max` folds, and `face_reads_edge` reads order-free.
+- With 4+ admissible values (pyramid apex, block corner on a diagonal), both lanes read the true one-sided slopes. The rows come from #8797.
 - In the same change, every link site that builds a signed distance as a magnitude and re-signs it computes the signed value directly. That covers `Link::wedge`'s `plane = m.dot(q - c).abs()` and `crossing`'s `±oq.abs()` in `crates/topo/src/link.rs`, plus whatever a sweep for other such sites finds. Under the uniform `abs` rule these would report a kink at exact contact that the geometry does not have.
 
 Follow-ons get their own rows: jumps (`select_le_zero`, `copysign`, `floor`), and a norm at zero as its own operation.
