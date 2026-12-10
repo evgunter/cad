@@ -280,22 +280,3 @@ pub fn explain_frozen(margin: MarginDiag, levels: usize) -> Vec<String> {
     }
     out
 }
-
-/// **The DAG below each of `margin`'s Zeros, `levels` deep**
-/// (`report::explain_of`), for a probe that reads a form's size.
-#[must_use]
-pub fn explain(margin: MarginDiag, levels: usize) -> Vec<String> {
-    let mut out = Vec::new();
-    let Some(first) = margin.pending() else {
-        return out;
-    };
-    let mut stack = vec![first];
-    while let Some(next) = stack.pop() {
-        match next {
-            Pending::Zero(node, _) => out.push(super::report::explain_of(node, levels)),
-            Pending::Proven => {}
-            Pending::Both(a, b) => stack.extend(entry(a).into_iter().chain(entry(b))),
-        }
-    }
-    out
-}
