@@ -767,9 +767,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom/src/surfaces/nurbs.rs",
+        22,
         10,
-        0,
-        "none asks by name here: the restriction's weight guard is \
+        "the 10 that ask by name are `quotient_slopes`': its 6 knot reads take a cut only \
+         where both span knots are points, its 2 meet ends are the clip's point brackets, and \
+         its 2 finiteness reads of the ratio hull sit beside `is_certified()`, which refuses \
+         the reading (the caller keeps its own) where any coordinate does not certify. \
+         `meet_vec`'s 2 read the bounds of that certified, finite hull. The rest do not ask \
+         by name: the restriction's weight guard is \
          `spline::algebra::certainly_positive`, the one spelling of it, which asks \
          `is_certified()` there. Eight are `read_rect_net`'s and `read_rect_jet`'s 4 knot reads \
          each: the domain check and the span clip select cells and clip ends, which are minted \
