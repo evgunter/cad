@@ -12032,9 +12032,16 @@ fn fm_flap_under_mutants() {
             for (s, len) in [(0.03, 0.8), (0.3, 0.8), (0.03, 0.1)] {
                 let mut line = format!("FMFLAP delta={delta} tau={tau} s={s} len={len}:");
                 let built = std::panic::catch_unwind(|| fm_flapped(delta, tau, s, len));
-                let Ok((body, cone, flap)) = built else {
-                    println!("{line} unbuilt");
-                    continue;
+                let (body, cone, flap) = match built {
+                    Ok(b) => b,
+                    Err(e) => {
+                        println!(
+                            "{line} unbuilt {:?} {:?}",
+                            e.downcast_ref::<String>(),
+                            e.downcast_ref::<&str>()
+                        );
+                        continue;
+                    }
                 };
                 for (m, name) in RV_MUTANTS {
                     rv_set(m);
@@ -12058,4 +12065,5 @@ fn fm_flap_under_mutants() {
             }
         }
     }
+    panic!("MEASUREMENT: shown");
 }
