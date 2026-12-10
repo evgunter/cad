@@ -269,9 +269,10 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     // germ leaving the node along `dir` rides: the one the node lies on.
     // The operands as given hold no edge the sweep split, so a germ along
     // a piece is read along the edge it was cut from, on its carrier.
-    let root = |operand, locus| match locus {
-        super::Locus::OnEdge(e) => super::Locus::OnEdge(mints.root(operand, e)),
-        other => other,
+    let root = |operand, locus: super::Locus| {
+        locus.edge().map_or(locus, |e| {
+            super::sectors::germ_along(mints.root(operand, e))
+        })
     };
     let trace = |(fa, fb), (la, lb), at, dir| {
         super::join::germ_branch(

@@ -2272,7 +2272,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             "a node's germ is held by one operand's star alone",
         ))?;
         let locus = match along {
-            Some(he) => super::Locus::OnEdge(
+            Some(he) => super::sectors::germ_along(
                 body.get_half_edge(he)
                     .ok_or(invariant("a node's germ runs along no edge of its star"))?
                     .edge,
@@ -6072,7 +6072,13 @@ mod tests {
                     )
                     .unwrap_or_else(|e| panic!("{cut}: {e:?}"));
                     let m = fan.entries.len();
-                    let code = |e: &FanEntry| if e.inside { SideCode::In } else { SideCode::Out };
+                    let code = |e: &FanEntry| {
+                        if e.inside {
+                            SideCode::In
+                        } else {
+                            SideCode::Out
+                        }
+                    };
                     for (k, e) in fan.entries.iter().enumerate() {
                         if !e.real {
                             continue;

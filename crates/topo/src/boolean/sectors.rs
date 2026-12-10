@@ -1949,10 +1949,15 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
         }
     };
     Ok(if on {
-        super::Locus::OnEdge(e.edge)
+        germ_along(e.edge)
     } else {
         super::Locus::InFace(side.sector.face)
     })
+}
+
+/// The cell of a germ that runs along `edge` ([`super::Locus`]).
+pub(super) fn germ_along(edge: crate::entity::EdgeKey) -> super::Locus {
+    super::Locus::OnEdge(edge)
 }
 
 /// **Both operands' cells of a germ at a vertex pair** ([`germ_locus`]
@@ -2088,7 +2093,7 @@ fn one_segment<T: crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
 ) -> Result<(super::Locus, super::Locus), BooleanError> {
     if same_construction(a, ea, b, eb, declared)? {
-        return Ok((super::Locus::OnEdge(ea.edge), super::Locus::OnEdge(eb.edge)));
+        return Ok((germ_along(ea.edge), germ_along(eb.edge)));
     }
     for (side, e) in [(a, ea), (b, eb)] {
         match germ_curve(side.body, e.edge)?.carrier() {
@@ -2105,7 +2110,7 @@ fn one_segment<T: crate::props::AtRestPolicy>(
             }
         }
     }
-    Ok((super::Locus::OnEdge(ea.edge), super::Locus::OnEdge(eb.edge)))
+    Ok((germ_along(ea.edge), germ_along(eb.edge)))
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise
