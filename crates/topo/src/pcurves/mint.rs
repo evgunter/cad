@@ -888,8 +888,10 @@ impl RowSpace {
 ///   picked together at the probe ([`probe_pick`]): the whole
 ///   row over the edge's interval, then the row over the arc it
 ///   measures, which a rim covering part of the row (a sub-edge) takes. Every
-///   description form of a circle reaches it — see the arm's own note — and
-///   a circle no row holds takes the general lane below in every form.
+///   description form of a circle but a tangency reaches it (an image this
+///   chart already states is kept as stated) — see the arm's own note — and
+///   a circle no row holds takes the general lane below in each of them.
+///   A tangency circle takes the tangency's refusal below.
 /// - A spline or line carrier in any form but a tangency that lies on a
 ///   boundary column maps as that column: the same iso line the
 ///   `IsoCurve` arm mints, recovered from the carrier because the
@@ -1195,16 +1197,19 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             };
             iso_schedule("pcurve_iso_wall_seam", stated).map(image)
         }
-        // **The boundary-iso arms: an INTERSECTION seam, and a LINE rim
-        // in any other form.** The same wall–wall seam the `IsoCurve`
+        // **The boundary-iso arms: an INTERSECTION seam, and any other
+        // carrier but a circle in every form but a tangency — a LINE rim,
+        // a spline, an ellipse — as a chart image, a scaffold or an
+        // on-pair too.** The same wall–wall seam the `IsoCurve`
         // arm maps, stated INTRINSICALLY: the locus is `S₁ ∩ S₂`, and
         // where that locus IS this chart's own `u = u₀`/`u = u₁`
         // boundary column its chart image is the same iso line. The
         // description carries no chart coordinates at all — it names
         // two surfaces and a witness — so the image is recovered from
-        // the CARRIER against the chart's own domain. A straight edge
-        // described as a chart image or a scaffold is the same question
-        // about the same carrier, and takes the same schedule.
+        // the CARRIER against the chart's own domain. An edge described
+        // as a chart image, a scaffold or an on-pair, straight or curved,
+        // is the same question about the same carrier, and takes the
+        // same schedule.
         //
         // Keyed on the carrier and on BOUNDARY RESIDENCY, never on the
         // description form or the operand order: which of `s1`/`s2` is
