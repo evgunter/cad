@@ -2,10 +2,11 @@
 id: aabb-poison-is-per-lane-and-a-one-lane-nan-box-prunes
 kind: issue
 title: bvh::Aabb promises a NaN bound poisons the whole box, but from_points folds per lane and overlaps prunes on a finite lane
-status: open
+status: dispatched
 opened: 2026-10-10
 priority: P1
 cost: E
+branch: boxes/aabb-one-lane-poison
 ---
 
 
