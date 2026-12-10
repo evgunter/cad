@@ -2611,6 +2611,21 @@ fn coincidence_cells(
     let CheckEvidence::UnprovenCoincidence { row, restated, .. } = &finding.evidence else {
         return Vec::new();
     };
+    // A row between a part's pieces names its cells in the part's
+    // document: each selects the instance they entered through.
+    if let Some(instance) = finding.subject.through_a_part() {
+        return row
+            .cells
+            .iter()
+            .filter_map(|cell| match cell {
+                NamedCell::Entity { name, .. } => Some((
+                    pncad::document::sentence!(by.name(name)).to_string(),
+                    Selection::Node(instance),
+                )),
+                NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
+            })
+            .collect();
+    }
     let mut cells: Vec<&NamedCell> = Vec::new();
     for cell in row
         .cells
@@ -2678,19 +2693,17 @@ pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Opt
         // findings beside it are the `⊔`'s whose census decided them, or
         // the body the product slot reads.
         FindingSubject::Census { read } => {
-            let at = match &finding.evidence {
-                CheckEvidence::Interference { finding } => finding.a.var,
-                _ => read,
+            let node = match &finding.evidence {
+                CheckEvidence::Interference { finding } => finding.a.node,
+                _ => landed.operation_of(read).unwrap_or_else(|| {
+                    unreachable!("a census is taken over an operation's output")
+                }),
             };
-            let node = landed
-                .operation_of(at)
-                .unwrap_or_else(|| unreachable!("a census is taken over an operation's output"));
             crate::world::original_of(landed, node)
         }
-        // The earlier copy's placement: the row's cells name both.
-        FindingSubject::Copies { a, .. } => landed
-            .operation_of(a.var)
-            .unwrap_or_else(|| unreachable!("a gathered copy is a placement's output")),
+        // The earlier copy's, as its gather found it: the row's cells
+        // name both.
+        FindingSubject::Copies { a, .. } => a.node,
     })
 }
 
@@ -3612,6 +3625,56 @@ mod tests {
             skipped: Vec::new(),
             pending: Vec::new(),
         }
+    }
+
+    /// **A row between a part's pieces selects what this document
+    /// holds**: its copies are the part's reads, which `landed` does not
+    /// resolve, so the row's button selects the node the copy was found
+    /// at and each cell the instance it entered through.
+    #[test]
+    fn a_checks_row_between_a_parts_pieces_selects_its_nodes() {
+        let tol = pncad::geom_core::Tol::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("part-row", tol);
+        let foreign = |n: u32| pncad::document::VarId::new(9_000 + n, 0x5eed);
+        assert!(
+            doc.operation_of(foreign(0)).is_none() && doc.operation_of(foreign(1)).is_none(),
+            "premise: the part's reads are none of this document's"
+        );
+        let copy = |n: u32| pncad::document::CopyRef {
+            var: foreign(n),
+            member: 0,
+            node: block,
+            through: Some(boss),
+        };
+        let name = pncad::prelude::StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: Vec::new(),
+        };
+        let cell = |n| NamedCell::Entity {
+            input: foreign(n),
+            name: name.clone(),
+        };
+        let mut report = coincidence_report(&doc, block, vec![cell(0), cell(1)]);
+        report.findings[0].subject = FindingSubject::Copies {
+            a: copy(0),
+            b: copy(1),
+        };
+        let rows = check_rows(&report, &doc, None);
+        assert_eq!(
+            rows.iter()
+                .map(|row| (
+                    row.select.clone(),
+                    row.cells.iter().map(|c| c.1.clone()).collect()
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                Selection::Node(block),
+                vec![Selection::Node(boss), Selection::Node(boss)]
+            )],
+            "the row selects the node its copy was found at (the block), each cell the instance \
+             it entered through (the boss)"
+        );
     }
 
     /// **A Checks cell read off a split's half is on that half's

@@ -53,6 +53,10 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// How a piece's names nest in the seat's table: each holder's
     /// keying node and the piece's read there, outermost first.
     pub wraps: Vec<(RecipeNodeId, crate::VarId)>,
+    /// The instance a part's piece entered through
+    /// ([`crate::eval::Piece::through`]); `None` for a read of this
+    /// document.
+    pub through: Option<RecipeNodeId>,
 }
 
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
@@ -73,6 +77,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             carry: value.carry.kept(doc, tol),
             seat: read,
             wraps: Vec::new(),
+            through: None,
         })
     }
 
@@ -129,6 +134,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 carry: carry.clone(),
                 seat: self.seat,
                 wraps: wraps.clone(),
+                through: piece.through,
             };
             // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
             // so it makes nothing and is no unit.
@@ -205,7 +211,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    outs: Vec<(crate::VarId, OpOut<T>)>,
+    outs: Vec<(crate::VarId, Option<RecipeNodeId>, OpOut<T>)>,
     tol: Tol,
 ) -> OpResult<T> {
     let mut fused = topo::Assembled::new();
@@ -214,7 +220,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     // through its own placement ([`crate::eval::Framed::graft_into`]).
     let frame = crate::eval::Framed::computing_among(
         outs.iter()
-            .filter_map(|(_, out)| out.payload.one_body().flatten()),
+            .filter_map(|(_, _, out)| out.payload.one_body().flatten()),
     )
     .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
     let mut named: Vec<crate::names::AssembledMember> = Vec::new();
@@ -229,9 +235,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let mut parts = 0;
     let outs: Vec<_> = outs
         .into_iter()
-        .filter(|(_, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
+        .filter(|(_, _, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
         .collect();
-    for (read, out) in outs {
+    for (read, through, out) in outs {
         let (body, kind) = match &out.payload {
             ValuePayload::Boolean(BooleanValue::Body { body, kind }) => (body.clone(), *kind),
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
@@ -294,6 +300,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         kinds.push(kind);
         pieces.push(Piece {
             read,
+            through,
             bodies: vec![Some(body)],
             family: false,
             table: Arc::clone(&table),
