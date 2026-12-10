@@ -7,6 +7,7 @@ opened: 2026-11-12
 closed: 2026-12-10
 priority: P2
 cost: E
+pr: 8893
 branch: embedsmooth/spline-pole
 refs: [a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate, two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there]
 ---
