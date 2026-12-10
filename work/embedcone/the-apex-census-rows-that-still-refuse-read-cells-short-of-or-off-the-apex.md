@@ -196,6 +196,23 @@ section corner,
 Not traced past the exit: D's `Local` site, and which pair each E ask's
 budget ran out on.
 
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+A plane and a cone meet at or beside the cone's apex and refuse `Budget` with no departure reading: this row's shape E.
+
+- `mesh` `reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`: Depth Cone/Cone
+- `sweep` `a_plane_moved_to_a_cone_apex::a_box_face_through_a_virtual_apex_builds_every_op`: Depth Plane/Plane
+- `sweep` `a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms`: Depth Cone/Plane; Pairs Cone/Plane
+- `sweep` `a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms`: Depth Plane/Cone
+- `sweep` `review_5956_r1_probes::r1_a_cone_on_a_cylinder`: Depth Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_apex_down`: Pairs Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_other_half_angles`: Depth Cone/Plane; Pairs Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_partial_windows`: Depth Cone/Plane; Depth Plane/Plane
+- `sweep` `review_5956_r2_probes::r2_partial_cones`: Depth Plane/Plane
+- `sweep` `review_5956_r2_probes::r2_partial_over_a_half_turn_never_panics`: Depth Plane/Plane
+
 ## A linear separator's rate read in its centred form (2026-12-09, embedcone/apex-planes)
 
 **Cause, B and B′.** The pair where a plane holds both rulings through
