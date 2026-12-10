@@ -28400,7 +28400,9 @@ mod presentation_rows {
     /// `[0.5, 1]`, each reading the whole net as its row. Each edge's
     /// tangent at the crease is its own side's, so the right angle there
     /// is decided. Red if an end's tangent is the hull of both sides:
-    /// each then holds both directions, and the lean is undecided.
+    /// each then holds both directions, so the lean is not decided (at
+    /// this right angle the hull holds a zero tangent, and there is no
+    /// lean at all).
     #[test]
     fn two_restrictions_of_one_net_lean_at_its_crease_by_their_own_sides() {
         let s = skewed_net(core::f64::consts::FRAC_PI_2);
