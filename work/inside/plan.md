@@ -10,10 +10,10 @@ points against 30 with its P0 units landed or parked (PRs 4363, 4368,
 ## The slate
 
 The board is the slate (`python3 scripts/work.py status --program inside`).
-After the 2026-11-25/26 sitting, every P0 and P1 row is closed except
-`a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan`,
-which is parked on HELDRECORDS's parting rows. The rest of the slate is P2 and
-below.
+After the 2026-12-10 sitting no P0 or P1 row is dispatchable. The one P1,
+`a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan`, is
+parked on HELDRECORDS's `a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims`.
+The rest of the slate is P2 and below.
 
 ## Decided design (2026-11-25, two designers; `log.md`)
 
@@ -32,9 +32,10 @@ arithmetic: reals at f64 with no pads, enclosures at `Interval`.
 ## Order
 
 Next, by band:
-- the P2 rows that the sitting's units filed as residue: the torus spline
-  chord, the horn sheet, the ray lane on a spindle sheet, the coefficient
-  formation of the line × torus quartic;
+- the P2 rows: `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`
+  (the cost left after PR 8921), the torus spline chord, the horn sheet, the
+  ray lane on a spindle sheet, and the coefficient formation of the line ×
+  torus quartic;
 - the remaining SplineFace spans.
 
 ## Ratified ground (cited, not re-litigated)
