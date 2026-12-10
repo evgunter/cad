@@ -226,7 +226,9 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
 #[derive(Clone, Copy, Debug)]
 enum SpunBy {
     /// On the cube's copy, a spin about the world's `z` with no mate:
-    /// the cap the boss rests on is read off the turned cube.
+    /// the cap the boss rests on is read off the turned cube. A cap
+    /// read as a plane carries no direction in it, so the boss does not
+    /// turn with the cube.
     Cube,
     /// On the boss's own mate onto the unturned cube's cap.
     Mate,
@@ -235,8 +237,17 @@ enum SpunBy {
 /// **The in-plane spin**: a unit cube, and a boss resting on its top
 /// cap turned about the cap's normal by `atan2(t, 1)` (`turned`) or by
 /// nothing, with `t` the widened parameter — the turn written where
-/// `by` says. The document and the boss's placement.
-fn boss_on_spun(half: f64, by: SpunBy, turned: bool) -> (ProfileDoc, editor_core::RecipeNodeId) {
+/// `by` says. The document, the boss's placement and the cube's (its
+/// extrude, under [`SpunBy::Mate`]).
+fn boss_on_spun(
+    half: f64,
+    by: SpunBy,
+    turned: bool,
+) -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
     use editor_core::{Coord, TargetAxis};
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -266,7 +277,7 @@ fn boss_on_spun(half: f64, by: SpunBy, turned: bool) -> (ProfileDoc, editor_core
         profile: p.into(),
         distance: len(1.0),
     });
-    let (under, mate_spin) = match by {
+    let (under, cube_at, mate_spin) = match by {
         SpunBy::Cube => {
             let copy = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
                 editor_core::Operand::from(cube),
@@ -285,9 +296,9 @@ fn boss_on_spun(half: f64, by: SpunBy, turned: bool) -> (ProfileDoc, editor_core
                     ],
                 },
             );
-            (editor_core::Operand::output(copy, 0), zero_angle())
+            (editor_core::Operand::output(copy, 0), copy, zero_angle())
         }
-        SpunBy::Mate => (editor_core::Operand::from(cube), turn),
+        SpunBy::Mate => (editor_core::Operand::from(cube), cube, turn),
     };
     let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 0.5,
@@ -325,12 +336,15 @@ fn boss_on_spun(half: f64, by: SpunBy, turned: bool) -> (ProfileDoc, editor_core
             (Coord::SPIN, mate_spin),
         ],
     );
-    (r.doc, placement)
+    (r.doc, placement, cube_at)
 }
 
-/// The vertices of `node`'s body at the document's nominal values,
-/// sorted.
-fn nominal_vertices(doc: &ProfileDoc, node: editor_core::RecipeNodeId) -> Vec<[f64; 3]> {
+/// The vertices of each of `nodes`' bodies at the document's nominal
+/// values, sorted.
+fn nominal_vertices<const N: usize>(
+    doc: &ProfileDoc,
+    nodes: [editor_core::RecipeNodeId; N],
+) -> [Vec<[f64; 3]>; N] {
     let ev = evaluate::<f64>(
         doc,
         None,
@@ -338,6 +352,10 @@ fn nominal_vertices(doc: &ProfileDoc, node: editor_core::RecipeNodeId) -> Vec<[f
         &EvalOptions::default(),
         Tol::witness(),
     );
+    nodes.map(|node| body_vertices(&ev, node))
+}
+
+fn body_vertices(ev: &Evaluation<f64>, node: editor_core::RecipeNodeId) -> Vec<[f64; 3]> {
     let Some(NodeResult::Ok(value)) = ev.result(node) else {
         panic!("{node} evaluates: {:?}", ev.result(node));
     };
@@ -356,21 +374,21 @@ fn nominal_vertices(doc: &ProfileDoc, node: editor_core::RecipeNodeId) -> Vec<[f
     points
 }
 
-/// **A boss on a frame turned in its own plane certifies on the
-/// symbolic lane**, whether the turn is the cube's (the cap the boss
-/// rests on is read off the turned cube) or the boss's own mate's, at
-/// a half-width of `1e-3`, and with rule E off. The two spellings
-/// place the boss alike, and the turn reaches it.
+/// **A boss turned in the plane of the cap it rests on certifies on
+/// the symbolic lane**, at a half-width of `1e-3` and with rule E off:
+/// the mate's turn reaches the boss, and a turn of the cube under it
+/// reaches the cap's plane but not the boss.
 #[test]
 fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
     let half = 1.0e-3;
-    let (by_cube, at_cube) = boss_on_spun(half, SpunBy::Cube, true);
-    let (by_mate, at_mate) = boss_on_spun(half, SpunBy::Mate, true);
+    let (by_cube, at_cube, turned_cube) = boss_on_spun(half, SpunBy::Cube, true);
+    let (by_mate, at_mate, _) = boss_on_spun(half, SpunBy::Mate, true);
+    let (unturned, at_unturned, unturned_cube) = boss_on_spun(half, SpunBy::Mate, false);
 
-    let cube_corners = nominal_vertices(&by_cube, at_cube);
-    let mate_corners = nominal_vertices(&by_mate, at_mate);
-    let (unturned, at_unturned) = boss_on_spun(half, SpunBy::Mate, false);
-    let unturned_corners = nominal_vertices(&unturned, at_unturned);
+    let [cube_corners, turned_cube] = nominal_vertices(&by_cube, [at_cube, turned_cube]);
+    let [mate_corners] = nominal_vertices(&by_mate, [at_mate]);
+    let [unturned_corners, unturned_cube] =
+        nominal_vertices(&unturned, [at_unturned, unturned_cube]);
     let near = |a: &[[f64; 3]], b: &[[f64; 3]]| {
         a.len() == b.len()
             && a.iter()
@@ -378,21 +396,26 @@ fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
                 .all(|(p, q)| p.iter().zip(q).all(|(x, y)| (x - y).abs() < 1e-9))
     };
     assert!(
-        near(&cube_corners, &mate_corners),
-        "the cube's turn and the mate's place the boss alike: {cube_corners:?} vs {mate_corners:?}"
+        !near(&mate_corners, &unturned_corners),
+        "the mate's turn reaches the boss: {mate_corners:?}"
     );
     assert!(
-        !near(&mate_corners, &unturned_corners),
-        "the turn reaches the boss: {mate_corners:?}"
+        !near(&turned_cube, &unturned_cube),
+        "the cube's turn reaches the cube: {turned_cube:?}"
+    );
+    assert!(
+        near(&cube_corners, &unturned_corners),
+        "a plane carries no direction in it, so the cube's turn leaves the boss unturned: \
+         {cube_corners:?}"
     );
 
     for (name, doc) in [("the cube's turn", &by_cube), ("the mate's turn", &by_mate)] {
         let (refused, _) = sym(doc, SymRules::shipped(), budget());
         assert!(refused.is_empty(), "{name} certifies: {refused:?}");
     }
-    let (refused, _) = sym(&by_cube, SymRules::without_rule_e(), budget());
+    let (refused, _) = sym(&by_mate, SymRules::without_rule_e(), budget());
     assert!(
         refused.is_empty(),
-        "the cube's turn certifies with rule E off: {refused:?}"
+        "the mate's turn certifies with rule E off: {refused:?}"
     );
 }
