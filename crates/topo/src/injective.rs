@@ -14995,7 +14995,15 @@ fn rates_on<const N: usize>(
             Axis::U => (fww, fxy),
             Axis::V => (fxy, fww),
         };
-        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        let (sw, sc) = match axis {
+            Axis::U => (sx, sy),
+            Axis::V => (sy, sx),
+        };
+        let (_, fww2) = p.along_twice_on(axis, x, y);
+        let mid = n.dot(along(axis, (mx, my)));
+        let (tw, tc) = (n.dot(fww2) * sw, n.dot(fxy) * sc);
+        let _ = (dx, dy);
+        let centred = mid + n.dot(fxy) * sw + n.dot(fww2) * sc;
         *read = meet(*read, centred);
     }
     out
