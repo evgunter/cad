@@ -14,7 +14,6 @@ and P1 rows; its P2, P3 and unbanded rows went to RULES
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `the-chain-demo-detects-no-self-intersection` | H | the chain demo detects no self-intersection (its certified half waits on CLEAR's `symbolic-tier-and-clearance-engine`) |
 
 Nothing in flight. `SYM-17` merged 2026-10-13 (#4197), closing
 `a-widened-rotation-angle-refuses-on-the-plain-interval-lane`.
