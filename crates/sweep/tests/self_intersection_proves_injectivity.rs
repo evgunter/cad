@@ -11961,7 +11961,7 @@ fn rv_report_interval_cuts() {
 
 /// MEASUREMENT ONLY: the sliver with a flap hung from its apex along the
 /// grazed ruling, turned `tau` off the cone's tangent plane there.
-fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64) -> (Body<f64>, FaceKey, FaceKey) {
+fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64, psi_c: f64) -> (Body<f64>, FaceKey, FaceKey) {
     use geom_brep::EdgeCurveSpec;
     use geom_core::Vec3;
     use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
@@ -11994,16 +11994,16 @@ fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64) -> (Body<f64>, FaceKey, Fa
         .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
         .expect("the cone face");
     let d = Vec3::new(
-        alpha.sin() * psi.cos(),
+        alpha.sin() * psi_c.cos(),
         -alpha.cos(),
-        alpha.sin() * psi.sin(),
+        alpha.sin() * psi_c.sin(),
     );
     let nc = Vec3::new(
-        alpha.cos() * psi.cos(),
+        alpha.cos() * psi_c.cos(),
         alpha.sin(),
-        alpha.cos() * psi.sin(),
+        alpha.cos() * psi_c.sin(),
     );
-    let tc = Vec3::new(-psi.sin(), 0.0, psi.cos());
+    let tc = Vec3::new(-psi_c.sin(), 0.0, psi_c.cos());
     let w = tc * tau.cos() + nc * tau.sin();
     let (a0, a1) = (apex + (d + w * s) * len, apex + (d - w * s) * len);
     let fan = MevSite::Fan { he1: h, he2: h };
@@ -12031,11 +12031,18 @@ fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64) -> (Body<f64>, FaceKey, Fa
 /// MEASUREMENT ONLY: the flap against the sliver's cone under each mutant.
 #[test]
 fn fm_flap_under_mutants() {
-    for delta in [2e-3, 0.05] {
-        for tau in [core::f64::consts::FRAC_PI_2, 0.3, 0.05, 0.01, 0.002] {
-            for (s, len) in [(0.03, 0.8), (0.3, 0.8), (0.03, 0.1)] {
-                let mut line = format!("FMFLAP delta={delta} tau={tau} s={s} len={len}:");
-                let built = std::panic::catch_unwind(|| fm_flapped(delta, tau, s, len));
+    for (delta, psi_c) in [
+        (2e-3, 0.72),
+        (2e-3, 0.75),
+        (0.05, 0.8),
+        (0.05, 0.9),
+        (0.05, 0.6),
+    ] {
+        for tau in [core::f64::consts::FRAC_PI_2, 0.3, 0.02] {
+            for (s, len) in [(0.03, 0.8), (0.3, 1.3), (0.01, 0.2)] {
+                let mut line =
+                    format!("FMFLAP delta={delta} psi_c={psi_c} tau={tau} s={s} len={len}:");
+                let built = std::panic::catch_unwind(|| fm_flapped(delta, tau, s, len, psi_c));
                 let (body, cone, flap) = match built {
                     Ok(b) => b,
                     Err(e) => {
@@ -12059,7 +12066,7 @@ fn fm_flap_under_mutants() {
                     let v = format!("{:?}", r.verdict);
                     line += &format!(
                         " {name}={} [lin {} splits {}]",
-                        v.chars().take(70).collect::<String>(),
+                        v.chars().take(22).collect::<String>(),
                         c[0],
                         r.receipt.splits
                     );
