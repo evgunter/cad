@@ -1388,7 +1388,11 @@ pub struct SymBudget {
     pub max_degree: u32,
 }
 
-/// The work bound per term of reach ([`SymBudget::max_work`]).
+/// The work bound per term of reach ([`SymBudget::max_work`]). Measured
+/// on the box mitre, the form that sets the door's budget: its largest
+/// product is 30 810 term pairs for forms held at 395 terms, a ratio of
+/// 78; 128 is that rounded up to a power of two, so the door's 512
+/// terms afford 65 536 pairs.
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
@@ -1398,8 +1402,8 @@ impl SymBudget {
     /// (`Budget`), where [`SymBudget::max_terms`] is the REACH, the size
     /// a held form may keep per half after its cancellations. A form in
     /// lowest terms passes through products far larger than itself on
-    /// its way back down (the box mitre's largest is 20 358 pairs for a
-    /// form that cancels to 276 terms), so the product is not gated on
+    /// its way back down (the box mitre's largest is 30 810 pairs for
+    /// forms held at 395 terms), so the product is not gated on
     /// the reach; [`WORK_PER_TERM`] sets the ratio.
     #[must_use]
     pub const fn max_work(&self) -> usize {
