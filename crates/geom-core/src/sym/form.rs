@@ -1212,7 +1212,13 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
             nums.push(nums.last()?.mul(&x.num, cx.budget)?);
             dens.push(dens.last()?.mul(&x.den, cx.budget)?);
         }
-        let mut acc = Poly::zero();
+        // `X.num^k · X.den^(h−k)`, once per `k`, and the terms summed in
+        // one ordered map: re-merging a growing sum once per term was
+        // quadratic in the numerator (the door's profile, `sym/lowterms`).
+        let factors: Vec<Poly> = (0..=h as usize)
+            .map(|k| nums[k].mul(&dens[h as usize - k], cx.budget))
+            .collect::<Option<_>>()?;
+        let mut acc: std::collections::BTreeMap<Mono, Rat> = std::collections::BTreeMap::new();
         for (mono, coeff) in num.terms() {
             let e = exp_of(mono, id);
             let rest: Mono = mono
@@ -1220,13 +1226,27 @@ fn reduce_roots(mut num: Poly, cx: Cx) -> Option<(Poly, Keys)> {
                 .filter(|(i, _)| *i != id || e % 2 == 1)
                 .map(|&(i, ex)| if i == id { (i, 1) } else { (i, ex) })
                 .collect();
-            let k = (e / 2) as usize;
-            let factor = nums[k].mul(&dens[h as usize - k], cx.budget)?;
-            acc = acc.add(&Poly::term(rest, coeff.clone()).mul(&factor, cx.budget)?)?;
-            if acc.terms().len() > cx.budget.max_work() {
+            for (m, c) in factors[(e / 2) as usize].terms() {
+                let c = coeff.mul(c)?;
+                match acc.entry(mono_mul(&rest, m)?) {
+                    std::collections::btree_map::Entry::Occupied(mut o) => {
+                        let sum = o.get().add(&c)?;
+                        *o.get_mut() = sum;
+                    }
+                    std::collections::btree_map::Entry::Vacant(v) => {
+                        v.insert(c);
+                    }
+                }
+            }
+            if acc.len() > cx.budget.max_work() {
                 refused(Refusal::Budget);
                 return None;
             }
+        }
+        let acc = Poly::from_sorted_terms(acc.into_iter().filter(|(_, c)| !c.is_zero()).collect())?;
+        if acc.degree() > cx.budget.max_degree {
+            refused(Refusal::Budget);
+            return None;
         }
         num = acc;
         add_keys(&mut keys, &x.keys, h);
