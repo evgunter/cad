@@ -15332,17 +15332,17 @@ fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Axis, f64)> 
     let norm = psi.gradient_norm() * p.leaving(s).norm();
     (1..=40).find_map(|k| {
         let w = (hi - lo) * 0.5f64.powi(k);
-        let (cut, strip) = if at_s == lo {
-            (lo + w, (lo, lo + w))
+        let strip = if at_s == lo {
+            (lo, lo + w)
         } else {
-            (hi - w, (hi - w, hi))
+            (hi - w, hi)
         };
         let (x, y) = match axis {
             Axis::U => (strip, p.y),
             Axis::V => (p.x, strip),
         };
         let rate = rate_on(psi, p, axis, x, y) * at(s.into());
-        departing(rate / norm).map(|_| (axis, cut))
+        departing(rate / norm).map(|_| (axis, geom::mid_param(lo, hi)))
     })
 }
 
