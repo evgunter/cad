@@ -550,3 +550,117 @@ pub(super) mod readings {
         T::tau() * x
     }
 }
+
+/// Review lane r2's probes (not for merge).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
+mod r2_probe {
+    use super::Sym;
+    use crate::dual::Dual;
+    use crate::interval::Interval;
+    use crate::real::Real;
+    use crate::sym::revalue::revalue;
+    use crate::sym::{ParamSymbol, SymBudget, with_session};
+
+    fn ib(x: Interval) -> (u64, u64, u8) {
+        x.repr_bits()
+    }
+    fn db(x: Dual<f64>) -> (u64, u64) {
+        (x.value.to_bits(), x.deriv.to_bits())
+    }
+    fn dib(x: Dual<Interval>) -> ((u64, u64, u8), (u64, u64, u8)) {
+        (ib(x.value), ib(x.deriv))
+    }
+    const B: SymBudget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+
+    /// tau, zero, one, pi, sin_of_a_twelfth: `Sym<T>`'s number is `T`'s, bits and
+    /// decoration, at f64, Interval, Dual<f64>, Dual<Interval>, in and out of a session.
+    #[test]
+    fn constants_are_ts_bits_at_every_scalar() {
+        for inside in [false, true] {
+            let run = || {
+                assert_eq!(Sym::<f64>::tau().value().to_bits(), f64::tau().to_bits());
+                assert_eq!(Sym::<f64>::zero().value().to_bits(), f64::zero().to_bits());
+                assert_eq!(Sym::<f64>::one().value().to_bits(), f64::one().to_bits());
+                assert_eq!(
+                    Sym::<f64>::sin_of_a_twelfth().value().to_bits(),
+                    f64::sin_of_a_twelfth().to_bits()
+                );
+                assert_eq!(ib(Sym::<Interval>::tau().value()), ib(Interval::tau()));
+                assert_eq!(ib(Sym::<Interval>::pi().value()), ib(Interval::pi()));
+                assert_eq!(ib(Sym::<Interval>::zero().value()), ib(Interval::zero()));
+                assert_eq!(ib(Sym::<Interval>::one().value()), ib(Interval::one()));
+                assert_eq!(
+                    ib(Sym::<Interval>::sin_of_a_twelfth().value()),
+                    ib(Interval::sin_of_a_twelfth())
+                );
+                assert_eq!(db(Sym::<Dual<f64>>::tau().value()), db(Dual::<f64>::tau()));
+                assert_eq!(
+                    db(Sym::<Dual<f64>>::zero().value()),
+                    db(Dual::<f64>::zero())
+                );
+                assert_eq!(db(Sym::<Dual<f64>>::one().value()), db(Dual::<f64>::one()));
+                assert_eq!(
+                    dib(Sym::<Dual<Interval>>::tau().value()),
+                    dib(Dual::<Interval>::tau())
+                );
+                assert_eq!(
+                    dib(Sym::<Dual<Interval>>::zero().value()),
+                    dib(Dual::<Interval>::zero())
+                );
+            };
+            if inside {
+                with_session(B, run);
+            } else {
+                run();
+            }
+        }
+    }
+
+    /// chosen_point at Sym<Interval> numbers its literal as Interval's chosen point.
+    #[test]
+    fn chosen_point_is_intervals_bits() {
+        for (lo, hi) in [
+            (0.1, 0.7),
+            (-3.0, 1e-9),
+            (-0.0, 0.0),
+            (-1e300, 1e300),
+            (1.0, 1.0),
+        ] {
+            let want = Interval::from_bounds(lo, hi).chosen_point();
+            let got = with_session(B, || {
+                Sym::opaque(Interval::from_bounds(lo, hi))
+                    .chosen_point()
+                    .value()
+            })
+            .0;
+            assert_eq!(ib(got), ib(want), "[{lo}, {hi}]");
+        }
+    }
+
+    /// Division's number is `a / b` at every scalar, tangents and decorations included.
+    #[test]
+    fn division_is_ts_quotient() {
+        let a = Dual {
+            value: 0.3,
+            deriv: 1.7,
+        };
+        let b = Dual {
+            value: 0.7,
+            deriv: -0.2,
+        };
+        let got = with_session(B, || (Sym::opaque(a) / Sym::opaque(b)).value()).0;
+        assert_eq!(db(got), db(a / b));
+        let (ia, ibb) = (
+            Interval::from_bounds(0.1, 0.3),
+            Interval::from_bounds(0.7, 1.1),
+        );
+        let got = with_session(B, || (Sym::opaque(ia) / Sym::opaque(ibb)).value()).0;
+        assert_eq!(ib(got), ib(ia / ibb));
+        let got = with_session(B, || (Sym::opaque(0.1_f64) / Sym::opaque(0.7_f64)).value()).0;
+        assert_eq!(got.to_bits(), (0.1_f64 / 0.7).to_bits());
+    }
+}

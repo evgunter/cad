@@ -227,3 +227,46 @@ mod tests {
         }
     }
 }
+
+/// Review lane r2's sealing probes (not for merge): a SIBLING of `scalar`.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
+mod r2_seal_probe {
+    use super::super::{ParamSymbol, Sym, SymBudget, with_session};
+    use super::revalue;
+    const B: SymBudget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+
+    /// **The seal's reach**: `lifted` is `pub(super)`, so a sibling of
+    /// `scalar` (here, a child of `sym`) pairs a parameter's node with any
+    /// number; re-valuation then disagrees with the number.
+    #[test]
+    fn a_sibling_writes_a_mismatched_pair_through_lifted() {
+        let x = ParamSymbol::new(7);
+        let (pair, _) = with_session(B, || {
+            let forged: Sym<f64> = Sym::param(x, 1.0).lifted(|_| 2.0);
+            let env = |s: ParamSymbol| (s == x).then_some(1.0);
+            (forged.value(), revalue(forged.node(), &env))
+        });
+        assert_eq!(
+            pair,
+            (2.0, Some(1.0)),
+            "forged: number 2, node re-values to 1"
+        );
+    }
+
+    /// Likewise `identity_over_free`: any node, the caller's number.
+    #[test]
+    fn a_sibling_writes_a_mismatched_pair_through_identity_over_free() {
+        let x = ParamSymbol::new(7);
+        let (pair, _) = with_session(B, || {
+            let forged =
+                Sym::param(x, 1.0).identity_over_free(|_| Sym::param(x, 1.0) + Sym::from_f64(5.0));
+            let env = |s: ParamSymbol| (s == x).then_some(1.0);
+            (forged.value(), revalue(forged.node(), &env))
+        });
+        assert_eq!(pair, (1.0, Some(6.0)));
+    }
+}
