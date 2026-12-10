@@ -116,15 +116,18 @@ fn under(p: f64, q: f64, h: f64, kappa: f64) -> f64 {
 /// The block's share of the cylinder: over `y = sin φ`, Simpson's rule
 /// on each piece between the kinks (the notch tops, and where the
 /// ellipse `x = k cos φ` crosses a notch wall), where the integrand is
-/// smooth.
+/// smooth. The integrand jumps at the notch tops, so each piece reads
+/// its spans on its own side of them (at its midpoint), its end nodes
+/// included: a node on the jump read from the far side would cost the
+/// sum `h/3` of the jump, about `2e-5` at `n = 2000`.
 fn shared(k: f64, g: f64) -> f64 {
     let (s, c) = ((1.0 - 1.0 / (k * k)).sqrt(), 1.0 / k);
     let kappa = c / s;
     let w = walls(k, g);
     let x_end = k + 2.0;
-    let row = |phi: f64| {
-        let (y, h) = (phi.sin(), phi.cos() / s);
-        let spans: Vec<(f64, f64)> = if y < NOTCH_TOP {
+    let row = |phi: f64, notched: bool| {
+        let h = phi.cos() / s;
+        let spans: Vec<(f64, f64)> = if notched {
             vec![(0.0, w[0]), (w[1], w[2]), (w[3], x_end)]
         } else {
             vec![(0.0, x_end)]
@@ -142,15 +145,16 @@ fn shared(k: f64, g: f64) -> f64 {
         .windows(2)
         .map(|ab| {
             let (a, b) = (ab[0], ab[1]);
+            let notched = (0.5 * (a + b)).sin() < NOTCH_TOP;
             let n = 2000;
             let h = (b - a) / f64::from(n);
             let inner: f64 = (1..n)
                 .map(|i| {
                     let wgt = if i % 2 == 1 { 4.0 } else { 2.0 };
-                    wgt * row(a + f64::from(i) * h)
+                    wgt * row(a + f64::from(i) * h, notched)
                 })
                 .sum();
-            h / 3.0 * (row(a) + row(b) + inner)
+            h / 3.0 * (row(a, notched) + row(b, notched) + inner)
         })
         .sum()
 }
