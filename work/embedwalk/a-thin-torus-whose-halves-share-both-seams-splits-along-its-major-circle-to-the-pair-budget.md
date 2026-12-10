@@ -55,3 +55,21 @@ Measured 2026-12-06 for EMBEDGATE (lane f64-cavity, on main
 refused `Budget(Pairs { max_cell_pairs: 65536 })` on the cavity's
 `3v1 × 4v1`: receipt 27,300 discharged / 65,533 splits / 38,235
 abandoned, 0 certified.
+
+## Evidence from EMBEDCONE (2026-12-10, PR 8901)
+
+On the common cause: `zero_of`'s last arm now names the axis between two
+opposite zero sides, and `clearance::split_by` halves it before
+`TURN_FLOOR`. The axis rides only where one face of the pair is unread.
+Where both halves of a tube are unread, as on the half torus's two-edge
+pairs, no axis is carried, and `TURN_FLOOR` still cuts them.
+
+The narrow sector moved in its stored poses (the sector row's evidence). The
+20° sector rod turned about a generic axis, or mirrored, at 1e-4, still
+refuses `Budget(Pairs)` at 65,527 splits. This is consistent with this row's
+turned-rod cause (`planes_through`'s two-line arm offers no plane through
+seam directions that are enclosures), but it was not traced.
+
+`a_thin_tube_whose_halves_share_both_seams_is_embedded` is unchanged at 589
+splits. The turned torus was not measured.
+
