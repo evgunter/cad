@@ -7,6 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: M
 branch: topo/merge-face-pair-door
+blocked_on: [the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces]
 ---
 
 
@@ -21,3 +22,11 @@ So the merge is a whole-face actor (it merges two faces onto one) that takes no 
 **Wanted.** `faces_continue` reads every unglued pair through the face-pair door and the merge's grouping takes `SameCarrier` (aligned); `unglued_pair_verdict` goes. The one-key rung (two faces already on one record, same sense) stays as it is: an earlier act left them there on a verdict of its own.
 
 The one-record act this file's `#[cfg(test)]` door mints (`merge_coplanar_faces_glued`) states its coincidence through `one_record::DecidedBy::stated`, a test-only witness.
+
+**Measured (branch `topo/merge-face-pair-door`).** Through the door, the
+split fuzz row `split_through_an_apex::random_bases_with_corners_in_the_band_split_sound`
+refuses six splits of random base 2 at every eps row: two faces within
+`0.9 ε` of each other at every point whose bound over their ball reads
+`1.06 ε`. That is the door reading over the ball rather than the faces
+(`work/honeone/the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces.md`),
+which this row waits on, or on a ruling that the refusal is right.
