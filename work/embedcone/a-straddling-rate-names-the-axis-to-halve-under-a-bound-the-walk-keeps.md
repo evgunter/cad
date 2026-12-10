@@ -84,6 +84,10 @@ poses 48562006686. Three candidates, simplest first:
 - **V2, the axis across the zero side, judged on the side** (sweep
   48565821367, mesh 48565835657; V3, the same read lazily, sweep
   48569026704, mesh 48569035844, identical verdicts and splits). Chosen.
+  The head's form (V4: the straddled piece kept, its axis read only
+  where `first_order` returns a split) is V3's walk: sweep 48574714131,
+  mesh 48574731203, against a same-time before (48574749867,
+  48574771276), the same verdicts as above.
 
 **What moved (V2/V3 against before; asks refused):**
 
@@ -116,3 +120,16 @@ the apex.
 **`(Some, Some)` in `Refine::of`** is not settled here: no measured ask
 needed it (the rate's `Refine` is used only where both faces are
 presented and `needs_smaller` named neither).
+
+**Cost.** Inside the gate and door asks, V4 against the same-time before:
+`r1_a_cone_on_a_cylinder` 1.16×, the cone cut out 1.04–1.16×, the
+holed plate 0.95–1.09×, the sector rod 0.90–1.13×, the wedge 1.14×; the
+mesh rows 0.85–0.95×. The notched rod read 1.4–1.5× there with the same
+splits, but it shares its runner with 38 other tests in that sweep.
+Asked alone (profile runs 48579027119 before, 48579014774 after, timers
+around every function the change touches): the Interval gate 3.1 → 3.0 s,
+the whole test 12.06 → 11.96 s. The new path costs under 0.1 s of the
+asks' 7.4 s: `signed_or_straddled` 75 ms over 9,624 calls (it is
+`sign_on`'s body, which took 78 ms before), `apart_or_straddled` 12 ms,
+`halving_across` 185 calls at under 0.1 ms; `first_order`, at 7.2 s,
+is the same before and after.
