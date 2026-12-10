@@ -1321,11 +1321,16 @@ fn refine_agrees<T: geom_core::Decide>(
 /// poisoned weight, a rational row. The search draws nets of degree one
 /// to four with up to twenty-four interior breakpoints.
 ///
+/// Point knots take the in-place cut and wide ones the plans, so the
+/// rows hold both to the scan.
+///
 /// *Breaks if* a knot's held value is read from another run than the
-/// first whose value channel equals it, or a value carried from one plan
-/// to the next is not the lookup's. Built with
+/// first whose value channel equals it, a value carried from one plan
+/// to the next is not the lookup's, or the in-place cut departs from the
+/// plans' schedule. Built with
 /// `PCERT_RADIAL_PAIR_MUTANT=spline-refine-neighbour-run` (the run after
-/// a knot's own) it is red; the carry has no mutant site of its own.
+/// a knot's own, at both lookups) it is red; the carry has no mutant
+/// site of its own.
 #[test]
 fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
     use core::num::NonZeroUsize;

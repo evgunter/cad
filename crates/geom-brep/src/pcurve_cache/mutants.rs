@@ -260,8 +260,8 @@ pub(super) fn spline_shown_unread() -> bool {
     on("spline-shown-unread")
 }
 
-/// `spline_incidence::Held::at`: a knot's held value read from the run
-/// after its own (its row is
+/// `spline_incidence::Held::at` and `raised`'s knot lookup: a knot's
+/// held value read from the run after its own (its row is
 /// `a_refined_row_is_the_scanned_rows_bit_for_bit`).
 pub(super) fn spline_refine_neighbour_run() -> bool {
     on("spline-refine-neighbour-run")
