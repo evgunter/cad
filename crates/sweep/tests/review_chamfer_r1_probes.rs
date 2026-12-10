@@ -282,7 +282,9 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
 /// chain's junction readings, and an edge's wedge is read through the
 /// whole-edge fold, its sign under the fold's own `dihedral_sign`, with
 /// no arm gate of its own. The two battery rows that reach the funnel
-/// from such a scene are face-clearance and corner-independence.
+/// from such a scene are face-clearance and corner-independence, beside
+/// the door's own size decision (`fillet3_size`), which both verbs ask,
+/// and the surgery's band-surface frame (`fillet3_carrier_frame`).
 #[cfg(feature = "probe")]
 #[test]
 fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
@@ -329,7 +331,12 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     names.dedup();
     assert_eq!(
         names,
-        vec!["fillet3_corner_independence", "fillet3_face_clearance",],
+        vec![
+            "fillet3_carrier_frame",
+            "fillet3_corner_independence",
+            "fillet3_face_clearance",
+            "fillet3_size"
+        ],
         "the chamfer's battery rows: ball facts absent, nothing new minted, \
          and no junction ever asks chain G1 or its arm on an all-corners request"
     );

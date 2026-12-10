@@ -112,3 +112,13 @@ re-export), so a consumer reaches the degenerate-box door in every build.
 Half 1 (the private `Rng::unit`) stands, and so does the cell's
 workaround (`demos/tour/src/mcplate.rs`), which no longer has a gating
 reason and is now only a spelling choice.
+
+## Re-homed to PYDOOR (VERDICT triage, 2026-12-09)
+
+The Rust half is done and the body above is stale about it: `mc::Rng::unit`
+is `pub`, and `mc::sample_offsets(doc, analyzed, config, index)` exists
+and is re-exported by `pncad::analysis` (used by `demos/tour/src/mcplate.rs`).
+What is left is Python: `sample_offsets` is unbound, and the binding census
+(`crates/pncad-py/tests/test_binding_census.py`, `B-MC-DRAWS`) marks it
+`GAP`. Bind it (returning `dict[str, float]`) with a Python row mirroring
+`m10_6_mc_draws.rs`.

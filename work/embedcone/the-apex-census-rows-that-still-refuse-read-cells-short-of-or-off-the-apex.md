@@ -195,3 +195,262 @@ section corner,
 `work/embedchart/curved-presentation-reads-plane-and-cylinder-images-only.md`).
 Not traced past the exit: D's `Local` site, and which pair each E ask's
 budget ran out on.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+A plane and a cone meet at or beside the cone's apex and refuse `Budget` with no departure reading: this row's shape E.
+
+- `mesh` `reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`: Depth Cone/Cone
+- `sweep` `a_plane_moved_to_a_cone_apex::a_box_face_through_a_virtual_apex_builds_every_op`: Depth Plane/Plane
+- `sweep` `a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms`: Depth Cone/Plane; Pairs Cone/Plane
+- `sweep` `a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms`: Depth Plane/Cone
+- `sweep` `review_5956_r1_probes::r1_a_cone_on_a_cylinder`: Depth Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_apex_down`: Pairs Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_other_half_angles`: Depth Cone/Plane; Pairs Cone/Plane
+- `sweep` `review_5956_r1_probes::r1_partial_windows`: Depth Cone/Plane; Depth Plane/Plane
+- `sweep` `review_5956_r2_probes::r2_partial_cones`: Depth Plane/Plane
+- `sweep` `review_5956_r2_probes::r2_partial_over_a_half_turn_never_panics`: Depth Plane/Plane
+
+## A linear separator's rate read in its centred form (2026-12-09, embedcone/apex-planes)
+
+**Cause, B and B′.** The pair where a plane holds both rulings through
+the apex reached the carrier arm with its classes as needed (both
+creases convex, `two && creased`). It failed in `sign_on`. The cone's
+cell at the apex is presented `Side(YHi, apex)`, and its departure sine
+`∇ψ·Φ_v / (|∇ψ||Φ_v|)` was read over the image's box by `Psi::rate`.
+For a plane through the apex `n·Φ_v` is `n·D(u)`, the ruling direction's
+axial part less its radial part. Near a graze that difference is small,
+and a box reads the components apart. B′ in `r1_a_cone_on_a_cylinder`
+(cone `5v7`, cell `u ∈ (4.1233, 4.1295)`) read `[−0.0022, 0.0003]`
+where the true sine is about `+1e-3`. A cell short of the apex
+(`Zero::None`, the 45° cone's B) failed the same way through
+`centred`'s two rates.
+
+**Fix.** It is in `topo::injective`, at the layer where the failure
+starts. `rate_on` reads `ψ`'s rate along a chart axis. For a linear `ψ`
+it meets the box reading with the mean-value form of `n·Φ_w` about the
+rectangle's middle, which uses `Φ_ww` and `Φ_wx` over the rectangle.
+`sign_on`'s `departs` and `centred` both read through it. No new arm and
+no new `Zero` were added.
+
+**What moved.** Measured with the print-only gate (`TMP_GATE`) on main
+`f6bb13e5d5` with the fix (hosted `probe.yml` `48290818351`, sweep, and
+`48290836899`, mesh). The same tree with `rate_on`'s centred form off was
+run as `48464566209`. Columns: asks, refused with the fix, refused with
+it off.
+
+| test | asks | fix | off | 2026-12-08 |
+|---|---|---|---|---|
+| `a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms` | 117 | **0** | 2 | 2 |
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 117 | 2 | 4 | 4 |
+| `r1_a_cone_on_a_cylinder` | 413 | 1 (`Depth`) | 8 | 10 |
+| `r1_apex_down` | 834 | 4 (`Pairs`, S) | 20 | 20 |
+| `r1_other_half_angles` | 1,640 | 22 | 32 | 32 |
+| `r1_partial_windows` | 3,259 | 66 | 98 | 109 |
+| `r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking` | 7 | 1 | 2 | 2 |
+| `a_small_box_whose_side_holds_the_wrap_seam_builds_every_op` | 13 | 0 | 0 | 4 |
+| `an_edge_along_the_axis_holds_a_quarter_of_the_cones_top` | 189 | 16 | 16 | 29 |
+| `an_edge_across_the_apex_holds_half_the_cones_top` | 189 | 16 | 16 | 16 |
+| `an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds` | 63 | 6 | 6 | 6 |
+| `r2_partial_cones` | 605 | 3 | 3 | 7 |
+| `r2_partial_over_a_half_turn_never_panics` | 426 | 4 | 4 | 7 |
+| `reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause` | 108 | 15 | not run | 15 |
+| `split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | 17 | 3 | not run | 3 |
+
+The fix moves one test whole, the 45° cone, and thins six. Main moved
+the small box, half of the edge along the axis (C is gone from it) and
+half of each `r2` between the two measurements. That movement is
+main's, not this unit's.
+
+`a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` now panics
+before its asks. Its `replace_face_offset` call refuses `Escalated {
+offset_moved_edge_in_region }`. It fails the same way on main
+`f6bb13e5d5` (run `48462755975`), so the cause is main's
+(`work/shell/a-cap-moved-off-a-frustum-wedge-apex-escalates-at-the-moved-edges-region-read.md`).
+
+**What still refuses, A and B at f64.** A cone cell beside the shared
+ruling, presented by that side, is still `0.049` wide across it at the
+walk's depth 40. Its centred sine straddles by `n·Φ_uu` over that width:
+in `a_plane_through_a_30_degree…`, cone `1v3` against plane `7v3`, the
+sine is `[−0.053, 0.004]`. The walk spent its depth halving the cell
+along the ruling (`v` is `3e-4` wide). That is shape A's exit after the
+fix, and the remaining B pairs end the same way. It is the walk's split
+axis (`clearance.rs`), not a reading: no enclosure of a rate across
+`0.05` of azimuth resolves a sine of `1e-3`. The sliver a thousandth
+past a graze refuses at the same exit (pinned below).
+
+**S (not fixed; a fork).** The walk ends at `zero_of`'s last arm: a
+sliver whose two rulings are both zeros on one axis (`XLo` and `XHi`).
+One more halving across `u` would part them, but the walk halves `v`.
+Three answers are viable:
+- (a) A new `Zero` reading of two opposite zero sides at second order.
+  Under a linear `ψ`, if `h''` is strictly one sign along the axis, then
+  `h` takes the other sign inside, and each side departs at a rate of at
+  least `min|h''|·Δ/2`.
+- (b) The walk halves a cell across the axis that holds both zeros
+  (EMBEDWALK, `clearance.rs`).
+- (c) A larger budget.
+
+Each of these is a design choice, so none is taken here.
+
+**D, traced.** Every `Local` in the three D tests (38 of 38, hosted run
+`48463728413`, each of `present_chart`'s exits labelled) is the
+`sides_are_the_faces` exit. That is the check that each clip's side is
+the edges' own, run on past its corners, with every corner convex. The
+cell is the cone's beside its wrap seam, `u ∈ (0, 7.7e-4)`,
+`v ≈ −2.59`, against a plane presented at a vertex as `Point(XLo, YLo)`
+and along the edge as `Side(YLo)`. Examples:
+`an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds`, cone
+`4v5` against plane `10v1` across edge `7v1`; cone `6v3` against plane
+`7v1` across edge `20v1`.
+
+**E, traced.** The pairs each budget ran out on:
+- `r2_partial_cones` and `r2_partial_over_a_half_turn_never_panics`:
+  `Depth` on two planes that share no cell, `10v1`/`12v1` (5 asks) and
+  `13v3`/`14v1` (2).
+- `r1_partial_windows`: `Depth` on `10v1`/`12v1`, `12v1`/`13v3` and
+  `12v3`/`14v1`. The rest of its `Depth` refusals are shape A's
+  departure exit above, at the walk's depth: cone `6v3`/plane `9v3`,
+  cone `7v1`/plane `9v3`, `5v1`/`9v1`, `5v1`/`9v3`, `3v1`/`8v1`.
+- `r1_other_half_angles`: `Depth` on `2v1`/`5v1` and `Pairs` on
+  `2v1`/`6v3`.
+- `r1_apex_down`: `Pairs` on `3v1`/`4v7` and `3v1`/`5v1`, which is S's
+  cone `3v1`.
+- `r1_a_cone_on_a_cylinder`: `Depth` on `5v7`/`8v3`.
+
+**Pinned**
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`):
+- `a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`.
+  Two cones, the unit 45° one and `r 0.7, h 0.9`. Each is cut `2e-3` and
+  `0.05` past the graze at `ψ = 0.7`, and both sides are kept. Each is
+  asked in every `SplitPose`: as built, turned, out, and mirrored with
+  rows completed. Every one is `Embedded` at f64. With the centred form
+  off, the `2e-3` sliver refuses turned and mirrored. At `Interval`
+  every cut refuses in the split before a body is built
+  (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
+  and the pin holds that refusal.
+- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+  The same two cones cut `1e-3` past the graze, sliver side, every
+  pose. Mirrored is `Embedded`; every other pose refuses on the cone
+  and its plane sharing an edge, at the departure arm. At `Interval`
+  the cut refuses in the split's apex window.
+- `two_slivers_cut_through_a_cones_apex_through_one_another_cross`.
+  That sliver and a copy of it turned `0.3` about the grazed ruling,
+  asserted `Crosses`. The door finds the crossing at the coincident
+  apexes at the walk's root, before any cell is signed, so the row
+  guards only that the two shells are never read embedded. None of
+  twenty grafted pairs, turned and shifted about the apex, reaches the
+  centred rate before its witness; each reads alike under it and every
+  wrong form of it (hosted run `48488025777`). Flaps hung from the apex
+  along a ruling of the cut plane do reach it (10 to 91 evaluations, 5
+  to 114 splits before the witness), but it does not decide them: every
+  form, the correct one and each wrong one, reads `Violated` (runs
+  `48485609081`, `48486800627`). The body-level crossing that would be
+  decided is
+  `work/embedcone/a-body-level-crossing-through-a-cone-apex-along-a-planes-second-ruling-is-unbuilt.md`'s.
+  The class:
+  `work/embed/grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed.md`.
+
+Guarding the centred rate itself, in `crates/topo/src/injective.rs`,
+module `rates_on_rows`, which is in the per-PR set:
+- `the_centred_rate_holds_the_rate_on_every_term`: a sampled
+  containment of `n·Φ_w` over six cells on a 45° cone, along both
+  axes, at two tilts. Red under each of five wrong forms: the cross
+  term dropped, the own term dropped, the middle alone, the half-span
+  halved, the two terms swapped (hosted runs `48490483116`,
+  `48490490585`, `48490497304`, `48490505802`, `48490512841`; the
+  correct form green in `48490467398`).
+- `the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`:
+  a cell past a two-thousandths plane's second ruling where the box
+  holds zero and the centred rate excludes it. Red with the form off
+  (run `48490475219`).
+- `a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is`:
+  the review's two cone cells against a plane through the apex `0.3`
+  off tangent, one at the apex holding the plane's second ruling and
+  one on the ruling's side holding the rate's sign change, neither
+  signed; and their narrowed controls, signed. Dropping the cross
+  term, the own term, both, or halving the half-spans signs a crossing
+  cell; with the form off the apex control is not signed (run
+  `48515774241`). These are the unit's crossing.
+- `the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots`:
+  `c1_chart` on the cone and on a straight and a creased quadratic
+  sheet, and the rate across the crease holding both pieces' slopes.
+  Red if `c1_chart` misreads a sheet or the guard is inverted (run
+  `48526064458`). Dropping the guard leaves it green (run
+  `48528612001`): the spline jet across the crease is too wide for the
+  centred form to narrow anything (run `48530673258`), so the guard
+  keeps the premise rather than a reading today.
+- `two_disjoint_enclosures_meet_in_nothing_decided` and
+  `meet_asserts_on_disjoint_enclosures`: `meet`'s disjoint branch reads
+  undecided (through `shared_part`, its reading without the assertion) and
+  asserts in a debug build.
+
+The centred rate is met with the box read through `meet`, which fails
+loud on two disjoint enclosures (undecided, and a `debug_assert!`), and
+is the one meet `Psi::gradient_norm`'s graph arm and `moved` use too.
+It is asked only on a chart that is C¹ by its knots (`c1_chart`); a
+spline face with an interior C⁰ knot keeps the box. Nothing at rest
+checks that a face is C¹; it holds by construction alone, and
+`curving`, the same mean value form, is not guarded:
+`work/embed/curving-steps-a-mean-value-form-over-a-chart-the-kernel-holds-c1-by-construction-alone.md`.
+
+The tilt sweep behind the choice of `2e-3` was run in hosted runs
+`48464333905` (fix) and `48464566209` (off). Three cones, `δ` from
+`1e-3` to `2e-2`, `ψ` 0.7 and 2.9, four poses. With the fix, everything
+from `δ = 4e-3` up is `Embedded`, and so it is with the centred form
+off. `2e-3` rests on the fix. `1e-3` still refuses at the depth exit
+above, except mirrored at `ψ = 0.7`.
+
+**Not covered by the program's poses: non-dyadic.** The off-grid cone
+(`0.7`, `0.9`) is off the dyadic grid in its radius and height only;
+its apex, axis and cut stay on it. A non-dyadic pose (a turn by an
+angle with no dyadic sine, and an off-grid shift) of both slivers is
+filed:
+`work/embedcone/a-cone-sliver-cut-through-its-apex-is-unasked-in-a-non-dyadic-pose.md`.
+
+**Sites that still read a rate over the box**, the same class and not
+changed here, in `crates/topo/src/injective.rs`: `tied_read` (the tied
+side's departure), `plane_side` (the plane's own side departure),
+`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. Filed as
+one class, a liveness question rather than soundness:
+`work/embed/a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites.md`.
+
+- 2026-12-10 — (lane `embedcone/apex-planes`, PR 8840) **Moved:** a
+  linear separator's rate along a chart axis is met with its centred
+  form (`topo::injective::rates_on`), on charts C¹ by their knots. The
+  45° cone's test holds whole (2 refusals to 0); refusals fall in six
+  more (30° cone 4 → 2, `r1_a_cone_on_a_cylinder` 8 → 1, `r1_apex_down`
+  20 → 4, `r1_other_half_angles` 32 → 22, `r1_partial_windows` 98 → 66,
+  the wedge 2 → 1). Pinned at body level and in `rates_on_rows`
+  (above). **Left:** S and the A residue, a design fork in flight (a
+  second-order `Zero` for two opposite zero sides, the walk halving
+  across a shared ruling, or a larger budget); D (`present_chart`'s
+  `sides_are_the_faces` exit beside the cone's wrap seam) and E (the
+  `r2` budgets on two planes sharing no cell), both traced above. The
+  row stays open on those refusals.
+
+## Shape S moved (2026-12-10, PR 8901)
+
+With a split's named axis (`a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides`),
+`r1_apex_down`'s four S asks leave `Budget(Pairs)` and refuse at shape A's
+Departure on the shared edge. Measured on the apex lane's measure tree (PR
+8840 at `c8afb51556`, f64; before 48529327363, after 48529624042), refused
+asks before → after:
+
+| test | before | after |
+|---|---|---|
+| `r1_other_half_angles` | 22 | 16 |
+| `r1_partial_windows` | 66 | 58 |
+| `r1_a_cone_on_a_cylinder` | 1 | 0 |
+| `r1_a_wedge_over_a_half_turn…` | 1 | 0 |
+| `r1_apex_down` | 4 (S) | 4 (A) |
+
+The other eleven census tests read the same verdicts. These counts are the
+measure snapshot's, not main's; on main, PR 8901's review ran every slow
+test base and head share (168, all pass on both sides). S's sliver, built
+directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at the apex,
+between the cone and the plane, in every pose. That refusal is pinned by
+`a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
+

@@ -18,23 +18,13 @@
 use geom_core::{Band, Decide, Indeterminate, Point3, SupSpeed, Vec3};
 
 use crate::geometry::SurfaceKey;
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::pieced_arc::{PieceBall, PiecedArc};
-
-/// A spiric oval: [`geom::Curve3::Spiric`]'s data, named so that a
-/// [`SpiricArc`] can only be built from one.
-#[derive(Clone, Copy)]
-pub(crate) struct Oval<T: geom_core::Real> {
-    /// The stored spiric's frame, carried.
-    pub(crate) frame: geom::Frame<T>,
-    /// The stored spiric's ring, its torus's.
-    pub(crate) ring: geom::RingTorus<T>,
-    pub(crate) offset: T,
-}
 
 /// An arc of a spiric oval.
 #[derive(Clone, Copy)]
 pub(crate) struct SpiricArc<T: geom_core::Real> {
-    oval: Oval<T>,
+    oval: SpiricOval<T>,
     /// The carrier parameters of the arc's two ends.
     span: (T, T),
 }
@@ -56,18 +46,13 @@ struct Bounds<T: geom_core::Real> {
 
 impl<T: Decide> SpiricArc<T> {
     /// The arc `span` of `oval`.
-    pub(crate) fn new(oval: Oval<T>, span: (T, T)) -> Self {
+    pub(crate) fn new(oval: SpiricOval<T>, span: (T, T)) -> Self {
         Self { oval, span }
     }
 
     /// The oval's carrier.
     fn carrier(&self) -> geom::Curve3<T> {
-        let o = self.oval;
-        geom::Curve3::Spiric {
-            frame: o.frame,
-            ring: o.ring,
-            offset: o.offset,
-        }
+        self.oval.carrier()
     }
 
     /// The point at carrier parameter `v`.
@@ -198,7 +183,7 @@ mod tests {
     fn arc<T: Decide>() -> SpiricArc<T> {
         let f = T::from_f64;
         SpiricArc::new(
-            Oval {
+            SpiricOval {
                 frame: geom::Frame::new(
                     Point3::new(f(0.0), f(0.0), f(0.0)),
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
@@ -316,8 +301,8 @@ mod tests {
     }
 
     /// The oval `(R, r, o)` in the `x = o` plane, its axis `z`.
-    fn oval(big: f64, r: f64, o: f64) -> Oval<f64> {
-        Oval {
+    fn oval(big: f64, r: f64, o: f64) -> SpiricOval<f64> {
+        SpiricOval {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
@@ -348,11 +333,7 @@ mod tests {
             geom::mid_param(va, vb),
             h,
         );
-        let c = geom::Curve3::Spiric {
-            frame: k.oval.frame,
-            ring: k.oval.ring,
-            offset: k.oval.offset,
-        };
+        let c = k.oval.carrier();
         let (mut s, mut a) = (0.0_f64, 0.0_f64);
         for i in 0..=samples {
             let v = va + (vb - va) * f64::from(i) / f64::from(samples);

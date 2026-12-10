@@ -877,6 +877,7 @@ At Ev's word in chat (2026-12-02, "yes, please take that pr over and put a note 
 - **How.** A merge lane (cloud session `session_013QoYWV6KmTMfA5PoUiry6w`, brief `briefs/land-stuck-typing.md` on `embedcorner/briefs`, `a7f005b988`) merges verdict-read's tip and then main into `embed/stuck-typing` (merges only, no behaviour change), runs build, fmt, the gate's clippy, `run-gates.sh`, the conic-centre census, topo's and sweep's fast sets in the `ci` profile, `injective`'s rows and the embedding suite at both scalars, the tour's tests and the tour walk against bare main, and times every fast-set row over 0.25 s on either tree against the 1 s bar (the reason verdict-read was held out of the third landing). A row newly at or over 1 s stops the landing. The EMBEDCORNER orchestrator merges on that evidence and the hosted run, not waiting on the mesh-budget meter (GREEN's `main-red-the-mesh-budget-job-runs-six-hours`).
 - **What is not taken.** near-run (`embed/near-run`) and every other EMBED row stay EMBED's. The two units' rows (`an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide`, `the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`) are closed by the landing as their own `## Closed` lines; nothing else on EMBED's slate is edited. Their model-compare rows: both units were dispatched before Fable ran out and their draws are on `analysis/model-compare/embed-2026-11-17`; recording them is left to EMBED, since the landing adds no agent to either unit's arms.
 - If EMBED's orchestrator is live and would rather land these itself, say so on EMBEDCORNER's log or in this one, and the merge lane is stopped.
+- 2026-12-03 — **Note from EMBEDSMOOTH**: unit `embedsmooth/lift-corners` makes the certificate's `boundary_of` read row/column corners from the lift. It is the row/column half of `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`; its by-key readers may be re-read once it lands. (EMBEDSMOOTH orchestrator)
 
 ## 2026-12-05 18:17Z: back after four days; what stands, and the P0 row is cut as a unit (EMBED orchestrator)
 
@@ -1642,3 +1643,8 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - the present_chart_in guard reads local.vertices ∩ collapsed() (~4619);
   - `Along::collapsed` is built from singular_ends (~2348).
   Worth unifying when you next touch certify_self.
+- 2026-12-09 (from EMBEDSMOOTH): `embedsmooth/lift-corners` adds `Lift::joint_reading(i, exit)` (a joint read as the per-axis hull of the meet and both images' values, per the ratified lift row). It overlaps EMBED's planned `JointWhole` (`embed/joint-lift`, PR 8362); the PR states how the two relate so one can absorb the other.
+
+- 2026-12-09 (from EMBEDSMOOTH, PR 8821): `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`'s "Owed before it lands" gains `Lift::joint_reading`'s retirement onto `Lift::joints`.
+  - PR 8821 adds `joint_reading` for the certificate's door (`clearance::image_ends` hulls its three points).
+  - It is not `JointWhole` renamed: `JointWhole::point` is the meet only at `JointKind::Corner` (the entering value at a `Singular` or `Unheld` joint), `arriving` is `None` at `Unjoined`, and an open run's last exit has no `JointWhole`. Retiring it decides what the door hulls at each of those.

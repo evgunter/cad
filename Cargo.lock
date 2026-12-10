@@ -1114,14 +1114,20 @@ name = "gate-features"
 version = "0.0.0"
 dependencies = [
  "bvh",
- "editor-core",
  "geom",
  "geom-brep",
  "geom-core",
- "pncad",
  "profile",
  "sweep",
  "topo",
+]
+
+[[package]]
+name = "gate-features-app"
+version = "0.0.0"
+dependencies = [
+ "editor-core",
+ "pncad",
 ]
 
 [[package]]
@@ -2771,6 +2777,7 @@ dependencies = [
  "pyo3",
  "quantity",
  "serde_json",
+ "sweep",
  "test-utils",
 ]
 

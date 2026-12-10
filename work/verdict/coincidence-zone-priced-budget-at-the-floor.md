@@ -2,11 +2,12 @@
 id: coincidence-zone-priced-budget-at-the-floor
 kind: issue
 title: The coincidence zone of a magnitude slot refuses DegenerateExtrusion on every sub-box yet is bisected to the depth floor and priced Budget
-status: open
+status: closed
 opened: 2026-09-05
-refs: [1969]
+refs: [a-node-that-fails-definitely-over-a-leaf-bisects-to-the-budget, 7700, 8455]
 priority: P1
-cost: H
+cost: C
+closed: 2026-12-09
 ---
 
 ## What
@@ -139,3 +140,15 @@ and PROPS' done-state of record is `docs/doc-ledger/props-leaves-the-tracker.md`
 ## The half-line is gone: a negative depth builds (DOCTAIL, 2026-11-18)
 
 (DOCTAIL, `work/doctail/a-face-frame-and-a-signed-extrude-for-a-sketch-on-a-face.md`) The section "A negative depth joins the class, as a half-line" no longer holds. An extrude's depth is signed (DESIGN.md `[placement]`, Ev's ruling on `[ev]` #7073): on the sweep's own `NegativeDepth` verdict `wire_extrude` sweeps `|d|` and lifts the body `d` along the profile's `z`, so a definitely negative depth builds a pocket's tool and never reaches `classify_replay`. What stays in the class from the extrude is the zero zone `(−ε, ε)`, `DegenerateExtrusion`, as first written above. `m10_3_driver_interval`'s `a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget` is back to bounding the `Budget` mass by `2ε / 80ε + 1e-3`. A range seed far below zero no longer spends its leaves there; the viewer's sampling probe, which steps over a point floor, is its own row (`work/viewer/`'s, filed in the same PR).
+
+## Closed (VERDICT triage, 2026-12-09)
+
+Still true on main, and now BOXFINISH's:
+`work/boxfinish/a-node-that-fails-definitely-over-a-leaf-bisects-to-the-budget.md`
+measured the same class (27,667 leaves, all `DegenerateExtrusion` in
+the zero band). Ev ruled on `[ev]` PR 7700 (merged 2026-12-05) that a
+node failing on a decided answer where the witness builds is a
+`FlipCrossing` naming the turned decision, refused at once — not the
+new terminal `RefusalReason` this row proposed. That is being built on
+PR 8455 (`boxfinish/parted-gate`). This row's measurements were carried
+onto BOXFINISH's row.
