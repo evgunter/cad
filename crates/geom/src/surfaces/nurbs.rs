@@ -1668,8 +1668,12 @@ impl NurbsSurface<Interval> {
     /// [`net::rational_mixed`]), with every restricted weight certified
     /// positive. `S − c` has `S`'s partials for any constant `c`, and
     /// about a point of the piece the width shrinks with the cell and
-    /// does not move with the patch. The hull over the cells encloses
-    /// the rectangle.
+    /// does not move with the patch. `S_u` and `S_v` are met with a
+    /// second enclosure, the hull of `N_d/W²`'s coefficient ratios over
+    /// the meet (`quotient_slopes`), which pairs each numerator
+    /// coefficient with its own weight-power coefficient where the
+    /// quotient rule hulls the four factors apart. The hull over the
+    /// cells encloses the rectangle.
     ///
     /// `None` for a rectangle with no extent on an axis, one past the knot
     /// domain, a restriction the blossom door refuses, a weight not
