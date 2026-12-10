@@ -204,21 +204,42 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
 /// wall's offset fit before any edge. Where ε is tighter than the fit
 /// reaches it refuses at a wall's fit. Where the fit certifies, every
 /// wall–wall seam derives as the NURBS × NURBS section of its two moved
-/// fits, and the shell refuses at a top rim's at-rest certificate: the
-/// plane × fit lane's chart image of the rim is the degree-1 interpolant
-/// of its fixed foot schedule, and on this twisted wall limb 2's value
-/// at a break is about 1e-6 m: in the band at 1e-6, where it escalates,
-/// and past it at 1e-9, where it refuses outright
+/// fits, and each top rim's at-rest certificate reads the wall's image
+/// of the rim as the pcurve mint climbs it. At 1e-6 that image clears
+/// the band, every edge certifies, and the assembled hollow refuses at
+/// its finish, which cannot measure a face's volume
+/// (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`);
+/// at 1e-9 the climb's finest rung still misses the rim by about 7e-7 m
+/// at a break, and the shell refuses there
 /// (`work/isotail/a-moved-lofts-top-rim-refuses-its-at-rest-certificate.md`).
 #[test]
-fn shelling_the_curved_loft_refuses_at_a_walls_fit() {
+fn shelling_the_curved_loft_refuses_at_a_walls_fit_a_rim_or_its_volume() {
     let body = twisted_loft(0.3);
-    let e = topo::shell(
+    let eps = Tol::witness().eps();
+    let shelled = topo::shell(
         &finished("the operand", body.clone(), Tol::witness()),
         THICKNESS,
         Tol::witness(),
-    )
-    .expect_err("a spline-walled body does not shell today");
+    );
+    let e = shelled
+        .map(|_| ())
+        .expect_err("a spline-walled body does not shell today");
+    if eps >= 1e-6 {
+        let ShellError::NotValid { findings } = &e else {
+            panic!(
+                "eps {eps:e}: expected the hollow's finish to refuse, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            );
+        };
+        assert!(
+            findings
+                .as_slice()
+                .iter()
+                .any(|f| matches!(f, topo::ValidationError::VolumeUncomputable { .. })),
+            "eps {eps:e}: the finish cannot measure a face's volume: {findings:?}"
+        );
+        return;
+    }
     let ShellError::Face { face, error } = &e else {
         panic!(
             "expected a per-face offset refusal, got {e_at}",
@@ -229,7 +250,6 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit() {
     // `SADDLE_WALL_CAP_REACH` on a 62 x 35 grid, the last within the sample cap,
     // so below that the fit refuses at the cap, and above it the fit
     // certifies and the seams derive.
-    let eps = Tol::witness().eps();
     if eps < SADDLE_WALL_CAP_REACH {
         assert!(
             is_spline_wall(&nurbs_walls(&body), *face),
@@ -257,11 +277,10 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit() {
             "eps {eps:e}: the fit stopped at {achieved:e} on {grid:?}"
         );
     } else {
-        // Limb 2's hull value at a break on the rim: 1.5994e-6 m at 1e-9,
-        // past the band, so it refuses outright; 1.02e-6 m at 1e-6, in the
-        // band, so it escalates. The rim's own foot reads 2.2e-16 m at
-        // that break, so the miss is its pcurve's (`ImageMiss`). It moves when the rim's derivation does,
-        // so the 1e-9 arm reads it within 5%.
+        // Limb 2's value at a break on the rim, on the climb's finest
+        // image: 7.302e-7 m at 1e-9, past the band, so it refuses
+        // outright as the image's own miss (`ImageMiss`). It moves when
+        // the rim's derivation does, so it is read within 5%.
         let ReplaceFaceError::Op {
             error:
                 topo::EulerOpError::DescriptionUncertified {
@@ -273,31 +292,18 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit() {
         else {
             panic!("eps {eps:e}: expected a rim's at-rest certificate to refuse, got {error:?}");
         };
-        if eps < 1e-7 {
-            let geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
-                limb: geom_brep::ssi::SsiLimb::ImageMiss,
-                margin,
-            }) = error
-            else {
-                panic!("eps {eps:e}: expected limb 2's value to refuse outright, got {error:?}");
-            };
-            let value = margin.diagnostic_f64_for_error_text().value();
-            assert!(
-                value.is_some_and(|v| (v - 1.5994e-6).abs() <= 0.05 * 1.5994e-6),
-                "eps {eps:e}: limb 2 reads {value:?}"
-            );
-        } else {
-            assert!(
-                matches!(
-                    error,
-                    geom_brep::CertifyError::Escalated {
-                        check: geom_brep::CertCheck::PlaneNurbsHullValue,
-                        ..
-                    }
-                ),
-                "eps {eps:e}: expected limb 2 to escalate in the band, got {error:?}"
-            );
-        }
+        let geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
+            limb: geom_brep::ssi::SsiLimb::ImageMiss,
+            margin,
+        }) = error
+        else {
+            panic!("eps {eps:e}: expected limb 2's value to refuse outright, got {error:?}");
+        };
+        let value = margin.diagnostic_f64_for_error_text().value();
+        assert!(
+            value.is_some_and(|v| (v - 7.302e-7).abs() <= 0.05 * 7.302e-7),
+            "eps {eps:e}: limb 2 reads {value:?}"
+        );
         // The refusing edge is a top rim: the top cap's edge with a wall.
         let halves = body.get_edge(*edge).expect("the refused edge resolves");
         let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
