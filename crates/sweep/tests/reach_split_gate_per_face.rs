@@ -597,9 +597,11 @@ fn cylinder_with_a_spline_rim() -> (Body<f64>, topo::EdgeKey) {
 /// left rowless, and the finish completes it with the projected rows
 /// (`work/pcert/site-rows-derive-through-chart-pcurve-bypassing-the-routed-arm.md`).
 /// The hand split that leaves the half-ellipse is a station, which the
-/// at-rest gate refuses, and it is all the finish refuses: the rows the
-/// face owes are completed. The body is not a finished body and no split
-/// door takes it, so the row reads the carrier gate past the door.
+/// at-rest gate refuses, and the spline's two arcs meet at a double knot,
+/// a crease tier 3 refuses in an edge carrier (`CreasedCurve`). Those
+/// two are all the finish refuses: the rows the face owes are completed.
+/// The body is not a finished body and no split door takes it, so the
+/// row reads the carrier gate past the door.
 #[test]
 fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
     let (body, edge) = cylinder_with_a_spline_rim();
@@ -608,13 +610,17 @@ fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
     }
     let errors = topo::finish(topo::Built::of(body.clone()), Tol::witness())
         .expect_err("the hand split's station is refused at rest");
+    let creased = |e: &topo::ValidationError| matches!(e, topo::ValidationError::CreasedCurve { edge: e, .. } if *e == edge);
     assert!(
-        !errors.is_empty()
-            && errors
-                .iter()
-                .all(|e| matches!(e, topo::ValidationError::JoinableVertexAtRest { .. })),
+        errors
+            .iter()
+            .any(|e| matches!(e, topo::ValidationError::JoinableVertexAtRest { .. }))
+            && errors.iter().filter(|e| creased(e)).count() == 1
+            && errors.iter().all(|e| {
+                creased(e) || matches!(e, topo::ValidationError::JoinableVertexAtRest { .. })
+            }),
         "the finish completes the face the spline bounds and refuses the hand split's \
-         station alone: {errors:?}"
+         station and the spline's joint alone: {errors:?}"
     );
     let mut finished = body.clone();
     topo::mint_pcurves(&mut finished, Tol::witness()).expect("the closing mint");

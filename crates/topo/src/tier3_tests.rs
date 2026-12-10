@@ -943,29 +943,42 @@ fn check_1_names_a_face_charts_crease() {
     }
 }
 
-/// **Check 1 names an edge carrier's crease**: the pillow's chord
-/// re-minted as a degree-1 spline through its midpoint, the same
-/// segment with a knot at `½`, draws one finding naming that knot. The
-/// chord as a degree-1 spline with no interior knot draws none.
+/// **Check 1 names an edge carrier's crease**: one of the plane × NURBS
+/// cube's lane edges (`cert_m3r1_probes::m7_8_cube`) re-minted as a
+/// degree-1 spline through its midpoint, the same segment with a knot at
+/// `½`, draws one finding naming that knot. The cube as built, every
+/// lane edge a degree-1 spline with no interior knot, draws none.
 #[test]
 fn check_1_names_an_edge_carriers_crease() {
     let tol = Tol::witness();
-    let spline = |knots: Vec<f64>, control: Vec<Point3<f64>>| {
-        let weights = vec![1.0; control.len()];
-        geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(KnotVector::clamped(knots, 1).unwrap(), control, weights)
-                .unwrap(),
-        ))
-    };
-    let (a, m, b) = (
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.5, 0.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-    );
-    let (body, edge) = pillow_with_carrier(
-        spline(vec![0.0, 0.0, 0.5, 1.0, 1.0], vec![a, m, b]),
-        0.0,
-        1.0,
+    let (body, _, _) = crate::cert_m3r1_probes::m7_8_cube();
+    let errs = validate_geometric(&body, tol).err().unwrap_or_default();
+    assert_eq!(crease_verdicts(&errs), vec![], "the smooth cube: {errs:?}");
+
+    let (mut body, _, lane_edges) = crate::cert_m3r1_probes::m7_8_cube();
+    let edge = lane_edges[0];
+    let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+    let (start, end) = crate::query::edge_ends(&body, edge);
+    let p0 = *body
+        .get_point(body.get_vertex(start).unwrap().point)
+        .unwrap();
+    let p1 = *body.get_point(body.get_vertex(end).unwrap().point).unwrap();
+    let mid = p0.lerp(p1, 0.5);
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(kv, vec![p0, mid, p1], vec![1.0; 3]).unwrap(),
+    ));
+    body.set_edge_curve(
+        edge,
+        EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(mid),
+            },
+            carrier,
+            param_start: 0.0,
+            param_end: 1.0,
+        },
         tol,
     )
     .unwrap();
@@ -978,12 +991,8 @@ fn check_1_names_an_edge_carriers_crease() {
             multiplicity: 1,
             degree: 1,
         }],
-        "the creased chord: {errs:?}"
+        "the creased edge: {errs:?}"
     );
-    let (body, _) =
-        pillow_with_carrier(spline(vec![0.0, 0.0, 1.0, 1.0], vec![a, b]), 0.0, 1.0, tol).unwrap();
-    let errs = validate_geometric(&body, tol).err().unwrap_or_default();
-    assert_eq!(crease_verdicts(&errs), vec![], "the smooth chord: {errs:?}");
 }
 
 /// **The carrier-datum read over the datums no mint lets through**:
