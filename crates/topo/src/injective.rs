@@ -44898,6 +44898,9 @@ mod presentation_rows {
         )
     }
 
+    /// One arc of a [`seam_boundary`]: its carrier and span, and its row.
+    pub(super) type SeamArc = ((Curve3<Interval>, (f64, f64)), ChartCurve);
+
     /// **A section's two arcs meeting at vertex 1, as a cut across a
     /// ruled wall's seam stores them**, the boundary the cylinder's and
     /// the cone's seam rows share: edge 0 (key 10) from vertex 1 to vertex
@@ -44906,25 +44909,21 @@ mod presentation_rows {
     /// runs with its parameter.
     pub(super) fn seam_boundary(
         plus: bool,
-        edges: [((Curve3<Interval>, (f64, f64)), ChartCurve); 2],
+        edges: [SeamArc; 2],
         [one, two]: [Point3<Interval>; 2],
     ) -> Boundary {
-        let rim =
-            |(key, ends): (u64, (u64, u64)),
-             ((carrier, span), row): ((Curve3<Interval>, (f64, f64)), ChartCurve)| {
-                Rim {
-                    stated: None,
-                    key: edge(key),
-                    arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
-                    ends: [vertex(ends.0), vertex(ends.1)],
-                    uses: vec![Use {
-                        plus,
-                        image: None,
-                        iso: None,
-                        curve: Some(row),
-                    }],
-                }
-            };
+        let rim = |(key, ends): (u64, (u64, u64)), ((carrier, span), row): SeamArc| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: [vertex(ends.0), vertex(ends.1)],
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: Some(row),
+            }],
+        };
         let [first, second] = edges;
         Boundary {
             closes: false,
