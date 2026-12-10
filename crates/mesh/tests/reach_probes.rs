@@ -2378,3 +2378,173 @@ fn a_pipe_notched_on_its_seam_meshes_at_every_delta() {
         }
     }
 }
+
+/// Reviewer probe (PR 8806): the cap-cut and wrapped base-cut cones the
+/// embedding door now reads `Embedded`, against an oracle that reads no
+/// certificate. Each is a frustum cut by a half-space, a convex solid
+/// `K`, so its boundary is embedded where the body IS that boundary:
+/// every mesh position lies on `∂K`, every triangle's centroid within
+/// the chordal tolerance of it, the mesh is closed, and its area is
+/// `∂K`'s, integrated here on a grid from `K`'s inequalities alone (a
+/// sheet covered twice, or a face on the wrong side of its edges, moves
+/// the area or leaves `K`). Always red: it reports.
+#[test]
+fn rv_probe_cut_cones_are_their_convex_solids_boundaries() {
+    type Cut = ((f64, f64, f64), (f64, f64, f64), bool);
+    let cuts: [(&str, Cut); 3] = [
+        ("CAP_CUT", ((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false)),
+        (
+            "CAP_CUT_HALF_TURN",
+            ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false),
+        ),
+        (
+            "BASE_CUT_WRAPPED",
+            ((1.9, 0.47, 0.11), (0.052, 0.031, 1.0), true),
+        ),
+    ];
+    let mut out = Vec::new();
+    let mut wrong = 0;
+    for (name, ((r0, r1, h), (q, phi, psi), above)) in cuts {
+        let p = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+        let frustum = finished(
+            "the frustum",
+            sweep::test_support::revolved_about_y_at::<f64>(
+                vec![p(0.0, 0.0), p(r0, 0.0), p(r1, h), p(0.0, h)],
+                Revolution::Full,
+                tol(),
+            ),
+            tol(),
+        );
+        let n = [phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin()];
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, q, 0.0),
+            Vec3::new(n[0], n[1], n[2]),
+            tol(),
+        );
+        let split = topo::splitting::split(&frustum, &plane, tol())
+            .unwrap_or_else(|e| panic!("{name} splits, got {e:?}"));
+        let part = if above { &split.above } else { &split.below };
+        let half = part.body().unwrap_or_else(|| panic!("{name}: a body"));
+        let sign = if above { 1.0 } else { -1.0 };
+        let k = (r1 - r0) / h;
+        let radius = move |y: f64| r0 + k * y;
+        let side = move |x: f64, y: f64, z: f64| sign * (n[0] * x + n[1] * (y - q) + n[2] * z);
+        // How far inside `K` a point is (negative outside), in metres to
+        // first order: the least of its four inequalities' slacks.
+        let slack = move |x: f64, y: f64, z: f64| {
+            let rad = (radius(y) - (x * x + z * z).sqrt()) / (1.0 + k * k).sqrt();
+            side(x, y, z).min(rad).min(y).min(h - y)
+        };
+        // `∂K`'s area on a grid.
+        let wall = {
+            let (ny, nt) = (1200, 2400);
+            let (dy, dt) = (h / f64::from(ny), core::f64::consts::TAU / f64::from(nt));
+            let mut sum = 0.0;
+            for i in 0..ny {
+                let y = (f64::from(i) + 0.5) * dy;
+                for j in 0..nt {
+                    let t = (f64::from(j) + 0.5) * dt;
+                    let r = radius(y);
+                    if side(r * t.cos(), y, r * t.sin()) >= 0.0 {
+                        sum += r * (1.0 + k * k).sqrt() * dt * dy;
+                    }
+                }
+            }
+            sum
+        };
+        let disk = |y: f64, r: f64| {
+            let (nr, nt) = (1200, 2400);
+            let (dr, dt) = (r / f64::from(nr), core::f64::consts::TAU / f64::from(nt));
+            let mut sum = 0.0;
+            for i in 0..nr {
+                let rho = (f64::from(i) + 0.5) * dr;
+                for j in 0..nt {
+                    let t = (f64::from(j) + 0.5) * dt;
+                    if side(rho * t.cos(), y, rho * t.sin()) >= 0.0 {
+                        sum += rho * dr * dt;
+                    }
+                }
+            }
+            sum
+        };
+        let cap = {
+            // An orthonormal basis of the cut plane.
+            let e1 = {
+                let l = (n[1] * n[1] + n[0] * n[0]).sqrt();
+                [n[1] / l, -n[0] / l, 0.0]
+            };
+            let e2 = [
+                n[1] * e1[2] - n[2] * e1[1],
+                n[2] * e1[0] - n[0] * e1[2],
+                n[0] * e1[1] - n[1] * e1[0],
+            ];
+            let reach = 2.0 * (r0 + h) + 1.0;
+            let m = 3000;
+            let d = 2.0 * reach / f64::from(m);
+            let mut sum = 0.0;
+            for i in 0..m {
+                let a = -reach + (f64::from(i) + 0.5) * d;
+                for j in 0..m {
+                    let b = -reach + (f64::from(j) + 0.5) * d;
+                    let (x, y, z) = (
+                        a * e1[0] + b * e2[0],
+                        q + a * e1[1] + b * e2[1],
+                        a * e1[2] + b * e2[2],
+                    );
+                    if y >= 0.0 && y <= h && (x * x + z * z).sqrt() <= radius(y) {
+                        sum += d * d;
+                    }
+                }
+            }
+            sum
+        };
+        let exact = wall + disk(0.0, r0) + disk(h, r1) + cap;
+        for delta in [2e-3, 5e-4] {
+            let m = match mesh::tessellate(half, delta, tol()) {
+                Ok(m) => m,
+                Err(e) => {
+                    out.push(format!("{name}, δ {delta:e}: NOT MESHED {e:?}"));
+                    continue;
+                }
+            };
+            let closed = mesh::validate::check_mesh(&m).is_ok();
+            let (mut outside, mut inside) = (0.0f64, 0.0f64);
+            for p in &m.positions {
+                let s = slack(p.x, p.y, p.z);
+                outside = outside.max(-s);
+                inside = inside.max(s);
+            }
+            let (mut area, mut off) = (0.0f64, 0.0f64);
+            for patch in &m.patches {
+                for t in &patch.triangles {
+                    let [a, b, c] = t.map(|i| m.positions[i as usize]);
+                    let (ux, uy, uz) = (b.x - a.x, b.y - a.y, b.z - a.z);
+                    let (vx, vy, vz) = (c.x - a.x, c.y - a.y, c.z - a.z);
+                    let (cx, cy, cz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+                    area += 0.5 * (cx * cx + cy * cy + cz * cz).sqrt();
+                    let s = slack(
+                        (a.x + b.x + c.x) / 3.0,
+                        (a.y + b.y + c.y) / 3.0,
+                        (a.z + b.z + c.z) / 3.0,
+                    );
+                    off = off.max(s.abs());
+                }
+            }
+            let rel = (area - exact) / exact;
+            let ok = closed
+                && outside <= 1e-7
+                && inside <= 1e-7
+                && off <= 4.0 * delta
+                && rel.abs() <= 1e-2;
+            if !ok {
+                wrong += 1;
+            }
+            out.push(format!(
+                "{name}, δ {delta:e}: faces {}, triangles {}, closed {closed}, positions off ∂K by {outside:e} out / {inside:e} in, centroids within {off:e}, area {area} against {exact} (rel {rel:e}), ok {ok}",
+                m.patches.len(),
+                m.patches.iter().map(|p| p.triangles.len()).sum::<usize>(),
+            ));
+        }
+    }
+    panic!("RVREPORT wrong {wrong}\n{}", out.join("\n"));
+}
