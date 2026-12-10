@@ -185,3 +185,12 @@ main on this ground).
   holds only two builds). Opus 5.5 implementer. Tier: review waits for
   Fable (resets 2026-12-14): the especially tricky unit of the sitting
   (projection soundness, path following, seams, every certificate lane).
+- 2026-12-10 — **Claim reverted (PR 8936).** The image function is built
+  and in review as PR 7537 (`sectarms/one-image-function`, third fix
+  pass, commits today); the cloud lane caught it before writing code.
+  I read SECTARMS' quiet log as an idle program without checking its
+  open PRs. Rule I follow from here: before claiming, list the owner's
+  open PRs and branches touching the row. The cloud session is
+  re-tasked to measure the witnesses (lily wall 8 at 1e-6, the tilted
+  cap, m8_4 at 1e-12) on 7537's head, then archived. PR 8918's
+  correction now points at 7537.
