@@ -1225,3 +1225,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Last short pass: pin the all-in-one-sector refusal; rewrite the residue row's done-when to PR 8848's build; file the cap-ring refusal (P3); a doc fix; style.
 - 2026-12-10 — Merged PR 8839 (U2e: the rim class builds with the operands' seams at the node; `LineSides` is keyed by the read edge; `NodeWhy::SeamAlongTrace` refuses until U2f lands). R1 (Fable 5.2) found 1 MAJOR. R2 (the drawn arm, after the fix pass) was APPROVE-WITH-FIXES. Hosted CI on the row head is green, slow set included. Second-reviewer row PR-8839 is the last commit.
 - 2026-12-10 — Next unit, U2f: `a-seam-along-the-partners-trace-at-a-node-is-unbuilt` (P1), built per Ev's PR 8848 design. Letter **M**, tier **dual (sequential)**: the node fan gains an *on* class and an `OnEdge` germ locus, which is shared logic. The implementer is Opus 5.5, with no draw. Branch `tang/pinch-u2f-trace`.
+- 2026-12-10 — U2f: PR 8905 opened (head 31e01427).
+  - The as-extruded square mouth and foot build, `SeamAlongTrace` retires, and designer A's 6 foot cells build by orbit-order hanging. Hosted CI is green.
+  - The lane filed a main red on GREEN (`main-red-a-seam-at-the-node-and-off-it-by-half-a-zero-builds-in-one-order-at-1e-6`); it is routed there.
+  - First review dispatched on the frozen head. The draw is committed on `analysis/second-reviewer/tang-pinch-u2f-trace`.
+  - One lane commit (6fa2fd6e) carries a trailer naming the implementer's model. The implementer's model is fixed by protocol, so the arm is not exposed. It will be noted in the row.
