@@ -8364,15 +8364,15 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     for (alpha, bx) in boxes {
         for (op, body) in a_cone_and_a_box_across_its_apex::<f64>(alpha, bx) {
             let body = body.unwrap_or_else(|e| panic!("the {alpha}° cone, {op}, builds: {e:?}"));
-            let off_grid = body
-                .moved(
-                    &geom_core::test_support::rigid(
-                        &Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0)),
-                        tol(),
-                    ),
+            let off_grid = FinishedBody::moved(
+                &body,
+                &geom_core::test_support::rigid(
+                    &Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0)),
                     tol(),
-                )
-                .expect("a move off the grid keeps it finished");
+                ),
+                tol(),
+            )
+            .expect("a move off the grid keeps it finished");
             for (pose, posed) in FOUR_POSES
                 .into_iter()
                 .map(|pose| (pose, in_named_pose(body.clone(), pose)))
