@@ -10116,6 +10116,14 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap_row() {
     assert!(refused.is_empty(), "every leg embedded: {refused:#?}");
 }
 
+/// Reviewer probe (PR 8806): the split-cone row outside its 1e-12 pin, so
+/// every leg it gathers is printed. Always red: it reports.
+#[test]
+fn rv_probe_split_cone_row_unpinned() {
+    a_split_cone_holds_through_its_wall_and_out_through_its_cap_row();
+    panic!("RVREPORT the split-cone row passed unpinned at eps {:e}", tol().eps());
+}
+
 /// **A flap through a cap cut cone's wall at its two-arc vertex never
 /// holds**, at either scalar. Below [`CAP_CUT`] the wall's two shared
 /// section arcs meet at the vertex `V` where its wrap edge ends, the
