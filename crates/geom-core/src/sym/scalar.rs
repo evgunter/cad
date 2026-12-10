@@ -540,7 +540,7 @@ impl<T: Real> Sym<T> {
 ///    expression with no real value.
 ///
 ///    *The form side*, and it is not decoration:
-///    **[`Form::poisoned`]**. At `f64` and `Probe` the only thing
+///    **[`Form::poisoned`](super::Form::poisoned)**. At `f64` and `Probe` the only thing
 ///    `Invalid` catches is NaN, and a violation can hide behind a
 ///    perfectly finite value — `atan(1/(x−x)) − atan(1/(x−x))` is
 ///    `atan(+inf) − atan(+inf)` = `π/2 − π/2` = a finite `0.0`, with no
@@ -589,7 +589,7 @@ impl<T: Real> Sym<T> {
 ///
 /// **Where the value reads no definite sign at an exact witness, the
 /// margin is read at one point of the box before the tier is asked**
-/// ([`point`]): an enclosure there that excludes 0 proves it no identity
+/// ([`point`](super::point)): an enclosure there that excludes 0 proves it no identity
 /// over the box, the tier is asked nothing, and the numeric reading is
 /// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
 /// leaves the ask as it was.
