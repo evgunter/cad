@@ -7879,6 +7879,23 @@ fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
     }
 }
 
+/// MEASUREMENT ONLY: the sliver's side across tilts past a graze.
+#[test]
+fn tmp_apex_planes_delta_sweep() {
+    for ((r, h), grid) in [((1.0, 1.0), "on"), ((0.7, 0.9), "off"), ((0.6, 1.0), "top")] {
+        for delta in [1e-3, 2e-3, 4e-3, 1e-2, 2e-2] {
+            for psi in [0.7, 2.9] {
+                let cut = cut_past_a_graze(r, h, delta, psi, true);
+                for pose in SPLIT_POSES {
+                    let got = try_split_cone::<f64>(cut, pose)
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict);
+                    println!("[sweep] {grid} {delta} {psi} {pose:?}: {got:?}");
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------- the ask ends at its first finding
 
 /// **A plate whose void touches its top**: the box `(0, 3) × (0, 2) ×
