@@ -1691,11 +1691,16 @@ fn r4_probe_admissible_count() {
         let l = links(&c);
         let (d0, d1) = (Vec3::new(0.3, -0.7, 0.2), Vec3::new(-0.5, 0.4, 0.6));
         let f = |h: f64| {
-            l.0.lowest_on((pt(q0 + d0 * h), pt(q1 + d1 * h)), b)
-                .unwrap_or(f64::NAN)
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                l.0.lowest_on((pt(q0 + d0 * h), pt(q1 + d1 * h)), b)
+                    .unwrap_or(f64::NAN)
+            }))
+            .unwrap_or(f64::INFINITY)
         };
         let h = 1e-6;
         let (v0, fwd, bwd) = (f(0.0), (f(h) - f(0.0)) / h, (f(0.0) - f(-h)) / h);
+        let (fwd4, bwd4) = ((f(1e-4) - f(0.0)) / 1e-4, (f(0.0) - f(-1e-4)) / 1e-4);
+        let name = format!("{name} [f64 at 0 panicked: {}; fwd4 {fwd4:e} bwd4 {bwd4:e}]", v0 == f64::INFINITY);
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             l.1.lowest_on((dp(q0, d0), dp(q1, d1)), b)
         }));
