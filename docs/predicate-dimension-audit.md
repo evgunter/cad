@@ -648,7 +648,7 @@ which is what actually moves the number.
 | ruled_region.rs (the paths) | bool_ruled_region_frame / bool_ruled_region_nappe / bool_ruled_region_component / bool_ruled_region_at / bool_ruled_region_end / bool_ruled_region_corner / bool_ruled_region_order / bool_ruled_region_cross | the point's distance from a cylinder's axis or a cone's apex; a point's height over the apex along the axis; a root's separation from a ruling leg's plane's other curves, through the chart's channels (`region::on_leg_section`: a cone root's height for its nappe, then its azimuth direction along the leg's, `ρ·cos Δu`), and an edge's offset from a leg's plane it is parallel to; a crossing's place along its leg (arc length on a parallel, metres on a ruling) against the leg's start, its end, or another crossing; an aimed ruling's run to its corner; the heading's sine against the face side × the face's scale (the radius, or a bound on the cone face's reach from its apex, never under it) | m | OK |
 | solid_contain.rs:538/562/587 | bool_point_in_solid_plane | plane residual; /2r linearizations | m | OK |
 | solid_contain.rs:645/655 (both `RayRows`) | bool_point_in_solid_advance/order / side_at_infinity_advance / side_at_infinity_order | ray parameters (m, unit dir) | m | OK |
-| solid_contain.rs (`ray_crossings`, plane arm; both `RayRows`) | bool_point_in_solid_denom / side_at_infinity_denom (plane) | cos(unit,unit) levered by the selection's reach (`selection_reach`): the ray's rise off the plane over every length at which it could meet the face | m | FIXED (F2) |
+| solid_contain.rs (`ray_crossings`, plane arm; both `RayRows`) | bool_point_in_solid_denom / side_at_infinity_denom (plane) | cos(unit,unit) levered by the selection's ball (`selection_ball`): the ray's rise off the plane over every length at which it could meet the face | m | FIXED (F2) |
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_axis_parallel | `|d⊥|` levered by the run the caller reads (the ray: the selection's reach + 2r; an edge: its own span): the line's drift off its distance from the axis | m | FIXED (F2; was sin²/2r, 1/m) |
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_disc | disc/|d⊥|² over 2r (over_lever), the sphere arm's form; about the closest approach `b` is `|d⊥|²` times the clamp's excess `shift − free`, zero where the run does not hold the approach back, so there the real disc is `−a·c` with `c` the line's distance from the axis squared less `r²`. At `f64` `b` is the moved offset's `w·d⊥`, a rounding residue; at an enclosure it is met with the clamped form, so it is 0 there | m | FIXED (F2; was disc/(2r)², dimensionless) |
 | solid_contain.rs (`cast_ray`, wall arm) | (cylinder hit-outward) | read off the decided discriminant's root order, as the sphere lane reads it: no decision | — | FIXED (F2; was (unit·radial)/radius, dimensionless) |
@@ -1264,8 +1264,8 @@ Flagged, NOT fixed here (dispositions):
   between the two cells' supports along one direction `n`, over `|n|`,
   each support the hull of `⟨P, n⟩` over the cell's restricted,
   dehomogenized control points (`NurbsSurface::rect_net`), an analytic
-  carrier's mean-value form about the cell's centre (its partials
-  enclosed over the whole cell), or the cell's box. Under the
+  carrier's cover over the cell (`Surface::cover_over`, read in the
+  carrier's frame, so the same in every pose), or the cell's box. Under the
   injectivity question, where those leave the pair open, a plane face's
   cell is read again as the face's part of it (`parted_on_faces`): the
   corners of the rectangles presenting it with no shared cell
