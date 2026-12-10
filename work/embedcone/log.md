@@ -94,3 +94,9 @@ Review tier: orchestrator's read (measurement only, no code).
   and report a fork if one appears.
 - Both lanes lean on hosted `probe.yml`; this laptop's load sits near 27 on 8
   cores.
+
+## 2026-12-10 — `embedcone/cone-two-arc-run` reported; dual review (EMBEDCONE orchestrator)
+
+PR 8806, frozen head `0398e89a55`, `gate ok` green. Difficulty letter **H**,
+tier **dual** (logged at dispatch: a certifying arm on a chart whose seam a
+run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
