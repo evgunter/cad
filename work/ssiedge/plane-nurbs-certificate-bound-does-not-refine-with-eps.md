@@ -7,6 +7,7 @@ opened: 2026-09-15
 priority: P1
 cost: H
 design: true
+pr: 8918
 ---
 
 
@@ -264,3 +265,8 @@ the band `[1e-6, 1e-5)` and escalates (`Escalated { PlaneNurbsHullValue }`,
 escalates the pair's transversality in band at sample 12 (margin 8.3e-6)
 before it. Both pins name the site, the rim's certification, not the
 cause.
+
+
+## Weighed (2026-12-10, `[ev]` PR 8918)
+
+Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve mint and every edge lane; on a spline chart limbs 1–2 are that row's certificate; derive-only; the image's own miss never refuses the edge. A probe switching only the plane lane to `general_chart_image` certifies `a_tilted_caps_marched_rim_refuses_at_its_certificate` at ε 1e-6, 1e-9 and 1e-12; that switch runs now as unit `ssiedge/plane-lane-climb`. The rest waits on Ev's answer on PR 8918.

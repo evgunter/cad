@@ -7,6 +7,7 @@ opened: 2026-10-08
 priority: P1
 cost: H
 refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
+pr: 8918
 ---
 
 
@@ -158,3 +159,8 @@ every carrier, a bending one included: `plane_nurbs_limbs`,
 charts). They were left on it because `plane_nurbs_limbs` rides its
 transversality sweep on the same schedule's feet. Whether they take the
 curved producer is this row's question.
+
+
+## Weighed (2026-12-10, `[ev]` PR 8918)
+
+Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve mint and every edge lane; on a spline chart limbs 1–2 are that row's certificate; derive-only; the image's own miss never refuses the edge. A probe switching only the plane lane to `general_chart_image` certifies `a_tilted_caps_marched_rim_refuses_at_its_certificate` at ε 1e-6, 1e-9 and 1e-12; that switch runs now as unit `ssiedge/plane-lane-climb`. The rest waits on Ev's answer on PR 8918.
