@@ -245,7 +245,7 @@ fn conic_frame_aabb<T: Bounds>(
         *min = pfold(*min, lo.lo(), f64::min);
         *max = pfold(*max, hi.hi(), f64::max);
     }
-    b
+    b.whole_poison()
 }
 
 /// NaN-propagating fold: `f64::min`/`max` ignore NaN, which would

@@ -24,9 +24,9 @@ use crate::aabb::Aabb;
 /// same factor.
 ///
 /// A non-finite component (NaN/∞ origin or direction) is legal input
-/// and fail-safe: it can only ever *lose* constraints in the slab test
-/// below, so a poisoned ray prunes nothing (every box becomes a
-/// candidate) rather than silently missing geometry.
+/// and fail-safe. A NaN in any component makes the ray *poison*: it
+/// prunes nothing (every box is a candidate from `t = 0`) rather than
+/// silently missing geometry, whatever its other components say.
 #[derive(Clone, Copy, Debug)]
 pub struct Ray {
     /// The ray origin (`t = 0`).
@@ -122,6 +122,20 @@ fn widen_up(v: f64, steps: u32) -> f64 {
 }
 
 impl Ray {
+    /// Whether any component of the origin or direction is NaN.
+    pub fn is_poison(&self) -> bool {
+        [
+            self.origin.x,
+            self.origin.y,
+            self.origin.z,
+            self.dir.x,
+            self.dir.y,
+            self.dir.z,
+        ]
+        .iter()
+        .any(|v| v.is_nan())
+    }
+
     /// The conservative ray-box test: `Some(t_enter)` unless the box
     /// is **definitely** disjoint from the ray over `t ∈ [0, ∞)`.
     ///
@@ -135,20 +149,22 @@ impl Ray {
     ///
     /// # The corners, and which way each falls
     ///
+    /// - **Poison is whole**: a NaN bound or a NaN ray component, in any
+    ///   lane, answers `Some(0.0)` before any axis is read, so a finite
+    ///   lane of a poisoned box or ray never prunes.
     /// - **`d = ±0.0` is its own arm, with no arithmetic at all**: the
     ///   ray's coordinate is the constant `o`, so the axis either
     ///   never constrains `t` (`o` inside the closed slab — including
     ///   exactly ON a bound, the case that used to be the `0 × ∞ →
     ///   NaN` trap) or is disjoint outright (`o < lo` or `o > hi`,
     ///   an EXACT prune on **both** sides — comparisons, not
-    ///   products). A NaN anywhere (poison bound, poison origin)
-    ///   satisfies neither comparison, so poison never prunes here.
+    ///   products).
     /// - **`d ≠ 0` endpoints come from [`slab_t`]** — division, plus
     ///   the exact halved recompute of an overflowed subtraction — so
     ///   an infinity here is GENUINE: an infinite box bound (an
     ///   unbounded slab side), or a true parameter beyond `f64` range.
-    /// - **NaN endpoints skip the axis** (no constraint): NaN arises
-    ///   only from poison inputs or a non-finite ray (`∞/∞`), and
+    /// - **NaN endpoints skip the axis** (no constraint): past the
+    ///   poison check NaN arises only from a non-finite ray (`∞/∞`), and
     ///   skipping only widens the answer — **NaN can never witness
     ///   disjointness**.
     /// - **Genuine infinities are handled by the widening itself**:
@@ -193,6 +209,11 @@ impl Ray {
     /// The fold shared by the two entry points above; `steps` is the
     /// per-endpoint outward widening.
     fn slab_enter_widened(&self, b: &Aabb, steps: u32) -> Option<f64> {
+        // Poison is whole (module docs of `aabb`): a NaN anywhere in the
+        // box or the ray constrains nothing on any axis.
+        if b.is_poison() || self.is_poison() {
+            return Some(0.0);
+        }
         let mut t_min = 0.0f64;
         let mut t_max = f64::INFINITY;
         for (o, d, lo, hi) in [
