@@ -11716,11 +11716,12 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             facts: std::sync::Arc::new(facts),
             held: None,
         };
-        if crate::gate_measure::on()
-            && out.records.is_empty()
-            && let Ok(band) = linear_band(tol)
-        {
-            measure_gate_ask(&out, band);
+        if crate::gate_measure::on() {
+            if !out.records.is_empty() {
+                crate::gate_measure::held::<T>(out.records.len());
+            } else if let Ok(band) = linear_band(tol) {
+                measure_gate_ask(&out, band);
+            }
         }
         Ok(out)
     }
