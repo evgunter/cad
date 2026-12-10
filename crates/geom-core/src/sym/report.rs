@@ -832,3 +832,49 @@ fn render_rat(c: &Rat) -> String {
     }
     format!("{}/{}·2^{}", c.num, c.den, c.exp2)
 }
+
+/// **The nodes `node`'s early form froze**, each with the DAG below it
+/// `levels` deep ([`explain`]): the indeterminates of the form, read
+/// through every atom's arguments, that are nodes of the session (a
+/// frozen node's form is its own indeterminate), each marked `BUDGET`
+/// where the walk froze it on the term or degree bound. For a probe
+/// that reads where a form stopped growing. Empty outside a session.
+#[must_use]
+pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let Some(sess) = slot.as_mut() else {
+            return Vec::new();
+        };
+        let early = super::early_form(sess, node);
+        let mut hits = Vec::new();
+        let mut stack = vec![early];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(form) = stack.pop() {
+            for poly in [&form.num, &form.den] {
+                for (mono, _) in poly.terms() {
+                    for &(x, _) in mono {
+                        if !seen.insert(x) {
+                            continue;
+                        }
+                        if let Some(atom) = sess.atoms.get(&x) {
+                            stack.extend(atom.args.iter().flatten().cloned());
+                        } else if sess.node_of(SymId(x)).is_some_and(|n| n.op != SymOp::Param) {
+                            hits.push(SymId(x));
+                        }
+                    }
+                }
+            }
+        }
+        hits.into_iter()
+            .map(|id| {
+                let budget = sess.budget_frozen.contains_key(&id);
+                format!(
+                    "frozen #{:08x} budget={budget}\n{}",
+                    id.bits() as u32,
+                    explain(sess, id, levels)
+                )
+            })
+            .collect()
+    })
+}

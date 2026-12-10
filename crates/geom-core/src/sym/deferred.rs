@@ -262,3 +262,23 @@ pub fn render(margin: MarginDiag) -> Vec<String> {
     }
     out
 }
+
+/// **The nodes the forms behind `margin`'s Zeros froze**, each with the
+/// DAG below it `levels` deep (`report::explain_frozen`), for a probe
+/// that reads where a form stopped growing.
+#[must_use]
+pub fn explain_frozen(margin: MarginDiag, levels: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(first) = margin.pending() else {
+        return out;
+    };
+    let mut stack = vec![first];
+    while let Some(next) = stack.pop() {
+        match next {
+            Pending::Zero(node, _) => out.extend(super::report::explain_frozen(node, levels)),
+            Pending::Proven => {}
+            Pending::Both(a, b) => stack.extend(entry(a).into_iter().chain(entry(b))),
+        }
+    }
+    out
+}
