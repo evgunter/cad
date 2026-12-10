@@ -462,8 +462,8 @@ curve pairs.
   value tie `min` takes the lesser tangent in each lane and `max` the
   greater, whatever the argument order; ±0 ties; an unknown tangent on
   a tied argument leaves that lane unknown; a jump is non-finite on the
-  side it jumps. `abs′(0) = +1` in both lanes until the link's contact
-  offset is read signed. The interval instantiation carries the
+  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
+  The interval instantiation carries the
   *Clarke subdifferential enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
