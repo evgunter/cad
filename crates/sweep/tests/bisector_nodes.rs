@@ -16,10 +16,10 @@
 //! too, each seam adding its two pieces to its node. A rod capped at the
 //! axes' meeting point has its rim through both nodes, and builds: the
 //! tee, and two rods both capped there, whose caps cross in a line from
-//! node to node. A bore's square mouth and a rod's foot on a plate
-//! through a node refuse typed, as does an edge along one of the
-//! section's ellipses; a mouth cut steeply enough builds; and a seam or a
-//! rim near a node answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
+//! node to node. A mouth cut steeply builds (the rest of the class of a
+//! rim through a node, `rim_star_nodes`); an edge along one of the
+//! section's ellipses refuses typed; and a seam or a rim near a node
+//! answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
 //! slanted bore whose difference is one solid pinched to itself, and a
 //! rod against a bore, each in its row below. The last row turns the rod within a hair of the bore's
 //! axis, where the walls are glued and no node is read: there the
@@ -29,7 +29,7 @@
 
 use core::f64::consts::PI;
 
-use crate::common::germ_pair::{cyl, repose, spin};
+use crate::common::germ_pair::{cyl, repose, repose_map, spin};
 use crate::common::touch_union::only_curved_within_reach;
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::finished;
@@ -163,16 +163,6 @@ fn equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms()
         let nodes = [Point3::new(r, 0.0, 0.0), Point3::new(-r, 0.0, 0.0)];
         assert_family(&a, &b, (theta, r), nodes, &format!("{deg}°, r = {r}"));
     }
-}
-
-/// The map [`repose`] moves a body by.
-fn repose_map() -> geom_core::Affine3<f64> {
-    let r = geom_core::Affine3::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(1.0, 2.0, 3.0).normalize(),
-        0.7,
-    );
-    geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
 }
 
 /// **The same family re-posed**: the nodes move with the operands, and
@@ -478,80 +468,6 @@ fn a_rim_through_the_nodes_builds_at_an_oblique_angle() {
                 nodes,
                 &format!("{what} at {deg}°"),
             );
-        }
-    }
-}
-
-/// **A bore's square mouth and a rod's foot through the nodes refuse
-/// typed.**
-/// Two rims the one-sided fan does not build, each a circle through both
-/// nodes as a rod's capped end is:
-///
-/// - *a bore's mouth*, opening square to its axis in its brick's face at
-///   the axes' meeting point. Along a rod's rim the rod's wall lies inside the other
-///   rod's, so its cap meets that wall at the node alone; along the
-///   mouth the bore's wall lies inside the rod's too, and its material
-///   is outside it, so the rod's wall cuts the brick's face in a curve
-///   tangent to the mouth at each node;
-/// - *a rod's foot*, where a rod stands on a plate whose top is at the
-///   meeting point: the wall meets the plate in a reflex edge, and the
-///   plate runs on under the node.
-///
-/// Each refuses `NodeUnbuilt(OnBoundary)`, naming the operand with the
-/// rim in either operand order, the other rod through or capped there
-/// itself. Every operation, both poses.
-#[test]
-fn a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
-    let tol = Tol::witness();
-    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
-    let bore = bored([(-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)], rod(-1.0, 4.0));
-    let plate = finished(
-        "the plate",
-        sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0), tol),
-        tol,
-    );
-    let post = topo::union(&plate, &finished("the rod", rod(0.0, 3.0), tol), tol)
-        .expect("the post")
-        .body()
-        .expect("the post is a body")
-        .body
-        .clone()
-        .into_body();
-    use topo::Operand::{A, B};
-    for (rim, rimmed) in [("the bore's mouth", bore), ("the rod's foot", post)] {
-        for (what, rod) in [
-            ("a rod through", across(&rod(-4.0, 4.0))),
-            ("a rod capped there", across(&rod(0.0, 4.0))),
-        ] {
-            for (pose, x, rod) in [
-                ("direct", rimmed.clone(), rod.clone()),
-                ("re-posed", repose(&rimmed), repose(&rod)),
-            ] {
-                let (x, rod) = (
-                    finished("the rimmed", x, tol),
-                    finished("the rod", rod, tol),
-                );
-                for (op, r, named) in [
-                    ("x ∪ rod", topo::union(&x, &rod, tol), A),
-                    ("rod ∪ x", topo::union(&rod, &x, tol), B),
-                    ("x ∩ rod", topo::intersect(&x, &rod, tol), A),
-                    ("rod ∩ x", topo::intersect(&rod, &x, tol), B),
-                    ("x ∖ rod", topo::subtract(&x, &rod, tol), A),
-                    ("rod ∖ x", topo::subtract(&rod, &x, tol), B),
-                ] {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(topo::BooleanError::NodeUnbuilt {
-                                why: topo::NodeWhy::OnBoundary(operand),
-                                ..
-                            }) if operand == named
-                        ),
-                        "{rim} (x), {what}, {pose}, {op}: the rim through the node, naming \
-                         {named:?}, got {r:?}"
-                    );
-                }
-            }
         }
     }
 }
@@ -973,21 +889,18 @@ fn steep_mouthed_bore() -> Body<f64> {
     bored_from(finished("the brick", brick, tol), rod(-9.0, 9.0))
 }
 
-/// **A bore's steep mouth through the nodes builds.** Whether a rim
-/// builds is one reading: the partner's wall keeps out of the rim's cap
-/// (`vtxfac::rim_clear`). A rod's square end passes it and a bore's
-/// square mouth does not. A mouth cut steeper than the section's
-/// ellipses passes it too: along such a mouth the rod's wall lies
-/// outside the bore's material. The bore of [`steep_mouthed_bore`]
+/// **A bore's steep mouth through the nodes builds.** A mouth cut
+/// steeper than the section's ellipses is a convex rim whose cap the
+/// rod's wall keeps out of: along it the rod's wall lies outside the
+/// bore's material, so the node mints the walls' rays alone. The bore of [`steep_mouthed_bore`]
 /// against a rod about `y`, through or capped at the meeting point on
 /// the mouth's side, builds every operation in both orders at the closed
 /// forms: the rod and the brick share `3√5·π/2`, a slab `3` thick cut at
 /// the mouth's slope, less the half bicylinder `8/3` the bore removes.
 ///
 /// The same rod capped there on the other side has its rim's gap
-/// opposite the mouth's: no ray is left to both walls, the parts touch
-/// at the nodes alone, and the node refuses `NodeUnbuilt(OnBoundary)`,
-/// naming the first operand, each having a rim there.
+/// opposite the mouth's, and the parts touch at the nodes alone
+/// (`rim_star_nodes::two_rims_with_opposite_gaps_touch_at_the_nodes`).
 #[test]
 fn a_bores_steep_mouth_through_the_nodes_builds() {
     let tol = Tol::witness();
@@ -1033,27 +946,6 @@ fn a_bores_steep_mouth_through_the_nodes_builds() {
                 m.enclosure.volume_pad
             );
         }
-    }
-    let r = finished("the rod", across(&rod(0.0, 4.0)), tol);
-    for (op, got) in [
-        ("bore ∪ rod", topo::union(&bore, &r, tol)),
-        ("rod ∪ bore", topo::union(&r, &bore, tol)),
-        ("bore ∩ rod", topo::intersect(&bore, &r, tol)),
-        ("rod ∩ bore", topo::intersect(&r, &bore, tol)),
-        ("bore ∖ rod", topo::subtract(&bore, &r, tol)),
-        ("rod ∖ bore", topo::subtract(&r, &bore, tol)),
-    ] {
-        assert!(
-            matches!(
-                got,
-                Err(topo::BooleanError::NodeUnbuilt {
-                    why: topo::NodeWhy::OnBoundary(topo::Operand::A),
-                    ..
-                })
-            ),
-            "a rod capped on the far side, {op}: two rims with opposite gaps, naming the \
-             first operand, got {got:?}"
-        );
     }
 }
 
@@ -3056,7 +2948,8 @@ fn mitred(phi: f64) -> Body<f64> {
 ///   `NodeUnbuilt(EdgeAlongBranch)`, naming the mitred operand.
 /// - With the seams turned off, no edge crosses at the node and the
 ///   sweep records no vertex there; the node lies on the ellipse edge of
-///   its face, and refuses `NodeUnbuilt(OnBoundary)`, naming it too.
+///   its face, and refuses `NodeUnbuilt(UntaggedBoundary)`, naming it
+///   too.
 ///
 /// Every operation, both operand orders.
 #[test]
@@ -3081,7 +2974,7 @@ fn an_edge_along_a_branch_through_a_node_refuses_typed() {
             let want = if along {
                 topo::NodeWhy::EdgeAlongBranch(mitre)
             } else {
-                topo::NodeWhy::OnBoundary(mitre)
+                topo::NodeWhy::UntaggedBoundary(mitre)
             };
             assert_eq!(why, want, "{what}, {op}");
         }
