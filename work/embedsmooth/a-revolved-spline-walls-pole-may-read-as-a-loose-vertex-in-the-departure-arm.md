@@ -140,6 +140,6 @@ but not on a net, and the PR called it on spline faces. Changes:
   edges are run on where they reach the side and not where they stop
   1e-12 short.
 
-The endpoint census for `injective.rs` is re-pinned at (348, 123).
+The endpoint census for `injective.rs` is re-pinned at (346, 123): six new reads, less two that main's `shared_part` (PR 8840) took out.
 The new reads are `spline_ends`' point test and `ends_on_collapse`'s
 reach, both behind asks.
