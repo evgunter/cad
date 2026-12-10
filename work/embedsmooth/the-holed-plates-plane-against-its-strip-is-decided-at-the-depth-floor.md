@@ -2,10 +2,11 @@
 id: the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor
 kind: issue
 title: The holed plate's top plane against its strip's fillet cylinder is decided at depth 39 and 40 of 40 at f64, and runs out of depth at Interval turned: the pair's depth is both cells' halvings together
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P2
 cost: M
+branch: embedsmooth/holed-plate
 ---
 
 

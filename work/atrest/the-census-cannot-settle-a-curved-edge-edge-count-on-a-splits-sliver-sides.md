@@ -58,7 +58,8 @@ curved edge against the wall's:
   in six rows (`a_cone_cut_out_through_its_base_holds_in_every_placement`
   and five siblings);
 - `CensusUnsupported { MeetUnread(Unsettled(Meter "curve_pair_pose_level_arc")) }`
-  in `a_split_cone_refuses_on_a_pair_holding_its_wall`.
+  in `a_split_cone_refuses_on_a_pair_holding_its_wall` (since PR 8806
+  `a_split_cone_holds_through_its_wall_and_out_through_its_cap`).
 
 The margin enclosure is wide, not in band, so this is reach, not an
 escalation in band. Also seen in the same measurement:

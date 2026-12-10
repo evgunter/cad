@@ -5,7 +5,7 @@ title: a chain of three or more joints straddles dihedral_arm on a mapped edge's
 status: open
 opened: 2026-09-22
 priority: P1
-cost: D
+cost: M
 refs: [SYM-14]
 ---
 
