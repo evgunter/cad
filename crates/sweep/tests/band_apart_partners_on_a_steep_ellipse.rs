@@ -30,7 +30,8 @@
 //! finger's arc at the ellipse's speed over the arc itself, about `k/√2`
 //! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
-//! builds.
+//! builds. The tier-3′ census reads the arc's length at the same speed
+//! (`pm_census_curved_speed_floor`), so the result passes it too.
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
