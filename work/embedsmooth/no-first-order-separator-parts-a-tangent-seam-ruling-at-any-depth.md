@@ -111,3 +111,30 @@ turned and mirrored poses at their `Budget(Pairs)` refusal and points
 here.
 
 [`band_mixed_corner`]: ../../crates/sweep/tests/band_mixed_corner.rs
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+Three `sweep` tests refuse `Budget(Pairs)` with this row's shape: a plane
+and a cylinder tangent across their shared edge. The normals are parallel
+there to 1e-4, and the sampled carriers meet to 1e-16. Each is a touching
+pair (`Near` non-empty) with both faces presented
+(`both-presented:no-undecided-margin`, plane `P-side`, cylinder `P-side`
+or `P-none`), and its departure splits until the budget runs out. The
+cylinder's cell keeps a whole quarter turn in `u` (`[5.4978, 6.2832]`)
+while the pair is halved along the edge (`v`). The cells' diameters are
+3.5e-4 and 2.4e-4.
+Traced in run 48540071534:
+
+- `review_d2_adv_probes::d2_no_input_reaches_a_panic`: Plane `5v1` / Cylinder `12v1`, depth 39.
+- `review_d2_adv_probes::d2_reached_variants`: Plane `5v1` / Cylinder `22v1`, depth 39.
+- `review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path`:
+  Plane `5v1` / Cylinder `13v1`, depth 34, both `P-side`.
+
+Whether tier 3 classes these shared edges `Seam` was not read.
