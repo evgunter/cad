@@ -303,3 +303,35 @@ crate outside can match it.
 (each reading at `Sym<f64>` re-values to its own bits, at samples where
 the plain formula's bits differ, asserted) and six reading rows in
 `point::tests::every_arm_of_the_op_table_reads_its_op_at_the_point`.
+
+**Corpus reach.** On a probe branch that aborted wherever a `Sym` run
+called `sin_of_a_twelfth` or `quartic_sign_algebra` (run 48615405524,
+never merged), all sixteen `revalue_corpus` rows ran without an abort: no
+document that row replays reaches either at `Sym<f64>`. Their callers are
+`linalg::Angle`'s twelfth-turn arm and `geom-brep`'s
+`depressed_quartic_roots` (line against torus, the half-angle quartic);
+the guard rows above cover them.
+
+**Verification** (hosted `probe.yml`, editor-core,
+`test(/revalue_corpus::/) | test(at_sym_a_fixed_box_is_the_build)`,
+slow set, at `8a75cf4b2d`): default ε run 48622264572, 1e-6 run
+48622809397, 1e-12 run 48623390061, all green; `drifted` is 0 on every
+row at every ε. The two `*_apart_to_its_parting` rows were re-pinned:
+their `(compared, checks)` pins dated from 11-22, a day before the drift
+reds hid them, and main reads the new counts too (`plate_param`
+(3204, 7228) → (3251, 7448), `boss_union` (2372, 3856) → (2557, 4030);
+run 48618596073 at `7f164d8698` with the drift check off reads the same
+`compared`, `moved`, `checks` and parting as this branch). The
+`moved` floors and the partings hold at all three rows.
+
+**Receipts.** The non-slow suites of `geom`, `geom-brep`, `sweep`, `topo`
+and `editor-core` are green at the default ε (run 48612905450), and so is
+`geom-core`'s (locally, nextest `ci` profile). `editor-core`'s whole slow
+set at the default ε (run 48616203179) has five reds, none this change's:
+the two parting pins above, `sym_9_the_drive_writes_the_ladders_receipt`
+(`SymCounts` identical to main's at `7f164d8698`, run 48625051151; added to
+GREEN's row), `recourse_roster` (GREEN's class row, since PR 8254) and
+`fix_loop_polygon_expr` (filed:
+`work/green/main-red-the-polygon-close-roster-finds-a-site-in-persist-check.md`).
+No symbolic, numeric or frozen column moved. The other crates' slow sets
+and the 1e-6/1e-12 rows beyond this row's are the nightly's.
