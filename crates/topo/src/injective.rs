@@ -15041,6 +15041,13 @@ fn rates_on<const N: usize>(
             Axis::V => (fxy, fww),
         };
         let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        eprintln!(
+            "FMC axis {axis:?} mid {:?} dx {:?} dy {:?} sx {sx:?} sy {sy:?} centred {centred:?} box {:?}",
+            n.dot(along(axis, (mx, my))),
+            n.dot(dx),
+            n.dot(dy),
+            *read
+        );
         *read = meet(*read, centred);
     }
     out
@@ -15390,6 +15397,8 @@ pub(crate) mod rates_on_rows {
         };
         let (x, y) = ((0.45, 0.6), (0.2, 0.4));
         let read = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
+        panic!("FMC read {read:?}");
+        #[allow(unreachable_code)]
         assert!(
             read.is_certified() && read.lo() <= 0.0 && read.hi() >= 1.0,
             "the rate across the crease holds both pieces' slopes, 0 and 1: {read:?}"
