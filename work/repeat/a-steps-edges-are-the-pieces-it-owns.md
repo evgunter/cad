@@ -2,12 +2,14 @@
 id: a-steps-edges-are-the-pieces-it-owns
 kind: unit
 title: A step's edges are the pieces it owns; editor-core and viewer read pieces, radii and spans off the schedule
-status: parked
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [the-replay-fills-the-walks-schedule]
+branch: repeat/a-steps-edges-are-the-pieces-it-owns
+closed: 2026-12-06
+pr: 8680
 ---
 
 
@@ -20,3 +22,7 @@ Unit 4 of the one-namer build (`[ev]` PR 8600; names README N1: "The edges a ste
 - **The viewer's step highlight** follows: CHROME's and VSEAM's ground, announced there. So does `drew_only_its_leg` (`crates/viewer/src/sketch.rs`). It reads the close step's emitted span (`ReplayStructure::steps`) since PR 8642, and that span is what moves to owners here.
 
 Review: **single FULL**.
+
+## Closed
+
+PR 8680. `ReplayStructure::steps` is now each step's owned span, read off `pieces`, and `profile_edges_of` answers by owner: a `fillet` answers its run in and arc, and a fused verb and an `arc_onto` answer what a later step fills. The guided pass's `Decision::StepSpan` check is retired, because the pieces it would re-derive are compared one by one. `publish` and `drawn` take the member per kernel step (`LoopWrittenAt::member_at`). The viewer's `drew_only_its_leg` reads the walk's schedule. The step highlight already read owners. The PR lists which step answers which edges, before and after.

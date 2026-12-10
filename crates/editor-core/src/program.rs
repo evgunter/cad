@@ -933,6 +933,19 @@ impl LoopWrittenAt {
         written
     }
 
+    /// **The member kernel step `kernel` is drawn at**: what a piece the
+    /// step owns is spelled with. A loop drawn whole draws every step at
+    /// its own member.
+    ///
+    /// # Panics
+    ///
+    /// Where the map has no such step, as [`LoopWrittenAt::written_step`].
+    #[track_caller]
+    pub(crate) fn member_of_step(&self, kernel: usize) -> &crate::names::MemberAt {
+        self.written_step(kernel);
+        &self.member
+    }
+
     /// [`LoopWrittenAt::written_step`] of a place a walk over the
     /// kernel loop can stop at: a step, or its end, which is the
     /// written loop's end.
@@ -1618,7 +1631,7 @@ impl<'p, 'r> CheckedRecords<'p, 'r> {
     /// this way (`StructureRefusal::shape`).
     ///
     /// `segments` is how many segments the loop the record describes
-    /// has — the length of the canonical loop its spans index into
+    /// has — the length of the canonical loop its segments index into
     /// ([`ProfileProgram::checked_records`]), which canonicalization
     /// reindexes exactly from the replayed one and never lengthens.
     ///
@@ -1642,11 +1655,11 @@ impl<'p, 'r> CheckedRecords<'p, 'r> {
             });
         }
         let drawn = written.steps.len();
-        if replay.steps.len() != drawn {
+        if replay.step_count != drawn {
             return Err(StepSegmentsError::RecordShape {
                 loop_: written.loop_,
                 authored: drawn,
-                recorded: replay.steps.len(),
+                recorded: replay.step_count,
             });
         }
         Ok(Self {
@@ -1659,31 +1672,32 @@ impl<'p, 'r> CheckedRecords<'p, 'r> {
 }
 
 impl CheckedRecords<'_, '_> {
-    /// The recorded span of every kernel step drawing written step
-    /// `step`, each checked against the loop's length.
+    /// The recorded segments of every kernel step drawing written step
+    /// `step` — the pieces it owns ([`profile::ReplayStructure::owned`])
+    /// — each checked against the loop's length.
     ///
     /// # Errors
     ///
     /// [`StepSegmentsError::NoSuchStep`] where the written loop has no
-    /// such step, [`StepSegmentsError::SpanOffTheLoop`] where a span
-    /// reaches past the loop's last segment.
-    pub(crate) fn spans_of(&self, step: u32) -> Result<Vec<profile::StepSpan>, StepSegmentsError> {
+    /// such step, [`StepSegmentsError::SpanOffTheLoop`] where a segment
+    /// lies past the loop's last.
+    pub(crate) fn segments_of(&self, step: u32) -> Result<Vec<usize>, StepSegmentsError> {
         let steps = self.program.authored_steps();
         if step as usize >= steps {
             return Err(StepSegmentsError::NoSuchStep { steps });
         }
         self.written
             .kernel_steps(step)
-            .map(|k| {
-                let span = self.replay.steps[k];
-                if span.end() > self.segments {
+            .flat_map(|k| self.replay.owned(k))
+            .map(|segment| {
+                if segment >= self.segments {
                     return Err(StepSegmentsError::SpanOffTheLoop {
                         step,
-                        end: span.end(),
+                        end: segment + 1,
                         segments: self.segments,
                     });
                 }
-                Ok(span)
+                Ok(segment)
             })
             .collect()
     }
@@ -1700,8 +1714,8 @@ impl AnchoredRecords<'_, '_> {
     /// own record of the permutation.
     ///
     /// The BOUND is the caller's, because the two callers hold
-    /// different facts and owe the reader different sentences: a span
-    /// is checked by [`CheckedRecords::spans_of`] and an emission by
+    /// different facts and owe the reader different sentences: a step's
+    /// segment is checked by [`CheckedRecords::segments_of`] and an emission by
     /// the arm that reads it. Both check before they get here, so a
     /// segment past the end is a caller that forgot — the assertion
     /// below, not a refusal this function invents a payload for.
@@ -1717,19 +1731,18 @@ impl AnchoredRecords<'_, '_> {
         }
     }
 
-    /// Every published ref of written step `step`'s recorded spans —
-    /// ONE walk over checked spans, which is what both of the doors
+    /// Every published ref of written step `step`'s recorded segments —
+    /// ONE walk over checked segments, which is what both of the doors
     /// below answer a step-addressed question through.
     ///
     /// # Errors
     ///
-    /// [`CheckedRecords::spans_of`]'s.
+    /// [`CheckedRecords::segments_of`]'s.
     fn edges_of_step(&self, step: u32) -> Result<Vec<CanonicalSegment>, StepSegmentsError> {
         Ok(self
             .records
-            .spans_of(step)?
+            .segments_of(step)?
             .into_iter()
-            .flat_map(|span| span.iter())
             .map(|s| self.edge_of(s))
             .collect())
     }
@@ -1840,13 +1853,13 @@ pub enum StepSegmentsError {
         /// How many steps the record holds for the loop.
         steps: usize,
     },
-    /// The step's recorded span reaches past the end of the loop —
-    /// the replay record and the canonical record disagree about how
-    /// long the chain is.
+    /// A segment the step owns lies past the end of the loop — the
+    /// replay record and the canonical record disagree about how long
+    /// the chain is.
     SpanOffTheLoop {
         /// The step asked about.
         step: u32,
-        /// One past the last segment the span claims.
+        /// One past the segment the step claims.
         end: usize,
         /// How many segments the loop has.
         segments: usize,
@@ -3079,10 +3092,12 @@ impl ProfileProgram {
         self.loops.iter().any(LoopProgram::runs_from_the_pen)
     }
 
-    /// **Which profile edges one authored step became** (DM8).
+    /// **Which profile edges one authored step became** (DM8): the
+    /// pieces it owns (names README N1, "The edges a step drew are the
+    /// pieces it owns"), wherever the walk fills them.
     ///
     /// The map from a document slot's `(loop_, step)` — the coordinates
-    /// of `SlotId::Profile` — to the CANONICAL segments those segments
+    /// of `SlotId::Profile` — to the CANONICAL segments those pieces
     /// are: the numbering the emitters, the loft's correspondence and
     /// the viewer's per-segment marks iterate (V3). It READS the record
     /// the evaluation already produced and never re-derives it from the
@@ -3099,13 +3114,14 @@ impl ProfileProgram {
     ///
     /// # What it reads
     ///
-    /// 1. **The replay's per-step segment span** — the answer
-    ///    (`profile::ReplayStructure::steps`): which segments of the
-    ///    PROGRAM-ORDER chain this step emitted. A step is not one
-    ///    segment — an entry verb emits none, a fillet arrival emits
-    ///    its straight leg and its arc, and a carrier form's single
-    ///    step emits the whole loop, which is how `circle` and
-    ///    `circle_split` answer here with no arm of their own.
+    /// 1. **The pieces the replay drew** — the answer
+    ///    (`profile::ReplayStructure::owned`): which segments of the
+    ///    PROGRAM-ORDER chain are pieces this step owns. A step is not
+    ///    one segment — an entry verb or a binder owns none, a fillet
+    ///    owns its run in and its arc though the step resolving its
+    ///    corner fills them, and a carrier form's single step owns the
+    ///    whole loop, which is how `circle` and `circle_split` answer
+    ///    here with no arm of their own.
     /// 2. **The permutation canonicalization applied**
     ///    (`profile::CanonicalStructure`), read as the naming anchor
     ///    (`eval::anchor`, `LoopAnchor`) exactly as the evaluation reads
@@ -3242,14 +3258,15 @@ impl ProfileProgram {
     /// consumer attach a per-edge scalar without asking first which
     /// shape it is holding.
     ///
-    /// **Why the record and not the span.** The step a radius is
-    /// AUTHORED on is not the step its arc is credited to: a
-    /// `fillet(r)` binds a radius and emits nothing, and the arc it
-    /// opens is emitted by the arrival step, which holds no radius of
-    /// its own. A fused step holds two or three radii and draws two or
-    /// three segments with them. So a span cannot say which radius
-    /// drew which segment, and the evaluation records the answer as it
-    /// emits instead — DM8's rule that this map reads the records the
+    /// **Why the record and not the span.** A radius draws a piece of
+    /// the step that authors it, and that step's span owns the piece,
+    /// but a span holds more than the arc: a `fillet(r)` owns its
+    /// straight run in beside its arc, and a fused step holds two or
+    /// three radii and owns as many arcs. So a span cannot say which
+    /// radius drew which segment, and the record says it, read off the
+    /// walk's schedule with the pieces the evaluation drew
+    /// (the profile crate's `radius_role` names which radius argument draws
+    /// which role) — DM8's rule that this map reads the records the
     /// evaluation produced and never re-derives them.
     ///
     /// **The two shapes.** A carrier form's one step replays to the
@@ -3318,7 +3335,7 @@ impl ProfileProgram {
         // every edge of it an arc of that radius. A per-segment
         // address for a per-loop fact is what this arm exists to not
         // invent — but the EDGES it answers are step 0's recorded
-        // span, walked through the same `edges_of_step` the per-step
+        // segments, walked through the same `edges_of_step` the per-step
         // door walks, so a record whose step 0 does not cover the loop
         // is refused here exactly as it is there rather than answered
         // off the canonical segment count.
@@ -3346,7 +3363,7 @@ impl ProfileProgram {
                 StepSegmentsError::EmissionOffTheSteps {
                     loop_,
                     step: emission.step,
-                    steps: checked.records.replay.steps.len(),
+                    steps: checked.records.replay.step_count,
                 },
             )?;
             let arg = radius_arg_of(emission.role);
@@ -3486,9 +3503,10 @@ impl ProfileProgram {
         Ok(partition)
     }
 
-    /// Per kernel loop, the pieces its structure draws in drawing
+    /// Per kernel loop, the pieces its walk's schedule fills, in drawing
     /// order, each with whether it continues the one before by
-    /// construction, spelled with the id of the written step it draws.
+    /// construction, spelled with the id of the written step that owns
+    /// it and the member that step is drawn at.
     fn drawn(&self) -> Result<Vec<Vec<(crate::ProfileEdgeRef, bool)>>, ProgramRefusal> {
         if !self.carries_step_ids() {
             return Err(ProgramRefusal::Unminted);
@@ -3506,7 +3524,7 @@ impl ProfileProgram {
                     .map(|p| crate::ProfileEdgeRef::Piece {
                         step: ids[at.written_step(p.step) as usize],
                         role: p.role,
-                        member: at.member.clone(),
+                        member: at.member_of_step(p.step).clone(),
                     })
                     .zip(shape.continues())
                     .collect()

@@ -24,3 +24,53 @@
 - 2026-12-06 (orchestrator): dispatched `the-embedding-question-reads-two-vertices-on-one-point-key-as-one` (Opus lane session_01BJC3B4phW2r4G4kWbNfjHd, branch `embedgate/point-key-ties` off `embedgate/gate`). Told the HELDRECORDS orchestrator about its new P0 row.
 - 2026-12-06 (orchestrator): HELDRECORDS took the Boolean slit/pinch row as its own P0 lane (`heldrecords/slit-pinch-records`, records only; the census exemption comes out after it and PR 7481 are on main). They will message on each landing.
 - 2026-12-06 (orchestrator): PR 8574 merged to main (07f17395cb) once main's tracker lint was green again; the self-contact ties rule is in `[topology.tiers]` and `[open.self-contact]` is closed.
+- 2026-12-06 (orchestrator): HELDRECORDS progress: PR 8628 (Boolean edge–edge records) in review. Applied on embedgate/gate it moves 12 Boolean rows from BoundaryMeetsItself to SelfContactUnread (they wait on `the-gate-reads-a-confirmed-contact-record-as-a-tie`). 38 BMI remain: 19 the split's (PR 7481), and 19 Boolean rows at point witnesses with no unrecorded line pair, read as point-key pinches (unverified). The point-key lane (PR 8618, CI running) is asked to report on those 19.
+- 2026-12-06 (orchestrator): point-key ties reported (PR 8618, head ba0091fcd3). Beyond spec: tier 3 keeps fan runs at every point-key vertex; without that no union pinch certifies (mutant shown). CI fast set: kernel 183 → 175, app 23 → 22, nothing new red. Still refusing: a face pinched to itself at a tie (filed `embedchart/a-face-pinched-to-itself-at-a-point-key-tie-is-read-by-no-presentation`, P2); split_pinch_keeps's tilt row now hits the EMBEDWALK budget; diamond-moat rows are vertex-on-face (record unit). Sent to one Opus reviewer.
+- 2026-12-06 (orchestrator): the point-key lane classified HELDRECORDS's 19 point-witness rows on its head (without PR 8628). None is a point-key pinch:
+  - the keel rows are line contacts inside the slit (edge–edge record, then the record unit);
+  - `three_solids_on_one_line` ×11 is vertex-on-face or vertex-on-edge (a record's case);
+  - the figure-eight is a fixture that gives its lobes' meeting line two point keys and no record. Filed as `the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch` (P1, E).
+- 2026-12-06 (orchestrator): dispatched `the-gate-reads-a-confirmed-contact-record-as-a-tie` (Opus lane session_01BJC3B4qAnTZMVyC6VgEJyy, `embedgate/record-ties` stacked on `embedgate/point-key-ties`) without waiting for 8618's review: most remaining refusals wait on it. Dual review when it reports.
+- 2026-12-06 (orchestrator): HELDRECORDS's reviewer, on the 19 rows, on `embedgate/point-key-ties`:
+  - the keel rows refuse in the split's finish after `subtract` is Ok, so they are PR 7481's;
+  - `three_solids_on_one_line` ×11 witness two vertices about 2e-16 apart on different keys, and HELDRECORDS files its own P0 (the Boolean leaves near-coincident vertices unrecorded);
+  - the figure-eight is ours (filed).
+  PR 8628 is approve-with-fixes, in its fix pass.
+- 2026-12-06 (orchestrator): PR 8618's review says merge: no blocking findings. The reviewer's bowtie probe shows a tied vertex plus a crossing elsewhere still refuses, and both mutants go red (a miss refuses). Merged into `embedgate/gate` (7b839e7bc4). Like the carry, the row closes when the gate lands on main. Follow-up asked of the lane on `embedgate/point-key-ties-followup`:
+  - a pinched-assemble pin;
+  - the census-set explanation;
+  - one "tied" rule (clearance.rs and rest_facts.rs spell it two ways);
+  - PointTies built once per body;
+  - optionally, Window::named folded into PointTies.
+  The record-ties lane is told its base is now on the gate branch.
+- 2026-12-06 (orchestrator): PR 7481 (the split's records) is on main, per HELDRECORDS; dropped from the slit row's blocked_on. PR 8628 (the Boolean's) is in its fix pass; the census exemption comes out after both.
+- 2026-12-07 (orchestrator): point-key follow-up PR 8645 read and merged into `embedgate/gate`. It adds the pinched-assemble pin (Embedded; Crosses when turned or on two keys), one tie rule (`PointTies::is_tied` per solid, in tier 3 too) and no per-point body pass in the test door. Window::named was kept, with the lane's reason: it is the face's own vertices per class, which tier 3's facts are keyed by. The 84-set was never committed; the 125 filter covers its families. CI: same red sets as PR 8618.
+- 2026-12-07 (orchestrator): HELDRECORDS PR 8660 (merged to main) settles `three_solids_on_one_line`. The cells are a prism's corner resting inside another's line edge, which the Boolean records vertex–edge (`Decided`); the test's fold had dropped the records. On `embedgate/gate`, ten rows move from BoundaryMeetsItself to SelfContactUnread [Vertex, Edge] (one test deleted as redundant). They wait on the record unit's vertex–edge reading, which that unit's spec leaves as a typed refusal with its own row.
+- 2026-12-07 (orchestrator): record ties reported (PR 8650, head 2e44407e41). Tier 3′ keeps vertex–vertex and end-to-end edge–edge record ties in the verdict (wedges on one line form one class). The question reads them as shared. Every other kind refuses `SelfContactUnread { kind: UnreadTie }`, named.
+  - CI vs PR 8618: kernel 173 → 154, app 22 → 18; the one new red is a slow VF row the base never ran.
+  - Local: no row goes from built to refused.
+  - Kinds left: VF 14, VE 9, EF 1, EdgeSides 1; one row filed per kind, plus the vertex–vertex sides gap.
+  - Departure from spec: the README doesn't claim sides are read at vertex or point-key ties (the code reads only coincidence there) and names the gap rows instead.
+  - Dual Opus review dispatched (A session_01BJC3B1pKcDo6nmm5818fur, B session_01BJC3B2VMcQFCfNyLq75KkF).
+- 2026-12-07 (orchestrator): the record-ties lane merged PR 8645 into PR 8650 (head 95392d7483). A trial merge of main into the branch conflicts in 274 files, almost all of it `embedgate/gate`'s own distance from main (merge base 136648b158, 5 Dec). So the gate branch takes main as its own job after PR 8650 lands (the gate lane, session_01BJC3B33XsXCM7tptdryWJ1, which built the branch), followed by the re-census with PRs 7481, 8660 and 8628. The vertex–edge reading is about one M–H unit (split the edge's rim at the vertex, and a run from a point inside an edge); it stays its own row.
+- 2026-12-07 (orchestrator): PR 8650's dual review says fix first.
+  - Both reviewers independently: edge ties merge transitively, so (a,b),(b,c) tie a–c with no record and no wedge read. A's probe drops any one of three records and the body still reads Ok.
+  - A, also blocking: at a vertex tie only coincidence is read, not sides. Nested cones at one apex could read Ok, and the hole is shared by the point-key ties already merged (PR 8618).
+  - The ratified paragraph (PR 8574) has tier 3′ read sides at every tie, point keys included, so this is fixed in PR 8650, not left as the two P2 rows. The fix pass reads sectors at every vertex tie via the census's self-touch reading, else refuses `VertexSides`; if that re-reds 8618's gains, the lane stops for my call.
+  - Minors: `across` is untested; no edge–edge pins; an untested carry guard; kind coverage and the arc wording; a non-least rim's chart row; the one-point row's citation.
+- 2026-12-07 (orchestrator): HELDRECORDS PR 8628 merged to main: the Boolean's slit and pinch lanes write the edge–edge record (row closed). The slit row now waits on the record unit alone. The census exemption's removal (HELDRECORDS step 3) still waits on their notched-cone fixture row and `LineBacking::Structure`.
+
+- 2026-12-07 (from EMBEDCHART, PR 8720 `embedchart/pinned-corner-loft-walls`):
+  a spline wall against itself at a collapsed side tier 3 placed with no
+  null edge now refuses `CollapsedChart` instead of reading a false
+  `Crosses`. Through the gate, the 11 tests of
+  `work/embedchart/a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero.md`
+  move from `BoundaryMeetsItself` to
+  `EmbeddingUncertified { CollapsedChart }` and stay red until
+  `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`
+  lands. When the gate lands, PR 8720's rows in `sweep::all`
+  `a_wall_against_itself_at_its_collapsed_side` (the pinned corner at f64,
+  the lune at f64) must be re-pinned: they then refuse at the loft door
+  (`LoftError::NotFinished`, finding `EmbeddingUncertified`), not at the
+  verdict. The pinned corner at Interval is unmoved, since the gate does
+  not run on that build.

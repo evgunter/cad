@@ -190,6 +190,11 @@ fn three_prime(
     ray: Option<[f64; 3]>,
     glued: Option<[[f64; 3]; 4]>,
 ) -> bool {
+    assert_eq!(
+        topo::test_support::unrecorded_shared_segments(&r.body, r.contacts().edge_edge()),
+        Vec::<[topo::EdgeKey; 2]>::new(),
+        "{what}: lines on one segment no record holds"
+    );
     let Err(errors) = validate_pseudomanifold(&r.body, r.contacts(), t()) else {
         return true;
     };
@@ -513,6 +518,11 @@ fn a_cut_parted_into_the_top_carries_the_records_on_it() {
     ] {
         let r = built(label, subtract(y, &tet(under(reach), &pose), t()));
         let records = r.records();
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(&r, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{label}: lines on one segment no record holds"
+        );
         assert_eq!(
             validate_pseudomanifold(&r, records, t()),
             Ok(()),

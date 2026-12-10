@@ -4,4 +4,4 @@ crates/editor-core 3
 crates/geom-core 25
 crates/geom-brep 550
 crates/sweep 35
-crates/topo 363
+crates/topo 372

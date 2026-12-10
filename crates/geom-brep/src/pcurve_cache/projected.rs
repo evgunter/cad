@@ -156,6 +156,13 @@
 //! (`SWEEP_CUTS` a piece, graded toward both ends by `SWEEP_GRADE`
 //! halvings), so a whole turn certifies and a sweep past one refuses.
 //!
+//! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
+//! span overlaps. At `f64` a break is the start of the piece after it,
+//! so a span ending exactly on an interior break reads that piece at the
+//! one point too. A span is read with no side, so that point's box holds
+//! the derivative there from both sides; only a point read from a side
+//! (`Pcurve::rate_from`) reads one.
+//!
 //! # An end on the pole
 //!
 //! A sphere's pole is a vertex of every face whose closure holds it, so a
@@ -785,7 +792,7 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 }
 
 /// [`net_param`] over a net's held knots, whichever its dimension.
-fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
+pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
     match knots.value_at(v) {
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
@@ -1369,17 +1376,43 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
     /// does not decide positive over the piece refuses
     /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
-    /// pole end, whose azimuth is the reduced radial's.
-    pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+    /// pole end, whose azimuth is the reduced radial's. A net's image
+    /// asked past the net's knot domain refuses
+    /// ([`NoSpeedBound::OutsideDomain`]), as a general image's does:
+    /// there the image is the end span's polynomial extended, and each
+    /// piece's box reads only what of `[t0, t1]` lies on its own knots.
+    /// A net read at a point is read from `side`, or from both sides with
+    /// none (`rate::point_rate`); a span with an end exactly on an
+    /// interior break can read the neighbouring piece at that one point,
+    /// from both sides where no side is given (a span is always read with
+    /// none).
+    pub(super) fn rate_box(
+        &self,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
         if self.pole.is_some() {
             return Err(NoSpeedBound::ThroughSingularSet);
+        }
+        // The asked span against the domain, before any piece clips it
+        // to its own knots (`frame_rate_clipped`, `frame_box_clipped`).
+        if let FramedCarrier::Net(net) = &self.carrier {
+            let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
+            else {
+                return Err(NoSpeedBound::NotASpan);
+            };
+            let (d0, d1) = net.domain();
+            if !(a >= d0 && b <= d1) {
+                return Err(NoSpeedBound::OutsideDomain);
+            }
         }
         let (lo, hi) = self.overlapped(t0, t1).ok_or(NoSpeedBound::NotASpan)?;
         let mut acc: Option<ChartWindow<T>> = None;
         for k in lo..=hi {
             let b = self.frame_box_clipped(k, t0, t1);
-            let d = self.frame_rate_clipped(k, t0, t1)?;
+            let d = self.frame_rate_clipped(k, t0, t1, side)?;
             let (u, v) = match self.chart {
                 ProjectedChart::Plane => (d.x, d.y),
                 ref chart => {
@@ -1425,8 +1458,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// it, in the frame [`Self::frame_box_clipped`] reads the point in:
     /// a conic's `−a·sin t + b·cos t` and a line's direction rotated as
     /// [`Self::conic_box`] rotates the point, a net's stretches' quotient
-    /// rate (`rate::net_rate`) rotated as the net's box is.
-    fn frame_rate_clipped(&self, k: usize, t0: T, t1: T) -> Result<FrameBox<T>, NoSpeedBound> {
+    /// rate (`rate::net_rate`), or at a point its derivative from `side`
+    /// or both (`rate::point_rate`), rotated as the net's box is. A
+    /// point is a part whose two ends are one number; a part one ulp
+    /// wide is a stretch, as wide as `net_rate`'s quotient makes it.
+    fn frame_rate_clipped(
+        &self,
+        k: usize,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<FrameBox<T>, NoSpeedBound> {
         let knots = self.breaks.knots();
         let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
         let first = k_lo <= knots[0];
@@ -1442,25 +1484,31 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     }
                     _ => whole,
                 };
-                let (d0, d1) = net.domain();
-                if !(part.start() >= d0 && part.end() <= d1) {
-                    return Err(NoSpeedBound::OutsideDomain);
-                }
-                let homogeneous = |i: usize| {
-                    let (c, w) = (net.control()[i], net.weights()[i]);
-                    [c.x * w, c.y * w, c.z * w, w]
+                // `part` lies in the piece, and a net image's pieces cut
+                // its knot domain, so no domain test is owed here: the
+                // asked span's is `rate_box`'s, before any piece clips it.
+                let [x, y, z] = if part.start() == part.end() {
+                    super::rate::point_rate(net.knot_values(), part.start(), side, |t, side| {
+                        let d = net.ders1_from(t, side).1;
+                        [d.x, d.y, d.z]
+                    })
+                } else {
+                    let homogeneous = |i: usize| {
+                        let (c, w) = (net.control()[i], net.weights()[i]);
+                        [c.x * w, c.y * w, c.z * w, w]
+                    };
+                    let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
+                        .ok_or(NoSpeedBound::NotASpan)?;
+                    let mut acc: Option<[(T, T); 3]> = None;
+                    for (controls, ends) in stretches {
+                        let r = super::rate::net_rate(&controls, ends)?;
+                        let r = [r[0], r[1], r[2]];
+                        acc = Some(acc.map_or(r, |o| {
+                            core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
+                        }));
+                    }
+                    acc.ok_or(NoSpeedBound::NotASpan)?
                 };
-                let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
-                    .ok_or(NoSpeedBound::NotASpan)?;
-                let mut acc: Option<[(T, T); 3]> = None;
-                for (controls, ends) in stretches {
-                    let r = super::rate::net_rate(&controls, ends)?;
-                    let r = [r[0], r[1], r[2]];
-                    acc = Some(acc.map_or(r, |o| {
-                        core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
-                    }));
-                }
-                let [x, y, z] = acc.ok_or(NoSpeedBound::NotASpan)?;
                 let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
                     (x, y)
                 } else {

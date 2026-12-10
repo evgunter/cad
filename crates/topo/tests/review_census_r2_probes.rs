@@ -44,14 +44,7 @@ fn read(body: &Body<f64>) -> (usize, Vec<String>, Vec<ValidationError>, usize, u
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let flush =
         <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
-    let is_face = |c: &topo::RowCell| {
-        matches!(
-            c,
-            topo::RowCell::Result {
-                cell: topo::Cell::Face(_)
-            }
-        )
-    };
+    let is_face = |c: &topo::Cell| matches!(c, topo::Cell::Face(_));
     let faces = recorded
         .rows
         .iter()

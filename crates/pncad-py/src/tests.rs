@@ -2462,7 +2462,9 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::Size {
-                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                refusal: pncad::prelude::BlendSizeRefusal::Size(
+                    pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                ),
             },
             site: Box::default(),
         }),
@@ -3464,32 +3466,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     use pncad::prelude::{Band, BlendDecision, BlendError, BlendSite, EdgeKey, Indeterminate};
 
     let band = Band::new(1e-9, 1e-6).expect("a band");
-    for decision in [
-        BlendDecision::RadiusHeadroom,
-        BlendDecision::FaceClearance,
-        BlendDecision::SpineRegularity,
-        BlendDecision::ChainG1,
-        BlendDecision::ChainArm,
-        BlendDecision::ConvexitySign,
-        BlendDecision::MaterialSide,
-        BlendDecision::LinkBend,
-        BlendDecision::KnifeEnd,
-        BlendDecision::KnifeRoom,
-        BlendDecision::BallRoom,
-        BlendDecision::RingClearance,
-        BlendDecision::SupportCoaxiality,
-        BlendDecision::ContactArm,
-        BlendDecision::ContactWedge,
-        BlendDecision::ContactSecondOrder,
-        BlendDecision::CornerIndependence,
-        BlendDecision::CapTransverse,
-        BlendDecision::CutOffFeet,
-        BlendDecision::TurnFeetGap,
-        BlendDecision::TurnOverrunChord,
-        BlendDecision::TurnFeet,
-        BlendDecision::MitreSection,
-        BlendDecision::CarrierFrame,
-    ] {
+    for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
                 edge: EdgeKey::default(),
@@ -4996,6 +4973,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
+            "line_on_curved_face",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -5249,6 +5227,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "constant_out_of_range",
             "count_is_integer",
             "count_needs_explicit_promotion",
+            "count_out_of_range",
             "display_unit_mismatch",
             "div_needs_scalar_divisor",
             "mismatch",
@@ -5829,6 +5808,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "nonpositive_rectangle_side",
             "overdetermined_junction",
             "polygon_too_few_vertices",
+            "schedule_disagrees",
             "seam_arrival_lever_too_short",
             "seam_arrival_off_direction",
             "seam_retrims_arc_first_side",
@@ -6459,7 +6439,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "finish", "join", "pieces", "reduce"],
+        values: &["carry", "escalated", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6561,19 +6541,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chorded_loops_do_not_bound_face",
             "domain_unread",
             "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
-            "lifted_column_off",
-            "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
             "self_touching_trim_loop",
-            "single_column_curved_face",
             "sphere_trim_shape",
             "step_not_positive",
             "tolerance_band_unformable",
@@ -6581,11 +6559,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "trim_loop_orientation",
             "unresolved_winding",
             "unsupported_curve",
-            "unsupported_curved_domain",
-            "unsupported_curved_shape",
             "unsupported_nurbs_face",
             "unsupported_surface",
-            "wrap_strip_turn",
         ],
         delegates: &[],
     },
@@ -6695,6 +6670,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
+            "creased_curve",
+            "creased_surface",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6892,6 +6869,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("corner", 2),
     ("corrupt", 2),
     ("cosurface_escalated", 2),
+    // One fact: a count no integer the reader holds can carry, at the
+    // literal door and at evaluation;
+    // `a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation`
+    // pins them.
+    ("count_out_of_range", 2),
     // A coincidence: a path's cusp a sweep cannot turn through
     // (`path_sweep_refusal_tag`), and a declared coincidence's.
     ("cusp", 2),
@@ -6936,7 +6918,7 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
     ("empty_profile", 4),
-    ("escalated", 11),
+    ("escalated", 12),
     ("euler", 2),
     ("evaluation_of_another_document", 6),
     // `face` is also the face frame's operand slot (`operand_slot_tag`):
@@ -7199,6 +7181,20 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
     assert_eq!(
         edit_error_tag(&refused),
         node_error_tag(NodeErrorClass::SpaceMismatch)
+    );
+}
+
+/// **A count out of range is one word at both doors**: the literal
+/// door refuses a typed number no `i64` holds, and evaluation refuses a
+/// count outside the range its slot admits; a caller reading the tag
+/// reads one fact.
+#[test]
+fn a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation() {
+    use crate::tags::node_error_tag;
+    use pncad::document::{DimensionError, NodeErrorClass};
+    assert_eq!(
+        expr_dimension_error_tag(&DimensionError::CountOutOfRange),
+        node_error_tag(NodeErrorClass::CountOutOfRange)
     );
 }
 

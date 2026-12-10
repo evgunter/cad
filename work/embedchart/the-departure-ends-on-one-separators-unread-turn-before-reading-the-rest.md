@@ -4,6 +4,8 @@ kind: issue
 title: the departure refuses on one carrier's unread turn, and planes_through reads one face's named edge, before the other separators are read
 status: open
 opened: 2026-12-06
+priority: P3
+cost: M
 ---
 
 

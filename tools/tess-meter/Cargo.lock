@@ -325,6 +325,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "slotmap",
  "strum",

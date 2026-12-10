@@ -285,6 +285,7 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_oval;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -395,12 +396,35 @@ pub mod test_support {
     /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
     /// the crate only here, behind the test arms.
     #[must_use]
-    pub fn reach_below(
-        body: &Body<f64>,
+    pub fn reach_below<T: geom_core::Decide>(
+        body: &Body<T>,
         edge: crate::EdgeKey,
         band: geom_core::Band,
-    ) -> Option<geom_core::Lever<f64>> {
+    ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
+    /// **Every pair of line edges of `body` on one segment by structure
+    /// that no pair of `recorded` names**: two distinct line edges on
+    /// the same two point keys (`census::shared_segments`), against the
+    /// edge–edge records a body holds (`ContactRecords::edge_edge`).
+    /// Tier 3′ refuses each such pair unrecorded
+    /// (`census::ee_collinear_lane`); a door that records the coincident
+    /// edges it mints leaves none.
+    #[must_use]
+    pub fn unrecorded_shared_segments<T: Real>(
+        body: &Body<T>,
+        recorded: impl IntoIterator<Item = (crate::EdgeKey, crate::EdgeKey)>,
+    ) -> Vec<[crate::EdgeKey; 2]> {
+        let held: std::collections::BTreeSet<[crate::EdgeKey; 2]> = recorded
+            .into_iter()
+            .flat_map(|(a, b)| [[a, b], [b, a]])
+            .collect();
+        crate::census::shared_segments(body)
+            .into_iter()
+            .map(|pair| pair.edges)
+            .filter(|edges| !held.contains(edges))
+            .collect()
     }
 
     /// The at-rest window's reasons for an incidence refusal, one per
@@ -1348,6 +1372,18 @@ pub mod test_support {
     /// kernel's own defect. Two refusals of one decision carry one key: a
     /// coincidence's key drops what its door read of the declaration, and
     /// a definite arm carries its decision's (D4 ¶1 (iv): one story).
+    ///
+    /// The defect flag reads the build ending's words for
+    /// [`geom_core::KERNEL_DEFECT_ENDING`] or
+    /// [`geom_core::KERNEL_OR_FILE_DEFECT_ENDING`] (both, as the agreement
+    /// row `finish::standing_tests::a_finding_stands_as_its_ending_reads`
+    /// reads them), not [`crate::BooleanError::refusal`]:
+    /// [`geom_core::ladder::Aborts`] holds a definite finding with its move
+    /// and a caller's invalid input beside the kernel's own defect, and the
+    /// harness asks only the last. The words are no second decision: a
+    /// finding's ending and its standing render one
+    /// [`geom_brep::recourse::End`], whose defect arm renders those
+    /// constants.
     pub fn offer_key(err: &crate::BooleanError) -> (String, bool) {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
         let decision = decision_key;
@@ -1379,9 +1415,9 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
-        let defect = err
-            .render(geom_brep::recourse::Reading::Build)
-            .contains(geom_core::KERNEL_DEFECT_ENDING)
+        let words = err.render(geom_brep::recourse::Reading::Build);
+        let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
+            || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             || matches!(
                 err.kind(),
                 BooleanErrorKind::ClassificationInvariant | BooleanErrorKind::JoinDesync
@@ -1793,7 +1829,7 @@ pub use chart_region::{
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
-    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, Relation, RowCell,
+    Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
 pub use geom::Curve3;
 pub use geom::Surface;
@@ -1872,9 +1908,10 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
-    FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, points_in_session_box, session_box_at, take,
+    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, CensusedLeaf,
+    Completed, CompletedAssembled, FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody,
+    MoveError, NotFinished, Replay, finish, finish_assembled, points_in_session_box,
+    session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
@@ -1885,7 +1922,7 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

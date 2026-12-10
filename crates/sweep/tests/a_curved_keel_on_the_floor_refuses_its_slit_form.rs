@@ -11,7 +11,7 @@
 //! curve alike, and tier 3 refuses the tie (`TiedVertexUnread {
 //! CurveAlike }`), whatever records the parting makes of them. The
 //! split's twin is `a_curved_keel_in_the_plane`; a keel the floor holds
-//! only part of builds ([`a_keel_across_the_floor_names_the_piece_its_arc_bounds`]).
+//! only part of builds ([`a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
@@ -68,28 +68,21 @@ fn a_curved_keel_on_the_floor_refuses_its_slit_form() {
     }
 }
 
-/// Edge `i` of edge–edge record `pair`.
-fn edge_of(pair: &topo::Cited<topo::Contact>, i: usize) -> topo::EdgeKey {
-    match pair.cells()[i] {
-        topo::Cell::Edge(e) => e,
-        other => panic!("{pair:?}: cell {i} is {other:?}, not an edge"),
-    }
-}
-
 /// **A keel across the whole floor divides it, and the arcs' row names
-/// the piece the arc bounds.** A 90° slab less the V turned −30°, whose
-/// 150° spans past both of the slab's end faces: the keel runs across the
-/// floor from end face to end face, and the parting divides the floor
-/// into the inner and outer piece, each in a solid of its own touching
-/// the other along the keel. The arcs' one edge–edge record cites one
-/// `ArcOnFace` row, whose edge is one of the record's two and whose face,
-/// live in the result, is the piece that edge bounds. *Breaks if* the row
-/// is minted before the parting, on the floor's key, which the division
-/// leaves on the other piece. Tier 3′ is not read: two curved solids in
+/// the V's keel and the slab's floor.** A 90° slab less the V turned
+/// −30°, whose 150° spans past both of the slab's end faces: the keel
+/// runs across the floor from end face to end face, and the parting
+/// divides the floor into the inner and outer piece, each in a solid of
+/// its own touching the other along the keel. The arcs' one edge–edge
+/// record cites one `ArcOnFace` row, an edge of the V on a face of the
+/// slab, the input cells whose carriers the parting read: the V's edge
+/// at the keel's radius on the floor's plane, the slab's face on that
+/// plane. *Breaks if* the row names a cell of the result, or another
+/// cell of either input. Tier 3′ is not read: two curved solids in
 /// reach are undecidable to the census
 /// (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`).
 #[test]
-fn a_keel_across_the_floor_names_the_piece_its_arc_bounds() {
+fn a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor() {
     let loop_of = |pts: &[(f64, f64)]| pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
     let slab = finished(
         "the slab",
@@ -108,7 +101,8 @@ fn a_keel_across_the_floor_names_the_piece_its_arc_bounds() {
     let turned =
         Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), (-30f64).to_radians());
     let v = transform_rigid(&v, &geom_core::test_support::rigid(&turned, tol())).unwrap();
-    let r = match subtract(&slab, &finished("the V", v, tol()), tol()) {
+    let v = finished("the V", v, tol());
+    let r = match subtract(&slab, &v, tol()) {
         Ok(BooleanResult::Body(r)) => r,
         other => panic!("{:?}, not a body", other.map(drop)),
     };
@@ -137,33 +131,35 @@ fn a_keel_across_the_floor_names_the_piece_its_arc_bounds() {
         panic!("{pair:?} cites no one row of the arc on the floor");
     };
     let [
-        topo::RowCell::Result {
-            cell: topo::Cell::Edge(arc),
+        topo::RowCell::Input {
+            input: topo::Operand::B,
+            cell: topo::Cell::Edge(keel),
         },
-        topo::RowCell::Result {
+        topo::RowCell::Input {
+            input: topo::Operand::A,
             cell: topo::Cell::Face(floor),
         },
     ] = row.cells
     else {
-        panic!("{row:?} is not the result's arc and face");
+        panic!("{row:?} is not an edge of the V on a face of the slab");
     };
+    assert_eq!(row.relation, topo::Relation::OnCarrier, "{row:?}");
+    let (from, to) = v
+        .edge_vertices(keel)
+        .unwrap_or_else(|| panic!("{keel:?} is no edge of the V"));
+    for end in [from, to] {
+        let p = topo::readback::vertex_point(&v, end).unwrap();
+        assert!(
+            (p.y - 1.0).abs() < 1e-9 && (p.x.hypot(p.z) - 2.0).abs() < 1e-9,
+            "the row's edge {keel:?} ends at {p:?}, off the keel's circle"
+        );
+    }
+    let pose = topo::readback::face_pose(&slab, floor)
+        .unwrap_or_else(|e| panic!("{floor:?} is no plane face of the slab: {e:?}"));
     assert!(
-        [edge_of(pair, 0), edge_of(pair, 1)].contains(&arc),
-        "the row's arc {arc:?} is one of the record's edges, {pair:?}"
-    );
-    assert!(
-        r.body.get_face(floor).is_some(),
-        "the row's face {floor:?} is live"
-    );
-    let (from, to) = r
-        .body
-        .edge_vertices(arc)
-        .unwrap_or_else(|| panic!("{arc:?} is dead"));
-    let edge = r.body.get_edge(arc).unwrap();
-    assert!(
-        [edge.he_plus, edge.he_minus]
-            .into_iter()
-            .any(|he| r.body.face_of_half_edge(he) == Some(floor)),
-        "the row's arc {arc:?} ({from:?}–{to:?}) bounds no face {floor:?}"
+        pose.axis.x.abs() < 1e-12
+            && pose.axis.z.abs() < 1e-12
+            && (pose.origin.y - 1.0).abs() < 1e-9,
+        "the row's face {floor:?} is not the floor's plane: {pose:?}"
     );
 }

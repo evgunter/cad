@@ -19,3 +19,5 @@ spellings. The row's message names the recourse: re-ask
 `m10_10_evidence_interval`'s `sym12_the_copysign_census_at_the_nominal`
 on the measured documents, then move the table and `manifest.rs`'s
 header list together.
+
+2026-12-07: PR 8613's head 4feb5ab8522, which merged main at 1ef08dbb58 (its merge 48f19f2494), reads `crates/geom-brep/src/intersect.rs: 3` where the table holds 1, beside `pair_section/cones.rs: 1` and `pair_section/ruling.rs: 2`.

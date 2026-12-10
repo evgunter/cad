@@ -221,9 +221,7 @@ fn flush_faces(flush: &topo::FlushAtRest) -> Vec<[topo::FaceKey; 2]> {
         .iter()
         .map(|row| {
             row.cells.map(|cell| match cell {
-                topo::RowCell::Result {
-                    cell: topo::Cell::Face(f),
-                } => f,
+                topo::Cell::Face(f) => f,
                 other => panic!("a flush row names two faces: {other:?}"),
             })
         })

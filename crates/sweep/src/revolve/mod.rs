@@ -464,7 +464,7 @@ pub struct ClosingMerge {
     /// The caps' coincidence row where an axis edge joined them smoothly
     /// (a half turn), both cells naming the one cap; `None` where the
     /// caps stay two.
-    pub caps: Option<topo::Coincidence>,
+    pub caps: Option<topo::OwnRow>,
     /// The merge's report.
     pub merge: Box<topo::MergeCoplanarOutcome>,
 }

@@ -724,7 +724,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
-    // The mesh walk's undeclared-pole guard, import-door half: a
+    // The undeclared-pole state, import-door half: a
     // sphere truncated 9e-8 rad below its pole, so its top rim's
     // vertices sit 0.9e-9 m from a chart pole no vertex declares.
     // `poleguard.rs` states the route argument (any authoring of the
@@ -835,6 +835,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/seam-region/two_lunes.step",
         Pass(1, 1, 2, 2, 2),
     ),
+    // A dome whose wall is a cubic profile revolved to the axis, stated
+    // as two rational half-bands meeting at the pole with no edge there
+    // (`a_spline_walls_pole_is_read_where_its_half_bands_meet.rs`): each
+    // band splits at its double knot, so four spline quarters and the
+    // floor.
+    ("tests/fixtures/spline-pole/dome.step", Pass(1, 1, 5, 8, 5)),
     // #653's import route: one D-prism, stated four ways. The two
     // `split_*` files state the cylindrical face's vertical boundary as
     // two collinear `EDGE_CURVE`s, which is what every exporter emits

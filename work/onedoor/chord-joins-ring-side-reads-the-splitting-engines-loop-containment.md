@@ -57,3 +57,7 @@ names from `splitting/`: `point_in_loop`, `LoopContainment` and
 and the face reach readers left `splitting/` in that unit; the pin fell
 from 46 to 22 and what remains is this row's. `SplitFinishError` reads
 the same error at `SlitHoming`, inside the engine.
+
+## 2026-12-07 — one more reader (HELDRECORDS, `heldrecords/split-escalation-typed`)
+
+`finish.rs` `CensusDecision::Containment` holds the containment escalation's `splitting::Escalation` whole, so a door's census refusal keeps the walk's typed reason. That is one `names-splitting` site, pinned in `engine-leaves.counts` with this row cited. It moves with the rest when the containment leaves the engine.

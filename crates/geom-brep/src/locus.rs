@@ -321,6 +321,7 @@ fn closed_form_locus<T: Decide>(
             let pending = Pending::Cylinders {
                 radii: (r1, r2),
                 dirs: (a1, a2),
+                lines: (line1, line2),
                 axes,
             };
             (Some(pending), read)
@@ -332,6 +333,53 @@ fn closed_form_locus<T: Decide>(
                        cylinder pairs only (the DEV-1 certified set)",
             }),
         ),
+    }
+}
+
+/// **Why the closed-form lane holds no line for two carriers it reads**,
+/// where the reason is a definite reading ([`carriers_crossed`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Crossed {
+    /// A plane and a cylinder whose axis definitely leaves the plane's
+    /// direction space (`pc_axis_plane_parallel` decided nonzero): the
+    /// cylinder's normals are all square to its axis and the plane's is
+    /// not, so the two are tangent nowhere, and the plane meets every
+    /// ruling: the carriers cross.
+    Tilted(Decided),
+    /// Two cylinders whose axes are definitely not parallel
+    /// (`cc_axes_parallel` decided nonzero). Their normals are parallel
+    /// only along the axes' common perpendicular, so they touch, if
+    /// anywhere, at one point of it, the axes `r1 + r2` apart there;
+    /// at `|r1 − r2|` they are tangent at that point and cross beside it.
+    Skew,
+}
+
+/// **The reading behind [`TangentLocusError::Unsupported`] for a plane
+/// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
+/// or axes row, decided nonzero. `None` for any other kinds, and where
+/// the row reads Zero or in the band: only a definite reading says the
+/// pair is crossed.
+#[must_use]
+pub fn carriers_crossed<T: Decide>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+    reach: ExtentBall<T>,
+    band: Band,
+) -> Option<Crossed> {
+    let reach = &Reach::Ball(reach);
+    // The lane's own readings, re-read here for what they decided: their
+    // log stands with the reading that consumed it.
+    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+    let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
+    match pending? {
+        Pending::PlaneCylinder { frame, .. } => {
+            nonzero(ruled_parallel(&frame, band)).map(Crossed::Tilted)
+        }
+        Pending::Cylinders {
+            lines: (line1, line2),
+            ..
+        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band))
+            .map(|_| Crossed::Skew),
     }
 }
 
@@ -505,6 +553,7 @@ enum Pending<T: Real> {
     Cylinders {
         radii: (T, T),
         dirs: (Vec3<T>, Vec3<T>),
+        lines: (geom::Line<T>, geom::Line<T>),
         axes: ParallelAxes<T>,
     },
 }
@@ -519,9 +568,9 @@ impl<T: Decide> Pending<T> {
                 frame,
                 plane_first,
             } => Section::plane_cylinder(pc, frame, *plane_first, reach, band),
-            Self::Cylinders { radii, dirs, axes } => {
-                Section::cylinders(*radii, *dirs, axes, reach, band)
-            }
+            Self::Cylinders {
+                radii, dirs, axes, ..
+            } => Section::cylinders(*radii, *dirs, axes, reach, band),
         }
     }
 }

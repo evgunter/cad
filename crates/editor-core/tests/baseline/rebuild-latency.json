@@ -170,6 +170,11 @@
       "nodes": 7,
       "cone": 4
     },
+    "path_sweeps": {
+      "about": "a unit square swept along an L and along an S of tangent arcs",
+      "nodes": 9,
+      "cone": 3
+    },
     "symmetric_plate": {
       "about": "a mirror is a construction: an L plate and its mirror across the plane of its own face, unioned",
       "nodes": 5,

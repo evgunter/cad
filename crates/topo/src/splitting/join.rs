@@ -248,7 +248,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 let Sweep {
                     joiner, section, ..
                 } = &mut st;
-                joiner.place_pending(&mut red.body, (end, half))?;
+                joiner.place_pending(&mut red.body, (end, half), tol)?;
                 let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
                 let lane = JoinLane::Split(section);
                 if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
@@ -1649,6 +1649,7 @@ mod torn_hop_rows {
                         on_margins: SecondaryMap::new(),
                         lies: std::collections::BTreeMap::new(),
                         on_lines: Vec::new(),
+                        one_run: Vec::new(),
                     },
                     edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),

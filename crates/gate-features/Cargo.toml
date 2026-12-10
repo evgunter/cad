@@ -1,0 +1,45 @@
+[package]
+name = "gate-features"
+autotests = false
+autoexamples = false
+autobenches = false
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+# THE GATE'S ONE FEATURE SET (Ev, 2026-12-06: "it's fine to have all of
+# those on, i think? nightly could maybe catch it if something would break
+# because of that?"). Cargo unifies features over the packages a build
+# selects, dev-dependencies included, so a `-p <seed>` build resolves the
+# members below with only the testing features that seed's own
+# dev-dependencies name. These dev-dependencies name the features
+# `--workspace` resolves those members with;
+# scripts/ci-filter.py (`with_gate_features`) adds `-p gate-features` to every
+# scope the gate and closure.yml build, and scripts/check-gate-features.py,
+# run on each scope first, reds when a member resolves differently from
+# `--workspace`. No test target, so `cargo nextest` builds nothing here on
+# its account; `cargo test --doc` does build every dev-dependency below, so
+# they are kernel-shard members only, and the app-layer members' pins live in
+# crates/gate-features-app, which only a scope that resolves them selects.
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dev-dependencies]
+bvh = { path = "../bvh", features = ["test-support"] }
+geom = { path = "../geom", features = ["test-support"] }
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing", "test-support"] }
+geom-core = { path = "../geom-core", features = [
+    "identity-pass-testing",
+    "sym-profile-testing",
+    "sym-revalue-testing",
+    "test-support",
+] }
+profile = { path = "../profile", features = ["test-support"] }
+sweep = { path = "../sweep", features = ["test-support"] }
+topo = { path = "../topo", features = ["sweep-testing", "test-support"] }

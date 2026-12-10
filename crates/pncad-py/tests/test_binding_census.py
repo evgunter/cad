@@ -3219,6 +3219,18 @@ NOT_BOUND = {
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
+    # `BlendError::Size`'s payload, which the blend's tag (`size`)
+    # already names at the Python seam.
+    "BlendSizeRefusal": INTERIOR,
+    # The blend's definite refusals' margin (reading, band, predicate
+    # and the `Sign` it decided), and the payloads of
+    # `SpineUnsupported`/`ChamferArmUnsupported` and `KnifeEdge`: each
+    # rides inside a `BlendError`, whose tag already names it at the
+    # Python seam.
+    "ClassifiedMargin": INTERIOR,
+    "Sign": INTERIOR,
+    "PairMiss": INTERIOR,
+    "KnifeRefusal": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
@@ -4097,6 +4109,7 @@ MEMBERS_BOUND_AS = {
     "PathError::Structure": "PathError.variant",
     "PathError::UnderdeterminedLeg": "PathError.variant",
     "PathError::OverdeterminedJunction": "PathError.variant",
+    "PathError::ScheduleDisagrees": "PathError.variant",
     # A refusal a later step raises about an earlier one: `variant` is
     # its refusal's tag, and the message names the step that raised it.
     "PathError::Deferred": "PathError.variant",
@@ -4218,17 +4231,12 @@ MEMBERS_BOUND_AS = {
     "TessellateError::SelfTouchingTrimLoop": "TessellateError.variant",
     "TessellateError::PinchWedge": "TessellateError.variant",
     "TessellateError::BoundaryBoundsNoRegion": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedDomain": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedShape": "TessellateError.variant",
-    "TessellateError::MeridianFreeCurvedFace": "TessellateError.variant",
-    "TessellateError::SingleColumnCurvedFace": "TessellateError.variant",
+    "TessellateError::ChordedLoopsDoNotBoundFace": "TessellateError.variant",
     "TessellateError::Band": "TessellateError.variant",
     "TessellateError::TrimLoopOrientation": "TessellateError.variant",
     "TessellateError::FoldedTriangle": "TessellateError.variant",
     "TessellateError::UnresolvedWinding": "TessellateError.variant",
     "TessellateError::SphereTrimShape": "TessellateError.variant",
-    "TessellateError::WrapStripTurn": "TessellateError.variant",
-    "TessellateError::LiftedColumnOff": "TessellateError.variant",
     "UpdateError::NoSuchReference": "UpdateError.variant",
     "UpdateError::AlreadyPinned": "UpdateError.variant",
     # The one door that reports MANY faults at once, so the word rides
@@ -4248,6 +4256,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
+    "ValidationError::CreasedSurface": "ValidationFinding.variant",
+    "ValidationError::CreasedCurve": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",
@@ -4513,6 +4523,7 @@ MEMBERS_NOT_BOUND = {
     "Piece::family": INTERIOR,
     "Piece::read": INTERIOR,
     "Piece::table": INTERIOR,
+    "Piece::through": INTERIOR,
     # The document a report was taken of, which the kernel's `render`
     # checks it is handed. Python's `McReport` holds that document
     # itself and renders from it, so there is no second document to

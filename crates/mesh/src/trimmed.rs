@@ -1,56 +1,41 @@
-//! **Trimmed curved-face tessellation** (M5 PR 11, C12.6): faces that
-//! are no swept UV rectangle — a conic or B-spline trim carrier, a
-//! notch, a ring — cannot be traversed by the iso walk; instead the
-//! face's **domain** provides the trim polygon in UV:
-//! every loop's lift, the rings placed in the outer loop's sheet
-//! (`topo::Body::face_lift`), each half-edge's image evaluated at exactly
-//! the shared per-edge chord parameters; and the CDT + even-odd
-//! machinery of the planar lane (#116: combinatorial flood fill, no
-//! geometric classification) picks the interior, which is the outer
-//! loop's region less each ring's. A face whose loops have no reading in
-//! one sheet (a loop that does not close in the chart, a ring with no one
-//! place) refuses with the door's cause
-//! ([`TessellateError::DomainUnread`]).
+//! **The chart lane**: every face that is not a plane. The face's
+//! **domain** provides the trim polygon in its chart: every loop's lift,
+//! the rings placed in the outer loop's sheet (`topo::Body::face_lift`),
+//! each half-edge's ends its lift's corners (`topo::pcurves::Lift::joint_point`)
+//! and its image evaluated at exactly the shared per-edge interior chord
+//! parameters; and the CDT + even-odd machinery of the planar lane (#116:
+//! combinatorial flood fill, no geometric classification) picks the
+//! interior, which is the outer loop's region less each ring's. A face
+//! whose loops have no reading in one sheet (a loop that winds its chart,
+//! a ring with no one place) refuses with the door's cause, and a face
+//! with no stored row refuses `Gap` ([`TessellateError::DomainUnread`]).
 //!
-//! One class of face here is not triangulated: a cylinder or cone face
-//! that is an iso rectangle of its chart but for a point on a straight
-//! side (`walk::splits_a_straight_side`), whose loop is the walk's
-//! ([`walkable`]), is **walked** (`tessellate::Lane::Walked`,
-//! `crate::ruled_walk`): no lattice and no CDT, its triangles written along
-//! its two rows in order of angle, each triangle read by the row's
-//! certificate. Every face here sizes at δ: a walked face by
-//! the theorems at `sizing::sagitta_step` and `sizing::cone_grid_step`,
-//! every other from its chart's cell bound as a first guess the
-//! certificate corrects (below, "The correction").
+//! **Two emitters.** A cylinder or cone face whose lift is two rows (its
+//! rims, or a rim and the apex) is **walked** ([`walkable`],
+//! `crate::ruled_walk`): no lattice and no CDT, its triangles written
+//! along its two rows in order of angle, each triangle read by the row's
+//! certificate. Every other face takes the **lattice**: nodes laid in its
+//! chart at its row's steps and triangulated with its boundary. Every
+//! face here sizes at δ: a walked face by the theorems at
+//! `sizing::sagitta_step` and `sizing::cone_grid_step`, every other from
+//! its chart's cell bound as a first guess the certificate corrects
+//! (below, "The correction").
 //!
 //! # Watertightness is inherited, not re-derived
 //!
 //! The polygon's mesh-vertex ids are the per-edge chord ids computed
-//! once in 3-D (`crate::chords`) and consumed by both adjacent faces —
-//! including the curved-curved shared case. UV coordinates only shape
-//! THIS face's triangulation; the 3-D identification is by id.
+//! once in 3-D (`crate::chords`) and consumed by both adjacent faces.
+//! Chart coordinates only shape THIS face's triangulation; the 3-D
+//! identification is by id.
 //!
 //! # Chart scope, stated
 //!
 //! Every chart constructs here, from the face's chart row
-//! (`crate::chart_table`): the analytic charts — **cylinder** (M5 PR 11 —
-//! the tiltedcut walls; a split cylinder wall is walked), **cone** (a frustum
-//! cut by a tilted plane), **sphere** (a sphere face a circle tilted
-//! against its chart bounds — the sphere pairs, a ball cut by a tilted
-//! plane, the oblique fillet corners), **torus** (a hollowed partial
-//! revolve's spiric-bounded wall) and **spindle sheet** (no door builds a
-//! trimmed spindle face yet: a spindle operand refuses at the boolean and
-//! split gates,
-//! `work/tesslane/no-door-builds-a-trimmed-spindle-face.md`) — and, since M7's
-//! montage skin-scenes unit, **described NURBS** (the loft/sweep walls;
-//! NURBS faces route here unconditionally, iso-rectangle or not, because
-//! the swept-rectangle walk has no NURBS chart; RATIONAL faces since
-//! M8-5, whose Hessian bound is the second-order quotient statement over
-//! the homogeneous nets). An analytic face routes here when it holds a
-//! ring, stores an image of no iso form, or the curved lane's doors decide
-//! it is no iso-rectangle of its chart; or when it is a ruled rectangle
-//! whose straight side holds a point, which the route marks walked where
-//! its loop is the walk's (`crate::tessellate::route_of`; module header).
+//! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
+//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
+//! faces since M8-5, whose Hessian bound is the second-order quotient
+//! statement over the homogeneous nets).
 //! The NURBS lane's certificate is the
 //! hull-derived Hessian interpolation bound (`crate::nurbs_cert`:
 //! derivation, covered-vs-refused inventory). Its boundary pcurves
@@ -78,11 +63,7 @@
 //! runs along the row through the face's turn there, so each run of the
 //! loop between two such points already sits where the face is. A face
 //! holding a row's point inside it winds about it, and the door refuses
-//! it ([`TessellateError::DomainUnread`]); a tilted circle passing so
-//! near a sphere's pole that its chord schedule asks one edge
-//! for more than the sphere arm's budget ([`MAX_SPHERE_EDGE_CHORDS`],
-//! `chords::tighten`) refuses typed
-//! ([`TessellateError::SphereTrimShape`]). On every analytic arm a trim polygon wound
+//! it ([`TessellateError::DomainUnread`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
 //! ([`TessellateError::TrimLoopOrientation`]), and a triangle folded
 //! over the chord beside it gets a point inside it and the face is
@@ -339,8 +320,7 @@
 //! each triangle read over δ adds one point and the face is triangulated
 //! again, under its own round budget. The rule, the budget, the verdict
 //! that fires it and what becomes of a point that cannot be inserted are
-//! [`crate::correction`]'s, which this lane and the rectangle lane both
-//! read. This lane's part is where a side's middle is taken
+//! [`crate::correction`]'s. This lane's part is where a side's middle is taken
 //! ([`TrimmedFace::correction_point`]: in the chart, or in the cone's
 //! development) and where the round stands in the retry loop (above,
 //! "The order of the two cures").
@@ -367,7 +347,7 @@
 use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
-use geom_brep::{OutwardNormal, Pcurve, PolygonOrientation};
+use geom_brep::{Pcurve, PolygonOrientation};
 use geom_core::period::Period;
 use geom_core::{Band, Indeterminate, Point3};
 use spade::handles::FixedVertexHandle;
@@ -380,7 +360,7 @@ use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_sing
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
-use crate::region::{Crossings, classify_faces, edge_key};
+use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::{SphereTrimCause, TessellateError};
@@ -390,21 +370,25 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// refuses [`TessellateError::FoldedTriangle`]. **Termination.** A
 /// typed-refusal backstop rather than a tuning knob, and its own: a fold
 /// never spends a correction's round
-/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). Measured, and not
-/// guarded: over the `mesh` suite at
-/// ε 10⁻⁹, 10⁻⁶ and 10⁻¹² and `sweep`'s meshing modules, a face that
-/// meshes took at most three (the table is in
-/// `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`);
-/// the faces that reach this budget refuse as they did before the cure
-/// split folds (`sweep`'s `spheres_crossing_off_every_edge` beside its
-/// pole). Read through [`budget`].
+/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]). What it rests on,
+/// measured: near a sphere's pole a fold's split can stand edge-on again
+/// beside itself, and the loop converges on one limit point, the
+/// centroid landing either side of it with the swing halving about every
+/// two rounds until no triangle stands edge-on. Its value is set from the
+/// rounds the suites' faces were measured to take (`crates/mesh/README.md`,
+/// the termination bullet). A face whose splits multiply its
+/// folds instead (that family at 10⁻⁷) does not converge at any budget,
+/// and refuses as the fold ([`Rounds::curing_a_fold`]). The cure is the
+/// sphere arm's plane
+/// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
+/// Read through [`budget`].
 ///
 /// **The ceiling on one face's triangulations is the two budgets' sum
 /// and one**: each rebuild raises one count, a count is raised only
 /// below its budget, so a face is triangulated at most
 /// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
 /// is accepted or refuses.
-const MAX_FOLD_ROUNDS: usize = 6;
+const MAX_FOLD_ROUNDS: usize = 32;
 
 /// The fold budget: `rounds`, or under `cfg(test)` an override a row
 /// sets to reach an exhaustion through the real call path
@@ -418,27 +402,33 @@ fn budget(rounds: usize) -> usize {
     rounds
 }
 
+/// **A refusal of face `fk`'s attempt, as the face refuses**: while a
+/// fold's split is being tried (`curing`), the cure's own debris (a
+/// triangle of this face inside the rounding, `UnresolvedWinding` on
+/// `fk`: the splits multiplied the folds until one stood edge-on) refuses
+/// as the fold, which asked for the rebuild. Any other refusal is its
+/// own, and keeps its type: nothing else is the cure's to rename. Only
+/// that debris and the fold reach a cure today (measured over `mesh` and
+/// `sweep`'s meshing modules at the three ε rows).
+fn mid_cure(e: TessellateError, fk: FaceKey, curing: bool) -> TessellateError {
+    let debris = matches!(e, TessellateError::UnresolvedWinding { face, .. } if face == fk);
+    if curing && debris {
+        TessellateError::FoldedTriangle { face: fk }
+    } else {
+        e
+    }
+}
+
 /// The rebuilds one face has spent, by cause.
 #[derive(Default)]
 struct Rounds {
     folds: usize,
     corrections: usize,
+    /// Whether the last rebuild was asked by a fold and the census has
+    /// not yet read the attempt that follows: the cure's own debris before
+    /// it (a triangle of this face inside the rounding) is the fold's.
+    curing_a_fold: bool,
 }
-
-/// **The sphere arm's per-edge chord budget**, `2^16`. **Work**: it
-/// bounds what one face's CDT is asked to hold, as `sizing::MAX_COUNT`
-/// bounds an allocation. A tilted circle passing a chart pole at polar
-/// distance `d` asks about `ρ_c·Δt/(r·d·h_u)` chords of its edge
-/// (`chords::tighten`), and every one enters the face's CDT.
-/// Measured in release on the tilted pair of unit balls (PR 5920's
-/// second fix pass): 3.7·10⁴ boundary points mesh in 0.2–0.3 s, and
-/// 5.7·10⁵ take 18–62 s per attempt, ending folded either way. The
-/// budget keeps one face's boundary under about 10⁵ points, about a
-/// second; an edge asking more refuses `SphereTrimShape { ChordBudget }`
-/// at once. It is a count, not a share of the lattice, so a coarser δ
-/// (which asks fewer chords) never refuses where a finer one meshes. A
-/// circle far from the poles reaches it only at a δ about `10⁻⁹·r`.
-pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 
 /// **How far a lattice node keeps from the face's boundary**, in its own
 /// steps: a node is laid only where the box this share of its step each
@@ -454,71 +444,93 @@ pub(crate) const MAX_SPHERE_EDGE_CHORDS: usize = 1 << 16;
 /// lane takes its clearance as a value ([`TrimmedFace::clearance`]).
 pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 
-/// **Whether the walk takes a face the route sends to this lane for a
-/// split straight side** (`tessellate::route_of`'s fourth fact, which
-/// asks it once per run and carries the answer as
-/// `tessellate::Trim::Walked`): the face's outer loop is a cycle of rims
-/// and lines in one of the walk's two shapes (`ruled_walk::rim_runs`),
-/// two runs of rims with no vertex at a cone's apex, or one run whose
-/// sides meet at the apex. A face whose sides pass through the apex onto
-/// the other nappe is neither (no body built here makes one), and one
-/// whose apex the band cannot decide is not answered: both keep the
-/// lattice and the CDT (`Trim::Structural`), which refuse them typed. The
-/// apex is read as the lane reads it (`chart_table::at_a_pole`, the
-/// decision [`AnalyticRow::is_singular`] makes), with no row minted for a
-/// window the route has not read.
-pub(crate) fn walkable(
-    body: &Body<f64>,
-    fk: FaceKey,
-    surface: &Surface<f64>,
-    band: Band,
-) -> Result<bool, TessellateError> {
-    let face = body
-        .get_face(fk)
-        .ok_or(TessellateError::MissingEntity { what: "face" })?;
-    let (mut line, mut apexes) = (Vec::new(), 0usize);
-    for (hek, ek, _) in crate::walk::loop_half_edges(body, face.outer, fk)? {
-        match edge_carrier(body, ek)? {
-            geom::Curve3::Line(..) => line.push(true),
-            geom::Curve3::Circle(..) => line.push(false),
-            _ => return Ok(false),
-        }
-        // The vertex's point through topo's one read of it, the read behind
-        // `Body::vertex_points`, whose copy the lane's mesh position of this
-        // vertex is (`tessellate`): the lane reads the apex there
-        // (`singular_vertices`), so both read one point.
-        let he = body
-            .get_half_edge(hek)
-            .ok_or(TessellateError::MissingEntity { what: "half-edge" })?;
-        let start = topo::readback::vertex_point(body, he.start).map_err(|_| {
-            TessellateError::MissingEntity {
-                what: "vertex position",
-            }
-        })?;
-        let at_apex = crate::chart_table::at_a_pole(surface, start, band).ok_or(
-            TessellateError::MissingEntity {
-                what: "an analytic surface's chart",
-            },
-        )?;
-        match at_apex {
-            Ok(true) => apexes += 1,
-            Ok(false) => {}
-            Err(_) => return Ok(false),
-        }
+/// **Whether the walk takes a face** (`crate::ruled_walk`): a cylinder
+/// or cone face with no ring whose lift is two rows, its rims, or a rim
+/// and the apex. The shape is read from the outer lift's image forms
+/// ([`straight_row`]): an image that holds the chart's `u` is a straight
+/// side and one that holds `v` is a rim, and the loop is one of the
+/// walk's two shapes (`ruled_walk::rim_runs`): two runs of rims with no
+/// vertex at a cone's apex, or one run whose sides meet at the apex. A
+/// face with an image on no coordinate line takes the lattice. The apex
+/// is the face's `singular` vertices, the one decision the polygon reads
+/// it by ([`singular_vertices`]). A side through the apex onto the other
+/// nappe holds the apex inside an edge, which no finished body has:
+/// finish refuses a chart singularity in a face's closure that is not a
+/// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
+fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, singular: &HashSet<u32>) -> bool {
+    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
+        || !lift.rings().is_empty()
+    {
+        return false;
     }
-    Ok(match crate::ruled_walk::rim_runs(&line) {
-        1 => apexes > 0,
-        2 => apexes == 0,
+    let Some(line) = lift
+        .outer()
+        .iter()
+        .map(straight_row)
+        .collect::<Option<Vec<bool>>>()
+    else {
+        return false;
+    };
+    match crate::ruled_walk::rim_runs(&line) {
+        1 => !singular.is_empty(),
+        2 => singular.is_empty(),
         _ => false,
+    }
+}
+
+/// Whether a lifted row is a straight side of a ruled chart: `Some(true)`
+/// where its image holds the chart's `u` (a ruling), `Some(false)` where
+/// it holds `v` (a rim), `None` where it lies on no coordinate line.
+fn straight_row(row: &topo::pcurves::LiftedRow<f64>) -> Option<bool> {
+    row.pcurve
+        .coordinate_line()
+        .map(|held| held.line.axis == geom_brep::ChartAxis::U)
+}
+
+/// **Each edge of the face's loops that is a straight side**
+/// ([`straight_row`]: its image holds the chart's `u`), by its key: what
+/// the walk and the cone's development read a polygon side as.
+fn straight_sides(
+    body: &Body<f64>,
+    lift: &FaceLift<f64>,
+) -> Result<HashMap<EdgeKey, bool>, TessellateError> {
+    every_loop(lift)
+        .flat_map(Lift::rows)
+        .map(|row| {
+            let he = body
+                .get_half_edge(row.half_edge)
+                .ok_or(TessellateError::MissingEntity { what: "half-edge" })?;
+            Ok((he.edge, straight_row(row) == Some(true)))
+        })
+        .collect()
+}
+
+/// Whether the polygon side from point `i` is a straight side: every
+/// polygon edge is an edge of the face's loops, whose sides
+/// [`straight_sides`] read.
+fn is_straight(straight: &HashMap<EdgeKey, bool>, polygon: &TrimPolygon, i: usize) -> bool {
+    let ek = polygon.edges[i];
+    straight.get(&ek).copied().unwrap_or_else(|| {
+        unreachable!("polygon edge {ek:?} is an edge of the face's loops, whose sides were read")
     })
 }
 
-/// The carrier of edge `ek`.
-fn edge_carrier(body: &Body<f64>, ek: EdgeKey) -> Result<&geom::Curve3<f64>, TessellateError> {
-    crate::walk::edge_curve(body, ek).map(|c| c.carrier())
+/// Whether the trim polygon lies on one meridian: every point at one end
+/// of the box `(u0, u1)` in `u`, and the same mesh points at both ends
+/// (`AnalyticRow::lattice_rows`' floor).
+fn on_one_meridian(polygon: &TrimPolygon, (u0, u1): (f64, f64)) -> bool {
+    let ends = |at: f64| -> HashSet<u32> {
+        polygon
+            .points
+            .iter()
+            .filter(|p| p.0 == at)
+            .map(|p| p.2)
+            .collect()
+    };
+    u0 < u1 && polygon.points.iter().all(|&(u, _, _)| u == u0 || u == u1) && ends(u0) == ends(u1)
 }
 
-/// **The trimmed lane's steps on an analytic chart** `(h_u, h_v)`: the
+/// **The chart lane's steps on an analytic chart** `(h_u, h_v)`: the
 /// row's steps ([`AnalyticRow::steps`]) at `target`, which the lane and
 /// the chord pass hand it as δ. The chord pass reads the same steps to bound each
 /// boundary chord's UV step (`chords::tighten`), so the lattice and the
@@ -564,7 +576,6 @@ pub(crate) fn tessellate_trimmed(
     bounds: &FaceBounds,
     lift: &FaceLift<f64>,
     clearance: f64,
-    walked: bool,
 ) -> Result<Patch, TessellateError> {
     let face = body
         .get_face(fk)
@@ -596,24 +607,13 @@ pub(crate) fn tessellate_trimmed(
         delta: tol.delta,
     })?;
     let orientation = trim_orientation(fk, face.sense, spline, &polygon)?;
-    if walked {
-        // `[failure.taxonomy]` row 0: could the route hand this lane a
-        // type that only a cylinder or cone face's row inhabits, as
-        // `curved::Rectangle` is the rectangle lane's? No, not locally:
-        // whether a face's row is analytic or a spline's is `ChartRow::of`'s
-        // run-time match on the surface's kind, the constructor every arm of
-        // this lane shares, and a walked row by type would change it for
-        // all of them. So row 4.
-        let ChartRow::Analytic(ref a) = row else {
-            unreachable!(
-                "face {fk:?}: the route walks only a face whose split-side fact \
-                 held (`walk::splits_a_straight_side`, which answers no off a \
-                 cylinder or a cone, `chart_table::ruled`), and a cylinder's or a \
-                 cone's chart row is analytic (`ChartRow::of`); a spline row here \
-                 means the route and the row read two surfaces"
-            );
-        };
-        return walk_face(body, fk, a, &polygon, &singular, shared, tol);
+    // THE TWO EMITTERS: a cylinder or cone face whose lift is two rows is
+    // walked, and every other face takes the lattice.
+    let straight = straight_sides(body, lift)?;
+    if let ChartRow::Analytic(ref a) = row
+        && walkable(surface, lift, &singular)
+    {
+        return walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol);
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes
     // `singular_row_shape` admits: no point past a row that ends the
@@ -644,10 +644,17 @@ pub(crate) fn tessellate_trimmed(
         ChartRow::Analytic(ref a) => {
             // The row's steps at the face's target, the steps the chord
             // pass bounded this face's boundary UV steps by (`arm_steps`),
-            // and the lattice the row lays from them.
-            let (hu, hv) = a.lattice_steps(arm_steps(a, tol.delta));
-            let nu = repeat_columns(&polygon, (u0, u1), ceil_count(u1 - u0, hu)?)?;
-            let rows = a.lattice_rows((v0, v1), (hu, hv))?;
+            // and the lattice the row lays from them: its columns counted at
+            // the angular width, its rows from that width.
+            let (hu, hv) = arm_steps(a, tol.delta);
+            let nu = repeat_columns(
+                &polygon,
+                (u0, u1),
+                a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
+            )?;
+            let width = a.width(geom_brep::ChartAxis::U, hu);
+            let rows =
+                a.lattice_rows((v0, v1), (width, hv), on_one_meridian(&polygon, (u0, u1)))?;
             let rows = match a.development() {
                 Some(sin_alpha) => {
                     reach_graded((v0, v1), &rows, sin_alpha, u1 - u0, !singular.is_empty())?
@@ -712,13 +719,13 @@ pub(crate) fn tessellate_trimmed(
     // cause's budget (`Rounds`), so the loop ends accepting or refusing.
     let mut outcome: Option<Result<Patch, TessellateError>> = None;
     let plane = CdtPlane::of(&row, metric, &polygon, &singular);
-    let straight = |i: usize| carried_by_a_line(body, polygon.edges[i]);
-    let runs = developed_runs(plane, &polygon, &singular, &straight).map_err(|i| {
-        TessellateError::SphereTrimShape {
-            face: fk,
-            edge: polygon.edges[i],
-            cause: SphereTrimCause::DevelopedMerge,
-        }
+    let runs = developed_runs(plane, &polygon, &singular, &|i| {
+        is_straight(&straight, &polygon, i)
+    })
+    .map_err(|i| TessellateError::SphereTrimShape {
+        face: fk,
+        edge: polygon.edges[i],
+        cause: SphereTrimCause::DevelopedMerge,
     })?;
     let trimmed = TrimmedFace {
         fk,
@@ -761,7 +768,7 @@ pub(crate) fn tessellate_trimmed(
                 break;
             }
             Err(e) => {
-                outcome = Some(Err(e));
+                outcome = Some(Err(mid_cure(e, fk, rounds.curing_a_fold)));
                 break;
             }
         }
@@ -883,7 +890,7 @@ struct TrimmedFace<'a> {
     /// own steps ([`lay`]): [`BOUNDARY_CLEARANCE`] from `tessellate`.
     clearance: f64,
     /// The face's orientation sense: its outward normal is the
-    /// surface's when true ([`Self::outward`]).
+    /// surface's when true ([`Self::folded`]).
     sense: bool,
     /// The trim polygon's orientation in the chart
     /// ([`trim_orientation`]), which the emitted triangles take. It is
@@ -933,11 +940,13 @@ struct Cdt {
 /// takes another round.
 struct Emitted {
     interior: Vec<Point3<f64>>,
+    /// The even-odd fill the triangles were kept by, per CDT face.
+    inside: Vec<bool>,
     triangles: Vec<[PatchVertex; 3]>,
     /// The points of the triangles read over δ ([`crate::correction`]).
     refine: crate::correction::Pass,
     /// A point inside each kept triangle wound against the face
-    /// ([`TrimmedFace::outward`]), to insert and rebuild.
+    /// ([`TrimmedFace::folded`]), to insert and rebuild.
     folds: Vec<(f64, f64)>,
     /// Each kept triangle's chart corners, for the face's offers
     /// (`crate::join`).
@@ -1055,17 +1064,21 @@ impl TrimmedFace<'_> {
         )
     }
 
-    /// The face's outward normal at the foot of `p` on its carrier, on
-    /// an analytic arm (`geom_brep::implicit_outward_normal`); poison
-    /// where the foot is not one point (the cylinder's axis, the
-    /// sphere's centre). `None` on the NURBS arm, whose winding the
-    /// census does not read. Its reader takes only the direction, the
-    /// sign of a triangle normal's dot with it, so neither its unit
-    /// length nor the raw gradient's magnitude is read.
-    fn outward(&self, p: Point3<f64>) -> Option<OutwardNormal<f64>> {
+    /// Whether a triangle with `normal` and corners `tri` is folded
+    /// against the face ([`crate::validate::folded`]), on an analytic arm.
+    /// On the spline arm `false` means not read: a spline face's
+    /// triangles take their winding from the trim polygon's orientation
+    /// (`trim_orientation`), and `validate::resolved_normal` holds each one
+    /// resolved.
+    fn folded(
+        &self,
+        normal: geom_core::Vec3<f64>,
+        tri: [Point3<f64>; 3],
+        singular: [bool; 3],
+    ) -> bool {
         match self.row {
-            ChartRow::Analytic(a) => Some(a.outward(self.sense, p)),
-            ChartRow::Spline { .. } => None,
+            ChartRow::Analytic(a) => a.folded(self.sense, normal, tri, singular),
+            ChartRow::Spline { .. } => false,
         }
     }
 
@@ -1083,8 +1096,8 @@ impl TrimmedFace<'_> {
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
         let mut at = self.insert_points(candidates)?;
-        let crossings = self.constrain_boundary(&mut at)?;
-        crate::region::require_a_region(fk, &crossings)?;
+        let sides = self.constrain_boundary(&mut at)?;
+        crate::region::require_a_region(fk, &sides)?;
         let Some(orientation) = self.orientation else {
             return Err(TessellateError::TrimLoopOrientation { face: fk });
         };
@@ -1095,14 +1108,8 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
-        } = self.emit(
-            &at,
-            &crossings,
-            orientation,
-            candidates,
-            measure,
-            falsification,
-        )?;
+            inside,
+        } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
         // it — a lattice point inside the UV polygon but past the 3-D
@@ -1116,9 +1123,13 @@ impl TrimmedFace<'_> {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
+            rounds.curing_a_fold = true;
             candidates.extend(folds);
             return Ok(Next::Rebuild);
         }
+        // No fold is left: the cure is done, and what follows refuses as
+        // itself.
+        rounds.curing_a_fold = false;
         // THE CORRECTION (module docs): every triangle read over δ has
         // queued a point, and the face is triangulated again with them.
         if let Some(points) = refine.round(&measure.verdict, rounds.corrections) {
@@ -1127,8 +1138,9 @@ impl TrimmedFace<'_> {
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
-        // D2 addendum row 5, the same re-derivation `curved`'s emit
-        // pass makes and for the same class (issue 897): an edge
+        crate::region::require_fill_bounds_face(fk, &at.cdt, &sides, &inside)?;
+        // D2 addendum row 5, the same re-derivation `tessellate`'s join
+        // makes across patches, for the same class (issue 897): an edge
         // incident to a vertex this walk placed at two distinct UV
         // locations, used more than twice inside ONE patch, is the
         // non-manifold state the duplicate-id drop in `emit` is claimed
@@ -1141,7 +1153,7 @@ impl TrimmedFace<'_> {
         // ([`SidePoints`]), and the cone's apex, which its development holds as one CDT vertex, so
         // its fan's edges are used twice at most — so on every other face
         // the set is empty and the census returns on one branch.
-        // The spline arm reads no fold (`Self::outward`).
+        // The spline arm reads no fold (`Self::folded`).
         let splits = book.splits(&triangles);
         let patch = Patch {
             interior,
@@ -1157,7 +1169,7 @@ impl TrimmedFace<'_> {
             // profile included. On every face but a full-2π seam the
             // set is empty and this branch is the whole cost.
             if !identified.is_empty() {
-                let over = crate::walk::overused_identified_edge_in(
+                let over = crate::boundary::overused_identified_edge_in(
                     &identified,
                     &patch.census_ids(self.shared),
                 );
@@ -1165,7 +1177,7 @@ impl TrimmedFace<'_> {
                     over.is_none(),
                     "face {fk:?}: identified-vertex fan edge {:?} used {} times in one trimmed \
                      patch; the duplicate-id drop left something other than a fan — see \
-                     curved::pole_columns, issue #678",
+                     repeat_columns, issue #678",
                     over.map(|(e, _)| e),
                     over.map_or(0, |(_, n)| n)
                 );
@@ -1282,7 +1294,7 @@ impl TrimmedFace<'_> {
 
     /// The trim polygon's sides as constraints, with crossing counts
     /// (the planar #116 pattern).
-    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Crossings, TessellateError> {
+    fn constrain_boundary(&self, at: &mut Cdt) -> Result<Sides, TessellateError> {
         let fk = self.fk;
         let Cdt {
             cdt,
@@ -1291,7 +1303,7 @@ impl TrimmedFace<'_> {
             pinches,
             ..
         } = at;
-        let mut crossings: Crossings = HashMap::new();
+        let mut sides = Sides::default();
         for i in 0..handles.len() {
             let j = self.polygon.next(i);
             let (a, b) = (handles[i], handles[j]);
@@ -1333,13 +1345,13 @@ impl TrimmedFace<'_> {
                     }
                 }
             }
-            for e in realised {
+            for &e in &realised {
                 let e = cdt.directed_edge(e);
                 pinches.note_side(e, (a, i), (b, j))?;
-                *crossings.entry(edge_key(e)).or_insert(0) += 1;
             }
+            sides.traverse(cdt, (a, b), &realised);
         }
-        Ok(crossings)
+        Ok(sides)
     }
 
     /// THE CREASE LINES (`Creases`): each crease is a chain of
@@ -1349,7 +1361,7 @@ impl TrimmedFace<'_> {
     /// a link never crosses a boundary constraint, and the lattice lays
     /// no node within its clearance of a crease but the crease's own
     /// (`lay`), so a link runs through no vertex: one that does refuses.
-    /// The links stay out of `crossings`: a crease is not a side of the
+    /// The links stay out of the face's `Sides`: a crease is not a side of the
     /// face.
     fn chain_crease_lines(&self, at: &mut Cdt) -> Result<(), TessellateError> {
         match chain_creases(&mut at.cdt, &mut at.on_crease) {
@@ -1364,7 +1376,7 @@ impl TrimmedFace<'_> {
     fn emit(
         &self,
         at: &Cdt,
-        crossings: &Crossings,
+        sides: &Sides,
         orientation: PolygonOrientation,
         candidates: &[(f64, f64)],
         measure: &mut AttemptMeasure,
@@ -1376,7 +1388,7 @@ impl TrimmedFace<'_> {
         let (surface, shared, tol) = (self.surface, self.shared, self.tol);
         let plane = self.plane();
         // Even-odd interior flags, then emission with certificates.
-        let inside = classify_faces(cdt, crossings);
+        let inside = classify_faces(cdt, sides);
         // The CDT's triangles are counter-clockwise in the chart; the
         // patch's take the polygon's orientation.
         let flip = orientation == PolygonOrientation::Clockwise;
@@ -1422,7 +1434,7 @@ impl TrimmedFace<'_> {
         // every normal run.
         // NURBS ONLY, and that is a coverage gap rather than a
         // subtlety: `cert::cert_cylinder` certifies every cylinder
-        // triangle in BOTH lanes and no build samples one against it.
+        // triangle and no build samples one against it.
         // Left open rather than closed here because closing it changes
         // what a `FaceMeasure` means, which reaches the consumers of
         // `budget` in `tools/`.
@@ -1514,9 +1526,9 @@ impl TrimmedFace<'_> {
                 let ids = corners.map(|c| c.id);
                 let uv = corners.map(|c| c.uv);
                 // A triangle with two corners on one mesh vertex is
-                // degenerate in 3-D. Dropping it is `curved`'s idiom, and
-                // there it collapses a pole fan (#678). On the sphere's and
-                // the spindle's arms it does the same at a pole side, and on
+                // degenerate in 3-D. Dropping it collapses a pole fan
+                // (#678): on the sphere's and the spindle's arms at a pole
+                // side, and on
                 // a spline chart at each piece of a walked collapsed side
                 // ([`SidePoints`]); the cone's apex is one CDT vertex in its development, so no
                 // triangle there has two corners on it; elsewhere the drop is
@@ -1572,12 +1584,7 @@ impl TrimmedFace<'_> {
                         unresolved: Box::new(unresolved),
                     }
                 })?;
-                // Folded unless wound outward: a zero dot, or NaN where
-                // `outward` is poison, is a fold.
-                if self
-                    .outward(crate::validate::centroid(tri))
-                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()))
-                {
+                if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
@@ -1675,6 +1682,7 @@ impl TrimmedFace<'_> {
             refine,
             folds,
             book,
+            inside,
         })
     }
 }
@@ -2245,12 +2253,6 @@ fn developed_runs(
     Ok(runs)
 }
 
-/// Whether edge `ek` is carried by a line, which on a cone is a ruling:
-/// what [`developed_runs`] reads of the polygon side an edge carries.
-fn carried_by_a_line(body: &Body<f64>, ek: EdgeKey) -> bool {
-    edge_carrier(body, ek).is_ok_and(|carrier| !carrier.is_curved())
-}
-
 /// The [`Run`] that `group`, every polygon point at one CDT point, is;
 /// `None` where it is not one ([`developed_runs`] states the conditions).
 fn run_of(
@@ -2410,16 +2412,19 @@ fn significant(x: f64, bits: u32) -> f64 {
     f64::from_bits(x.to_bits() & !((1u64 << (53 - bits)) - 1))
 }
 
-/// **A vertex the walk meets again on one chart branch is one UV
+/// **A vertex the boundary meets again on one chart branch is one UV
 /// location**: each entry of a mesh id takes the `(u, v)` of that id's
 /// first entry on its branch, bit for bit. A later entry is on an
 /// earlier entry's branch where [`Period::near`] renames it onto that
 /// entry's copy by no whole period, in every angle channel (`near`'s
 /// half-period marks decide it, and it answers the entry itself, bit for
 /// bit, on its own copy); a length channel has one branch. An entry on
-/// no branch met yet starts one. The polygon reads each entry off its
-/// own traversal's pcurve, and two images of one vertex agree only to
-/// rounding; pinned, the CDT holds the vertex as one handle per branch,
+/// no branch met yet starts one. The polygon takes a traversal's end
+/// points from the lift (`Lift::joint_point` / `exit_point`: the meet
+/// of held lines, or the image's own map value elsewhere) and its
+/// interior points off its own pcurve, so two entries of one vertex,
+/// read at two traversals' ends, agree only to rounding where no held
+/// line meets there; pinned, the CDT holds the vertex as one handle per branch,
 /// the boundary pinch [`Pinches`] meshes. So a mesh id at two UV
 /// locations is a singular vertex's copies or one vertex on two
 /// branches, at least half a period apart.
@@ -2520,12 +2525,51 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => SidePoints::default(),
     };
     let spline = matches!(row, ChartRow::Spline { .. });
-    let polygon = one_location_per_branch(
-        trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?,
-        surface.angle_periods(),
-        &singular,
-    );
+    let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
+    if let ChartRow::Analytic(a) = row {
+        let pv = surface.angle_periods().and_then(|(_, pv)| pv);
+        on_their_rows(&mut polygon, &singular, a.singular_points(), pv);
+    }
+    let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
     Ok((singular, polygon))
+}
+
+/// **A singular vertex's chart points lie on its row.** The vertex is
+/// decided the chart's singular point at the run's band
+/// ([`singular_vertices`]), so its chart place is the row's `v`. The lift
+/// stores no row there: a pole between two images that hold `u` (a
+/// spindle's meridians) or meets one that holds none is where each image's
+/// map ends (`topo::pcurves::Lift::joint_point`), which a vertex within
+/// the band of the pole but off it puts a hair either side of the row.
+/// Each such point takes the `v` of the nearest row, on the point's own
+/// copy of a periodic `v` (`geom_core::Period::near`): a horn's cusp row
+/// at `π` is the same point as a vertex read at `−π`, and the vertex stays
+/// at `−π`.
+///
+/// This is a place where the mesh, not the lift, decides a chart point:
+/// `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`
+/// is the row for moving it into the lift. Without it a thin lemon's
+/// poles refuse `PastPole` (`tests/a_thin_lemons_poles_are_its_rows.rs`).
+fn on_their_rows(
+    polygon: &mut TrimPolygon,
+    singular: &HashSet<u32>,
+    rows: &[SingularPoint],
+    period: Option<Period<f64>>,
+) {
+    for p in &mut polygon.points {
+        if !singular.contains(&p.2) {
+            continue;
+        }
+        let copy = |v: f64| period.map_or(v, |pv| pv.near(v, p.1));
+        if let Some(v) = rows
+            .iter()
+            .map(|r| copy(r.v))
+            .filter(|v| v.is_finite())
+            .min_by(|a, b| (a - p.1).abs().total_cmp(&(b - p.1).abs()))
+        {
+            p.1 = v;
+        }
+    }
 }
 
 /// **The loops' vertices that are the chart's singular points**, as mesh
@@ -2587,7 +2631,7 @@ fn singular_vertices(
 /// a singular point the loop passes through is a vertex where two of its
 /// edges meet from different `u` (one of the `singular` ids), and the
 /// polygon holds it twice, once at each ([`flat_points`]), so the point's
-/// row is a side of the polygon, as it is of the curved lane's walk. A CDT
+/// row is a side of the polygon. A CDT
 /// triangle on two of that side's points has two corners on the one vertex
 /// and the emit pass drops it. The triangles left there are manifold about
 /// the vertex unless exactly one lattice column lies between the side's
@@ -2660,23 +2704,28 @@ fn singular_row_shape(
 /// count at or above `nu` at which no mesh id the polygon holds at two UV
 /// locations ([`crate::cdt::ids_at_two_uvs`]) has exactly one lattice
 /// column strictly between two of its `u`s — the shape #678's
-/// non-manifold fan needs (`curved::pole_columns` carries the argument).
-/// The step bound sets the count; the guard only keeps the lattice off
-/// a shape, so it adds no column past the first count that clears it.
-/// Once the spacing is under half the shortest span every span holds at
-/// least two columns, so the least clearing count is at most the first
-/// count that small; [`ceil_count`] caps the search.
+/// non-manifold fan needs: that one column is the nearest of both
+/// copies, the triangulation fans both over it, and the side from the
+/// vertex to the column is used four times (`check_mesh` reports
+/// `NonManifoldEdge`). With no column between them the copies fan over
+/// the boundary, and with two or more each copy's nearest column
+/// occludes the other's. The step bound sets the count; the guard only
+/// keeps the lattice off a shape, so it adds no column past the first
+/// count that clears it. Once the spacing is under half the shortest
+/// span every span holds at least two columns, so the least clearing
+/// count is at most the first count that small; [`ceil_count`] caps the
+/// search.
 ///
 /// Those ids are of two kinds. A singular vertex's copies (a pole side,
 /// [`singular_row_shape`]) span any `u` interval, and the search is
 /// what keeps one column off a short one. A vertex on the chart's cut met
 /// from both sides (a seam or a wrap edge walked out and back) has copies
-/// a whole period apart, `2π`, against an `h_u` every arm caps at `π/4`
-/// (`sizing::cap_angular`), so `nu ≥ 8` and seven columns stand between
-/// them: for those the rule is the generic one, and the step cap is what
-/// holds it. Only `u` spans are read. Copies a `v` period apart (a
-/// torus's) meet rows, not columns, and are held by the same cap on
-/// `h_v` alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
+/// a whole period apart, `2π`, and every arm counts its columns as an
+/// angular window (`sizing::turn_count`), so `nu ≥ 8` and seven columns
+/// stand between them: for those the rule is the generic one, and the
+/// angular cap is what holds it. Only `u` spans are read. Copies a `v`
+/// period apart (a torus's) meet rows, not columns, and are held by the
+/// same cap on its rows alone: `work/tesslane/a-torus-faces-v-period-copies-are-held-off-678-by-the-row-cap-alone.md`.
 fn repeat_columns(
     trim: &TrimPolygon,
     (u0, u1): (f64, f64),
@@ -2728,10 +2777,8 @@ fn repeat_columns(
 /// same invariant.
 ///
 /// At `nu == 1` (or no row) a range below is empty and the other axis'
-/// computed count is dropped — a member of the sibling class
-/// `curved::grid_counts`' doc records (issue 685 decided only the
-/// cone's `nu == 1` case; here the candidates are heuristic seeds and
-/// the per-triangle certificate is the stated guarantee).
+/// computed count is dropped (issue 685): the candidates are seeds, and
+/// the per-triangle certificate is the stated guarantee.
 fn lattice_candidates(u: (f64, f64), v: (f64, f64), nu: usize, rows: &[f64]) -> Vec<Node> {
     #[allow(clippy::cast_precision_loss)]
     let hu = (u.1 - u.0) / nu as f64;
@@ -2925,10 +2972,11 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm: a
 /// ring bounds the face from inside and winds the other way
 /// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops and nothing the triangulation needs: the even-odd
-/// reading is blind to a side's direction, so a ring wound either way
-/// meshes the same, and the check refuses a face whose loops contradict
-/// each other rather than mesh it as though they did not.
+/// the body's loops: the even-odd fill is blind to a side's direction.
+/// On this lane it runs before the fill, so it is what names such a ring;
+/// without it, a ring wound with its outer loop and filled as a hole would
+/// be refused only at the accept, by the fill's hand
+/// (`region::require_fill_bounds_face`), under words for another cause.
 ///
 /// `None` where a loop's signed area reads neither way (exactly zero,
 /// or poisoned): it has no orientation. Whether such loops bound a
@@ -2990,7 +3038,9 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 
 /// The pcurve-driven UV polygon of the face's domain, every loop of it,
 /// each as the door places it (`lift`, [`topo::Body::face_lift`]): per
-/// half-edge, `pcurve.eval` at the shared chord parameters (module
+/// half-edge, its two ends the lift's corners (`Lift::joint_point`,
+/// `Lift::exit_point`) and `pcurve.eval` at the interior shared chord
+/// parameters (module
 /// docs; each traversal contributes all but its last point, and its last
 /// point too where that is a `singular` vertex the next traversal leaves
 /// from another chart location, so the singular point's row (a pole's
@@ -3163,12 +3213,20 @@ fn loop_polygon(
             })?;
         // Traversal order: forward keeps he_plus order, reversed walks
         // backwards; drop the traversal's LAST entry (the next
-        // traversal owns the junction).
+        // traversal owns the junction). Its two ends are the lift's
+        // corners (`Lift::joint_point`, `Lift::exit_point`); the image
+        // is read at the interior chord parameters alone.
         let n = ids.len();
+        let row_index = travs.len();
         let points: Vec<(f64, f64)> = (0..n)
             .map(|k| {
-                let idx = if forward { k } else { n - 1 - k };
-                let uv = image.eval(ts[idx]);
+                let uv = if k == 0 {
+                    lift.joint_point(row_index)
+                } else if k == n - 1 {
+                    lift.exit_point(row_index)
+                } else {
+                    image.eval(ts[if forward { k } else { n - 1 - k }])
+                };
                 creases.map_or((uv.x, uv.y), |c| c.snap((uv.x, uv.y)))
             })
             .collect();
@@ -3755,6 +3813,7 @@ fn walk_face(
     body: &Body<f64>,
     fk: FaceKey,
     row: &AnalyticRow<'_>,
+    straight: &HashMap<EdgeKey, bool>,
     polygon: &TrimPolygon,
     singular: &HashSet<u32>,
     shared: &[Point3<f64>],
@@ -3765,38 +3824,22 @@ fn walk_face(
         .ok_or(TessellateError::MissingEntity { what: "face" })?
         .sense;
     let points = &polygon.points;
-    let line: Vec<bool> = polygon
-        .edges
-        .iter()
-        .map(|&ek| carried_by_a_line(body, ek))
+    let line: Vec<bool> = (0..points.len())
+        .map(|i| is_straight(straight, polygon, i))
         .collect();
-    // `[failure.taxonomy]` row 0: no. The two rows are read again here off
-    // the polygon the chord pass built, after the route read the loop's
-    // carriers (`walkable`); the route cannot hand the lane the polygon,
-    // which does not exist when it runs. A re-derivation that a correct
-    // kernel always passes is row 4, and it is a re-derivation of one
-    // decision, not a second decision that should agree: the apex flags
-    // here (`singular_vertices`) and the route's are one function on the
-    // same arguments, `chart_table::at_a_singular_point` over
-    // `topo::chart::Chart::of(surface).poles()` (the route through
-    // `chart_table::at_a_pole`, the lane through `AnalyticRow::is_singular`,
-    // its row minted on the same surface), at the vertex's point by topo's
-    // one read of it (`readback::vertex_point`; the lane's mesh position is
-    // `Body::vertex_points`' copy of it), at the run's one band
-    // (`tessellate` mints it once and hands it to the route and to
-    // `SizingTols`). A vertex in the band between them cannot exist: where
-    // the route's reading is undecided it does not walk the face.
+    // `[failure.taxonomy]` row 4: the polygon is the loop [`walkable`]
+    // read, with chord points added along its edges, and its sides and
+    // apex are the ones it read (`straight`, `singular`).
     let Some(rows) = (polygon.ends.len() == 1)
         .then(|| crate::ruled_walk::Rows::of(points, &line, singular))
         .flatten()
     else {
         unreachable!(
-            "face {fk:?}: the route walks a face only where its outer loop, with no \
-             ring, is lines and rims in the walk's shape (`walkable`, deciding its \
-             vertices on the apex at the run's band), and the trim polygon is that \
-             loop in order with chord points added along its edges and the apex \
-             decided at the same band (`singular_vertices`), so it reads as the same \
-             two rows: here it has {} loop(s) and {} point(s)",
+            "face {fk:?}: the lane walks a face only where its outer lift, with no \
+             ring, is lines and rims in the walk's shape (`walkable`), and the trim \
+             polygon is that loop in order with chord points added along its edges, \
+             its sides and apex the ones `walkable` read, so it reads as the same two \
+             rows: here it has {} loop(s) and {} point(s)",
             polygon.ends.len(),
             points.len()
         );
@@ -3826,11 +3869,7 @@ fn walk_face(
                 unresolved: Box::new(unresolved),
             }
         })?;
-        // Folded unless wound outward: a zero dot is a fold.
-        if crate::validate::wound_against(
-            normal,
-            row.outward(sense, crate::validate::centroid(tri)).vec(),
-        ) {
+        if row.folded(sense, normal, tri, c.map(|c| c.2)) {
             return Err(TessellateError::FoldedTriangle { face: fk });
         }
         // Which corners are the apex: an apex corner's chart `u` is a copy's
@@ -3864,14 +3903,57 @@ pub(super) mod tests {
         chain_creases, one_location_per_branch,
     };
 
+    /// **Mid-cure, only the cure's own debris is renamed the fold.** An
+    /// `UnresolvedWinding` on the curing face refuses as `FoldedTriangle`;
+    /// the same on another face, any other refusal, and any refusal while
+    /// no fold is being cured keep their own type.
+    ///
+    /// *Breaks if* the rename reaches past its debris.
+    #[test]
+    fn mid_cure_renames_only_the_cures_own_debris() {
+        let brick = sweep::test_support::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            geom_core::Tol::witness(),
+        );
+        let mut faces = brick.faces().map(|(k, _)| k);
+        let (fk, other) = (faces.next().unwrap(), faces.next().unwrap());
+        let unresolved = |face| TessellateError::UnresolvedWinding {
+            face,
+            unresolved: Box::new(crate::validate::Unresolved {
+                corners: [[0.0; 3]; 3],
+                height: 0.0,
+                allowance: 1.0,
+            }),
+        };
+        let missing = TessellateError::MissingEntity { what: "a row" };
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, true),
+            TessellateError::FoldedTriangle { face } if face == fk
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(other), fk, true),
+            TessellateError::UnresolvedWinding { face, .. } if face == other
+        ));
+        assert!(matches!(
+            super::mid_cure(missing, fk, true),
+            TessellateError::MissingEntity { .. }
+        ));
+        assert!(matches!(
+            super::mid_cure(unresolved(fk), fk, false),
+            TessellateError::UnresolvedWinding { .. }
+        ));
+    }
+
     /// Whether any mesh id appears at two DIFFERENT UV locations in the
     /// trim polygon — the second ingredient of #678's non-manifold fan
-    /// (`curved::pole_columns` carries the argument; the first ingredient
-    /// is a single interior column between them, which no lattice node
-    /// of this lane's cylinder can make, since it lays none).
+    /// ([`super::repeat_columns`] carries the argument; the first
+    /// ingredient is a single interior column between them, which no
+    /// lattice node of this lane's cylinder can make, since it lays none).
     ///
     /// The rule for "different" is spade's and is stated once, at
-    /// `crate::cdt::ids_at_two_uvs`, which both lanes' censuses call; this
+    /// `crate::cdt::ids_at_two_uvs`, which the lane's census calls; this
     /// is that set's emptiness, for the rows here that hold the rule's two
     /// edges (an ulp apart reads apart, `-0.0` against `0.0` does not).
     fn id_repeats_apart(polygon: &[(f64, f64, u32)]) -> bool {
@@ -4308,7 +4390,7 @@ pub(super) mod tests {
     /// The chord row, on the lofted cylinder: the loft cuts each
     /// semicircle's wall at its sub-arc joint, so every rim is one
     /// quarter arc whose chord schedule needs no joint point, and no
-    /// wall's cell grid holds a crease, so the trimmed lane takes no
+    /// wall's cell grid holds a crease, so the chart lane takes no
     /// crease line on any of them. The crease arm itself is pinned on
     /// hand-built grids (`creases_in_both_directions_refuse` and the
     /// `nurbs_cert` rows); no built face reaches it.
@@ -4567,15 +4649,14 @@ pub(super) mod tests {
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
             if !matches!(surface, geom::Surface::Sphere { .. })
-                || routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
+                || routes.lane(fk).unwrap().is_none()
             {
                 continue;
             }
             faces += 1;
             let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
             let (hu, hv) = super::arm_steps(&row, delta);
-            for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
+            for (hek, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                 let image = body.pcurve(hek).unwrap().pcurve();
                 let uv: Vec<_> = chords.params[&ek].iter().map(|&t| image.eval(t)).collect();
                 for w in uv.windows(2) {
@@ -4708,7 +4789,7 @@ pub(super) mod tests {
 
     /// **A cone face's window reads its widest edge, a circle or not**
     /// (`crate::sizing::cone_face_rho_max`, the radius its row's lattice
-    /// steps are read at). On every cone face the trimmed lane meshes in
+    /// steps are read at). On every cone face the chart lane meshes in
     /// [`cone_and_torus_bodies`], the window holds the largest radius
     /// sampled on the face's edges, and stays within a fifth of it, the
     /// looseness of the stored image's box. On the narrowing frustum's
@@ -4729,14 +4810,12 @@ pub(super) mod tests {
                     continue;
                 };
                 let (apex, axis) = (frame.origin(), frame.axis());
-                if routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-                {
+                if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
                 let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
-                for (_, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap() {
+                for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
                         .get_curve_geom(body.get_edge(ek).unwrap().curve)
                         .unwrap()
@@ -4768,7 +4847,7 @@ pub(super) mod tests {
 
     /// **The cone and torus arms' boundary chords step within their
     /// lattice.** On every boundary chord of every cone and torus face the
-    /// trimmed lane meshes in [`cone_and_torus_bodies`], the image's UV step
+    /// chart lane meshes in [`cone_and_torus_bodies`], the image's UV step
     /// is within the arm's steps (`chords::tighten` on
     /// `geom_brep::Pcurve::speed_bound`, the spiric's and the focal
     /// section's), at the three δ the reach probes mesh at. Beside each
@@ -4805,15 +4884,18 @@ pub(super) mod tests {
                     if !matches!(
                         surface,
                         geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
-                    ) || routes.lane(fk).unwrap()
-                        != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-                    {
+                    ) {
                         continue;
                     }
+                    assert!(
+                        routes.lane(fk).unwrap() == Some(crate::tessellate::Lane::Trimmed),
+                        "{name}: every cone and torus face is meshed on the chart lane"
+                    );
                     faces += 1;
                     let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
                     let (hu, hv) = super::arm_steps(&row, delta);
-                    for (hek, ek, _) in crate::walk::loop_half_edges(&body, face.outer, fk).unwrap()
+                    for (hek, ek, _) in
+                        crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap()
                     {
                         let image = body.pcurve(hek).unwrap().pcurve();
                         let ts = &chords.params[&ek];
@@ -4846,24 +4928,21 @@ pub(super) mod tests {
                             .unwrap()
                             .carrier();
                         let target = delta;
-                        let own = match *carrier {
+                        let step = match *carrier {
                             geom::Curve3::Spiric { ring, offset, .. } => {
-                                let major_radius = ring.major_radius();
-                                let minor_radius = ring.minor_radius();
-                                (span
-                                    / crate::sizing::spiric_step(
-                                        target,
-                                        major_radius,
-                                        minor_radius,
-                                        offset,
-                                    ))
-                                .ceil()
+                                crate::sizing::spiric_step(
+                                    target,
+                                    ring.major_radius(),
+                                    ring.minor_radius(),
+                                    offset,
+                                )
                             }
-                            geom::Curve3::Ellipse(ref e) => {
-                                (span / crate::sizing::ellipse_step(target, e)).ceil()
-                            }
+                            geom::Curve3::Ellipse(ref e) => crate::sizing::ellipse_step(target, e),
                             _ => f64::NAN,
                         };
+                        #[allow(clippy::cast_precision_loss)]
+                        let own =
+                            crate::sizing::turn_count(span, step).map_or(f64::NAN, |n| n as f64);
                         let mut curvature = 0.0f64;
                         #[allow(clippy::cast_precision_loss)]
                         let c = |k: usize| carrier.eval(t0 + span * (k as f64 / samples as f64));
@@ -4896,9 +4975,8 @@ pub(super) mod tests {
                 }
             }
         }
-        // Three walls (one on the vessel, two on the elbow) and one cone
-        // face a half (a full revolve's wall is one face), at three δ.
-        assert_eq!(faces, 3 * (3 + 4), "the bodies' cone and torus faces");
+        // Every cone and torus face of the bodies, at three δ.
+        assert_eq!(faces, 3 * 10, "the bodies' cone and torus faces");
     }
 
     /// The form of a stored chart image, for a row's report.
@@ -4932,8 +5010,13 @@ pub(super) mod tests {
     ///   budget at zero): `CertificateExceeded`, so no triangle over δ is
     ///   returned on either path.
     /// - **The correction has its own budget.** With the fold and
-    ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) the
-    ///   correction still runs and the body meshes.
+    ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) and the
+    ///   steps a quarter coarse, over δ without a round, the correction
+    ///   still runs and the body meshes. At twice the steps the lattice
+    ///   lays a pole's fan triangle through the axis, its corners on the
+    ///   columns `±π/2`, wound with nothing (its normal's dot with the
+    ///   face's is zero at every corner): a fold, which that budget cannot
+    ///   cure.
     /// - **At its own steps the first guess stands, and it is sized at
     ///   δ**: no round is run, and some sphere triangle, sampled 45
     ///   times, stands farther than `δ/2` from its sphere and none past
@@ -4992,10 +5075,15 @@ pub(super) mod tests {
             "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
             crate::correction::MAX_CORRECTION_ROUNDS
         );
-        let (own_budget, _) = run(2.0, None, Some(0), 1e-2);
+        let (own_budget, rounds) = run(1.25, None, Some(0), 1e-2);
         sound(
             &own_budget.expect("the correction counts against its own budget alone"),
-            "steps doubled, no fold or shared-side rebuild allowed",
+            "steps a quarter coarse, no fold or shared-side rebuild allowed",
+        );
+        assert!(
+            rounds >= 1,
+            "steps a quarter coarse, no fold or shared-side rebuild allowed: the correction ran, \
+             {rounds} rounds"
         );
 
         let (sized, rounds) = run(1.0, None, None, 1e-2);
@@ -5008,6 +5096,88 @@ pub(super) mod tests {
             "at the arm's own steps a sphere triangle stands {far:e} from its sphere: \
              past δ/2, which no arm sized at δ/2 leaves, and within δ"
         );
+    }
+
+    /// **A pole's fan triangle through the axis is a fold, and the fold
+    /// cure meshes the face that lays it.** A pole and two corners π apart
+    /// in azimuth span a meridian plane, so the triangle's normal is square
+    /// to the face's outward normal at all three corners: every dot is
+    /// zero but for the rounding of the corners, within the rounding of
+    /// the normal itself, and the triangle is a fold
+    /// (`crate::validate::folded`), wound either way. On the tilted pair
+    /// of balls the dots are exactly zero on the ball at `x = 1.4`; on the
+    /// ball at the origin `cos(π/2)` rounds the corners off the meridian
+    /// plane, and the dots are `±2.5·10⁻¹⁷`: one winding is outward by
+    /// rounding alone, and reads folded. At `δ = 10⁻²` with the sphere arm's steps
+    /// doubled (`correction::tests::forced`) the lattice lays it, its
+    /// columns on `±π/2`. With no fold rebuild (`LAST_ATTEMPT` at zero) the
+    /// face refuses `FoldedTriangle`; with the shipped budgets the cure
+    /// meshes the body closed.
+    #[test]
+    fn a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes() {
+        use core::f64::consts::FRAC_PI_2;
+        use geom::Surface;
+        use geom_core::Tol;
+        let body = tilted_sphere_pair();
+        let lat = 1.178_272_400_451_276_8f64;
+        let faces: Vec<(FaceKey, &Surface<f64>, bool)> = body
+            .faces()
+            .filter_map(|(fk, face)| {
+                let surface = body.face_surface(fk).ok()?;
+                matches!(surface, Surface::Sphere { .. }).then_some((fk, surface, face.sense))
+            })
+            .collect();
+        let mut origins: Vec<geom_core::Point3<f64>> = Vec::new();
+        for &(_, surface, sense) in &faces {
+            let Surface::Sphere { frame, .. } = surface else {
+                unreachable!("filtered to spheres")
+            };
+            if origins.iter().any(|o| (*o - frame.origin()).norm() < 1e-9) {
+                continue;
+            }
+            origins.push(frame.origin());
+            let (a, b, pole) = (
+                surface.eval(-FRAC_PI_2, lat),
+                surface.eval(FRAC_PI_2, lat),
+                surface.eval(0.0, FRAC_PI_2),
+            );
+            let row = crate::chart_table::AnalyticRow::new(surface, 1.0).expect("a sphere's row");
+            for tri in [[a, b, pole], [b, a, pole]] {
+                let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                let bound = crate::validate::normal_bound(tri);
+                let dots = tri.map(|c| {
+                    normal.dot(geom_brep::implicit_outward_normal(surface, sense, c).vec())
+                });
+                assert!(
+                    row.folded(sense, normal, tri, [false, false, true]),
+                    "the ball at {:?}: through the axis, dots {dots:?} within the bound {:e}, \
+                     folded either way it is wound",
+                    frame.origin(),
+                    bound
+                );
+            }
+        }
+        assert_eq!(origins.len(), 2, "both balls read");
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        let run = |last: Option<usize>| {
+            pool.install(|| {
+                LAST_ATTEMPT.with(|a| a.set(last));
+                let answer = crate::correction::tests::forced(2.0, None, || {
+                    crate::tessellate(&body, 1e-2, Tol::witness())
+                });
+                LAST_ATTEMPT.with(|a| a.set(None));
+                answer.0
+            })
+        };
+        assert!(
+            matches!(run(Some(0)), Err(TessellateError::FoldedTriangle { .. })),
+            "no fold rebuild: the face refuses FoldedTriangle"
+        );
+        let mesh = run(None).expect("the shipped budgets: the cure meshes the body");
+        crate::validate::check_mesh(&mesh).expect("and the mesh is closed");
     }
 
     /// **A face that takes both cures takes the fold first, on two
@@ -5312,8 +5482,8 @@ pub(super) mod tests {
     ///
     /// A seam vertex's copies a period apart, at `u = 0` and `2π` on the
     /// box `[0, 2π]`, are read by the same rule: handed `nu = 2` (one
-    /// column, at π) it answers 3; at the `nu = 8` every arm's step cap
-    /// gives that box (`h_u ≤ π/4`) it is left as it is.
+    /// column, at π) it answers 3; at the `nu = 8` every arm's angular
+    /// count gives that box it is left as it is.
     #[test]
     fn repeat_columns_answers_the_least_count_that_clears() {
         let half_pi = core::f64::consts::FRAC_PI_2;
@@ -5382,12 +5552,45 @@ pub(super) mod tests {
             3,
             "seam copies with one column between take one more"
         );
-        let cap = (tau / crate::sizing::MAX_ANGULAR_STEP).ceil();
-        assert_eq!(cap, 8.0, "the step cap's count over a whole turn");
+        let cap = crate::sizing::turn_count(tau, f64::INFINITY).unwrap();
+        assert_eq!(cap, 8, "the angular cap's count over a whole turn");
         assert_eq!(
             super::repeat_columns(&band, (0.0, tau), 8).unwrap(),
             8,
             "at the step cap's count seam copies are left as they are"
+        );
+    }
+
+    /// **A strip on one meridian is the floor's, and nothing else is.**
+    /// The whole lemon's band: its wrap meridian at both ends of the box,
+    /// the same mesh points at each, the poles among them. A point between
+    /// the ends, or ends that are different points, is a face the steps
+    /// size and the floor leaves alone; so is a box of no width.
+    #[test]
+    fn on_one_meridian_reads_both_ends_as_one_meridian() {
+        use core::f64::consts::TAU;
+        let band = [
+            (0.0, -1.0, 0),
+            (0.0, 0.0, 1),
+            (0.0, 1.0, 2),
+            (TAU, 1.0, 2),
+            (TAU, 0.0, 1),
+            (TAU, -1.0, 0),
+        ];
+        let at = |pts: &[(f64, f64, u32)]| {
+            super::on_one_meridian(&TrimPolygon::of_loops(pts, &[]), (0.0, TAU))
+        };
+        assert!(at(&band), "the wrap meridian at both ends");
+        let mut inside = band.to_vec();
+        inside.insert(2, (1.0, 0.5, 3));
+        assert!(!at(&inside), "a point between the ends");
+        let mut other = band.to_vec();
+        other[4].2 = 4;
+        assert!(!at(&other), "the ends are different points");
+        let line = TrimPolygon::of_loops(&band[..3], &[]);
+        assert!(
+            !super::on_one_meridian(&line, (0.0, 0.0)),
+            "a box of no width"
         );
     }
 
@@ -5518,8 +5721,7 @@ pub(super) mod tests {
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
             if !matches!(surface, geom::Surface::Sphere { .. })
-                || routes.lane(fk).unwrap()
-                    != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
+                || routes.lane(fk).unwrap().is_none()
             {
                 continue;
             }
@@ -6243,6 +6445,29 @@ pub(super) mod tests {
         delta: f64,
         clearance: f64,
     ) -> Vec<(FaceKey, Result<usize, TessellateError>)> {
+        lane_answers_on(
+            body,
+            crate::tessellate::Routes::witness(body),
+            delta,
+            clearance,
+        )
+        .into_iter()
+        .map(|(fk, answer)| (fk, answer.map(|triangles| triangles.len())))
+        .collect()
+    }
+
+    /// [`lane_answers`] on the faces `routes` hands the lane, each answer
+    /// its triangles' corners.
+    #[allow(clippy::type_complexity)]
+    fn lane_answers_on(
+        body: &topo::Body<f64>,
+        routes: crate::tessellate::Routes,
+        delta: f64,
+        clearance: f64,
+    ) -> Vec<(
+        FaceKey,
+        Result<Vec<[geom_core::Point3<f64>; 3]>, TessellateError>,
+    )> {
         use std::collections::HashMap;
         let witness = geom_core::Tol::witness();
         let mut positions = Vec::new();
@@ -6253,7 +6478,6 @@ pub(super) mod tests {
             positions.push(p);
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
-        let routes = crate::tessellate::Routes::witness(body);
         let chords: ChordPass =
             crate::chords::compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
                 .unwrap();
@@ -6265,15 +6489,21 @@ pub(super) mod tests {
         body.faces()
             .filter_map(|(fk, _)| {
                 let surface = body.face_surface(fk).unwrap();
-                (routes.lane(fk).unwrap()
-                    == crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed))
-                .then(|| {
+                (routes.lane(fk).unwrap() == Some(crate::tessellate::Lane::Trimmed)).then(|| {
                     let lift = super::face_domain(body, fk, tol.band).unwrap();
                     let answer = super::tessellate_trimmed(
                         body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,
-                        false,
                     );
-                    (fk, answer.map(|patch| patch.triangles.len()))
+                    (
+                        fk,
+                        answer.map(|patch| {
+                            patch
+                                .triangles
+                                .iter()
+                                .map(|t| t.map(|c| c.position(&positions, &patch.interior)))
+                                .collect()
+                        }),
+                    )
                 })
             })
             .collect()
@@ -6323,6 +6553,78 @@ pub(super) mod tests {
             "clearance zero: the sphere face refuses on a triangle under half its \
              allowance high, got {bare:?}"
         );
+    }
+
+    /// **A sound triangle on a tube thinner than its sag does not read
+    /// folded.** The torus of radii 10 and 0.05 revolved from a two-arc
+    /// circle (`review_m2_pr6_errors`'s `extreme_torus`), each half-tube
+    /// face handed to this lane: at every δ below the chords sag past the
+    /// tube, so a lattice triangle's flat centroid lies past the core
+    /// circle and a read at its foot on the carrier answers the far side
+    /// of the tube. Read at its corners, both faces mesh at the pinned
+    /// count, every triangle facing its face at each corner past
+    /// the rounding of its normal. That the meshes are closed is the
+    /// public-door row's (`sweep`'s `a_thin_tube_cut_by_a_brick_meshes`),
+    /// which meshes the tube cut by a brick through `tessellate`.
+    #[test]
+    fn a_tube_thinner_than_its_sag_meshes_on_the_chart_lane() {
+        use geom_core::{Point2, Tol, Vec2};
+        let tol = Tol::witness();
+        let circle = profile::test_support::bulge_loop(vec![
+            (Point2::new(10.0, -0.05), 1.0),
+            (Point2::new(10.0, 0.05), 1.0),
+        ]);
+        let profile = profile::Profile::new(profile::SketchPlane::xy(), vec![circle])
+            .validate(tol)
+            .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        let body = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body
+            .into_body();
+        let tori: Vec<FaceKey> = body
+            .faces()
+            .map(|(fk, _)| fk)
+            .filter(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Torus { .. })))
+            .collect();
+        assert_eq!(tori.len(), 2, "two half-tube faces");
+        for (delta, count) in [
+            (3.0, 64),
+            (1.4, 72),
+            (0.7, 104),
+            (0.35, 144),
+            (0.18, 200),
+            (0.09, 280),
+        ] {
+            let routes = crate::tessellate::Routes::witness(&body);
+            let answers = lane_answers_on(&body, routes, delta, super::BOUNDARY_CLEARANCE);
+            assert_eq!(answers.len(), 2, "δ {delta}: the lane takes both faces");
+            for (fk, answer) in answers {
+                let triangles = answer.unwrap_or_else(|e| panic!("δ {delta}, face {fk:?}: {e:?}"));
+                assert_eq!(
+                    triangles.len(),
+                    count,
+                    "δ {delta}, face {fk:?}: the pinned count"
+                );
+                let surface = body.face_surface(fk).unwrap();
+                let sense = body.get_face(fk).unwrap().sense;
+                for tri in triangles {
+                    let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                    let bound = crate::validate::normal_bound(tri);
+                    for c in tri {
+                        let dot =
+                            normal.dot(geom_brep::implicit_outward_normal(surface, sense, c).vec());
+                        assert!(
+                            dot > bound,
+                            "δ {delta}, face {fk:?}, triangle {tri:?}: dot {dot:e} at {c:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// Twelve distinct edge keys (a brick's), for rows that check which
@@ -6940,7 +7242,7 @@ pub(super) mod tests {
 
             use topo::construction::Construct as _;
 
-            use super::super::{Anchor, carried_by_a_line, developed_runs};
+            use super::super::{Anchor, developed_runs};
 
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
@@ -6980,7 +7282,14 @@ pub(super) mod tests {
                 .map(|(ek, _)| ek)
                 .find(|&ek| {
                     let (a, b, _) = ends(&wall, ek);
-                    carried_by_a_line(&wall, ek) && (a.x.hypot(a.z) - b.x.hypot(b.z)).abs() > 1e-6
+                    !wall
+                        .get_curve_geom(wall.get_edge(ek).unwrap().curve)
+                        .unwrap()
+                        .certified()
+                        .unwrap()
+                        .carrier()
+                        .is_curved()
+                        && (a.x.hypot(a.z) - b.x.hypot(b.z)).abs() > 1e-6
                 })
                 .expect("the cone face's seam");
             let runs_of = |fracs: &[f64]| {
@@ -7033,8 +7342,9 @@ pub(super) mod tests {
                 )
                 .unwrap();
                 let plane = CdtPlane::of(&row, 1.0, &polygon, &singular);
+                let straight = super::super::straight_sides(&body, &lift).unwrap();
                 let runs = developed_runs(plane, &polygon, &singular, &|i| {
-                    carried_by_a_line(&body, polygon.edges[i])
+                    super::super::is_straight(&straight, &polygon, i)
                 })
                 .expect("every merge of the face is a run");
                 runs.into_iter()

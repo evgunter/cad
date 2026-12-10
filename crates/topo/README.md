@@ -929,10 +929,13 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    meeting alone. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
-   reading decides its two cells apart; where the tangent locus reads
-   the pair's carriers (a plane parallel to a cylinder's axis, two
-   parallel cylinders) that is only where they are tangent within the
-   band. The body names the bar it paid (`AtRestBody::bar`): tier 3′ over its records where the
+   reading decides its two cells apart. The tangent locus reads a face
+   pair's carriers over the two faces' meet (what their covers share):
+   a plane and a cylinder, or two cylinders, along a line where they are
+   tangent within the band there, a plane across a cylinder's
+   axis tangent to it nowhere, and two cylinders on skew axes as a point
+   touch; an edge lying on a face's carrier is read outside the face
+   where no edge of its boundary meets it. The body names the bar it paid (`AtRestBody::bar`): tier 3′ over its records where the
    census confirmed every one and, at a `⊔`, left no finding between
    its arrivals; tier 3 where one waits on a lane or the body holds
    none. `finish` takes the body with its records (`Built`); a
@@ -940,12 +943,17 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    records off them, runs the census as the deciding operation between
    them and holds what it records. That is short of the sentence above
    in two respects, each with the rows that owe it. A record held on
-   its citation is held unread: a recorded tangency past the tangent
-   certifier's set is the one a suite reaches today
-   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`),
-   and a false one of such a kind, whose cells no separating
-   direction parts, is held too (the same row, with the test that
-   demonstrates it): each kind owes the census a lane.
+   its citation is held unread: an edge lying in a face's carrier
+   inside it (a curve touch along the edge's own carrier), two carriers
+   outside the locus and point lanes (a sphere against a cylinder off
+   its axis, a cone, a torus off its coaxial circle), a kind outside the
+   rest inventory or the jet certificate's lane, a trim the containment
+   door does not read and a curve × face arm not built; and a false one
+   of such a kind, whose cells no separating direction parts, is held
+   too
+   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`,
+   with the test that demonstrates it): each kind owes the census a
+   lane.
    And no gate yet searches a body for a meeting its records do not
    state, so a body handed no record is finished at tier 3 and no
    census reads it: the search waits on lanes the census does not have
@@ -1004,20 +1012,22 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      records it and at rest alike. A coincidence makes the two cells
      one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
-     either**: a census finding with no backing record is never
-     silently blessed ((iii) below); a record with no geometric witness
-     is stale and refuses typed. Structural sharing (same surface or
-     point key) needs no record. Vertices an op knows or decides to be
-     one point share one point key, whether they stay in one solid or
-     lie in two: an op that cuts one vertex into copies hands each copy
-     the original's point, as it hands a cut face's fragments one
-     surface; vertices whose gap an op decided Zero share the key of
-     the point it keeps (between a boolean's two operands, the glue's
-     kept side's, [coincidence.booleans]), and the op records that
-     decision (a `VertexFusion` row,
-     cited by the pair's vertex-vertex record) for the lint, not for
-     the census. A Zero-gap vertex pair on two point keys in a finished
-     body is its producer's defect.
+     either**: a census finding with no backing record is never silently
+     blessed ((iii) below); a record with no geometric witness is stale
+     and refuses typed. Structural sharing (same surface, or two
+     vertices on one point key) needs no record; two edges between the
+     same two point keys are owed their edge–edge record, since the
+     census infers no record from shared bounds. Vertices an op knows or
+     decides to be one point share one point key, whether they stay in
+     one solid or lie in two: an op that cuts one vertex into copies
+     hands each copy the original's point, as it hands a cut face's
+     fragments one surface; vertices whose gap an op decided Zero share
+     the key of the point it keeps (between a boolean's two operands,
+     the glue's kept side's, [coincidence.booleans]), and the op records
+     that decision (a `VertexFusion` row, cited by the pair's
+     vertex-vertex record) for the lint, not for the census. A Zero-gap
+     vertex pair on two point keys in a finished body is its producer's
+     defect.
    - A contact record is a pair of cells, one from each touching
      shell (or each side of a shell's pinch, whose two sides touch
      within one shell, recorded as between shells), whose interiors meet, plus its backing: a

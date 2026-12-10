@@ -4,6 +4,8 @@ kind: issue
 title: The contradiction instrument asks the measured documents' drives, the rest of the corpus and Sym<f64> nothing
 status: open
 opened: 2026-11-23
+priority: P3
+cost: M
 ---
 
 

@@ -57,6 +57,14 @@ pub struct Scheduled {
     /// value depends on: the pen carries what steps before the window
     /// left, so a run in's length also hangs on the legs before it.
     pub window: Vec<usize>,
+    /// Whether the item fills a piece that leaves the arc of a fillet a
+    /// binder resolved, nothing filled between: that fillet's straight
+    /// arrival is bound and undrawn, so the chain's head trails the
+    /// bound point by its run out, and the piece runs from the head. A
+    /// run in that trails is drawn even where its own fit is `Zero`,
+    /// wherever that run out is `Positive`. `false` for every item but
+    /// a fill.
+    pub trails: bool,
 }
 
 /// **A chain's schedule**: per written step, in program order, the
@@ -67,11 +75,9 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// A schedule of `steps` steps, none of which does anything yet.
-    pub(super) fn new(steps: usize) -> Self {
-        Self {
-            steps: vec![Vec::new(); steps],
-        }
+    /// Opens the next written step, doing nothing yet.
+    pub(super) fn open(&mut self) {
+        self.steps.push(Vec::new());
     }
 
     /// Appends `item` to step `step`'s schedule.
@@ -144,23 +150,6 @@ impl Schedule {
     #[must_use]
     pub fn pieces(&self) -> Vec<Piece> {
         self.fills().map(|(_, piece)| piece).collect()
-    }
-
-    /// Per step, the half-open range of [`Self::pieces`] it fills.
-    #[must_use]
-    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
-        let mut at = 0;
-        self.steps
-            .iter()
-            .map(|items| {
-                let start = at;
-                at += items
-                    .iter()
-                    .filter(|item| matches!(item.settles, Settles::Fill(_)))
-                    .count();
-                start..at
-            })
-            .collect()
     }
 
     /// Per piece, whether it continues the carrier of the piece before

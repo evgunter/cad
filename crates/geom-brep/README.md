@@ -34,7 +34,7 @@ escalated typed refusal, never a raw comparison.
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs` (the certification doors), `interval.rs`, `spline/hull.rs`, `spline/compose/{tensor,patch}.rs`; the importers in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
-| C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `crates/mesh/src/curved.rs`; `crates/geom-brep/src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; where a chart singularity lies against a face, `crates/geom-brep/src/chart_singularity.rs` |
+| C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `crates/geom-brep/src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; where a chart singularity lies against a face, `crates/geom-brep/src/chart_singularity.rs` |
 | O1 analytic offset mint | `crates/geom-brep/src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
 | O3 meters and fit | `crates/geom-brep/src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
@@ -1481,7 +1481,12 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. The meeting's place is
+surface is that end's meeting and no inside one. Two spans' meetings
+take the rule too (`curve_pair::meet`): a meeting inside one span that a
+run of it, from an end holding a meeting, joins to that end, the run
+certified on the other span's carrier (a line or a circle,
+`curve_face::carrier_distance::run_on_curve`), is that end's meeting and
+leaves no root of its own. The meeting's place is
 the run's one root's (a proposal where a search found it), and the run
 is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
@@ -1953,12 +1958,10 @@ NURBS carrier by knot insertion and a conic by parameter interval.
 (4) The census is CONTACT-DESIGN's. (5) `merge_faces.rs` merges
 cosurface runs through the same never-numeric ladder; a curved run that
 closes its chart's full period refuses. (6) Curved tessellation
-(`mesh/src/curved.rs`) takes iso-rectangle chart domains from the
-boundary walk with certified chordal bounds from hull-bounded jets
-(`nurbs_cert.rs`); a face that is no iso rectangle of its chart (a
-conic or B-spline trim, a notch, a ring) meshes on the trimmed lane from
-its loops' stored pcurves, on every chart row (`mesh/src/trimmed.rs`,
-its chart scope), a fitted image refusing typed. (7) Mass properties on
+meshes every non-planar face on the chart lane from its loops' stored
+pcurves, on every chart row (`mesh/src/trimmed.rs`, its chart scope),
+with certified chordal bounds from hull-bounded jets on a spline chart
+(`nurbs_cert.rs`), a fitted image refusing typed. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in
