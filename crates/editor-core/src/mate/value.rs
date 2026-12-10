@@ -915,55 +915,32 @@ fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
 }
 
 /// **The coordinates of `t` along `heads`**, its part in the space they
-/// span: their dot products where [`by_dots`], else the solution of their
-/// Gram system. Its one caller is [`read_back`], at `f64`, where the
-/// `exactly_zero` guard never fires: a singular system divides
-/// (`work/msolve/a-gestures-read-back-divides-by-a-gram-determinant-that-rounds-to-zero.md`).
-fn coordinates<T: SolveScalar>(heads: &[Heading<T>], t: Vec3<T>) -> Option<Vec<T>> {
-    let dots: Vec<T> = heads.iter().map(|h| h.dir.dot(t)).collect();
+/// span: their dot products where [`by_dots`], else its components on
+/// the basis dual to theirs, `d` the direction [`independent`] reads them
+/// across. Two directions across `d` read `t`'s part across `d`, the
+/// quotient of two triple products with `d` (a component of `t` along
+/// `d` reads zero in either), three read all of `t`; each divides by the
+/// determinant [`independent`] decides nonzero, the sine of the
+/// directions' angle where they are unit, so a read-back is conditioned
+/// as the placement is. The caller decides [`independent`] first.
+fn coordinates<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, t: Vec3<T>) -> Option<Vec<T>> {
     if by_dots(heads) {
-        return Some(dots);
+        return Some(heads.iter().map(|h| h.dir.dot(t)).collect());
     }
-    let g = |i: usize, j: usize| heads[i].dir.dot(heads[j].dir);
-    let zero = |x: T| x.exactly_zero();
-    match heads.len() {
-        2 => {
-            let (a, b, c) = (g(0, 0), g(0, 1), g(1, 1));
-            let det = a * c - b.powi(2);
-            if zero(det) {
-                return None;
-            }
-            Some(vec![
-                (c * dots[0] - b * dots[1]) / det,
-                (a * dots[1] - b * dots[0]) / det,
-            ])
+    match heads {
+        [a, b] => {
+            let (a, b) = (a.dir, b.dir);
+            let det = a.cross(b).dot(d);
+            Some(vec![t.cross(b).dot(d) / det, a.cross(t).dot(d) / det])
         }
-        3 => {
-            let m = [
-                [g(0, 0), g(0, 1), g(0, 2)],
-                [g(1, 0), g(1, 1), g(1, 2)],
-                [g(2, 0), g(2, 1), g(2, 2)],
-            ];
-            let det3 = |m: [[T; 3]; 3]| {
-                m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                    - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                    + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-            };
-            let det = det3(m);
-            if zero(det) {
-                return None;
-            }
-            Some(
-                (0..3)
-                    .map(|k| {
-                        let mut mk = m;
-                        for (row, dot) in mk.iter_mut().zip(&dots) {
-                            row[k] = *dot;
-                        }
-                        det3(mk) / det
-                    })
-                    .collect(),
-            )
+        [a, b, c] => {
+            let (a, b, c) = (a.dir, b.dir, c.dir);
+            let det = a.dot(b.cross(c));
+            Some(vec![
+                t.dot(b.cross(c)) / det,
+                a.dot(t.cross(c)) / det,
+                a.dot(b.cross(t)) / det,
+            ])
         }
         _ => None,
     }
@@ -1150,7 +1127,7 @@ pub fn read_back<R>(
         .ok()
     });
     // The slides, read together along the directions the chart runs
-    // them.
+    // them, where the settle's independence verdict passes.
     let slid: Option<Vec<f64>> = read.and_then(|chart| {
         if reads_a_direction {
             return None;
@@ -1160,7 +1137,11 @@ pub fn read_back<R>(
             .filter(|c| c.is_slide())
             .map(|c| chart.slide_direction(c, None).ok())
             .collect::<Option<Vec<_>>>()?;
-        coordinates(&dirs, at.translation)
+        let d = chart.d.get();
+        if !independent(&dirs, d, band) {
+            return None;
+        }
+        coordinates(&dirs, d, at.translation)
     });
     let mut slides = slid.into_iter().flatten();
     coords
@@ -2383,19 +2364,19 @@ mod tests {
         );
     }
 
-    /// **Where the slides' Gram system is well posed, the sum agrees with
-    /// its solve to within the band**: a rest on a plane tilted off every
+    /// **Where the slides' directions are well posed, the sum agrees with
+    /// their solve to within the band**: a rest on a plane tilted off every
     /// target axis, seated off its own origin, spun and slid along two
     /// read directions in the plane `α` apart. The settle places it at
     /// the mate's seat plus the sum of the slides; the copy's origin
-    /// measured along the two directions by their Gram system, then moved
-    /// to each value, stands within `ε` of it. The solve's own rounding
-    /// grows as `1/sin²α`, so the angles stop where it still fits the
-    /// band at `ε` 1e-12. *Breaks if* the sum drops
+    /// measured along the two directions on their dual basis
+    /// ([`super::coordinates`]), then moved to each value, stands within
+    /// `ε` of it. The solve's own rounding grows as `1/sin α`, so the
+    /// angles stop where it still fits the band at `ε` 1e-12. *Breaks if* the sum drops
     /// the seat's part in the plane, or adds a slide's value along a
     /// direction other than its own.
     #[test]
-    fn the_sum_of_read_slides_agrees_with_the_gram_solve_where_it_is_posed() {
+    fn the_sum_of_read_slides_agrees_with_the_dual_solve_where_it_is_posed() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
@@ -2449,7 +2430,7 @@ mod tests {
                         .unwrap()
                 })
                 .collect();
-            let w = super::coordinates(&heads, t).expect("the Gram system is posed");
+            let w = super::coordinates(&heads, d.get(), t).expect("two directions read");
             let solved = Point3::origin()
                 + heads
                     .iter()
@@ -2555,6 +2536,80 @@ mod tests {
         if 2.0 * 2.0 * tol.k() * tol.eps() <= 1e-7 {
             assert!(landed_at_small_s, "a copy lands at s 1e-7 or less");
         }
+    }
+
+    /// **The read-back of carried axes nearly parallel in the plane is
+    /// conditioned as the placement is**: the rest of
+    /// [`oblique_carried_axes_near_parallel_place_by_the_sum_or_refuse_typed`],
+    /// placed, then its translation read back along the slides' directions
+    /// wherever [`super::independent`] passes. The values come back within
+    /// `1e-12 / s` of those written: the directions' angle is about `s`, so
+    /// that is the problem's own conditioning with room to spare. *Breaks
+    /// if* the read-back solves the directions' Gram system, whose error
+    /// grows as `1/s²` (about `4e-3` at `s = 1e-7`) and which writes
+    /// `-inf` where its determinant rounds to zero.
+    #[test]
+    fn the_read_back_of_near_parallel_carried_axes_returns_the_values_written() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let (a, b) = (0.031, -0.0175);
+        let mut read = 0;
+        for s in [1e-1_f64, 1e-3, 1e-5, 1e-7, 1e-8] {
+            let chart = Chart::charted(
+                d,
+                unit(Vec3::new(1.0, 1.0, s)),
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: chart
+                    .least()
+                    .standing_at(Point3::new(0.4, -0.3, 0.25))
+                    .unwrap(),
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), a),
+                value(2, Coord::slide(TargetAxis::Y), b),
+            ];
+            let Ok(at) = settle(coset, &values, Some(chart)) else {
+                continue;
+            };
+            let heads: Vec<_> = values
+                .iter()
+                .map(|v| chart.slide_direction(&v.coord, None).unwrap())
+                .collect();
+            if !super::independent(&heads, d.get(), band) {
+                continue;
+            }
+            let got = super::coordinates(&heads, d.get(), at.origin() - Point3::origin())
+                .expect("two directions read");
+            for (k, (got, want)) in got.iter().zip([a, b]).enumerate() {
+                assert!(
+                    (got - want).abs() * s <= 1e-12,
+                    "s {s:e}: slide {k} reads back {got}, written {want}"
+                );
+            }
+            read += 1;
+        }
+        assert!(
+            read >= 2,
+            "the read-back is read at s 1e-1 and 1e-3: {read}"
+        );
     }
 
     /// **Beside a mate whose direction is oblique in the source's own
