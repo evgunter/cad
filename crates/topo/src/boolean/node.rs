@@ -267,12 +267,18 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     let mut out = Vec::new();
     // The component of a cap's pair with the other operand's wall that a
     // germ leaving the node along `dir` rides: the one the node lies on.
-    let trace = |(fa, fb), at, dir| {
+    // The operands as given hold no edge the sweep split, so a germ along
+    // a piece is read along the edge it was cut from, on its carrier.
+    let root = |operand, locus| match locus {
+        super::Locus::OnEdge(e) => super::Locus::OnEdge(mints.root(operand, e)),
+        other => other,
+    };
+    let trace = |(fa, fb), (la, lb), at, dir| {
         super::join::germ_branch(
             sections,
             (a_operand, fa),
             (b_operand, fb),
-            (super::Locus::InFace(fa), super::Locus::InFace(fb)),
+            (root(Operand::A, la), root(Operand::B, lb)),
             (at, dir),
             band,
         )
