@@ -1186,4 +1186,66 @@ mod tests {
             "the search answered {answered} and refused {refused}"
         );
     }
+
+    /// [`refining_in_place_is_the_plan_chain_bit_for_bit`] at `Sym<T>`,
+    /// where an entered value is a fresh unknown (`Sym::from_computed`
+    /// mints one per call): a value `add` brings in, raised to the
+    /// degree, is **one** unknown in place, entered once, where the
+    /// plan chain enters it again at every plan. So the in-place row is
+    /// the chain's run with that one unknown held for the value: the
+    /// same nodes, and with `from_computed` as both entries the same
+    /// value channel bit for bit.
+    fn one_unknown_per_entered_value<T>(label: &str)
+    where
+        T: Real + Copy + core::fmt::Debug,
+        crate::Sym<T>: SpanLocate,
+    {
+        use crate::Sym;
+        let knots =
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap())
+                .lift(<Sym<T> as Real>::from_f64);
+        let row: Vec<Sym<T>> = [0.3, -1.2, 2.0, 0.7]
+            .iter()
+            .map(|&x| <Sym<T> as Real>::from_f64(x))
+            .collect();
+        let add = [0.25, 0.25];
+        let step = <Sym<T> as SpanLocate>::homogeneous_step;
+        let calls = core::cell::Cell::new(0);
+        let minting = |v: f64| {
+            calls.set(calls.get() + 1);
+            <Sym<T> as Real>::from_computed(v)
+        };
+        let ours = super::refine_in_place(&knots, &row, &add, &minting, step)
+            .unwrap()
+            .unwrap();
+        assert_eq!(calls.get(), 1, "{label}: the value is entered once");
+        let theirs =
+            refined_by_plans(&knots, &row, &add, &|v| <Sym<T> as Real>::from_computed(v)).unwrap();
+        assert_eq!(
+            format!("{:?}", ours.iter().map(|x| x.value()).collect::<Vec<_>>()),
+            format!("{:?}", theirs.iter().map(|x| x.value()).collect::<Vec<_>>()),
+            "{label}: the value channel is the plan chain's"
+        );
+        let one = <Sym<T> as Real>::from_computed(0.25);
+        let ours = super::refine_in_place(&knots, &row, &add, &|_| one, step)
+            .unwrap()
+            .unwrap();
+        let theirs = refined_by_plans(&knots, &row, &add, &|_| one).unwrap();
+        assert_eq!(
+            ours.iter().map(|x| x.node()).collect::<Vec<_>>(),
+            theirs.iter().map(|x| x.node()).collect::<Vec<_>>(),
+            "{label}: the row is the chain's with one unknown for the value"
+        );
+    }
+
+    /// **An entered value raised to the degree is one unknown** at
+    /// `Sym<f64>` and `Sym<Interval>` ([`one_unknown_per_entered_value`]).
+    ///
+    /// *Breaks if* the in-place refinement enters a value again per copy
+    /// or per insertion, or its value channel leaves the chain's.
+    #[test]
+    fn an_entered_value_is_one_unknown_at_sym() {
+        one_unknown_per_entered_value::<f64>("Sym<f64>");
+        one_unknown_per_entered_value::<Interval>("Sym<Interval>");
+    }
 }
