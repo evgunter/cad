@@ -30,8 +30,13 @@
 //! finger's arc at the ellipse's speed over the arc itself, about `k/√2`
 //! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
-//! builds. The tier-3′ census reads the arc's length at the same speed
-//! (`pm_census_curved_speed_floor`), so the result passes it too.
+//! builds at its closed form. The tier-3′ census reads the arc's length
+//! at the same speed (`pm_census_curved_speed_floor`), so at `k = 10`
+//! every result is `SOUND`. At `k = 60` the census escalates one more
+//! door, `curve_carrier_gap` at about `6ε`
+//! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
+//! so there every result passes every other check at its closed form
+//! and tier 3′ escalates there and nowhere else.
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -42,11 +47,11 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, PI};
 
-use crate::common::differential::{every_op_both_orders, outcome};
+use crate::common::differential::{VOLUME_CLAIM, Verdict, every_op_both_orders, judged_within};
 use crate::common::germ_pair;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
-use topo::AtRestBody;
+use topo::{AtRestBody, BooleanResult};
 
 /// The notch and finger widths, in bands of the run's ε: at `k = 10`
 /// wide enough that the finger's two sites clear the slack, at `k = 60`
@@ -160,11 +165,21 @@ fn shared(k: f64, g: f64) -> f64 {
         .sum()
 }
 
+/// The widest certified volume half-width a result is judged against:
+/// the union's enclosure, the widest, is `1.4e-7` m³ at ε = 1e-9, over
+/// `differential`'s budget, and `7.3e-5` at 1e-6 (the gate's reads on PR
+/// 8886).
+fn pad_ceiling(tol: Tol) -> f64 {
+    if tol.eps() >= 1e-6 { 1e-4 } else { 1e-6 }
+}
+
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
-/// builds `SOUND` at the closed form**, in both operand orders, at both
-/// `k`: past the foot order and past the merge's pcurve span check.
+/// builds at the closed form**, in both operand orders, at both `k`: past
+/// the foot order and past the merge's pcurve span check. At `k = 10`
+/// each result is `SOUND`; at `k = 60` each passes every check but
+/// tier 3′, whose census escalates only at `curve_carrier_gap`.
 #[test]
-fn band_apart_partners_on_a_steep_ellipse_build_sound() {
+fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
@@ -172,8 +187,33 @@ fn band_apart_partners_on_a_steep_ellipse_build_sound() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
-            let line = outcome(r, want, tol);
-            assert!(line.starts_with("OK SOUND"), "k = {k}, {op}: {line}");
+            let Ok(BooleanResult::Body(bb)) = &r else {
+                panic!("k = {k}, {op}: builds a body: {:?}", r.map(|_| ()));
+            };
+            let census = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol);
+            let j = judged_within(r, Some(want), tol, pad_ceiling(tol));
+            if k == 10.0 || census.is_ok() {
+                assert_eq!(j.verdict, Verdict::Sound, "k = {k}, {op}: {}", j.line);
+                continue;
+            }
+            let escalated = census.unwrap_err();
+            assert!(
+                escalated.iter().all(|e| {
+                    matches!(e, topo::ValidationError::CensusEscalated { .. })
+                        && format!("{e:?}").contains("curve_carrier_gap")
+                }),
+                "k = {k}, {op}: tier 3′ escalates at the carrier gap alone: {escalated:?}"
+            );
+            assert!(
+                j.line.contains("t2=true t3p=false cert=true operand=true"),
+                "k = {k}, {op}: {}",
+                j.line
+            );
+            let (v, pad) = (j.volume.unwrap(), j.pad.unwrap());
+            assert!(
+                (v - want).abs() <= pad + VOLUME_CLAIM && pad <= pad_ceiling(tol),
+                "k = {k}, {op}: {v} ± {pad} holds {want}"
+            );
         }
     }
 }

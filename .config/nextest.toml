@@ -899,6 +899,10 @@ failure-output = "immediate-final"
 # The near-coplanar notch floor's outcome table (the gate's build, alone,
 # at the default ε: 0.353 s):
 #    0.35 s  sweep::all bool1_r1_probes::near_coplanar_notch_floor_outcome_table
+# The steep ellipse's band-apart pose, now built at both k and judged
+# through tier 3′ (PR 8886; 2.29 s in a 412-test probe on the gate's
+# runner, run 48519298379):
+#    2.29 s  sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form
 # Three rows whose files were edited for the lane's name; the
 # CI gate's scaled alone times 0.383, 0.316 and 0.258 s. Fastest of six
 # alone, this box, release: the head 0.331, 0.275 and 0.246 s against main
@@ -917,6 +921,7 @@ not (
   (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh))) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64))) |
   (binary_id(sweep::all) & test(=bool1_r1_probes::near_coplanar_notch_floor_outcome_table)) |
+  (binary_id(sweep::all) & test(=band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form)) |
   (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
