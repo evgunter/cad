@@ -6,7 +6,6 @@ status: open
 opened: 2026-10-10
 priority: P1
 cost: H
-design: true
 branch: sym/mitre
 ---
 
@@ -297,4 +296,4 @@ at 1 543 terms.
 - FLINT is not linked. The kernel is MIT/Apache and C-free (precedent:
   `inari`'s backend), so FLINT is at most an offline oracle.
 
-**For Ev:** E12's identity-test sentence, rewritten in this PR.
+**Decided** (Ev, 2026-12-10, PR 8917): "yes, of course! good catch." E12's sentence now reads lowest terms, with `sqrt` and `abs` as algebraic atoms.
