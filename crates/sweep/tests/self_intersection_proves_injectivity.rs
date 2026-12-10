@@ -1,3 +1,4 @@
+// measure: a comment line, so the slow-set tests of this file are selected.
 //! **Self-intersection proves the boundary injective** (ERROR-DESIGN's
 //! *Self-intersection scope*): the engine examines every face pair, a
 //! face against itself included, decides a touching cell pair by a local
