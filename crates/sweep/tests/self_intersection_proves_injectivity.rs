@@ -11999,3 +11999,77 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// A rod of radius `r` and length 1 along `z` whose circle is two arcs
+/// meeting at azimuths `phi` and `phi + theta`: a `theta` sector and its
+/// complement, two cylinder faces sharing both seam lines.
+fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::{finished, prism_at};
+    let at = T::from_f64;
+    let on = |a: f64| Point2::new(at(r * a.cos()), at(r * a.sin()));
+    let rod = prism_at(
+        vec![
+            (on(phi), at((theta / 4.0).tan())),
+            (on(phi + theta), at(((TAU - theta) / 4.0).tan())),
+        ],
+        T::zero(),
+        T::one(),
+        tol(),
+    );
+    finished("the sector rod", rod, tol())
+}
+
+/// **A narrow sector of a thin rod is embedded in every pose**, at both
+/// scalars: [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, as
+/// built, turned about a generic axis, a hundred units out, mirrored
+/// across a generic plane with its rows completed, and off the grid
+/// (radius times 1.3, its seams at azimuth 0.3). A cell of the sector
+/// face holds both seams as opposite sides, which no presentation reads
+/// (`topo::injective`'s `zero_of`); the reading names the axis between
+/// them, and the walk halves it there (`topo::clearance`'s `split_by`).
+/// The seams are 20° apart, under the turn floor, so red where the
+/// named axis is not honoured: halved along its length by metres, the
+/// rod at `1e-4` runs out of pairs (`Budget(Pairs)`, 65,527 splits).
+#[test]
+fn a_narrow_sector_of_a_thin_rod_is_embedded_in_every_pose() {
+    use topo::clearance::Embedding;
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
+        let theta = 20f64.to_radians();
+        for r in [1e-3, 1e-4] {
+            let poses: [(&str, topo::AtRestBody<T>); 5] = [
+                ("as built", sector_rod(r, theta, 0.0)),
+                ("turned", moved(&sector_rod(r, theta, 0.0), &generic_turn())),
+                (
+                    "a hundred units out",
+                    moved(
+                        &sector_rod(r, theta, 0.0),
+                        &geom_core::Affine3::translation(geom_core::Vec3::new(
+                            100.3, -99.7, 100.1,
+                        )),
+                    ),
+                ),
+                ("off the grid", sector_rod(1.3 * r, theta, 0.3)),
+                ("mirrored", sector_rod(r, theta, 0.0)),
+            ];
+            for (pose, body) in poses {
+                let body = if pose == "mirrored" {
+                    mirrored_across(&body.into_body(), [0.1, -0.2, 0.4], [1.0, 2.0, 3.0])
+                } else {
+                    body.into_body()
+                };
+                let report = embedding(&body);
+                println!(
+                    "[sector rod] r {r:e}, {pose}, {scalar}: {:?} {:?}",
+                    report.verdict, report.receipt
+                );
+                if report.verdict != Embedding::Embedded {
+                    wrong.push(format!("r {r:e}, {pose}, {scalar}: {:?}", report.verdict));
+                }
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    row::<f64>("f64", &mut wrong);
+    row::<Interval>("Interval", &mut wrong);
+    assert!(wrong.is_empty(), "every pose is embedded: {wrong:#?}");
+}
