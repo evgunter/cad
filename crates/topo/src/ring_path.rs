@@ -978,7 +978,7 @@ impl<T: Real> ConicArc<T> {
 #[derive(Clone, Copy)]
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's data, as the carrier holds it.
-    spiric: crate::splitting::spiric_arc::Oval<T>,
+    spiric: crate::spiric_oval::SpiricOval<T>,
     /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
     plane: geom::Frame<T>,
     span: (T, T),
@@ -1361,7 +1361,7 @@ impl<T: Decide> Quadric<T> {
         let Self::Torus { .. } = *self else {
             return None;
         };
-        let spiric = crate::splitting::spiric_arc::Oval::of(carrier)?;
+        let spiric = crate::spiric_oval::SpiricOval::of(carrier)?;
         let (spiric_frame, offset) = (spiric.frame, spiric.offset);
         let (center, axis, u_ref) = (
             spiric_frame.origin(),

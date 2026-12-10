@@ -139,8 +139,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_oval::SpiricOval;
 use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::{Oval, SpiricArc};
+use crate::splitting::spiric_arc::SpiricArc;
 use crate::splitting::spline_arc::SplineArc;
 use crate::validate::decide;
 
@@ -1399,7 +1400,7 @@ pub(crate) fn carrier_loop<T: Decide>(
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
-                    Oval::of(curve.carrier()).ok_or_else(corrupt)?,
+                    SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
                 )),
                 // A certified edge's span is forward, between point
