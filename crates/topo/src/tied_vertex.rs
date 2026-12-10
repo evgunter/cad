@@ -1081,12 +1081,15 @@ mod rows {
             straight(side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0)),
             straight(side::<f64>(2, [1.0, 0.0, 0.0], [0.0; 3], 2.0)),
         );
+        let asked = core::cell::Cell::new(false);
         assert!(matches!(
-            settle(&a, &b, read_tie(&a, &b, None, band()), || panic!(
-                "two lines are one carrier unasked"
-            )),
+            settle(&a, &b, read_tie(&a, &b, None, band()), || {
+                asked.set(true);
+                false
+            }),
             Settled::Coincident
         ));
+        assert!(!asked.get(), "two lines are asked whether they are one curve");
         let (c, d) = (
             side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
             side::<f64>(4, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),
