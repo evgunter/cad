@@ -1665,16 +1665,19 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// at a point of `R`, each coefficient enclosed over `R`. With
 /// `0 ≤ 2ab ≤ a² + b²`, `Q ≥ L·(a² + b²)` for
 /// `L = min(g_aa, g_bb) + min(g_ab, 0)`, and the point's distance from
-/// the corner is at most `√(S/|∇ψ|)·√(a² + b²)`, `S` being
-/// `|∇ψ|·(|Φ_a|² + |Φ_b|²)`. So where `L > 0`, `ψ∘Φ ≥ (L/S)·|∇ψ|·d²/2`
-/// at distance `d`, but for the conceded first-order terms; and the same
-/// for `−ψ` with `L⁻`, `L` read off the negated coefficients. The
-/// enclosure is `max(L, 0)/S − max(L⁻, 0)/S`: where `L > 0` the
-/// coefficients `g_aa, g_bb` are positive, so `L⁻ < 0` and it is
-/// `L/S`; the other way about it is `−L⁻/S`; and where neither is
-/// positive it holds zero, which [`curves_off`] reads as no curvature.
-/// `g_ab` is read by polarization, `(ψ∘Φ)″` along the diagonal less the
-/// two axes'.
+/// the corner is at most `√S·√(a² + b²)` (Cauchy–Schwarz, for any
+/// chart), `S` being `|Φ_a|² + |Φ_b|²`. So where `L > 0`,
+/// `ψ∘Φ ≥ L/(|∇ψ|·S)·|∇ψ|·d²/2` at distance `d`, but for the conceded
+/// first-order terms; and the same for `−ψ` with `L⁻`, `L` read off the
+/// negated coefficients. The enclosure is
+/// `(max(L, 0) − max(L⁻, 0))/(|∇ψ|·S)`: where `L > 0` the coefficients
+/// `g_aa, g_bb` are positive, so `L⁻ < 0` and it is `L/(|∇ψ|·S)`; the
+/// other way about it is `−L⁻/(|∇ψ|·S)`; and where neither is positive
+/// it holds zero, which [`curves_off`] reads as no curvature. `g_ab` is
+/// read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
+/// each enclosed over `R` on its own: sound, but looser than `g_ab`'s
+/// own enclosure, so a wide rectangle may leave a corner undecided that
+/// a narrower one decides.
 fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> Option<Interval> {
     if !psi.value(p.corner(s, t)).is_some_and(|v| is_zero(v, band)) {
         return None;
@@ -1760,7 +1763,7 @@ fn second_order_edge(
     y: &Piece<'_>,
     px: &Result<Presentation<'_>, Unpresented>,
     py: &Result<Presentation<'_>, Unpresented>,
-    edge: EdgeKey,
+    (edge, classes): (EdgeKey, &[(EdgeKey, Option<crate::EdgeClass>)]),
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> EndRead {
@@ -1779,7 +1782,13 @@ fn second_order_edge(
         };
         carried = true;
         if let Ok(other) = other
-            && end_parted(&Psi::Carrier(imp), other, (edge, &ends), extent, band)
+            && end_parted(
+                &Psi::Carrier(imp),
+                other,
+                (edge, &ends, classes),
+                extent,
+                band,
+            )
         {
             return EndRead::Parted;
         }
@@ -1793,27 +1802,59 @@ fn second_order_edge(
 
 /// **Whether `psi`, the separating face's carrier, parts every piece of
 /// `other` across `edge`** ([`second_order_edge`]): each piece's zero
-/// lies along `edge` ([`Zero::along`]) or is its corner at one of
-/// `ends`, `edge`'s vertices ([`Zero::Point`]), on `ψ` at the band, and
-/// the piece curves off `ψ` past the band at `extent` ([`curving`],
-/// [`curves_off`]). The zero's being on `edge`, an edge tier 3 read
-/// tangent (an end or a seam), is what puts its first-order rate at zero
-/// to the band, at its vertices too: across any other zero the rate is
-/// not conceded.
+/// lies along `edge` and along no edge `classes` does not read tangent
+/// ([`tangent_along`]), or is its corner at one of `ends`, `edge`'s
+/// vertices ([`Zero::Point`]), on `ψ` at the band, and the piece curves
+/// off `ψ` past the band at `extent` ([`curving`], [`curves_off`]). The
+/// zero's lying on edges tier 3 read tangent (an end or a seam) is what
+/// puts its first-order rate at zero to the band, at their vertices too:
+/// across any other zero, a side merged across a joint onto a crease
+/// among them, the rate is not conceded.
 fn end_parted(
     psi: &Psi,
     other: &Presentation<'_>,
-    (edge, ends): (EdgeKey, &[VertexKey]),
+    (edge, ends, classes): (
+        EdgeKey,
+        &[VertexKey],
+        &[(EdgeKey, Option<crate::EdgeClass>)],
+    ),
     extent: Lever<Interval>,
     band: Band,
 ) -> bool {
     every_piece(&other.pieces(), |p| {
         let on = match p.zero {
             Zero::Point(_, _, v) => ends.contains(&v),
-            _ => p.zero.along(edge),
+            _ => tangent_along(&p.zero, edge, classes),
         };
         on && curving(psi, p, band).is_some_and(|k| curves_off(k, Some(extent), band))
     })
+}
+
+/// **Whether a side or curve zero lies along `edge` and only along edges
+/// tier 3 read tangent** ([`end_parted`]): every edge its [`Along`]
+/// names is classed [`crate::EdgeClass::End`] or
+/// [`crate::EdgeClass::Seam`] in `classes`. An edge `classes` does not
+/// hold, or holds as a crease or unread, concedes no rate.
+fn tangent_along(
+    zero: &Zero,
+    edge: EdgeKey,
+    classes: &[(EdgeKey, Option<crate::EdgeClass>)],
+) -> bool {
+    let along = match zero {
+        Zero::Side(_, a) => a,
+        Zero::Curve(_, c) => &c.along,
+        _ => return false,
+    };
+    let tangent = |e: &EdgeKey| {
+        classes.iter().any(|(k, class)| {
+            k == e
+                && matches!(
+                    class,
+                    Some(crate::EdgeClass::End(_) | crate::EdgeClass::Seam)
+                )
+        })
+    };
+    zero.along(edge) && along.edges.iter().all(tangent)
 }
 
 /// **The second-order arm at a vertex the pair shares alone, where an
@@ -16457,14 +16498,11 @@ fn first_order(
             shared: SharedCell::Edge(edge),
             arm: CertificateArm::SecondOrder,
         });
-        let read = second_order_edge(x, y, &px, &py, edge, extent, band);
+        let read = second_order_edge(x, y, &px, &py, (edge, &classes), extent, band);
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
-                corner: [&px, &py]
-                    .into_iter()
-                    .filter_map(|p| p.as_ref().ok())
-                    .any(|p| p.pieces().iter().any(|q| q.corner)),
+                corner: read_a_corner(&px, &py),
             },
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
@@ -16786,13 +16824,22 @@ fn seam_parted(
     classes
         .iter()
         .filter(|(_, class)| matches!(class, Some(crate::EdgeClass::Seam)))
-        .any(|&(edge, _)| second_order_edge(x, y, px, py, edge, extent, band) == EndRead::Parted)
-        .then(|| {
-            [px, py]
-                .into_iter()
-                .filter_map(|p| p.as_ref().ok())
-                .any(|p| p.pieces().iter().any(|q| q.corner))
+        .any(|&(edge, _)| {
+            second_order_edge(x, y, px, py, (edge, classes), extent, band) == EndRead::Parted
         })
+        .then(|| read_a_corner(px, py))
+}
+
+/// Whether either presentation read a piece at a corner: what a pair
+/// certified at second order reports ([`Outcome::Certified`]).
+fn read_a_corner(
+    px: &Result<Presentation<'_>, Unpresented>,
+    py: &Result<Presentation<'_>, Unpresented>,
+) -> bool {
+    [px, py]
+        .into_iter()
+        .filter_map(|p| p.as_ref().ok())
+        .any(|p| p.pieces().iter().any(|q| q.corner))
 }
 
 /// **Two pieces parted by a separator through the shared cell**: a
@@ -53622,7 +53669,18 @@ mod tied_rows {
             },
         );
         let other = Presentation::Of(Box::new(piece(&b, (x0, 0.5), (0.0, 1.0), zero)));
-        end_parted(&psi, &other, (key(1), &[]), fixture_lever(iv0(1.0)), band())
+        end_parted(
+            &psi,
+            &other,
+            (key(1), &[], &[(key(1), Some(cusp()))]),
+            fixture_lever(iv0(1.0)),
+            band(),
+        )
+    }
+
+    /// A wedge-0 end's class.
+    fn cusp() -> crate::EdgeClass {
+        crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp)
     }
 
     /// **The wedge-0 arm's control**: the cylinder curving off the plane
@@ -53707,7 +53765,8 @@ mod tied_rows {
             (0.0, 1.0),
             zero,
         ))));
-        let read = |extent| second_order_edge(&x, &y, &px, &py, key(1), extent, band());
+        let classes = [(key(1), Some(cusp()))];
+        let read = |extent| second_order_edge(&x, &y, &px, &py, (key(1), &classes), extent, band());
         assert_eq!(
             read(Some(fixture_lever(iv0(1.0)))),
             EndRead::Parted,
@@ -53802,7 +53861,13 @@ mod tied_rows {
         );
         let other = Presentation::Of(Box::new(piece(&w, (0.0, 0.5), (0.0, 1.0), zero)));
         assert!(
-            end_parted(&psi, &other, (key(1), &[]), fixture_lever(iv0(1.0)), band()),
+            end_parted(
+                &psi,
+                &other,
+                (key(1), &[], &[(key(1), Some(crate::EdgeClass::Seam))]),
+                fixture_lever(iv0(1.0)),
+                band()
+            ),
             "the curvature alone reads the crossing pair apart"
         );
         for class in [
@@ -53820,18 +53885,42 @@ mod tied_rows {
     /// vertex of the ruling (key 2), its axes `a` and `b` over
     /// `[0, 0.5]²`, the ruling's vertices `ends`.
     fn corner_read(a: Vec3<Interval>, b: Vec3<Interval>, ends: &[VertexKey]) -> bool {
-        let cylinder = bore(v3(1.0, 0.0, 0.0), 1.0);
-        let psi = Psi::Carrier(implicit_of_cylinder(&cylinder));
         let w = plane(a, b);
         let zero = Zero::Point(Side::XLo, Side::YLo, key(2));
-        let other = Presentation::Of(Box::new(piece(&w, (0.0, 0.5), (0.0, 0.5), zero)));
+        corner_parted(piece(&w, (0.0, 0.5), (0.0, 0.5), zero), ends)
+    }
+
+    /// The seam rows' cylinder's carrier ([`implicit_of_cylinder`]).
+    fn bore_carrier() -> Psi {
+        Psi::Carrier(implicit_of_cylinder(&bore(v3(1.0, 0.0, 0.0), 1.0)))
+    }
+
+    /// Whether the bore's carrier parts the piece `p` across the ruling
+    /// (key 1) whose vertices are `ends`.
+    fn corner_parted(p: Presented<'_>, ends: &[VertexKey]) -> bool {
+        let other = Presentation::Of(Box::new(p));
         end_parted(
-            &psi,
+            &bore_carrier(),
             &other,
-            (key(1), ends),
+            (key(1), ends, &[]),
             fixture_lever(iv0(1.0)),
             band(),
         )
+    }
+
+    /// The plane through the origin along `a` and `b`, presented by its
+    /// corner `(s, t)` at the origin (key 2) over the half-unit square on
+    /// that corner's side of each axis.
+    fn plane_corner(w: &Surface<Interval>, (s, t): (Side, Side)) -> Presented<'_> {
+        let (xs, ys) = Side::by_axis(s, t);
+        let span = |side: Side| {
+            if matches!(side, Side::XLo | Side::YLo) {
+                (0.0, 0.5)
+            } else {
+                (-0.5, 0.0)
+            }
+        };
+        piece(w, span(xs), span(ys), Zero::Point(s, t, key(2)))
     }
 
     /// **A corner at the seam's vertex is read at second order**: the
@@ -53869,6 +53958,207 @@ mod tied_rows {
             !corner_read(v3(-0.6, 0.0, 0.8), v3(0.8, 0.0, 0.6), &ends),
             "the ruling's direction inside"
         );
+    }
+
+    /// **A high corner is read by its own quadrant**: at `(XLo, YHi)`
+    /// and `(XHi, YLo)` the rectangle runs from the corner along `−b` or
+    /// `−a`, so the mixed term is read with that sign
+    /// (`xs·ys = −1`). The control: at `(XLo, YHi)` the axes `(−h, 0, h)`
+    /// and `(h, 0, h)`, every direction in, `a` and `−b`, leaving the
+    /// ruling's line to `−x`, parted. The straddles: at `(XHi, YLo)` the
+    /// axes `(0.6, 0, −0.8)` and `(0.8, 0, 0.6)`, so the directions in are
+    /// `(−0.6, 0, 0.8)` and `(0.8, 0, 0.6)`, either side of the ruling's
+    /// line, and the same quadrant at `(XLo, YHi)`; neither parted. Red if
+    /// the corner's quadrant sign is dropped from the mixed term.
+    #[test]
+    fn a_high_corner_is_read_by_its_own_quadrant() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let ends = [key(2)];
+        let w = plane(v3(-h, 0.0, h), v3(h, 0.0, h));
+        assert!(
+            corner_parted(plane_corner(&w, (Side::XLo, Side::YHi)), &ends),
+            "the control, its directions in leaving the line"
+        );
+        let w = plane(v3(0.6, 0.0, -0.8), v3(0.8, 0.0, 0.6));
+        assert!(
+            !corner_parted(plane_corner(&w, (Side::XHi, Side::YLo)), &ends),
+            "straddling the line at (XHi, YLo)"
+        );
+        let w = plane(v3(-0.6, 0.0, 0.8), v3(-0.8, 0.0, -0.6));
+        assert!(
+            !corner_parted(plane_corner(&w, (Side::XLo, Side::YHi)), &ends),
+            "straddling the line at (XLo, YHi)"
+        );
+    }
+
+    /// The curved corner rows' piece: the cylinder of radius `1/2` inside
+    /// the bore, tangent to it along the ruling (its chart's `u = 0` at
+    /// the origin, running along `+x`), presented by its corner at the
+    /// origin (key 2) through the affine frame `(x, y) ↦ (x + y, x − y)`
+    /// over `[0, 0.002]²`: every direction in turns off the ruling.
+    fn inner_corner(inner: &Surface<Interval>) -> Presented<'_> {
+        Presented {
+            surface: inner,
+            map: Map::Affine {
+                o: [at(0.0), at(0.0)],
+                a: [at(1.0), at(1.0)],
+                b: [at(1.0), at(-1.0)],
+            },
+            x: (0.0, 0.002),
+            y: (0.0, 0.002),
+            zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// **A curved corner under an affine frame is read negative and
+    /// parted** ([`inner_corner`]): the inner cylinder lies inside the
+    /// bore, so its relative curvature off the bore's carrier is
+    /// negative, read through the mixed term's chart derivative
+    /// (`Φ_xy`, nonzero here as the frame mixes the cylinder's turning
+    /// axis into both of its own). Red if the negative branch is dropped.
+    #[test]
+    fn a_curved_corner_inside_the_carrier_is_read_negative_and_parted() {
+        let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
+        let kappa =
+            curving(&bore_carrier(), &inner_corner(&inner), band()).expect("the corner is read");
+        assert!(kappa.hi() < 0.0, "inside the carrier: {kappa:?}");
+        assert!(corner_parted(inner_corner(&inner), &[key(2)]), "parted");
+    }
+
+    /// **The corner bound's value** ([`cornered`]): for the plane control
+    /// of [`a_corner_at_a_seams_vertex_leaving_its_line_is_read_at_second_order`]
+    /// every coefficient is `|∇ψ|/2`, so `L = |∇ψ|`... less its mixed term's
+    /// zero floor, `|∇ψ|/2`, over `|∇ψ|·S` with `S = 2`: `1/4`. For
+    /// [`inner_corner`], against `−ψ`, `g_aa = g_bb = g_ab = |∇ψ|/4` and
+    /// `S = 5/2`: `−1/10`. Pinned to a hundredth, so the corner's speed
+    /// read with one axis alone (`1/2`, `−1/5`) or its diagonal's chart
+    /// acceleration with half its mixed term is red here.
+    #[test]
+    fn the_corner_bound_is_its_least_form_over_both_axes_speeds() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let w = plane(v3(-h, 0.0, h), v3(-h, 0.0, -h));
+        let flat = curving(
+            &bore_carrier(),
+            &plane_corner(&w, (Side::XLo, Side::YLo)),
+            band(),
+        )
+        .expect("the plane's corner is read");
+        let inner = cylinder(p3(0.0, 0.5, 0.0), v3(1.0, 0.0, 0.0), 0.5);
+        let curved =
+            curving(&bore_carrier(), &inner_corner(&inner), band()).expect("the curved corner");
+        for (what, kappa, want) in [
+            ("the plane", flat, 0.25),
+            ("the inner cylinder", curved, -0.1),
+        ] {
+            let far = if want > 0.0 { kappa.hi() } else { kappa.lo() };
+            println!("{what}: {kappa:?}");
+            assert!(
+                (far - want).abs() < 1e-2 && kappa.lo() * kappa.hi() > 0.0,
+                "{what}: {kappa:?}, its far end want {want}"
+            );
+        }
+    }
+
+    /// **A corner's vertex is read off the edge's rim** ([`second_order_edge`]):
+    /// the cylinder's piece unpresented, the plane presented by its corner
+    /// at key 2, and the shared ruling (key 1) a rim of the cylinder's
+    /// boundary ending at keys 2 and 3. Parted; and not where the rim's
+    /// ends are keys 4 and 3. Red if the corner's vertex is not read off
+    /// the rim.
+    #[test]
+    fn a_corners_vertex_is_read_off_the_shared_edges_rim() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let (b, w) = (
+            bore(v3(1.0, 0.0, 0.0), 1.0),
+            plane(v3(-h, 0.0, h), v3(-h, 0.0, -h)),
+        );
+        let local = Local::default();
+        let read = |ends: [u64; 2]| {
+            let boundary = Boundary {
+                edges: vec![Rim {
+                    key: key(1),
+                    arc: None,
+                    stated: None,
+                    ends: [key(ends[0]), key(ends[1])],
+                    uses: Vec::new(),
+                }],
+                ..Boundary::default()
+            };
+            let cell = |surface, boundary| Piece {
+                face: FaceKey::default(),
+                surface,
+                whole: false,
+                boundary,
+                u: (0.0, 0.5),
+                v: (0.0, 0.5),
+                local: &local,
+                ball: Ball::holding(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
+            };
+            let none = Boundary::default();
+            let (x, y) = (cell(&b, &boundary), cell(&w, &none));
+            let px = Err(Unpresented::Local(None));
+            let py = Ok(Presentation::Of(Box::new(plane_corner(
+                &w,
+                (Side::XLo, Side::YLo),
+            ))));
+            let classes = [(key(1), Some(crate::EdgeClass::Seam))];
+            second_order_edge(
+                &x,
+                &y,
+                &px,
+                &py,
+                (key(1), &classes),
+                Some(fixture_lever(iv0(1.0))),
+                band(),
+            )
+        };
+        assert_eq!(read([2, 3]), EndRead::Parted, "the control");
+        assert_ne!(
+            read([4, 3]),
+            EndRead::Parted,
+            "a rim not ending at the corner"
+        );
+    }
+
+    /// **A side along the seam and a crease is not read**: the plane's
+    /// side of the seam rows' control, its zero along the ruling (key 1)
+    /// and, merged across a joint, along key 5. Parted where key 5 is
+    /// tangent too (an end); not where it is a crease or unread, across
+    /// which no first-order rate is conceded. Red if only the edge asked
+    /// about is checked.
+    #[test]
+    fn a_side_along_a_seam_and_a_crease_is_not_read_at_second_order() {
+        let w = plane(v3(-1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0));
+        let zero = Zero::Side(
+            Side::XLo,
+            Along {
+                edges: vec![key(1), key(5)],
+                ..Along::default()
+            },
+        );
+        let other = Presentation::Of(Box::new(piece(&w, (0.0, 0.5), (0.0, 1.0), zero)));
+        let read = |class: Option<crate::EdgeClass>| {
+            end_parted(
+                &bore_carrier(),
+                &other,
+                (
+                    key(1),
+                    &[],
+                    &[(key(1), Some(crate::EdgeClass::Seam)), (key(5), class)],
+                ),
+                fixture_lever(iv0(1.0)),
+                band(),
+            )
+        };
+        assert!(read(Some(cusp())), "the control, both edges tangent");
+        for class in [
+            None,
+            Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+        ] {
+            assert!(!read(class), "{class:?}");
+        }
     }
 
     /// The cylinder's carrier, as [`implicit_of`] reads it.
