@@ -10960,9 +10960,14 @@ fn gaps_apart<T: Decide>(
 /// ([`edge_endpoints`]). Then the four
 /// orientation margins of each one's ends against the other's line —
 /// signed lengths, `(p − o) × ê · n̂`. Both ends strictly on one side of
-/// the other's line separates them; otherwise they meet, unless all of
-/// one's ends lie ON the other's line, where the pair is collinear and
-/// the question is whether the two spans overlap.
+/// the other's line separates them. Both of one's ends ON the other's
+/// line make the pair collinear, and the question is whether the two
+/// spans overlap. Otherwise an end on the other's line is a meeting
+/// where the other's span holds it; with no end on a line, the ends
+/// straddle both ways, a proper crossing. With every end on a line
+/// held off its span past the band, each end lies past the band from
+/// the other segment, by its side or by its span, and two segments
+/// that do not cross are as far apart as their nearest end: apart.
 fn lines_meet<T: Decide>(
     a0: geom_core::Point3<T>,
     a1: geom_core::Point3<T>,
@@ -10999,36 +11004,59 @@ fn lines_meet<T: Decide>(
     }
     let collinear =
         |pair: &[Result<Sign, Indeterminate>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
-    // Collinear: do the spans overlap, measured along one edge's own
-    // axis? A point of overlap is a meeting too. The overlap is the one
-    // reading's ([`geom_core::one_line`]), decided past its charge both
-    // ways: a meeting where even its lower bound reaches the band's
-    // zero, apart where even its upper bound is definitely negative, and
-    // the bounds' straddle otherwise.
-    let overlap = |o0: geom_core::Point3<T>,
-                   o1: geom_core::Point3<T>,
+    // How far `[p0, p1]` reaches into `[o0, o1]` along `e`, a point of
+    // overlap being a meeting: the one reading's overlap
+    // ([`geom_core::one_line`]), decided past its charge both ways — a
+    // meeting where even its lower bound reaches the band's zero, apart
+    // where even its upper bound is definitely negative, and the bounds'
+    // straddle otherwise.
+    let overlap = |row: &'static str,
+                   (o0, o1): (geom_core::Point3<T>, geom_core::Point3<T>),
                    e: geom_core::Vec3<T>,
-                   p0: geom_core::Point3<T>,
-                   p1: geom_core::Point3<T>| {
-        const ROW: &str = "ring_outer_meet_overlap";
+                   (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>)| {
         let along = on_one_line(e, (o0, o1), (p0, p1), T::zero());
-        let lower = match decide_reported(ROW, Margin::of(along.overlap().lower_end()), band) {
+        let lower = match decide_reported(row, Margin::of(along.overlap().lower_end()), band) {
             Ok(d) if matches!(d.sign, Sign::Positive | Sign::Zero) => return EdgePair::Meet,
             Ok(d) => d,
             Err(source) => return EdgePair::Unsure(source),
         };
-        match decide_reported(ROW, Margin::of(along.overlap().upper_end()), band) {
+        match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
             Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(ROW, lower, upper, band)),
+            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band)),
             Err(source) => EdgePair::Unsure(source),
         }
     };
     if collinear(&on_a) {
-        overlap(a0, a1, ea, b0, b1)
-    } else if collinear(&on_b) {
-        overlap(b0, b1, eb, a0, a1)
-    } else {
-        EdgePair::Meet
+        return overlap("ring_outer_meet_overlap", (a0, a1), ea, (b0, b1));
+    }
+    if collinear(&on_b) {
+        return overlap("ring_outer_meet_overlap", (b0, b1), eb, (a0, a1));
+    }
+    // An end on the other's line meets it only where the other's span
+    // holds it, read as a point span along the other's axis.
+    let ends = [
+        (on_a[0], (a0, a1), ea, b0),
+        (on_a[1], (a0, a1), ea, b1),
+        (on_b[0], (b0, b1), eb, a0),
+        (on_b[1], (b0, b1), eb, a1),
+    ];
+    let mut open = None;
+    let mut on_line = false;
+    for (on, span, e, p) in ends {
+        if !matches!(on, Ok(Sign::Zero)) {
+            continue;
+        }
+        on_line = true;
+        match overlap("ring_outer_meet_end", span, e, (p, p)) {
+            EdgePair::Meet => return EdgePair::Meet,
+            EdgePair::Unsure(source) => open = open.or(Some(source)),
+            EdgePair::Apart => {}
+        }
+    }
+    match open {
+        Some(source) => EdgePair::Unsure(source),
+        None if on_line => EdgePair::Apart,
+        None => EdgePair::Meet,
     }
 }
 
