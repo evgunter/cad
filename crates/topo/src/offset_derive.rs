@@ -1542,13 +1542,7 @@ fn level_row(
         let v = bisect(&column, origin, normal, root.bracket);
         // A row whose weights vary along both parameters is not exact
         // structure; the march states the section instead.
-        return Ok(wall_row(wall, fixed, v).map(|row| {
-            Ok(LevelRow {
-                fixed,
-                at: v,
-                row,
-            })
-        }));
+        return Ok(wall_row(wall, fixed, v).map(|row| Ok(LevelRow { fixed, at: v, row })));
     }
     Ok(None)
 }
