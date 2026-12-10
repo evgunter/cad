@@ -12078,3 +12078,64 @@ fn fm_flap_under_mutants() {
     }
     panic!("MEASUREMENT: shown");
 }
+
+/// MEASUREMENT ONLY: two slivers whose apexes do not coincide.
+#[test]
+fn fm_offset_slivers_under_mutants() {
+    use geom_core::{Affine3, Vec3};
+    let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+    let d = Vec3::new(
+        alpha.sin() * psi.cos(),
+        -alpha.cos(),
+        alpha.sin() * psi.sin(),
+    );
+    let nc = Vec3::new(
+        alpha.cos() * psi.cos(),
+        alpha.sin(),
+        alpha.cos() * psi.sin(),
+    );
+    for delta in [2e-3, 0.05] {
+        for (label, shift) in [
+            ("in 0.01", nc * -0.01),
+            ("in 0.003", nc * -0.003),
+            ("along 0.3", d * 0.3),
+            ("along 0.05 in 0.002", d * 0.05 - nc * 0.002),
+            ("out 0.002", nc * 0.002),
+        ] {
+            for angle in [0.3, 0.05] {
+                let mut line = format!("FMOFF delta={delta} {label} angle={angle}:");
+                let built = std::panic::catch_unwind(|| {
+                    let cut = cut_past_a_graze(1.0, 1.0, delta, psi, true);
+                    let mut folded = split_cone::<f64>(cut, SplitPose::AsBuilt);
+                    let turn = Affine3::translation(shift)
+                        * Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), d, angle);
+                    let rigid = geom_core::test_support::rigid(&turn, tol());
+                    let copy = topo::transform_rigid(&folded, &rigid).expect("turned");
+                    topo::graft_disjoint(&mut folded, &copy).expect("grafts");
+                    folded
+                });
+                let Ok(body) = built else {
+                    println!("{line} unbuilt");
+                    continue;
+                };
+                for (m, name) in RV_MUTANTS {
+                    rv_set(m);
+                    let _ = topo::rv_probe::take();
+                    let t = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                    let c = topo::rv_probe::take();
+                    let v = format!("{:?}", t.verdict);
+                    line += &format!(
+                        " {name}={} [lin {} splits {} cert {}]",
+                        v.chars().take(40).collect::<String>(),
+                        c[0],
+                        t.receipt.splits,
+                        t.receipt.certified
+                    );
+                }
+                rv_set(0);
+                println!("{line}");
+            }
+        }
+    }
+    panic!("MEASUREMENT: shown");
+}
