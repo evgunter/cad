@@ -99,7 +99,7 @@ use crate::Said;
 use crate::say;
 use geom::{Curve3, Surface};
 use geom_brep::OutwardNormal;
-use geom_core::{Band, Decide, Point3, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Point3, UnitVec3};
 use topo::{Body, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
@@ -483,7 +483,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                 .map(topo::EdgeCurve::carrier);
             match carrier {
                 Some(Curve3::Line(geom::Line { dir, .. })) => Carrier::Line {
-                    dir: seat.turn(dir),
+                    dir: seat.turn(*dir),
                     ends: body
                         .half_edge_start_point(edge.he_plus)
                         .zip(body.half_edge_start_point(edge.he_minus))
@@ -1621,6 +1621,7 @@ mod tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use geom_core::Vec3;
 
     fn band() -> Band {
         Band::linear(geom_core::Tol::witness()).expect("the witness tolerance is a band")
