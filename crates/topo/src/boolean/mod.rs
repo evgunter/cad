@@ -7381,6 +7381,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
+    let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7679,7 +7680,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        &claims,
+        (&claims, &line_sides),
         &tips,
         band,
         tol,
