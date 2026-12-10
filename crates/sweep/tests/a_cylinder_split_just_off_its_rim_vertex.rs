@@ -11,7 +11,7 @@
 //! sliver it alone was the wall's floor, and the split refused at rest,
 //! `QuadratureBudget` after 13 rounds and about 30 s. Each end is now
 //! read at the parameter the lane integrates from
-//! (`geom_brep::props::quad::trig_at_limit`), 3.4e-13 wide at most over a
+//! (`geom_brep::props::quad::trig_at_limit`), 5e-15 wide at most over a
 //! period.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

@@ -892,9 +892,9 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     #[allow(clippy::cast_precision_loss)]
     let h = span / pieces as f64;
     let h3_24 = pt(h) * pt(h).sqr() / pt(24.0);
-    // Per-piece midpoint rotation via `trig_at` (double-angle
-    // composition): the base bracket passes through exactly ONE
-    // rotation per piece, so its width never compounds across pieces
+    // Per-piece midpoint rotation via `trig_at`: the base bracket
+    // passes through exactly ONE rotation per piece, so its width never
+    // compounds across pieces
     // (a cursor march would amplify it by ~e^span).
     // Per-piece spread: midpoint ± h/2 (the interval rotation of
     // `trig_over`, midpoint-anchored).
