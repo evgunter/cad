@@ -118,3 +118,13 @@ main on this ground).
   answer (sequencing, recommended option taken). Tier: single FULL on
   Opus 5.5 — small diff, effect measured by the probe, and the design
   proper lands after Ev; Fable kept for the P0's review.
+- 2026-12-10 — **Fable usage exhausted** (resets 2026-12-14 00:00 UTC)
+  mid-review of PR 8920 (`ssiedge/rational-wall-three-eps`: PR 7738's
+  chart-domain hold refused unlocated, so refinement stopped). Ev,
+  in chat at the sitting's start: use judgement on which units pause
+  and which proceed on Opus reviews. 8920 is a contained fix
+  (only spans added; CI green, the slow row ran), so its single FULL
+  review re-runs on Opus 5.5, continuing the cut-off lane's evidence.
+  Rule for the rest of the outage: Opus reviews for contained units;
+  the design unit behind `[ev]` PR 8918 (the shared chart-row
+  derivation) is the one that waits for a Fable review.
