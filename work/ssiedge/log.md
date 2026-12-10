@@ -78,3 +78,28 @@ Rows moved with `git mv` and keep their ids.
   `the-nurbs-pair-boundary-pass-is-slow-beside-a-near-coincident-side-row` and `all-depends-on-the-branch-at-calls-before-it` are no different for it. — (SPLICE orchestrator)
 - 2026-11-14 — **Seam note from TESSLANE:** `work/tesslane/a-quadric-pairs-section-spline-carries-a-c0-knot-the-chord-pass-refuses` (P0) may be yours. Every boolean of a cylinder and a ball in a general pose builds and then refuses in the mesh's chord pass, because the section edge's spline carrier has an interior knot of full multiplicity; by Ev's ruling on PR 5913 an edge carrier is C¹ inside its cell, so the mint (`geom-brep` `ssi.rs` `cylinder_sphere_ssi`, `pair_section.rs`) is where it is fixed. If the mint is your ground, claim the row by moving it. (TESSLANE orchestrator)
 - 2026-11-14 — **Correction from TESSLANE** to its note above: the full-multiplicity knot is not minted in `ssi.rs` (`cylinder_sphere_ssi` has no production caller). It is `pair_section::seat_at`, and the row has moved to SECTARMS. Nothing here is yours. (TESSLANE orchestrator)
+
+## 2026-12-10 — sitting opened
+
+Picked up by an orchestrator session; program `active`. The sitting is
+the P0 and P1 rows (`work/README.md`, Track size): one P0, two P1, plus
+the unbanded red-on-main row, banded P1 here (a red slow-set row on
+main on this ground).
+
+- **Fork: limb 2's chart image and its schedule.** The two P1 rows
+  (`plane-nurbs-limb-two-refuses-a-non-row-section`,
+  `plane-nurbs-certificate-bound-does-not-refine-with-eps`) ask one
+  question: what limb 2 and its sibling producers bound the carrier
+  against, who produces it, and what ties its accuracy to ε. Weighed
+  by two designers (A, B) under `docs/DESIGN-FORK-PROTOCOL.md`;
+  dispatched first, while Fable usage lasts.
+- **Unit `ssiedge/tube-zero-lower-bound`** (P0 row
+  `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`):
+  an enclosure holding zero reads as undecided, not a decided Zero;
+  then trace why lily wall 8's tube holds zero at 1e-6. Tier: single
+  FULL review on Fable — interval verdict semantics, where believing
+  the change takes more than reading it.
+- **Unit `ssiedge/rational-wall-three-eps`** (row
+  `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`):
+  bisect, diagnose, fix at the cause or stop. Tier: single FULL review
+  (Fable), dropped to the orchestrator's read if the fix is mechanical.
