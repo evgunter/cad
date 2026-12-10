@@ -144,3 +144,8 @@ run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
 - **Process:** the briefs named no private scratch directory, and one reviewer read
   a file another agent wrote into the shared session scratchpad (source text, no
   findings). Briefs now name one.
+- **Friction fixed (PR 8847, orchestrator's read):** the pre-push hook ran a full
+  `fmt-all --check` of the working tree for any push with no `origin/main` merge
+  base, which took about 90 minutes for a two-file orphan draw record on this
+  laptop and failed outright from an orphan checkout. It now gates the orphan
+  commit's own `.rs` blobs (0.6 s; an unformatted blob is still refused).
