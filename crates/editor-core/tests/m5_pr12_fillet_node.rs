@@ -194,7 +194,28 @@ fn an_inadmissible_radius_fails_the_node_typed() {
     let ev = eval::<f64>(&doc);
     match ev.nodes.get(&head) {
         Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::Blend { error: inner, .. } => {
+            NodeErrorKind::Blend {
+                error: inner, site, ..
+            } => {
+                // The screen cites the support face it cannot certify,
+                // and the node's site names it in the cube's table.
+                assert!(
+                    matches!(
+                        inner,
+                        sweep::blend::BlendError::FaceClearanceUncertified { .. }
+                    ),
+                    "expected the clearance screen's refusal, got {inner:?}"
+                );
+                assert!(
+                    matches!(
+                        site.entries.as_slice(),
+                        [editor_core::SiteEntry {
+                            cited: editor_core::SiteName::Named(_),
+                            ..
+                        }]
+                    ),
+                    "the site names the face the refusal cites: {site:?}"
+                );
                 let text = inner.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     text.contains("cannot certify"),

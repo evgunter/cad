@@ -2297,6 +2297,90 @@ impl BlendError {
     }
 }
 
+impl BlendError {
+    /// **The operand entities this refusal cites**, in the payload's
+    /// order, each once: every face, edge and vertex an arm names, where
+    /// [`BlendError::edge`] keeps only an edge. A blend has one operand,
+    /// so the side is `()`. Empty where the refusal names no entity of
+    /// the operand: a band or size refusal, a chain-wide fault, and the
+    /// arms that carry another layer's refusal (`NotFinished`, `Carry`,
+    /// `Op`, `Join`), whose keys index the body being built.
+    #[must_use]
+    pub fn site(&self) -> Vec<topo::SiteEntry<()>> {
+        let cited: Vec<EntityId> = match self {
+            Self::ChainNotConnected { edge }
+            | Self::KnifeEdge { edge, .. }
+            | Self::BallDoesNotFit { edge, .. }
+            | Self::ConvexitySignFlip { edge, .. }
+            | Self::SpineUnsupported { edge, .. }
+            | Self::ChamferArmUnsupported { edge, .. }
+            | Self::WedgeUnsettled { edge, .. }
+            | Self::RepeatedEdge { edge }
+            | Self::UnsupportedChain { edge, .. }
+            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. })
+            | Self::Escalated {
+                site: BlendSite::Link { edge },
+                ..
+            } => vec![EntityId::Edge(*edge)],
+            Self::RadiusHeadroom { face, .. }
+            | Self::FaceClearanceUncertified { face, .. }
+            | Self::RingClearance { face, .. } => vec![EntityId::Face(*face)],
+            Self::ChainNotG1 { vertex, .. }
+            | Self::UnbuiltEnd(
+                UnbuiltEnd::Valence { vertex, .. }
+                | UnbuiltEnd::DependentNormals { vertex, .. }
+                | UnbuiltEnd::Seam { vertex }
+                | UnbuiltEnd::Indeterminate { vertex }
+                | UnbuiltEnd::CurvedEndFace { vertex }
+                | UnbuiltEnd::FootInsideAFace { vertex },
+            )
+            | Self::Escalated {
+                site: BlendSite::Joint { vertex },
+                ..
+            } => vec![EntityId::Vertex(*vertex)],
+            Self::ObliqueMixedCorner { vertex, odd, .. } => {
+                vec![EntityId::Vertex(*vertex), EntityId::Edge(*odd)]
+            }
+            Self::UnbuiltEnd(UnbuiltEnd::RunOut {
+                vertex,
+                unrequested,
+                odd,
+            }) => core::iter::once(EntityId::Vertex(*vertex))
+                .chain(core::iter::once(EntityId::Edge(*unrequested)))
+                .chain(odd.as_ref().map(|o| EntityId::Edge(o.edge)))
+                .collect(),
+            Self::FaceClearance { at, .. }
+            | Self::ComputedSize { at, .. }
+            | Self::UnsupportedGeometry { at, .. }
+            | Self::BodyNotIntact { at, .. }
+            | Self::SurgeryInvariant { at, .. }
+            | Self::WhollyInside { at, .. } => vec![*at],
+            Self::Band(_)
+            | Self::SpineIrregular { .. }
+            | Self::Escalated {
+                site: BlendSite::Chain,
+                ..
+            }
+            | Self::Size { .. }
+            | Self::NotFinished { .. }
+            | Self::Carry { .. }
+            | Self::Op { .. }
+            | Self::Join { .. } => Vec::new(),
+        };
+        let mut site: Vec<topo::SiteEntry<()>> = Vec::with_capacity(cited.len());
+        for key in cited {
+            if !site.iter().any(|e| e.key == key) {
+                site.push(topo::SiteEntry {
+                    side: (),
+                    key,
+                    point: None,
+                });
+            }
+        }
+        site
+    }
+}
+
 impl From<BandError> for BlendError {
     fn from(source: BandError) -> Self {
         Self::Band(source)
