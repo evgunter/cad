@@ -186,3 +186,7 @@ On the dispatched nightly 47580649805 (branch `green/nightly-default-shards` at 
 ## 2026-12-07: the row alone on a hosted runner (TESSLANE, angular-cap lane)
 
 `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` run alone through `probe.yml` (`package=mesh slow=true`, default ε): **602.4 s** on `tesslane/ev-angular-cap`, whose `crates/` is main's (run 47786714640), and 705.7 s on `tesslane/angular-cap` (run 47782739859); in the full `mesh` slow-set probe on that branch, 632.7 s (run 47779134523). `.config/nextest.toml`'s timing comment still records 85 s for it. Two attempts to time it on `main` itself were cancelled by other probes on that ref (runs 47782700889, 47786656882).
+
+## 2026-12-10: the "wrong material answer" was the row's (INSIDE, PR 8915)
+
+The 2026-11-27 section's wrong `Out` is not a kernel defect. Both witnesses `(0, ±0.2, 2.5)` lie outside the donut (`(ρ − 2)² + y² = 0.29 > 0.25`). The row's hand-typed table pinned them inside and was never exercised while `point_in_solid` refused `PartialTorusFace` there. PR 8915 derives each witness's membership from the operands' closed forms and checks it against the bare operands in the fast set. This row now holds the cost alone (lane `inside/refine-plan-cost`).

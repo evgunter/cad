@@ -5366,9 +5366,10 @@ fn depth_read<T: geom_brep::ScalarLanes>(
 
 /// **What a cell's support along a direction is read off**: the
 /// control points of its carrier restricted to it, an analytic
-/// carrier's mean-value form about the cell's centre, or, for any net
-/// [`NurbsSurface::rect_net`] refuses, the cell's box; or a plane face's
-/// part of it, piece by piece ([`parted_on_faces`]).
+/// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
+/// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
+/// refuses, the cell's box; or a plane face's part of it, piece by
+/// piece ([`parted_on_faces`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -5376,16 +5377,8 @@ enum Hull {
     /// A plane face's part of the cell, piece by piece, shared with the
     /// walk's memo; never empty, since only [`Hull::part`] builds one.
     Part(Rc<injective::PlanePart>),
-    /// The carrier's point at the cell's centre, its two partials
-    /// enclosed over the whole cell, and the cell's offset from the
-    /// centre along each axis.
-    Jet {
-        at: Point3<Interval>,
-        du: Vec3<Interval>,
-        dv: Vec3<Interval>,
-        u: Interval,
-        v: Interval,
-    },
+    /// The carrier's cover over the cell, read in its frame.
+    Chart(Box<Cover<Interval>>),
     Box(Point3<Interval>),
 }
 
@@ -5406,22 +5399,20 @@ impl Hull {
         if c.capped {
             return Self::Box(c.enc);
         }
-        let Some(net) = surface.spline_chart() else {
-            let span = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
-            let point = |x: f64| Interval::from_bounds(x, x);
-            let (mu, mv) = centre(c.u, c.v);
-            let j = surface.jet(span(c.u), span(c.v));
-            return Self::Jet {
-                at: surface.point_eval(mu, mv),
-                du: j.du,
-                dv: j.dv,
-                u: span(c.u) - point(mu),
-                v: span(c.v) - point(mv),
-            };
+        let window = |(lo, hi): (f64, f64)| {
+            geom::cover::ParamWindow::new(
+                Interval::from_bounds(lo, lo),
+                Interval::from_bounds(hi, hi),
+            )
         };
-        net.rect_net(c.u, c.v)
-            .and_then(Self::net)
-            .unwrap_or(Self::Box(c.enc))
+        let hull = match surface.spline_chart() {
+            None => surface
+                .cover_over(window(c.u), window(c.v))
+                .ok()
+                .map(|cover| Self::Chart(Box::new(cover))),
+            Some(net) => net.rect_net(c.u, c.v).and_then(Self::net),
+        };
+        hull.unwrap_or(Self::Box(c.enc))
     }
 
     /// An enclosure of `⟨P, n⟩` over every point `P` of the cell.
@@ -5434,22 +5425,13 @@ impl Hull {
     /// the hull of each of that piece's quadrilaterals' corners: its
     /// value lies in the meet of their hulls of values. Where a hull does
     /// not certify, or two are disjoint, no meet is read, and the part is
-    /// the hull of every corner it holds.
-    ///
-    /// An analytic chart is smooth, and the cell is convex, so for each
-    /// `(u, v)` of the cell the mean-value theorem, applied to
-    /// `f = ⟨S, n⟩` along the segment from the centre `m`, gives a point
-    /// `ξ` of the cell with
-    /// `f(u, v) = f(m) + ⟨S_u(ξ), n⟩·(u − m_u) + ⟨S_v(ξ), n⟩·(v − m_v)`.
-    /// [`Surface::jet`] at the cell's two intervals encloses `S_u` and
-    /// `S_v` at every point of the cell, `ξ` among them, and the offsets
-    /// lie in the cell less its centre, so the interval form holds
-    /// `f(u, v)`. Along the cell's own normal both partial terms vanish
-    /// at `m`, which leaves them second order in the cell. A box holds
-    /// the cell, so its own support does.
+    /// the hull of every corner it holds. An analytic cell lies in its
+    /// carrier's cover over it, read in the carrier's frame
+    /// ([`Surface::cover_over`]), so its range along `n` holds the cell's
+    /// and is the same, to rounding, in every pose of the body. A box
+    /// holds the cell, so its own support does.
     fn support(&self, n: Vec3<Interval>) -> Interval {
-        let dot = |p: Vec3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
-        let at = |p: Point3<Interval>| dot(Vec3::new(p.x, p.y, p.z));
+        let at = |p: Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
         match *self {
             Self::Net(ref points) => points
                 .iter()
@@ -5486,13 +5468,10 @@ impl Hull {
                 met.and_then(|m| m.into_iter().reduce(geom_core::SpanLocate::enclosure_hull))
                     .unwrap_or_else(whole)
             }
-            Self::Jet {
-                at: p,
-                du,
-                dv,
-                u,
-                v,
-            } => at(p) + u * dot(du) + v * dot(dv),
+            Self::Chart(ref cover) => {
+                let (lo, hi) = cover.range_along(n);
+                Interval::from_bounds(lo.lo(), hi.hi())
+            }
             Self::Box(enc) => at(enc),
         }
     }
@@ -8403,10 +8382,12 @@ mod support_rows {
     /// other directions, meets the enclosure of `⟨S(u, v), n⟩` at each
     /// point of an 11 × 11 grid of the cell, which both hold; a cell a
     /// quarter turn wide is held too. Along the centre normal a small
-    /// cell's support is under a quarter of its box's. Red if the
-    /// mean-value form drops a partial's enclosure over the cell (read
-    /// at the centre only, a wide cell's points fall outside it), or if
-    /// an analytic cell is read by its box.
+    /// cell's support is under a quarter of its box's. This is topo's
+    /// guard on the distance arm's live path, `Hull::of` through
+    /// `Hull::support`: red if an analytic cell is read by its box, or
+    /// its cover is not read over the cell; how close the cover's
+    /// reading is to the true range, in every pose, is
+    /// [`Surface::cover_over`]'s rows'.
     #[test]
     fn an_analytic_cells_support_holds_its_points_and_is_narrower_than_its_box() {
         let o = Point3::new(0.1, -0.2, 0.3);
@@ -8454,8 +8435,8 @@ mod support_rows {
                 let cell = Cell::bare(&s, u, v);
                 let hull = Hull::of(&s, cell);
                 assert!(
-                    matches!(hull, Hull::Jet { .. }),
-                    "{what}: an analytic cell is read by its jet"
+                    matches!(hull, Hull::Chart(_)),
+                    "{what}: an analytic cell is read by its cover"
                 );
                 let (um, vm) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
                 let normal = s.normal(Interval::from_f64(um), Interval::from_f64(vm));
@@ -8488,7 +8469,7 @@ mod support_rows {
                     let (support, boxed) = (hull.support(n), Hull::Box(cell.enc).support(n));
                     assert!(
                         support.hi() - support.lo() < 0.25 * (boxed.hi() - boxed.lo()),
-                        "{what} {u:?} × {v:?}: along the centre normal the jet's support \
+                        "{what} {u:?} × {v:?}: along the centre normal the chart's support \
                          {support:?} is under a quarter of the box's {boxed:?}"
                     );
                 }
@@ -9404,7 +9385,7 @@ mod cap_rows {
     /// same rectangle read bare misses some.
     ///
     /// *Breaks if* [`Hull::of`] reads a capped cell by its carrier's
-    /// mean-value form over the bare rectangle in place of its box.
+    /// cover over the bare rectangle in place of its box.
     #[test]
     fn a_capped_cells_hull_holds_the_cap_about_its_pole() {
         let (body, face) = pole_corner();
