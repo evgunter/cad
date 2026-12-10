@@ -808,16 +808,17 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        65,
+        67,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 51, `overlap`'s 4 \
+         crossed, the test whether the meet moved it). Of the other 47, `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
-         `coincidence` and \
-         `meeting_stations` seeds (2 and 4) are selections; `min_separation`'s admission (2), \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4, \
+         `direction`'s 2 (a chart line's heading read at its middle, for the turn that \
+         chooses the axis), and the `coincidence` and `meeting_stations` seeds (2 and 4) \
+         are selections; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
