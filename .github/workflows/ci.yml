@@ -634,6 +634,7 @@ jobs:
           SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
         run: |
+          echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
           rc=0
           cargo nextest run --profile ci --ignore-default-filter \
             ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }} \
