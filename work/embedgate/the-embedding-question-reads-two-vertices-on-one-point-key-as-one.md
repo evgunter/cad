@@ -51,3 +51,18 @@ P2) and records (`the-gate-reads-a-confirmed-contact-record-as-a-tie`).
 
 Review tier: single Opus reviewer (a widening of one input to a reading
 that exists).
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+Every refusing solid holds two or more vertices on one point key. Main's question reads those vertices as two points; this unit's reading, merged on `embedgate/gate` and not on main, reads them as one shared vertex. Whether these asks then certify is for the gate's re-census once the branch takes main.
+
+- `sweep` `bisector_nodes::a_rod_against_a_bore_builds_every_operation`: Depth/tied Cylinder/Cylinder
+- `sweep` `bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself`: Depth Plane/Plane; Depth/tied Cylinder/Cylinder
+- `sweep` `review_6020_seam_probes::review_6020_boolean_seam_poses`: Depth/tied Cylinder/Plane
+- `topo` `holes_meeting_at_a_vertex::every_four_hole_grid_configuration_builds_p_minus_u_sound`: Depth/tied Plane/Plane
+- `topo` `holes_meeting_at_a_vertex::every_root_of_the_ring_builds_in_every_op`: Depth/tied Plane/Plane
+- `topo` `holes_meeting_at_a_vertex::every_three_hole_grid_configuration_builds_p_minus_u_sound`: Depth/tied Plane/Plane
+- `topo` `holes_meeting_at_a_vertex::runs_one_between_others_build_in_every_op`: Depth/tied Plane/Plane
+- `topo` `three_solids_on_one_line::pierces_of_one_point_build_one_body_in_every_member_order`: Depth/tied Plane/Plane
