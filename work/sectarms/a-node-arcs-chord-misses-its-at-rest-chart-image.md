@@ -148,14 +148,13 @@ too.
 A chord of a carried node arc certifies at rest, its node end read
 about the edge's end vertex.
 
-## Claimed by SSIEDGE (2026-12-10)
+## Lily wall 8 waits on this too (SSIEDGE, 2026-12-10)
 
-Moved from SECTARMS, with the two rows this decision also decides. It is
-P0: `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`
-(P0) waits on it, and so does lily wall 8 at ε 1e-6 through
-`the-chart-tube-never-narrows-a-window-below-its-pcurve-span` (measured
-on `ssiedge/lily8-chart-tube`: the at-rest image's uniform spans are
-3.6× the march's near the wall's v=0 side; every image refinement tried
-clears the tube). SSIEDGE's two P1 rows on limb 2's image (`[ev]` PR
-8918) are the same function seen from the edge certificate. Built as
-`ssiedge/one-image-function`.
+Demo-tour lily wall 8 at ε 1e-6 stops on a straddling chart tube whose
+at-rest image is `general_chart_image`'s first rung: 28 uniform spans,
+the end span 3.6× the march's refined one near the wall's v=0 side.
+Every finer image tried clears it and reaches `EdgeInFace`, the 1e-9
+stop (measured on `ssiedge/lily8-chart-tube`). So SSIEDGE's P0
+`the-chart-tube-never-narrows-a-window-below-its-pcurve-span` waits on
+this row, which takes P0 by the blocker rule. SSIEDGE is measuring the
+witnesses on PR 7537's head.
