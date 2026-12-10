@@ -81,3 +81,7 @@ PR 8854 re-pins `clearance.rs` at (67, 20). The diff touches only the census and
 8821 subtracted its 6 from the old pin of 71 and wrote 65, without counting 8722's 2.
 
 I reviewed it myself (single tier, for a count re-pin). The two reads choose `split_axis`'s halving axis at f64. Both halves cover the cell on either axis, and a non-finite read counts as no turn. Each is a selection that decides no verdict, and `turn_of`'s doc says so at the site. CI was clean, including the census row. Merged. The row closed on the branch, and the note on EMBEDWALK's log says their twin row can close.
+
+## 2026-12-10: the rim phase dispatched
+
+The P2 `a-fillet-band-rim-phase-outruns-the-touch-concession-at-interval` goes to an Opus lane on `embedsmooth/rim-phase`, from main `7d86e58731`. The brief: trace, then build. The lane is to prefer a narrower phase enclosure over a wider concession, and to stop on a fork. A second P2 lane, on the revolved spline pole, is being set up.
