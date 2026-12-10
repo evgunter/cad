@@ -2,11 +2,12 @@
 id: a-dual-min-or-max-at-an-exact-tie-takes-its-tangent-by-argument-order
 kind: ruling
 title: f64 Dual min/max at an exact value tie keep the first argument's tangent, so a tied fold's sensitivity follows argument order
-status: open
+status: closed
 opened: 2026-12-09
 priority: P2
 pr: 8890
 branch: atrest/ev-dual-tie-right-derivative
+closed: 2026-12-10
 ---
 
 
@@ -16,13 +17,8 @@ The question for Ev is the `[ev]` PR that carries this row. Ev asked for both on
 
 ## Done when
 
-Ev has ruled. If yes:
-- an audit of `geom-brep`'s generic `Dual` users is done;
-- a timed stackup pass measures the cost;
-- `geom_core::dual`'s f64 tangent carries two lanes with the tie rules;
-- the stackup reports both sides at a kink;
-- the tests that pin "ties keep self" are re-baselined (`dual.rs` `min_max_ties_keep_self_and_derivative_follows`, `review_m0_pr5::f64_kink_semantics`);
-- `Link::lowest_on`'s order picks become plain folds;
-- in the same change, the link sites that build a signed distance as a magnitude and re-sign it are rewritten to compute the signed value directly: `Link::wedge`'s `plane = m.dot(q - c).abs()` and `crossing`'s `±oq.abs()` (`crates/topo/src/link.rs`). Under the uniform `abs` rule, those sites would report a kink at exact contact that the geometry does not have. The sweep for other `abs`-then-re-sign sites is part of the same change.
+Ev has ruled.
 
-Follow-ons get their own rows: jumps, and a norm at zero as its own operation.
+## Closed
+
+Ev ruled on #8890 (2026-12-10, "looks good!") after asking for both one-sided derivatives and dropping the `abs` exception. An f64 tangent carries left and right slopes; `min`/`max` at an exact tie take the lesser/greater per lane; `abs` at 0 is (−|left|, |right|); DESIGN `[scalars]` carries the clause. The work is `an-f64-dual-tangent-carries-left-and-right-slopes`.
