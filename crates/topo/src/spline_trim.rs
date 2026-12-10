@@ -414,6 +414,12 @@ fn middle<T: Decide>(x: T) -> f64 {
     x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
 }
 
+/// **One insertion's step**: the [`blend`] of two homogeneous control
+/// points at the ratio `t`, a quotient of two differences of exact knots.
+fn inserted<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
+    blend(x, y, Tracked::ratio(t))
+}
+
 /// **A homogeneous row refined along `knots`** by inserting `add`,
 /// each step a [`blend`], so an enclosure holds the exact refined row
 /// and the `f64` bound follows the arithmetic: in place on point knots
@@ -437,14 +443,12 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     };
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
-        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, |x, y, t| {
-            blend(x, y, Tracked::ratio(t))
-        })
-        .ok()?
+        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, inserted)
+            .ok()?
     {
         return unread(row);
     }
-    unread(refined_by_plans(knots, row, add)?)
+    unread(refined_by_plans(knots, row, add, &computed)?)
 }
 
 /// [`refined`] through the kernel's insertion plans, each knot's value
@@ -455,13 +459,14 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
     knots: &Knots<T>,
     row: Vec<Control<T, N>>,
     add: &[f64],
+    computed: &dyn Fn(f64) -> T,
 ) -> Option<Vec<Control<T, N>>> {
     let runs: Vec<(T, usize)> = knots.runs().collect();
     // Every knot an insertion meets is a held break or one of `add`.
     let held = |v: f64| {
         runs.iter()
             .find(|(value, _)| value.value_channel() == v)
-            .map_or_else(|| T::from_computed(v), |(value, _)| *value)
+            .map_or_else(|| computed(v), |(value, _)| *value)
     };
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
@@ -475,7 +480,7 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
                 &values,
                 &pairs,
                 ((poison, poison[N - 1].value()), &held),
-                |x, y, t| blend(x, y, Tracked::ratio(t)),
+                inserted,
             )
             .into_iter()
             .map(|(c, _)| c)
@@ -1451,7 +1456,7 @@ mod refine_rows {
         label: &str,
     ) -> bool {
         let ours = refined(knots, row.to_vec(), add);
-        let theirs = refined_by_plans(knots, row.to_vec(), add)
+        let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_computed(v))
             .filter(|r| r.iter().all(|h| !h[2].value().is_poison()));
         assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
         ours.is_some()
