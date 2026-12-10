@@ -99,3 +99,9 @@ a cell that still reads two opposite clips after one cut names the same
 cut again, so the repeated cut across needs no rule of its own. Whether
 `clips_it`'s one-width reach is right is a question for the build (it
 is the reading's, EMBED's ground). The build waits on PRs 8643 and 8769.
+
+**A second instance (2026-12-10):** the tour spring's walls
+(`the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself`,
+`## Traced`): a failed Monotone pair is halved on its metric axis
+(along the helix), which never narrows the 45° hull that fails, so the
+build should pin the spring's adjacent-cell class beside the sectors.
