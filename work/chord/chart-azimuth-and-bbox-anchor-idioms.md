@@ -2,7 +2,9 @@
 id: chart-azimuth-and-bbox-anchor-idioms
 kind: issue
 title: Two three-line idioms with no home - chart-frame azimuth of a direction, and the bbox-centre conditioning anchor
-status: dispatched
+status: closed
+closed: 2026-12-09
+pr: 8857
 opened: 2026-08-31
 refs: [881, 1389]
 priority: P1
@@ -35,3 +37,37 @@ Moved from `work/mesh/` to TESS (opened at this exit as S-MESH's successor for t
 ## Three cited `walk.rs` sites are gone (TESSLIE lift-turns, PR 7303, 2026-11-21)
 
 `mesh::walk`'s pole-to-pole band reads its columns off the loop's stored lift now, so the band's area-vector read is deleted with its helpers: the second chart-frame azimuth spelling above (the `Vec3` one in the band arm), the `band_mid_az` test helper, and `loop_area`, which was the walk's bbox-centre conditioning anchor and the fourth sense of "anchor". What remains of the idioms here is `Chart::azimuth`, `step-import/src/chart.rs`, the sweep test candidate and the two other bbox-anchor spellings (`mesh/src/validate.rs`, `sweep/tests/revolve_common/mod.rs`).
+
+## Closed
+
+Stale on `origin/main` `f1ad5e4675`; both idioms have a home now, and
+the last loose spelling on this row's ground is repointed in PR 8857.
+
+**Azimuth of a direction in a chart frame.** Every site this row cited
+is gone: `crates/mesh/src/walk.rs` no longer exists (so `Chart::azimuth`,
+the `Vec3` band-arm spelling and `band_mid_az` are deleted with it), and
+`crates/step-import/src/chart.rs` holds no `atan2`. `crates/mesh/src`
+holds no chart-frame azimuth read at all (`grep -n atan2`: `join.rs`'s
+bulge, `cert.rs`'s cone bound, `trimmed.rs`'s cone unroll and a test
+row, none of them a direction in a frame). The home the row asked for
+exists: `geom::Frame::azimuth` (`crates/geom/src/frame.rs`), returning
+`geom::Azimuth`. The class's remaining hand reads, across `topo` and
+`geom-brep`, are ONECOPY's slate:
+`work/onecopy/frame-azimuth-waits-on-the-frame-module.md` lists them,
+and `scripts/gates/atan2-sites.sh` holds the raw `atan2` spelling. The
+sweep test candidate (`crates/sweep/tests/verbs_sphsph_chart.rs`, the
+tilted rim's end angle) is a one-off fixture angle, not the idiom.
+
+**Bbox-centre conditioning anchor.** `crates/mesh/src/validate.rs`
+`signed_volume` reads its anchor as `lo.mid(hi)`
+(`geom_core::Point3::mid`, `bracket_mid` per coordinate, which IS
+`lo + (hi − lo)·0.5`); the walk's copy left with `walk.rs`. The last
+spelling, `crates/sweep/tests/revolve_common/mod.rs` `probe_anchor`, now
+reads `lo.mid(hi)` too (bit-identical arithmetic). Sweep for the shape,
+`grep -rnE "\(hi - lo\) \* 0\.5|lo \+ \(hi - lo\)" crates`: every
+other hit is a parameter-interval subdivision (`lo + (hi − lo)·t` at a
+sampled `t`), not a box centre. Blind spot: a midpoint spelled
+`(lo + hi) * 0.5` or `(lo + hi) / 2.0`; those are scalar parameter mids
+across the tree and not this row's point-cloud anchor.
+
+The "four senses of anchor" note went with `walk.rs`.
