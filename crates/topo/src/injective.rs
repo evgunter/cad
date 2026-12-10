@@ -16816,19 +16816,7 @@ fn pieces_parted<'p, 'a>(
     for sep in planes_through(x, y, near, qx, qy) {
         match apart_or_straddled(qx, qy, sep, extent, band) {
             Ok(()) => return Ok(()),
-            Err(h) => {
-                halve = halve.or(h.map(|st| {
-                    let piece = match st.side {
-                        Which::First => x,
-                        Which::Second => y,
-                    };
-                    let cell = match st.zero.axis() {
-                        Axis::U => piece.u,
-                        Axis::V => piece.v,
-                    };
-                    Straddle { cell, ..st }
-                }));
-            }
+            Err(h) => halve = halve.or(h),
         }
     }
     if graphs_part(x, y, near, qx, qy, extent, band) || tied_apart(x, y, near, qx, qy, band) {
@@ -16966,27 +16954,12 @@ struct Straddle<'p, 'a> {
     psi: Box<Psi>,
     piece: &'p Presented<'a>,
     zero: Side,
-    /// The span across `zero` of the walk's cell the piece is of.
-    cell: (f64, f64),
 }
 
 impl Straddle<'_, '_> {
     /// The side's cell halved across its zero side, where that would
     /// sign the rate ([`halving_across`]).
-    /// Named only where halving the cell halves the piece: a piece in
-    /// the chart's own coordinates spanning more than half the cell
-    /// across. A piece clipped narrower stays whole in one half, and a
-    /// named axis would be followed without narrowing it.
     fn refine(self) -> Option<Refine> {
-        let span = match self.zero.axis() {
-            Axis::U => self.piece.x,
-            Axis::V => self.piece.y,
-        };
-        let halved = matches!(self.piece.map, Map::Chart)
-            && 2.0 * (span.1 - span.0) > self.cell.1 - self.cell.0;
-        if !halved {
-            return None;
-        }
         halving_across(&self.psi, self.piece, self.zero).map(|axis| Refine {
             side: self.side,
             axis: Some(axis),
@@ -17010,7 +16983,6 @@ fn apart_or_straddled<'p, 'a>(
             psi: Box::new(psi),
             piece,
             zero,
-            cell: (0.0, 0.0),
         }))
     };
     match (
