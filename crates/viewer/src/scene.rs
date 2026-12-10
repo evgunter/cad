@@ -1651,7 +1651,10 @@ fn fetch(points: &[Point3<f64>], corners: &[u32; 3]) -> Option<[Point3<f64>; 3]>
 /// ([`DEGENERATE_NORMAL`]) rather than a NaN, because a NaN in a vertex
 /// buffer poisons the shading of everything the rasterizer blends it
 /// with, while a wrong-facing sliver is invisible at the size a
-/// degenerate triangle has.
+/// degenerate triangle has. A mesh `mesh::tessellate` returns holds
+/// none (`crates/mesh/README.md` `[mesh.winding]`: every triangle's
+/// cross product clears the rounding of its corners); [`Mesh`]'s fields
+/// are public, so one of other provenance may.
 ///
 /// **A direction is the one thing at this seam that cannot overflow**,
 /// which is why it falls back where a POSITION refuses

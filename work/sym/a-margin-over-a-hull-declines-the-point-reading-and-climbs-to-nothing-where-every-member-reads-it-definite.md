@@ -4,6 +4,8 @@ kind: issue
 title: A margin whose graph holds a hull declines the point reading and climbs every rung to nothing, where it reads definite at every sampled member: 192 foot gaps on the tour's first drive
 status: open
 opened: 2026-12-05
+priority: P2
+cost: M
 ---
 
 

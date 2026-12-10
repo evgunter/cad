@@ -577,7 +577,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    timeout-minutes: 120
+    # The build is CPU-bound on 4 cores, so its time moves with the runner's
+    # speed by up to 1.3x night to night (98 to 120+ min in 2026-12). The
+    # limit sits well past the slowest runner's build; a hosted job may run 360.
+    timeout-minutes: 200
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
     # opt-level 2: the suite runs three times from this one build, so it is
@@ -650,14 +653,21 @@ jobs:
           cat "$CARGO_HOME/config.toml"
       # The sampler writes to this step's log, which an exit-143 shutdown
       # keeps and a lost-communication one does not (scripts/ci-resource-sampler.sh).
+      # The build holds the load at 5-6 on 4 cores and memory near empty, and
+      # a starved runner agent loses its server ("starves it for CPU/Memory"):
+      # so the build runs niced, and the agent's processes are the OOM
+      # killer's last choice, so a kill lands on a rustc, with a log.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
+          for pid in $(pgrep -f 'Runner\.(Listener|Worker)'); do
+            echo -1000 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null || true
+          done
           scripts/ci-resource-sampler.sh 60 &
           sampler=$!
           rc=0
-          cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
+          nice -n 10 cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           kill "$sampler" || true
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
