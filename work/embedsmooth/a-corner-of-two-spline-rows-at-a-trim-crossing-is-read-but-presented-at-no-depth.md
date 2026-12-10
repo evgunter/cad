@@ -2,7 +2,7 @@
 id: a-corner-of-two-spline-rows-at-a-trim-crossing-is-read-but-presented-at-no-depth
 kind: issue
 title: A spline face's corner where its shared trim row meets the next spline row is given a reading but presented at no depth, so the pair splits to the depth floor
-status: dispatched
+status: open
 opened: 2026-12-09
 priority: P0
 cost: M

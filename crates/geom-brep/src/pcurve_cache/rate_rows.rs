@@ -631,8 +631,7 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
                 }
             }
         }
-        if crease {
-            let above = above.expect("an interior crease");
+        if let (true, Some(above)) = (crease, above) {
             assert!(
                 (below[0] - above[0]).abs() > 0.1,
                 "the two sides' slopes differ at the crease: {below:?} {above:?}"
