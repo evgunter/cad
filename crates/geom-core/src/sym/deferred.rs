@@ -289,7 +289,9 @@ pub fn export_dag(
     let t = margin
         .pending()
         .map_or("null".to_string(), |p| tree(p, &mut roots));
-    out.push(format!("DAG {{\"row\":{label:?},\"pending\":{t}}}"));
+    out.push(format!(
+        "DAG {{\"row\":{label:?},\"pending\":{t}}}"
+    ));
     SESSION.with(|s| {
         let s = s.borrow();
         let Some(sess) = s.as_ref() else {
