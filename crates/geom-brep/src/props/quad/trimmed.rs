@@ -1499,16 +1499,37 @@ impl OuterRule<'_> {
     /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
     /// whose loop has `images` `General` images and `isos` iso chords:
     /// a round's blocks per image, and an iso chord's pieces, at the
-    /// rule's weight.
+    /// rule's weight. The images are counted as ones of no more knots
+    /// than the round's blocks ([`Self::round_cost_of`]), which is how the
+    /// rows that price a nominal face state one.
+    #[cfg(test)]
     pub(super) fn round_cost(
         &self,
-        (p_u, p_v): (usize, usize),
+        degrees: (usize, usize),
         images: usize,
         isos: usize,
         round: usize,
     ) -> usize {
+        self.round_cost_of(degrees, &vec![0; images], isos, round)
+    }
+
+    /// [`Self::round_cost`] with each `General` image's own knot spans
+    /// read (`images`, one count of interior knots per image). An image
+    /// is cut into blocks at its own knots and at the round's uniform
+    /// cuts ([`bezier_blocks`]), so it costs the more of the two: an
+    /// image of no more knots than the round's blocks costs the
+    /// schedule's count, as it always has, and one of more knots costs
+    /// its knots, which the question's budget then reads.
+    pub(super) fn round_cost_of(
+        &self,
+        (p_u, p_v): (usize, usize),
+        images: &[usize],
+        isos: usize,
+        round: usize,
+    ) -> usize {
         let pieces = IMAGE_INIT_PIECES << round;
-        self.weight(p_u, p_v) * (images * pieces + isos * self.iso_pieces(pieces))
+        let blocks: usize = images.iter().map(|knots| pieces.max(*knots)).sum();
+        self.weight(p_u, p_v) * (blocks + isos * self.iso_pieces(pieces))
     }
 
     fn crossing_cut(&self) -> CrossingCut {
@@ -2245,17 +2266,23 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
         .sqrt()
         .mag();
     // A round's cells are its iso chords and, per `General` image, the
-    // round's blocks: the schedule's count, before a monotone bisection
-    // adds any. `cost` does not count the pieces a chord's knot and
-    // crossing cuts add, in either rule (the exact rule's cells have
-    // always been counted so).
+    // round's blocks: the schedule's count or the image's own knot
+    // spans, whichever is more (`OuterRule::round_cost_of`), before a
+    // monotone bisection adds any. `cost` does not count the pieces an
+    // iso chord's knot and crossing cuts add, in either rule (the exact
+    // rule's cells have always been counted so).
     if chords.iter().filter_map(|c| c.piece.as_ref()).any(too_fine) {
         return Err(PropsError::QuadratureUnsupported {
             what: TRIM_IMAGE_TOO_FINE,
         });
     }
-    let images = chords.iter().filter(|c| c.piece.is_some()).count();
-    let cost = |round: usize| rule.round_cost((p_u, p_v), images, chords.len() - images, round);
+    let images: Vec<usize> = chords
+        .iter()
+        .filter_map(|c| c.piece.as_ref())
+        .map(|image| image.knots.interior_knots().count())
+        .collect();
+    let cost =
+        |round: usize| rule.round_cost_of((p_u, p_v), &images, chords.len() - images.len(), round);
     let mut run = Run::enter(window, &cost);
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
