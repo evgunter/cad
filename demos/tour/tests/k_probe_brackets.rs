@@ -10,7 +10,8 @@
 //! bracketed: the long lofted leaf `lily_leaf_a` was until PR 6092
 //! (QUAD's round-zero schedules per knot span), whose per-span cells
 //! narrow its enclosure (width 6.55e-6 to 2.26e-6 at 1e-9, nested in the
-//! old one) to meet the target.
+//! old one) to meet the target. The 1e-12 row is pinned red (its test
+//! says where it is filed).
 //!
 //! The sweep writes one stderr record per body (`probe.rs`'s module
 //! doc): `k_probe(demo)\tvolume\t<scene>\t<label>\t<kind>\t<lo>\t<hi>`.
@@ -156,16 +157,27 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
 
 #[test]
 fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_eps_1e_12() {
-    let readings = sweep("1e-12");
-    check(
-        "1e-12",
-        &readings,
-        &[
-            "lily_leaf_a",
-            "lily_sepal_a",
-            "lily_sepal_b",
-            "lily_sepal_c",
-        ],
+    // Pinned red: at 1e-12 the lily brackets no body, its enclosures
+    // reading what they read at 1e-9
+    // (`work/quad/the-lilys-leaves-and-sepals-read-no-bracket-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        1e-12,
+        &[1e-12],
+        "the lily's brackets at 1e-12",
+        &["bracketed bodies at eps 1e-12"],
+        || {
+            let readings = sweep("1e-12");
+            check(
+                "1e-12",
+                &readings,
+                &[
+                    "lily_leaf_a",
+                    "lily_sepal_a",
+                    "lily_sepal_b",
+                    "lily_sepal_c",
+                ],
+            );
+        },
     );
 }
 

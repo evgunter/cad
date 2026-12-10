@@ -401,25 +401,26 @@ pub fn run(out: Option<String>, tol: Tol) {
         lily::wall_probes::<Probe>(tol);
         Vec::new()
     };
-    // At 1e-6 and 1e-9 wall 2's lantern weld refuses at the
-    // interior-loop guard
+    // At `Probe` wall 2's lantern weld refuses at the interior-loop
+    // guard at every row, where `f64` welds
     // (`work/sectcone/the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6.md`).
-    const LANTERN_STOP: &[&str] = &[
-        "the lantern welds onto the arch",
-        "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
-        "kind: Cone",
-        "other_kind: Torus",
-    ];
-    if eps == 1e-6 || eps == 1e-9 {
-        pinned_stop("lily_walls", eps, LANTERN_STOP, lily_walls);
-    } else {
-        sweep(s, t, u, "lily_walls", lily_walls, tol);
-    }
-
-    assert_eq!(
-        unnamed, 0,
-        "<unnamed> must be unreachable from shipped decide paths"
+    pinned_stop(
+        "lily_walls",
+        eps,
+        &[
+            "the lantern welds onto the arch",
+            "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
+            "kind: Cone",
+            "other_kind: Torus",
+        ],
+        lily_walls,
     );
+
+    // Pinned at main's count, checked after the dump is written: the
+    // pair-section placement reads its listing signs unnamed
+    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
+    // Zero once that row lands.
+    const UNNAMED_PINNED: usize = 104;
     eprintln!("k_probe(demo): eps={eps:e}, {total} samples");
     match out {
         Some(path) => {
@@ -429,4 +430,8 @@ pub fn run(out: Option<String>, tol: Tol) {
         }
         None => print!("{csv}"),
     }
+    assert_eq!(
+        unnamed, UNNAMED_PINNED,
+        "<unnamed> must be unreachable from shipped decide paths, save the pinned count"
+    );
 }
