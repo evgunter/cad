@@ -103,7 +103,8 @@
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
-//! ([`crate::injective::plane_part_corners`]), and a presentation
+//! and clipped to the cell ([`crate::injective::plane_part_corners`]),
+//! and a presentation
 //! drops points of the face ([`crate::injective`]'s *The ε
 //! concessions*): each within a few ulps,
 //! in the chart, of a line the boundary is placed on, within the band
@@ -2998,7 +2999,7 @@ impl LocalMemo {
             .clone()
     }
 
-    /// The corners of a plane face's part of the cell
+    /// A plane face's part of the cell, piece by piece
     /// ([`injective::plane_part_corners`]), read once per cell; `None`
     /// off a plane, and wherever that reader reads none.
     fn part<T: Real>(
@@ -5428,8 +5429,12 @@ impl Hull {
     /// With every restricted weight certified positive (which
     /// [`NurbsSurface::rect_net`] requires), each point of the cell is a
     /// convex combination of one knot cell's restricted points, so the
-    /// linear `⟨P, n⟩` lies in the hull of its values at them; so does
-    /// each point of a plane face's part of the cell, of its corners.
+    /// linear `⟨P, n⟩` lies in the hull of its values at them. Each point
+    /// of a plane face's part of the cell lies in some piece, and so in
+    /// the hull of each of that piece's quadrilaterals' corners: its
+    /// value lies in the meet of their hulls of values. A meet that is
+    /// NaI (an argument refused, or two that are disjoint) is not read,
+    /// and the part is the hull of every corner it holds.
     ///
     /// An analytic chart is smooth, and the cell is convex, so for each
     /// `(u, v)` of the cell the mean-value theorem, applied to
