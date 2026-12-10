@@ -3736,16 +3736,17 @@ impl<T: Decide> Link<T> {
     /// pieces stand equally far is a kink, where the offset still moves
     /// along the segment, so there the candidate moves along their tie:
     /// where the pieces nearest it (their carriers' feet on the sphere of
-    /// its distance, on the pieces) include a crossing pair, the
-    /// candidate takes that tie's motion, the Newton step of the pair's
-    /// squared distances equated (its value rounding's, kept out, and its
-    /// tangent the implicit derivative). A pair crosses unless its tie is
-    /// a double root (a tangent touch, where the envelope is smooth) or
-    /// holds at both ends and the middle (its pieces equally far along
-    /// the whole segment, which moves no tie); a candidate at contact,
-    /// on a nearest piece, keeps the offset's derivative. Where more than
-    /// two pieces are nearest the least has no derivative, and the first
-    /// crossing pair's is read.
+    /// its distance, on the pieces) include a crossing pair whose
+    /// distances run decidedly opposite ways along the segment (a kink),
+    /// the candidate takes that tie's motion, the Newton step of the
+    /// pair's squared distances equated (its value rounding's, kept out,
+    /// and its tangent the implicit derivative, a convex combination of
+    /// the two pieces' own). A pair crosses unless its tie is a double
+    /// root (a tangent touch, where the envelope is smooth) or holds at
+    /// both ends and the middle (its pieces equally far along the whole
+    /// segment, which moves no tie); a candidate at contact keeps the
+    /// offset's derivative. Where more than two pieces are nearest the
+    /// least has no derivative, and the first kinked pair's is read.
     ///
     /// Its cost is cubic in the link's pieces: the ties are pairs, and a
     /// point candidate is read against every piece for its nearest ones.
@@ -3857,28 +3858,28 @@ impl<T: Decide> Link<T> {
         for (i, &([a1, a0], _)) in planes.iter().enumerate() {
             for (j, &([b1, b0], _)) in planes.iter().enumerate().skip(i + 1) {
                 ts.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
-                pairs.push((TiePiece::Plane(i), TiePiece::Plane(j), false));
+                pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
             }
         }
         let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
         for (j, &(_, at)) in planes.iter().enumerate() {
             for (k, (_, lies_in, meets)) in rays.iter().enumerate() {
                 if !lies_in.contains(&j) && apart(at, *meets) {
-                    quadratics.push((TiePiece::Plane(j), TiePiece::Ray(k)));
+                    quadratics.push((TiePiece::TiedPlane(j), TiePiece::TiedRay(k)));
                 }
             }
         }
         for (i, (_, _, x)) in rays.iter().enumerate() {
             for (k, (_, _, y)) in rays.iter().enumerate().skip(i + 1) {
                 if apart(*x, *y) {
-                    quadratics.push((TiePiece::Ray(i), TiePiece::Ray(k)));
+                    quadratics.push((TiePiece::TiedRay(i), TiePiece::TiedRay(k)));
                 }
             }
         }
         // A piece's squared distance from `x(t)`, as [t², t, 1].
         let squared_distance = |piece: TiePiece| match piece {
-            TiePiece::Plane(j) => squared(planes[j].0),
-            TiePiece::Ray(k) => rays[k].0,
+            TiePiece::TiedPlane(j) => squared(planes[j].0),
+            TiePiece::TiedRay(k) => rays[k].0,
         };
         for (p, q) in quadratics {
             let (f, g) = (squared_distance(p), squared_distance(q));
@@ -3902,11 +3903,11 @@ impl<T: Decide> Link<T> {
         // point of the piece: over a wedge of a plane's sector, ahead of
         // a ray's apex.
         let foot = |piece: TiePiece, x: Point3<T>| match piece {
-            TiePiece::Plane(j) => {
+            TiePiece::TiedPlane(j) => {
                 let s = &self.cone.sectors[j];
                 x - s.outward * s.outward.dot(x - s.apex)
             }
-            TiePiece::Ray(k) => {
+            TiePiece::TiedRay(k) => {
                 let (c, _, r) = kept[k];
                 geom::Line {
                     origin: c,
@@ -3916,13 +3917,13 @@ impl<T: Decide> Link<T> {
             }
         };
         let on_piece = |piece: TiePiece, x: Point3<T>| match piece {
-            TiePiece::Plane(j) => {
+            TiePiece::TiedPlane(j) => {
                 let s = &self.cone.sectors[j];
                 s.wedges
                     .iter()
                     .any(|&w| self.wedge(s, w, x, rd).1 != Some(false))
             }
-            TiePiece::Ray(k) => {
+            TiePiece::TiedRay(k) => {
                 let (c, _, r) = kept[k];
                 ahead(c, r, x, rd) != Some(Sign::Negative)
             }
@@ -3951,16 +3952,31 @@ impl<T: Decide> Link<T> {
             })
             .map(|(p, q, _)| (p, q))
             .collect();
-        // The motion of `x(t)` along the tie of the pair of crossing
-        // pieces nearest `x` there, if two are and `x` is off them both:
-        // the Newton step of their squared distances equated, its value
-        // rounding's and its tangent the tie's.
+        // Which way a piece's distance runs along the segment, at `x` off
+        // it: the segment's run along the unit direction from the
+        // piece's foot to `x`.
+        let runs = |piece: TiePiece, x: Point3<T>| {
+            let n = (x - foot(piece, x)).normalize();
+            metric::sign_as(LINK_TIE, Distance::of(x + e, x, n), band)
+        };
+        // The motion of `x(t)` along the tie of a pair of crossing pieces
+        // nearest `x` there, `x` off them, whose distances run decidedly
+        // opposite ways (a kink of the envelope, one rising as the other
+        // falls): the Newton step of their squared distances equated,
+        // its value rounding's and its tangent the tie's.
         let locus = |at: T, x: Point3<T>, d: T| {
             let nearest = |piece: TiePiece| at_distance(piece, x, d) && on_piece(piece, x);
-            let (p, q) = *crossings.iter().find(|&&(p, q)| nearest(p) && nearest(q))?;
-            if joined(Distance::apart(x, foot(p, x))) {
-                return None;
-            }
+            let kink = |&&(p, q): &&(TiePiece, TiePiece)| {
+                nearest(p)
+                    && nearest(q)
+                    && !joined(Distance::apart(x, foot(p, x)))
+                    && matches!(
+                        (runs(p, x), runs(q, x)),
+                        (Some(Sign::Positive), Some(Sign::Negative))
+                            | (Some(Sign::Negative), Some(Sign::Positive))
+                    )
+            };
+            let &(p, q) = crossings.iter().find(kink)?;
             let (f, g) = (squared_distance(p), squared_distance(q));
             let gap = (f[0] - g[0]) * at.powi(2) + (f[1] - g[1]) * at + (f[2] - g[2]);
             let slope = two * (f[0] - g[0]) * at + (f[1] - g[1]);
@@ -4151,12 +4167,12 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
 type RayPiece<T> = ([T; 3], Vec<usize>, Option<Point3<T>>);
 
 /// A piece [`Link::lowest_on`] reads a segment against: a sector's
-/// plane, by the sector's index, or a ray, by its index among the link's
-/// rays.
+/// plane, by the sector's index, or a ray, by its index among the
+/// link's rays.
 #[derive(Clone, Copy)]
 enum TiePiece {
-    Plane(usize),
-    Ray(usize),
+    TiedPlane(usize),
+    TiedRay(usize),
 }
 
 /// **`lo` and `hi` taken together**: their hull where the scalar holds
