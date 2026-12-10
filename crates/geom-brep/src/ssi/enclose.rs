@@ -3000,7 +3000,8 @@ pub(super) mod tests {
                             along.norm()
                         );
                         assert!(
-                            !(stretch_inf > along.norm() + slack(along.norm())),
+                            stretch_inf.is_nan()
+                                || stretch_inf <= along.norm() + slack(along.norm()),
                             "{name}: |S_u·e.x + S_v·e.y|({u}, {v}) = {} below the stretch's \
                              lower bound {stretch_inf} over [{u0}, {u1}]×[{v0}, {v1}]",
                             along.norm()
