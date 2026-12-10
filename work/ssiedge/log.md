@@ -156,3 +156,10 @@ main on this ground).
   tracker hand-off with the chart-tube row re-banded P0). The class (a
   two-end enclosure decision hand-written per site) is filed, not fixed
   here. Given two MAJORs, the same reviewer re-reads the fix pass.
+- 2026-12-10 — **Merged PR 8920** (`ssiedge/rational-wall-three-eps`),
+  closing `a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main`
+  (banded P1). First bad merge PR 7738: its chart-domain hold refused
+  with no located span, so refinement stopped instead of halving. The
+  hold now locates its escape, and a stall on the hold ends in the
+  hold's own refusal. Review: single FULL on Opus 5.5 (Fable outage),
+  APPROVE-WITH-FIXES, all taken. Filed: `a-limb-refusal-can-exist-without-its-location` (P3).

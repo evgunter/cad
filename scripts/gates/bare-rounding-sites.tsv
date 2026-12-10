@@ -114,6 +114,7 @@ crates/geom-brep/tests/review_r1_rational_probes.rs	test	1	oracle
 crates/geom-brep/tests/span_reach_hunt.rs	test	1	oracle
 crates/geom-brep/tests/tori_coincide.rs	test	1	oracle
 crates/geom-brep/tests/torus_doors_ssi.rs	test	1	oracle
+crates/geom/src/cover/chart_rows.rs	test	1	oracle
 crates/geom/src/cover/tests.rs	test	6	oracle
 crates/geom/src/cover/tests/gauge_rows.rs	test	7	oracle
 crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
@@ -241,6 +242,7 @@ crates/topo/src/separation.rs	prod	1	re-pose
 crates/topo/src/solid_contain.rs	prod	5	re-pose
 crates/topo/src/spline_region_rows.rs	test	45	oracle
 crates/topo/src/spline_trim.rs	prod	36	re-pose,door
+crates/topo/src/spline_trim.rs	test	2	oracle
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose

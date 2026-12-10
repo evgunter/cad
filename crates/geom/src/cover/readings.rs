@@ -1,6 +1,7 @@
 //! **Geom's readings of the region an entity can occupy**: a bounded
-//! carrier whole ([`Surface::cover`], [`Curve3::cover`]) and a curve
-//! over a span ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
+//! carrier whole ([`Surface::cover`], [`Curve3::cover`]), a carrier over
+//! a chart rectangle ([`Surface::cover_over`]) and a curve over a span
+//! ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
 //! and the only kind matches a cover has: a kind added to either enum
 //! does not compile until its arm says what region it occupies.
 //!
@@ -59,6 +60,71 @@ impl<T: Real> Surface<T> {
             }
             Surface::Nurbs(patch) => net(entity, patch.control()),
             Surface::Approx(approx) => net(entity, approx.fit().control()),
+        }
+    }
+
+    /// **The region the carrier occupies over the chart rectangle
+    /// `u × v`**: the carrier read in its own frame, so the region, and
+    /// every bound read off it, is the same in every rigid pose of the
+    /// carrier, to rounding. Read along a box of directions at
+    /// `Interval`, its support holds every member's and is loose by
+    /// about the box's width times the rectangle's reach.
+    ///
+    /// - A plane's rectangle is the parallelogram its four corners span
+    ///   ([`Cover::net`], their convex hull).
+    /// - A cylinder's or a cone's is its ruled rectangle
+    ///   ([`Cover::ruled`]): the convex hull of its two iso-`v` arcs,
+    ///   the cone's apex an arc of radius zero.
+    /// - A sphere's, a torus's or a spindle sheet's is its patch
+    ///   ([`Cover::patch`]), whose support holds at either sign of the
+    ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spline's is its whole control net, as [`Self::cover`]: a
+    ///   restricted net is its chart's own reading
+    ///   (`NurbsSurface::rect_net`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::cover`] for a spline; [`Unknown::NonFinite`] for an
+    /// analytic datum or a window end that is not a finite number.
+    pub fn cover_over(&self, u: ParamWindow<T>, v: ParamWindow<T>) -> Covered<T> {
+        let entity = Entity::Surface(self.kind());
+        let finite = |cover: Option<Cover<T>>| {
+            cover.ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
+        };
+        let ruled = |frame: &crate::Frame<T>, at: &dyn Fn(T) -> (T, T)| {
+            Cover::ruled(frame, [at(v.lo), at(v.hi)], u)
+        };
+        match self {
+            Surface::Plane { frame } => {
+                let corner = |a: T, b: T| frame.origin() + frame.u_ref() * a + frame.v_ref() * b;
+                finite(Cover::net(vec![
+                    corner(u.lo, v.lo),
+                    corner(u.hi, v.lo),
+                    corner(u.hi, v.hi),
+                    corner(u.lo, v.hi),
+                ]))
+            }
+            Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
+            Surface::Cone { frame, half_angle } => {
+                let (sin, cos) = half_angle.sin_cos();
+                finite(ruled(frame, &|v| (v * cos, v * sin)))
+            }
+            Surface::Sphere { frame, radius } => {
+                finite(Cover::patch(frame, (T::zero(), radius.get()), Some(u), v))
+            }
+            Surface::Torus { frame, ring } => finite(Cover::patch(
+                frame,
+                (ring.major_radius(), ring.minor_radius()),
+                Some(u),
+                v,
+            )),
+            Surface::Spindle { frame, sheet } => finite(Cover::patch(
+                frame,
+                (sheet.major_radius(), sheet.minor_radius()),
+                Some(u),
+                v,
+            )),
+            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 

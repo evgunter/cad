@@ -20,17 +20,16 @@
 //!   angular radius 0.4 about `y` on the sphere, both its cones going
 //!   into the ball: the keel as built, turned 0.3 about `x` and 1 about
 //!   `z`, the rim inside the `y > 0` lune, a closed circle there; turned
-//!   1.2 about `x`, the rim across both seam meridians, three arcs over
-//!   two lunes (the keel's own vertex one of their ends), each lune
-//!   divided. The same keel turned 1.2 about `x` in the ball revolved
-//!   about `y`, whose one sphere face wraps its seam meridian, holds the
-//!   rim off the seam. Where a rim's arc ends on a seam meridian the face
-//!   holds as its wrap edge (the poled ball's keel turned 1.2, the
-//!   revolved ball's turned 0.3), the end joins at the pass of the
-//!   face's loop on its side, and a later arc's reading in the face
-//!   refuses: its region's ray walk settles no path
-//!   (`Unread(Curved(RegionRayExhausted))`,
-//!   `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`).
+//!   1.2 about `x`, the rim across the face's seam meridian, two arcs
+//!   between the keel's own vertex and the crossing, the face divided.
+//!   The same keel turned 1.2 about `x` in the ball revolved about `y`,
+//!   whose one sphere face wraps its seam meridian, holds the rim off the
+//!   seam. Where a rim's arc ends on a seam meridian the face holds as
+//!   its wrap edge (the poled ball's keel turned 1.2, the revolved ball's
+//!   turned 0.3), the end joins at the pass of the face's loop on its
+//!   side, and the first arc leaves a slit that the later arc's reading
+//!   in the face reads through (`topo`'s `region::mark_slits`): two
+//!   edge–edge records, the face divided.
 //! - **A rim whose vertex lies on a wrap edge divides its face.** The
 //!   tube of radii 1 and 2 about `y` less the full revolve of the
 //!   triangle `(1, .5), (1.2, .7), (1.2, .3)`, its apex sweeping a closed
@@ -239,65 +238,48 @@ fn a_rim_on_a_sphere_divides_its_face() {
         tol(),
     );
     let spun = finished("the spun ball", spun, tol());
-    // `None`: the rim's arc ends on the face's wrap edge, and a later
-    // arc's reading in the face refuses its region's ray walk.
+    // Two records where the rim crosses the face's wrap edge: its own
+    // vertex and the crossing cut it into two arcs.
     for (what, ball, axis, angle, pairs) in [
-        ("the ball", &poled, Vec3::unit_x(), 0.0, Some(1)),
+        ("the ball", &poled, Vec3::unit_x(), 0.0, 1),
         (
             "the ball, the keel turned 0.3 about x",
             &poled,
             Vec3::unit_x(),
             0.3,
-            Some(1),
+            1,
         ),
         (
             "the ball, the keel turned 1 about z",
             &poled,
             Vec3::unit_z(),
             1.0,
-            Some(1),
+            1,
         ),
         (
             "the ball, the keel turned 1.2 about x",
             &poled,
             Vec3::unit_x(),
             1.2,
-            None,
+            2,
         ),
         (
             "the spun ball, the keel turned 1.2 about x",
             &spun,
             Vec3::unit_x(),
             1.2,
-            Some(1),
+            1,
         ),
         (
             "the spun ball, the keel turned 0.3 about x",
             &spun,
             Vec3::unit_x(),
             0.3,
-            None,
+            2,
         ),
     ] {
         let keel = turned("the keel", &keel, axis, angle);
-        match pairs {
-            Some(pairs) => divides(what, ball, &keel, volume, pairs),
-            None => {
-                let r = subtract(ball, &keel, tol()).map(drop);
-                assert!(
-                    matches!(
-                        &r,
-                        Err(BooleanError::EdgeInFace {
-                            gap: EdgeInFaceGap::Unread(Some(topo::ContainError::Curved(
-                                topo::PointInSolidError::RegionRayExhausted { .. }
-                            ))),
-                            ..
-                        })
-                    ),
-                    "{what}: {r:?}, not the region walk's exhaustion"
-                );
-            }
-        }
+        divides(what, ball, &keel, volume, pairs);
     }
 }
 
