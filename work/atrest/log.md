@@ -371,3 +371,9 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - The redesign is bit-identical to main in the value channel at all three ε. But it lets a near-degenerate pair's 1/a Newton motion reach the least at near-triple points (up to 5.5e6 at default ε), and it freezes a kink silently when its run is in band.
   - The fix pass takes the row's own closing criterion: carry a tangent only where it is decided (a stationary point or end; exactly two nearest pieces with a decided kink), and **forfeit it per E9** everywhere else (3+ nearest, a kink in band), never picking one by candidate order.
   - **Class:** each round's fix minted the next instance of "an undecided configuration lends a tangent"; R1's S11 and R2's S10 both name it. A third review follows the pass.
+- 2026-12-10 — (ATREST orchestrator) **#8797's R3 (Fable 5.2) turns the remaining question into a design fork.**
+  - M1, a real bug that gets fixed regardless: an edge's line is two opposite rays, so a centred clear crossing forfeits a smooth tangent.
+  - M2: forfeiting at a kink (exact contact; in-band runs) collides with ratified text. `docs/ERROR-DESIGN.md` keeps the Dual kink conventions NOT reopened (E4), and `stackup.rs`'s module doc says `min`/`max` at a tie report a finite one-sided `Derivative`.
+  - What a link's least reports where its tangent is undecided goes to a designer pair (draws on `analysis/design-fork/a-links-least-where-its-tangent-is-undecided`: two-designer arm), then to Ev.
+  - The lane meanwhile fixes M1 and the tests, and files the order-fold class (`face_reads_edge` too) as its own row.
+  - Ev merged #8846 (discipline §8, the per-row skip door) on 2026-12-10.
