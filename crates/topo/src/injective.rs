@@ -15245,7 +15245,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 const RATE_HALVINGS: i32 = 6;
 
 /// **The axis across zero side `s` where halving it would sign the
-/// departure rate** that `s`'s cell straddles ([`signed_or_halved`]):
+/// departure rate** that `s`'s cell straddles ([`apart_or_halved`]):
 /// where the rate on `s` itself, its centred form along `s`
 /// ([`rates_on`] over the side), clears zero by more than the rate's own
 /// spread across the cell (`n·Φ_ww` times its width) halved
@@ -15997,20 +15997,19 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
-    signed_or_halved(psi, on, p, against, band).ok()
+    signed_or_straddled(psi, on, p, against, band).ok()
 }
 
 /// [`sign_on`], and where it reads no side because a departure's rate
-/// straddles zero, the axis across the zero side whose halving would sign
-/// it ([`halving_across`]): `Err(Some(axis))`. Every other failure is
-/// `Err(None)`.
-fn signed_or_halved(
+/// straddles zero, that zero side: `Err(Some(side))`. Every other failure
+/// is `Err(None)`.
+fn signed_or_straddled(
     psi: &Psi,
     on: Option<&On>,
     p: &Presented<'_>,
     against: Option<&Presented<'_>>,
     band: Band,
-) -> Result<Departs, Option<Axis>> {
+) -> Result<Departs, Option<Side>> {
     let read = |s: Side| side_on(psi, p, s, band);
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
@@ -16032,7 +16031,7 @@ fn signed_or_halved(
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
         let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm())).ok_or_else(|| halving_across(psi, p, s))
+        departing(rate / (grad_norm * p.leaving(s).norm())).ok_or(Some(s))
     };
     match &p.zero {
         Zero::None => interval_sign_as(
@@ -16849,16 +16848,41 @@ fn notch_apart(
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
-    sep: (Psi, On),
+    (psi, on): (Psi, On),
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    apart_or_halved(qx, qy, sep, extent, band).is_ok()
+    match (
+        sign_on(&psi, Some(&on), qx, Some(qy), band),
+        sign_on(&psi, Some(&on), qy, Some(qx), band),
+    ) {
+        (Some(a), Some(b)) => signed_apart(a, b, &psi, extent, band),
+        _ => false,
+    }
+}
+
+/// Two pieces' readings under `psi` part them: on opposite sides, and
+/// either one more than the band off it ([`Departs::Clear`]) and the
+/// other on its far side, or the two parted at the band over `extent`
+/// ([`parts`]).
+fn signed_apart(
+    a: Departs,
+    b: Departs,
+    psi: &Psi,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    a.side() == flip(b.side())
+        && match (a, b) {
+            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
+            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], psi, extent, band),
+        }
 }
 
 /// [`read_apart`], and where one piece is signed and the other's
-/// departure rate straddles zero, what the walk would halve to sign it
-/// ([`signed_or_halved`]): that piece's side and the axis named.
+/// departure rate straddles zero ([`signed_or_straddled`]), what the walk
+/// would halve to sign it: that piece's face and the axis across its zero
+/// side, where [`halving_across`] names one.
 fn apart_or_halved(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
@@ -16866,26 +16890,21 @@ fn apart_or_halved(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> Result<(), Option<Refine>> {
-    let halve = |side, axis| {
-        Err(Some(Refine {
+    let halve = |side, q: &Presented<'_>, s| {
+        Err(halving_across(&psi, q, s).map(|axis| Refine {
             side,
             axis: Some(axis),
         }))
     };
     match (
-        signed_or_halved(&psi, Some(&on), qx, Some(qy), band),
-        signed_or_halved(&psi, Some(&on), qy, Some(qx), band),
+        signed_or_straddled(&psi, Some(&on), qx, Some(qy), band),
+        signed_or_straddled(&psi, Some(&on), qy, Some(qx), band),
     ) {
-        (Ok(a), Ok(b)) if a.side() == flip(b.side()) => match (a, b) {
-            // One face is more than the band off the separator and the
-            // other on its far side.
-            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Ok(()),
-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band)
-                .then_some(())
-                .ok_or(None),
-        },
-        (Err(Some(axis)), Ok(_)) => halve(Which::First, axis),
-        (Ok(_), Err(Some(axis))) => halve(Which::Second, axis),
+        (Ok(a), Ok(b)) => signed_apart(a, b, &psi, extent, band)
+            .then_some(())
+            .ok_or(None),
+        (Err(Some(s)), Ok(_)) => halve(Which::First, qx, s),
+        (Ok(_), Err(Some(s))) => halve(Which::Second, qy, s),
         _ => Err(None),
     }
 }
