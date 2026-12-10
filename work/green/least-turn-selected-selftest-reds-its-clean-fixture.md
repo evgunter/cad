@@ -2,8 +2,12 @@
 id: least-turn-selected-selftest-reds-its-clean-fixture
 kind: issue
 title: least-turn-selected.sh --selftest reds its own clean fixture: CALLERS pins crates/editor-core/src/mate/value.rs, which the fixture does not plant, so the nightly gate-selftests job is red
-status: open
+status: review
 opened: 2026-11-22
+priority: P2
+cost: E
+branch: green/main-reds-1210
+pr: 8884
 ---
 
 

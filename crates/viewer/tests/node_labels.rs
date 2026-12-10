@@ -382,11 +382,100 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     );
 }
 
+/// **The creations sampled below**, by a match with no wildcard arm: a
+/// `SessionOp` variant added anywhere stops this file building, so the
+/// PR that adds it edits this file, which puts the slow row below on
+/// that PR's gate rather than leaving it to the nightly. A creating
+/// variant goes in the first arm and gets a sample in the row.
+fn sampled_creation(op: &SessionOp) -> bool {
+    match op {
+        SessionOp::AddProfile { .. }
+        | SessionOp::AddDatum { .. }
+        | SessionOp::DrawOnFace { .. }
+        | SessionOp::AddExtrude { .. }
+        | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
+        | SessionOp::AddBoolean { .. }
+        | SessionOp::AddSplit { .. }
+        | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
+        | SessionOp::AddAssertion { .. }
+        | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
+        | SessionOp::Place { .. }
+        | SessionOp::AddPattern { .. }
+        | SessionOp::AddFusedPattern { .. }
+        | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
+        | SessionOp::AddChamfer { .. }
+        | SessionOp::AddPart { .. }
+        | SessionOp::AddInstance { .. } => true,
+        SessionOp::AddMate { .. }
+        | SessionOp::SetBundle { .. }
+        | SessionOp::Select(_)
+        | SessionOp::Follow(_)
+        | SessionOp::Hover(_)
+        | SessionOp::DeleteNode { .. }
+        | SessionOp::RemoveConstraint { .. }
+        | SessionOp::IntoOwnSpace { .. }
+        | SessionOp::SetSlot { .. }
+        | SessionOp::SetSlotVariable { .. }
+        | SessionOp::DeclineOffer { .. }
+        | SessionOp::ProveRange { .. }
+        | SessionOp::SetSlotUnit { .. }
+        | SessionOp::SetSlotExpression { .. }
+        | SessionOp::SetVariable { .. }
+        | SessionOp::SetVariableUnit { .. }
+        | SessionOp::SetVariableText { .. }
+        | SessionOp::DeclareVar { .. }
+        | SessionOp::RenameVar { .. }
+        | SessionOp::DeleteVar { .. }
+        | SessionOp::BeginGesture { .. }
+        | SessionOp::BeginVariableGesture { .. }
+        | SessionOp::PreviewGesture { .. }
+        | SessionOp::CommitGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::CommitVariableGesture { .. }
+        | SessionOp::CancelGesture
+        | SessionOp::Undo
+        | SessionOp::Redo
+        | SessionOp::CancelEvaluation
+        | SessionOp::StopRange
+        | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
+        | SessionOp::Open(_)
+        | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
+        | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
+        | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
+        | SessionOp::SetSpaceHidden { .. }
+        | SessionOp::BeginFreeMove { .. }
+        | SessionOp::PreviewFreeMove { .. }
+        | SessionOp::CommitFreeMove { .. }
+        | SessionOp::CancelFreeMove
+        | SessionOp::NewDocument { .. }
+        | SessionOp::EditProfile { .. }
+        | SessionOp::AcceptPartVersion { .. }
+        | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
+        | SessionOp::SetProduct { .. }
+        | SessionOp::AddToProduct { .. }
+        | SessionOp::RepointPlacements { .. }
+        | SessionOp::CreateLabelled { .. } => false,
+    }
+}
+
 /// **Every creating op, labelled, is one undo** — whichever commit door
 /// it takes, since every door stages its run through one recorder.
 /// The sample set is held to `SessionOp::creates_a_node` through the
 /// gesture table's every-op roster: a creation added there and not
-/// sampled here is red.
+/// sampled here is red, and [`sampled_creation`] makes the PR that adds
+/// it run this row.
 #[test]
 fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     use common::{ang, asm, len};
@@ -567,6 +656,23 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "image",
     );
+    // The mirror at a pattern, taken once per member.
+    run(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: pattern.into(),
+            plane: viewer::session::ToolPlane::Face(FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: block,
+                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                },
+                node: block,
+                body: 0,
+            }),
+        }),
+        "images",
+    );
     run(
         &mut session,
         SessionOp::AddAssertion {
@@ -730,7 +836,14 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let roster: std::collections::BTreeSet<String> =
         crate::gesture_table::every_op(block, &dir.join("unused.pncad"))
             .iter()
-            .filter(|op| op.creates_a_node())
+            .filter(|op| {
+                assert_eq!(
+                    sampled_creation(op),
+                    op.creates_a_node(),
+                    "{op:?}: sampled_creation says whether it creates"
+                );
+                op.creates_a_node()
+            })
             .map(|op| format!("{:?}", std::mem::discriminant(op)))
             .collect();
     std::fs::remove_dir_all(&dir).expect("the roster directory is removable");

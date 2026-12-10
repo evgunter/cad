@@ -4521,6 +4521,7 @@ MEMBERS_NOT_BOUND = {
     "Piece::family": INTERIOR,
     "Piece::read": INTERIOR,
     "Piece::table": INTERIOR,
+    "Piece::through": INTERIOR,
     # The document a report was taken of, which the kernel's `render`
     # checks it is handed. Python's `McReport` holds that document
     # itself and renders from it, so there is no second document to
