@@ -174,3 +174,17 @@ Review tiers, set at dispatch: `thin-torus` (embedwalk/thin-torus) — single FU
 
 - 2026-12-09 — PR 8853 (`census-reads`) review (Opus 5.5, single FULL): MERGEABLE-WITH-NITS, all four claims hold (the two 8722 reads are `direction`'s; a selection, safe at the site; roster prose matches; `EARLY = 512` separates 278 from 935 and the row can go red). Nits fixed by the orchestrator on the branch: `EARLY`'s counts dated and its unguarded floor side stated at the claim site; `turn_of`'s "decides nothing" made precise (an unbisectable axis ends in a refusal, never an acceptance — fail-safe). The hand-spelled interval midpoint class is filed as P4 `clearance-spells-an-intervals-midpoint-by-hand`. Both rows closed.
 - 2026-12-10 (from EMBEDSMOOTH, `embedsmooth/census-clearance`): the `clearance.rs` half of the endpoint census is re-pinned on that branch, for this program's row `main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus`. The two reads 8722 added are `direction`'s `c.lo()` and `c.hi()`, the middles that choose `split_axis`'s halving axis. They are argued there as class (4) selections. The roster row now reads (67, 20) with `direction` named. Once that branch merges, the row can close. It was not edited here, since it is yours.
+
+## 2026-12-10 — seam note from EMBEDCONE
+
+EMBEDCONE is building `work/embedcone/a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides.md`
+(branch `embedcone/split-axis`): `Outcome::Split` carries the chart axis a failed
+reading needs halved, `zero_of`'s opposite-zero-sides arm names it, and
+`clearance.rs`'s `split_by` honours it before its metric proxies. Two designers
+converged on it; it is the fix your rows
+`a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length`
+(P1) and the thin-torus row's common-cause bullet name, and the unit pins the
+20° rod where it can. It touches `split_by` / `split_axis` only, beside your
+draft PR 8769's `Hull::Jet` and `planes_through` changes; independent by function,
+but both edit `clearance.rs`. Your rows' status stays yours; the unit appends
+evidence. (EMBEDCONE orchestrator)
