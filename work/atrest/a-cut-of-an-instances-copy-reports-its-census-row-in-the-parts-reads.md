@@ -37,15 +37,29 @@ that changes one of a part's pieces re-decides that piece's meetings
 (and so owes the row in names the host can write), or carries the
 part's decision through, is the question this row has to settle.
 
-The interference half of the same census is read by var too: an
-`InterferenceFinding` between a part's pieces under a cut computes its
-`quieting` and `FaceSite`s off the part's reads in the host
-(`checks/at_rest.rs`), which, where the host's ids collide with the
-part's (ids are not document-scoped), read the host's own bodies.
-Not witnessed by a row yet.
+An overlap between a part's pieces under a cut is reported the same
+way: an `InterferenceFinding` whose copies carry `through`, loud and
+offering no `quieting` (`checks/at_rest.rs`, `localize`), so the host
+again has no assertion that can quiet it.
+
+Two more surfaces read the same gap:
+
+- N1's recourse words (`Recourse::Assert`, said by the finding) tell the
+  user to assert the coincidence or the gap, which the host cannot write
+  over a part's cells.
+- pncad-py projects neither `CopyRef::node` nor `CopyRef::through`
+  (`crates/pncad-py/src/py/checks.rs`, `copies`; `py/assembly.rs`), so a
+  Python reader cannot tell a part's row from the host's, nor where it
+  was found.
 
 ## Done when
 
-The cut of an instance's copy reports the part's seat once, under a
-subject the host can speak and an assertion it can write, or the
-design names why the second report is owed.
+All of these hold, each pinned by a row:
+
+- the part's seat under a cut of an instance's copy is reported once,
+  or the design names why the second report is owed;
+- a row or an overlap between a part's pieces is said under a subject
+  the host can speak, and either an assertion the host can write quiets
+  it or the finding says where it can be quieted (the part);
+- its recourse words name an act the host can take;
+- pncad-py projects `CopyRef::node` and `CopyRef::through`.

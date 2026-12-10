@@ -1119,6 +1119,18 @@ pub struct CopyRef {
     pub through: Option<crate::RecipeNodeId>,
 }
 
+impl CopyRef {
+    /// **The instance a row or an overlap between `a` and `b` entered
+    /// through**, where it is between a part's pieces: either copy's
+    /// [`Self::through`]. Such a pair is spelled in the part's document,
+    /// so no assertion of this one is offered for it or matched to it.
+    /// The one test every reader of a part's pair asks.
+    #[must_use]
+    pub fn pair_through(a: Self, b: Self) -> Option<crate::RecipeNodeId> {
+        a.through.or(b.through)
+    }
+}
+
 /// **A face of a copy**, as the copy's own name table spells it, which
 /// is the name a selection of the copy reads.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1895,7 +1907,6 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
-    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     // A quiet finding must not carry a verdict nothing checked: every
     // undecided verdict on the pair names faces of the component it
     // rides, which its containment check covered.
@@ -1929,6 +1940,25 @@ fn localize(
         let face = keyed_by(name, copy.var).unwrap_or(name).clone();
         Some(FaceSite { copy, face })
     };
+    // A pair of a part's pieces is spelled in the part's document: no
+    // assertion of this one quiets it, or is offered for it.
+    if CopyRef::pair_through(copy_ref(a), copy_ref(b)).is_some() {
+        return components
+            .iter()
+            .map(|component| {
+                let mut faces = component
+                    .sources
+                    .iter()
+                    .map(|&source| site(source))
+                    .collect::<Option<Vec<_>>>()?;
+                faces.sort();
+                faces.dedup();
+                Some(finding(Overlap::Bounded { faces }, None, None))
+            })
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_else(|| unlocalized(Unlocalized::Unnamed));
+    }
+    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     for (i, (component, verdict)) in components.iter().zip(verdicts).enumerate() {
         let Some(mut faces) = component
             .sources

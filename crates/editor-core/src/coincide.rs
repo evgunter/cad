@@ -396,8 +396,10 @@ pub enum Origin {
     Piece(RecipeNodeId, ProfileEdgeRef),
 }
 
-/// **Why the walk reached no construction.** Each arm names the node
-/// it stopped at.
+/// **Why the walk reached no construction.** Each arm names where it
+/// stopped: a node, the read no live operation outputs
+/// ([`Self::Unread`]), or the instance a part's cell entered through
+/// ([`Self::InAPart`]), whose part the walk does not enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unwalked {
     /// The read passes this node, which neither carries the name

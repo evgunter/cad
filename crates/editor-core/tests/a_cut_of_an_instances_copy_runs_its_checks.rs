@@ -251,3 +251,178 @@ fn a_cut_of_a_pick_of_an_instances_piece_runs_its_checks() {
         "the cut's census over the seat reports the one meeting"
     );
 }
+
+/// An instance inside a part inside the host: the outermost instance is
+/// the one the seat's pieces entered the host through.
+#[test]
+fn a_cut_of_a_copy_of_an_instance_of_a_part_that_instances_the_seat() {
+    let (mut store, seat) = seat_part("nested-seat");
+    let (mid, inner) = instance(doc("nested-mid"), seat);
+    let mid = set_product(&mid, inner);
+    let mid = store.insert(mid, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, cut, i) = cut_of_a_copy(doc("nested-host"), mid);
+    assert_eq!(census_rows_between_copies(&host, &opts, (cut, i)), 1);
+}
+
+/// An intersect over a copy of the instance takes the seat piece by
+/// piece too.
+#[test]
+fn an_intersect_of_a_copy_of_an_instance_runs_its_checks() {
+    let (store, part) = seat_part("meet-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(doc("meet-host"), part);
+    let (host, big) = block(host, [0.0; 2], 0.9, 5.0);
+    let (host, big) = put(host, fixture::stood(big));
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, meet) = put(
+        host,
+        Node::Intersect {
+            members: Bodies::spelled(vec![
+                editor_core::BodyRead::plain(Operand::Node(placed)),
+                editor_core::BodyRead::plain(Operand::Node(big)),
+            ]),
+        },
+    );
+    let host = set_product(&host, meet);
+    assert_eq!(census_rows_between_copies(&host, &opts, (meet, i)), 1);
+}
+
+/// A cut by two tools folds its members, piece by piece.
+#[test]
+fn a_cut_of_a_copy_of_an_instance_by_two_tools_runs_its_checks() {
+    let (store, part) = seat_part("two-tools-part");
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, i) = instance(doc("two-tools-host"), part);
+    let (host, t1) = tool(host);
+    let (host, t2) = block(host, [-0.8, -0.8], 0.1, 0.1);
+    let (host, t2) = put(host, fixture::stood(t2));
+    let (host, placed) = put(host, fixture::stood(i));
+    let (host, cut) = put(
+        host,
+        Node::Subtract {
+            from: placed.into(),
+            tool: Bodies::spelled(vec![
+                editor_core::BodyRead::plain(Operand::Node(t1)),
+                editor_core::BodyRead::plain(Operand::Node(t2)),
+            ]),
+        },
+    );
+    let host = set_product(&host, cut);
+    assert_eq!(census_rows_between_copies(&host, &opts, (cut, i)), 1);
+}
+
+/// The seat with the bolt sunk into the plate: the two overlap.
+fn clash_edits(d: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (d, plate) = block(d, [0.0; 2], 1.0, 0.2);
+    let (d, plate) = put(d, fixture::stood(plate));
+    let (d, bolt) = block(d, [0.0; 2], 0.2, 1.0);
+    let (d, bolt) = fixture::slid(d, plate, bolt, [0.0, 0.0, 0.1]);
+    (d, bolt, plate)
+}
+
+/// The part whose seat clashes, `host` cutting a copy of its instance:
+/// the interference findings between the part's pieces, each asserted
+/// loud and offering no assertion, since none of the host's reads its
+/// faces. Returns how many there are.
+fn clash_under_a_cut(label: &str, host: ProfileDoc) -> usize {
+    let (part, pbolt, pplate) = clash_edits(doc(label));
+    let (part, seat) = assembled(part, &[pbolt, pplate]);
+    let part = set_product(&part, seat);
+    let mut store = fixture::resolver::PartStore::default();
+    let part = store.insert(part, Tol::witness());
+    let opts = fixture::resolver::with_resolver(store);
+    let (host, _, i) = cut_of_a_copy(host, part);
+    let ev = run(&host, &opts);
+    let report = editor_core::run_checks(
+        &host,
+        &ev,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let mut overlaps = 0;
+    for f in &report.findings {
+        let CheckEvidence::Interference { finding } = &f.evidence else {
+            continue;
+        };
+        if editor_core::CopyRef::pair_through(finding.a, finding.b).is_none() {
+            continue;
+        }
+        assert_eq!(
+            (finding.a.through, finding.b.through),
+            (Some(i), Some(i)),
+            "both pieces entered through the instance: {f:?}"
+        );
+        assert!(
+            finding.is_loud() && finding.quieting.is_none(),
+            "an overlap of a part's pieces is loud and offers no assertion: {f:?}"
+        );
+        overlaps += 1;
+    }
+    overlaps
+}
+
+#[test]
+fn an_overlap_of_a_parts_pieces_under_a_cut_offers_no_assertion() {
+    assert!(
+        clash_under_a_cut("clash-part", doc("clash-host")) > 0,
+        "the bolt sunk into the plate overlaps it"
+    );
+}
+
+/// The same in a host whose own first bodies share the part's ids.
+#[test]
+fn an_overlap_of_a_parts_pieces_in_a_host_sharing_its_ids_offers_no_assertion() {
+    let (host, _, _) = clash_edits(doc("clash-fork-host"));
+    assert!(
+        clash_under_a_cut("clash-fork-part", host) > 0,
+        "the bolt sunk into the plate overlaps it"
+    );
+}
+
+/// A cut of a copy of this document's own seat: each at-rest row's
+/// first copy is found at the operation its read is the output of,
+/// entered through no instance.
+#[test]
+fn a_cut_of_a_copy_of_a_local_seat_finds_each_copy_at_its_operation() {
+    let (d, bolt, plate) = seat_edits(doc("cut-of-a-local-seat"));
+    let (d, seat) = assembled(d, &[bolt, plate]);
+    let (d, t) = tool(d);
+    let (d, placed) = put(d, fixture::stood(seat));
+    let (d, cut) = put(
+        d,
+        Node::Subtract {
+            from: placed.into(),
+            tool: t.into(),
+        },
+    );
+    let d = set_product(&d, cut);
+    let ev = run(&d, &editor_core::EvalOptions::default());
+    let product = editor_core::product_recorded(&d, &ev, Tol::witness())
+        .unwrap_or_else(|e| panic!("the product gathers: {e}"));
+    let rows: Vec<_> = product
+        .coincidences
+        .iter()
+        .chain(
+            product
+                .assembles
+                .iter()
+                .filter_map(|g| g.gather.as_ref().ok())
+                .flat_map(|g| g.coincidences.iter()),
+        )
+        .collect();
+    assert!(
+        !rows.is_empty(),
+        "the cut's census meets the bolt on the plate"
+    );
+    for r in rows {
+        let (a, b) = r.copies;
+        assert_eq!(
+            [(Some(a.node), a.through), (Some(b.node), b.through)],
+            [(d.operation_of(a.var), None), (d.operation_of(b.var), None)],
+            "a copy of this document is found at its read's operation: {r:?}"
+        );
+    }
+}

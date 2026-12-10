@@ -188,9 +188,13 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
 
     /// **This, as an instance `through` carries it**: every piece at
     /// every depth, and each member's, is a part's piece entered through
-    /// `through` ([`super::Piece::through`]).
+    /// `through` ([`super::Piece::through`]). The part's census is its
+    /// own door's, keyed by a node of the part's document, so none rides
+    /// in: what it decided is carried as the part's findings
+    /// ([`Self::findings`]).
     pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
         Self {
+            census: None,
             pieces: self.pieces.as_ref().map(|pieces| {
                 Arc::new(super::Pieces {
                     by: pieces.by,

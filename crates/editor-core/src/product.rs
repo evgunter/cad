@@ -1234,7 +1234,11 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     let mut sources: Vec<Source<T>> = Vec::new();
     for piece in &pieces.pieces {
         // A part's piece is read in the part's document, so it is the
-        // door's, which censused it here.
+        // door's, which censused it here. A piece of this document is
+        // read through one of the door's operands, which resolves while
+        // the door's value is this document's; a read that does not (a
+        // kept census asked of a document edited inside its cone) is
+        // the door's too.
         let at = match piece.through {
             Some(_) => node,
             None => doc.read_operation(piece.read).unwrap_or(node),

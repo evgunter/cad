@@ -502,6 +502,19 @@ pub enum FindingSubject {
     Var(crate::VarId),
 }
 
+impl FindingSubject {
+    /// **The instance a row between a part's pieces entered through**
+    /// ([`crate::checks::at_rest::CopyRef::pair_through`]); `None` for
+    /// any other subject.
+    #[must_use]
+    pub fn through_a_part(&self) -> Option<RecipeNodeId> {
+        match *self {
+            Self::Copies { a, b } => crate::checks::at_rest::CopyRef::pair_through(a, b),
+            _ => None,
+        }
+    }
+}
+
 /// A copy as a finding says it: its placement's output, and its member
 /// where the placement defines several.
 fn copy_said(
@@ -1715,7 +1728,7 @@ pub(crate) struct DoorRow {
 /// cells, a node's or an at-rest one, is quiet under the row half of
 /// the quieting rule ([`at_rest::quiet_row`]), read here, where the
 /// evaluation that decided it is in hand. A row between a part's pieces
-/// ([`in_a_part`]) is spelled in the part's document, where no
+/// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
 /// assertion of this one reads its cells: nothing quiets it, and no
 /// assertion is offered.
 pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
@@ -1776,7 +1789,7 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
         .chain(at_rest.into_iter().map(|r| {
             let (a, b) = r.copies;
             let subject = FindingSubject::Copies { a, b };
-            let asked = match in_a_part(&subject) {
+            let asked = match subject.through_a_part() {
                 Some(_) => DoorRow {
                     row: r.row.clone(),
                     quiet: None,
@@ -1787,16 +1800,6 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
             (subject, a.node, vec![asked])
         }))
         .collect()
-}
-
-/// **The instance a row between a part's pieces entered through**:
-/// either copy's ([`at_rest::CopyRef::through`]); `None` for a subject
-/// of this document's.
-fn in_a_part(subject: &FindingSubject) -> Option<RecipeNodeId> {
-    match subject {
-        FindingSubject::Copies { a, b } => a.through.or(b.through),
-        _ => None,
-    }
 }
 
 /// **A row between a part's pieces, as the door leaves it**: its cells
@@ -1856,13 +1859,13 @@ fn door_findings<P: crate::ProfilePayload>(
     let nodes: Vec<(RecipeNodeId, &[crate::coincide::NamedCoincidence])> = rows
         .iter()
         .zip(&named)
-        .filter(|((subject, _, _), _)| in_a_part(subject).is_none())
+        .filter(|((subject, _, _), _)| subject.through_a_part().is_none())
         .map(|((_, node, _), rows)| (*node, &rows[..]))
         .collect();
     let mut proved = crate::coincide::prove(doc, &nodes, resolver, tol, stop)?.into_iter();
     let proofs: Vec<Vec<crate::coincide::Proof>> = rows
         .iter()
-        .map(|(subject, _, rows)| match in_a_part(subject) {
+        .map(|(subject, _, rows)| match subject.through_a_part() {
             Some(instance) => rows
                 .iter()
                 .map(|asked| left_in_a_part(&asked.row, instance))

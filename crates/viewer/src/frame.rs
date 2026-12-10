@@ -2613,9 +2613,7 @@ fn coincidence_cells(
     };
     // A row between a part's pieces names its cells in the part's
     // document: each selects the instance they entered through.
-    if let FindingSubject::Copies { a, b } = finding.subject
-        && let Some(instance) = a.through.or(b.through)
-    {
+    if let Some(instance) = finding.subject.through_a_part() {
         return row
             .cells
             .iter()
@@ -3636,7 +3634,7 @@ mod tests {
     #[test]
     fn a_checks_row_between_a_parts_pieces_selects_its_nodes() {
         let tol = pncad::geom_core::Tol::witness();
-        let (doc, block, _) = crate::test_support::boss_on_block("part-row", tol);
+        let (doc, block, boss) = crate::test_support::boss_on_block("part-row", tol);
         let foreign = |n: u32| pncad::document::VarId::new(9_000 + n, 0x5eed);
         assert!(
             doc.operation_of(foreign(0)).is_none() && doc.operation_of(foreign(1)).is_none(),
@@ -3646,7 +3644,7 @@ mod tests {
             var: foreign(n),
             member: 0,
             node: block,
-            through: Some(block),
+            through: Some(boss),
         };
         let name = pncad::prelude::StableName {
             kind: EntityKind::Face,
@@ -3672,9 +3670,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(
                 Selection::Node(block),
-                vec![Selection::Node(block), Selection::Node(block)]
+                vec![Selection::Node(boss), Selection::Node(boss)]
             )],
-            "the row selects the node its copy was found at, each cell the instance"
+            "the row selects the node its copy was found at (the block), each cell the instance \
+             it entered through (the boss)"
         );
     }
 
