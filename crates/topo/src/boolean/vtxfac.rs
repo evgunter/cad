@@ -2657,6 +2657,8 @@ struct Fan {
     /// of a corner between two of them the partner's material sees as
     /// one.
     entries: Vec<FanEntry>,
+    /// Each germ of the star, the entry it comes before, the face of the
+    /// operand's that holds it, and the edge it runs along, if any.
     germs: Vec<FanGerm>,
 }
 
@@ -2763,11 +2765,11 @@ impl Fan {
 
     /// **The struts of `arcs` ([`Self::arcs`]) hung at `vertex` of
     /// `body`**, each run on `run_side`, `minted` seeing each with its
-    /// run and whether it dangles. An arc holding no edge hangs in its
-    /// corner before the next edge, or, where an arc after it in that
-    /// corner already hangs there, before that one's strut, as a ring's
-    /// struts at its root do ([`crate::star::hang_ring`]): so struts in
-    /// one corner stand in the order of their arcs.
+    /// run and whether it dangles. The arcs holding no edge in one corner
+    /// come last-in-orbit first ([`Self::arcs`]): the first hangs before
+    /// the corner's next edge, and each later one before the strut hung
+    /// just before it in that corner, so struts in one corner stand in
+    /// the order of their arcs.
     ///
     /// # Errors
     ///
@@ -3027,12 +3029,14 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in one
-/// sector, or an edge neither a half of this operand's rim nor a line
-/// the sweep read a side of, or lying in the cap, in a sector the
-/// partner's rim cuts, where the halves' classes differ. [`BooleanError::ClassificationInvariant`]
-/// where the star's orbit does not turn through the sectors once, or
-/// the class changes where no face pair cuts.
+/// - [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in
+///   one sector; or, in a sector the partner's rim cuts whose halves'
+///   classes differ, an edge that is not a half of this operand's rim
+///   and not a line the sweep read on one side of the partner's cap or
+///   lying in it.
+/// - [`BooleanError::ClassificationInvariant`]: the star's orbit does not
+///   turn through the sectors once, or the class changes where no face
+///   pair cuts.
 #[allow(clippy::type_complexity)]
 fn site_fan<T: Decide>(
     operand: Operand,
@@ -6018,6 +6022,103 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **Two arcs holding no edge in one corner hang in their order**
+    /// ([`Fan::arcs`], [`Fan::hang`]): at a cube's corner, a fan whose two
+    /// runs are each one stand-in in the corner after the same edge, the
+    /// first nearer it. The later arc is hung first, before the next
+    /// edge, and the earlier before its strut, so the struts stand in the
+    /// corner in their arcs' order and neither mint finds its corner
+    /// moved.
+    #[test]
+    fn two_bare_arcs_in_one_corner_hang_in_their_order() {
+        let cube = crate::test_support_fixtures::prism::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            geom_core::Tol::witness(),
+        );
+        let mut body = cube.body;
+        let v = cube.bottom[0];
+        let first = body
+            .half_edges()
+            .find(|(_, h)| h.start == v)
+            .map(|(k, _)| k)
+            .unwrap();
+        let second = body.orbit_step(first).unwrap();
+        let third = body.orbit_step(second).unwrap();
+        assert_eq!(
+            body.orbit_step(third),
+            Some(first),
+            "a cube's corner has three edges"
+        );
+        let entry = |he, real, moved| FanEntry {
+            he,
+            real,
+            inside: moved,
+            moved,
+            on: false,
+        };
+        let face = crate::entity::FaceKey::default();
+        let germ = |i, before| FanGerm {
+            germ: NodeGerm::OnRay(i),
+            before,
+            face,
+            along: None,
+        };
+        let fan = Fan {
+            entries: vec![
+                entry(first, true, false),
+                entry(first, false, true),
+                entry(first, false, false),
+                entry(first, false, true),
+                entry(second, true, false),
+                entry(third, true, false),
+            ],
+            germs: vec![germ(0, 1), germ(1, 2), germ(2, 3), germ(3, 4)],
+        };
+        let runs = [
+            (NodeGerm::OnRay(0), NodeGerm::OnRay(1)),
+            (NodeGerm::OnRay(2), NodeGerm::OnRay(3)),
+        ];
+        let arcs = fan.arcs(&runs).unwrap();
+        assert_eq!(
+            arcs.iter().map(|&(run, _)| run).collect::<Vec<_>>(),
+            [1, 0],
+            "the later arc in the corner first"
+        );
+        let mut struts = BTreeMap::new();
+        fan.hang(
+            &mut body,
+            v,
+            &arcs,
+            NewVertexSide::Above,
+            |run, mint, dangling| {
+                assert!(dangling, "run {run}'s strut dangles");
+                struts.insert(run, [mint.created.he_plus, mint.created.he_minus]);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let struts: BTreeMap<usize, Option<HalfEdgeKey>> = struts
+            .into_iter()
+            .map(|(run, halves)| {
+                let leaving = halves
+                    .into_iter()
+                    .find(|&he| body.get_half_edge(he).is_some_and(|h| h.start == v));
+                (run, leaving)
+            })
+            .collect();
+        let after_first: Vec<_> = core::iter::successors(Some(first), |&he| body.orbit_step(he))
+            .skip(1)
+            .take(3)
+            .map(Some)
+            .collect();
+        assert_eq!(
+            after_first,
+            [struts[&0], struts[&1], Some(second)],
+            "the corner after the first edge holds run 0's strut, run 1's, then the next edge"
+        );
     }
 
     /// **A line lying in the partner's cap is on its bound**: a rod's two

@@ -1955,7 +1955,12 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// The cell of a germ that runs along `edge` ([`super::Locus`]).
+/// The cell of a germ that runs along `edge` ([`super::Locus`]). The
+/// boolean spells that variant here alone: `scripts/gates/engine-leaves.sh`
+/// counts names, and `splitting::containment` declares an unrelated
+/// `OnEdge`, so each spelling of the variant elsewhere would read to it
+/// as this engine naming the other's item. Listing the name `ambiguous`
+/// instead needs a row retiring one of the two, which nothing schedules.
 pub(super) fn germ_along(edge: crate::entity::EdgeKey) -> super::Locus {
     super::Locus::OnEdge(edge)
 }

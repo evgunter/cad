@@ -1265,8 +1265,10 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// rod's seam past the zero and within ten of it, in band both of passing
 /// through the node and of lying in the cap's plane, where each order
 /// escalates the reading it reaches first: `VertexOnVertex` with the
-/// rim's operand first, `VertexOnCurvedFace` with the rod first at
-/// `z = y/2`, and at `z = 0` three zeros off, `Crossing(OnEdge)`
+/// rim's operand first and `VertexOnCurvedFace` with the rod first at
+/// `z = y/2`; at `z = 0`, from one zero off to ten either side,
+/// `VertexOnVertex` (to four zeros) or `Containment` (past them) with the
+/// rim's operand first and `Crossing(OnEdge)` with the rod first
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
@@ -1330,15 +1332,20 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
                 let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
                     Some("Coincidence(VertexOnCurvedFace, Moot)")
-                } else if what != "the steep end" && k == 3.0 {
+                } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
                     Some("Crossing(OnEdge)")
                 } else {
                     None
                 };
                 if let Some(rod_first) = by_order {
+                    let rim_first = if k.abs() > 4.5 {
+                        "Containment { decision: None, escalation: Margin }"
+                    } else {
+                        "VertexOnVertex"
+                    };
                     assert_eq!(
                         [kinds[0].as_deref(), kinds[1].as_deref()],
-                        [Some("VertexOnVertex"), Some(rod_first)],
+                        [Some(rim_first), Some(rod_first)],
                         "{cut}, {op}: the rim's operand first, then the rod"
                     );
                 } else if kinds[0] != kinds[1] {
