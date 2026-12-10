@@ -2,12 +2,13 @@
 id: a-corner-of-two-spline-rows-at-a-trim-crossing-is-read-but-presented-at-no-depth
 kind: issue
 title: The C-prism's reflex inner corner on its spline face, where two General rows meet, is given a reading but presented at no depth, so the pair splits to the depth floor
-status: dispatched
+status: review
 opened: 2026-12-09
 priority: P0
 cost: M
 refs: [a-spline-chart-image-bounding-a-trimmed-spline-face-is-presented-by-no-departure-arm]
 branch: embedsmooth/iso-mint
+pr: 8898
 ---
 
 
