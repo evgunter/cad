@@ -357,7 +357,8 @@ mod real_bodies {
 
     /// **A gap whose least is a tie differentiates through the tie.** The
     /// crossing ridges, the wedge prism 0.01 into the strut and its apex
-    /// raised by a toleranced `k` (nominal 0): the strut is read against
+    /// raised by a toleranced `k` (nominal 0.05, off the prism's symmetry,
+    /// so the gap moves with it): the strut is read against
     /// the ridge's link, and its lowest offset is where the prism's two
     /// faces stand equally far, a kink, so the tie moves with `k`. The
     /// Dual pass's `∂g/∂k` is held to a central difference of the f64
@@ -424,11 +425,13 @@ mod real_bodies {
                 other => panic!("k {k}: the gap refused {other:?}"),
             }
         };
-        let nominal = read(0.0);
+        let k0 = 0.05;
+        let nominal = read(k0);
         assert!(nominal < 0.0, "the strut is in the prism: {nominal}");
         let step = 1e-6;
-        let fd = (read(step) - read(-step)) / (2.0 * step);
-        let (doc, m) = build(0.0);
+        let fd = (read(k0 + step) - read(k0 - step)) / (2.0 * step);
+        assert!(fd.abs() > 1e-3, "the gap moves with k: {fd}");
+        let (doc, m) = build(k0);
         let var = doc.output(m, 0).expect("a measure defines its value");
         let entries = sensitivities(
             &doc,

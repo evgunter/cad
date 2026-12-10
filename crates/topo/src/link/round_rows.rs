@@ -530,9 +530,11 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
 /// a sphere and a cylinder off the axes, each sense, a segment whose
 /// least is interior (convex) or an end (concave), each end moved along
 /// its own direction, at `Dual` against a central difference of the
-/// `f64` reading. The interior least is a smooth stationary point, so
-/// holding its parameter fixed costs the derivative nothing. Red if the
-/// interior candidate's freezing were not the envelope's.
+/// `f64` reading. The convex least is interior, a smooth stationary
+/// point, so holding its parameter fixed costs the derivative nothing;
+/// the concave least is an end. Red if a least is not where its sense
+/// puts it, or the interior candidate's freezing were not the
+/// envelope's.
 #[test]
 fn a_rounds_least_carries_its_total_derivative() {
     let (c, a) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());
@@ -558,6 +560,22 @@ fn a_rounds_least_carries_its_total_derivative() {
         let got = dround
             .lowest_on((dual(x0, d0), dual(x1, d1)))
             .expect("off the axis");
+        let ends = round
+            .offset(x0)
+            .expect("off the axis")
+            .min(round.offset(x1).expect("off the axis"));
+        if convex && got.value > ends - 1e-3 {
+            bad.push(format!(
+                "{what}: the least {} is not interior ({ends})",
+                got.value
+            ));
+        }
+        if !convex && got.value != ends {
+            bad.push(format!(
+                "{what}: the least {} is not an end's ({ends})",
+                got.value
+            ));
+        }
         let step = 1e-6;
         let fd = (at(step) - at(-step)) / (2.0 * step);
         if (got.value - at(0.0)).abs() > 1e-12 {

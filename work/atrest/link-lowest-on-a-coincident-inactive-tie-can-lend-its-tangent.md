@@ -2,16 +2,17 @@
 id: link-lowest-on-a-coincident-inactive-tie-can-lend-its-tangent
 kind: issue
 title: Link::lowest_on: a tie between two pieces that are not nearest, coinciding with the least, can lend the least its tangent
-status: open
+status: closed
 opened: 2026-12-09
-priority: P3
+priority: P2
 cost: M
+closed: 2026-12-09
 ---
 
 
 Found by the ATREST lane on `atrest/link-lowest-on-tie-tangent` (the
 fix for `link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term`).
-Argued from the code; no row reproduces it.
+Reproduced by the R1 review of PR 8797: it takes one coincidence, not two.
 
 ## What
 
@@ -28,10 +29,7 @@ though, is the wrong locus's. `Dual::min` keeps `self` on equal
 values, and the graft takes the first joined tie, so in that case the
 order of the candidates decides the derivative.
 
-That takes two independent coincidences (an inactive pair's tie on the
-least), so it is non-generic, but CAD parts are symmetric. For
-comparison, the stationary-meets-tie case the fix handles came up in
-both the topo row and the production row.
+It takes one coincidence: an inactive pair's tie on the least.
 
 ## What closing it takes
 
@@ -40,3 +38,15 @@ segment whose least is the `x = z` tie at a point where a farther pair
 also ties. Then either a tie that checks its pair is the nearest
 there, through the band's door, or the tangent forfeited where two
 joined ties disagree (ERROR-DESIGN E9).
+
+## Closed
+
+Closed in PR 8797. `Link::lowest_on` no longer takes a tangent from the
+tie that produced a candidate. At every point candidate it reads which
+pieces are nearest there: each carrier's foot on the sphere of the
+read distance, on the piece. It takes the motion of a crossing pair
+among those pieces. A pair is crossing unless its tie is a double root
+or holds along the whole segment. An inactive pair's tie is not among
+the nearest pieces, so it lends nothing. The witness is
+`link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing`
+(`crates/topo/src/link/cone_oracle.rs`).

@@ -441,6 +441,10 @@ fn at_contact_the_derivative_is_a_faces() {
         assert!(got.deriv.is_finite(), "{what}: derivative {}", got.deriv);
     }
     assert_eq!(on_face.deriv, 1.0, "the top face's normal is `+z`");
+    assert_eq!(
+        crossing.deriv, 1.0,
+        "the crossing's: either face's normal along the lift `(1, 0, 1)`"
+    );
 }
 
 /// **Through a tie the derivative is the total one**: segments through

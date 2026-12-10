@@ -581,14 +581,15 @@ fn beside_a_holes_short_ray_the_offset_reads_its_sign() {
 /// **At contact a derivative is a face's, on knives turned about any
 /// axis**: a vertex on a 90°, 4° or 150° knife edge moved in a direction,
 /// and a segment across the edge moved with it, at `Dual`, for each knife
-/// and its complement, as laid and turned five ways. The turns are a
+/// and its complement, as laid and turned 159 ways. The turns are a
 /// fixed table (this seed's draws): a witness set, not a search. A tie
 /// at contact takes a face's plane, whose derivative is the face's
-/// normal along the move, and the least along a segment is read at its
-/// candidate as a point (the envelope's derivative). Red if a derivative
-/// is not finite or not of a unit's size, or a vertex at exact contact
-/// reads a derivative no face's normal gives (a ray's norm at zero, or a
-/// root's square root at a double root).
+/// normal along the move. The segment lies in the bisector plane of the
+/// two faces, so they stand equally far along all of it and their tie's
+/// root is rounding's ([`Link::lowest_on`]'s derivative). Red if a
+/// derivative is not finite or not of a unit's size, or a vertex at
+/// exact contact reads a derivative no face's normal gives (a ray's norm
+/// at zero, or a root's square root at a double root).
 #[test]
 fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
     type D = Dual<f64>;
@@ -600,7 +601,7 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
     ));
     let mut bad = Vec::new();
     for th in [90.0f64, 4.0, 150.0] {
-        for k in 0..6 {
+        for k in 0..160 {
             let base = knife(th.to_radians());
             let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
             for c in [base.turned(rr), base.complement().turned(rr)] {
@@ -637,5 +638,419 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
         "{} derivatives:\n{}",
         bad.len(),
         bad.join("\n")
+    );
+}
+
+// The Dual lane's derivative of `lowest_on` against differences of the
+// f64 reading: each row tallies what it read and asserts no wrong, huge
+// or missed reading, so a red names its counts.
+
+fn gp<T: Real>(v: V) -> Point3<T> {
+    Point3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z))
+}
+
+fn dp(q: V, d: V) -> Point3<Dual<f64>> {
+    Point3::new(
+        Dual::new(q.x, d.x),
+        Dual::new(q.y, d.y),
+        Dual::new(q.z, d.z),
+    )
+}
+
+#[derive(Default)]
+struct Tally {
+    n: usize,
+    refused: usize,
+    dual_refused: usize,
+    rough: usize,
+    interior: usize,
+    wrong: usize,
+    wrong_interior: usize,
+    huge: usize,
+    value_off: usize,
+    ival_miss: usize,
+    ival_refused: usize,
+    ival_width: f64,
+    notes: Vec<String>,
+}
+
+impl Tally {
+    fn line(&self) -> String {
+        format!(
+            "n {} refused {} dual_refused {} rough {} interior {} wrong {} wrong_interior {} huge {} value_off {} ival_miss {} ival_refused {} ival_width {:e}",
+            self.n,
+            self.refused,
+            self.dual_refused,
+            self.rough,
+            self.interior,
+            self.wrong,
+            self.wrong_interior,
+            self.huge,
+            self.value_off,
+            self.ival_miss,
+            self.ival_refused,
+            self.ival_width
+        )
+    }
+}
+
+type Links = (Link<f64>, Link<Dual<f64>>, Link<Interval>);
+
+fn links(c: &Cone) -> Links {
+    (c.link(), c.link(), c.link())
+}
+
+/// One segment `q0`–`q1`, its ends moved along `d0`, `d1`: the Dual
+/// derivative against differences of the f64 reading.
+fn differentiate(t: &mut Tally, what: &str, l: &Links, q: (V, V), d: (V, V), b: Band) {
+    let (q0, q1) = q;
+    let (d0, d1) = d;
+    t.n += 1;
+    let f = |h: f64| l.0.lowest_on((pt(q0 + d0 * h), pt(q1 + d1 * h)), b);
+    let h = 1e-6;
+    let (Ok(v0), Ok(vp), Ok(vm), Ok(vp2), Ok(vm2)) = (f(0.0), f(h), f(-h), f(2.0 * h), f(-2.0 * h))
+    else {
+        t.refused += 1;
+        return;
+    };
+    let (fwd, bwd) = ((vp - v0) / h, (v0 - vm) / h);
+    let (cen, cen2) = ((vp - vm) / (2.0 * h), (vp2 - vm2) / (4.0 * h));
+    let smooth = (fwd - bwd).abs() < 1e-4 && (cen - cen2).abs() < 1e-4;
+    if !smooth {
+        t.rough += 1;
+    }
+    let ends = match (l.0.offset(pt(q0), b), l.0.offset(pt(q1), b)) {
+        (Ok(a), Ok(c)) => Some(a.min(c)),
+        _ => None,
+    };
+    let interior = v0 < -1e-6 && ends.is_some_and(|e| v0 < e - 1e-6);
+    if interior {
+        t.interior += 1;
+    }
+    match l.2.lowest_on((gp::<Interval>(q0), gp::<Interval>(q1)), b) {
+        Ok(iv) => {
+            if !(iv.lo() <= v0 && v0 <= iv.hi()) {
+                t.ival_miss += 1;
+                if t.notes.len() < 40 {
+                    t.notes.push(format!(
+                        "IVAL {what} {q0:?}->{q1:?}: [{:e}, {:e}] misses {v0:e}",
+                        iv.lo(),
+                        iv.hi()
+                    ));
+                }
+            }
+            t.ival_width = t.ival_width.max(iv.hi() - iv.lo());
+        }
+        Err(_) => t.ival_refused += 1,
+    }
+    let g = match l.1.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
+        Ok(g) => g,
+        Err(_) => {
+            t.dual_refused += 1;
+            return;
+        }
+    };
+    if (g.value - v0).abs() > 1e-12 {
+        t.value_off += 1;
+    }
+    let huge = !g.deriv.is_finite() || g.deriv.abs() > 1e3;
+    let wrong = smooth && (g.deriv - cen).abs() > 1e-4;
+    if huge {
+        t.huge += 1;
+    }
+    if wrong {
+        t.wrong += 1;
+        if interior {
+            t.wrong_interior += 1;
+        }
+    }
+    if (huge || wrong) && t.notes.len() < 40 {
+        t.notes.push(format!(
+            "{what} interior {interior} smooth {smooth} v {v0:e}: dual {:e}, central {cen:e} (fwd {fwd:e} bwd {bwd:e}); q0 {q0:?} q1 {q1:?} d0 {d0:?} d1 {d1:?}",
+            g.deriv
+        ));
+    }
+}
+
+/// **The least's derivative is its differences'**, on the ninety cones
+/// and on knives of 37°, 71° and 123° turned three ways, random
+/// segments, each end moved its own way (a fixed draw, a witness set):
+/// where the f64 least is smooth in the move, the Dual derivative meets
+/// its central difference, none is huge, and the Interval reading
+/// encloses the f64 value. Red if a tie's tangent is dropped, or a
+/// degenerate or inactive tie's is lent.
+#[test]
+fn the_least_derivative_meets_its_differences_on_the_cones() {
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_differences",
+        0x0f0f_1234_5678_9abc,
+    ));
+    let b = band();
+    let mut cs = cones(&mut r);
+    for th in [37.0f64, 71.0, 123.0] {
+        let k = knife(th.to_radians());
+        for _ in 0..3 {
+            let t = k.turned(rot(&mut r));
+            cs.push(t.complement());
+            cs.push(t);
+        }
+    }
+    let mut all = Tally::default();
+    let mut per = Vec::new();
+    for c in &cs {
+        let l = links(c);
+        let mut t = Tally::default();
+        for _ in 0..120 {
+            let s = r.log(-1.5, 0.0);
+            let (q0, q1) = (r.v() * s, r.v() * s);
+            let (d0, d1) = (r.v(), r.v());
+            differentiate(&mut t, &c.name, &l, (q0, q1), (d0, d1), b);
+        }
+        if t.wrong > 0 || t.huge > 0 || t.ival_miss > 0 || t.value_off > 0 {
+            per.push(format!("{}: {}", c.name, t.line()));
+        }
+        all.n += t.n;
+        all.refused += t.refused;
+        all.dual_refused += t.dual_refused;
+        all.rough += t.rough;
+        all.interior += t.interior;
+        all.wrong += t.wrong;
+        all.wrong_interior += t.wrong_interior;
+        all.huge += t.huge;
+        all.value_off += t.value_off;
+        all.ival_miss += t.ival_miss;
+        all.ival_refused += t.ival_refused;
+        all.ival_width = all.ival_width.max(t.ival_width);
+        if all.notes.len() < 40 {
+            all.notes.extend(t.notes);
+        }
+    }
+    assert!(
+        all.wrong == 0 && all.huge == 0 && all.ival_miss == 0,
+        "{}\nper cone:\n{}\nnotes:\n{}",
+        all.line(),
+        per.join("\n"),
+        all.notes.join("\n")
+    );
+}
+
+/// **Three pieces near-tied read their differences' derivative**: a
+/// block's corner, as laid and turned, a short segment through a point
+/// at or within `3e-2` of its diagonal, where its three faces stand
+/// equally far. Red if a near-triple point lends a pair's tangent where
+/// the differences are smooth.
+#[test]
+fn three_pieces_near_tied_read_their_differences_derivative() {
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_three",
+        0x7777_1234_5678_9abc,
+    ));
+    let b = band();
+    let mut out = Vec::new();
+    for off in [0.0f64, 1e-12, 1e-9, 1e-7, 1e-5, 1e-3, 3e-2] {
+        let mut t = Tally::default();
+        for k in 0..6 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let c = corner(1.0).turned(rr);
+            let l = links(&c);
+            for _ in 0..40 {
+                let p = Vec3::new(
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3,
+                );
+                let e = r.v() * 0.2;
+                let (q0, q1) = (m(p - e * 0.5), m(p + e * 0.5));
+                differentiate(
+                    &mut t,
+                    &format!("off {off:e} turn {k}"),
+                    &l,
+                    (q0, q1),
+                    (r.v(), r.v()),
+                    b,
+                );
+            }
+        }
+        if t.wrong > 0 || t.huge > 0 || t.ival_miss > 0 {
+            out.push(format!(
+                "off {off:e}: {}\n{}",
+                t.line(),
+                t.notes[..t.notes.len().min(6)].join("\n")
+            ));
+        }
+    }
+    assert!(out.is_empty(), "{}", out.join("\n"));
+}
+
+/// **An inactive tie on the least lends it nothing**: a block's corner,
+/// the least at the `x = z` tie at a point where the far plane `y` and
+/// the edge along `y` also stand equally far (`y² = x² + z²`), a tie of
+/// two pieces that are not the nearest, beside controls off that locus.
+/// Red if the inactive pair's tie moves the least.
+#[test]
+fn an_inactive_tie_on_the_least_lends_it_nothing() {
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_inactive",
+        0x5555_1234_5678_9abc,
+    ));
+    let b = band();
+    let mut out = Vec::new();
+    for (name, on, anti) in [
+        ("coincident", true, false),
+        ("coincident, e_x = -e_z", true, true),
+        ("control (y off the locus)", false, false),
+        ("control, e_x = -e_z", false, true),
+    ] {
+        let mut t = Tally::default();
+        for k in 0..5 {
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let c = corner(1.0).turned(rr);
+            let l = links(&c);
+            for i in 0..60 {
+                let s = 0.1 + 0.005 * f64::from(i);
+                let yy = if on { -s * 2f64.sqrt() } else { -s * 1.7 };
+                let p = Vec3::new(-s, yy, -s);
+                let ex = r.r(0.05, 0.15);
+                let ez = if anti { -ex } else { -r.r(0.05, 0.15) };
+                let e = Vec3::new(ex, r.r(-0.05, 0.05), ez);
+                let f = [0.5, 0.25][i as usize % 2];
+                let (q0, q1) = (m(p - e * f), m(p + e * (1.0 - f)));
+                differentiate(
+                    &mut t,
+                    &format!("{name} turn {k}"),
+                    &l,
+                    (q0, q1),
+                    (r.v(), r.v()),
+                    b,
+                );
+            }
+        }
+        if t.wrong > 0 || t.huge > 0 || t.ival_miss > 0 {
+            out.push(format!(
+                "{name}: {}\n{}",
+                t.line(),
+                t.notes[..t.notes.len().min(6)].join("\n")
+            ));
+        }
+    }
+    assert!(out.is_empty(), "{}", out.join("\n"));
+}
+
+/// **A segment in a bisector plane reads a unit derivative**: knives of
+/// 90°, 4°, 150° and 60° and their complements, each turned 120 ways,
+/// the segment laid in each bisector plane of the two faces, across the
+/// edge at a point of it or at the apex, symmetric about the crossing or
+/// not; and a block's corner, the segment in the bisector plane of two
+/// faces, its least where the third ties. The two faces stand equally
+/// far along the whole segment, so their tie's root is rounding's. Red
+/// if that root lends its tangent.
+#[test]
+fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
+    type D = Dual<f64>;
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_bisector",
+        0x1234_5678_9abc_def0,
+    ));
+    let mut tally = std::collections::BTreeMap::<String, (usize, usize, usize)>::new();
+    let mut bad = Vec::new();
+    for th in [90.0f64, 4.0, 150.0, 60.0] {
+        for k in 0..120 {
+            let base = knife(th.to_radians());
+            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+            let dir = r.v();
+            for (comp, c) in [
+                (false, base.turned(rr)),
+                (true, base.complement().turned(rr)),
+            ] {
+                let (ld, lf) = (c.link::<D>(), c.link::<f64>());
+                for (plane, across) in [("ext", z()), ("int", x())] {
+                    for (ctr_name, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
+                        for (sym, f0, f1) in
+                            [("sym", 1.0, 1.0), ("half", 1.0, 0.5), ("third", 1.0, 2.0)]
+                        {
+                            let seg_d = m(y() * 0.1 + across * 0.7);
+                            let a = m(ctr) - seg_d * f0;
+                            let e = seg_d * (f0 + f1);
+                            let key = format!("comp {comp} {plane} {ctr_name} {sym}");
+                            let slot = tally.entry(key.clone()).or_default();
+                            slot.0 += 1;
+                            let da = dp(a, dir);
+                            let de =
+                                Vec3::new(D::from_f64(e.x), D::from_f64(e.y), D::from_f64(e.z));
+                            match ld.lowest_on((da, da + de), b) {
+                                Ok(v) if v.deriv.is_finite() && v.deriv.abs() < 10.0 => {}
+                                Ok(v) => {
+                                    slot.2 += 1;
+                                    if bad.len() < 40 {
+                                        let f = |h: f64| {
+                                            lf.lowest_on((pt(a + dir * h), pt(a + dir * h + e)), b)
+                                                .unwrap_or(f64::NAN)
+                                        };
+                                        let h = 1e-6;
+                                        bad.push(format!(
+                                            "knife{th} turn {k} {key}: value {:e} deriv {:e}; fwd {:e} bwd {:e}",
+                                            v.value,
+                                            v.deriv,
+                                            (f(h) - f(0.0)) / h,
+                                            (f(0.0) - f(-h)) / h
+                                        ));
+                                    }
+                                }
+                                Err(_) => slot.1 += 1,
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A block's corner: the segment in the bisector plane of `x` and `y`,
+    // along `(1, 1, −1)`, through the diagonal, moved within that plane.
+    let mut t = Tally::default();
+    for k in 0..200 {
+        let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
+        let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
+        let c = corner(1.0).turned(rr);
+        let l = links(&c);
+        for (f0, f1) in [(1.0, 1.0), (1.0, 0.5), (0.5, 1.5)] {
+            let p = Vec3::new(-0.3, -0.3, -0.3);
+            let e = Vec3::new(0.1, 0.1, -0.1);
+            let (q0, q1) = (m(p - e * f0), m(p + e * f1));
+            // Moves within the bisector plane, and a generic one.
+            let inplane = m(Vec3::new(0.3, 0.3, 0.9));
+            differentiate(
+                &mut t,
+                &format!("block turn {k} in-plane"),
+                &l,
+                (q0, q1),
+                (inplane, inplane),
+                b,
+            );
+            differentiate(
+                &mut t,
+                &format!("block turn {k} generic"),
+                &l,
+                (q0, q1),
+                (r.v(), r.v()),
+                b,
+            );
+        }
+    }
+    let rows: Vec<String> = tally
+        .iter()
+        .map(|(k, (n, refused, bad))| format!("{k}: n {n} refused {refused} bad {bad}"))
+        .collect();
+    let knives_bad: usize = tally.values().map(|&(_, _, bad)| bad).sum();
+    assert!(
+        knives_bad == 0 && t.wrong == 0 && t.huge == 0 && t.ival_miss == 0,
+        "knives:\n{}\n{}\nblock: {}\n{}",
+        rows.join("\n"),
+        bad.join("\n"),
+        t.line(),
+        t.notes.join("\n")
     );
 }
