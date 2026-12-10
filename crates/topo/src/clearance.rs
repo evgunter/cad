@@ -4095,8 +4095,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if north { hi } else { v.1.min(hi) },
                 );
                 let u = within_turn(u.lo, u.hi);
+                // A face the door gives a whole turn takes the whole
+                // sphere's turn: either turn holds every angle, and this
+                // one puts the grid where every whole-sphere face has it.
                 if u.1 - u.0 >= injective::TURN {
-                    return (u, v);
+                    return (full_turn(), v);
                 }
                 match w.outset.map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
                     None => (u, v),
