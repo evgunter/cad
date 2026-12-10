@@ -2,10 +2,11 @@
 id: a-spline-seam-on-an-interior-column-is-offered-no-measured-column
 kind: issue
 title: the boundary-iso schedule offers its measured column to a line only, so an Intersection spline seam on an interior column takes General though the seam class certifies a spline's interior column
-status: open
+status: dispatched
 opened: 2026-10-14
-priority: P3
+priority: P0
 cost: E
+branch: embedsmooth/iso-mint
 ---
 
 
