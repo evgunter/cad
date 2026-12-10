@@ -2,11 +2,11 @@
 id: a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length
 kind: issue
 title: A narrow sector of a thin tube refuses Budget(Pairs) - its cells hold both shared seams as opposite sides and are halved along its length; a 20-degree sector of a 1e-4 rod refuses at 65,527 splits
-status: open
+status: parked
 opened: 2026-12-07
 priority: P1
 cost: H
-refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, 8643]
+blocked_on: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, 8643]
 ---
 
 
@@ -146,19 +146,3 @@ support gap also read along its carrier's axis; a plane through two
 seams alike to the band) do not reach this cause, a cell holding two
 shared sides opposite each other that `zero_of` does not present, so
 the uneven seams are this row's alone.
-
-## Both triggers fired (2026-12-10, PR 8769)
-
-PR 8643 merged and PR 8769 closes the thin-torus row, so the row is
-open. On 8769's head (hosted `probe.yml` run 48639995206, default ε,
-slow set) the 20° sector at `1e-3` and `1e-4` is `Embedded` in every
-pose at both scalars, turned and mirrored in 9 splits: its two seam
-lines now get a plane through them. The row there is renamed
-`a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`.
-At ε 1e-12 the turned and mirrored sector at `1e-4` still refuses at
-`Interval`
-(`a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9`),
-and at `1e-6` the fixture does not build
-(`the-narrow-sector-rods-profile-does-not-validate-at-1e-6`). The 100°
-and 170° sectors and the spring were not re-measured.
-
