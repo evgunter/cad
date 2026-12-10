@@ -6,6 +6,7 @@ status: review
 opened: 2026-12-07
 priority: P0
 cost: M
+pr: 8900
 refs: [a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero, the-departure-arm-refuses-valid-bodies-at-the-merged-gate]
 ---
 
