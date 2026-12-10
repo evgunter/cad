@@ -8124,7 +8124,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
 /// At `Interval` the split refuses to read the apex sector's window
 /// ([`the_apex_window`]) before any body is built, and the row holds
 /// that refusal on every leg: an `Interval` twin that builds is red here
-/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`]
+/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`]
 /// pins the thousandth.
 #[test]
 fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
@@ -8163,20 +8163,25 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
     assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
 }
 
-/// **A cone cut a thousandth past a graze refuses beside its ruling at
-/// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
-/// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
-/// wide in azimuth), at f64. As built, turned and moved out it refuses
-/// `Uncertified` on the departure arm at the edge its cone face shares
-/// with its plane face: the walk reaches its depth with the cone's cells
-/// beside that ruling still about `0.05` wide across it, where the
-/// centred rate's second-order term (`n·Φ_uu` over that width) is larger
-/// than the departure it reads
-/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
-/// Mirrored it is `Embedded`. At `Interval` the split refuses
-/// ([`the_apex_window`]). Red if the exit moves: re-pin it.
+/// **A cone cut a thousandth past a graze holds turned and mirrored, and
+/// elsewhere runs its distance walk out of depth**: [`cut_past_a_graze`]'s
+/// sliver side on the unit 45° cone and the one off the grid,
+/// `δ = 10⁻³` (the sliver about `0.09` wide in azimuth), at f64, in every
+/// [`SLIVER_POSES`] pose. Turned and mirrored it is `Embedded`: the cone's
+/// cell beside each ruling its plane face shares is signed once it is
+/// narrow across the ruling, the axis the straddling departure names
+/// (`topo::injective`'s `halving_across`) and the walk halves. As built,
+/// moved out and in the non-dyadic pose it refuses `Budget(Depth)`
+/// between the cone and its plane: a pair of their cells that shares no
+/// part of the ruling, read by distance alone, still undecided at the
+/// walk's depth. At `Interval` the split refuses ([`the_apex_window`]).
+/// Red where the named axis is not followed: every pose but mirrored
+/// then refuses `Uncertified` on the departure arm at the shared edge,
+/// its cells beside the ruling still about `0.05` wide across it. Red if
+/// an exit moves: re-pin it.
 #[test]
-fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth() {
+fn a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere()
+ {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8184,30 +8189,28 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
         for pose in SLIVER_POSES {
             let what = format!("the cone {grid} cut a thousandth past a graze, {pose:?}");
             let float = split_cone::<f64>(cut, pose);
-            let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
-            println!("[apex planes] {what}: {verdict:?}");
-            let read = match verdict {
-                Embedding::Embedded => matches!(pose, SplitPose::Mirrored),
-                Embedding::Refused(EngineRefusal::Uncertified {
+            let report = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            println!(
+                "[apex planes] {what}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            let held = matches!(pose, SplitPose::Turned | SplitPose::Mirrored);
+            let read = match report.verdict {
+                Embedding::Embedded => held,
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Depth { .. },
                     a,
                     b,
-                    shared: SharedCell::Edge(_),
-                    arm: CertificateArm::Departure,
                 }) => {
-                    !matches!(pose, SplitPose::Mirrored)
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Cone { .. }))
-                        && [a, b]
-                            .map(|f| surface(&float, f))
-                            .iter()
-                            .any(|s| matches!(s, Surface::Plane { .. }))
+                    let kinds = [a, b].map(|f| surface(&float, f));
+                    !held
+                        && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+                        && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                 }
                 _ => false,
             };
             if !read {
-                failed.push(format!("{what}: {verdict:?}"));
+                failed.push(format!("{what}: {:?} {:?}", report.verdict, report.receipt));
             }
             if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
                 failed.push(format!(
@@ -8222,17 +8225,18 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// **A cone cut a millionth past a graze refuses at its apex, not at the
 /// pair budget, and a hundred-thousandth past one is embedded as built**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
-/// the grid, at f64, in every [`SplitPose`]. The sliver is about `0.003`
+/// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
 /// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
 /// cells hold both of the plane's rulings as opposite sides, which no
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
 /// the axis between them, and the walk halves that axis
 /// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁶` every pose refuses
 /// `Uncertified` on the departure arm at the apex, between the cone and
-/// the plane, in under 8,000 splits (measured 1,404 to 1,840: four times
+/// the plane, in under 8,000 splits (measured 1,392 to 1,829: four times
 /// that, and still eight times short of the pair budget the walk runs
 /// out of without the axis); at `10⁻⁵` as built and moved out it is
-/// `Embedded`, turned and mirrored it refuses as at `10⁻⁶`. At `Interval`
+/// `Embedded`, turned, mirrored and in the non-dyadic pose it refuses as
+/// at `10⁻⁶`. At `Interval`
 /// the split refuses ([`the_apex_window`]). Red where the named axis is
 /// not honoured: halved by metres along the sliver, every `10⁻⁶` pose
 /// runs out of pairs (`Budget(Pairs)`, 65,530 splits) and the
