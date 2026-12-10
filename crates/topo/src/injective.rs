@@ -3678,12 +3678,8 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
             .into_iter()
             .flat_map(|p| {
                 face_side_of(p, (piece.u, piece.v))
-                    .and_then(|r| in_cell(p, r, (piece.u, piece.v)))
                     .into_iter()
-                    .flat_map(|(x, y)| {
-                        [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
-                            .map(|(a, b)| p.image((a, a), (b, b)))
-                    })
+                    .flat_map(|r| in_cell(p, r, (piece.u, piece.v)))
             })
             .collect(),
     )
@@ -3726,42 +3722,60 @@ fn face_side_of(
     })
 }
 
-/// **A presented rectangle `(x, y)` clipped to `cell`**: every point
-/// of the face's part of the cell lies in the cell, so its coordinates
-/// in the presentation's frame lie in the frame's enclosure of the
-/// cell, read as one interval expression over the cell's rectangle
-/// (each coordinate of the cell appears once in it). The face's points
-/// a two-line corner's pieces hold far from the cell, out to their
-/// vertex, are dropped. A coordinate whose enclosure is not certified
-/// and bounded, as where the frame's axes are near parallel and its
-/// determinant holds zero, clips nothing on its axis. `None` where the
-/// clip is empty: the rectangle holds no point of the cell.
+/// **The corners of a presented rectangle `(x, y)` clipped to `cell`**:
+/// every point of the face's part of the cell lies in the cell too. On
+/// the chart that is the rectangle met with the cell. Through an affine
+/// frame `o + x·a + y·b` the clip is read in the orthonormal frame of
+/// `a`'s unit `ê` and its quarter turn `n̂`: a point's coordinates
+/// there, `s` along `ê` and `t` along `n̂`, lie in both the rectangle's
+/// range (`x·|a| + y·(b·ê)` and `y·(b·n̂)`, each coordinate once) and the
+/// cell's (`(c − o)·ê`, `(c − o)·n̂`), so in their meet, and the part lies
+/// in the parallelogram that box spans, the convex hull of its corners'
+/// images. That frame is orthonormal at any angle between `a` and `b`,
+/// so a sliver corner's pieces, whose `b` runs nearly along `a`, are
+/// clipped as tightly as any: the solve in the frame `(a, b)` divides
+/// by their sine. A range that is not certified and bounded clips
+/// nothing: where `|a|` holds zero the rectangle's own corners stand.
+/// Empty where a meet is: the rectangle holds no point of the cell.
 fn in_cell(
     p: &Presented<'_>,
     (x, y): ((f64, f64), (f64, f64)),
     cell: ((f64, f64), (f64, f64)),
-) -> Option<((f64, f64), (f64, f64))> {
+) -> Vec<Point3<Interval>> {
+    let box_of = |x: (f64, f64), y: (f64, f64)| [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)];
+    let read = |f: Interval| (f.is_certified() && Real::is_bounded(f)).then(|| (f.lo(), f.hi()));
+    let meet =
+        |own: (f64, f64), c: Interval| read(c).map_or(own, |c| (own.0.max(c.0), own.1.min(c.1)));
+    let empty = |r: (f64, f64)| r.0 > r.1;
     let (cu, cv) = (iv(cell.0), iv(cell.1));
-    let (fx, fy) = match p.map {
-        Map::Chart => (cu, cv),
-        Map::Affine { o, a, b } => {
-            let det = a[0] * b[1] - a[1] * b[0];
-            let d = [cu - o[0], cv - o[1]];
-            (
-                (d[0] * b[1] - d[1] * b[0]) / det,
-                (a[0] * d[1] - a[1] * d[0]) / det,
-            )
+    let Map::Affine { o, a, b } = p.map else {
+        let (x, y) = (meet(x, cu), meet(y, cv));
+        if empty(x) || empty(y) {
+            return Vec::new();
         }
+        return box_of(x, y).map(|(a, b)| p.image((a, a), (b, b))).to_vec();
     };
-    let clip = |(lo, hi): (f64, f64), f: Interval| {
-        if f.is_certified() && Real::is_bounded(f) {
-            (lo.max(f.lo()), hi.min(f.hi()))
-        } else {
-            (lo, hi)
-        }
+    let whole = || box_of(x, y).map(|(a, b)| p.image((a, a), (b, b))).to_vec();
+    let dot = |w: [Interval; 2], u: [Interval; 2]| w[0] * u[0] + w[1] * u[1];
+    let l = (a[0].powi(2) + a[1].powi(2)).sqrt();
+    let e = [a[0] / l, a[1] / l];
+    let n = [-e[1], e[0]];
+    let (xi, yi) = (iv(x), iv(y));
+    let (Some(s), Some(t)) = (read(xi * l + yi * dot(b, e)), read(yi * dot(b, n))) else {
+        return whole();
     };
-    let (x, y) = (clip(x, fx), clip(y, fy));
-    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
+    let d = [cu - o[0], cv - o[1]];
+    let (s, t) = (meet(s, dot(d, e)), meet(t, dot(d, n)));
+    if empty(s) || empty(t) {
+        return Vec::new();
+    }
+    box_of(s, t)
+        .map(|(s, t)| {
+            let (s, t) = (iv((s, s)), iv((t, t)));
+            p.surface
+                .eval(o[0] + s * e[0] + t * n[0], o[1] + s * e[1] + t * n[1])
+        })
+        .to_vec()
 }
 
 /// **Whether a presentation has a side read by its chart curve's
