@@ -3300,10 +3300,14 @@ pub enum NodeWhy {
     /// leave it opposite.
     Corner(Operand),
     /// Two edges at the node lie in one of its sectors and their order is
-    /// not read: two of the operand's in a row, an edge of the operand's
-    /// other than its rim's in a sector the partner's rim cuts, or two
-    /// rims tangent there (naming A).
+    /// not read: two of the operand's in a row, or an edge of the
+    /// operand's other than its rim's in a sector the partner's rim cuts.
     EdgesInOneSector(Operand),
+    /// Two rims through the node leave it tangent to each other, their
+    /// caps' line lying in the walls' tangent plane: naming the operand
+    /// whose rim is a straight ruling of its wall where one is, and both
+    /// (`None`) otherwise.
+    TangentRims(Option<Operand>),
     /// Two rims through the node end their walls at caps on one plane.
     CoplanarCaps,
     /// Two vertices of the operand stand at one node.
@@ -6221,6 +6225,11 @@ impl BooleanError {
                          two ellipses",
                         "move or turn the parts so that fewer edges of either part meet at a \
                          crossing point",
+                    ),
+                    NodeWhy::TangentRims(_) => (
+                        "where they cross, which both parts' rims leave tangent to each other",
+                        "move or turn the parts so that their rims at a crossing point leave \
+                         it in different directions",
                     ),
                     NodeWhy::CoplanarCaps => (
                         "where they cross, at which both parts end their walls in one flat \

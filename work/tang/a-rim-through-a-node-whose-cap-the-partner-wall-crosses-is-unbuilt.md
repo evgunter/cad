@@ -87,7 +87,7 @@ The test for a touch is that no germ is left, not that no ray is common. A rod c
   - a rod standing on a steep slab (clear, reflex).
 - Near the node the mouth and the foot are complements, so their op tables swap.
 
-**At rest.** Per node, with the partner rod through. A *tied* corner is one where a rim half and the trace leave along one ray: tier 3's tied vertex, decided because the curvatures differ by the sector term. Where the result touches itself or two of its solids touch at the node, the op knows the vertices there to be one point, so they share a point key and no record names the touch (DESIGN.md, the finished body: "two vertices it knows to be one point share a point key, and any other touch is its contact record"); the join takes no vertex that shares its key (`boolean/edge_join.rs`), so the trace's two halves stay two edges.
+**At rest.** Per node, with the partner rod through. A *tied* corner is one where a rim half and the trace leave along one ray: tier 3's tied vertex, decided because the curvatures differ by the sector term. Where the result touches itself or two of its solids touch at the node, the op knows the vertices there to be one point, so they share a point key (DESIGN.md, the finished body: "two vertices it knows to be one point share a point key, and any other touch is its contact record"); no record names the touch where only one operand has a vertex at the node, and the sweep's vertex–vertex contact is carried as one where both do (`work/heldrecords/a-node-touch-is-recorded-by-whether-both-operands-have-a-vertex-there.md`); the join takes no vertex that shares its key (`boolean/edge_join.rs`), so the trace's two halves stay two edges.
 
 | op | square mouth | rod's foot on a plate |
 |---|---|---|
@@ -109,9 +109,11 @@ Two rims with opposite gaps: ∪ is two solids with an edge–edge record per no
 
 The star reading is built (`boolean/vtxfac.rs`: `read_site`,
 `site_fan`, `fan_runs`, `rim_half_in_cap`, `caps_line_into`,
-`mint_node`), and every pose of the class answers every operation in
-both orders, as built and re-posed, at the closed forms
-(`crates/sweep/tests/rim_star_nodes.rs`). The square mouth, the foot,
+`mint_node`), and with the seams off the nodes every pose of the class
+answers every operation in both orders, as built and re-posed, at the
+closed forms (`crates/sweep/tests/rim_star_nodes.rs`). With a seam at
+the node beside a rim the class refuses `EdgesInOneSector`, carried on
+`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it` (P1). The square mouth, the foot,
 the steep end and the steep foot each against a rod through and capped
 either side; two rims with opposite gaps; the mouth against a foot and
 against an obliquely capped rod. Measured on main first: all 180 cells

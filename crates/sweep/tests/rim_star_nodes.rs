@@ -811,3 +811,232 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
         }
     }
 }
+
+/// **Three edges in one sector refuse by name**
+/// (`work/tang/a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it.md`,
+/// which blocks the class's as-extruded case):
+///
+/// - *two of one star's edges in a row in one sector*: the end cut at
+///   `z = 2y` with its seam at the node, against a rod through, refuses
+///   `EdgesInOneSector`, naming the end;
+/// - *a seam in a sector the partner's rim cuts*: a mouth and a foot at
+///   `z = y/2` against a rod about `y` as extruded, its seam at the node,
+///   refuse `EdgesInOneSector`, naming the rod;
+/// - *two rims tangent at the node*: the square mouth, the end and the
+///   foot against a rod about `y` cut lengthwise by `x − z = 1`, whose rim
+///   through `+x̂` is the ruling along `ŷ`, refuse `TangentRims`, naming
+///   the cut rod, whose rim is straight.
+///
+/// Every operation, both orders, as built and re-posed: each names one
+/// body in either order.
+#[test]
+fn edges_in_one_sector_and_tangent_rims_refuse_by_name() {
+    use topo::NodeWhy::{EdgesInOneSector, TangentRims};
+    let tol = Tol::witness();
+    let half = 0.5_f64.atan();
+    let as_extruded = || across(&spin(&rod(-4.0, 4.0), Vec3::new(0.0, 0.0, 1.0), -PHI));
+    let cut_lengthwise = body(
+        topo::intersect(
+            &finished(
+                "the half-space",
+                spin(
+                    &sweep::test_support::brick::<f64>(
+                        (-9.0, 0.5_f64.sqrt()),
+                        (-9.0, 9.0),
+                        (-9.0, 9.0),
+                        tol,
+                    ),
+                    Vec3::new(0.0, 1.0, 0.0),
+                    PI / 4.0,
+                ),
+                tol,
+            ),
+            &fin(across(&rod(-4.0, 4.0))),
+            tol,
+        ),
+        "the rod cut lengthwise",
+    );
+    // Whether the refusal names `x` (true) or `y`.
+    let cases: Vec<(&str, Body<f64>, Body<f64>, bool, bool)> = vec![
+        (
+            "the steep end, its seam at the node",
+            end_at(2.0_f64.atan(), 0.0),
+            across(&rod(-4.0, 4.0)),
+            false,
+            true,
+        ),
+        (
+            "a mouth at z = y/2, the rod as extruded",
+            mouth_at(half, PHI),
+            as_extruded(),
+            false,
+            false,
+        ),
+        (
+            "a foot at z = y/2, the rod as extruded",
+            foot_at(half, PHI),
+            as_extruded(),
+            false,
+            false,
+        ),
+        (
+            "the square mouth, the rod cut lengthwise",
+            square_mouth(),
+            cut_lengthwise.clone(),
+            true,
+            false,
+        ),
+        (
+            "a rod's square end, the rod cut lengthwise",
+            end_at(0.0, PHI),
+            cut_lengthwise.clone(),
+            true,
+            false,
+        ),
+        (
+            "the foot, the rod cut lengthwise",
+            foot(),
+            cut_lengthwise,
+            true,
+            false,
+        ),
+    ];
+    for (what, x, y, tangent, names_x) in cases {
+        for (cell, r) in every_op(&x, &y) {
+            let named = if names_x == (x_is(&cell) == topo::Operand::A) {
+                topo::Operand::A
+            } else {
+                topo::Operand::B
+            };
+            let why = match &r {
+                Err(topo::BooleanError::NodeUnbuilt { why, .. }) => Some(*why),
+                _ => None,
+            };
+            let want = if tangent {
+                TangentRims(Some(named))
+            } else {
+                EdgesInOneSector(named)
+            };
+            assert_eq!(why, Some(want), "{what}, {cell}: got {r:?}");
+        }
+    }
+}
+
+/// The end of review 1's m4: a unit rod about `z` ended by a slab's
+/// face turned `c` about `x` and then `b` about the line through `+x̂`
+/// along `(0, cos c, sin c)`, so its rim passes `+x̂` with its tangent
+/// turned in the walls' tangent plane, and misses `−x̂`.
+fn turned_end(b: f64, c: f64) -> Body<f64> {
+    let tol = Tol::witness();
+    let xf = |body: &Body<f64>, m: geom_core::Affine3<f64>| {
+        topo::transform_rigid(body, &geom_core::test_support::rigid(&m, tol)).unwrap()
+    };
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let slab = sweep::test_support::brick::<f64>((-3.0, 3.0), (-9.0, 9.0), (0.0, 3.0), tol);
+    let slab = xf(
+        &slab,
+        geom_core::Affine3::rotation_about_axis(o, Vec3::new(1.0, 0.0, 0.0), c),
+    );
+    let slab = xf(
+        &slab,
+        geom_core::Affine3::rotation_about_axis(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, c.cos(), c.sin()),
+            b,
+        ),
+    );
+    body(
+        topo::intersect(&fin(slab), &fin(rod(-9.0, 9.0)), tol),
+        "the turned end",
+    )
+}
+
+/// **A rim through one node touching itself is unread at tier 3′**
+/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
+/// The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over
+/// `y ≥ 0`, or less a rod about `y` kept above `z = −1.5y`, with the end
+/// first: one solid touching itself at `+x̂`, its two vertices there
+/// (valence 3 and 4) on one point key and named by one vertex–vertex
+/// record; one vertex at `−x̂`, valence 4. Tier 3 passes, and tier 3′
+/// answers only `BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`,
+/// at `+x̂`. Pinned as found, as built and re-posed.
+#[test]
+fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
+    let tol = Tol::witness();
+    let x = turned_end(-0.3, -1.2);
+    let oblique = {
+        let sl = finished(
+            "the slab",
+            spin(
+                &sweep::test_support::brick::<f64>((-3.0, 3.0), (-9.0, 9.0), (0.0, 3.0), tol),
+                Vec3::new(1.0, 0.0, 0.0),
+                (-1.5_f64).atan(),
+            ),
+            tol,
+        );
+        body(
+            topo::intersect(&sl, &fin(across(&rod(-4.0, 4.0))), tol),
+            "the partner",
+        )
+    };
+    let place = repose_map();
+    let direct = [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)];
+    for (what, y) in [
+        ("a rod over y ≥ 0", across(&rod(0.0, 4.0))),
+        ("a rod about y kept above z = −1.5y", oblique),
+    ] {
+        for (posed, x, y, nodes) in [
+            ("as built", x.clone(), y.clone(), direct),
+            (
+                "re-posed",
+                repose(&x),
+                repose(&y),
+                direct.map(|n| place.transform_point(n)),
+            ),
+        ] {
+            let cut = format!("the turned end ∖ {what}, {posed}");
+            let r = topo::subtract(&fin(x), &fin(y), tol);
+            let Ok(BooleanResult::Body(out)) = r else {
+                panic!("{cut}: builds, got {r:?}");
+            };
+            let body = &out.body;
+            assert_eq!(body.solids().count(), 1, "{cut}: one solid");
+            let valence = |v| body.half_edges().filter(|(_, h)| h.start == v).count();
+            let at = |n: Point3<f64>| {
+                let mut v: Vec<usize> = body
+                    .vertex_points()
+                    .filter(|(_, p)| (*p - n).norm() < 1e-9)
+                    .map(|(v, _)| valence(v))
+                    .collect();
+                v.sort_unstable();
+                v
+            };
+            assert_eq!(
+                (at(nodes[0]), at(nodes[1])),
+                (vec![3, 4], vec![4]),
+                "{cut}: the nodes"
+            );
+            let kinds: Vec<_> = out
+                .contacts()
+                .rows()
+                .iter()
+                .map(|c| c.record.kind())
+                .collect();
+            assert!(
+                matches!(kinds[..], [topo::ContactKind::VertexVertex(..)]),
+                "{cut}: one vertex–vertex record, got {kinds:?}"
+            );
+            let three = topo::validate_geometric(body, tol);
+            assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
+            let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
+            assert!(
+                matches!(
+                    prime.as_ref().map_err(Vec::as_slice),
+                    Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, .. }])
+                        if format!("{why:?}").contains("Unreadable")
+                ),
+                "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
+            );
+        }
+    }
+}

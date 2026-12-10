@@ -289,12 +289,18 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
 - **Retired:** `rim_clear`, the reflex-rim refusal, the "no two germs"
   refusal, and `NodeWhy::OnBoundary`. What still refuses has its own
   reason: `CurvedNeighbour`, `TangentNeighbour`, `Corner`,
-  `EdgesInOneSector` (no row reaches it,
-  `a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`),
-  `TwoVertices` and `ContactsPastNode` (the claim pass's),
-  `UntaggedBoundary` (the untagged edge along a branch), beside
-  `Unplaced`, `EdgeAlongBranch` and `GermOnNode`, which is untouched.
-- **What builds** (`sweep/tests/rim_star_nodes.rs`): the square mouth,
+  `CoplanarCaps`, `TangentRims`, `EdgesInOneSector`, `TwoVertices` and
+  `ContactsPastNode` (the claim pass's), `UntaggedBoundary` (the
+  untagged edge along a branch), beside `Unplaced`, `EdgeAlongBranch`
+  and `GermOnNode`, which is untouched. No row reaches four of them
+  (`four-node-refusals-no-row-reaches`).
+- **Not built: the class as extruded.** A seam at the node beside a
+  rim refuses `EdgesInOneSector`
+  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`,
+  P1, its two routes written there); the rows below turn every seam off
+  the nodes.
+- **What builds** (`sweep/tests/rim_star_nodes.rs`), seams off the
+  nodes: the square mouth,
   the foot, the steep end and the steep foot against a rod through and
   capped either side; two rims with opposite gaps; the mouth against a
   foot and against an obliquely capped rod. Every op, both orders, as
@@ -308,8 +314,10 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
 
 U2's units are built, U2d with them. What is left of the row is on its own rows:
 
-- the `EdgesInOneSector` refusal no row reaches
-  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`);
+- the class as extruded, a seam at the node beside a rim
+  (`a-nodes-edges-in-one-sector-refusal-has-no-row-that-reaches-it`,
+  P1), and the node refusals no row reaches
+  (`four-node-refusals-no-row-reaches`);
 - the refusals that follow the sweep's order
   (`three-crossings-in-band-along-one-seam-refuse-by-sweep-order`,
   `a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`,

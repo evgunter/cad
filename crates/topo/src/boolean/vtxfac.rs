@@ -2024,8 +2024,8 @@ fn ring_struts<T: Decide>(
 /// [`BooleanError::NodeUnbuilt`] (`CoplanarCaps`), their parallelism in
 /// band escalating [`Coincide::Sectors`]. The caps' line in band escalates
 /// [`Coincide::Sectors`], and on the walls' tangent plane refuses
-/// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`), naming A: the two
-/// rims are tangent there.
+/// [`BooleanError::NodeUnbuilt`] (`TangentRims`): the two rims are
+/// tangent there.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
@@ -2117,10 +2117,18 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 Ok(Sign::Positive) => Some(CapsLine { line, up: true }),
                 Ok(Sign::Negative) => Some(CapsLine { line, up: false }),
                 Ok(Sign::Zero) => {
+                    // The two rims leave the node tangent to each other:
+                    // named by the straight one where one is, the other
+                    // being the conic it runs beside.
+                    let ruling = match (ra.straight, rb.straight) {
+                        (true, false) => Some(Operand::A),
+                        (false, true) => Some(Operand::B),
+                        _ => None,
+                    };
                     return Err(BooleanError::NodeUnbuilt {
                         a_face: lead.0,
                         b_face: lead.1,
-                        why: super::NodeWhy::EdgesInOneSector(Operand::A),
+                        why: super::NodeWhy::TangentRims(ruling),
                     });
                 }
                 Err(diag) => {
@@ -2508,14 +2516,17 @@ enum NodeCorner<T: geom_core::Real> {
 
 /// **A rim through a node**: the sector of the node the wall does not
 /// reach (its gap), the cap standing there and its outward normal,
-/// whether the rim is convex, and its two halves, each its sector and
-/// direction, the one the cap's corner follows first.
+/// whether the rim is convex, its two halves, each its sector and
+/// direction, the one the cap's corner follows first, and whether it is
+/// straight.
 #[derive(Clone, Copy, Debug)]
 struct Rim<T: geom_core::Real> {
     gap: usize,
     normal: Vec3<T>,
     convex: bool,
     halves: [(usize, Vec3<T>); 2],
+    /// Whether the rim through the node is a straight ruling of its wall.
+    straight: bool,
 }
 
 /// The two caps' line at a node with two rims, and whether it reads
@@ -2827,11 +2838,17 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Zero) => return Err(unbuilt(super::NodeWhy::TangentNeighbour(operand))),
             Err(diag) => return Err(escalated(diag)),
         };
+        let straight = body
+            .get_half_edge(reals[k].0)
+            .and_then(|h| body.edge(h.edge))
+            .and_then(crate::live::EdgeView::certified)
+            .is_some_and(|curve| curve.carrier().as_line().is_some());
         rim = Some(Rim {
             gap,
             normal,
             convex,
             halves: [(q, dirs[k]), (reals[next].1, dirs[next])],
+            straight,
         });
     }
     Ok(SiteStar { reals, rim })
@@ -5670,6 +5687,7 @@ mod tests {
             normal,
             convex,
             halves: [(0, Vec3::new(0.0, 0.0, 0.0)); 2],
+            straight: false,
         })
     }
 

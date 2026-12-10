@@ -514,6 +514,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (tangent rims)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::TangentRims(Some(topo::Operand::B)),
+            },
+        ),
+        (
             "NodeUnbuilt (coplanar caps)",
             BooleanError::NodeUnbuilt {
                 a_face: face,
