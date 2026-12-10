@@ -2,10 +2,11 @@
 id: main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344
 kind: issue
 title: Main red: certified_endpoint_census reads topo/src/clearance.rs at 67 (pinned 65) and injective.rs at 344 (pinned 341)
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: E
+closed: 2026-12-10
 ---
 
 
@@ -32,3 +33,19 @@ All three are in `join_smooth`:
   An `is_certified()` ask on the dot would be subsumed, and no row could make it go red, so none was added. The argument is written at the site.
 
 The row is re-pinned at (344, 117). The `clearance.rs` half (67 against 65) is still open and is EMBEDWALK's: `work/embedwalk/main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus.md`.
+
+## 2026-12-10: the `clearance.rs` half (EMBEDSMOOTH)
+
+Fixed by branch `embedsmooth/census-clearance`. Main `47fbdfc848` reads `clearance.rs` at (67, 20). The reads were attributed by swapping only `clearance.rs` into the census at each merge's first parent and at its merge:
+
+| merge | first parent | merge | moved |
+|---|---|---|---|
+| PR 8722 (`4fc4b91ab1`, EMBEDWALK thin-torus) | 71 | 73 | +2: `direction`'s `c.lo()`, `c.hi()` |
+| PR 8821 (`6de2859552`, seam corner) | 73 | 67 | −6: `corner_or_map` retired |
+| PR 8831 (`48ede241ec`, bracket sphere window) | 67 | 67 | 0: its new reads (`hull.support(n).hi()`, `bare.support(n).hi()`) are in `mod depth_rows`, a test module |
+
+So both excess reads are 8722's, as EMBEDWALK's row said. 8821 counted its own −6 against a pin of 71 and wrote 65, which left 8722's +2 unpinned.
+
+The two reads are class (4), a selection. `direction` reads a chart line's derivative enclosure at its middles, so `turn_of` can choose `split_axis`'s halving axis. On either axis, the two halves (`split_by`, `split_self`) cover the cell, and each half is enclosed afresh (`Cell::on`). So the choice moves only cost and decides nothing. A non-finite middle makes `direction` `None`, which `turn_of` reads as no turn, and the metric rule then chooses. `turn_of`'s own doc already says this at the site ("It chooses an axis and decides nothing, so it reads at `f64`"), so the code is not edited.
+
+The row is re-pinned at (67, 20). Its prose names `direction`'s 2 and now counts 47 reads that do not ask. It said 51, which was right before 8821 and was not shortened when `corner_or_map`'s 6 left. EMBEDWALK's row is the same finding; a note on `work/embedwalk/log.md` says it can close.
