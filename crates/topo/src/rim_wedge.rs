@@ -2072,6 +2072,65 @@ mod arc_end_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod coplanar_circle_rows {
+    use super::*;
+    use geom_core::{Size, Tol, Vec3};
+
+    /// **A short arc of a large circle keeps both crossings with a small
+    /// coplanar rim**: an arc of radius 100 about `z` against a rim of
+    /// radius `1.37e-4` centred on the large circle, both crossings
+    /// strictly inside the arc. The textbook foot and half-chord
+    /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) place each candidate off
+    /// the rim by about `u·R²/r`, past the band, so `on_locus` drops
+    /// it; the crossings are read on `geom_core::Circles`.
+    #[test]
+    fn a_large_arc_keeps_both_crossings_with_a_small_coplanar_rim() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (big, small) = (100.0_f64, 1.37e-4_f64);
+        let theta = 0.93_f64;
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(big),
+            Vec3::unit_x(),
+        );
+        let (t0, t1) = (theta - 0.02, theta + 0.03);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let edge = geom_brep::EdgeCurve::certify(
+            spec,
+            carrier.eval(t0),
+            carrier.eval(t1),
+            |_| Err(crate::SurfaceMiss::Stale),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(big)),
+            band,
+            geom_brep::NurbsLane::certified(),
+        )
+        .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"));
+        let centre = carrier.eval(theta);
+        let rim = Rim::about(
+            centre,
+            UnitVec3::exact_z(),
+            Size::fixture(small),
+            Vec3::unit_x(),
+        );
+        let got = crossings(&edge, Locus::Rim(rim), band)
+            .expect("the crossings decide")
+            .expect("a circle edge's crossings are solved");
+        assert_eq!(got.len(), 2, "both crossings are kept: {got:?}");
+        for q in got {
+            let on_rim = ((q - centre).norm() - small).abs();
+            let on_arc = ((q - Point3::origin()).norm() - big).abs();
+            assert!(
+                on_rim <= band.zero() && on_arc <= band.zero(),
+                "{q:?} lies on both circles: off the rim {on_rim:e}, off the arc {on_arc:e}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod boundary_midpoint_rows {
     use super::*;
     use crate::test_support_fixtures::{Prism, arc_cap, prism_z};
