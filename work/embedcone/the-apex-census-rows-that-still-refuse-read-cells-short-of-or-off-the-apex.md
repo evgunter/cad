@@ -488,3 +488,15 @@ counts every `Unpresented::Local(None)` by its line over each ask):
   three-edge sliver-triangle arm, at its `corner(...)` cap check (not
   every vertex in the cell is the corner's or its cap's). Two planes;
   no departure rate is read, so the rate's axis cannot reach it.
+
+**The thousandth sliver's new exit** (trace run 48576394791): each of the
+six `Budget(Depth)` legs is a cone cell `0.049` wide across its ruling, a
+few thousandths off the apex, against a plane cell beside the apex. Their
+enclosures touch (separation's lower end 0 to `10⁻¹³`), the support test
+does not part them, and the walk finds no `Near` piece, so it reads the
+pair by distance alone and halves it by metres along `v` to depth 40. The
+axis did not make the pair: the walk stops at its first refusal, which
+was the ruling's departure; signed beside the ruling now, it walks on to
+this pair. Filed as
+`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
+(EMBEDWALK's walk ground).
