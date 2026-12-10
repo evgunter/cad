@@ -40,8 +40,12 @@
 //! The rays read every loop of the face at once, rings included, so a
 //! ringed face needs no case of its own. An edge both of whose sides are
 //! the face (both its half-edges in the face's loops, a seam) is no
-//! boundary of it and is left out of the region, so a face whose every
-//! edge is a seam covers the sphere. Nothing is read in the chart, so a
+//! boundary of it and is left out of the region. A slit's two edges, one
+//! arc's two copies run opposite ways ([`region::mark_slits`]), have the
+//! face on both sides too: the boundary pass reads them and no ray
+//! crosses them, where every ray would meet the two at one point, a tie.
+//! So a face whose every edge is a seam or a slit's covers the sphere
+//! less its slits. Nothing is read in the chart, so a
 //! pole is a point like any other.
 //!
 //! # Which rays
@@ -281,6 +285,9 @@ impl<T: Decide> SphereFaceRegion<T> {
         let foot = QueryFoot::read(self.charted.surface(), p, band);
         if self.on_boundary(foot.at(), band)? {
             return Ok(None);
+        }
+        if region::slits_only(&self.edges) {
+            return Ok(Some(true));
         }
         let a = self.unit(foot);
         let aimed: Vec<Vec3<T>> = targets(&self.edges).map(|y| y - self.center).collect();
@@ -617,6 +624,7 @@ mod tests {
                 t1: core::f64::consts::TAU,
                 turn: crate::region::fixture_turn(0.0, core::f64::consts::TAU),
                 forward,
+                slit: false,
             }],
         )
     }
@@ -739,6 +747,7 @@ mod tests {
             t1: core::f64::consts::PI,
             turn: crate::region::fixture_turn(0.0, core::f64::consts::PI),
             forward,
+            slit: false,
         };
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
@@ -776,6 +785,7 @@ mod tests {
             t1,
             turn: crate::region::fixture_turn(t0, t1),
             forward,
+            slit: false,
         }
     }
 
@@ -911,6 +921,7 @@ mod tests {
                 t1: 1.0,
                 turn: None,
                 forward,
+                slit: false,
             }],
         )
     }
@@ -1463,6 +1474,7 @@ mod tests {
             t1: lift(t1),
             turn: turn(t0, t1),
             forward,
+            slit: false,
         };
         let meridian = |az: f64| {
             geom::Curve3::circle(
@@ -1517,6 +1529,119 @@ mod tests {
                 ("a point of the lune", inside, Some(true)),
             ] {
                 assert_eq!(region.contains(p, band), Ok(want), "{what} at {scalar}");
+            }
+        }
+        read::<f64>("f64", crate::region::fixture_turn);
+        read::<geom_core::Interval>("Interval", crate::region::fixture_turn_interval);
+    }
+
+    /// **A slit's two edges bound nothing** ([`region::mark_slits`]): on
+    /// the unit sphere, the arc of the meridian at azimuth `0` over polar
+    /// angles `[1.5, 2.5]` and its twin run back. Every great circle
+    /// through a point of the meridian's circle off the slit meets the
+    /// two at one point each time it crosses, a tie, and the circles
+    /// clear of them meet nothing, so the rays read no side unless the
+    /// pair is left out. The sphere less the slit holds every point off
+    /// it, its carrier's points off the arc among them, and a point on
+    /// the slit is on the boundary. Below the parallel at polar angle
+    /// `1` with the slit in it, a point of the meridian's circle above
+    /// the parallel is outside, one below the slit inside. At `f64` and
+    /// at `Interval`.
+    #[test]
+    fn a_slits_two_edges_bound_nothing() {
+        fn read<T: geom_brep::ScalarLanes>(
+            scalar: &str,
+            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+        ) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let lift = T::from_f64;
+            let v = |x: f64, y: f64, z: f64| Vec3::new(lift(x), lift(y), lift(z));
+            let at = |polar: f64, az: f64| {
+                Point3::new(
+                    lift(polar.sin() * az.cos()),
+                    lift(polar.sin() * az.sin()),
+                    lift(polar.cos()),
+                )
+            };
+            let edge = |carrier, (t0, t1): (f64, f64), forward, key| RegionEdge {
+                edge: EdgeKey::from(KeyData::from_ffi(key)),
+                r#loop: LoopKey::default(),
+                cycle: 0,
+                carrier,
+                t0: lift(t0),
+                t1: lift(t1),
+                turn: turn(t0, t1),
+                forward,
+                slit: false,
+            };
+            // Polar angle `t` at azimuth `0`: `(sin t, 0, cos t)`.
+            let meridian = || {
+                geom::Curve3::circle(
+                    Point3::new(lift(0.0), lift(0.0), lift(0.0)),
+                    v(0.0, 1.0, 0.0),
+                    geom_core::Size::fixture(lift(1.0)),
+                    v(0.0, 0.0, 1.0),
+                )
+            };
+            let parallel = geom::Curve3::circle(
+                Point3::new(lift(0.0), lift(0.0), lift(1f64.cos())),
+                v(0.0, 0.0, -1.0),
+                geom_core::Size::fixture(lift(1f64.sin())),
+                v(0.0, -1.0, 0.0),
+            );
+            let slit = [
+                edge(meridian(), (1.5, 2.5), true, 1),
+                edge(meridian(), (1.5, 2.5), false, 2),
+            ];
+            let region = |mut edges: Vec<RegionEdge<T>>| {
+                region::mark_slits(&mut edges);
+                assert!(
+                    edges[edges.len() - 2..].iter().all(|e| e.slit),
+                    "the twins are a slit at {scalar}"
+                );
+                SphereFaceRegion::on(
+                    fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
+                    true,
+                    edges,
+                )
+            };
+            let less_the_slit = region(slit.to_vec());
+            for (what, p, want) in [
+                ("the slit's carrier above it", at(0.5, 0.0), Some(true)),
+                ("the slit's carrier below it", at(2.9, 0.0), Some(true)),
+                ("a point beside the slit", at(2.0, 0.3), Some(true)),
+                ("a point of the slit", at(2.0, 0.0), None),
+            ] {
+                assert_eq!(
+                    less_the_slit.contains(p, band),
+                    Ok(want),
+                    "the sphere less the slit: {what} at {scalar}"
+                );
+            }
+            let below = region(
+                [edge(parallel, (0.0, core::f64::consts::TAU), true, 3)]
+                    .into_iter()
+                    .chain(slit.iter().cloned())
+                    .collect(),
+            );
+            for (what, p, want) in [
+                (
+                    "the slit's carrier above the parallel",
+                    at(0.5, 0.0),
+                    Some(false),
+                ),
+                (
+                    "the slit's carrier below the slit",
+                    at(2.9, 0.0),
+                    Some(true),
+                ),
+                ("a point of the slit", at(2.0, 0.0), None),
+            ] {
+                assert_eq!(
+                    below.contains(p, band),
+                    Ok(want),
+                    "below the parallel, the slit in it: {what} at {scalar}"
+                );
             }
         }
         read::<f64>("f64", crate::region::fixture_turn);
@@ -1794,6 +1919,7 @@ mod tests {
                         t1: l(t1),
                         turn: turn(t0, t1),
                         forward: fwd,
+                        slit: false,
                     }
                 })
                 .collect();
@@ -1958,6 +2084,7 @@ mod tests {
             t1: azimuths.1,
             turn: None,
             forward: true,
+            slit: false,
         };
         let arc = crate::region::fixture_spline_of_arc(&rim);
         let region = SphereFaceRegion::on(
