@@ -1370,8 +1370,9 @@ pub struct Budgets {
     /// that would take one cell below `2^-max_cell_depth` of its
     /// window's area is refused. `0` refuses every split, so a pair is
     /// decided at its root or refused; `d` lets each cell of a pair be
-    /// halved `d` times, so a pair splits at most `2d` times in all
-    /// (`3d` for a cell paired with itself, whose split halves both).
+    /// halved `d` times, so a chain of splits from a root is at most
+    /// `2d` long (a cell paired with itself halves its one cell, so its
+    /// splits count against both sides at once).
     pub max_cell_depth: u32,
     /// Whole-query cell-pair budget, ENFORCED AT ADMISSION: a split that
     /// would commit the query past this number is refused instead of
