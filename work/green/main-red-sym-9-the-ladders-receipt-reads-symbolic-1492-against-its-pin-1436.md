@@ -16,3 +16,10 @@ opened: 2026-12-05
 Beside it and already rowed: `work/sym/the-ladders-receipt-row-has-no-drive-that-retries.md` (the same test's `retried=` column) and `main-red-the-numeric-column-moved-on-three-sym-pins.md`.
 
 **Owed:** the merge that moved it named (the nightly, or a bisect over `2d018a06..139954ba57` on the one row), then the pin re-taken with what moved said, or the cause fixed if the move is wrong.
+
+**2026-12-10 (SYM's valuation lane): still red, now at 1489.** Hosted
+probe run 48625051151 at `7f164d8698` (default ε) reads
+`SymCounts { symbolic: 1489, registrations_refused: 0, numeric: 1864,
+retried: 18, frozen: 70 }` against the pin 1436. `sym/valuation`
+(probe run 48616203179) reads the same five columns exactly, so the
+valuation change (quotient nodes, reading nodes) moves none of them.
