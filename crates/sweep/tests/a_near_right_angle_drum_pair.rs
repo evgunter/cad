@@ -171,9 +171,13 @@ fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
 
 /// **The most splits an early refusal takes.** Each order's ask refuses
 /// early in 221 to 278 splits at the default band and at 1e-6, and at the
-/// depth floor in 935 to 1,630 (`unsigned_by_row` acting nowhere). 512
-/// sits about 1.8 times past the most of the first and short of the least
-/// of the second.
+/// depth floor in 935 to 1,630 (`unsigned_by_row` acting nowhere), as
+/// measured on main `47fbdfc848`. 512 sits about 1.8 times past the most
+/// of the first and short of the least of the second. The ceiling itself
+/// guards the first count; nothing re-takes the second, since only a walk
+/// with the reading disabled reaches it, so a walk change that brings the
+/// depth-floor refusal under 512 leaves this row green and separating
+/// nothing: re-take it then.
 const EARLY: usize = 512;
 
 fn unions_ask_refuses_early() {
