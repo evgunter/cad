@@ -423,13 +423,27 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
 
 /// A rod-minus-box row held at main's stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
-/// [`SECTOR_SIDE`] in band, which `says` spells at the run's ε
+/// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
+/// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-fn pinned_rod_row(what: &str, says: fn(f64) -> Vec<String>, row: fn()) {
-    let eps = tol().eps();
-    let says = says(eps);
+/// `refusing` names each such site with the leading digit of its margin,
+/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
+    let band = format!(" in {:?}", band());
+    let mut says = vec![format!(
+        "{} of {sites} sites refuse in band",
+        refusing.len()
+    )];
+    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}.")));
+    says.push(band);
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
-    test_utils::pinned_red::row(eps, &test_utils::pinned_red::EVERY_ROW, what, &says, row);
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        what,
+        &says,
+        row,
+    );
 }
 
 /// One site's subtract: the body, or `None` with the site and its
@@ -557,7 +571,8 @@ fn a_near_square_split_of_a_rod_validates_its_halves() {
 fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
-        |_| vec!["PIN_A".into()],
+        SCALES.len() * 3,
+        &SCALES.map(|r| (rod_site("", r, 0), 4)),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -994,7 +1009,16 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 fn a_turned_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the turned near-square rod minus a box",
-        |_| vec!["PIN_T".into()],
+        TURNED_SCALES.len() * 8,
+        &TURNED_SCALES
+            .into_iter()
+            .flat_map(|r| {
+                [
+                    (rod_site("turned, ", r, 0), 7),
+                    (rod_site("turned, ", r, 5), 4),
+                ]
+            })
+            .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,
     );
 }
