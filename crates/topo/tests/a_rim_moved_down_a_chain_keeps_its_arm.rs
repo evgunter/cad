@@ -121,8 +121,7 @@ fn read<T: Lane>(angles: &[T], edge: EdgeKey, tol: Tol) -> Read {
     let band = Band::linear(tol).expect("the run's band");
     let moved = topo::transform_rigid(&bar::<T>(tol), &placement(angles)).expect("the bar moves");
     let curve = moved
-        .proven_edge(edge)
-        .certified()
+        .stored_curve(edge)
         .expect("the moved rim carries its curve");
     let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
     let [f1, f2] = topo::edge_faces(&moved, edge);
