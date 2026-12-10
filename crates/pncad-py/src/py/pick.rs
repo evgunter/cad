@@ -347,10 +347,12 @@ fn node_pick_err(
 /// with every other, and rescaling the direction rescales them all by
 /// the same factor.
 ///
-/// A non-finite component is legal input and fail-safe: it can only
-/// LOSE constraints in the kernel's conservative slab test, so a
-/// poisoned ray prunes nothing and the pick answers the typed miss
-/// rather than silently skipping geometry.
+/// A non-finite component is legal input and fail-safe. A NaN in any
+/// component makes the ray poison: the kernel's slab test reads it as
+/// constraining no axis, so every box is a candidate and the pick
+/// answers the typed miss rather than silently skipping geometry. An
+/// infinite component is carried by the slab arithmetic like any
+/// other bound, which stays conservative.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct Ray(pub(crate) s::Ray);
