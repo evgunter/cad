@@ -2783,6 +2783,18 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            eprintln!(
+                "DEPTHPAIR faces={:?}/{:?} a=({:?},{:?}) b=({:?},{:?}) sep={:?} along={:?} depth={}",
+                x.face,
+                y.face,
+                pair.a.u,
+                pair.a.v,
+                pair.b.u,
+                pair.b.v,
+                separation(&pair.a.enc, &pair.b.enc),
+                along,
+                pair.depth
+            );
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
