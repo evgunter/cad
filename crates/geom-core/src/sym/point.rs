@@ -54,6 +54,7 @@
 //! takes this reading: E12 makes its answer a function of the graph
 //! alone, and a reading is a function of the box.
 
+use super::scalar::{number, operands};
 use super::{IdMap, SESSION, Session, SymId, SymOp, indet_param};
 use crate::interval::Interval;
 use crate::real::{Bounds, Real};
@@ -151,17 +152,18 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
     out.filter(|x| x.is_certified())
 }
 
-/// **The graph evaluated at a scalar**, op by op as `Sym<T>` performs
-/// it, into `memo` (one value per node, `None` for a node with no
-/// value): the one walk the point reading and the re-valuation
-/// instrument (`sym::revalue`, at `f64`) share. A parameter is `param`
-/// of its symbol; an opaque value, a hull, a free variable and a node
-/// no table holds have no value; a quotient (`Mul(a, Inv(b))`) is read
-/// as `a / b`, so a graph that IS the computation re-values to its own
-/// bits at `f64`. A `select` reads its decision first and then only the
-/// arm that decision takes (both where it straddles), so an arm the
-/// computation does not take at this value cannot leave it without
-/// one. Without recursion, since a margin's graph can be deep.
+/// **The graph evaluated at a scalar** into `memo` (one value per node,
+/// `None` for a node with no value): the one walk the point reading and
+/// the re-valuation instrument (`sym::revalue`, at `f64`) share. Each
+/// node is numbered by the function that numbered it when it was minted
+/// ([`super::scalar::number`], over [`super::scalar::operands`]), so a
+/// graph re-values to its own bits at the scalar it was built at. A
+/// parameter is `param` of its symbol; an opaque value, a hull, a free
+/// variable and a node no table holds have no value. A `select` reads its
+/// decision first and then only the arm that decision takes (both where
+/// it straddles), so an arm the computation does not take at this value
+/// cannot leave it without one. Without recursion, since a margin's
+/// graph can be deep.
 pub(super) fn evaluate<T: Real>(
     sess: &Session,
     memo: &mut IdMap<Option<T>>,
@@ -193,49 +195,35 @@ pub(super) fn evaluate<T: Real>(
             }
             continue;
         }
+        let Some(operands) = operands(sess, &n) else {
+            memo.insert(id, None);
+            continue;
+        };
         if !expanded {
             stack.push((id, true));
-            stack.extend(n.kids().iter().map(|k| (*k, false)));
+            stack.extend(operands.ids().iter().map(|k| (*k, false)));
             continue;
         }
-        let kid = |i: usize| memo.get(&n.kids[i]).copied().flatten();
+        let kid = |k: &SymId| memo.get(k).copied().flatten();
         // A closure, so that a child with no value leaves THIS node with
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
-            SymOp::Opaque | SymOp::Hull | SymOp::Free => None,
-            SymOp::Lit => Some(T::from_f64(f64::from_bits(n.payload))),
-            SymOp::Pi => Some(T::pi()),
-            SymOp::Add => Some(kid(0)? + kid(1)?),
-            SymOp::Sub => Some(kid(0)? - kid(1)?),
-            SymOp::Mul => match sess.node_of(n.kids[1]) {
-                Some(inv) if inv.op == SymOp::Inv => {
-                    Some(kid(0)? / memo.get(&inv.kids[0]).copied().flatten()?)
-                }
-                _ => Some(kid(0)? * kid(1)?),
-            },
-            SymOp::Neg => Some(-kid(0)?),
-            SymOp::Powi => Some(Real::powi(kid(0)?, n.payload as u32 as i32)),
-            SymOp::Inv => Some(T::one() / kid(0)?),
-            SymOp::Sqrt => Some(Real::sqrt(kid(0)?)),
-            SymOp::Abs => Some(Real::abs(kid(0)?)),
-            SymOp::Sin => Some(Real::sin_cos(kid(0)?).0),
-            SymOp::Cos => Some(Real::sin_cos(kid(0)?).1),
-            SymOp::Tan => Some(Real::tan(kid(0)?)),
-            SymOp::Asin => Some(Real::asin(kid(0)?)),
-            SymOp::Acos => Some(Real::acos(kid(0)?)),
-            SymOp::Atan => Some(Real::atan(kid(0)?)),
-            SymOp::Floor => Some(Real::floor(kid(0)?)),
-            SymOp::LessSin => Some(Real::less_sin(kid(0)?)),
-            SymOp::Atan2 => Some(Real::atan2(kid(0)?, kid(1)?)),
-            SymOp::Min => Some(Real::min(kid(0)?, kid(1)?)),
-            SymOp::Max => Some(Real::max(kid(0)?, kid(1)?)),
-            SymOp::Copysign => Some(Real::copysign(kid(0)?, kid(1)?)),
-            SymOp::Select => kid(0).and_then(|d| match *arms(Some(d)) {
-                [k] => Some(Real::select_le_zero(d, kid(k)?, kid(k)?)),
-                [a, b] => Some(Real::select_le_zero(d, kid(a)?, kid(b)?)),
+            SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
+                [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),
+                [a, b] => number(n.op, 0, &[d, kid(&n.kids[a])?, kid(&n.kids[b])?]),
                 _ => None,
             }),
+            _ => match operands.ids() {
+                [] => number(n.op, n.payload, &[]),
+                [a] => number(n.op, n.payload, &[kid(a)?]),
+                [a, b] => number(n.op, n.payload, &[kid(a)?, kid(b)?]),
+                [a, b, c] => number(n.op, n.payload, &[kid(a)?, kid(b)?, kid(c)?]),
+                many => {
+                    let x: Option<Vec<T>> = many.iter().map(kid).collect();
+                    number(n.op, n.payload, &x?)
+                }
+            },
         })();
         memo.insert(id, v);
     }
@@ -516,7 +504,7 @@ mod tests {
         type Row = (&'static str, fn() -> S);
         let rows: [Row; 4] = [
             ("free identity", || {
-                S::nullary(Interval::from_bounds(-1.0, 1.0), SymOp::Free, 0) + lit(0.5)
+                S::free(Interval::from_bounds(-1.0, 1.0)) + lit(0.5)
             }),
             ("opaque", || {
                 S::opaque(Interval::from_bounds(-1.0, 1.0)) + lit(0.5)

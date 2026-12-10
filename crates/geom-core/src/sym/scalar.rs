@@ -1,0 +1,430 @@
+//! **The symbolic scalar, and the one function that makes its numbers**
+//! (`crates/geom-core/README.md` EX2).
+//!
+//! A [`Sym`]'s number is its node evaluated at `T` under the run's
+//! inputs. The inputs are leaves whose number comes from outside: a
+//! parameter, an opaque value, the free variable. Every other number is
+//! made by [`number`] (or, for an op that makes two at once, [`pair`])
+//! from the op, its payload and its operands' numbers, and re-valuation
+//! ([`super::point::evaluate`]) calls the same function. `Sym`'s fields
+//! are private to this module, so no other code in the tier can pair a
+//! node with a number its node does not compute. The only pairs written
+//! by hand are the named exceptions below, each with its reason:
+//! [`Sym::meeting`] (`meet_readings`), [`Sym::identity_over_free`]
+//! (`free_identity`), and the change-of-scalar lift [`Sym::lifted`],
+//! which keeps the node and maps the number.
+//!
+//! A posed reading of [`Real`] (one that is more than one operation:
+//! `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
+//! `sin_of_a_twelfth`, `tau`) is a [`SymOp::Reading`] node: its payload
+//! names the reading ([`Posed`]), its one child is the plain formula's
+//! node (the real the algebra reads, so every walk over the expression
+//! looks through to it), and its operands are held in the node table as
+//! [`SymOp::Group`] entries, which no expression walk reads.
+
+use super::{Session, SymId, SymNode, SymOp, intern, mint};
+use crate::real::Real;
+use crate::spline::SpanLocate;
+
+/// **The tier's lane scalar**: a number and its node (module docs).
+///
+/// `Copy`, because the handle is an id and evaluation code is
+/// arithmetic-dense (the same reason [`Real`] demands it).
+#[derive(Clone, Copy, Debug)]
+pub struct Sym<T> {
+    value: T,
+    node: SymId,
+}
+
+/// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Posed {
+    /// [`Real::difference_dot`] over `q`, `o`, `n` (nine operands).
+    DifferenceDot = 1,
+    /// [`Real::harmonic_belly`] over the stored curve's thirteen scalars
+    /// ([`crate::StoredHarmonic::map`]'s order), then `o` and `n`.
+    HarmonicBelly = 2,
+    /// [`Real::quartic_sign_algebra`]'s `Δ` over `p`, `q̂`, `s`.
+    QuarticDisc = 3,
+    /// [`Real::quartic_sign_algebra`]'s `D` over `p`, `q̂`, `s`.
+    QuarticDepth = 4,
+    /// [`Real::sin_of_a_twelfth`], over nothing.
+    SinOfATwelfth = 5,
+    /// [`Real::tau`], over nothing.
+    Tau = 6,
+}
+
+impl Posed {
+    fn of(payload: u64) -> Option<Self> {
+        [
+            Self::DifferenceDot,
+            Self::HarmonicBelly,
+            Self::QuarticDisc,
+            Self::QuarticDepth,
+            Self::SinOfATwelfth,
+            Self::Tau,
+        ]
+        .into_iter()
+        .find(|p| *p as u64 == payload)
+    }
+}
+
+/// **The entries that make two numbers at once**, each output its own
+/// node.
+#[derive(Clone, Copy)]
+enum Pair {
+    /// [`Real::sin_cos`]: `Sin` and `Cos`.
+    SinCos,
+    /// [`Real::quartic_sign_algebra`]: `Δ` and `D`.
+    Quartic,
+}
+
+fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
+    match entry {
+        Pair::SinCos => {
+            let (s, c) = x[0].sin_cos();
+            [s, c]
+        }
+        Pair::Quartic => T::quartic_sign_algebra(x[0], x[1], x[2]),
+    }
+}
+
+/// **The one valuation**: the number a node of `op` and `payload` makes
+/// from its operands' numbers `x` (a [`SymOp::Reading`]'s operands are
+/// its group's, [`operands`]). `None` for an input, whose number comes
+/// from outside (a parameter, an opaque value, the free variable), for
+/// a hull, whose number is a function of its operands' enclosures and
+/// not of their reals ([`Sym::hull`]), and for a group, which is no
+/// number.
+pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
+    Some(match op {
+        SymOp::Param | SymOp::Opaque | SymOp::Free | SymOp::Hull | SymOp::Group => return None,
+        SymOp::Lit => T::from_f64(f64::from_bits(payload)),
+        SymOp::Pi => T::pi(),
+        SymOp::Add => x[0] + x[1],
+        SymOp::Sub => x[0] - x[1],
+        SymOp::Mul => x[0] * x[1],
+        SymOp::Quotient => x[0] / x[1],
+        SymOp::Neg => -x[0],
+        SymOp::Powi => x[0].powi(payload as u32 as i32),
+        SymOp::Sqrt => x[0].sqrt(),
+        SymOp::Abs => x[0].abs(),
+        SymOp::Sin => pair(Pair::SinCos, x)[0],
+        SymOp::Cos => pair(Pair::SinCos, x)[1],
+        SymOp::Tan => x[0].tan(),
+        SymOp::Asin => x[0].asin(),
+        SymOp::Acos => x[0].acos(),
+        SymOp::Atan => x[0].atan(),
+        SymOp::Floor => x[0].floor(),
+        SymOp::LessSin => x[0].less_sin(),
+        SymOp::Atan2 => x[0].atan2(x[1]),
+        SymOp::Min => x[0].min(x[1]),
+        SymOp::Max => x[0].max(x[1]),
+        SymOp::Copysign => x[0].copysign(x[1]),
+        SymOp::Select => x[0].select_le_zero(x[1], x[2]),
+        SymOp::Reading => match Posed::of(payload)? {
+            Posed::DifferenceDot => {
+                let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+                T::difference_dot(v(0), v(3), v(6))
+            }
+            Posed::HarmonicBelly => {
+                let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+                let curve = crate::StoredHarmonic {
+                    at: v(0),
+                    axis: v(3),
+                    u_ref: v(6),
+                    semi: (x[9], x[10]),
+                    phase: (x[11], x[12]),
+                };
+                T::harmonic_belly(curve, v(13), v(16))
+            }
+            Posed::QuarticDisc => pair(Pair::Quartic, x)[0],
+            Posed::QuarticDepth => pair(Pair::Quartic, x)[1],
+            Posed::SinOfATwelfth => T::sin_of_a_twelfth(),
+            Posed::Tau => T::tau(),
+        },
+    })
+}
+
+/// **The ids a node's number is made from**, in [`number`]'s order: its
+/// children, or a [`SymOp::Reading`]'s grouped operands. `None` where a
+/// group entry is in no table this session reads.
+pub(super) fn operands(sess: &Session, n: &SymNode) -> Option<Operands> {
+    if n.op != SymOp::Reading {
+        return Some(Operands::Kids(*n));
+    }
+    let mut out = Vec::new();
+    let mut at = n.kids[1];
+    while at != SymId::UNRECORDED {
+        let g = sess.node_of(at)?;
+        debug_assert_eq!(g.op, SymOp::Group, "a reading's operands are a group");
+        let left = g.payload as usize;
+        if left <= 3 {
+            out.extend_from_slice(&g.kids[..left]);
+            break;
+        }
+        out.extend_from_slice(&g.kids[..2]);
+        at = g.kids[2];
+    }
+    Some(Operands::Grouped(out))
+}
+
+/// [`operands`]' answer: a node's own children, or a reading's group.
+pub(super) enum Operands {
+    Kids(SymNode),
+    Grouped(Vec<SymId>),
+}
+
+impl Operands {
+    pub(super) fn ids(&self) -> &[SymId] {
+        match self {
+            Self::Kids(n) => n.kids(),
+            Self::Grouped(ids) => ids,
+        }
+    }
+}
+
+/// The group entry holding `ids`: three to an entry, or two and the
+/// entry holding the rest; its payload is how many it holds in all.
+fn group(ids: &[SymId]) -> SymId {
+    if ids.is_empty() {
+        return SymId::UNRECORDED;
+    }
+    let mut kids = [SymId::UNRECORDED; 3];
+    if ids.len() <= 3 {
+        kids[..ids.len()].copy_from_slice(ids);
+    } else {
+        kids[..2].copy_from_slice(&ids[..2]);
+        kids[2] = group(&ids[2..]);
+    }
+    intern(SymNode {
+        op: SymOp::Group,
+        payload: ids.len() as u64,
+        kids,
+    })
+}
+
+impl<T: Copy> Sym<T> {
+    /// The number: this value's node evaluated at `T`.
+    #[must_use]
+    pub fn value(self) -> T {
+        self.value
+    }
+}
+
+impl<T> Sym<T> {
+    /// This value's DAG node.
+    #[must_use]
+    pub fn node(self) -> SymId {
+        self.node
+    }
+
+    /// A value carrying NO tracked expression: **its own fresh
+    /// indeterminate**, so its form is an unknown and every decision
+    /// that depends on it is the numeric one.
+    ///
+    /// The door for a lane that legitimately has no expression to track
+    /// — a bracket handed back by an engine that ran at another scalar
+    /// — where fabricating a node would claim an algebraic relationship
+    /// that was never computed.
+    ///
+    /// **Each call mints a DIFFERENT unknown, and that is the whole
+    /// point.** Two untracked reals are two unknowns: `x` and `y` with
+    /// nothing known about either. If they shared an id they would be
+    /// one unknown, `x − x` would be the zero polynomial, and
+    /// `opaque(1.0) − opaque(2.0)` would decide `Zero` — a theorem
+    /// about two values that are not equal. They are also never keyed
+    /// by the VALUE: two enclosures that happen to be bit-equal are
+    /// still two separate reals, and keying by bits would say they are
+    /// one.
+    ///
+    /// What separates them is the name each is minted under: the mint
+    /// scope open on this thread and the value's ordinal there.
+    /// [`mint`] argues why no two values a form can meet share one, and
+    /// why the name is the same under every schedule and in every
+    /// replay (D9).
+    #[must_use]
+    pub fn opaque(value: T) -> Self {
+        let (scope, ordinal) = mint::take();
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::record_opaque(super::indet_opaque(scope, ordinal));
+        Self {
+            value,
+            node: intern(SymNode::opaque(scope, ordinal)),
+        }
+    }
+
+    /// A value bound as the document PARAMETER `symbol` — the one door
+    /// that introduces an indeterminate. No bracket is recorded, so the
+    /// decision read ([`super::signed`]) can certify no decision over
+    /// this parameter; a caller holding the box's bounds uses
+    /// [`Self::param_over`].
+    #[must_use]
+    pub fn param(symbol: super::ParamSymbol, value: T) -> Self {
+        Self {
+            value,
+            node: intern(SymNode {
+                op: SymOp::Param,
+                payload: symbol.0,
+                kids: [SymId::UNRECORDED; 3],
+            }),
+        }
+    }
+
+    /// The free variable of a limb identity ([`SymOp::Free`]), at `at`.
+    pub(super) fn free(at: T) -> Self {
+        Self {
+            value: at,
+            node: intern(SymNode {
+                op: SymOp::Free,
+                payload: 0,
+                kids: [SymId::UNRECORDED; 3],
+            }),
+        }
+    }
+
+    /// **The change-of-scalar lift**: the same node, its number mapped
+    /// by `f` ([`Real::without_tangent`], a view's map). The node is
+    /// read at the new scalar by `f`, not by [`number`].
+    pub(super) fn lifted<U>(self, f: impl FnOnce(T) -> U) -> Sym<U> {
+        Sym {
+            value: f(self.value),
+            node: self.node,
+        }
+    }
+}
+
+impl<T: Real> Sym<T> {
+    /// Interns `node`, numbered `value`. Private: every caller hands it
+    /// a number [`number`] or [`pair`] made for that node.
+    fn minted(node: SymNode, value: T) -> Self {
+        Self {
+            value,
+            node: intern(node),
+        }
+    }
+
+    /// **The one door for a node with children**: `op` over `operands`,
+    /// numbered by [`number`].
+    ///
+    /// # Panics
+    ///
+    /// `N` is not `op`'s arity (a debug assertion), or `op` is an input.
+    pub(super) fn of<const N: usize>(op: SymOp, payload: u64, operands: [Self; N]) -> Self {
+        debug_assert!(N == op.arity() && N <= 3, "{op:?} takes {} operands", op.arity());
+        let value = operands.map(|x| x.value);
+        let mut kids = [SymId::UNRECORDED; 3];
+        for (k, x) in kids.iter_mut().zip(operands) {
+            *k = x.node;
+        }
+        let Some(value) = number(op, payload, &value) else {
+            unreachable!("{op:?} is an input, numbered by no operands")
+        };
+        Self::minted(SymNode { op, payload, kids }, value)
+    }
+
+    /// The literal `x`, numbered `T::from_f64(x)` ([`SymNode::literal`]).
+    pub(super) fn literal(x: f64) -> Self {
+        Self::of(SymOp::Lit, x.to_bits(), [])
+    }
+
+    /// **A posed reading**: the node of `posed` over the plain formula's
+    /// `plain`, numbered by [`number`] over `operands`.
+    pub(super) fn reading(posed: Posed, plain: Self, operands: &[Self]) -> Self {
+        let values: Vec<T> = operands.iter().map(|x| x.value).collect();
+        let Some(value) = number(SymOp::Reading, posed as u64, &values) else {
+            unreachable!("every posed reading is numbered")
+        };
+        Self::minted(Self::reading_node(posed, plain, operands), value)
+    }
+
+    fn reading_node(posed: Posed, plain: Self, operands: &[Self]) -> SymNode {
+        let ids: Vec<SymId> = operands.iter().map(|x| x.node).collect();
+        SymNode {
+            op: SymOp::Reading,
+            payload: posed as u64,
+            kids: [plain.node, group(&ids), SymId::UNRECORDED],
+        }
+    }
+
+    /// `Sin` and `Cos` of `self`, both numbered by one [`Real::sin_cos`].
+    pub(super) fn sin_cos_pair(self) -> (Self, Self) {
+        let [s, c] = pair(Pair::SinCos, &[self.value]);
+        let node = |op| SymNode {
+            op,
+            payload: 0,
+            kids: [self.node, SymId::UNRECORDED, SymId::UNRECORDED],
+        };
+        (
+            Self::minted(node(SymOp::Sin), s),
+            Self::minted(node(SymOp::Cos), c),
+        )
+    }
+
+    /// The quartic's `Δ` and `D` over the plain formulas' `plain`, both
+    /// numbered by one [`Real::quartic_sign_algebra`].
+    pub(super) fn quartic_pair(operands: [Self; 3], plain: [Self; 2]) -> [Self; 2] {
+        let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
+        [
+            Self::minted(Self::reading_node(Posed::QuarticDisc, plain[0], &operands), disc),
+            Self::minted(Self::reading_node(Posed::QuarticDepth, plain[1], &operands), depth),
+        ]
+    }
+
+    /// **Named exception: the meet of two readings** ([`Real::meet_readings`]).
+    /// The number is `T`'s meet of `first`'s and `second`'s, the node
+    /// `first`'s: at `Sym<Interval>` the intersection, a tighter
+    /// enclosure of `first`'s real than its node's evaluation and still
+    /// an enclosure of it; at `Sym<f64>` `first`'s number alone. A node of
+    /// its own would differ between the `f64` and `Interval` runs, so
+    /// the meet is not an entry of [`number`]. `second` is built only
+    /// where `T` meets, and must mint nothing there, or names would
+    /// differ between the two scalars: a debug assertion holds it.
+    pub(super) fn meeting(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let value = T::meet_readings(first.value, || {
+            let before = mint::place();
+            let second = second().value;
+            debug_assert!(
+                mint::place() == before,
+                "meet_readings: the second reading minted a name"
+            );
+            second
+        });
+        Self {
+            value,
+            node: first.node,
+        }
+    }
+
+    /// **Named exception: a limb identity** ([`crate::Decide::free_identity`]).
+    /// The number is `self`'s, the node the identity's, built over a
+    /// free variable ([`SymOp::Free`]) minted at the value the caller
+    /// reads the carrier at; the identity's own number is discarded,
+    /// because the margin's reading is the caller's and not the
+    /// identity's evaluation over the box
+    /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
+    pub(super) fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
+        let free = |at: Self| Self::free(at.value);
+        Self {
+            value: self.value,
+            node: identity(&free).node,
+        }
+    }
+}
+
+impl<T: SpanLocate> Sym<T> {
+    /// **The enclosure hull** ([`SymOp::Hull`]): numbered by
+    /// [`SpanLocate::enclosure_hull`] of its operands' numbers, a function
+    /// of their enclosures and not of the reals they stand for, so
+    /// re-valuation declines it ([`number`]).
+    pub(super) fn hull(self, other: Self) -> Self {
+        Self::minted(
+            SymNode {
+                op: SymOp::Hull,
+                payload: 0,
+                kids: [self.node, other.node, SymId::UNRECORDED],
+            },
+            self.value.enclosure_hull(other.value),
+        )
+    }
+}
