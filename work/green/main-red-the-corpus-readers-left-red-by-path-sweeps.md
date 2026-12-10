@@ -7,6 +7,7 @@ opened: 2026-12-10
 priority: P2
 cost: E
 branch: green/path-sweeps-corpus-rebless
+pr: 8879
 refs: [8566, 8577, main-red-the-interval-corpus-pin-moved-again-by-fbb76b1f]
 ---
 
