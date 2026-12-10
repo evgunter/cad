@@ -2924,7 +2924,11 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// only as built. That residue is
 /// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
 /// the two poses are pinned at their refusal, so this row goes red the
-/// day they move either way.
+/// day they move either way. Since a linear separator's rate along a
+/// chart axis is met with its centred form (`topo::injective::rates_on`),
+/// the turned pose spends fewer pairs and its walk ends instead at a
+/// cylinder band and a plane across an edge, at the departure arm; the
+/// mirrored pose still runs out of pairs, on the side wall `25v1`.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
@@ -2945,8 +2949,9 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let seams_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
-                         a: FaceKey(4v1), b: FaceKey(31v1) }";
+    let turned_refusal = "Uncertified Departure cylinder x plane across an edge";
+    let mirrored_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
+                            a: FaceKey(4v1), b: FaceKey(25v1) }";
     let mut wrong = Vec::new();
     for (pose, posed) in FOUR_POSES
         .into_iter()
@@ -2954,7 +2959,8 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         .chain([("off the dyadic grid", off_grid)])
     {
         let want = match pose {
-            "turned about a generic axis" | "mirrored" => seams_refusal,
+            "turned about a generic axis" => turned_refusal,
+            "mirrored" => mirrored_refusal,
             _ => "Embedded",
         };
         let of = posed.geometric();
