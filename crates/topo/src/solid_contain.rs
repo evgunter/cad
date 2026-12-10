@@ -5474,7 +5474,8 @@ mod per_solid_entry_tests {
     fn a_ray_reads_its_window_off_the_ball_from_its_own_origin() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let mut body = quad_prism(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let top = body
             .faces()
             .map(|(k, _)| k)
