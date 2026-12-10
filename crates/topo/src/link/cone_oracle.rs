@@ -718,6 +718,21 @@ fn links(c: &Cone) -> Links {
 /// One segment `q0`–`q1`, its ends moved along `d0`, `d1`: the Dual
 /// derivative against differences of the f64 reading, and the Dual
 /// derivative, where every reading read.
+///
+/// A finite derivative is held to the one-sided quotients' hull
+/// (`hull`), and counts outside it only if it is outside at step `1e-6`
+/// to first and to second order, and at step `1e-4` to both. A
+/// derivative is a one-sided one, the step's quotient that side's plus
+/// two biases the reading cannot remove. A reading near a ray bends
+/// within the step: its quotient is off by about `h·|f''|/2`, which is
+/// `5e-4` for a ray `1e-3` away, and the second-order quotient
+/// `(4f(h) − f(2h) − 3f(0))/2h` cancels it. Pieces tied within the band
+/// stand up to its zero apart (`1e-9`), a fraction `1e-3` of a `1e-6`
+/// step, so the next kink sits inside the step and biases its quotient
+/// by that fraction of the slope jump. The three-piece row measured
+/// `1e-4` to `3.5e-4` there, unmoved by the second order. At step `1e-4`
+/// the fraction is `1e-5`, and no other piece of these cones lies
+/// within it. A derivative outside every one of them is no side's.
 fn differentiate(
     t: &mut Tally,
     what: &str,
@@ -1267,7 +1282,8 @@ fn a_ridge_tie_reads_its_closed_form() {
 /// rigidly, read at the run's band. Tilted toward the face (`τ < 0`) the
 /// least is the kink at the tie; otherwise it is on the plateau, whose
 /// derivative is the `z` face's. Red if a derivative is not finite or is
-/// off its closed form (the other face's read on the plateau).
+/// off its closed form (the other face's read on the plateau) by more
+/// than a run the band cannot sign moves it.
 #[test]
 fn a_plateau_into_a_tie_reads_its_closed_form() {
     let b = band();
@@ -1293,9 +1309,21 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
                     } else {
                         v.z
                     };
+                    // The faces' runs along the segment are `a_x = e.x` and
+                    // `a_z = e.z = τ`, their own derivatives under the
+                    // move `b_x = v.x` and `b_z = v.z`. Where the band
+                    // cannot sign `a_z` (`|τ|` within its escalation
+                    // width) the `z` face reads alone as a flat run, `b_z`,
+                    // and the kink's closed form `(a_x·b_z − a_z·b_x) /
+                    // (a_x − a_z)` differs from it by
+                    // `|a_z|·|b_z − b_x| / |a_x − a_z|`: at most the
+                    // escalation width times `|b_z − b_x| / |a_x − a_z|`,
+                    // with `1e-9` over it for rounding.
+                    let e = q1 - q0;
+                    let tol = 1e-9 + b.escalate() * (v.z - v.x).abs() / (e.x - e.z).abs();
                     n += 1;
                     match l.lowest_on((dp(m(q0), m(v)), dp(m(q1), m(v))), b) {
-                        Ok(g) if (g.deriv - want).abs() <= 1e-6 => {}
+                        Ok(g) if (g.deriv - want).abs() <= tol => {}
                         got => bad.push(format!(
                             "h {h} tau {tau:e} turn {k}: {got:?}, the closed form's {want:e}"
                         )),

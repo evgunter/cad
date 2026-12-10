@@ -475,8 +475,8 @@ mod real_bodies {
                     value: k0,
                     display_unit: UnitSym::canonical_for(Dimension::Length),
                     distribution: Some(Distribution::Uniform {
-                        lo: -1e-4,
-                        hi: 1e-4,
+                        lo: -1e-2,
+                        hi: 1e-2,
                     }),
                 }),
             },
@@ -497,8 +497,13 @@ mod real_bodies {
         )
     }
 
-    /// A gap's one-sided difference quotients in `k` about 0, a step of
-    /// `1e-6`, and its sensitivity through the stackup door.
+    /// A gap's one-sided difference quotients in `k` about 0, and its
+    /// sensitivity through the stackup door. The step is a hundred of the
+    /// run's escalation widths, and `1e-6` at least: at contact a step
+    /// inside the band moves the gap by less than the band, which reads a
+    /// segment dipped into the material as clear of it (its distance,
+    /// unsigned), so the quotients would measure the band's decisions,
+    /// not the gap's motion.
     fn sided(
         build: &dyn Fn(f64) -> (ProfileDoc, RecipeNodeId),
     ) -> (f64, f64, editor_core::stackup::SensitivityOutcome) {
@@ -513,7 +518,8 @@ mod real_bodies {
                 other => panic!("k {k}: the gap refused {other:?}"),
             }
         };
-        let (g0, h) = (read(0.0), 1e-6);
+        let tol = Tol::witness();
+        let (g0, h) = (read(0.0), (1e2 * tol.k() * tol.eps()).max(1e-6));
         let (fwd, bwd) = ((read(h) - g0) / h, (g0 - read(-h)) / h);
         let (doc, m) = build(0.0);
         let var = doc.output(m, 0).expect("a measure defines its value");
