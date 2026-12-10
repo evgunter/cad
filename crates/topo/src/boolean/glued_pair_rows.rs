@@ -867,8 +867,8 @@ fn the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves()
 /// glue whose pair holds a verdict read over the prism's first wall face
 /// and the brick's face alone, the brick's record kept (so the prism, the
 /// first operand, moves both its wall faces), handed to
-/// `OneRecordTokens::of_result` itself: the lowering panics before it
-/// mints a token. The result stands in for a Boolean's: the prism's own
+/// `GluedClasses::of_result` itself: the lowering panics before it
+/// lowers a class. The result stands in for a Boolean's: the prism's own
 /// faces (an A clone's keys are result keys) and the brick's record
 /// bridged to another of its records. Red where the lowering does not
 /// make the check, or makes it on the decided pair alone.
@@ -910,13 +910,12 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         wall.get_face(w2).unwrap().surface == wall_record,
         "the second wall face wears the record the census moves"
     );
-    let _ = super::ops::OneRecordTokens::of_result(
+    let _ = super::ops::GluedClasses::of_result(
         super::BooleanOp::Union,
         &wall,
         (&wall, &brick),
         &decls,
         (&super::ops::Descendants::default(), &graft),
-        band(),
     );
 }
 

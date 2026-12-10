@@ -63,11 +63,59 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
         "each other record retires with its own face"
     );
-    body.one_record_of_run(&wall, band(), tol()).unwrap();
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+        .unwrap();
     assert_eq!(
         wall.map(|f| record(body, f)),
         [records[0]; 3],
         "the act leaves the three on the kept record"
+    );
+}
+
+/// **A glue's class and the merge's run after it are read as one
+/// class.** A prism's front wall of three strips whose offset climbs
+/// 0.5ε over the first, stays level over the second and falls 0.5ε over
+/// the third, each strip on its own record. A glue (the merge rows'
+/// stand-in for a Boolean's) proposes the first two as one; the merge's
+/// run is all three. Read whole, the level strip's record holds every
+/// cell within 0.5ε and the wall becomes one face on it. Read in two
+/// acts, the glue keeps the first strip's record, the first that holds
+/// its two faces, and the merge then finds no record holding the wall
+/// as the glue left it: the first's misses the third's far end by 1.5ε,
+/// the third's misses the first's near end by 1.5ε. Red where the glue
+/// acts before the merge reads.
+#[test]
+fn a_glue_and_the_merge_after_it_read_one_class() {
+    let eps = tol().eps();
+    let prism = prism_z::<f64>(
+        &[
+            (0.0, 0.0),
+            (1.0, 0.5 * eps),
+            (2.0, 0.5 * eps),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (0.0, 1.0),
+        ],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let mut body = prism.body;
+    let wall = &prism.side_faces[..3];
+    let level = body.get_face(wall[1]).unwrap().surface;
+    let out = body
+        .merge_coplanar_faces_glued(&[(wall[0], wall[1])], tol())
+        .expect("the level strip's record holds the wall");
+    let group = out
+        .groups
+        .iter()
+        .find(|g| g.kept == wall[0] || g.absorbed.contains(&wall[0]))
+        .expect("the wall is a group");
+    assert_eq!(1 + group.absorbed.len(), 3, "the wall is one face");
+    assert_eq!(
+        body.get_face(group.kept).unwrap().surface,
+        level,
+        "the merged wall wears the level strip's record"
     );
 }
 
@@ -79,7 +127,9 @@ fn a_run_retires_each_record_onto_the_kept_one() {
 
 mod refusal_side {
     use super::*;
-    use crate::one_record::{ClassReading, ClassUnheld, ClassUnread, Wearer, mint};
+    use crate::one_record::{
+        ClassReading, ClassUnheld, ClassUnread, OneRecord, Retired, Wearer, mint, worst_cell,
+    };
     use geom::Surface;
     use geom_core::{Point3, Vec3};
     use std::collections::BTreeSet;
@@ -107,27 +157,30 @@ mod refusal_side {
             / eps()
     }
 
-    /// The class of one face `face` wearing `own`, offered `kept`.
-    fn offered(body: &Body<f64>, face: FaceKey, kept: crate::SurfaceKey) -> [Wearer; 2] {
-        let f = body.get_face(face).unwrap();
-        [
-            Wearer {
-                record: kept,
-                face,
-                facing: f.sense,
-                worn_outside: false,
-                may_keep: true,
-                moves: BTreeSet::new(),
-            },
-            Wearer {
-                record: f.surface,
-                face,
-                facing: f.sense,
-                worn_outside: false,
-                may_keep: false,
-                moves: [face].into(),
-            },
-        ]
+    /// One face `face` read against `kept`, the one record offered: the
+    /// class reading's refusal naming `face`, or the token retiring the
+    /// face's own record onto `kept`.
+    fn offered(
+        body: &Body<f64>,
+        face: FaceKey,
+        kept: crate::SurfaceKey,
+    ) -> Result<Option<OneRecord>, ClassUnheld> {
+        let own = body.get_face(face).unwrap().surface;
+        if own == kept {
+            return Ok(None);
+        }
+        let surface = body.get_surface(kept).unwrap();
+        match worst_cell(body, &BTreeSet::from([face]), surface, true, band()) {
+            Some((cell, reading, _)) => Err(ClassUnheld {
+                kept: face,
+                cell,
+                reading,
+            }),
+            None => Ok(Some(OneRecord::retiring(
+                kept,
+                vec![Retired::new(own, true, [face].into())],
+            ))),
+        }
     }
 
     fn plane_y(y: f64, up: f64) -> Surface<f64> {
@@ -187,7 +240,7 @@ mod refusal_side {
         let up = up(&body, wall);
         *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
         let kept = body.add_surface(plane_y(0.0, up));
-        let refusal = mint(&body, &offered(&body, wall, kept), band())
+        let refusal = offered(&body, wall, kept)
             .expect_err("a vertex 1.5ε off the one plane both describe");
         println!("cell alone: {refusal}");
         assert!(
@@ -216,7 +269,7 @@ mod refusal_side {
         let (mut body, wall, risen) = risen_wall(1.5 * eps());
         let up = up(&body, wall);
         *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
-        let refusal = mint(&body, &offered(&body, wall, risen), band())
+        let refusal = offered(&body, wall, risen)
             .expect_err("the own plane stands 1.5ε off the record its cells lie on");
         println!("description alone: {refusal}");
         assert!(
@@ -228,7 +281,7 @@ mod refusal_side {
         // the refusal is the restated description's, not the fixture's.
         let (body, wall, risen) = risen_wall(1.5 * eps());
         assert_eq!(
-            mint(&body, &offered(&body, wall, risen), band()).map(|t| t.is_some()),
+            offered(&body, wall, risen).map(|t| t.is_some()),
             Ok(true)
         );
     }
@@ -292,7 +345,6 @@ mod refusal_side {
                     face: f,
                     facing: record.sense,
                     worn_outside: i == 2,
-                    may_keep: true,
                     moves: [f].into(),
                 }
             })
@@ -333,8 +385,7 @@ mod refusal_side {
                         face: f,
                         facing: record.sense,
                         worn_outside: i == 0 && first_worn_outside,
-                        may_keep: true,
-                        moves: moved_closure(body, &[f]),
+                            moves: moved_closure(body, &[f]),
                     }
                 })
                 .collect()
@@ -383,7 +434,7 @@ mod refusal_side {
                 &[at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)],
                 tol(),
             ));
-            mint(&body, &offered(&body, disc, kept), band()).map(|t| t.is_some())
+            offered(&body, disc, kept).map(|t| t.is_some())
         };
         for k in 0..16 {
             let alpha = core::f64::consts::PI * f64::from(k) / 16.0;
@@ -427,7 +478,7 @@ mod refusal_side {
                 let kept = body.add_surface(Surface::Plane {
                     frame: geom::Frame::new(Point3::origin(), n, x),
                 });
-                if mint(&body, &offered(&body, cap, kept), band()).is_ok() {
+                if offered(&body, cap, kept).is_ok() {
                     holds = holds.max(t / eps());
                 }
             }
@@ -625,7 +676,7 @@ mod refusal_side {
             };
             let kept = body.add_surface(shifted.surface(tol()));
             (
-                mint(&body, &offered(&body, face, kept), band()).map(|t| t.is_some()),
+                offered(&body, face, kept).map(|t| t.is_some()),
                 face,
             )
         };

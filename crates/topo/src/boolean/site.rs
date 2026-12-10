@@ -567,6 +567,11 @@ impl NaryRefusal {
             Self::Step { member, error } => {
                 tagged(error, before(*member), NarySide::Member(*member))
             }
+            Self::Class {
+                kept,
+                member,
+                error,
+            } => tagged(error, NarySide::Member(*kept), NarySide::Member(*member)),
             Self::VerdictsDisagree {
                 member,
                 face,

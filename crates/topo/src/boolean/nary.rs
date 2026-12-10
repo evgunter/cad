@@ -451,10 +451,27 @@ pub enum NaryRefusal {
         /// The pair boolean's refusal.
         error: Box<BooleanError>,
     },
+    /// A class of member faces the judgements' verdicts glue, read
+    /// whole across the members before any fold step, refused
+    /// ([`one_description_per_class`]): no member's description holds it
+    /// ([`BooleanError::ClassUnheld`], naming a face of member `kept` and
+    /// a cell of member `member`), or moving `member`'s faces onto the
+    /// kept description refused.
+    Class {
+        /// The member whose face wears the description read against, or
+        /// whose description is kept.
+        kept: usize,
+        /// The member whose cell is the worst, or whose faces moved.
+        member: usize,
+        /// The refusal, in those members' keys.
+        error: Box<BooleanError>,
+    },
     /// Two judgements' verdicts glue one accumulation face to one face
     /// of the member a step joins under two relations: two decisions
     /// from values, of two member pairs, that a merge across their
-    /// faces brought onto one pair.
+    /// faces brought onto one pair; or two verdicts state two chart
+    /// relations between the records of one class across the members,
+    /// `face` and `joining` the second verdict's.
     VerdictsDisagree {
         /// The member the step joins.
         member: usize,
@@ -472,9 +489,10 @@ impl NaryRefusal {
     pub fn error(&self) -> Option<&BooleanError> {
         match self {
             Self::Arity { .. } | Self::VerdictsDisagree { .. } => None,
-            Self::Hull { error, .. } | Self::Judgement { error, .. } | Self::Step { error, .. } => {
-                Some(error)
-            }
+            Self::Hull { error, .. }
+            | Self::Judgement { error, .. }
+            | Self::Step { error, .. }
+            | Self::Class { error, .. } => Some(error),
         }
     }
 }
@@ -502,6 +520,16 @@ impl NaryRefusal {
             Self::Step { member, error } => write!(
                 f,
                 "the fold step joining member {member}: {}",
+                read_at(error.as_ref(), at)
+            ),
+            Self::Class {
+                kept,
+                member,
+                error,
+            } => write!(
+                f,
+                "the class the judgements glue across members {kept} and {member}, read before \
+                 the fold: {}",
                 read_at(error.as_ref(), at)
             ),
             Self::VerdictsDisagree {
@@ -772,6 +800,22 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     // through the lineage the fold advances; two members judged by their
     // one step decide its own.
     let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
+    // Each glued class across the members is decided once, before any
+    // step, and its faces wear the kept description for every reading
+    // the fold makes.
+    let worn = match verdicts {
+        Some(verdicts) => one_description_per_class(members, verdicts, tol).map_err(refused)?,
+        None => Vec::new(),
+    };
+    let members: Vec<NaryMember<'_, T>> = members
+        .iter()
+        .enumerate()
+        .map(|(m, member)| NaryMember {
+            body: worn.get(m).and_then(Option::as_ref).unwrap_or(member.body),
+            rank: member.rank,
+        })
+        .collect();
+    let members = members.as_slice();
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
     for member in 1..members.len() {
@@ -837,6 +881,174 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         });
     }
     Ok(())
+}
+
+/// **Each glued class across the members, decided once before any fold
+/// step** (DESIGN `[operations.operators]`, `[verdicts.closeness]`): the
+/// member faces the one-carrier `verdicts` pair, with each face's closure
+/// under same-record adjacency in its member, are classes, one per set of
+/// member records the verdicts link. Each class is read whole across the
+/// members ([`crate::one_record::mint_across`]): its records listed in
+/// member order, each member's in its face order, every cell of every
+/// member's faces read in that member, as the members handed them. It
+/// glues where some member's description holds every cell of it within
+/// ε, keeping the first listed such description (the key rule's census
+/// first, [`crate::one_record::kept_of`]); each member whose faces it
+/// moves is handed to the fold with them on that description
+/// ([`crate::one_record::Across::act_on`]), finished again. A member no
+/// class moves is none: the fold reads it as given.
+///
+/// # Errors
+///
+/// [`NaryRefusal::Class`]: a class no member's description holds
+/// ([`BooleanError::ClassUnheld`]), a moved boundary that does not
+/// certify on the kept description ([`BooleanError::OneRecordUncertified`]),
+/// or a moved member that does not finish ([`BooleanError::ResultInvalid`]).
+/// [`NaryRefusal::VerdictsDisagree`] where two verdicts state two chart
+/// relations between the records of one class.
+fn one_description_per_class<T: Decide + AtRestPolicy>(
+    members: &[NaryMember<'_, T>],
+    verdicts: &[PairVerdict<T>],
+    tol: Tol,
+) -> Result<Vec<Option<T::Finished>>, NaryRefusal> {
+    type Node = (usize, crate::SurfaceKey);
+    let bodies: Vec<&Body<T>> = members.iter().map(|m| &**m.body).collect();
+    let mut moves: BTreeMap<Node, BTreeSet<FaceKey>> = BTreeMap::new();
+    let mut links: Vec<(Node, Node, bool, MemberFace, MemberFace)> = Vec::new();
+    for v in verdicts {
+        let Some(aligned) = v.decision.class().aligned() else {
+            continue;
+        };
+        let (fa, fb) = v.faces;
+        let (Some(a), Some(b)) = (bodies[v.a].get_face(fa), bodies[v.b].get_face(fb)) else {
+            continue;
+        };
+        let (na, nb) = ((v.a, a.surface), (v.b, b.surface));
+        moves
+            .entry(na)
+            .or_default()
+            .extend(crate::one_record::moved_closure(bodies[v.a], &[fa]));
+        moves
+            .entry(nb)
+            .or_default()
+            .extend(crate::one_record::moved_closure(bodies[v.b], &[fb]));
+        let agree = crate::one_record::charts_agree(aligned, [a.sense, b.sense]);
+        links.push((na, nb, agree, (v.a, fa), (v.b, fb)));
+    }
+    // Each member's records in its face order.
+    let place = |(m, record): Node| {
+        bodies[m]
+            .faces()
+            .position(|(f, g)| g.surface == record && moves[&(m, record)].contains(&f))
+    };
+    let mut listed: Vec<Node> = moves.keys().copied().collect();
+    listed.sort_by_key(|&n| (n.0, place(n)));
+    let band = Band::linear(tol).unwrap_or_else(|e| {
+        unreachable!("the n-ary fold reads its members' classes at a band it cannot read: {e}")
+    });
+    let mut facing: BTreeMap<Node, bool> = BTreeMap::new();
+    let mut classes = Vec::new();
+    for &first in &listed {
+        if facing.contains_key(&first) {
+            continue;
+        }
+        facing.insert(first, true);
+        let mut pending = vec![first];
+        while let Some(n) = pending.pop() {
+            for &(x, y, agree, fx, fy) in links.iter().filter(|l| l.0 == n || l.1 == n) {
+                let other = if x == n { y } else { x };
+                let stated = facing[&n] == agree;
+                match facing.get(&other) {
+                    Some(&had) if had != stated => {
+                        return Err(NaryRefusal::VerdictsDisagree {
+                            member: fy.0,
+                            face: fx.1,
+                            joining: fy.1,
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        facing.insert(other, stated);
+                        pending.push(other);
+                    }
+                }
+            }
+        }
+        let decided: BTreeSet<MemberFace> = listed
+            .iter()
+            .filter(|n| facing.contains_key(n))
+            .flat_map(|&n| moves[&n].iter().map(move |&f| (n.0, f)))
+            .collect();
+        let class: Vec<crate::one_record::Seated> = listed
+            .iter()
+            .filter(|n| facing.contains_key(n) && !classes.iter().any(|c: &Vec<crate::one_record::Seated>| c.iter().any(|(m, w)| (*m, w.record) == **n)))
+            .map(|&(m, record)| {
+                let moved = &moves[&(m, record)];
+                let face = bodies[m]
+                    .faces()
+                    .map(|(f, _)| f)
+                    .find(|f| moved.contains(f))
+                    .unwrap_or_else(|| {
+                        unreachable!("member {m}'s record {record:?} moves no face, though a verdict's face wears it")
+                    });
+                (
+                    m,
+                    crate::one_record::Wearer {
+                        record,
+                        face,
+                        facing: facing[&(m, record)],
+                        worn_outside: bodies[m]
+                            .faces()
+                            .any(|(f, g)| g.surface == record && !decided.contains(&(m, f))),
+                        moves: moved.clone(),
+                    },
+                )
+            })
+            .collect();
+        classes.push(class);
+    }
+    let mut across = Vec::new();
+    for class in &classes {
+        match crate::one_record::mint_across(&bodies, class, band) {
+            Ok(Some(a)) => across.push(a),
+            Ok(None) => {}
+            Err(unheld) => {
+                return Err(NaryRefusal::Class {
+                    kept: unheld.kept,
+                    member: unheld.member,
+                    error: Box::new(BooleanError::ClassUnheld {
+                        refusal: unheld.refusal,
+                    }),
+                });
+            }
+        }
+    }
+    (0..members.len())
+        .map(|m| {
+            let moving: Vec<&crate::one_record::Across<T>> =
+                across.iter().filter(|a| a.moves_in(m)).collect();
+            if moving.is_empty() {
+                return Ok(None);
+            }
+            let mut body: Body<T> = (**members[m].body).clone();
+            for a in &moving {
+                a.act_on(m, &mut body, tol)
+                    .map_err(|source| NaryRefusal::Class {
+                        kept: a.kept_member(),
+                        member: m,
+                        error: Box::new(BooleanError::OneRecordUncertified { source }),
+                    })?;
+            }
+            let records = crate::FinishedBody::records(members[m].body).clone();
+            T::finish(crate::Built::of(body).recording(records), tol)
+                .map(Some)
+                .map_err(|findings| NaryRefusal::Class {
+                    kept: moving[0].kept_member(),
+                    member: m,
+                    error: Box::new(BooleanError::result_refused(findings)),
+                })
+        })
+        .collect()
 }
 
 /// **The holdings of the step joining member `member`**, in member faces:

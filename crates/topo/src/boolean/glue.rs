@@ -45,9 +45,9 @@ use crate::entity::FaceKey;
 /// a coincident pair ([`super::tables::surviving_copy`]), a seam's edges
 /// and points (`zip`), a vertex-vertex record's point
 /// (`ops::PointOwners`) — because the result arena is A's clone and the
-/// lump and the containment fallback cut only B's copies. The record a
-/// one-carrier pair's faces end on is the census's ([`GlueCensus`]),
-/// which falls back to this side where the census does not choose.
+/// lump and the containment fallback cut only B's copies. A class of
+/// one-carrier pairs lists this side's records first
+/// (`ops::GluedClasses`).
 pub(crate) const FIRST_WRITTEN: Operand = Operand::A;
 
 /// A pair's two sides as `(first-written, other)` ([`FIRST_WRITTEN`]):
@@ -60,22 +60,23 @@ pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     }
 }
 
-/// **What a one-carrier glue of `fa` on `a` and `fb` on `b` keeps and
-/// moves**, a census of keys (`[coincidence.door]`; this crate's README
-/// `[topo.one-record.kept]`): the side whose record is kept — the one
-/// whose record alone is also worn by a face of its operand outside
-/// `decided`, each operand's faces in a pair this glue leaves on one
-/// record, else [`FIRST_WRITTEN`]'s ([`crate::one_record::kept_of`]) —
-/// and the faces of the other side the verdict moves: its decided face
-/// and that face's closure under same-record adjacency
-/// ([`crate::one_record::moved_closure`]). The verdict is read over the
-/// two decided faces and every face it moves
-/// ([`super::carrier_pair::glue_extent`]).
+/// **What a one-carrier glue of `fa` on `a` and `fb` on `b` is read
+/// over**, a census of keys (`[coincidence.door]`; this crate's README
+/// `[topo.one-record.boolean]`): a side to read against — the one whose
+/// record alone is also worn by a face of its operand outside `decided`,
+/// each operand's faces in a pair this glue leaves on one record, else
+/// [`FIRST_WRITTEN`]'s ([`crate::one_record::kept_of`]) — and the faces
+/// of the other side: its decided face and that face's closure under
+/// same-record adjacency ([`crate::one_record::moved_closure`]). The
+/// verdict is read over the two decided faces and every such face
+/// ([`super::carrier_pair::glue_extent`]). It proposes the pair; which
+/// record the faces end on is the class reading's
+/// (`[topo.one-record.kept]`).
 #[derive(Clone, Debug)]
 pub(super) struct GlueCensus {
-    /// The side whose record the moved faces are left on.
+    /// The side read against.
     pub(super) kept: Operand,
-    /// The moved side's faces the verdict moves, in its keys.
+    /// The other side's faces the verdict is read over, in its keys.
     pub(super) moved: BTreeSet<FaceKey>,
 }
 

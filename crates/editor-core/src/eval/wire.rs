@@ -5992,7 +5992,9 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
     });
     let at = refused_at(&refusal, place);
     match refusal {
-        topo::NaryRefusal::Hull { error, .. } | topo::NaryRefusal::Judgement { error, .. } => {
+        topo::NaryRefusal::Hull { error, .. }
+        | topo::NaryRefusal::Judgement { error, .. }
+        | topo::NaryRefusal::Class { error, .. } => {
             NodeErrorKind::Boolean {
                 error,
                 site: Box::new(super::Site { entries: site, at }),
@@ -6032,6 +6034,7 @@ fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Opti
             b: place(b),
         }),
         topo::NaryRefusal::Step { .. }
+        | topo::NaryRefusal::Class { .. }
         | topo::NaryRefusal::VerdictsDisagree { .. }
         | topo::NaryRefusal::Arity { .. } => None,
     }
