@@ -1,0 +1,16 @@
+You are a designer weighing a design question for the `evgunter/cad` repo (a Rust B-rep CAD kernel) before it goes to its owner, Ev. Read `docs/prompts/designer.md` in full first: it is binding and says what your report must be. Also read `CLAUDE.md` and `docs/DESIGN.md`. Work read-only in your own `git worktree add` checkout of `origin/main` under `/home/evan/`. Do not build: this laptop is overloaded. Hosted `probe.yml` (`gh workflow run probe.yml --ref <branch> -f package=<pkg> -f filter='<expr>'`) is available if a measurement would decide something; name probe branches `embedcone/fork-sliver-<six random hex>-…`.
+
+## The problem
+
+`crates/topo/src/clearance.rs` decides whether a body is embedded (its faces meet only where they share topology). It walks a tree of cell pairs, splitting cells until each pair is certified apart (`Certified`), found crossing, or out of budget. `crates/topo/src/injective.rs` answers one cell pair. It presents each face in its cell (`present_chart`, `zero_of`, `Zero`, the corner and curve readings) and then tries separators (the carrier arm, `planes_through`, `sign_on`). When neither face can be presented, the pair is `Local` (a smaller cell may read it) or `Structural` (none can).
+
+On a cone face near its apex, the census of real bodies still refuses valid bodies at cells the walk keeps splitting in the wrong direction. The latest measurement is in `work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`; read all of it, and especially the 2026-12-09 section from PR 8840 (`embedcone/apex-planes`, open, not merged; read its diff too, since it is the state this question is asked against). Two shapes remain there:
+
+- **S.** A plane cuts a cone through its apex just past a graze, so a thin sliver of cone sits between two rulings that are both on the plane. The cone's cell between the two rulings reaches `zero_of`'s last arm: two zero sides on one axis (`XLo` and `XHi`, the two rulings), no loose vertices. It reads `Local` at every depth: `r1_apex_down` has about 63,740 last-arm `Local`s per ask, ending in `Budget(Pairs)`. The cell is about 4e-4 wide across the rulings (`u`) and 5e-4 along them (`v`). The walk keeps halving it.
+- **The A residue** (after PR 8840's tighter rate). A cone cell beside one shared ruling is still 0.049 wide across the ruling at depth 40, because the walk keeps halving along the ruling (`v` ends up 3e-4 wide). The departure sine still straddles zero, `[−0.053, 0.004]`.
+
+Both bodies are valid, the certificate refuses them, and no false answer is given. The PR 8840 lane and the cut-cone lanes (the rows' history) give the facts.
+
+**What needs deciding:** what should change, and at which layer, so that these cells are read, given how the walk chooses its splits and what a cell presentation can say. The walk (`clearance.rs`, owned by the EMBEDWALK program, `work/embedwalk/`) and the presentation (`injective.rs`, shared by the EMBED* programs) are both in scope, as is the question of whether either one is asking the wrong question. Check the framing against the tree before building on it (designer.md §1).
+
+Your report: the two sections designer.md specifies, ≤150 lines, as your final message. Name no model, yours or anyone's.
