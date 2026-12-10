@@ -67,9 +67,15 @@ decomposition whose move can shift a verdict at `Interval`; it is
 `work/secttorus/sphere-against-a-tube-circle-decides-its-secant-in-its-own-decomposition.md`.
 `sphere_sphere` here is unchanged.
 
-2026-12-09 (HONE vetting lane, PR 8883): on `origin/main` the one site
+2026-12-09 (HONE vetting lane, PR 8883): on `origin/main` the one site of the circle pair
 left is `rim_wedge::crossings`' coplanar-circles arm. `section_cert.rs`'s
 `sphere_sphere` is gone (the sphere pair reads
 `geom_brep::sphere_sphere_section_read`, on `geom_core::Circles`), and
 the torus sites are SECTTORUS's row. PR 8883 moves the rim_wedge arm
 onto `Circles` (`radical`, `half_chord_squared`).
+
+2026-12-10 (review of PR 8883): the class is not closed by this row.
+The same cancellation stands beyond the coplanar circle pair, in the
+parallel-cylinder rulings, the sphere pair's cut plane and
+`rim_wedge`'s line arms. Those sites are
+`radical-forms-cancel-at-unequal-radii-beyond-the-circle-pair`.

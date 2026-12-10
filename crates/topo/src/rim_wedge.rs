@@ -2080,8 +2080,9 @@ mod coplanar_circle_rows {
     /// radius `1.37e-4` centred on the large circle, both crossings
     /// strictly inside the arc. The textbook foot and half-chord
     /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) place each candidate off
-    /// the rim by about `u·R²/r`, past the band, so `on_locus` drops
-    /// it; the crossings are read on `geom_core::Circles`.
+    /// the rim by up to about `u·R²/r`: here a few ε, inside the band, so
+    /// `on_locus` escalates where the crossings are clear. On
+    /// `geom_core::Circles` they sit a few ulps of `R` off both circles.
     #[test]
     fn a_large_arc_keeps_both_crossings_with_a_small_coplanar_rim() {
         let tol = Tol::witness();
