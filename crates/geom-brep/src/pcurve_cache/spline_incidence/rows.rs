@@ -1274,10 +1274,9 @@ fn refine_agrees<T: geom_core::Decide>(
     label: &str,
 ) -> bool {
     use super::{Carry, refined, refined_by_scan};
-    let bits = |x: T| {
-        x.structure_bracket()
-            .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
-    };
+    // `Debug` spells every channel to its last bit and a zero's sign, a
+    // `Dual`'s derivative included.
+    let bits = |x: T| format!("{x:?}");
     let plain = (
         refined::<T, T>(knots, row.to_vec()),
         refined_by_scan::<T, T>(knots, row.to_vec()),
@@ -1312,6 +1311,43 @@ fn refine_agrees<T: geom_core::Decide>(
     plain.0.is_some()
 }
 
+/// [`refine_agrees`] at `Dual<f64>` and `Dual<Interval>` on `runs`, each
+/// knot and control carrying a derivative; `true` where both refine.
+fn refine_agrees_at_duals(
+    rng: &mut test_utils::fuzz::Rng,
+    runs: &[(f64, core::num::NonZeroUsize)],
+    p: usize,
+    rational: bool,
+    label: &str,
+) -> bool {
+    use geom_core::dual::Dual;
+    use geom_core::spline::Knots;
+    let n = runs.iter().map(|r| r.1.get()).sum::<usize>() - p - 1;
+    let knot = |x: f64| Dual::new(x, 0.25 * x + 0.5);
+    let control = |x: f64| Dual::new(x, 0.5 * x - 0.25);
+    let lifted: Vec<_> = runs.iter().map(|&(v, k)| (knot(v), k)).collect();
+    let row = refine_row(rng, n, rational, &control);
+    let at_dual = refine_agrees(
+        &Knots::new(lifted, p).unwrap(),
+        &row,
+        &format!("{label}, Dual<f64>"),
+    );
+    let point = <Interval as geom_core::Real>::from_f64;
+    let lifted: Vec<_> = runs
+        .iter()
+        .map(|&(v, k)| (Dual::new(point(v), point(0.25 * v + 0.5)), k))
+        .collect();
+    let row = refine_row(rng, n, rational, &|x| {
+        Dual::new(point(x), point(0.5 * x - 0.25))
+    });
+    let at_both = refine_agrees(
+        &Knots::new(lifted, p).unwrap(),
+        &row,
+        &format!("{label}, Dual<Interval>"),
+    );
+    at_dual && at_both
+}
+
 /// **A refined row is the scanned row's, bit for bit**
 /// ([`super::refined`] against [`super::refined_by_scan`]), value-only
 /// and tracked, at `f64` and at `Interval`. The table is the knots a
@@ -1321,16 +1357,17 @@ fn refine_agrees<T: geom_core::Decide>(
 /// poisoned weight, a rational row. The search draws nets of degree one
 /// to four with up to twenty-four interior breakpoints.
 ///
-/// Point knots take the in-place cut and wide ones the plans, so the
-/// rows hold both to the scan.
+/// Point knots take the in-place cut
+/// (`geom_core::spline::plan_inputs::refine_in_place`, whose own row
+/// holds it to the plans) and wide ones the plans here, so the rows hold
+/// both to the scan, at `Dual<f64>` and `Dual<Interval>` as well.
 ///
 /// *Breaks if* a knot's held value is read from another run than the
 /// first whose value channel equals it, a value carried from one plan
-/// to the next is not the lookup's, or the in-place cut departs from the
-/// plans' schedule. Built with
+/// to the next is not the lookup's, or the in-place cut answers other
+/// than the plans. Built with
 /// `PCERT_RADIAL_PAIR_MUTANT=spline-refine-neighbour-run` (the run after
-/// a knot's own, at both lookups) it is red; the carry has no mutant
-/// site of its own.
+/// a knot's own) it is red; the carry has no mutant site of its own.
 #[test]
 fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
     use core::num::NonZeroUsize;
@@ -1388,6 +1425,16 @@ fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
             assert!(
                 refine_agrees(&at_interval, &row, &format!("{label}, Interval, {replay}")),
                 "{label}, Interval: the row refines"
+            );
+            assert!(
+                refine_agrees_at_duals(
+                    &mut rng,
+                    &runs,
+                    *p,
+                    rational,
+                    &format!("{label}, {replay}")
+                ),
+                "{label}, Dual: the row refines"
             );
         }
     }
@@ -1454,5 +1501,6 @@ fn a_refined_row_is_the_scanned_rows_bit_for_bit() {
         let lifted: Vec<_> = runs.iter().map(|&(v, k)| (point(v), k)).collect();
         let row = refine_row(&mut rng, n, rational, &point);
         refine_agrees(&Knots::new(lifted, p).unwrap(), &row, &label);
+        refine_agrees_at_duals(&mut rng, &runs, p, rational, &label);
     }
 }

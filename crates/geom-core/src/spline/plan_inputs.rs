@@ -141,6 +141,152 @@ pub fn refine_plan<T: SpanLocate>(
     Ok(marked(algebra::refine_plan(&kv, &w, add)?, reference))
 }
 
+/// **[`refine_plan`]'s insertions run in place on a homogeneous row**
+/// held at `T`, for point knots: each value of `add`, ascending (ties
+/// consecutive), inserted once by Boehm's single insertion
+/// (`algebra::insert_once`'s schedule), each new control
+/// `step(x, y, t)` of the two below it at `t = (u − U[j])/(U[j+p] − U[j])`
+/// formed in `T`, as [`CurvePlan::apply_homogeneous`] forms a blend. So
+/// the row is the plan chain's applied with `step` as its `affine`, bit
+/// for bit, and the refusals are [`refine_plan`]'s.
+///
+/// A knot's value is its run's breakpoint, and a value of `add` that is
+/// no breakpoint is `fresh(u)`, the caller's entry of it (the plan
+/// appliers' `fresh`). A run's copies may differ from its breakpoint in
+/// a zero's sign (`Knots`' `values`), which reaches no result: every
+/// ratio operand is a difference of two distinct breakpoints.
+///
+/// The row is a gap buffer at the run being raised (controls below it in
+/// one vector, those above it reversed in another), so an insertion
+/// costs `O(p)` where a plan costs a whole vector.
+///
+/// `Ok(None)` where it does not run in place: knots wider than a point,
+/// or a row that is not one entry per control. The plan chain serves
+/// those.
+///
+/// # Errors
+///
+/// As [`refine_plan`]: [`KnotAlgebraError::ParameterOutsideDomain`] for a
+/// value not strictly inside the domain, and
+/// [`KnotAlgebraError::MultiplicityOverflow`] past the degree.
+pub fn refine_in_place<T: SpanLocate, V: Copy>(
+    knots: &Knots<T>,
+    row: &[V],
+    add: &[f64],
+    fresh: &dyn Fn(f64) -> T,
+    step: impl Fn(V, V, T) -> V,
+) -> Result<Option<Vec<V>>, KnotAlgebraError> {
+    let p = knots.degree();
+    if !knots.is_point() || row.len() + p + 1 != knots.values().len() {
+        return Ok(None);
+    }
+    if let Some(&u) = add.iter().find(|u| !u.is_finite()) {
+        return Err(KnotAlgebraError::ParameterOutsideDomain { u });
+    }
+    let mut sorted = add.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    // Every run, the original breakpoints and the values `add` brings in,
+    // ascending: its value, channel, multiplicity and the multiplicity
+    // the insertions leave it at.
+    let held: Vec<(T, f64, usize)> = knots
+        .runs()
+        .map(|(v, m)| (v, v.value_channel(), m))
+        .collect();
+    let (Some(&(_, lo, _)), Some(&(_, hi, _))) = (held.first(), held.last()) else {
+        return Ok(None);
+    };
+    let mut runs: Vec<(T, usize, usize)> = Vec::with_capacity(held.len() + sorted.len());
+    let mut at = 0;
+    for (i, &u) in sorted.iter().enumerate() {
+        if !(u > lo && u < hi) {
+            return Err(KnotAlgebraError::ParameterOutsideDomain { u });
+        }
+        while held.get(at).is_some_and(|r| r.1 < u) {
+            runs.push((held[at].0, held[at].2, held[at].2));
+            at += 1;
+        }
+        if !(i > 0 && sorted[i - 1] == u) {
+            match held.get(at) {
+                Some(r) if r.1 == u => {
+                    runs.push((r.0, r.2, r.2));
+                    at += 1;
+                }
+                _ => runs.push((fresh(u), 0, 0)),
+            }
+        }
+        let Some(run) = runs.last_mut() else {
+            return Ok(None);
+        };
+        if run.2 + 1 > p {
+            return Err(KnotAlgebraError::MultiplicityOverflow {
+                u,
+                have: run.2,
+                budget: p,
+            });
+        }
+        run.2 += 1;
+    }
+    runs.extend(held[at..].iter().map(|r| (r.0, r.2, r.2)));
+
+    let mut mult: Vec<usize> = runs.iter().map(|r| r.1).collect();
+    // The value of knot `i`, walking out from run `r`, whose first knot
+    // is at `first`.
+    let value = |mult: &[usize], r: usize, first: usize, i: usize| -> Option<T> {
+        let (mut q, mut lo) = (r, first);
+        while i < lo {
+            q = q.checked_sub(1)?;
+            lo = lo.checked_sub(*mult.get(q)?)?;
+        }
+        while i >= lo + *mult.get(q)? {
+            lo += mult[q];
+            q += 1;
+        }
+        runs.get(q).map(|x| x.0)
+    };
+    let mut front = Vec::with_capacity(row.len() + sorted.len());
+    let mut back: Vec<V> = row.iter().rev().copied().collect();
+    let mut first = 0;
+    for (r, &(u, _, target)) in runs.iter().enumerate() {
+        while mult[r] < target {
+            let s = mult[r];
+            // The gap to `first`; a clamped vector's first run holds it
+            // inside the row.
+            while front.len() < first {
+                let Some(x) = back.pop() else { return Ok(None) };
+                front.push(x);
+            }
+            while front.len() > first {
+                let Some(x) = front.pop() else {
+                    return Ok(None);
+                };
+                back.push(x);
+            }
+            // Past the band every control moves up one: the new one at
+            // `first` is the old one below it.
+            let below = first.checked_sub(1).and_then(|i| front.get(i).copied());
+            let Some(below) = below else { return Ok(None) };
+            front.push(below);
+            for j in ((first + s).saturating_sub(p)..first).rev() {
+                let (Some(lo), Some(hi)) =
+                    (value(&mult, r, first, j), value(&mult, r, first, j + p))
+                else {
+                    return Ok(None);
+                };
+                let (Some(&x), Some(&y)) =
+                    (j.checked_sub(1).and_then(|i| front.get(i)), front.get(j))
+                else {
+                    return Ok(None);
+                };
+                front[j] = step(x, y, (u - lo) / (hi - lo));
+            }
+            mult[r] += 1;
+        }
+        first += mult[r];
+    }
+    front.extend(back.into_iter().rev());
+    Ok(Some(front))
+}
+
 /// [`algebra::remove_knot_plan`] over held knots and weights: `u` names
 /// a breakpoint by its value, so it must be a point one.
 ///
@@ -849,5 +995,195 @@ mod tests {
                 &|kv, w| removal_plans(algebra::remove_knot_plan(kv, w, u, 1).unwrap()),
             );
         }
+    }
+
+    /// [`super::refine_in_place`]'s spelling: the plan chain
+    /// ([`refine_plan`], [`CurvePlan::apply_homogeneous`]) over one
+    /// channel, each knot's value its run's breakpoint where its channel
+    /// is one and `fresh` otherwise.
+    fn refined_by_plans<T: SpanLocate>(
+        knots: &Knots<T>,
+        row: &[T],
+        add: &[f64],
+        fresh: &dyn Fn(f64) -> T,
+    ) -> Result<Vec<T>, KnotAlgebraError> {
+        let runs: Vec<(T, usize)> = knots.runs().collect();
+        let held = |v: f64| {
+            runs.iter()
+                .find(|(x, _)| x.value_channel() == v)
+                .map_or_else(|| fresh(v), |(x, _)| *x)
+        };
+        let unit = Weights::new(vec![T::one(); row.len()]).unwrap();
+        let plans = refine_plan(knots, &unit, add)?;
+        let nan = T::from_f64(f64::NAN);
+        let mut values = knots.values().to_vec();
+        let mut row = row.to_vec();
+        for plan in &plans {
+            let pairs: Vec<(T, T)> = row.iter().map(|&c| (c, T::one())).collect();
+            row = plan
+                .apply_homogeneous(&values, &pairs, ((nan, nan), &held), T::homogeneous_step)
+                .into_iter()
+                .map(|(c, _)| c)
+                .collect();
+            values = plan.knots().knots().iter().map(|&v| held(v)).collect();
+        }
+        Ok(row)
+    }
+
+    /// Whether the in-place refinement and the plan chain agree on one
+    /// row: the same refusal, or the same row with every channel bit for
+    /// bit (`Debug` spells each `f64` to its last bit and a zero's sign).
+    fn in_place_agrees<T: SpanLocate + core::fmt::Debug>(
+        knots: &Knots<T>,
+        row: &[T],
+        add: &[f64],
+        label: &str,
+    ) -> bool {
+        let fresh = |v: f64| T::from_computed(v);
+        let ours = super::refine_in_place(knots, row, add, &fresh, T::homogeneous_step)
+            .map(|r| r.expect("point knots run in place"));
+        let theirs = refined_by_plans(knots, row, add, &fresh);
+        assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
+        ours.is_ok()
+    }
+
+    /// **The in-place refinement is the plan chain's, bit for bit, and
+    /// refuses as it does**, at `f64`, `Interval`, `Dual<f64>` and
+    /// `Dual<Interval>`: Bézier cuts (every interior run raised to the
+    /// degree), insertions of values no knot holds (some twice, some at a
+    /// breakpoint), a breakpoint held as `+0` with a copy at `−0`, and
+    /// the refusals (a value outside the domain or not finite, a run past
+    /// the degree). Rows are wide enclosures at `Interval`, and a `Dual`
+    /// carries a derivative in every knot and control.
+    ///
+    /// *Breaks if* an insertion lands a place off, reads a knot from a
+    /// neighbouring run, enters a new value other than by `fresh`, or
+    /// combines other operands than the plans' step does.
+    #[test]
+    fn refining_in_place_is_the_plan_chain_bit_for_bit() {
+        use crate::dual::Dual;
+        let mut rng = test_utils::fuzz::start("plan-inputs-refine-in-place");
+        let replay = test_utils::fuzz::replay();
+        let mut answered = 0;
+        let mut refused = 0;
+        // A row and its four lifts, checked at each scalar.
+        let mut check =
+            |rng: &mut test_utils::fuzz::Rng, knots: &Knots<f64>, add: &[f64], label: &str| {
+                let n = knots.values().len() - knots.degree() - 1;
+                let row: Vec<f64> = (0..n).map(|_| rng.range(-3.0, 3.0)).collect();
+                let wide: Vec<f64> = (0..n).map(|_| rng.range(0.0, 1e-9)).collect();
+                let slope: Vec<f64> = (0..n).map(|_| rng.range(-2.0, 2.0)).collect();
+                let ok = in_place_agrees(knots, &row, add, &format!("{label}, f64"));
+                let at_interval: Vec<Interval> = row
+                    .iter()
+                    .zip(&wide)
+                    .map(|(&x, &w)| Interval::from_bounds(x, x + w))
+                    .collect();
+                in_place_agrees(
+                    &knots.lift(Interval::from_f64),
+                    &at_interval,
+                    add,
+                    &format!("{label}, Interval"),
+                );
+                let lift_dual = |x: f64| Dual::new(x, 0.25 * x + 0.5);
+                let at_dual: Vec<Dual<f64>> = row
+                    .iter()
+                    .zip(&slope)
+                    .map(|(&x, &d)| Dual::new(x, d))
+                    .collect();
+                in_place_agrees(
+                    &knots.lift(lift_dual),
+                    &at_dual,
+                    add,
+                    &format!("{label}, Dual<f64>"),
+                );
+                let lift_both =
+                    |x: f64| Dual::new(Interval::from_f64(x), Interval::from_f64(0.25 * x + 0.5));
+                let at_both: Vec<Dual<Interval>> = at_interval
+                    .iter()
+                    .zip(&slope)
+                    .map(|(&x, &d)| Dual::new(x, Interval::from_f64(d)))
+                    .collect();
+                in_place_agrees(
+                    &knots.lift(lift_both),
+                    &at_both,
+                    add,
+                    &format!("{label}, Dual<Interval>"),
+                );
+                if ok {
+                    answered += 1;
+                } else {
+                    refused += 1;
+                }
+            };
+        // The signed zero: a breakpoint whose copies differ in sign.
+        let signed = Knots::from(
+            KnotVector::clamped(vec![-1.0, -1.0, -1.0, 0.0, -0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        );
+        check(
+            &mut rng,
+            &signed,
+            &[0.0],
+            &format!("a zero held at both signs, {replay}"),
+        );
+        check(
+            &mut rng,
+            &signed,
+            &[-0.0, 0.5],
+            &format!("a zero entered at -0, {replay}"),
+        );
+        for case in 0..test_utils::fuzz::scaled(60) {
+            let p = 1 + rng.below(5);
+            let scale = [1e-3, 1.0, 1e3][rng.below(3)];
+            let (lo, hi) = (-scale * rng.range(0.0, 1.0), scale * rng.range(0.5, 1.5));
+            let mut breaks: Vec<f64> = (0..rng.below(30)).map(|_| rng.range(lo, hi)).collect();
+            breaks.sort_by(f64::total_cmp);
+            breaks.dedup();
+            breaks.retain(|&v| v > lo && v < hi);
+            let runs: Vec<(f64, NonZeroUsize)> = core::iter::once((lo, m(p + 1)))
+                .chain(breaks.iter().map(|&v| (v, m(1 + rng.below(p)))))
+                .chain(core::iter::once((hi, m(p + 1))))
+                .collect();
+            let knots = Knots::new(runs.clone(), p).unwrap();
+            let cut: Vec<f64> = runs[1..runs.len() - 1]
+                .iter()
+                .flat_map(|&(v, k)| core::iter::repeat_n(v, p - k.get()))
+                .collect();
+            let label = format!(
+                "case {case}, degree {p}, {} breakpoints, {replay}",
+                breaks.len()
+            );
+            check(&mut rng, &knots, &cut, &format!("{label}: the Bézier cut"));
+            // Values no knot holds, some twice, some at a breakpoint, in
+            // no order.
+            let mut add: Vec<f64> = (0..rng.below(6)).map(|_| rng.range(lo, hi)).collect();
+            if let Some(&x) = add.first() {
+                add.push(x);
+            }
+            if let Some(&b) = breaks.first() {
+                add.push(b);
+            }
+            check(&mut rng, &knots, &add, &format!("{label}: fresh values"));
+            // The refusals.
+            let past = [lo, hi + 1.0, f64::NAN][rng.below(3)];
+            check(
+                &mut rng,
+                &knots,
+                &[0.5 * (lo + hi), past],
+                &format!("{label}: outside"),
+            );
+            if let Some(&b) = breaks.first() {
+                check(
+                    &mut rng,
+                    &knots,
+                    &vec![b; p + 1],
+                    &format!("{label}: past the degree"),
+                );
+            }
+        }
+        assert!(
+            answered > 0 && refused > 0,
+            "the search answered {answered} and refused {refused}"
+        );
     }
 }

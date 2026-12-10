@@ -95,6 +95,7 @@
 use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::running::{Rounded, Tracked};
+use geom_core::spline::plan_inputs::refine_in_place;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3, rounding_charge,
@@ -1019,18 +1020,18 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 }
 
 /// **A homogeneous row refined to a Bézier cut along `knots`**: every
-/// interior knot raised to the degree by Boehm's insertion, ascending,
-/// one copy at a time: each ratio formed from the held knots, each step a
-/// [`blend`], so an enclosure holds the exact refined row and the `f64`
-/// bound follows the arithmetic. On point knots the insertions run in
-/// place ([`raised`]); otherwise through the kernel's insertion plans
-/// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the scalar
-/// ([`geom_core::spline::CurvePlan::apply_homogeneous`]), whose schedule
-/// [`raised`] takes step for step. Not
+/// interior knot raised to the degree by Boehm's insertion, each ratio
+/// formed from the held knots and each step a [`blend`], so an enclosure
+/// holds the exact refined row and the `f64` bound follows the
+/// arithmetic. On point knots the insertions run in place
+/// ([`refine_in_place`]); knots wider than a point take the kernel's
+/// insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
+/// applied in the scalar
+/// ([`geom_core::spline::CurvePlan::apply_homogeneous`]). Not
 /// [`geom_core::spline::RingRefinement`]: it refines one `Interval`
 /// channel ([`geom_core::spline::CurvePlan::apply_certified`]), and this
 /// cut runs at every scalar, carrying the `f64` bound beside each point.
-/// `None` where a knot has no value or a plan refuses.
+/// `None` where a knot has no value or an insertion refuses.
 pub(crate) fn refined<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
     row: Vec<Control<C>>,
@@ -1048,10 +1049,16 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     if add.is_empty() {
         return Some(row);
     }
-    if knots.is_point() && row.len() + p + 1 == knots.values().len() {
-        return raised(p, &runs, row);
-    }
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
+    let unread =
+        |row: Vec<Control<C>>| (row.iter().all(|h| !h[3].value().is_poison())).then_some(row);
     // Every knot an insertion meets is one of the held breakpoints.
+    let none = |_: f64| T::from_f64(f64::NAN);
+    if let Some(row) =
+        refine_in_place(knots, &row, &add, &none, |x, y, t| blend(x, y, C::ratio(t))).ok()?
+    {
+        return unread(row);
+    }
     let held = Held::of(&runs);
     let fresh = |v: f64| held.at(v);
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
@@ -1059,7 +1066,6 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     let mut values: Vec<T> = knots.values().to_vec();
     // The `f64` knots `values` was read from through `held`, once it has been.
     let mut read: &[f64] = &[];
-    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
     let mut row = row;
     for plan in &plans {
         let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
@@ -1077,69 +1083,7 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
         values = held.carried(read, &values, next);
         read = next;
     }
-    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
-}
-
-/// [`refined`] on point knots, in place: the plans' schedule step for
-/// step, one copy of an interior run at a time, ascending, each new
-/// control the [`blend`] of the two below it at the ratio
-/// `(u − U[j])/(U[j+p] − U[j])` formed in `T`, so the row is the plans'
-/// bit for bit. The row is a gap buffer at the run being raised (`front`
-/// below it, `back` above it, reversed), so an insertion costs `O(p)`
-/// where a plan costs a whole vector. A knot's value is its run's: every
-/// knot is a copy of its run's breakpoint.
-fn raised<T: Decide, C: Carry<T>>(
-    p: usize,
-    runs: &[(T, usize)],
-    row: Vec<Control<C>>,
-) -> Option<Vec<Control<C>>> {
-    let mut mult: Vec<usize> = runs.iter().map(|&(_, m)| m).collect();
-    // The value of knot `i`, walking out from run `r`, whose first knot
-    // is at `first`.
-    let at = |mult: &[usize], r: usize, first: usize, i: usize| -> Option<T> {
-        let (mut q, mut lo) = (r, first);
-        while i < lo {
-            q = q.checked_sub(1)?;
-            lo = lo.checked_sub(mult[q])?;
-        }
-        while i >= lo + *mult.get(q)? {
-            lo += mult[q];
-            q += 1;
-        }
-        #[cfg(test)]
-        if super::mutants::spline_refine_neighbour_run() {
-            return Some(runs.get(q + 1).map_or(T::zero(), |x| x.0));
-        }
-        runs.get(q).map(|x| x.0)
-    };
-    let inserted: usize = mult[1..mult.len() - 1].iter().map(|&m| p - m).sum();
-    let mut front = Vec::with_capacity(row.len() + inserted);
-    let mut back = row;
-    back.reverse();
-    let mut first = mult[0];
-    for r in 1..runs.len() - 1 {
-        let u = runs[r].0;
-        while mult[r] < p {
-            let s = mult[r];
-            while front.len() < first {
-                front.push(back.pop()?);
-            }
-            while front.len() > first {
-                back.push(front.pop()?);
-            }
-            // Past the band every control moves up one: the new one at
-            // `first` is the old one below it.
-            front.push(*front.get(first - 1)?);
-            for j in (first + s - p..first).rev() {
-                let (lo, hi) = (at(&mult, r, first, j)?, at(&mult, r, first, j + p)?);
-                front[j] = blend(front[j - 1], front[j], C::ratio((u - lo) / (hi - lo)));
-            }
-            mult[r] += 1;
-        }
-        first += mult[r];
-    }
-    front.extend(back.into_iter().rev());
-    (front.iter().all(|h| !h[3].value().is_poison())).then_some(front)
+    unread(row)
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in
