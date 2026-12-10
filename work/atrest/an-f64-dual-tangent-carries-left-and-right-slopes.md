@@ -2,11 +2,11 @@
 id: an-f64-dual-tangent-carries-left-and-right-slopes
 kind: unit
 title: An f64 Dual tangent carries left and right slopes, and a sensitivity reports both at a kink
-status: parked
+status: open
 opened: 2026-12-10
 priority: P2
 cost: H
-blocked_on: [link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term]
+refs: [link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term]
 ---
 
 
