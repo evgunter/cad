@@ -954,8 +954,10 @@ pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
 }
 
 /// The certified distance of an enclosure from zero: `0` when it
-/// straddles or is refused, the vacuous lower bound. A reading that
-/// must tell a refusal from a straddle asks [`tube_margin`].
+/// straddles or is refused, the vacuous lower bound. That `0` is no
+/// measured margin: a band verdict reads it as a decided `Zero`, so a
+/// reading that decides must tell a refusal and a straddle from a zero,
+/// as [`tube_margin`] does.
 /// (The mignitude. `offset_meters::mig` is the same arithmetic read
 /// as a coefficient-hull assembly term rather than a decision; noted
 /// at both sites.)

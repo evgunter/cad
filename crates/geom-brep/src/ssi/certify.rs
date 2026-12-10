@@ -3030,7 +3030,7 @@ mod tests {
     /// band refuses `Zero` on its far end. `Negative` has no row: the
     /// clearance is never negative and the arm is positive.
     #[test]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, clippy::panic)]
     fn the_tube_site_carries_its_verdict_and_margin() {
         use super::{Clearance, SsiError, tube_transversality};
         use crate::recourse::{Classified, Refused};
