@@ -172,7 +172,6 @@ pub mod euler_ring;
 #[cfg(test)]
 pub(crate) mod euler_theorem;
 pub(crate) mod face_boundary;
-pub(crate) mod gate_measure;
 pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
@@ -180,6 +179,7 @@ mod finish;
 #[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;
+pub(crate) mod gate_measure;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
