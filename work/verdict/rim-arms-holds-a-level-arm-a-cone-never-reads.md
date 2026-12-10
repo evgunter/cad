@@ -2,10 +2,14 @@
 id: rim-arms-holds-a-level-arm-a-cone-never-reads
 kind: issue
 title: props' RimArms holds a level arm for a cone, which reads none: the cone is handed in to fill it with poison
-status: open
+status: closed
 opened: 2026-11-23
 priority: P3
 cost: C
+parent: props-curved-carries-two-readings-of-d9-unreachable-vs-poison
+closed: 2026-12-09
+pr: 8812
+branch: verdict/mixed-levels
 ---
 
 
@@ -40,3 +44,11 @@ constructs no level arm and `cone_boundary` stops taking the surface.
 The cylinder's levels are lengths too (`RimLevel::Length`), so the same
 variant serves it. Changing what the struct holds was outside PR 7219's
 fence.
+
+## Closed
+
+PR 8812, under its parent's row-0 change: `RimArms<T, A>` takes its
+level arm type from the level kind, `()` for `LengthLevel`
+(`RimArms::lengths`), so the cylinder and cone build no level arm.
+`cone_boundary` no longer takes the surface, and the cylinder's `arm`
+parameter is gone from its four functions.

@@ -1948,8 +1948,7 @@ fn proved_rows(
 }
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
-/// other `⊔`'s that gathered, each under the placement of the first of
-/// its two copies.
+/// other `⊔`'s that gathered, each under its first copy's node.
 fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
@@ -1964,12 +1963,7 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
                 .filter_map(|assemble| assemble.gather.as_ref().ok())
                 .flat_map(|gathered| gathered.coincidences.iter()),
         )
-        .map(|r| {
-            let node = doc
-                .operation_of(r.copies.0.var)
-                .expect("a gathered copy is a placement's output");
-            (node, r.row.clone())
-        })
+        .map(|r| (r.copies.0.node, r.row.clone()))
         .collect()
 }
 
@@ -2062,8 +2056,8 @@ fn an_unproven_row_says_why_the_replay_left_it() {
             "with every variable a symbol, neither the carriers' verdict nor the deciding \
              margin is shown identically zero within the door's budget",
             "the row is not replayed with every variable a symbol",
-            "the row stands on a part, and the replay with every variable a symbol resolves no \
-             part",
+            "the row stands on a part, which the replay with every variable a symbol does not \
+             read through",
         ]
     );
 }

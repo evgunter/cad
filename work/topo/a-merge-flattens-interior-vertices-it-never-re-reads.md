@@ -2,7 +2,7 @@
 id: a-merge-flattens-interior-vertices-it-never-re-reads
 kind: issue
 title: A face merge deletes the interior vertices of the faces it merges without re-reading them against the kept description, so an interior drift past ε may be flattened silently
-status: dispatched
+status: review
 opened: 2026-11-02
 priority: P0
 cost: M
