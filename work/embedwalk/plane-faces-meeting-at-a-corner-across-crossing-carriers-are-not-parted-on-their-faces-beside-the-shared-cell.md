@@ -2,8 +2,11 @@
 id: plane-faces-meeting-at-a-corner-across-crossing-carriers-are-not-parted-on-their-faces-beside-the-shared-cell
 kind: issue
 title: Plane faces meeting at a corner whose carriers cross past it: beside the shared cell parted_on_faces reads one side whole (unpresented) or as a non-empty part of a cell off its face, so the pair halves to the depth floor
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
+pr: 8904
+branch: embedwalk/plane-corner
 priority: P1
 cost: M
 ---
@@ -76,3 +79,43 @@ The pair halves to `Budget(Depth)`.
 - PR 8707's `parted_on_faces` parted the fin crown's share-nothing pairs.
   These pairs share a cell, and one side's part is unread or read
   non-empty.
+
+## Closed
+
+PR 8904 (`embedwalk/plane-corner`). The at-rest witness's cell was not
+off its face. `30v3` is `A`'s fillet arc, radius 0.2 about
+`(0.8, 0.8)`, not the pentagon's chord. The trace measured the
+`8e-3` to the chord, `x + y = 1.8`. Over the cell's columns the arc
+stands at `v ≈ 0.99962`, inside the cell. So `Undecided`, the kept
+`30v3` and a non-empty part were each right. What was loose is the
+part's extent. `present_curved`, read with no near edge, presents
+the columns times the hull of the cell's rows and the curve, and has
+no zero. `plane_part_corners` took that rectangle's corners, which run
+up to `v = 1`, the plane of `12v5`. The true gap is the arc's sag,
+`(x − 0.8)² / 0.4`.
+
+`plane_part_corners` now reads a cell whose one boundary feature is a
+curved edge by the curve with that edge as its zero, which names the
+face's side. `face_side_of` cuts each piece read by a curve alone to
+the cell's rows on that side of the curve's reach over its columns.
+That rests on step 3 of `present_curved`'s argument. The part is empty
+where the cell lies wholly across the curve. Pinned by
+`injective::presentation_rows::a_plane_part_beside_a_curved_rim_stops_at_the_curve`,
+which goes red under either half reverted (the PR's M1 and M2).
+
+The gate's ask, logged and passed, refuses `Budget` on
+`a_box_along_the_junction_at_rest` in 0 asks, where main refuses in 10.
+Those 10 now refuse `Uncertified { arm: Departure }` at an edge, so
+the bodies are still not certified. The other witnesses refuse
+`Budget` on readings this one is not. Each is traced and filed:
+- `work/embedcorner/a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path.md`
+  (`turned`, `join2_r1_probes`);
+- `work/embedcorner/a-thin-plane-faces-cell-holding-both-long-sides-is-read-whole-on-the-distance-path.md`
+  (`review_tilted`);
+- `work/embedwalk/a-plane-cells-part-at-a-corner-is-read-out-to-the-vertex.md`
+  (the `topo` witness);
+- `work/embedwalk/the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it.md`
+  (the at-rest asks past the distance path).
+
+`a_box_along_an_inflection_ruling` goes from 32 refusals to 26 and is
+not traced.
