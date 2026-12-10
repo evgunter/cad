@@ -51188,6 +51188,426 @@ mod focal_rows {
             );
         }
     }
+
+    // ------------------------------------------------------------------
+    // Reviewer probe (rv-c7a41e). Not for merging: each row ends in a
+    // panic that carries its counts, so the numbers are read off the log.
+
+    /// The section image of [`cone`] by the plane `n·p = 1`, `n` the axis
+    /// tilted `tilt` toward the azimuth `u0`.
+    fn rv_image(tilt: f64, u0: f64) -> FocalImage<f64> {
+        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        let e = b / a;
+        let v0 = 1.0 / (a * (1.0 - e * e));
+        FocalImage {
+            u0,
+            t0: 0.0,
+            v0,
+            va: -e * v0,
+            vb: 0.0,
+            vl: 0.0,
+            beta: e / (1.0 + (1.0 - e * e).sqrt()),
+            sense: 1.0,
+        }
+    }
+
+    struct RvSeam {
+        b: Boundary,
+        tilt: f64,
+        u0: f64,
+        /// The seam vertex's slant.
+        vv: f64,
+    }
+
+    impl RvSeam {
+        /// The section plane's value at the chart point: positive past
+        /// the section from the apex. Independent of every row.
+        fn g(&self, u: f64, v: f64) -> f64 {
+            let (a, b) = (
+                ALPHA.cos() * self.tilt.cos(),
+                ALPHA.sin() * self.tilt.sin(),
+            );
+            v * (a + b * (u - self.u0).cos()) - 1.0
+        }
+        fn grad(&self, u: f64, v: f64) -> (f64, f64) {
+            let (a, b) = (
+                ALPHA.cos() * self.tilt.cos(),
+                ALPHA.sin() * self.tilt.sin(),
+            );
+            (-v * b * (u - self.u0).sin(), a + b * (u - self.u0).cos())
+        }
+        fn curve_v(&self, u: f64) -> f64 {
+            let (a, b) = (
+                ALPHA.cos() * self.tilt.cos(),
+                ALPHA.sin() * self.tilt.sin(),
+            );
+            1.0 / (a + b * (u - self.u0).cos())
+        }
+    }
+
+    /// A section of [`cone`] tilted `tilt`, as two arcs meeting on the
+    /// ruling `u = 0` at the section's point of parameter `tv` (vertex
+    /// 1): edge 0 over `(tv, tv + w)`, edge 1 the rest, restated a quarter
+    /// turn on. `wound`: edge 0 runs a whole turn more.
+    fn rv_seam(tilt: f64, tv: f64, w: f64, plus: bool, wound: bool) -> RvSeam {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let u0 = -stored(&rv_image(tilt, 0.0), tv).0;
+        let image = rv_image(tilt, u0);
+        let at3 = |t: f64| {
+            let (u, v) = stored(&image, t);
+            let p = on_cone(u, v);
+            [p.x.lo(), p.y.lo(), p.z.lo()]
+        };
+        let (near, far, side) = (at3(0.0), at3(PI), at3(FRAC_PI_2));
+        let centre: [f64; 3] = core::array::from_fn(|i| 0.5 * (near[i] + far[i]));
+        let length = |p: [f64; 3]| {
+            let d: [f64; 3] = core::array::from_fn(|i| p[i] - centre[i]);
+            d.iter().map(|x| x * x).sum::<f64>().sqrt()
+        };
+        let (a, b) = (length(near), length(side));
+        let (st, ct) = tilt.sin_cos();
+        let (su, cu) = u0.sin_cos();
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let ellipse = |u_ref, sa: f64, sb: f64| {
+            Curve3::ellipse(
+                Point3::new(iv0(centre[0]), iv0(centre[1]), iv0(centre[2])),
+                v3(st * cu, st * su, ct),
+                geom_core::Size::fixture(iv0(sa)),
+                geom_core::Size::fixture(iv0(sb)),
+                u_ref,
+            )
+            .expect("the section")
+        };
+        let rim = |key, ends: [u64; 2], carrier, span: (f64, f64), row: FocalImage<f64>| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: Some(focal(&row)),
+            }],
+        };
+        let extra = if wound { TURN } else { 0.0 };
+        let first = rim(
+            10,
+            [1, 2],
+            ellipse(v3(ct * cu, ct * su, -st), a, b),
+            (tv, tv + w + extra),
+            image,
+        );
+        let second = rim(
+            11,
+            [2, 1],
+            ellipse(v3(-su, cu, 0.0), b, a),
+            (tv + w + extra - FRAC_PI_2, tv + TURN + extra - FRAC_PI_2),
+            FocalImage {
+                t0: -FRAC_PI_2,
+                va: 0.0,
+                vb: -image.va,
+                ..image
+            },
+        );
+        let (nu, nv) = stored(&image, tv);
+        let (fu, fv) = stored(&image, tv + w);
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![first, second],
+            vertices: BTreeMap::from([(vertex(1), on_cone(nu, nv)), (vertex(2), on_cone(fu, fv))]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        RvSeam {
+            b,
+            tilt,
+            u0,
+            vv: nv,
+        }
+    }
+
+    fn rv_piece<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        n: u64,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Piece<'a> {
+        Piece {
+            face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    const RV_TILTS: [f64; 3] = [0.1, 0.3, 0.9];
+    const RV_TVS: [f64; 7] = [0.0, 0.4, 1.3, 2.2, 3.1, 4.4, 5.9];
+    const RV_WS: [f64; 3] = [1.1, 3.141_592_653_589_793, 4.6];
+    /// Cells about the seam vertex, as offsets `(u, v)` from `(0, vv)`.
+    const RV_CELLS: [((f64, f64), (f64, f64)); 8] = [
+        ((-0.02, 0.02), (-0.02, 0.02)),
+        ((-0.005, 0.03), (-0.01, 0.004)),
+        ((-0.1, 0.1), (-0.1, 0.1)),
+        ((-0.3, 0.05), (-0.05, 0.3)),
+        ((0.0, 0.04), (-0.04, 0.04)),
+        ((-0.04, 0.0), (-0.04, 0.04)),
+        ((-0.5, 0.5), (-0.4, 0.4)),
+        ((-0.002, 0.002), (-0.3, 0.3)),
+    ];
+
+    /// **Oracle: the run's presentation holds the face in the cell, on
+    /// the side the section plane says.** Truth is the plane's value at
+    /// sampled chart points, read off no row.
+    #[test]
+    fn rv_probe_the_cone_runs_presentation_agrees_with_the_section_plane() {
+        let s = cone();
+        let local = both_arcs();
+        let (mut asked, mut presented, mut by_kind) = (0_u32, 0_u32, BTreeMap::new());
+        let mut wrong = Vec::new();
+        let (mut side_agree, mut side_disagree) = (0_u32, 0_u32);
+        for tilt in RV_TILTS {
+            for tv in RV_TVS {
+                for w in RV_WS {
+                    for plus in [true, false] {
+                        for turn in [0.0, TURN] {
+                            let f = rv_seam(tilt, tv, w, plus, false);
+                            for (ci, (du, dv)) in RV_CELLS.into_iter().enumerate() {
+                                asked += 1;
+                                let cell = (
+                                    (turn + du.0, turn + du.1),
+                                    ((f.vv + dv.0).max(0.01), f.vv + dv.1),
+                                );
+                                let piece = rv_piece(&s, &f.b, &local, 1, cell.0, cell.1);
+                                let what = format!(
+                                    "tilt {tilt} tv {tv} w {w} plus {plus} turn {turn} cell {ci}"
+                                );
+                                let p = match present_chart(&piece, &[0, 1], &[vertex(1)], band()) {
+                                    Ok(Presentation::Of(p)) => p,
+                                    Ok(Presentation::Vacuous) => {
+                                        *by_kind.entry("vacuous").or_insert(0_u32) += 1;
+                                        wrong.push(format!("{what}: vacuous at the vertex"));
+                                        continue;
+                                    }
+                                    Ok(_) => {
+                                        *by_kind.entry("pieces").or_insert(0) += 1;
+                                        continue;
+                                    }
+                                    Err(Unpresented::Local) => {
+                                        *by_kind.entry("local").or_insert(0) += 1;
+                                        continue;
+                                    }
+                                    Err(Unpresented::Structural(_)) => {
+                                        *by_kind.entry("structural").or_insert(0) += 1;
+                                        continue;
+                                    }
+                                    Err(Unpresented::Collapsed(_)) => {
+                                        *by_kind.entry("collapsed").or_insert(0) += 1;
+                                        continue;
+                                    }
+                                };
+                                let (side, c) = match &p.zero {
+                                    Zero::Curve(side, c) => (*side, c),
+                                    _ => {
+                                        *by_kind.entry("other zero").or_insert(0) += 1;
+                                        continue;
+                                    }
+                                };
+                                if !matches!(p.map, Map::Chart) {
+                                    *by_kind.entry("affine").or_insert(0) += 1;
+                                    continue;
+                                }
+                                presented += 1;
+                                *by_kind
+                                    .entry(if c.run.is_some() { "run" } else { "no run" })
+                                    .or_insert(0) += 1;
+                                let sigma = if plus { 1.0 } else { -1.0 };
+                                let (x, y) = (p.x, p.y);
+                                let n = 40;
+                                for i in 0..=n {
+                                    for j in 0..=n {
+                                        let u = cell.0.0
+                                            + (cell.0.1 - cell.0.0) * f64::from(i) / f64::from(n);
+                                        let v = cell.1.0
+                                            + (cell.1.1 - cell.1.0) * f64::from(j) / f64::from(n);
+                                        if sigma * f.g(u, v) > 1e-7
+                                            && !(x.0 - 1e-12 <= u
+                                                && u <= x.1 + 1e-12
+                                                && y.0 - 1e-12 <= v
+                                                && v <= y.1 + 1e-12)
+                                        {
+                                            wrong.push(format!(
+                                                "{what}: face point ({u}, {v}) outside R {x:?} {y:?}"
+                                            ));
+                                        }
+                                    }
+                                }
+                                for i in 0..=n {
+                                    let u = x.0 + (x.1 - x.0) * f64::from(i) / f64::from(n);
+                                    let vc = f.curve_v(u);
+                                    if !(y.0 <= vc && vc <= y.1) {
+                                        continue;
+                                    }
+                                    let (gu, gv) = f.grad(u, vc);
+                                    let toward = match side {
+                                        Side::XLo => sigma * gu,
+                                        Side::XHi => -sigma * gu,
+                                        Side::YLo => sigma * gv,
+                                        Side::YHi => -sigma * gv,
+                                    };
+                                    if toward > 1e-9 {
+                                        side_agree += 1;
+                                    } else if toward < -1e-9 {
+                                        side_disagree += 1;
+                                        if wrong.len() < 40 {
+                                            wrong.push(format!(
+                                                "{what}: side {side:?} against the plane at u {u}"
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        panic!(
+            "RV-REPORT presentation: asked {asked}, presented {presented}, kinds {by_kind:?}, \
+             side agree {side_agree} disagree {side_disagree}, wrong {} first {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(12)]
+        );
+    }
+
+    /// **Falsifier: a partner on the same side of a cone's run is never
+    /// certified**, over tilts, seam points, spans, cells and both seam
+    /// copies; the other side's certificates are counted for liveness.
+    #[test]
+    fn rv_probe_no_same_side_partner_on_a_cones_run_is_certified() {
+        let s = cone();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let (mut asked, mut both_read, mut other_certified) = (0_u32, 0_u32, 0_u32);
+        let mut outcomes: BTreeMap<String, u32> = BTreeMap::new();
+        let mut falsely = Vec::new();
+        for tilt in RV_TILTS {
+            for tv in RV_TVS {
+                for w in RV_WS {
+                    for plus in [true, false] {
+                        let face = rv_seam(tilt, tv, w, plus, false);
+                        let same = rv_seam(tilt, tv, w, plus, false);
+                        let other = rv_seam(tilt, tv, w, !plus, false);
+                        for (ci, (du, dv)) in RV_CELLS.into_iter().enumerate() {
+                            for (si, (eu, ev)) in RV_CELLS.into_iter().enumerate() {
+                                for turn in [0.0, TURN] {
+                                    asked += 1;
+                                    let low = |x: f64| x.max(0.01);
+                                    let a = rv_piece(
+                                        &s,
+                                        &face.b,
+                                        &local,
+                                        1,
+                                        du,
+                                        (low(face.vv + dv.0), face.vv + dv.1),
+                                    );
+                                    let cell = (
+                                        (turn + eu.0, turn + eu.1),
+                                        (low(face.vv + ev.0), face.vv + ev.1),
+                                    );
+                                    let ps = rv_piece(&s, &same.b, &local, 2, cell.0, cell.1);
+                                    let po = rv_piece(&s, &other.b, &local, 2, cell.0, cell.1);
+                                    let read = |p: &Piece<'_>| {
+                                        matches!(seam_read(p), Ok((Some(_), None)))
+                                    };
+                                    if read(&a) && read(&ps) {
+                                        both_read += 1;
+                                    }
+                                    let got = certify_pair(&a, &ps, &near, band());
+                                    let kind = match &got {
+                                        Outcome::Certified { .. } => "same: certified",
+                                        Outcome::Split { .. } => "same: split",
+                                        Outcome::Refuse(_) => "same: refuse",
+                                        Outcome::Cusp { .. } => "same: cusp",
+                                    };
+                                    *outcomes.entry(kind.to_owned()).or_insert(0) += 1;
+                                    if matches!(got, Outcome::Certified { .. }) {
+                                        falsely.push(format!(
+                                            "tilt {tilt} tv {tv} w {w} plus {plus} cells {ci}/{si} turn {turn}: {got:?}"
+                                        ));
+                                    }
+                                    if matches!(
+                                        certify_pair(&a, &po, &near, band()),
+                                        Outcome::Certified { .. }
+                                    ) {
+                                        other_certified += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        panic!(
+            "RV-REPORT partner: asked {asked}, both read as the run {both_read}, other side \
+             certified {other_certified}, same-side outcomes {outcomes:?}, FALSELY CERTIFIED {} \
+             first {:#?}",
+            falsely.len(),
+            &falsely[..falsely.len().min(12)]
+        );
+    }
+
+    /// **What a read arc wound over a turn comes to**: [`ruled_run`] asks
+    /// the other arc under a turn, not the read one.
+    #[test]
+    fn rv_probe_a_read_arc_wound_over_a_turn() {
+        let s = cone();
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let mut got = Vec::new();
+        for plus in [true, false] {
+            let f = rv_seam(0.3, 0.0, 3.0, plus, true);
+            let o = rv_seam(0.3, 0.0, 3.0, !plus, true);
+            let corner = |read, other| Corner {
+                vertex: vertex(1),
+                read,
+                other,
+                on: OnShared::Both,
+                lens: false,
+            };
+            let cell = ((-0.02, 0.02), (f.vv - 0.02, f.vv + 0.02));
+            let a = rv_piece(&s, &f.b, &local, 1, cell.0, cell.1);
+            let b = rv_piece(&s, &o.b, &local, 2, cell.0, cell.1);
+            got.push(format!(
+                "plus {plus}: reading(read 0) {:?} reading(read 1) {:?} present {:?} pair {:?}",
+                reading_in(&s, &f.b, false, corner(0, 1), band()).is_some(),
+                reading_in(&s, &f.b, false, corner(1, 0), band()).is_some(),
+                seam_read(&a),
+                certify_pair(&a, &b, &near, band()),
+            ));
+        }
+        panic!("RV-REPORT wound read arc: {got:#?}");
+    }
 }
 
 #[cfg(test)]

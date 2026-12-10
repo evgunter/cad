@@ -11756,3 +11756,102 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+/// Reviewer probe (rv-c7a41e), not for merging: the cut cones this unit
+/// moves to `Embedded`, measured by the mass door, against the volume and
+/// boundary area of the frustum cut by the half space, integrated here
+/// from the sizes alone. It ends in a panic that carries the numbers.
+#[test]
+fn rv_probe_the_moved_cut_cones_are_the_convex_halves_an_integral_says() {
+    use sweep::test_support::finished;
+    use topo::splitting::{SplitPart, SplitPlane, split};
+    fn kernel(((r0, r1, h), (q, phi, psi), above): SplitCone) -> (f64, f64) {
+        let p = |x: f64, y: f64| (Point2::new(x, y), 0.0_f64);
+        let frustum = finished(
+            "the frustum",
+            revolved_about_y_at::<f64>(
+                if r1 == 0.0 {
+                    vec![p(0.0, 0.0), p(r0, 0.0), p(0.0, h)]
+                } else {
+                    vec![p(0.0, 0.0), p(r0, 0.0), p(r1, h), p(0.0, h)]
+                },
+                Revolution::Full,
+                tol(),
+            ),
+            tol(),
+        );
+        let normal =
+            geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
+        let plane = SplitPlane {
+            origin: Point3::new(0.0, q, 0.0),
+            normal: geom_core::UnitVec3::new(normal, topo::POSE_UNIT_NORM, band())
+                .expect("a cut normal has a length"),
+        };
+        let result = split(&frustum, &plane, tol()).expect("the frustum splits");
+        let body = match if above { result.above } else { result.below } {
+            SplitPart::Body(b) => b,
+            SplitPart::Empty => panic!("the side carries material"),
+        };
+        let m = topo::test_support::pinned_volume("the half", &body, tol());
+        (m.volume, m.surface_area)
+    }
+    fn integral(((r0, r1, h), (q, phi, _), above): SplitCone) -> (f64, f64) {
+        use core::f64::consts::PI;
+        // The part of a disc of radius `r` with `s <= d`, and its arc.
+        let disc = |r: f64, d: f64| {
+            if d >= r {
+                (PI * r * r, 2.0 * PI)
+            } else if d <= -r {
+                (0.0, 0.0)
+            } else {
+                (
+                    r * r * (-d / r).acos() + d * (r * r - d * d).sqrt(),
+                    2.0 * (-d / r).acos(),
+                )
+            }
+        };
+        let side = |r: f64, d: f64| {
+            let (a, t) = disc(r, d);
+            if above {
+                (PI * r * r - a, 2.0 * PI - t)
+            } else {
+                (a, t)
+            }
+        };
+        let radius = |y: f64| r0 + (r1 - r0) * y / h;
+        let d = |y: f64| -phi.cos() * (y - q) / phi.sin();
+        let slant = (1.0 + ((r1 - r0) / h).powi(2)).sqrt();
+        let n = 2_000_000_u32;
+        let dy = h / f64::from(n);
+        let (mut volume, mut wall, mut cut) = (0.0, 0.0, 0.0);
+        for i in 0..n {
+            let y = (f64::from(i) + 0.5) * dy;
+            let (r, d) = (radius(y), d(y));
+            let (a, t) = side(r, d);
+            volume += a * dy;
+            wall += r * t * slant * dy;
+            cut += 2.0 * (r * r - d * d).max(0.0).sqrt() * dy / phi.sin();
+        }
+        let caps = side(r0, d(0.0)).0 + side(r1, d(h)).0;
+        (volume, wall + cut + caps)
+    }
+    let mut read = Vec::new();
+    for (what, cut) in [
+        ("CAP_CUT", CAP_CUT),
+        ("CAP_CUT_HALF_TURN", CAP_CUT_HALF_TURN),
+        ("BASE_CUT_WRAPPED", BASE_CUT_WRAPPED),
+    ] {
+        for flip in [false, true] {
+            let cut = (cut.0, cut.1, cut.2 != flip);
+            let (kv, ka) = kernel(cut);
+            let (iv, ia) = integral(cut);
+            read.push(format!(
+                "{what} above {}: volume kernel {kv:.12} integral {iv:.12} rel {:.3e} | area kernel {ka:.12} integral {ia:.12} rel {:.3e}",
+                cut.2,
+                (kv - iv).abs() / iv,
+                (ka - ia).abs() / ia
+            ));
+        }
+    }
+    panic!("RV-REPORT oracle: {read:#?}");
+}
