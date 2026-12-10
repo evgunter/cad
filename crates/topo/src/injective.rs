@@ -51598,6 +51598,290 @@ mod focal_rows {
         }
         panic!("RV-REPORT wound read arc: {got:#?}");
     }
+
+    /// The section plane's value at a chart point of [`cone`], the plane
+    /// tilted `tilt` toward the azimuth `u0`; its gradient; its curve's
+    /// slant at `u`. Read off no row.
+    fn rv_g(tilt: f64, u0: f64, u: f64, v: f64) -> f64 {
+        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        v * (a + b * (u - u0).cos()) - 1.0
+    }
+    fn rv_grad(tilt: f64, u0: f64, u: f64, v: f64) -> (f64, f64) {
+        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        (-v * b * (u - u0).sin(), a + b * (u - u0).cos())
+    }
+    fn rv_curve_v(tilt: f64, u0: f64, u: f64) -> f64 {
+        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        1.0 / (a + b * (u - u0).cos())
+    }
+
+    /// The oracle of a presentation with a curve zero: every sampled
+    /// point of the cell that `inside` says is the face's lies in `R`, and
+    /// the zero's side is the plane's along the curve in `R`. Returns
+    /// (side agree, side disagree).
+    #[allow(clippy::too_many_arguments)]
+    fn rv_check(
+        p: &Presented<'_>,
+        (tilt, u0, sigma): (f64, f64, f64),
+        cell: ((f64, f64), (f64, f64)),
+        inside: impl Fn(f64, f64) -> bool,
+        what: &str,
+        wrong: &mut Vec<String>,
+    ) -> (u32, u32) {
+        let (x, y) = (p.x, p.y);
+        let n = 40;
+        for i in 0..=n {
+            for j in 0..=n {
+                let u = cell.0.0 + (cell.0.1 - cell.0.0) * f64::from(i) / f64::from(n);
+                let v = cell.1.0 + (cell.1.1 - cell.1.0) * f64::from(j) / f64::from(n);
+                if inside(u, v)
+                    && !(x.0 - 1e-12 <= u
+                        && u <= x.1 + 1e-12
+                        && y.0 - 1e-12 <= v
+                        && v <= y.1 + 1e-12)
+                    && wrong.len() < 60
+                {
+                    wrong.push(format!(
+                        "{what}: face point ({u}, {v}) outside R {x:?} {y:?}"
+                    ));
+                }
+            }
+        }
+        let Zero::Curve(side, _) = &p.zero else {
+            return (0, 0);
+        };
+        let (mut agree, mut disagree) = (0, 0);
+        for i in 0..=n {
+            let u = x.0 + (x.1 - x.0) * f64::from(i) / f64::from(n);
+            let vc = rv_curve_v(tilt, u0, u);
+            if !(y.0 <= vc && vc <= y.1) {
+                continue;
+            }
+            let (gu, gv) = rv_grad(tilt, u0, u, vc);
+            let toward = match side {
+                Side::XLo => sigma * gu,
+                Side::XHi => -sigma * gu,
+                Side::YLo => sigma * gv,
+                Side::YHi => -sigma * gv,
+            };
+            if toward > 1e-9 {
+                agree += 1;
+            } else if toward < -1e-9 {
+                disagree += 1;
+                if wrong.len() < 60 {
+                    wrong.push(format!("{what}: side {side:?} against the plane at u {u}"));
+                }
+            }
+        }
+        (agree, disagree)
+    }
+
+    /// **Oracle: a cone's focal arc alone in a cell** (no vertex in
+    /// reach), read by [`present_chart`], against the section plane; and
+    /// a same-side partner across it is never certified.
+    #[test]
+    fn rv2_probe_a_cones_focal_arc_alone_in_a_cell_agrees_with_the_section_plane() {
+        use core::f64::consts::PI;
+        let s = cone();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut wrong = Vec::new();
+        let (mut agree, mut disagree) = (0_u32, 0_u32);
+        let (mut pairs, mut other_certified) = (0_u32, 0_u32);
+        let mut falsely = Vec::new();
+        for tilt in RV_TILTS {
+            for tv in [0.0, 1.3, 4.4] {
+                for plus in [true, false] {
+                    let f = rv_seam(tilt, tv, PI, plus, false);
+                    let g = rv_seam(tilt, tv, PI, !plus, false);
+                    let image = rv_image(tilt, f.u0);
+                    let sigma = if plus { 1.0 } else { -1.0 };
+                    for frac in [0.15, 0.5, 0.85] {
+                        let (cu, cv) = stored(&image, tv + frac * PI);
+                        let cell_at = |(du, dv): ((f64, f64), (f64, f64))| {
+                            ((cu + du.0, cu + du.1), ((cv + dv.0).max(0.01), cv + dv.1))
+                        };
+                        let clear = |cell: ((f64, f64), (f64, f64))| {
+                            let holds = |(pu, pv): (f64, f64)| {
+                                [-TURN, 0.0, TURN].iter().any(|k| {
+                                    let u = pu + k;
+                                    cell.0.0 - 0.05 <= u
+                                        && u <= cell.0.1 + 0.05
+                                        && cell.1.0 - 0.05 <= pv
+                                        && pv <= cell.1.1 + 0.05
+                                })
+                            };
+                            !holds(stored(&image, tv)) && !holds(stored(&image, tv + PI))
+                        };
+                        for (ci, d) in RV_CELLS.into_iter().enumerate() {
+                            let cell = cell_at(d);
+                            if !clear(cell) {
+                                *kinds.entry("skipped: a vertex in reach").or_insert(0) += 1;
+                                continue;
+                            }
+                            let what =
+                                format!("tilt {tilt} tv {tv} plus {plus} frac {frac} cell {ci}");
+                            let a = rv_piece(&s, &f.b, &local, 1, cell.0, cell.1);
+                            let face_here = |u: f64, v: f64| sigma * rv_g(tilt, f.u0, u, v) > 1e-7;
+                            match present_chart(&a, &[0], &[], band()) {
+                                Ok(Presentation::Of(p)) => {
+                                    let kind = match (&p.zero, p.map) {
+                                        (Zero::Curve(..), Map::Chart) => "curve",
+                                        (_, Map::Chart) => "other zero",
+                                        _ => "affine",
+                                    };
+                                    *kinds.entry(kind).or_insert(0) += 1;
+                                    if matches!(p.map, Map::Chart) {
+                                        let (ag, dis) = rv_check(
+                                            &p,
+                                            (tilt, f.u0, sigma),
+                                            cell,
+                                            face_here,
+                                            &what,
+                                            &mut wrong,
+                                        );
+                                        agree += ag;
+                                        disagree += dis;
+                                    }
+                                }
+                                Ok(Presentation::Vacuous) => {
+                                    *kinds.entry("vacuous").or_insert(0) += 1;
+                                    wrong.push(format!("{what}: vacuous on the arc"));
+                                }
+                                Ok(_) => *kinds.entry("pieces").or_insert(0) += 1,
+                                Err(Unpresented::Local) => *kinds.entry("local").or_insert(0) += 1,
+                                Err(Unpresented::Structural(_)) => {
+                                    *kinds.entry("structural").or_insert(0) += 1;
+                                }
+                                Err(Unpresented::Collapsed(_)) => {
+                                    *kinds.entry("collapsed").or_insert(0) += 1;
+                                }
+                            }
+                            for (si, e) in RV_CELLS.into_iter().enumerate() {
+                                let other_cell = cell_at(e);
+                                if !clear(other_cell) {
+                                    continue;
+                                }
+                                pairs += 1;
+                                let same =
+                                    rv_piece(&s, &f.b, &local, 2, other_cell.0, other_cell.1);
+                                let other =
+                                    rv_piece(&s, &g.b, &local, 2, other_cell.0, other_cell.1);
+                                let got = certify_pair(&a, &same, &near, band());
+                                if matches!(got, Outcome::Certified { .. }) && falsely.len() < 40 {
+                                    falsely.push(format!("{what} against cell {si}: {got:?}"));
+                                }
+                                if matches!(
+                                    certify_pair(&a, &other, &near, band()),
+                                    Outcome::Certified { .. }
+                                ) {
+                                    other_certified += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        panic!(
+            "RV-REPORT arc alone: kinds {kinds:?}, side agree {agree} disagree {disagree}, wrong \
+             {} first {:#?}; pairs {pairs}, other side certified {other_certified}, FALSELY \
+             CERTIFIED {} first {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(12)],
+            falsely.len(),
+            &falsely[..falsely.len().min(12)]
+        );
+    }
+
+    /// **Oracle: a ruling's corner read by its shared focal arc**
+    /// ([`ruling_corner`], the arc shared), against the section plane:
+    /// the face is at the azimuths past the ruling and past the arc from
+    /// the apex.
+    #[test]
+    fn rv2_probe_a_rulings_corner_read_by_its_shared_focal_arc_agrees_with_the_section_plane() {
+        let s = cone();
+        let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+        let mut wrong = Vec::new();
+        let (mut agree, mut disagree) = (0_u32, 0_u32);
+        for u0 in [0.0, 0.7, -2.0] {
+            for nu_far in [1.6, 2.0, 2.8] {
+                let (b, (cu, cv)) = ruling_corner(u0, nu_far);
+                let local = Local {
+                    edges: vec![0, 1],
+                    vertices: vec![vertex(1)],
+                };
+                for (ci, (du, dv)) in [
+                    ((-0.01, 0.03), (-0.02, 0.03)),
+                    ((-0.05, 0.05), (-0.05, 0.05)),
+                    ((0.0, 0.1), (-0.1, 0.1)),
+                    ((-0.2, 0.3), (-0.2, 0.3)),
+                    ((-0.002, 0.004), (-0.003, 0.003)),
+                    ((-0.3, 0.02), (-0.02, 0.3)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let cell = ((cu + du.0, cu + du.1), (cv + dv.0, cv + dv.1));
+                    let what = format!("u0 {u0} far {nu_far} cell {ci}");
+                    let piece = Piece {
+                        face: FaceKey::default(),
+                        surface: &s,
+                        whole: false,
+                        boundary: &b,
+                        u: cell.0,
+                        v: cell.1,
+                        local: &local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    let face_here = |u: f64, v: f64| u > cu + 1e-7 && rv_g(0.3, u0, u, v) > 1e-7;
+                    let kind = match present_chart(&piece, &[1], &[vertex(1)], band()) {
+                        Ok(Presentation::Of(p)) => {
+                            if matches!(p.map, Map::Chart) {
+                                let (ag, dis) = rv_check(
+                                    &p,
+                                    (0.3, u0, 1.0),
+                                    cell,
+                                    face_here,
+                                    &what,
+                                    &mut wrong,
+                                );
+                                agree += ag;
+                                disagree += dis;
+                            }
+                            match (&p.zero, p.map) {
+                                (Zero::Curve(side, c), Map::Chart) => {
+                                    format!("curve {side:?} run {}", c.run.is_some())
+                                }
+                                (_, Map::Chart) => "other zero".to_owned(),
+                                _ => "affine".to_owned(),
+                            }
+                        }
+                        Ok(Presentation::Vacuous) => {
+                            wrong.push(format!("{what}: vacuous at the corner"));
+                            "vacuous".to_owned()
+                        }
+                        Ok(_) => "pieces".to_owned(),
+                        Err(e) => format!("{e:?}").chars().take(10).collect(),
+                    };
+                    *kinds.entry(kind).or_insert(0) += 1;
+                }
+            }
+        }
+        panic!(
+            "RV-REPORT ruling corner by its arc: kinds {kinds:?}, side agree {agree} disagree \
+             {disagree}, wrong {} first {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(12)]
+        );
+    }
 }
 
 #[cfg(test)]
