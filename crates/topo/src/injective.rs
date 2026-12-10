@@ -39973,18 +39973,19 @@ mod presentation_rows {
             Some(Sign::Positive),
             "the iso 0.01 above z = -0.01"
         );
-        let Surface::Nurbs(net) = &wall else {
-            panic!("a spline wall")
-        };
         let grazing = (0.0, 1e-3, 1.0);
-        for (n, q, x) in [
-            ((0.0, 0.0, 1.0), (0.0, 0.0, 0.0), cell),
-            ((1.0, 1.0, 0.0), (0.6, 0.6, 0.0), (0.0, 1.0)),
-            ((1.0, 0.0, 0.0), (0.5, 0.0, 0.0), (0.0, 0.1)),
-            (grazing, (1.0, 0.0, 0.0), (0.0, 0.1)),
+        for (surface, n, q, x) in [
+            (&wall, (0.0, 0.0, 1.0), (0.0, 0.0, 0.0), cell),
+            (&sheared, (0.0, -1.0, 1.0), (0.0, 0.0, 0.0), cell),
+            (&wall, (1.0, 1.0, 0.0), (0.6, 0.6, 0.0), (0.0, 1.0)),
+            (&wall, (1.0, 0.0, 0.0), (0.5, 0.0, 0.0), (0.0, 0.1)),
+            (&wall, grazing, (1.0, 0.0, 0.0), (0.0, 0.1)),
         ] {
+            let Surface::Nurbs(net) = surface else {
+                panic!("a spline wall")
+            };
             let psi = plane_psi(n, q);
-            let v = on_iso(&psi, &wall, x);
+            let v = on_iso(&psi, surface, x);
             for k in 1..16 {
                 let u = x.0 + (x.1 - x.0) * f64::from(k) / 16.0;
                 let at = psi.value(net.eval(iv0(u), iv0(0.0))).unwrap();

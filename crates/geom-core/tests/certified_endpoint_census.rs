@@ -767,13 +767,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom/src/surfaces/nurbs.rs",
-        22,
-        10,
-        "the 10 that ask by name are `quotient_slopes`': its 6 knot reads take a cut only \
-         where both span knots are points, its 2 meet ends are the clip's point brackets, and \
-         its 2 finiteness reads of the ratio hull sit beside `is_certified()`, which refuses \
-         the reading (the caller keeps its own) where any coordinate does not certify. \
-         `meet_vec`'s 2 read the bounds of that certified, finite hull. The rest do not ask \
+        20,
+        2,
+        "the 2 that ask by name are `certified_finite`'s, beside its `is_certified()`. \
+         `quotient_pieces`' 8 do not ask: 4 take a cut only where both span knots are points, \
+         2 read those points' values and 2 the meet ends, the clip's point brackets. A point \
+         knot that does not certify is still safe there: the held knots scale every \
+         derivative row `N_d` is formed from, so its decoration flows into every `a_k`, and \
+         `quotient_slopes` refuses the hull when `certified_finite` fails. The rest do not ask \
          by name: the restriction's weight guard is \
          `spline::algebra::certainly_positive`, the one spelling of it, which asks \
          `is_certified()` there. Eight are `read_rect_net`'s and `read_rect_jet`'s 4 knot reads \

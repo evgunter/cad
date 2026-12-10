@@ -724,9 +724,10 @@ fn a_rational_walls_jet_does_not_move_with_the_wall() {
 /// **A rational wall's jet is tight against the wall's own turning.**
 /// The quarter circle at `(3, 3)` on cells `2⁻²` to `2⁻³⁰` along `u`:
 /// `S_u`'s wider coordinate against the wider coordinate's spread over
-/// 33 sampled points of the cell, which is at most its true range. A jet read
-/// about a point far from the cell carries that distance times the
-/// weight's slope, which shrinks no faster than the cell's own range.
+/// 33 sampled points of the cell, which is at most its true range, holds
+/// within `1.05×` (it reads `1.0001×`). A jet read about a point far from
+/// the cell carries that distance times the weight's slope, which shrinks
+/// no faster than the cell's own range.
 #[test]
 fn a_rational_walls_jet_is_tight_against_its_own_range() {
     let net = quarter_circle_wall(3.0, 3.0);
@@ -758,7 +759,7 @@ fn a_rational_walls_jet_is_tight_against_its_own_range() {
             let width = (su.x.hi() - su.x.lo()).max(su.y.hi() - su.y.lo());
             worst = worst.max(width / spread.max(1e-300));
             assert!(
-                width <= 4.0 * spread + 1e-12,
+                width <= 1.05 * spread + 1e-12,
                 "S_u over u ∈ {u:?}: {width} wide against a sampled spread of {spread}"
             );
         }

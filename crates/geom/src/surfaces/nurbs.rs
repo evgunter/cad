@@ -1844,39 +1844,78 @@ fn restricted_jet(
     let hv = hull(Along::Value, Along::Slope)?;
     let huv = hull(Along::Slope, Along::Slope)?;
     let (su, sv) = (net::rational_slope(h, hu)?, net::rational_slope(h, hv)?);
-    let (su, sv) = match quotient_slopes(win, c, eu, ev) {
-        Some((qu, qv)) => (meet_vec(su, qu), meet_vec(sv, qv)),
-        None => (su, sv),
-    };
-    Some((su, sv, net::rational_mixed(h, hu, hv, huv)?))
+    let [qu, qv] = quotient_slopes(win, c, eu, ev);
+    Some((
+        meet_vec(su, qu),
+        meet_vec(sv, qv),
+        net::rational_mixed(h, hu, hv, huv)?,
+    ))
 }
-
-/// How many equal pieces [`quotient_slopes`] halves a meet into along
-/// each axis.
-const RECT_JET_PIECE_SPLITS: usize = 1;
 
 /// `S_u` and `S_v` over `win`'s piece restricted to `eu × ev`, each the
 /// hull of its coefficient ratios `a_k/b_k`: `S_d = N_d/W²` with both
 /// raised to one bidegree is a convex combination of them on each piece
 /// (`geom_core::spline::derivative`'s module docs, "The quotient
-/// bound"), so the hull encloses `S_d` there. `N_d` and `W²` are formed
-/// once over the knot cell, the derivative taken there, and restricted
-/// to the meet ([`geom_core::spline::CellFirstQuotients::cut_pieces`]).
+/// bound"), so the hull encloses `S_d` there. On each call `N_d` and
+/// `W²` are formed over the whole knot cell, the derivative taken there,
+/// and restricted to the meet
+/// ([`geom_core::spline::CellFirstQuotients::cut_pieces`]) as one piece.
 /// Unlike the quotient of separately hulled `B_d`, `B`, `w` and `w_d`,
 /// each ratio pairs a numerator coefficient with its own weight-power
 /// coefficient, so the width converges on `S_d`'s range as the meet
 /// shrinks.
 ///
-/// `None` where the statement refuses (a degree past its ceiling), a
-/// span's knots are not points, or a ratio is not a certified finite
-/// enclosure over a certainly positive weight-power coefficient: the
-/// caller keeps its own enclosure there.
+/// `[S_u, S_v]`, each `None` where the statement refuses (a degree past
+/// its ceiling), a span's knots are not points, or one of that axis's
+/// ratios is not a certified finite enclosure over a certainly positive
+/// weight-power coefficient: the caller keeps its own enclosure there.
+/// The two axes stand or fall apart.
 fn quotient_slopes(
     win: SurfaceWindow<'_, Interval>,
     origin: Point3<f64>,
     eu: (Interval, Interval),
     ev: (Interval, Interval),
-) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+) -> [Option<Vec3<Interval>>; 2] {
+    let Some((pu, pv)) = quotient_pieces(win, origin, eu, ev) else {
+        return [None, None];
+    };
+    let hull_of = |pieces: Option<Vec<geom_core::spline::QuotientPiece<Interval, 3>>>| {
+        let mut ratios = Vec::new();
+        for q in &pieces? {
+            if !certainly_positive(q.denom()) {
+                return None;
+            }
+            ratios.extend(q.ratio_vectors());
+        }
+        let [x, y, z] = ratios
+            .into_iter()
+            .reduce(|a, b| [0, 1, 2].map(|c| a[c].enclosure_hull(b[c])))?;
+        [x, y, z]
+            .iter()
+            .all(|c| certified_finite(*c))
+            .then(|| Vec3::new(x, y, z))
+    };
+    [hull_of(pu), hull_of(pv)]
+}
+
+/// Whether `x` is certified with finite ends.
+fn certified_finite(x: Interval) -> bool {
+    x.is_certified() && x.lo().is_finite() && x.hi().is_finite()
+}
+
+/// [`quotient_slopes`]' pieces of `S_u` and `S_v` on the meet, each
+/// `None` where its cut refuses; `None` where the statement refuses or a
+/// span's knots are not points.
+#[allow(clippy::type_complexity)]
+fn quotient_pieces(
+    win: SurfaceWindow<'_, Interval>,
+    origin: Point3<f64>,
+    eu: (Interval, Interval),
+    ev: (Interval, Interval),
+) -> Option<(
+    Option<geom_core::spline::IntervalPieces>,
+    Option<geom_core::spline::IntervalPieces>,
+)> {
     use geom_core::spline::{AxisCut, CellAxis, CellBlock, cell_first_quotients};
     let surface = win.surface();
     let (span_u, span_v) = (win.span_u(), win.span_v());
@@ -1916,32 +1955,29 @@ fn quotient_slopes(
         cut(&surface.knots_u, span_u, eu)?,
         cut(&surface.knots_v, span_v, ev)?,
     );
-    let splits = (RECT_JET_PIECE_SPLITS, RECT_JET_PIECE_SPLITS);
-    let (pu, pv) = whole.cut_pieces(cuts, (true, true), splits);
-    let hull_of = |pieces: Vec<geom_core::spline::QuotientPiece<Interval, 3>>| {
-        let mut ratios = Vec::new();
-        for q in &pieces {
-            if !certainly_positive(q.denom()) {
-                return None;
-            }
-            ratios.extend(q.ratio_vectors());
-        }
-        let [x, y, z] = ratios
-            .into_iter()
-            .reduce(|a, b| [0, 1, 2].map(|c| a[c].enclosure_hull(b[c])))?;
-        [x, y, z]
-            .iter()
-            .all(|c| c.is_certified() && c.lo().is_finite() && c.hi().is_finite())
-            .then(|| Vec3::new(x, y, z))
-    };
-    Some((hull_of(pu?)?, hull_of(pv?)?))
+    // One piece: halving the meet into 2×2 pieces tightened nothing the
+    // tour spring's walls read and cost its gate a quarter more time.
+    Some(whole.cut_pieces(cuts, (true, true), (1, 1)))
 }
 
-/// Two enclosures of one vector met coordinate by coordinate: `a`
-/// narrowed to `b`'s bounds ([`SpanLocate::clip_to`]), decorated as `a`
-/// is. `b` is certified and finite ([`quotient_slopes`]).
-fn meet_vec(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
-    let meet = |a: Interval, b: Interval| a.clip_to(b.lo(), b.hi());
+/// Two enclosures `a` and `b` of one vector met coordinate by coordinate
+/// ([`Real::meet_readings`]): their intersection, decorated as the weaker
+/// of the two. Two sound enclosures of one value cannot be disjoint, so a
+/// disjoint coordinate is a kernel defect, loud: a debug assertion, and
+/// NaI in a release build. A coordinate of `b` that is absent, not
+/// certified or not finite meets nothing, and so does one of `a` that is
+/// not certified: `a`'s stands there.
+fn meet_vec(a: Vec3<Interval>, b: Option<Vec3<Interval>>) -> Vec3<Interval> {
+    let Some(b) = b else {
+        return a;
+    };
+    let meet = |a: Interval, b: Interval| {
+        if a.is_certified() && certified_finite(b) {
+            <Interval as Real>::meet_readings(a, || b)
+        } else {
+            a
+        }
+    };
     Vec3::new(meet(a.x, b.x), meet(a.y, b.y), meet(a.z, b.z))
 }
 
@@ -2338,6 +2374,58 @@ mod a_collapsed_side_through_the_knot_algebra {
             ("elevate", sym.elevate_degree_u(2).unwrap()),
         ] {
             assert!(v_low_one(&t), "symbolic {what}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod meet_tests {
+    use super::*;
+
+    fn v(lo: f64, hi: f64) -> Vec3<Interval> {
+        let x = Interval::from_bounds(lo, hi);
+        Vec3::new(x, x, x)
+    }
+
+    /// **Two readings of a partial that are disjoint refuse, loud**
+    /// ([`meet_vec`]): no sound pair can be, so a debug build fails its
+    /// assertion and a release build answers NaI, never the first reading.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn a_disjoint_pair_of_readings_is_refused() {
+        let got = meet_vec(v(1.0, 2.0), Some(v(3.0, 4.0)));
+        assert!(
+            [got.x, got.y, got.z].iter().all(|c| Real::is_poison(*c)),
+            "a disjoint meet poisons: {got:?}"
+        );
+    }
+
+    /// Overlapping readings meet at their intersection; an absent,
+    /// unbounded or uncertified second reading leaves the first.
+    #[test]
+    fn a_meet_narrows_to_the_overlap_and_skips_what_it_cannot_read() {
+        let got = meet_vec(v(1.0, 3.0), Some(v(2.0, 4.0)));
+        assert_eq!((got.x.lo(), got.x.hi()), (2.0, 3.0), "the overlap");
+        assert!(got.x.is_certified(), "both certified: {got:?}");
+        let unbounded = Interval::from_bounds(f64::NEG_INFINITY, 4.0);
+        let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt() * Interval::from_f64(0.0);
+        for (what, b) in [
+            ("absent", None),
+            (
+                "unbounded",
+                Some(Vec3::new(unbounded, unbounded, unbounded)),
+            ),
+            (
+                "uncertified",
+                Some(Vec3::new(uncertified, uncertified, uncertified)),
+            ),
+        ] {
+            let got = meet_vec(v(1.0, 3.0), b);
+            assert_eq!((got.x.lo(), got.x.hi()), (1.0, 3.0), "{what}: {got:?}");
         }
     }
 }
