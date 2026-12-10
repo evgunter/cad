@@ -833,7 +833,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        344,
+        342,
         117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -850,9 +850,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
-         latitude, a sphere pole's `±π/2`, a cone apex's `0` or a spindle sheet's `±v*` \
+         side, a sphere pole's `±π/2`, a cone apex's `0`, a spindle sheet's `±v*` \
          (`atan2(√max(radicand, 0), −R)`, sound because the radicand is positive on a \
-         spindle and `R` is decided clear of zero, so the origin box never arises), as do \
+         spindle and `R` is decided clear of zero, so the origin box never arises) or a \
+         spline chart's collapsed side at its knot domain's bound, an exact `f64`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
