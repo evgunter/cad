@@ -4964,30 +4964,14 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+            if within_touch(
+                line,
+                far,
+                out,
+                (few_ulps(far) + (line.hi() - line.lo()), f64::INFINITY),
+            ) {
                 outside.push((side, line, ei));
                 continue;
-            }
-            if true {
-                let mm = 0.5 * (line.lo() + line.hi());
-                let m = Interval::from_bounds(mm, mm);
-                if within_touch(m, far, out, (few_ulps(far), f64::INFINITY)) {
-                    panic!(
-                        "[rp-touch] miss: line [{:e}, {:e}] w {:e} far {far} few {:e} surf {}",
-                        line.lo(),
-                        line.hi(),
-                        line.hi() - line.lo(),
-                        few_ulps(far),
-                        match piece.surface {
-                            Surface::Torus { .. } => "torus",
-                            Surface::Cylinder { .. } => "cylinder",
-                            Surface::Plane { .. } => "plane",
-                            Surface::Sphere { .. } => "sphere",
-                            Surface::Cone { .. } => "cone",
-                            _ => "other",
-                        }
-                    );
-                }
             }
             // A line the cell stops short of bounds nothing in it, unless
             // the gap is no wider than the cell: then the rectangle is
