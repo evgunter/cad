@@ -2,12 +2,13 @@
 id: three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced
 kind: issue
 title: The rounded bracket at fillet 0.249, 0.002 short of its crossing limit, refuses Budget(Pairs) at f64; untraced past the pair budget
-status: dispatched
+status: review
 opened: 2026-11-22
 priority: P1
 cost: M
-refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation]
+refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth]
 branch: embedsmooth/bracket
+pr: 8831
 ---
 
 ## Finding
@@ -516,3 +517,67 @@ margin the decision ruled out.
 
 The non-pole sphere arm is sound on its own and closes nothing here.
 It is worth building with option 1, not before it.
+
+## 2026-12-10: option A built; the turned and mirrored poses refuse on another cost (EMBEDSMOOTH lane bracket)
+
+Option A is built on `embedsmooth/bracket`. `ChartChannels::of` has a
+sphere arm and `PeriodicChartWindow::sphere` reads `v` on the meridian.
+It reads `u` on the radius floor `ρ₀ = √(π·a·r)` and gives a window that
+reaches a held pole a cap outset `(π/2)(ρ₀ + 2a)`. `window_of` carries
+that outset as a `Cap`, and `Cell::on` widens a top-row cell's `enc` by
+it. `Hull::of` reads a capped cell as its box and `RegionMemo::ask`
+never discharges a capped cell as Outside. The rows
+`a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face` and
+`a_ball_face_reaching_both_poles_keeps_the_whole_turn` pass in
+`self_intersection_proves_injectivity.rs`.
+
+The 0.249 bracket at the default budget, release build:
+
+| pose | verdict | receipt |
+|---|---|---|
+| as built | Embedded | 6,067 discharged / 5,818 splits |
+| 100 out | Embedded | |
+| non-dyadic offset | Embedded | |
+| turned | Budget(Pairs) on 4v1 × 31v1 | 45,127 / 65,126 |
+| mirrored | Budget(Pairs) on 4v1 × 31v1 | 45,578 / 65,092 |
+
+At 1M pairs, the turned and mirrored poses refuse `Uncertified
+Departure` on plane 1v1 × cylinder 27v1 across edge 46v1 at depth 40
+(turned: 205,996 / 205,759).
+
+The sphere fix works in the turned pose: all twelve spheres are capped,
+with an outset of 2.92e-8 m. The cost there sits in the touching
+branch. Each plate side-wall plane splits about 32,057 times against
+its fillet band across their tangent line:
+
+- 5v1×35v1, 5v1×24v1, 3v1×27v1 and 3v1×26v1 at about 32,057 each;
+- 4v1×31v1 and 4v1×25v1 at 16,057;
+- 7v5×62v1 at 13,597;
+- 7v5×47v1 at 9,069.
+
+The distance branch splits only 13,654 times. So the frame-dependent
+tangent-seam cost seen by the quarter-turn lane remains, and the sphere
+window does not reach it. As built, those planes sit on dyadic grid
+lines and their seams discharge.
+
+The decision's row (Embedded in all five poses) is therefore not met by
+option A alone. The lane stopped before opening a PR.
+
+## 2026-12-10: landed with the as-built poses; the residue moved (EMBEDSMOOTH orchestrator, via lane bracket)
+
+The orchestrator took option A in as built, a hundred units off and off
+the dyadic grid. The turned and mirrored residue now belongs to the
+tangent-seam row
+`no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`, and
+the measurements above are in its dated section. The bracket row pins
+both of those poses at their `Budget(Pairs)` refusal and names that row.
+
+The other sizes, as built at the default budget, before A (main) and
+with A:
+
+| size | main | with A |
+|---|---|---|
+| 0.249 | `Budget(Pairs)`, 65,249 splits | Embedded, 5,818 splits |
+| 0.248 | `Budget(Pairs)`, 65,249 splits (Embedded at 1M, 75,117) | Embedded, 4,265 splits |
+| 0.245 | Embedded, 34,734 splits | Embedded, 3,219 splits |
+| 0.149 | Embedded, 2,561 splits | Embedded, 2,269 splits |
