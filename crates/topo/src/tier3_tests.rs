@@ -4162,6 +4162,90 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     }
 }
 
+/// **The gate confirms a body's records as checks**: a bolt on a plate,
+/// its seat recorded, finished with those records, and grafted as one
+/// arrival of a `⊔`. Each gate's census confirms the records
+/// ([`crate::census::confirm_only`]: the finish's own, and the `⊔`'s of
+/// what its arrival carried) as checks, as tier 3 does, so a confirm
+/// read at another sign refuses the body and is never read as a turn
+/// that built it. The `⊔`'s census of the touches between arrivals is
+/// its deciding operation, a choice, and is not this row's.
+///
+/// Red where either confirm runs outside `k_stats::checking`: the
+/// finish's records its confirm as choices, and the `⊔`'s records no
+/// check more with its arrival's records than without them.
+#[test]
+fn the_gate_confirms_a_bodys_records_as_checks() {
+    use crate::test_support_meeting::{Pose, posed_boxes};
+    use geom_core::k_stats::{Bracket, Recorded, Role};
+    let tol = Tol::witness();
+    let body = crate::AtRestBody::into_body(posed_boxes(
+        "a bolt on a plate",
+        &[
+            [(-0.2, 0.2), (-0.2, 0.2), (0.2, 1.2)],
+            [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)],
+        ],
+        &Pose::rest(),
+        tol,
+    ));
+    let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
+        body.solids().map(|(s, _)| s).zip(0..).collect();
+    let recorded = crate::record_at_rest(
+        &body,
+        &Default::default(),
+        |records| {
+            crate::validate_pseudomanifold(&body, records, tol)
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    assert!(
+        recorded.findings.is_empty() && !recorded.records.is_empty(),
+        "the premise: the seat is recorded: {:?}",
+        recorded.findings
+    );
+    let finished = |records| {
+        let bracket = Bracket::open();
+        let built = crate::Built::of(body.clone()).recording(records);
+        let finished = crate::AtRestBody::validate(built, tol).expect("the gate finishes the seat");
+        (finished, bracket.finish())
+    };
+    let checks = |log: &Recorded| {
+        log.verdicts
+            .iter()
+            .filter(|v| v.role == Role::Check)
+            .count()
+    };
+    let (bare, bare_log) = finished(Default::default());
+    let (held, log) = finished(recorded.records);
+    assert!(
+        log.verdicts.len() > bare_log.verdicts.len(),
+        "confirming the records decided nothing"
+    );
+    let choices: Vec<_> = log
+        .verdicts
+        .iter()
+        .filter(|v| v.role == Role::Choice)
+        .map(|v| v.predicate)
+        .collect();
+    assert!(choices.is_empty(), "the gate recorded choices: {choices:?}");
+    let assembled = |arrival: &crate::AtRestBody<f64>| {
+        let mut graft = crate::Assembled::<f64>::new();
+        graft
+            .graft_finished(arrival, None, tol)
+            .expect("the seat grafts");
+        let bracket = Bracket::open();
+        let censused = <f64 as crate::AtRestPolicy>::finish_assembled(graft, tol);
+        assert!(censused.is_ok(), "the ⊔ finishes the seat");
+        checks(&bracket.finish())
+    };
+    assert!(
+        assembled(&held) > assembled(&bare),
+        "the ⊔ recorded no check confirming its arrival's records"
+    );
+}
+
 /// **Check 1 names a described net carrying poison at the interval
 /// scalar, and not as a pending face**, read off the checks: at the gate
 /// the session box refuses the face first, its net bounding no region

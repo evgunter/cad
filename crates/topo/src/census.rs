@@ -315,7 +315,7 @@ use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan, meet};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
 use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -5431,7 +5431,7 @@ fn meetings<T: Decide>(
         }
         None => (segment, boundary),
     };
-    let met = meet(&segment, &boundary, band).map_err(|r| {
+    let met = curved::meet_unlogged(&segment, &boundary, band).map_err(|r| {
         cross_refused(
             r.fault,
             format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
@@ -13249,7 +13249,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     for (i, (_, x)) in sa.iter().enumerate() {
         for (j, (_, y)) in sb.iter().enumerate() {
             let (x, y) = x.joined_with(y, band);
-            match meet(&x, &y, band) {
+            match curved::meet_unlogged(&x, &y, band) {
                 Ok(met) => {
                     for m in &met.points {
                         cuts_a[i].push(x.at(m.on_a));
