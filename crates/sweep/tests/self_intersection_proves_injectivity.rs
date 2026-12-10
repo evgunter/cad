@@ -11775,3 +11775,287 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
         );
     }
 }
+
+// ------------------------------- RV PROBE ONLY (embedcone/apex-planes-rv)
+
+fn rv_set(m: u64) {
+    topo::rv_probe::MUTANT.store(m, std::sync::atomic::Ordering::Relaxed);
+}
+
+const RV_MUTANTS: [(u64, &str); 7] = [
+    (0, "fix"),
+    (1, "off"),
+    (2, "nocross"),
+    (3, "noown"),
+    (4, "midonly"),
+    (5, "halfspan"),
+    (6, "swapped"),
+];
+
+fn rv_two_slivers(angle: f64) -> (Body<f64>, Body<f64>) {
+    use geom_core::{Affine3, Vec3};
+    let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+    let cut = cut_past_a_graze(1.0, 1.0, 2e-3, psi, true);
+    let mut folded = split_cone::<f64>(cut, SplitPose::AsBuilt);
+    let ruling = Vec3::new(
+        alpha.sin() * psi.cos(),
+        -alpha.cos(),
+        alpha.sin() * psi.sin(),
+    );
+    let turn = Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), ruling, angle);
+    let rigid = geom_core::test_support::rigid(&turn, tol());
+    let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
+    topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+    (folded, copy)
+}
+
+fn rv_faces(body: &Body<f64>) -> String {
+    body.faces()
+        .map(|(k, _)| {
+            format!(
+                "\n      {k:?}: {}",
+                format!("{:?}", body.face(k).map(|f| format!("{:?}", f.surface())))
+                    .chars()
+                    .take(460)
+                    .collect::<String>()
+            )
+        })
+        .collect()
+}
+
+/// RV: every pinned case under every mutant, with `rate_on`'s counters.
+#[test]
+fn rv_report_pin_cases_under_mutants() {
+    use topo::clearance::Embedding;
+    let mut lines = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on"), ((0.7, 0.9), "off")] {
+        for delta in [2e-3, 0.05] {
+            for above in [true, false] {
+                let cut = cut_past_a_graze(r, h, delta, 0.7, above);
+                for pose in SPLIT_POSES {
+                    let body = try_split_cone::<f64>(cut, pose);
+                    let mut line =
+                        format!("RVPIN grid={grid} delta={delta} sliver={above} {pose:?}:");
+                    if let Ok(body) = &body {
+                        for (m, name) in RV_MUTANTS {
+                            rv_set(m);
+                            let _ = topo::rv_probe::take();
+                            let t = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                            let c = topo::rv_probe::take();
+                            let v = match &t.verdict {
+                                Embedding::Embedded => "E".to_string(),
+                                Embedding::Crosses(_) => "X".to_string(),
+                                Embedding::Refused(r) => {
+                                    format!(
+                                        "R[{}]",
+                                        format!("{r:?}").chars().take(60).collect::<String>()
+                                    )
+                                }
+                            };
+                            line += &format!(
+                                " {name}={v} (lin {} dec {} disj {} smp {} bad {} new {} sgn {} sgnbad {} ddiff {})",
+                                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]
+                            );
+                        }
+                        rv_set(0);
+                    } else {
+                        line += " not built";
+                    }
+                    println!("{line}");
+                    lines.push(line);
+                }
+            }
+        }
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
+
+/// RV: where the crossing pin's crossing is found, and whether `rate_on` is live before it.
+#[test]
+fn rv_report_where_the_crossing_is_found() {
+    use geom_core::{Affine3, Vec3};
+    let mut lines = Vec::new();
+    for angle in [0.3, 0.05, 0.01, 1e-3] {
+        let (folded, copy) = rv_two_slivers(angle);
+        if angle == 0.3 {
+            lines.push(format!("RVFACES folded:{}", rv_faces(&folded)));
+        }
+        let turned = {
+            let m = Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            );
+            topo::transform_rigid(&folded, &geom_core::test_support::rigid(&m, tol()))
+                .expect("turned")
+        };
+        for (what, body) in [
+            ("as pinned", &folded),
+            ("copy alone", &copy),
+            ("both turned", &turned),
+        ] {
+            for (m, name) in RV_MUTANTS {
+                rv_set(m);
+                let _ = topo::rv_probe::take();
+                let t = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                let c = topo::rv_probe::take();
+                lines.push(format!(
+                    "RVCROSS angle={angle} {what} {name}: {:?} receipt={:?} (lin {} dec {} disj {} smp {} bad {} new {} sgn {} sgnbad {})",
+                    t.verdict, t.receipt, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]
+                ));
+            }
+            rv_set(0);
+        }
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
+
+/// RV: which cuts of a whole cone refuse at `Interval`, and how.
+#[test]
+fn rv_report_interval_cuts() {
+    let mut lines = Vec::new();
+    let half = (1.0_f64).atan();
+    let cuts: [(&str, SplitCone); 8] = [
+        (
+            "unit, 2e-3 past graze, sliver",
+            cut_past_a_graze(1.0, 1.0, 2e-3, 0.7, true),
+        ),
+        (
+            "unit, 2e-3 past graze, other",
+            cut_past_a_graze(1.0, 1.0, 2e-3, 0.7, false),
+        ),
+        (
+            "off-grid, 0.05 past graze, sliver",
+            cut_past_a_graze(0.7, 0.9, 0.05, 0.7, true),
+        ),
+        (
+            "off-grid, 0.05 past graze, other",
+            cut_past_a_graze(0.7, 0.9, 0.05, 0.7, false),
+        ),
+        (
+            "unit, through apex and axis",
+            cut_past_a_graze(1.0, 1.0, half, 0.7, true),
+        ),
+        (
+            "unit, through apex, 0.4 past graze",
+            cut_past_a_graze(1.0, 1.0, 0.4, 0.7, true),
+        ),
+        (
+            "unit, wall cut below the apex",
+            ((1.0, 0.0, 1.0), (0.5, 0.25, 0.0), true),
+        ),
+        (
+            "unit, level cut below the apex",
+            ((1.0, 0.0, 1.0), (0.5, 0.0, 0.0), false),
+        ),
+    ];
+    for (what, cut) in cuts {
+        let f = try_split_cone::<f64>(cut, SplitPose::AsBuilt).map(|b| b.faces().count());
+        let i = std::panic::catch_unwind(|| {
+            try_split_cone::<Interval>(cut, SplitPose::AsBuilt).map(|b| b.faces().count())
+        });
+        lines.push(format!("RVINTERVAL {what}: f64 {f:?} | Interval {i:?}"));
+    }
+    panic!("RV REPORT (expected red):\n{}", lines.join("\n"));
+}
+
+/// MEASUREMENT ONLY: the sliver with a flap hung from its apex along the
+/// grazed ruling, turned `tau` off the cone's tangent plane there.
+fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64) -> (Body<f64>, FaceKey, FaceKey) {
+    use geom_brep::EdgeCurveSpec;
+    use geom_core::Vec3;
+    use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+    use topo::test_support::plane;
+    let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+    let mut body = split_cone::<f64>(
+        cut_past_a_graze(1.0, 1.0, delta, psi, true),
+        SplitPose::AsBuilt,
+    );
+    let apex = Point3::new(0.0, 1.0, 0.0);
+    let v = body
+        .vertices()
+        .find(|(_, x)| (*body.get_point(x.point).unwrap() - apex).norm() < 1e-9)
+        .unwrap()
+        .0;
+    let face_of = |body: &Body<f64>, he| {
+        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+            .unwrap()
+            .face
+    };
+    let h = body
+        .edges()
+        .flat_map(|(_, e)| [e.he_plus, e.he_minus])
+        .filter(|&he| body.get_half_edge(he).unwrap().start == v)
+        .find(|&he| matches!(surface(&body, face_of(&body, he)), Surface::Cone { .. }))
+        .expect("a half-edge of the cone at the apex");
+    let cone = face_of(&body, h);
+    let d = Vec3::new(
+        alpha.sin() * psi.cos(),
+        -alpha.cos(),
+        alpha.sin() * psi.sin(),
+    );
+    let nc = Vec3::new(
+        alpha.cos() * psi.cos(),
+        alpha.sin(),
+        alpha.cos() * psi.sin(),
+    );
+    let tc = Vec3::new(-psi.sin(), 0.0, psi.cos());
+    let w = tc * tau.cos() + nc * tau.sin();
+    let (a0, a1) = (apex + (d + w * s) * len, apex + (d - w * s) * len);
+    let fan = MevSite::Fan { he1: h, he2: h };
+    let strut0 = body.mev_line(fan, a0, tol()).unwrap();
+    let strut1 = body.mev_line(fan, a1, tol()).unwrap();
+    let flap = body
+        .mef(
+            MefSite::Chords {
+                he1: strut0.he_minus,
+                he2: strut1.he_minus,
+            },
+            EdgeCurveSpec::line_between(a0, a1),
+            FaceSurface::New {
+                surface: plane(&[a0, apex, a1], tol()),
+                sense: true,
+            },
+            tol(),
+        )
+        .unwrap()
+        .face;
+    topo::mint_pcurves(&mut body, tol()).unwrap();
+    (body, cone, flap)
+}
+
+/// MEASUREMENT ONLY: the flap against the sliver's cone under each mutant.
+#[test]
+fn fm_flap_under_mutants() {
+    for delta in [2e-3, 0.05] {
+        for tau in [core::f64::consts::FRAC_PI_2, 0.3, 0.05, 0.01, 0.002] {
+            for (s, len) in [(0.03, 0.8), (0.3, 0.8), (0.03, 0.1)] {
+                let mut line = format!("FMFLAP delta={delta} tau={tau} s={s} len={len}:");
+                let built = std::panic::catch_unwind(|| fm_flapped(delta, tau, s, len));
+                let Ok((body, cone, flap)) = built else {
+                    println!("{line} unbuilt");
+                    continue;
+                };
+                for (m, name) in RV_MUTANTS {
+                    rv_set(m);
+                    let _ = topo::rv_probe::take();
+                    let r = injective_on(
+                        &sheet(&body, "ScaffoldAtRest"),
+                        Some(vec![cone, flap]),
+                        BUDGET,
+                    );
+                    let c = topo::rv_probe::take();
+                    let v = format!("{:?}", r.verdict);
+                    line += &format!(
+                        " {name}={} [lin {} splits {}]",
+                        v.chars().take(70).collect::<String>(),
+                        c[0],
+                        r.receipt.splits
+                    );
+                }
+                rv_set(0);
+                println!("{line}");
+            }
+        }
+    }
+}

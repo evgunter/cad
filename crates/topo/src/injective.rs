@@ -14967,6 +14967,8 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 /// is (its axial part against its radial), the box's width swamps it; the
 /// centred form's width is `n·Φ_w`'s own variation over the rectangle.
 fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+    use crate::rv_probe as rv;
+    use std::sync::atomic::Ordering::Relaxed;
     let whole = x == p.x && y == p.y;
     let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
@@ -14978,17 +14980,65 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     let Some(n) = psi.linear() else {
         return boxed;
     };
+    let m = rv::MUTANT.load(Relaxed);
+    if m == 1 || RV_OFF.with(std::cell::Cell::get) {
+        return boxed;
+    }
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
     let (_, fww) = p.along_twice_on(axis, x, y);
-    let (dx, dy) = match axis {
-        Axis::U => (fww, fxy),
-        Axis::V => (fxy, fww),
+    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
+    // (own-axis span, cross-axis span)
+    let (sw, sc) = match axis {
+        Axis::U => (sx, sy),
+        Axis::V => (sy, sx),
     };
-    let centred = n.dot(along((mx, my)))
-        + n.dot(dx) * iv((x.0 - xm, x.1 - xm))
-        + n.dot(dy) * iv((y.0 - ym, y.1 - ym));
-    met(boxed, centred)
+    let mid = n.dot(along((mx, my)));
+    let (tw, tc) = (n.dot(fww) * sw, n.dot(fxy) * sc);
+    let centred = match m {
+        2 => mid + tw,                                // cross term dropped
+        3 => mid + tc,                                // own-axis second derivative dropped
+        4 => mid,                                     // middle only
+        5 => mid + tw * at(0.5) + tc * at(0.5),       // half the half-spans
+        6 => mid + n.dot(fxy) * sw + n.dot(fww) * sc, // second derivatives swapped
+        _ => mid + tw + tc,
+    };
+    let out = met(boxed, centred);
+    rv::LINEAR.fetch_add(1, Relaxed);
+    let straddles = |i: Interval| !i.is_certified() || (i.lo() <= 0.0 && i.hi() >= 0.0);
+    if straddles(boxed) && !straddles(out) {
+        rv::DECISIVE.fetch_add(1, Relaxed);
+    }
+    if boxed.is_certified()
+        && centred.is_certified()
+        && (boxed.lo() > centred.hi() || boxed.hi() < centred.lo())
+    {
+        rv::DISJOINT.fetch_add(1, Relaxed);
+    }
+    // the sampled oracle: the rate at points of the rectangle lies in the centred form
+    if centred.is_certified() {
+        let mut bad = false;
+        for i in 0..=4 {
+            for j in 0..=4 {
+                let px = x.0 + (x.1 - x.0) * (f64::from(i) / 4.0);
+                let py = y.0 + (y.1 - y.0) * (f64::from(j) / 4.0);
+                let (qx, qy, _) = p.jet_on((px, px), (py, py));
+                let v = n.dot(along((qx, qy)));
+                if v.is_certified() && (v.lo() > centred.hi() || v.hi() < centred.lo()) {
+                    bad = true;
+                }
+            }
+        }
+        rv::SAMPLED.fetch_add(1, Relaxed);
+        if bad {
+            if rv::SAMPLE_BAD.fetch_add(1, Relaxed) < 5 {
+                eprintln!(
+                    "RVSAMPLEBAD mutant={m} axis={axis:?} x={x:?} y={y:?} centred={centred:?} boxed={boxed:?}"
+                );
+            }
+        }
+    }
+    out
 }
 
 /// **The meet of two enclosures of one value**: where both certify, the
@@ -15305,7 +15355,88 @@ impl On {
 /// separator whose graph runs on along that edge ([`On::run`]): a plane
 /// holding the curve's conic does not hold the next edge, and a graph
 /// that stops at the vertex is the conic continued past it.
+thread_local! {
+    /// RV PROBE ONLY: `rate_on` reads the box alone.
+    static RV_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// RV PROBE ONLY: [`sign_on_inner`], counted where the box alone would not
+/// have decided, and its sign checked at sampled points of the rectangle.
 fn sign_on(
+    psi: &Psi,
+    on: Option<&On>,
+    p: &Presented<'_>,
+    against: Option<&Presented<'_>>,
+    band: Band,
+) -> Option<Departs> {
+    use crate::rv_probe as rv;
+    use std::sync::atomic::Ordering::Relaxed;
+    let r = sign_on_inner(psi, on, p, against, band);
+    if psi.linear().is_none() || rv::MUTANT.load(Relaxed) == 1 || RV_OFF.with(std::cell::Cell::get)
+    {
+        return r;
+    }
+    let Some(d) = r else {
+        return r;
+    };
+    RV_OFF.with(|c| c.set(true));
+    let off = sign_on_inner(psi, on, p, against, band);
+    RV_OFF.with(|c| c.set(false));
+    let new = off.is_none();
+    if new {
+        rv::NEW.fetch_add(1, Relaxed);
+    }
+    let kind = match &p.zero {
+        Zero::None => "None",
+        Zero::Side(..) => "Side",
+        Zero::Past(..) => "Past",
+        Zero::Through(..) => "Through",
+        Zero::Point(..) => "Point",
+        Zero::Corner(..) => "Corner",
+        Zero::Curve(..) => "Curve",
+    };
+    if matches!(kind, "Corner" | "Curve") {
+        return r;
+    }
+    rv::SIGN_CHECKED.fetch_add(1, Relaxed);
+    let mut worst = 0.0_f64;
+    for i in 0..=6 {
+        for j in 0..=6 {
+            let px = p.x.0 + (p.x.1 - p.x.0) * (f64::from(i) / 6.0);
+            let py = p.y.0 + (p.y.1 - p.y.0) * (f64::from(j) / 6.0);
+            let Some(v) = psi.value(p.image((px, px), (py, py))) else {
+                continue;
+            };
+            if !v.is_certified() {
+                continue;
+            }
+            let wrong = match d.side() {
+                Sign::Positive => -v.hi(),
+                Sign::Negative => v.lo(),
+                _ => 0.0,
+            };
+            worst = worst.max(wrong);
+        }
+    }
+    let scale = psi.gradient_norm().hi().max(1e-300);
+    if worst / scale > 1e-9 {
+        if rv::SIGN_BAD.fetch_add(1, Relaxed) < 10 {
+            eprintln!(
+                "RVSIGNBAD new={new} zero={kind} claimed={d:?} wrong_by={:e} x={:?} y={:?} surface={}",
+                worst / scale,
+                p.x,
+                p.y,
+                format!("{:?}", p.surface)
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
+            );
+        }
+    }
+    r
+}
+
+fn sign_on_inner(
     psi: &Psi,
     on: Option<&On>,
     p: &Presented<'_>,
@@ -15333,6 +15464,22 @@ fn sign_on(
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
         let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+        {
+            use std::sync::atomic::Ordering::Relaxed;
+            let old = psi.rate(p.whole(), p.leaving(s));
+            let was = RV_OFF.with(|c| c.replace(true));
+            let new = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+            RV_OFF.with(|c| c.set(was));
+            let same = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
+            if !(same(old.lo(), new.lo()) && same(old.hi(), new.hi())) {
+                if crate::rv_probe::DEPARTS_DIFF.fetch_add(1, Relaxed) < 5 {
+                    eprintln!(
+                        "RVDEPARTSDIFF linear={} old={old:?} new={new:?}",
+                        psi.linear().is_some()
+                    );
+                }
+            }
+        }
         departing(rate / (grad_norm * p.leaving(s).norm()))
     };
     match &p.zero {
