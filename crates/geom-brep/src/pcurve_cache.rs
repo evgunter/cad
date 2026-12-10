@@ -6812,6 +6812,21 @@ fn param_rate<T: SpanLocate>(carrier: &Curve3<T>) -> InfSpeed<T> {
     }
 }
 
+/// The rate check 2 meters the span `t0..t1` at: a circle's or an
+/// ellipse's speed floor over the span itself
+/// ([`geom::carrier_speed::speed_between`], never below the carrier's
+/// global floor), so a short arc on a steep ellipse's flank is metered
+/// at its own speed, not the minor semi-axis; every other carrier's
+/// [`param_rate`].
+fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
+    match carrier {
+        Curve3::Circle(_) | Curve3::Ellipse(_) => {
+            geom::carrier_speed::speed_between(carrier, t0, t1).0
+        }
+        _ => param_rate(carrier),
+    }
+}
+
 /// The collapsed-arm gate for [`param_rate`] (the
 /// [`crate::certify`] idiom, `enters`' shape): the rate is metres per
 /// parameter unit, so what a classifier may see is the LENGTH it
@@ -6950,7 +6965,7 @@ fn run_harmonic_checks<T: Decide>(
     let mut max_residual = T::zero();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
-    let rate = param_rate(carrier);
+    let rate = span_rate(carrier, t0, t1);
     let span = t1 - t0;
     let span_escalated = |cause: Indeterminate| PcurveCertifyError::Escalated {
         check: PcurveCheck::ParamSpan,
@@ -8447,7 +8462,7 @@ fn run_focal_section_checks<T: Decide>(
     let mut max_residual = T::zero();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
-    let rate = param_rate(carrier);
+    let rate = span_rate(carrier, t0, t1);
     let span = t1 - t0;
     match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
         .map_err(esc(PcurveCheck::ParamSpan))?
