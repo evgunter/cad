@@ -835,13 +835,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        350,
-        127,
+        352,
+        129,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), a plane part's cuts \
          (`face_side_of`'s curve reach and `clip_to_cell`'s frame ranges, each cutting \
-         nothing where it does not certify), the pose's (`on_sphere`, \
+         nothing where it does not certify), a curved part's rectangle read through an \
+         affine frame (`chart_part_rects`, no part read where it does not certify), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
          difference certifies), a singular latitude's range (`on_canonical_sheet`, no hull \
          granted where one does not certify), a graph's gradient norm (`gradient_norm`, its \
