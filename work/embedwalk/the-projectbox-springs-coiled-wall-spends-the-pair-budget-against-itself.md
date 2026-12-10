@@ -2,10 +2,11 @@
 id: the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself
 kind: issue
 title: The tour's six-turn round-wire spring, four swept NURBS quarter-walls, spends the gate's pair budget on adjacent cells of each wall that the monotone arm will not certify: Budget(Pairs) in 39 to 55 s
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
+blocked_on: [rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide, a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length]
 ---
 
 
@@ -150,3 +151,11 @@ leaves before the distance and neighbouring-wall leaves, which is about
 the budget. Cells of 45° around the wire would need about a quarter of
 that.
 
+
+## Routed (2026-12-10, orchestrator)
+
+Parked on its two halves: the enclosure, filed on NURBS's slate as
+`rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide`;
+and the walk's multiplier (a failed Monotone pair halved on its metric
+axis, which never narrows the 45° hull), which is the narrow-sector
+row's agreed design: the reading names the cut its failure needs.
