@@ -14,7 +14,7 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::recourse::Reading;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
-    SurfaceKey, SurfacePair, chart_pcurve_over,
+    Rung3Limb, SurfaceKey, SurfacePair, chart_pcurve_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{
@@ -345,7 +345,9 @@ fn cylinder_about(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
 /// A carrier along one Steinmetz branch through the point where the
 /// other branch crosses it: on both cylinders exactly, transverse at
 /// every schedule sample, and two arcs of the pair's crossing inside
-/// any tube around it. The door refuses on the tube.
+/// any tube around it. The door refuses on the tube: the box at the
+/// crossing holds zero in its enclosure, so the tube escalates, or a rung
+/// that is a graph is not one arc.
 #[test]
 fn a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube() {
     let carrier = steinmetz_arc(0.4, 0.3);
@@ -362,8 +364,10 @@ fn a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube() {
         matches!(
             e,
             CertifyError::AnalyticRung3(
-                AnalyticRung3Refusal::TubeStraddles { .. }
-                    | AnalyticRung3Refusal::TubeNotOneArc { .. }
+                AnalyticRung3Refusal::Escalated {
+                    limb: Rung3Limb::Tube,
+                    ..
+                } | AnalyticRung3Refusal::TubeNotOneArc { .. }
             )
         )
     };
@@ -475,7 +479,7 @@ fn an_edges_limbs_read_only_its_own_interval_of_the_carrier() {
 /// is rational with unequal weights, and no piece of it has `f64`
 /// weights at an enclosure scalar, so the tube reads the whole carrier
 /// (`edge_nurbs`'s `edge_piece`): an edge over a stretch clear of the
-/// crossing still reads it, and refuses on the crossing's verdict —
+/// crossing still reads it, and escalates on the crossing's straddle —
 /// sound, conservative, and filed
 /// (`work/pcert/the-tube-reads-a-rational-carriers-whole-net.md`).
 #[test]
@@ -491,7 +495,10 @@ fn a_rational_carriers_tube_reads_its_whole_net() {
             matches!(
                 got,
                 Err(CertifyError::AnalyticRung3(
-                    AnalyticRung3Refusal::TubeStraddles { .. }
+                    AnalyticRung3Refusal::Escalated {
+                        limb: Rung3Limb::Tube,
+                        ..
+                    }
                 ))
             ),
             "{stretch:?}: {got:?}"
