@@ -1231,10 +1231,12 @@ pub(crate) enum Outcome {
 /// separator leaves unsigned beside a signed partner ([`Straddle`]),
 /// and the axis of that side's chart to halve where its failed reading
 /// names one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
+    /// PROBE: where on `axis` to cut, in the chart's coordinates.
+    pub(crate) at: Option<f64>,
 }
 
 impl Refine {
@@ -1245,10 +1247,12 @@ impl Refine {
             (Some(axis), None) => Some(Self {
                 side: Which::First,
                 axis,
+                at: None,
             }),
             (None, Some(axis)) => Some(Self {
                 side: Which::Second,
                 axis,
+                at: None,
             }),
             _ => None,
         }
@@ -15312,32 +15316,34 @@ const RATE_HALVINGS: i32 = 6;
 /// narrows that. Where the strip does not sign, or the cell is already
 /// that thin across, no axis is named. A cost alone: it names a
 /// split, never a sign.
-fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
+fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Axis, f64)> {
+    // PROBE (fork C): the widest dyadic strip beside `s` whose departure
+    // is signed, named as a cut in the chart's own coordinates.
+    let _ = RATE_HALVINGS;
     psi.linear().filter(|_| c1_chart(p.surface))?;
-    let (axis, at_s) = (s.axis(), p.bound(s));
-    let (fx, fy, _) = p.jet();
-    let (dx, dy) = (p.x.1 - p.x.0, p.y.1 - p.y.0);
-    let (across, along) = match axis {
-        Axis::U => (fx.norm().hi() * dx, fy.norm().hi() * dy),
-        Axis::V => (fy.norm().hi() * dy, fx.norm().hi() * dx),
-    };
-    if !(across * 2f64.powi(RATE_HALVINGS) >= along) {
+    if !matches!(p.map, Map::Chart) {
         return None;
     }
-    let strip = |(lo, hi): (f64, f64)| {
-        let w = (hi - lo) * 0.5f64.powi(RATE_HALVINGS);
-        if at_s == lo {
-            (lo, lo + w)
+    let (axis, at_s) = (s.axis(), p.bound(s));
+    let (lo, hi) = match axis {
+        Axis::U => p.x,
+        Axis::V => p.y,
+    };
+    let norm = psi.gradient_norm() * p.leaving(s).norm();
+    (1..=40).find_map(|k| {
+        let w = (hi - lo) * 0.5f64.powi(k);
+        let (cut, strip) = if at_s == lo {
+            (lo + w, (lo, lo + w))
         } else {
-            (hi - w, hi)
-        }
-    };
-    let (x, y) = match axis {
-        Axis::U => (strip(p.x), p.y),
-        Axis::V => (p.x, strip(p.y)),
-    };
-    let rate = rate_on(psi, p, axis, x, y) * at(s.into());
-    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(|_| axis)
+            (hi - w, (hi - w, hi))
+        };
+        let (x, y) = match axis {
+            Axis::U => (strip, p.y),
+            Axis::V => (p.x, strip),
+        };
+        let rate = rate_on(psi, p, axis, x, y) * at(s.into());
+        departing(rate / norm).map(|_| (axis, cut))
+    })
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -16975,9 +16981,10 @@ impl Straddle<'_, '_> {
     /// The side's cell halved across its zero side, where that would
     /// sign the rate ([`halving_across`]).
     fn refine(self) -> Option<Refine> {
-        halving_across(&self.psi, self.piece, self.zero).map(|axis| Refine {
+        halving_across(&self.psi, self.piece, self.zero).map(|(axis, cut)| Refine {
             side: self.side,
             axis: Some(axis),
+            at: Some(cut),
         })
     }
 }
