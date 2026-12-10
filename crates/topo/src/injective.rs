@@ -8952,8 +8952,8 @@ type Unmoved = (Interval, Interval);
 
 /// [`ChartCurve::narrow`]'s bounds from its unshifted enclosures.
 fn moved((image, mean): Unmoved, shift: Interval) -> (f64, f64) {
-    let (image, mean) = (image + shift, mean + shift);
-    (image.lo().max(mean.lo()), image.hi().min(mean.hi()))
+    let both = meet(image + shift, mean + shift);
+    (both.lo(), both.hi())
 }
 
 /// **An edge's chart path over its parameters**: one use's path, as
@@ -14862,7 +14862,10 @@ impl Psi {
     /// `p`, each arm spelled so a quantity the true rate does not depend
     /// on is not named twice:
     ///
-    /// - plane and linear: `n·v`, exact;
+    /// - plane and linear: `n·v`, each component of `v` read over its
+    ///   own enclosure, so a dot that is the small difference of large
+    ///   components is read wide ([`rates_on`] meets it with its centred
+    ///   form);
     /// - cylinder: the radial unit against `v` less its part along the
     ///   axis ([`square_to`]). The radial unit is square to the axis at
     ///   every point, so the two dots agree; a box's enclosure of it holds
@@ -14943,10 +14946,7 @@ impl Psi {
                     return per_component;
                 }
                 let once = Interval::from_bounds(square.lo().max(0.0), square.hi()).sqrt();
-                Interval::from_bounds(
-                    per_component.lo().max(once.lo()),
-                    per_component.hi().min(once.hi()),
-                )
+                meet(per_component, once)
             }
         }
     }
@@ -15038,20 +15038,448 @@ fn square_to(axis: Vec3<Interval>, v: Vec3<Interval>) -> Vec3<Interval> {
 }
 
 /// `ψ∘Φ` over `x × y` in its centred form: its value at the middle, and
-/// its rate along each chart direction over the image ([`Psi::rate`])
+/// its rate along each chart direction over the rectangle ([`rates_on`])
 /// times the half-spans.
 /// Tight where the plain enclosure of a slanted image's box is not.
 fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Interval> {
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let middle = psi.value(p.image((xm, xm), (ym, ym)))?;
+    let [along_u, along_v] = rates_on(psi, p, [Axis::U, Axis::V], x, y);
+    Some(middle + along_u * iv((x.0 - xm, x.1 - xm)) + along_v * iv((y.0 - ym, y.1 - ym)))
+}
+
+/// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
+/// `∇ψ·Φ_w`: [`Psi::rate`] over the image's box, and for a linear `ψ` on
+/// a chart that is C¹ inside every cell ([`c1_chart`]) [`meet`] with
+/// its centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy`
+/// over the rectangle times the half-spans (the mean value theorem on
+/// `n·Φ_w`, the rectangle being convex). The box reads `Φ_w`'s components
+/// apart, so where `n·Φ_w` is the small difference of large parts, as a
+/// cone's ruling direction against a plane through its apex near a graze
+/// is (its axial part against its radial), the box's width swamps it; the
+/// centred form's width is `n·Φ_w`'s own variation over the rectangle.
+/// On a cone `Φ_vv` is zero, so along a ruling the cross term
+/// `n·Φ_uv·Δu` is the only second-order one. The jets are read once for
+/// every axis asked.
+fn rates_on<const N: usize>(
+    psi: &Psi,
+    p: &Presented<'_>,
+    axes: [Axis; N],
+    x: (f64, f64),
+    y: (f64, f64),
+) -> [Interval; N] {
     let whole = x == p.x && y == p.y;
-    let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
+    let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
-    Some(
-        middle
-            + psi.rate(image, fx) * iv((x.0 - xm, x.1 - xm))
-            + psi.rate(image, fy) * iv((y.0 - ym, y.1 - ym)),
-    )
+    let along = |axis: Axis, (fx, fy): (Vec3<Interval>, Vec3<Interval>)| match axis {
+        Axis::U => fx,
+        Axis::V => fy,
+    };
+    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
+    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
+        return boxed;
+    };
+    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
+    let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
+    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
+    let mut out = boxed;
+    for (read, axis) in out.iter_mut().zip(axes) {
+        let (_, fww) = p.along_twice_on(axis, x, y);
+        let (dx, dy) = match axis {
+            Axis::U => (fww, fxy),
+            Axis::V => (fxy, fww),
+        };
+        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
+        *read = meet(*read, centred);
+    }
+    out
+}
+
+/// [`rates_on`] along one axis.
+fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+    let [rate] = rates_on(psi, p, [axis], x, y);
+    rate
+}
+
+/// **Whether `surface`'s chart is C¹ inside every cell**, so its first
+/// derivatives have no jump a mean value form would step over: every
+/// analytic chart, and a spline one whose knots hold no crease run
+/// (`KnotStructure::crease_runs`, a run of multiplicity at least the
+/// degree). The kernel holds every face chart C¹ by its knot structure
+/// (`docs/DESIGN.md`, "a wall keeps the cuts its author wrote … except
+/// where a face or edge carrier is not C¹"; the skin cuts at its joints
+/// and import splits at its door), so this guards a chart built past
+/// those doors; an approximated chart is not read.
+fn c1_chart(surface: &Surface<Interval>) -> bool {
+    match surface {
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => true,
+        Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
+            .iter()
+            .all(|k| k.structure().crease_runs().next().is_none()),
+        Surface::Approx(_) => false,
+    }
+}
+
+/// **The meet of two enclosures of one value**: where both certify, the
+/// part they share; where either does not, the first, which is the
+/// reading the second only tightens. Two certified enclosures of one
+/// value share it, so disjoint ones are a defect in one of them: that
+/// meet asserts in a debug build and reads not-a-number, which certifies
+/// nothing. The one meet of [`rates_on`], [`Psi::gradient_norm`]'s
+/// graph arm and [`moved`].
+fn meet(a: Interval, b: Interval) -> Interval {
+    let both = shared_part(a, b);
+    debug_assert!(
+        !(a.is_certified() && b.is_certified()) || both.is_certified(),
+        "two enclosures of one value are disjoint: {a:?}, {b:?}"
+    );
+    both
+}
+
+/// [`meet`]'s reading without its assertion: where both certify, the
+/// part they share, not-a-number where they share none; where either
+/// does not, the first.
+fn shared_part(a: Interval, b: Interval) -> Interval {
+    if !(a.is_certified() && b.is_certified()) {
+        return a;
+    }
+    let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+    if lo <= hi {
+        Interval::from_bounds(lo, hi)
+    } else {
+        Interval::from_bounds(f64::NAN, f64::NAN)
+    }
+}
+
+/// **`rates_on`'s centred form holds the rate and decides it near a
+/// graze.** A 45° cone about `z` (`Φ = v·D(u)`, `D = sin α·radial(u) +
+/// cos α·z`) against a plane through its apex holding the ruling at
+/// `u₀ = 0.7`, turned `δ` off the cone's tangent plane there. Each row
+/// samples `n·Φ_w` on a 9 × 9 grid of a rectangle from the chart's
+/// closed form, never through the jets `rates_on` reads, and asks that
+/// the enclosure holds every sample. The rectangles are chosen so each
+/// term of the form carries weight: the cross term `n·Φ_uv` across a
+/// tall cell along `v` (the only second-order term there, `Φ_vv` being
+/// zero), the own term `n·Φ_uu` along `u` across a wide one, and both at
+/// the apex. Red if a term is dropped, the middle read alone, or the
+/// half-spans narrowed: the enclosure misses a sample.
+/// [`the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`]
+/// is the row that goes red with the form off.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+pub(crate) mod rates_on_rows {
+    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rate_on};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds as _, Point3, Vec3};
+
+    const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
+    const U0: f64 = 0.7;
+
+    fn cone() -> Surface<Interval> {
+        Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                Vec3::new(at(0.0), at(0.0), at(1.0)),
+                Vec3::new(at(1.0), at(0.0), at(0.0)),
+            ),
+            half_angle: geom::HalfAngle::fixture(at(ALPHA)),
+        }
+    }
+
+    /// The plane through the apex holding the ruling at [`U0`], turned
+    /// `delta` off the tangent plane there, as `f64` and as `ψ`.
+    fn plane(delta: f64) -> ([f64; 3], Psi) {
+        let (s, c) = ALPHA.sin_cos();
+        let outward = [c * U0.cos(), c * U0.sin(), -s];
+        let across = [-U0.sin(), U0.cos(), 0.0];
+        let n = [0, 1, 2].map(|i| outward[i] * delta.cos() + across[i] * delta.sin());
+        let psi = Psi::Linear {
+            n: Vec3::new(at(n[0]), at(n[1]), at(n[2])),
+            q: Point3::new(at(0.0), at(0.0), at(0.0)),
+        };
+        (n, psi)
+    }
+
+    /// `n·Φ_w` at `(u, v)` from the chart's closed form.
+    fn truth(n: [f64; 3], axis: Axis, u: f64, v: f64) -> f64 {
+        let (s, c) = ALPHA.sin_cos();
+        let w = match axis {
+            Axis::U => [-v * s * u.sin(), v * s * u.cos(), 0.0],
+            Axis::V => [s * u.cos(), s * u.sin(), c],
+        };
+        n[0] * w[0] + n[1] * w[1] + n[2] * w[2]
+    }
+
+    fn presented(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// Every rectangle, axis and plane whose enclosure misses a sample,
+    /// with the sample.
+    pub(crate) fn misses() -> Vec<String> {
+        let surface = cone();
+        let mut missed = Vec::new();
+        for delta in [0.3, 0.05] {
+            let (n, psi) = plane(delta);
+            for (axis, x, y) in [
+                // Tall along `v`: the cross term `n·Φ_uv·Δu` alone.
+                (Axis::V, (0.70, 0.78), (0.1, 1.0)),
+                (Axis::V, (0.5, 0.9), (0.4, 0.5)),
+                // Along `u`: the own term across a wide cell, the cross
+                // term across a tall one.
+                (Axis::U, (0.2, 1.2), (0.45, 0.5)),
+                (Axis::U, (0.69, 0.73), (0.1, 1.0)),
+                // At the apex.
+                (Axis::U, (0.6, 0.8), (0.0, 0.3)),
+                (Axis::V, (0.6, 0.8), (0.0, 0.3)),
+            ] {
+                let read = rate_on(&psi, &presented(&surface, x, y), axis, x, y);
+                for i in 0..=8 {
+                    for j in 0..=8 {
+                        let u = x.0 + (x.1 - x.0) * f64::from(i) / 8.0;
+                        let v = y.0 + (y.1 - y.0) * f64::from(j) / 8.0;
+                        let t = truth(n, axis, u, v);
+                        let slack = 1e-12;
+                        if !(read.is_certified()
+                            && read.lo() - slack <= t
+                            && t <= read.hi() + slack)
+                        {
+                            missed.push(format!(
+                                "δ {delta}, {axis:?} over {x:?} × {y:?}: {read:?} misses {t} at ({u}, {v})"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        missed
+    }
+
+    #[test]
+    fn the_centred_rate_holds_the_rate_on_every_term() {
+        let missed = misses();
+        assert!(missed.is_empty(), "the rate is held: {missed:#?}");
+    }
+
+    /// **The centred rate decides a ruling near a graze where the box does
+    /// not**: the plane two thousandths off the tangent plane, the cell
+    /// `u ∈ (u₀ + 0.015, u₀ + 0.02)`, `v ∈ (0.5, 0.6)`, past the plane's
+    /// second ruling (about `u₀ + 0.0057`). There
+    /// `n·Φ_v = n·D(u) = sin α·(sin δ·sin(u − u₀) − cos δ·cos α·(1 − cos(u − u₀)))`
+    /// runs from about `−3.5e-5` to `−7.2e-5`; the box reads `D`'s
+    /// components apart, each about `2.5e-3` wide, and holds zero. The
+    /// centred form, `n·Φ_uv` over the cell times the half-span, excludes
+    /// it. Red with the centred form off.
+    #[test]
+    fn the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
+        let surface = cone();
+        let (n, psi) = plane(2e-3);
+        let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let (_, fy, _) = p.jet();
+        let boxed = psi.rate(p.whole(), fy);
+        assert!(
+            boxed.lo() <= 0.0 && boxed.hi() >= 0.0,
+            "the box holds zero: {boxed:?}"
+        );
+        let read = rate_on(&psi, &p, Axis::V, x, y);
+        let (lo, hi) = (truth(n, Axis::V, x.0, y.0), truth(n, Axis::V, x.1, y.0));
+        assert!(
+            read.is_certified() && (read.lo() > 0.0 || read.hi() < 0.0),
+            "the centred rate excludes zero: {read:?} (the rate runs {lo} to {hi})"
+        );
+    }
+
+    /// **A cell where the plane truly cuts the cone is never signed, and
+    /// its narrowed control is.** The plane `0.3` off the tangent plane
+    /// along `u₀`. Its second ruling through the apex lies at about
+    /// `u₀ + 0.824`, so the apex side of the cell
+    /// `u ∈ (u₀ + 0.70, u₀ + 0.83)`, `v ∈ (0, 0.3)` holds the crossing;
+    /// and the rate along `u` on the ruling's side changes sign at about
+    /// `u₀ + 0.412`, inside `u ∈ (u₀, u₀ + 0.9)`, `v ∈ (0.74, 0.76)`.
+    /// Neither cell may be signed. The controls narrow each cell off its
+    /// crossing (`u₀ + 0.2` to `u₀ + 0.5` at the apex, `u₀` to `u₀ + 0.3`
+    /// on the ruling's side) and are signed. Lifted from the review of PR
+    /// 8840 (hosted run `48515774241`): dropping the cross term, the own
+    /// term, both, or halving the half-spans signs a crossing cell; with
+    /// the centred form off, the apex control is not signed.
+    #[test]
+    fn a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is() {
+        use super::margin_rows::{along, band};
+        use super::presentation_rows::arm;
+        use super::{Side, signed};
+        let surface = cone();
+        let (_, psi) = plane(0.3);
+        let read = |x: (f64, f64), y: (f64, f64), side: Side| {
+            let p = Presented {
+                zero: Zero::Side(side, along(1)),
+                ..presented(&surface, x, y)
+            };
+            signed(&psi, None, &p, None, arm(1.0), band())
+        };
+        let rows = [
+            (
+                "apex cell with the crossing",
+                (U0 + 0.70, U0 + 0.83),
+                (0.0, 0.3),
+                Side::YLo,
+                false,
+            ),
+            (
+                "apex control",
+                (U0 + 0.2, U0 + 0.5),
+                (0.0, 0.3),
+                Side::YLo,
+                true,
+            ),
+            (
+                "ruling cell with the crossing",
+                (U0, U0 + 0.9),
+                (0.74, 0.76),
+                Side::XLo,
+                false,
+            ),
+            (
+                "ruling control",
+                (U0, U0 + 0.3),
+                (0.74, 0.76),
+                Side::XLo,
+                true,
+            ),
+        ];
+        let wrong: Vec<String> = rows
+            .into_iter()
+            .filter_map(|(name, x, y, side, signs)| {
+                let got = read(x, y, side);
+                (got.is_some() != signs).then(|| format!("{name}: {got:?}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
+    }
+
+    /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
+    /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
+    /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
+    /// `y`'s slope jumps from 0 to 1, each piece straight, so each piece's
+    /// second derivatives are certified zeros. With `flat` the knot is
+    /// dropped and the sheet is one straight piece.
+    fn sheet(flat: bool) -> Surface<Interval> {
+        use geom_core::Real as _;
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = |k: Vec<f64>, degree: usize| {
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+        };
+        let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
+        let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
+            (
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![(0.0, 0.0), (0.5, 0.25), (1.0, 0.5)],
+            )
+        } else {
+            (
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+                vec![
+                    (0.0, 0.0),
+                    (0.25, 0.0),
+                    (0.5, 0.0),
+                    (0.75, 0.25),
+                    (1.0, 0.5),
+                ],
+            )
+        };
+        let points: Vec<Point3<Interval>> = row
+            .iter()
+            .flat_map(|&(x, y)| [p(x, y, 0.0), p(x, y, 1.0)])
+            .collect();
+        let weights = vec![at(1.0); points.len()];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(u_knots, 2),
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
+                points,
+                weights,
+            )
+            .unwrap(),
+        ))
+    }
+
+    /// **A chart is C¹ by its knots or the centred form is not asked.**
+    /// `c1_chart` reads the analytic cone and the straight sheet C¹ and
+    /// the creased sheet not, and the rate along `u` across the crease
+    /// holds both pieces' slopes, 0 and 1. Red if `c1_chart` misreads
+    /// either sheet, or if the guard is inverted (the cone rows above then
+    /// lose their centred form). Dropping the guard at `rates_on` leaves
+    /// this row green, measured on PR 8840 (hosted run `48530673258`): the
+    /// spline jet over a cell across the crease reads the second
+    /// derivative over `[−789, 730]` and even the middle's first over
+    /// `[0, 1]`, so the centred form is never the narrower reading there
+    /// and the guard holds the premise in place of the jet rather than
+    /// changing a reading today.
+    #[test]
+    fn the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots() {
+        use super::c1_chart;
+        assert!(c1_chart(&cone()), "the cone is C¹");
+        assert!(c1_chart(&sheet(true)), "the straight sheet is C¹");
+        assert!(!c1_chart(&sheet(false)), "the creased sheet is not");
+        let surface = sheet(false);
+        let psi = Psi::Linear {
+            n: Vec3::new(at(0.0), at(1.0), at(0.0)),
+            q: Point3::new(at(0.0), at(0.0), at(0.0)),
+        };
+        let (x, y) = ((0.45, 0.6), (0.2, 0.4));
+        let read = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
+        assert!(
+            read.is_certified() && read.lo() <= 0.0 && read.hi() >= 1.0,
+            "the rate across the crease holds both pieces' slopes, 0 and 1: {read:?}"
+        );
+    }
+
+    /// **Two disjoint enclosures meet in nothing decided.** Two certified
+    /// enclosures of one value share it, so disjoint ones are a defect;
+    /// their overlap is not-a-number, which certifies nothing, and
+    /// neither enclosure is taken. Where either does not certify, the
+    /// first is kept; where both overlap, the overlap. Red if the disjoint
+    /// branch returns either side, or an empty interval read as certified.
+    #[test]
+    fn two_disjoint_enclosures_meet_in_nothing_decided() {
+        use super::shared_part;
+        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let disjoint = shared_part(iv(0.0, 1.0), iv(2.0, 3.0));
+        assert!(!disjoint.is_certified(), "disjoint: {disjoint:?}");
+        let shared = shared_part(iv(0.0, 2.0), iv(1.0, 3.0));
+        assert!(
+            shared.is_certified() && shared.lo() == 1.0 && shared.hi() == 2.0,
+            "overlapping: {shared:?}"
+        );
+        let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
+        assert!(
+            kept.lo() == 0.0 && kept.hi() == 1.0,
+            "uncertified second: {kept:?}"
+        );
+    }
+
+    /// **`meet` fails loud on disjoint enclosures** in a debug build.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "two enclosures of one value are disjoint")]
+    fn meet_asserts_on_disjoint_enclosures() {
+        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let _ = super::meet(iv(0.0, 1.0), iv(2.0, 3.0));
+    }
 }
 
 /// `ψ∘Φ` over a side `x × y` of the presentation. On an analytic chart
@@ -15381,11 +15809,10 @@ fn sign_on(
         )
     };
     let (_, _, fxy) = p.jet();
-    let image = p.whole();
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
-        let f = p.leaving(s);
-        departing(psi.rate(image, f) / (grad_norm * f.norm()))
+        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+        departing(rate / (grad_norm * p.leaving(s).norm()))
     };
     match &p.zero {
         Zero::None => interval_sign_as(

@@ -910,9 +910,46 @@ jobs:
       # The `ci` profile (demos/tour/.config/nextest.toml) leaves out the
       # tour rows that run only nightly. The `ci-tour` cargo profile is
       # release at opt-level 1, with its assertions still armed; its header
-      # in demos/tour/Cargo.toml has the measurement.
+      # in demos/tour/Cargo.toml has the measurement. The scene walk at
+      # eps 1e-12 runs in `demos-walk` below, beside this suite.
       - name: demos tour suite
-        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast -E 'not test(=eps_regression::tour_runs_green_at_eps_1e_12)'
+
+  # The tour's scene walk at eps 1e-12 (`eps_regression`), split out of
+  # `demos` because it takes longer than everything else in that job put
+  # together: 814 s alone on a hosted runner (2026-12-10). Inside the suite
+  # it shared the runner's four cores with the other 98 tests, and both the
+  # kernel and the tests use rayon. It took 1450-1510 s there, so the
+  # `demos` job took ~36 min: about a 10-min build, then 6 min of other
+  # tests, then the walk running on alone. As its own job it costs one more
+  # build and takes the gate's longest pole on a demos run to about the
+  # build plus 814 s. Same profiles, same test. `--no-tests=fail` makes a
+  # renamed test red rather than silently gone.
+  demos-walk:
+    name: demos (tour walk at eps 1e-12)
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_demos == 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: demos
+          save-if: false
+          workspaces: |
+            demos/tour
+            demos/wild
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the tour's scene walk at eps 1e-12
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-tests=fail -E 'test(=eps_regression::tour_runs_green_at_eps_1e_12)'
 
   tools:
     name: tools (k-lint, tess-lint, tess-meter)
@@ -1056,7 +1093,7 @@ jobs:
   gate-ok:
     name: gate ok
     if: always() && !cancelled() && github.event_name != 'push' && github.event.action != 'closed'
-    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, tools, interval]
+    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
     runs-on: ubuntu-latest
     steps:
       - name: every job that ran is green

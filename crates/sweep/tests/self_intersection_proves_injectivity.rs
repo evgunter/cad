@@ -1750,7 +1750,11 @@ fn a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose() {
 /// copy's cone face and cut planes pass through the first's beside its
 /// rulings and its apex, where the row above reads tier 3's classes and
 /// extents. Nothing a departure reads parts two solids, so the verdict
-/// is a crossing. Red if it is anything else, at either scalar.
+/// is a crossing. The door finds it at the walk's root, before any cell
+/// is split or signed (measured on PR 8840's fix pass): the two shells
+/// share no cell, so they are parted by distance alone, and the row
+/// guards that they are never read embedded, not any certificate arm.
+/// Red if it is anything else, at either scalar.
 #[test]
 fn two_half_cones_through_one_another_cross() {
     fn folded<T: Scalar>() -> Body<T> {
@@ -2920,7 +2924,11 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// only as built. That residue is
 /// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
 /// the two poses are pinned at their refusal, so this row goes red the
-/// day they move either way.
+/// day they move either way. Since a linear separator's rate along a
+/// chart axis is met with its centred form (`topo::injective::rates_on`),
+/// the turned pose spends fewer pairs and its walk ends instead at a
+/// cylinder band and a plane across an edge, at the departure arm; the
+/// mirrored pose still runs out of pairs, on the side wall `25v1`.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
@@ -2941,8 +2949,9 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let seams_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
-                         a: FaceKey(4v1), b: FaceKey(31v1) }";
+    let turned_refusal = "Uncertified Departure cylinder x plane across an edge";
+    let mirrored_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
+                            a: FaceKey(4v1), b: FaceKey(25v1) }";
     let mut wrong = Vec::new();
     for (pose, posed) in FOUR_POSES
         .into_iter()
@@ -2950,7 +2959,8 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         .chain([("off the dyadic grid", off_grid)])
     {
         let want = match pose {
-            "turned about a generic axis" | "mirrored" => seams_refusal,
+            "turned about a generic axis" => turned_refusal,
+            "mirrored" => mirrored_refusal,
             _ => "Embedded",
         };
         let of = posed.geometric();
@@ -8066,6 +8076,193 @@ fn a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex() {
             }
         }
     }
+}
+
+/// A whole cone of base radius `r` and height `h`, its apex up at
+/// `(0, h, 0)`, cut through the apex by the plane turned `delta` past the
+/// one tangent to it along the ruling at azimuth `psi`: the plane meets
+/// the wall on two rulings about that one, a sliver `2·√(2δ/(sin 2α))`
+/// wide in azimuth for a small `delta` (`α` the half-angle), and `above`
+/// is the side holding the sliver.
+fn cut_past_a_graze(r: f64, h: f64, delta: f64, psi: f64, above: bool) -> SplitCone {
+    let graze = core::f64::consts::FRAC_PI_2 - (r / h).atan();
+    ((r, 0.0, h), (h, graze + delta, psi), above)
+}
+
+/// Whether `refused` is the split's refusal to read the apex sector's
+/// window: `SliverSector` escalated at `sector_apex_window`, which every
+/// cut through the apex at `Interval` meets
+/// (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`).
+fn the_apex_window(refused: &SplitConeRefusal) -> bool {
+    use topo::splitting::{SectorReading, SplitError, SplitReduceError};
+    matches!(
+        refused,
+        SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector {
+            reading: SectorReading::Escalated(geom_core::Indeterminate {
+                predicate: Some("sector_apex_window"),
+                ..
+            }),
+            ..
+        }))
+    )
+}
+
+/// **A cone cut through its apex past a graze is embedded where its
+/// plane holds both rulings**: [`cut_past_a_graze`] on the unit 45° cone
+/// and on one off the dyadic grid, two thousandths past the graze (the
+/// sliver about `0.18` wide in azimuth) and a twentieth (about `0.9`),
+/// each side, in every [`SplitPose`]. Each side's plane face holds both
+/// rulings and the apex, and the cone's cells at and short of the apex
+/// are signed off it by the plane's carrier, the rate at which each
+/// ruling leaves it read in its centred form (`n·Φ_v` is the small
+/// difference of the ruling's axial and radial parts, which a box's
+/// enclosure reads apart: `rate_on` in `topo::injective`).
+///
+/// Red, `Uncertified` on the departure arm, where that rate is read off
+/// the box alone: the sliver two thousandths past the graze, turned and
+/// mirrored.
+/// At `Interval` the split refuses to read the apex sector's window
+/// ([`the_apex_window`]) before any body is built, and the row holds
+/// that refusal on every leg: an `Interval` twin that builds is red here
+/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`]
+/// pins the thousandth.
+#[test]
+fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
+    use topo::clearance::Embedding;
+    let mut failed = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
+        for delta in [2e-3, 0.05] {
+            for above in [true, false] {
+                let cut = cut_past_a_graze(r, h, delta, 0.7, above);
+                for pose in SPLIT_POSES {
+                    let what = format!(
+                        "the cone {grid} cut {delta} past a graze, {} side, {pose:?}",
+                        if above { "the sliver's" } else { "the other" }
+                    );
+                    let float = try_split_cone::<f64>(cut, pose)
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET));
+                    let twin = try_split_cone::<Interval>(cut, pose)
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET));
+                    println!(
+                        "[apex planes] {what}: f64 {:?} | Interval {:?}",
+                        float.as_ref().map(|t| (&t.verdict, t.receipt)),
+                        twin.as_ref().map(|t| (&t.verdict, t.receipt))
+                    );
+                    if !matches!(&float, Ok(t) if t.verdict == Embedding::Embedded) {
+                        failed.push(format!("{what} at f64: {:?}", float.map(|t| t.verdict)));
+                    }
+                    match twin {
+                        Err(e) if the_apex_window(&e) => {}
+                        twin => failed
+                            .push(format!("{what} at Interval: {:?}", twin.map(|t| t.verdict))),
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
+}
+
+/// **A cone cut a thousandth past a graze refuses beside its ruling at
+/// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
+/// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
+/// wide in azimuth), at f64. As built, turned and moved out it refuses
+/// `Uncertified` on the departure arm at the edge its cone face shares
+/// with its plane face: the walk reaches its depth with the cone's cells
+/// beside that ruling still about `0.05` wide across it, where the
+/// centred rate's second-order term (`n·Φ_uu` over that width) is larger
+/// than the departure it reads
+/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
+/// Mirrored it is `Embedded`. At `Interval` the split refuses
+/// ([`the_apex_window`]). Red if the exit moves: re-pin it.
+#[test]
+fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth() {
+    use topo::clearance::Embedding;
+    let mut failed = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
+        let cut = cut_past_a_graze(r, h, 1e-3, 0.7, true);
+        for pose in SPLIT_POSES {
+            let what = format!("the cone {grid} cut a thousandth past a graze, {pose:?}");
+            let float = split_cone::<f64>(cut, pose);
+            let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+            println!("[apex planes] {what}: {verdict:?}");
+            let read = match verdict {
+                Embedding::Embedded => matches!(pose, SplitPose::Mirrored),
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    a,
+                    b,
+                    shared: SharedCell::Edge(_),
+                    arm: CertificateArm::Departure,
+                }) => {
+                    !matches!(pose, SplitPose::Mirrored)
+                        && [a, b]
+                            .map(|f| surface(&float, f))
+                            .iter()
+                            .any(|s| matches!(s, Surface::Cone { .. }))
+                        && [a, b]
+                            .map(|f| surface(&float, f))
+                            .iter()
+                            .any(|s| matches!(s, Surface::Plane { .. }))
+                }
+                _ => false,
+            };
+            if !read {
+                failed.push(format!("{what}: {verdict:?}"));
+            }
+            if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
+                failed.push(format!(
+                    "{what}: the Interval twin is not refused at the apex window"
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
+}
+
+/// **Two slivers cut through a cone's apex through one another cross**:
+/// the sliver of [`a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`]
+/// two thousandths past the graze, and a copy of it turned `0.3` about the
+/// ruling the plane grazed, grafted in as a second shell. The copy is
+/// turned about a line through the apex, so the two apexes are one
+/// point: the verdict door reads that coincidence as the crossing at the
+/// walk's root, before any cell is signed. The row guards that two
+/// shells meeting at a cone's apex are never read embedded; it does not
+/// reach the centred rate (`topo::injective::rates_on`). Neither did any
+/// of twenty grafted pairs turned and shifted about the apex, whose faces
+/// share no cell and are parted by distance alone. A flap hung from the
+/// apex on the cut plane does reach it (10 to 91 evaluations, 5 to 114
+/// splits before its witness), but is not decided by it: every wrong
+/// form reads the same crossing (PR 8840's fix pass, hosted runs
+/// `48488025777` and `48486800627`). `rates_on_rows` guards the form,
+/// with the cells beside the apex that hold the plane's crossing. At
+/// f64; at `Interval` the sliver is not cut
+/// ([`the_apex_window`]). Red if it reads anything but the crossing.
+#[test]
+fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
+    use geom_core::{Affine3, Vec3};
+    use topo::clearance::Embedding;
+    let (alpha, psi) = (core::f64::consts::FRAC_PI_4, 0.7);
+    let cut = cut_past_a_graze(1.0, 1.0, 2e-3, psi, true);
+    assert!(
+        try_split_cone::<Interval>(cut, SplitPose::AsBuilt).is_err_and(|e| the_apex_window(&e)),
+        "the sliver is not cut at Interval"
+    );
+    let mut folded = split_cone::<f64>(cut, SplitPose::AsBuilt);
+    let ruling = Vec3::new(
+        alpha.sin() * psi.cos(),
+        -alpha.cos(),
+        alpha.sin() * psi.sin(),
+    );
+    let turn = Affine3::rotation_about_axis(Point3::new(0.0, 1.0, 0.0), ruling, 0.3);
+    let rigid = geom_core::test_support::rigid(&turn, tol());
+    let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
+    topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+    let report = door(&folded, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    println!("[apex planes] two slivers through one another: {report:?}");
+    assert!(
+        matches!(report.verdict, Embedding::Crosses(_)),
+        "the two slivers cross: {report:?}"
+    );
 }
 
 // ------------------------------- the ask ends at its first finding

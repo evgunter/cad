@@ -572,8 +572,9 @@ impl LoftError {
             ),
             Self::SectionRim { section } => write!(
                 f,
-                "loft section {section}'s arc rim has no image on the degree-1 wall below it, \
-                 though the wall is one rational-quadratic span along it. Recourse: loft at \
+                "loft section {section}'s arc rim was not shown to have an image on the \
+                 degree-1 wall below it, though the wall is one rational-quadratic span along \
+                 it. Recourse: loft at \
                  v-degree 2 or more, whose walls span every section, so the section is no rim"
             ),
             Self::SectionNotFinite { section } => write!(
