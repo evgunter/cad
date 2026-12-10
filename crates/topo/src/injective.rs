@@ -4209,7 +4209,7 @@ fn reaching_its_singular_points(
             } else {
                 (stored.1, stored.1 < line.lo())
             };
-            if short && (spline || !parallel_at(surface, probe(end), point, band)) {
+            if short && (false || !parallel_at(surface, probe(end), point, band)) {
                 return None;
             }
             let e = &mut extent[held.index()];
