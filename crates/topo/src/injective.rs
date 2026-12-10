@@ -1227,8 +1227,10 @@ pub(crate) enum Outcome {
 /// **What a split wants of one side** ([`Outcome::Split`]): the side
 /// whose cell holds boundary its reading does not part
 /// ([`needs_smaller`]: an [`Unpresented::Local`] failure, or a
-/// presentation with no zero over an edge the pair shares), and the axis
-/// of that side's chart to halve where its failed reading names one.
+/// presentation with no zero over an edge the pair shares), or the side a
+/// separator leaves unsigned beside a signed partner ([`apart_or_halved`]),
+/// and the axis of that side's chart to halve where its failed reading
+/// names one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Refine {
     pub(crate) side: Which,
@@ -15205,6 +15207,19 @@ fn rates_on<const N: usize>(
     x: (f64, f64),
     y: (f64, f64),
 ) -> [Interval; N] {
+    rates_halved_on(psi, p, axes, x, y).map(|(rate, _)| rate)
+}
+
+/// [`rates_on`], each rate with the chart axis whose halving alone would
+/// sign it ([`halving`]), read off its centred form; `None` with no
+/// centred form.
+fn rates_halved_on<const N: usize>(
+    psi: &Psi,
+    p: &Presented<'_>,
+    axes: [Axis; N],
+    x: (f64, f64),
+    y: (f64, f64),
+) -> [(Interval, Option<Axis>); N] {
     let whole = x == p.x && y == p.y;
     let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
@@ -15212,7 +15227,7 @@ fn rates_on<const N: usize>(
         Axis::U => fx,
         Axis::V => fy,
     };
-    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
+    let boxed = axes.map(|axis| (psi.rate(image, along(axis, (fx, fy))), None));
     let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
         return boxed;
     };
@@ -15220,22 +15235,47 @@ fn rates_on<const N: usize>(
     let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
     let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
     let mut out = boxed;
-    for (read, axis) in out.iter_mut().zip(axes) {
+    for ((read, named), axis) in out.iter_mut().zip(axes) {
         let (_, fww) = p.along_twice_on(axis, x, y);
         let (dx, dy) = match axis {
             Axis::U => (fww, fxy),
             Axis::V => (fxy, fww),
         };
-        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
-        *read = meet(*read, centred);
+        let (middle, across) = (
+            n.dot(along(axis, (mx, my))),
+            [n.dot(dx) * sx, n.dot(dy) * sy],
+        );
+        *read = meet(*read, middle + across[0] + across[1]);
+        *named = halving(middle, across);
     }
     out
 }
 
-/// [`rates_on`] along one axis.
-fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
-    let [rate] = rates_on(psi, p, [axis], x, y);
-    rate
+/// **How many halvings of one axis a rate's reading asks for at most**
+/// ([`halving`]).
+const RATE_HALVINGS: i32 = 6;
+
+/// **The chart axis a centred rate's straddle is the width of**:
+/// `middle + across[0] + across[1]` ([`rates_halved_on`]), the two
+/// spreads being `u`'s and `v`'s. The axis of the wider spread, where the
+/// rate with that spread gone excludes zero by more than that spread
+/// halved [`RATE_HALVINGS`] times: the straddle is then that axis's
+/// width, which only halving that axis narrows (a cell beside a cone's
+/// ruling, wide across it, under a plane near the cone's tangent there).
+/// Where the rest straddles zero, or clears it by less, no axis is named:
+/// the rate is near zero at the cell's middle, and halving one axis is
+/// no better a bet than the walk's own rule. A cost alone: it names a
+/// split, never a sign.
+fn halving(middle: Interval, across: [Interval; 2]) -> Option<Axis> {
+    let width = |i: Interval| i.hi() - i.lo();
+    let (named, spread, rest) = if width(across[1]) > width(across[0]) {
+        (Axis::V, across[1], across[0])
+    } else {
+        (Axis::U, across[0], across[1])
+    };
+    let left = middle + rest;
+    let clear = left.lo().max(-left.hi());
+    (clear > width(spread) * 0.5f64.powi(RATE_HALVINGS + 1)).then_some(named)
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -15310,13 +15350,19 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod rates_on_rows {
-    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rate_on};
+    use super::{Axis, Cache, Map, Presented, Psi, Zero, at, rates_on};
     use geom::Surface;
     use geom_core::interval::Interval;
     use geom_core::{Bounds as _, Point3, Vec3};
 
     const ALPHA: f64 = core::f64::consts::FRAC_PI_4;
     const U0: f64 = 0.7;
+
+    /// [`rates_on`] along one axis.
+    fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+        let [rate] = rates_on(psi, p, [axis], x, y);
+        rate
+    }
 
     fn cone() -> Surface<Interval> {
         Surface::Cone {
@@ -15606,6 +15652,73 @@ pub(crate) mod rates_on_rows {
         assert!(
             kept.lo() == 0.0 && kept.hi() == 1.0,
             "uncertified second: {kept:?}"
+        );
+    }
+
+    /// **A straddling rate names the axis of its wider spread, where the
+    /// rest clears zero.** Read off the centred form's three terms: the
+    /// wider spread's axis where the middle with the other spread clears
+    /// zero by more than the wider spread halved [`super::RATE_HALVINGS`]
+    /// times, else none. Red if the spreads are compared the wrong way,
+    /// if the rest is not checked, or if the halvings are not counted.
+    #[test]
+    fn a_rate_names_the_axis_of_its_wider_spread_where_the_rest_clears_zero() {
+        use super::halving;
+        let iv = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let spread = |h: f64| iv(-h, h);
+        for (middle, across, named, what) in [
+            (1.0, [2.0, 0.1], Some(Axis::U), "u's spread the wider"),
+            (1.0, [0.1, 2.0], Some(Axis::V), "v's spread the wider"),
+            (-1.0, [2.0, 0.1], Some(Axis::U), "a negative middle"),
+            (0.05, [2.0, 0.1], None, "the rest straddles"),
+            (
+                1.0,
+                [50.0, 0.0],
+                Some(Axis::U),
+                "signed within the halvings",
+            ),
+            (1.0, [100.0, 0.0], None, "past the halvings"),
+        ] {
+            let got = halving(at(middle), across.map(spread));
+            assert_eq!(got, named, "{what}");
+        }
+    }
+
+    /// **Only halving `u` signs a cone's rate across its ruling over a
+    /// cell wide across it.** The plane two thousandths past the tangent
+    /// along `u₀` meets the cone again about `0.0028` across; over
+    /// `u ∈ (u₀, u₀ + 0.05)`, `v ∈ (0.5, 0.5003)` the rate along `u`
+    /// straddles by `n·Φ_uu` over the width across, and the reading names
+    /// `u`. Halved five times toward the ruling on `u` it is signed;
+    /// halved as often on `v` it is not. Red if the named axis is `v` or
+    /// none.
+    #[test]
+    fn a_rate_across_a_ruling_names_the_axis_across_it_and_halving_that_signs_it() {
+        use super::rates_halved_on;
+        let surface = cone();
+        let (_, psi) = plane(2e-3);
+        let read = |x: (f64, f64), y: (f64, f64)| {
+            let [got] = rates_halved_on(&psi, &presented(&surface, x, y), [Axis::U], x, y);
+            got
+        };
+        let (x, y) = ((U0, U0 + 0.05), (0.5, 0.5003));
+        let (rate, named) = read(x, y);
+        assert!(
+            rate.lo() < 0.0 && rate.hi() > 0.0,
+            "the rate straddles: {rate:?}"
+        );
+        assert_eq!(named, Some(Axis::U), "the axis across the ruling");
+        let narrow = (U0, U0 + 0.05 / 32.0);
+        let (rate, _) = read(narrow, y);
+        assert!(
+            rate.is_certified() && rate.lo() > 0.0,
+            "halved on u, the rate is signed: {rate:?}"
+        );
+        let short = (0.5, 0.5 + 0.0003 / 32.0);
+        let (rate, _) = read(x, short);
+        assert!(
+            rate.lo() < 0.0 && rate.hi() > 0.0,
+            "halved on v, it still straddles: {rate:?}"
         );
     }
 
@@ -15928,6 +16041,19 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
+    signed_or_halved(psi, on, p, against, band).ok()
+}
+
+/// [`sign_on`], and where it reads no side because a departure's rate
+/// straddles zero, the chart axis whose halving alone would sign that rate
+/// ([`halving`]): `Err(Some(axis))`. Every other failure is `Err(None)`.
+fn signed_or_halved(
+    psi: &Psi,
+    on: Option<&On>,
+    p: &Presented<'_>,
+    against: Option<&Presented<'_>>,
+    band: Band,
+) -> Result<Departs, Option<Axis>> {
     let read = |s: Side| side_on(psi, p, s, band);
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
@@ -15948,45 +16074,46 @@ fn sign_on(
     let (_, _, fxy) = p.jet();
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
-        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm()))
+        let [(rate, halve)] = rates_halved_on(psi, p, [s.axis()], p.x, p.y);
+        departing(rate * at(s.into()) / (grad_norm * p.leaving(s).norm())).ok_or(halve)
     };
     match &p.zero {
         Zero::None => interval_sign_as(
-            centred(psi, p, p.x, p.y)?,
+            centred(psi, p, p.x, p.y).ok_or(None)?,
             SELF_INTERSECTION_DEPARTURE,
             band,
         )
-        .map(Departs::Clear),
+        .map(Departs::Clear)
+        .ok_or(None),
         Zero::Side(s, a) => {
             if !zero_on(*s, a, false) {
-                return None;
+                return Err(None);
             }
             departs(*s)
         }
         Zero::Past(s, a) => {
             if !(past_read(p, against) && zero_on(*s, a, true)) {
-                return None;
+                return Err(None);
             }
             departs(*s)
         }
         Zero::Corner((s, a), (t, b)) => {
-            let n = psi.linear()?;
+            let n = psi.linear().ok_or(None)?;
             if !(zero_on(*s, a, true) && zero_on(*t, b, true)) {
-                return None;
+                return Err(None);
             }
             // The sine's limit at a collapsed side (the bound is in this
             // function's docs, "Two sides, one of them collapsed"); two
             // regular sides, or two collapsed ones, are not read by it.
             if a.collapsed().is_some() == b.collapsed().is_some() {
-                return None;
+                return Err(None);
             }
             let sine = n.dot(fxy) / (n.norm() * fxy.norm());
-            departing(sine * at(Side::into(*s) * Side::into(*t)))
+            departing(sine * at(Side::into(*s) * Side::into(*t))).ok_or(None)
         }
         Zero::Curve(s, c) => {
             if c.past.is_some() && !past_read(p, against) {
-                return None;
+                return Err(None);
             }
             // A side that runs on along the next edge is zero only under
             // the graph built along that edge too. A plane holding the
@@ -16004,7 +16131,7 @@ fn sign_on(
                 (None, _) => run.is_none() && c.psi(psi).is_some_and(|v| is_zero(v, band)),
             };
             if !zero {
-                return None;
+                return Err(None);
             }
             departs(*s)
         }
@@ -16012,7 +16139,7 @@ fn sign_on(
             // Whole: a plane or a sphere, never the graph, which holds
             // no whole line.
             if !(through_read(*v, against) && on.is_some_and(|on| on.holds(a, true))) {
-                return None;
+                return Err(None);
             }
             departs(*s)
         }
@@ -16024,14 +16151,14 @@ fn sign_on(
                     .is_some_and(|x| is_zero(x, band)),
             };
             if !zero {
-                return None;
+                return Err(None);
             }
             // Both axes leave to one side; the lesser sine is the face's.
             match (departs(*s)?, departs(*t)?) {
                 (Departs::At(a, ra), Departs::At(b, rb)) if a == b => {
-                    Some(Departs::At(a, ra.min(rb)))
+                    Ok(Departs::At(a, ra.min(rb)))
                 }
-                _ => None,
+                _ => Err(None),
             }
         }
     }
@@ -16533,9 +16660,15 @@ fn first_order(
     // pair under a separator of its own. A separator through a shared
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
+    // The first piece pair that is not parted, where one piece's rate
+    // straddles, names what a smaller cell of it would sign.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let parted =
-        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    let halve = std::cell::Cell::new(None);
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+        pieces_parted(x, y, near, qx, qy, extent, band)
+            .map_err(|h| halve.set(halve.get().or(h)))
+            .is_ok()
+    };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -16642,13 +16775,14 @@ fn first_order(
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
-        refine,
+        refine: refine.or(halve.get()),
     }
 }
 
 /// **Two pieces parted by a separator through the shared cell**: a
 /// plane, the shared edge's graph, or a tie ([`departure`]'s piece
-/// pairs).
+/// pairs). Not parted, what the first plane to name one would have the
+/// walk halve ([`apart_or_halved`]).
 fn pieces_parted(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -16657,12 +16791,18 @@ fn pieces_parted(
     qy: &Presented<'_>,
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> bool {
-    planes_through(x, y, near, qx, qy)
-        .into_iter()
-        .any(|sep| read_apart(qx, qy, sep, extent, band))
-        || graphs_part(x, y, near, qx, qy, extent, band)
-        || tied_apart(x, y, near, qx, qy, band)
+) -> Result<(), Option<Refine>> {
+    let mut halve = None;
+    for sep in planes_through(x, y, near, qx, qy) {
+        match apart_or_halved(qx, qy, sep, extent, band) {
+            Ok(()) => return Ok(()),
+            Err(h) => halve = halve.or(h),
+        }
+    }
+    if graphs_part(x, y, near, qx, qy, extent, band) || tied_apart(x, y, near, qx, qy, band) {
+        return Ok(());
+    }
+    Err(halve)
 }
 
 /// **A torus face at a notch parted from its partner piece by piece**
@@ -16721,7 +16861,9 @@ fn notch_apart(
         })
     };
     if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
+        && every(py, &|q| {
+            pieces_parted(x, y, near, &p1, q, extent, band).is_ok()
+        })
         && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
             wedge(&p2, r)
         })
@@ -16729,7 +16871,9 @@ fn notch_apart(
         return true;
     }
     if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
+        && every(px, &|q| {
+            pieces_parted(x, y, near, q, &p1, extent, band).is_ok()
+        })
         && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
             wedge(r, &p2)
         })
@@ -16748,21 +16892,44 @@ fn notch_apart(
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
-    (psi, on): (Psi, On),
+    sep: (Psi, On),
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
+    apart_or_halved(qx, qy, sep, extent, band).is_ok()
+}
+
+/// [`read_apart`], and where one piece is signed and the other's
+/// departure rate straddles zero, what the walk would halve to sign it
+/// ([`signed_or_halved`]): that piece's side and the axis named.
+fn apart_or_halved(
+    qx: &Presented<'_>,
+    qy: &Presented<'_>,
+    (psi, on): (Psi, On),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Result<(), Option<Refine>> {
+    let halve = |side, axis| {
+        Err(Some(Refine {
+            side,
+            axis: Some(axis),
+        }))
+    };
     match (
-        sign_on(&psi, Some(&on), qx, Some(qy), band),
-        sign_on(&psi, Some(&on), qy, Some(qx), band),
+        signed_or_halved(&psi, Some(&on), qx, Some(qy), band),
+        signed_or_halved(&psi, Some(&on), qy, Some(qx), band),
     ) {
-        (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
+        (Ok(a), Ok(b)) if a.side() == flip(b.side()) => match (a, b) {
             // One face is more than the band off the separator and the
             // other on its far side.
-            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
+            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Ok(()),
+            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band)
+                .then_some(())
+                .ok_or(None),
         },
-        _ => false,
+        (Err(Some(axis)), Ok(_)) => halve(Which::First, axis),
+        (Ok(_), Err(Some(axis))) => halve(Which::Second, axis),
+        _ => Err(None),
     }
 }
 
