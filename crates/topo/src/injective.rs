@@ -3755,9 +3755,6 @@ pub(crate) fn chart_part_rects(piece: &Piece<'_>, band: Band) -> Option<Vec<Char
     Some(rects)
 }
 
-/// A rectangle of a chart, `(u, v)` ranges.
-pub(crate) type ChartRect = ((f64, f64), (f64, f64));
-
 /// **What of a presented rectangle holds the face's part of `cell`**:
 /// the rectangle, but for a curve read alone ([`present_curved`]: no
 /// vertex, no run on, not through a corner), whose zero names the face's
@@ -5580,7 +5577,7 @@ fn present_chart_in<'a>(
 // ------------------------------------------------- a sphere, re-posed
 
 /// A rectangle of a chart, `(u, v)`.
-type ChartRect = ((f64, f64), (f64, f64));
+pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 
 /// **The frame a sphere is posed in about a circle** ([`present_posed`]):
 /// about the sphere's centre `c`, the circle's axis and its seam's part
