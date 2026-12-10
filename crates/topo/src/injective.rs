@@ -14968,7 +14968,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
         Axis::V => fy,
     };
     let boxed = psi.rate(image, along((fx, fy)));
-    let Some(n) = psi.linear() else {
+    let Some(n) = psi.linear().filter(|_| false) else {
         return boxed;
     };
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
