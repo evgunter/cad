@@ -2,11 +2,11 @@
 id: a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps
 kind: issue
 title: A rate that straddles zero names the axis whose term dominates its width, under a bound the walk keeps on how far it follows a hint
-status: open
+status: review
 opened: 2026-12-10
 priority: P1
 cost: M
-design: true
+branch: embedcone/rate-axis
 ---
 
 ## Finding
@@ -46,3 +46,72 @@ an axis once the sides are parted, because each half then holds one zero
 side. A rate-named axis is not self-limiting in that way, which is why this
 row needs the bound the walk keeps. Weigh the `(Some, Some)` case with that
 bound, not before it.
+
+## Built and measured (2026-12-10, embedcone/rate-axis)
+
+**The bound is in the reading, not the walk.** A straddling departure
+names only the axis across its zero side, and only where halving that
+axis is bound to sign it: `injective::halving_across` reads the rate on
+the zero side itself (its centred form along the side) and names the
+axis where that clears zero by more than the rate's own spread across
+the cell (`n·Φ_ww` times its width) halved `RATE_HALVINGS` (6) times.
+The cell beside the side that many halvings across reads within that
+spread of the side's rate, so a named chain ends in at most six halvings
+or a signed cell. `split_by` and `LEAN` are unchanged: the axis rides
+`Refine` as PR 8901's does. Where a piece pair is left unsigned beside a
+signed partner (`apart_or_straddled`), the first such piece is kept and
+its axis read only if the pair splits with no other `Refine`.
+
+**Measured on main's tree** (hosted `probe.yml`, f64 unless named; the
+harness `embedcone/rate-axis-harness` asks the verdict door of every
+finished body and logs every door's answer with its receipt; not for
+merge). Before: sweep 48558073648, mesh 48558087217, the five sliver
+poses 48562006686. Three candidates, simplest first:
+
+- **V0, the wider spread always named** (the designers' hack through
+  PR 8901's channel, `LEAN` kept): mesh 48561441505 starves as the hack
+  did. The unit funnel 6 → 5 refused but with 326,670 named splits and
+  asks cut off by the test cap; the torus ring and the cone met on its
+  axis likewise. Sweep run cancelled.
+- **V1, the wider spread named where the rest clears zero** (sweep
+  48561195801, mesh 48561209365): shape A cleared, but the box-edge
+  census tests regressed toward refusal (`an_edge_along_the_axis…`
+  16 → 63, `an_edge_across_the_apex…` 16 → 63, the 80° cone 6 → 21,
+  the small box 0 → 4, the edge ending off the apex 0 → 2), each a chain
+  of one-axis halvings to depth 40 at the apex, where the rate across a
+  ruling vanishes with `v`; and the ringed torus row ran out of pairs.
+- **V2, the axis across the zero side, judged on the side** (sweep
+  48565821367, mesh 48565835657; V3, the same read lazily, sweep
+  48569026704, mesh 48569035844, identical verdicts and splits). Chosen.
+
+**What moved (V2/V3 against before; asks refused):**
+
+| test | before | after | splits |
+|---|---|---|---|
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 2 | **0** | 15,655 → 10,817 |
+| `r1_other_half_angles` | 16 | 8 | 248,411 → 148,820 |
+| `r1_partial_windows` | 58 | 25 | 563,741 → 418,560 |
+| `r1_apex_down` | 4 (edge) | 4 (apex vertex) | 326,585 → 308,797 |
+| thousandth sliver (10 poses) | 8 | 6 | |
+
+No ask moved toward a refusal. Every other census, guard and funnel row
+read the same verdicts. `r1_a_cone_on_a_cylinder` held at 0 refused
+(39,235 → 34,558 splits). The holed plate 17,010 → 13,042 splits (f64
+door), the notched rod, the cone cut out through its base, the sector
+rod, the thin tube, the windowed tube and the slab rod kept their split
+counts exactly.
+
+**The thousandth sliver:** turned now `Embedded` (was `Uncertified` at
+the shared edge); as built, out and non-dyadic it refuses
+`Budget(Depth)` between the cone and its plane, on the distance path (a
+pair sharing no part of the ruling), where it refused at the departure
+before; mirrored `Embedded` as before. The millionth sliver's verdicts
+are unchanged in all five poses (1,392 to 1,829 splits at `10⁻⁶`).
+
+`r1_apex_down`'s four now refuse at the apex vertex, past the shared
+edge's exit: the cells beside the ruling are read, and the walk stops at
+the apex.
+
+**`(Some, Some)` in `Refine::of`** is not settled here: no measured ask
+needed it (the rate's `Refine` is used only where both faces are
+presented and `needs_smaller` named neither).
