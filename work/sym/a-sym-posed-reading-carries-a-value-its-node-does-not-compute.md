@@ -364,3 +364,17 @@ GREEN's row), `recourse_roster` (GREEN's class row, since PR 8254) and
 `work/green/main-red-the-polygon-close-roster-finds-a-site-in-persist-check.md`).
 No symbolic, numeric or frozen column moved. The other crates' slow sets
 and the 1e-6/1e-12 rows beyond this row's are the nightly's.
+
+## Fix pass (reviews r1, r2; 2026-12-10)
+
+New gates, each shown red on a hosted probe of a mutant branch (never
+merged): `a_posed_reading_is_its_plain_formula_to_the_algebra` under
+every reading frozen (48662673480) and every reading but the twelfth
+frozen (48662684210); `a_walk_meets_no_group_under_a_reading` under
+`Reading` at arity 2 (48662695153); `a_registration_keys_a_reading_through_to_its_plain_formula`
+under the keying removed (48662703657); the point op-table row under
+the belly's phase halves swapped (48662714228). Head `f6648eebc0`:
+`revalue_corpus` rows and the fixed box green at the default ε
+(48663765776), 1e-6 (48663776251) and 1e-12 (48663785352); geom-core
+whole suite with `sym-revalue-testing` green at `1e72fbc4b6`, one
+doc-link commit before it (48662853781).
