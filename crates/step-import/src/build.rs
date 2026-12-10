@@ -2298,9 +2298,7 @@ fn build_vertices(
                 continue;
             }
             let printed = solid.vertices[&v];
-            if let Some(point) = iso_end(chosen, edges, printed, file)
-                .or_else(|| iso_meet(solid, sides, chosen, edges, printed, file))
-            {
+            if let Some(point) = iso_end(chosen, edges, printed, file) {
                 place(v, point, &mut built, moves)?;
                 progress = true;
                 continue;
@@ -2452,57 +2450,6 @@ fn iso_end(
             return None;
         };
         domain_end_at(iso, printed, file)
-    })
-}
-
-/// **The meet of two isos of one wall a vertex stands at**: two of its
-/// edges described as isos of the same face's wall, one holding `u` and
-/// the other `v`, fix the vertex at the wall's point at the two held
-/// values, `S(u*, v*)` (a chart corner is the meet of its two lines).
-/// `None` where no such pair ends at the vertex, or the printed point
-/// does not read Zero against the meet at the file's band.
-fn iso_meet(
-    solid: &SolidSpec,
-    sides: &BTreeMap<u64, (usize, usize)>,
-    chosen: &BTreeMap<u64, Chosen>,
-    edges: &[u64],
-    printed: Point3<f64>,
-    file: FileBand,
-) -> Option<Point3<f64>> {
-    let held: Vec<(usize, IsoMap)> = edges
-        .iter()
-        .filter_map(|e| {
-            let c = &chosen[e];
-            let (Description::Iso { wall, .. }, Some(map)) = (&c.description, c.iso) else {
-                return None;
-            };
-            let (plus, minus) = sides[e];
-            Some((
-                if matches!(wall, Side::Plus) {
-                    plus
-                } else {
-                    minus
-                },
-                map,
-            ))
-        })
-        .collect();
-    held.iter().enumerate().find_map(|(i, &(face, a))| {
-        held[i + 1..].iter().find_map(|&(other, b)| {
-            if other != face || a.column == b.column {
-                return None;
-            }
-            let Surface::Nurbs(net) = solid.surface(face) else {
-                return None;
-            };
-            let (u, v) = if a.column {
-                (a.fixed, b.fixed)
-            } else {
-                (b.fixed, a.fixed)
-            };
-            let p = net.eval(u, v);
-            (file.read(STEP_VERTEX_BUILT, p.distance(printed)) == Read::Zero).then_some(p)
-        })
     })
 }
 
