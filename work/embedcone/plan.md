@@ -9,7 +9,7 @@ four P1 rows closed on it. What is left at P0 and P1:
    `a-cones-section-arc-is-presented-as-a-curve-by-no-reading` (P1, M). The
    wall reads its two focal section arcs as one run through the vertex where
    the wrap edge ends, across the seam (the cone's counterpart of the
-   cylinder's `cylinder_run`, PR 8747), on the focal form of `present_curved`
+   cylinder's run of PR 8747, now `ruled_run` for both), on the focal form of `present_curved`
    (code on `embed/cone-form`). It must not rest on `one_conic`, which
    confirms the two arcs only at `f64` and only a half turn apart. Measure:
    the `CAP_CUT` bodies and the 164 census refusals at that vertex. Review: dual.
