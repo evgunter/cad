@@ -88,7 +88,7 @@ fn reverse_misreads(ev: &editor_core::Evaluation<f64>) -> Vec<String> {
 /// documents moved and why.
 /// [`every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned`]
 /// reads it.
-// Main's for the twenty documents that moved apart from `path_sweeps`,
+// Main's for the nineteen documents that moved apart from `path_sweeps`,
 // unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
 const PINNED: &[(&str, u64)] = &[
     ("die", 0x457fe9146467175b),
