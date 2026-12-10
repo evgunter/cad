@@ -15175,18 +15175,18 @@ pub(crate) mod rates_on_rows {
 
     /// **The centred rate decides a ruling near a graze where the box does
     /// not**: the plane two thousandths off the tangent plane, the cell
-    /// `u ∈ (u₀ + h, u₀ + 2h)`, `v ∈ (0.5, 0.6)`, `h = 0.01`, just past
-    /// the plane's second ruling (about `u₀ + 0.0057`). There
+    /// `u ∈ (u₀ + 0.015, u₀ + 0.02)`, `v ∈ (0.5, 0.6)`, past the plane's
+    /// second ruling (about `u₀ + 0.0057`). There
     /// `n·Φ_v = n·D(u) = sin α·(sin δ·sin(u − u₀) − cos δ·cos α·(1 − cos(u − u₀)))`
-    /// runs from about `−1.1e-5` to `−7.2e-5`; the box reads `D`'s
-    /// components apart, each about `5e-3` wide, and holds zero. The
+    /// runs from about `−3.5e-5` to `−7.2e-5`; the box reads `D`'s
+    /// components apart, each about `2.5e-3` wide, and holds zero. The
     /// centred form, `n·Φ_uv` over the cell times the half-span, excludes
     /// it. Red with the centred form off.
     #[test]
     fn the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
         let surface = cone();
         let (n, psi) = plane(2e-3);
-        let (x, y) = ((U0 + 0.01, U0 + 0.02), (0.5, 0.6));
+        let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
         let p = presented(&surface, x, y);
         let (_, fy, _) = p.jet();
         let boxed = psi.rate(p.whole(), fy);

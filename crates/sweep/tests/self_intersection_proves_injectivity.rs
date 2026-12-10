@@ -7933,12 +7933,16 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// **Two slivers cut through a cone's apex through one another cross**:
 /// the sliver of [`a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`]
 /// two thousandths past the graze, and a copy of it turned `0.3` about the
-/// ruling the plane grazed (on the wall, between the sliver's two
-/// rulings), grafted in as a second shell. Each sliver's interior meets
-/// the other's along that ruling from the apex out, where the plane's
-/// carrier signs each sliver's own cells. At f64; at `Interval` the
-/// sliver is not cut ([`the_apex_window`]). Red if it reads anything but
-/// the crossing.
+/// ruling the plane grazed, grafted in as a second shell. The copy is
+/// turned about a line through the apex, so the two apexes are one
+/// point: the verdict door reads that coincidence as the crossing at the
+/// walk's root, before any cell is signed. The row guards that two
+/// shells meeting at a cone's apex are never read embedded; it does not
+/// reach the centred rate (`topo::injective::rates_on`), which no
+/// crossing between two grafted shells does, since their faces share no
+/// cell and are parted by distance alone (`rates_on_rows` guards the
+/// form). At f64; at `Interval` the sliver is not cut
+/// ([`the_apex_window`]). Red if it reads anything but the crossing.
 #[test]
 fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
     use geom_core::{Affine3, Vec3};
