@@ -16990,7 +16990,7 @@ fn straddle_refine(
             c.set(n + 1);
             n
         });
-        if n < 120 {
+        if n < 30 {
             let kind = match piece.surface {
                 Surface::Plane { .. } => "plane",
                 Surface::Torus { .. } => "torus",

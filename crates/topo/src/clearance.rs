@@ -5758,6 +5758,20 @@ fn split_by<T: Real>(
         };
         Some((of(first), of(second)))
     };
+    if pair.depth >= 20 {
+        eprintln!(
+            "TRACE split depth={} refine={:?} leaned={} da={da:.3e} db={db:.3e} a=({:?},{:?}) b=({:?},{:?}) faces={:?}/{:?}",
+            pair.depth,
+            refine,
+            leaned.is_some(),
+            pair.a.u,
+            pair.a.v,
+            pair.b.u,
+            pair.b.v,
+            x.face,
+            y.face
+        );
+    }
     match leaned {
         Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
         None => halve(larger_b, None),
