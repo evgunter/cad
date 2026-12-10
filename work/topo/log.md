@@ -7817,3 +7817,17 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - Merge 8550 once main is merged in and `gate ok` passes on the base reds, or the open rows have cleared them.
   - Then work the P1 rows above, in that order: band-edge, lineage, member order, two planes.
 - The track goes back `ready`: P2 and lower rows are dispatchable, but every P0 and P1 row waits on Ev or on 8550.
+
+## 2026-12-10 — Ev ruled; 8544, 8547 and 8550 merged; P1 dispatch
+
+- **Ev ruled on 8544, 2026-12-10:** option (a), the bound is per operation. Cross-operation drift is filed as a P3 design row: neither sticky records nor a kept-record preference; it would need "more information along than one record".
+- Ev merged 8547 into 8544's branch. 8544 merged at 6da113d7ee, with both fork-log rows completed.
+- **PR 8550 (P0) merged at ce57ce8209.** `gate ok` was red only on three slow-set rows inherited from main, each annotated on the PR with its open issue.
+- **Closed:**
+  - the P0 `a-merge-flattens-…`;
+  - P1 `a-fold-step-glues-a-pair-…` (answered by the class reading);
+  - `main-red-offset-axial-…` (the census no longer names the file).
+- **Dispatched, three lanes on Opus 5.5:**
+  - **Lane L** (`topo/op-lineage-class`): P1 `one-operation-compounds-its-acts-class-reads` together with P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Both touch nary.rs/ops.rs and one ruling covers them, as 8547's clause plus 8544's lineage sentence. Tier: DUAL, letter H, because it changes what every n-ary fold and Boolean output merge reads.
+  - **Lane E** (`topo/band-edge-cert`): P1 `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate`. Tier: single FULL review, because it decides where two instruments meet at the band edge, a correctness risk.
+  - **Lane P** (`topo/merge-face-pair-door`): P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…`. Tier: single FULL review, because it changes which verdict the merge's grouping reads.

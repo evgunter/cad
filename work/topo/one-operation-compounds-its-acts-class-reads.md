@@ -2,11 +2,12 @@
 id: one-operation-compounds-its-acts-class-reads
 kind: issue
 title: Within one operation the class reading reads an earlier act's output, not the operands through lineage: the n-ary fold's steps and a Boolean's glue then its output merge can compound past ε
-status: open
+status: dispatched
 opened: 2026-12-09
 priority: P1
 cost: M
 design: true
+branch: topo/op-lineage-class
 ---
 
 Filed by the TOPO class-read lane (branch `topo/glued-class-read`, PR 8550, 2026-12-09). That lane landed half of the `[ev]` PR 8544 rule: the token is minted only by a class reading (`one_record::mint` → `worst_cell`, `crates/topo/src/one_record.rs`), which bounds each moved face's cells and its own plane against the kept record over the face's region. It did not land the rule's second half, which this row holds.

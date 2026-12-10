@@ -2,10 +2,11 @@
 id: a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate
 kind: issue
 title: A cell the class reading holds at the edge of the zero band can escalate the moved edge's certificate, which then refuses with the kernel-defect wording
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: E
+branch: topo/band-edge-cert
 ---
 
 Found by the TOPO class-read lane (branch `topo/glued-class-read`, 2026-12-06) while building the gating rows of `a-merge-flattens-interior-vertices-it-never-re-reads`.
