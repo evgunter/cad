@@ -15330,7 +15330,7 @@ fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Axis, f64)> 
         Axis::V => p.y,
     };
     let norm = psi.gradient_norm() * p.leaving(s).norm();
-    (1..=40).find_map(|k| {
+    (RATE_HALVINGS..=RATE_HALVINGS).find_map(|k| {
         let w = (hi - lo) * 0.5f64.powi(k);
         let strip = if at_s == lo {
             (lo, lo + w)
