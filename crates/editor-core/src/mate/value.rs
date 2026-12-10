@@ -884,16 +884,22 @@ fn slide_lever() -> geom_core::Lever<f64> {
     geom_core::Lever::session_box()
 }
 
-/// **Whether `heads` are independent**: as many as the space they span
-/// (a line, a plane across `d`, or every direction), their determinant
-/// there decided nonzero, levered over the session box
-/// ([`slide_lever`]).
+/// **Whether `heads` are independent** ([`span`]).
 fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> bool {
+    span(heads, d, band).is_some()
+}
+
+/// **How `heads` span what they run in, decided**: as many as the space
+/// they span (a line, a plane across `d`, or every direction), their
+/// determinant there decided nonzero, levered over the session box
+/// ([`slide_lever`]); `None` where it is not, or for more than three.
+fn span<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> Option<Span<T>> {
     let det = match heads {
-        [] | [_] => return true,
-        [a, b] => a.dir.cross(b.dir).dot(d),
+        [] | [_] => return Some(Span::Lone),
+        // `b·(d × a)`: the pivot [`coordinates`] divides by.
+        [a, b] => b.dir.dot(d.cross(a.dir)),
         [a, b, c] => a.dir.dot(b.dir.cross(c.dir)),
-        _ => return false,
+        _ => return None,
     };
     matches!(
         geom_core::k_stats::decide(
@@ -903,6 +909,16 @@ fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> 
         ),
         Ok(Sign::Positive | Sign::Negative)
     )
+    .then_some(Span::Across(det))
+}
+
+/// **What [`span`] decided of a set of slides.**
+#[derive(Debug, Clone, Copy)]
+enum Span<T> {
+    /// No direction, or one: nothing to decide.
+    Lone,
+    /// Two or three, their determinant decided nonzero.
+    Across(T),
 }
 
 /// **Whether `t`'s coordinates along `heads` are their dot products**:
@@ -915,35 +931,58 @@ fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
 }
 
 /// **The coordinates of `t` along `heads`**, its part in the space they
-/// span: their dot products where [`by_dots`], else its components on
-/// the basis dual to theirs, `d` the direction [`independent`] reads them
-/// across. Two directions across `d` read `t`'s part across `d`, the
-/// quotient of two triple products with `d` (a component of `t` along
-/// `d` reads zero in either), three read all of `t`; each divides by the
-/// determinant [`independent`] decides nonzero, the sine of the
-/// directions' angle where they are unit, so a read-back is conditioned
-/// as the placement is. The caller decides [`independent`] first.
-fn coordinates<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, t: Vec3<T>) -> Option<Vec<T>> {
+/// span, where they span it ([`span`], `d` the direction it reads two of
+/// them across; `None` where it refuses): their dot products where
+/// [`by_dots`], else a solve whose replay `Σ xₖ·uₖ` lands within a few
+/// ulp of `|x|` of `t`'s part however near the directions stand. Two
+/// across `d` are solved triangularly on `u₁` and `d × u₁`, `t`'s part
+/// along `d` read nowhere, dividing by [`span`]'s own determinant; three
+/// by Gaussian elimination with partial pivoting.
+fn coordinates(heads: &[Heading<f64>], d: Vec3<f64>, t: Vec3<f64>, band: Band) -> Option<Vec<f64>> {
+    let span = span(heads, d, band)?;
     if by_dots(heads) {
         return Some(heads.iter().map(|h| h.dir.dot(t)).collect());
     }
-    match heads {
-        [a, b] => {
+    match (heads, span) {
+        ([a, b], Span::Across(det)) => {
             let (a, b) = (a.dir, b.dir);
-            let det = a.cross(b).dot(d);
-            Some(vec![t.cross(b).dot(d) / det, a.cross(t).dot(d) / det])
+            let y = t.dot(d.cross(a)) / det;
+            Some(vec![t.dot(a) - y * b.dot(a), y])
         }
-        [a, b, c] => {
-            let (a, b, c) = (a.dir, b.dir, c.dir);
-            let det = a.dot(b.cross(c));
-            Some(vec![
-                t.dot(b.cross(c)) / det,
-                a.dot(t.cross(c)) / det,
-                a.dot(b.cross(t)) / det,
-            ])
-        }
+        ([a, b, c], Span::Across(_)) => Some(pivoted_solve([a.dir, b.dir, c.dir], t).to_vec()),
         _ => None,
     }
+}
+
+/// **`x` with `Σ xₖ·colsₖ = t`**, by Gaussian elimination with partial
+/// pivoting, backward stable: the replay misses `t` by a few ulp of `|x|`.
+/// The caller has decided the columns independent ([`span`]).
+fn pivoted_solve(cols: [Vec3<f64>; 3], t: Vec3<f64>) -> [f64; 3] {
+    let row = |i: usize| {
+        let at = |v: Vec3<f64>| [v.x, v.y, v.z][i];
+        [at(cols[0]), at(cols[1]), at(cols[2]), at(t)]
+    };
+    let mut m = [row(0), row(1), row(2)];
+    for k in 0..2 {
+        let mut p = k;
+        for i in k + 1..3 {
+            if m[i][k].abs() > m[p][k].abs() {
+                p = i;
+            }
+        }
+        m.swap(k, p);
+        let pivot = m[k];
+        for r in m.iter_mut().skip(k + 1) {
+            let f = r[k] / pivot[k];
+            for (x, q) in r.iter_mut().zip(pivot).skip(k) {
+                *x -= f * q;
+            }
+        }
+    }
+    let x2 = m[2][3] / m[2][2];
+    let x1 = (m[1][3] - m[1][2] * x2) / m[1][1];
+    let x0 = (m[0][3] - m[0][1] * x1 - m[0][2] * x2) / m[0][0];
+    [x0, x1, x2]
 }
 
 /// **The line a value reads**, read in the target space: an axis's
@@ -1070,9 +1109,10 @@ pub struct Charted<'a> {
 /// the mates seat it, along their directions ([`settle`]). A freedom the
 /// chart does not read at `at` reads `None`: a link of a chain in
 /// another order, a spin about the target's direction with no mate
-/// fixing one, any freedom of a chart refused at its pole, and every
-/// slide beside one that reads a direction off a body or spins about a
-/// read axis, whose line the caller does not hold. So a gesture that stands a copy somewhere
+/// fixing one, any freedom of a chart refused at its pole, every slide
+/// beside one that reads a direction off a body or spins about a read
+/// axis, whose line the caller does not hold, and every slide of a set
+/// whose span the independence verdict refuses ([`coordinates`]). So a gesture that stands a copy somewhere
 /// writes the values that place it there through the chart that will
 /// place it, never a second spelling of it.
 #[must_use]
@@ -1137,11 +1177,7 @@ pub fn read_back<R>(
             .filter(|c| c.is_slide())
             .map(|c| chart.slide_direction(c, None).ok())
             .collect::<Option<Vec<_>>>()?;
-        let d = chart.d.get();
-        if !independent(&dirs, d, band) {
-            return None;
-        }
-        coordinates(&dirs, d, at.translation)
+        coordinates(&dirs, chart.d.get(), at.translation, band)
     });
     let mut slides = slid.into_iter().flatten();
     coords
@@ -2191,10 +2227,11 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Chart, Coord, Mint, ReadValue, RigidMotion, Seat, settle};
+    use super::{Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, read_back, settle};
     use crate::mate::coset::{Coset, Subgroup};
     use crate::mate::{MateRef, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
+    use crate::pose::PoseValue;
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
     use geom_core::predicate::Band;
 
@@ -2369,10 +2406,9 @@ mod tests {
     /// target axis, seated off its own origin, spun and slid along two
     /// read directions in the plane `α` apart. The settle places it at
     /// the mate's seat plus the sum of the slides; the copy's origin
-    /// measured along the two directions on their dual basis
+    /// measured along the two directions by the read-back's solve
     /// ([`super::coordinates`]), then moved to each value, stands within
-    /// `ε` of it. The solve's own rounding grows as `1/sin α`, so the
-    /// angles stop where it still fits the band at `ε` 1e-12. *Breaks if* the sum drops
+    /// `ε` of it, at angles whose span the verdict passes at every `ε`. *Breaks if* the sum drops
     /// the seat's part in the plane, or adds a slide's value along a
     /// direction other than its own.
     #[test]
@@ -2430,7 +2466,7 @@ mod tests {
                         .unwrap()
                 })
                 .collect();
-            let w = super::coordinates(&heads, d.get(), t).expect("two directions read");
+            let w = super::coordinates(&heads, d.get(), t, band).expect("two directions read");
             let solved = Point3::origin()
                 + heads
                     .iter()
@@ -2538,28 +2574,32 @@ mod tests {
         }
     }
 
-    /// **The read-back of carried axes nearly parallel in the plane is
-    /// conditioned as the placement is**: the rest of
+    /// **The read-back of carried axes nearly parallel in the plane lands
+    /// where the copy stands**: the rest of
     /// [`oblique_carried_axes_near_parallel_place_by_the_sum_or_refuse_typed`],
-    /// placed, then its translation read back along the slides' directions
-    /// wherever [`super::independent`] passes. The values come back within
-    /// `1e-12 / s` of those written: the directions' angle is about `s`, so
-    /// that is the problem's own conditioning with room to spare. *Breaks
-    /// if* the read-back solves the directions' Gram system, whose error
-    /// grows as `1/s²` (about `4e-3` at `s = 1e-7`) and which writes
-    /// `-inf` where its determinant rounds to zero.
+    /// placed, then read back through [`super::read_back`] from the two
+    /// mated planes. Wherever it answers, replaying the values it reads
+    /// (`Σ xₖ·uₖ`) lands within `1e-12` of the copy's part in the plane,
+    /// and each value is within `1e-12 / s` of the one written (the
+    /// directions' angle is about `s`, the problem's own conditioning).
+    /// *Breaks if* the read-back solves the directions' Gram system (about
+    /// `4e-3` off at `s = 1e-7`, `-inf` where its determinant rounds to
+    /// zero) or by Cramer's rule, whose two numerators round apart and
+    /// replay about `u·|t|/s` off.
     #[test]
-    fn the_read_back_of_near_parallel_carried_axes_returns_the_values_written() {
+    fn the_read_back_of_near_parallel_carried_axes_lands_where_the_copy_stands() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
         let d = UnitVec3::exact_z();
         let (a, b) = (0.031, -0.0175);
         let mut read = 0;
+        let mut read_at_small_s = false;
         for s in [1e-1_f64, 1e-3, 1e-5, 1e-7, 1e-8] {
+            let copy_d = unit(Vec3::new(1.0, 1.0, s));
             let chart = Chart::charted(
                 d,
-                unit(Vec3::new(1.0, 1.0, s)),
+                copy_d,
                 Seat::Depth(0.25),
                 false,
                 Orientation::IDENTITY,
@@ -2589,26 +2629,112 @@ mod tests {
             let Ok(at) = settle(coset, &values, Some(chart)) else {
                 continue;
             };
-            let heads: Vec<_> = values
-                .iter()
-                .map(|v| chart.slide_direction(&v.coord, None).unwrap())
-                .collect();
-            if !super::independent(&heads, d.get(), band) {
+            let on = PoseValue::Plane {
+                normal: copy_d,
+                offset: 0.0,
+            };
+            let to = PoseValue::Plane {
+                normal: d,
+                offset: 0.25,
+            };
+            let charted = Charted {
+                on: &on,
+                to: &to,
+                against: false,
+                orient: Orientation::IDENTITY,
+            };
+            let coords = [values[0].coord, values[1].coord];
+            let read_values = read_back(Some(charted), &at.to_affine(), &coords[..], band, tol);
+            let [Some(x), Some(y)] = read_values[..] else {
                 continue;
-            }
-            let got = super::coordinates(&heads, d.get(), at.origin() - Point3::origin())
-                .expect("two directions read");
-            for (k, (got, want)) in got.iter().zip([a, b]).enumerate() {
+            };
+            let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+            let t = at.origin() - Point3::origin();
+            let replay = u(&coords[0]) * x + u(&coords[1]) * y;
+            let part = chart.part_left(t);
+            assert!(
+                (replay - part).norm() <= 1e-12,
+                "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
+            );
+            for (k, (got, want)) in [x, y].into_iter().zip([a, b]).enumerate() {
                 assert!(
                     (got - want).abs() * s <= 1e-12,
                     "s {s:e}: slide {k} reads back {got}, written {want}"
                 );
             }
             read += 1;
+            read_at_small_s |= s <= 1e-5;
         }
         assert!(
             read >= 2,
-            "the read-back is read at s 1e-1 and 1e-3: {read}"
+            "the read-back answers at s 1e-1 and 1e-3: {read}"
+        );
+        if 2.0 * 2.0 * tol.k() * tol.eps() <= 1e-5 {
+            assert!(read_at_small_s, "the read-back answers at s 1e-5 or less");
+        }
+    }
+
+    /// **Slides whose span the independence verdict refuses read back
+    /// nothing**: carried `x` and `y` beside a copy direction `(1, 1, 0)`
+    /// lying in the target's plane `z`, whose parts in the plane are
+    /// antiparallel. The chart stands and each slide has its direction,
+    /// so the one refusal left is the span's. *Breaks if* the read-back
+    /// solves a set the verdict refuses, which divides by a determinant
+    /// of rounding alone.
+    #[test]
+    fn slides_whose_span_is_refused_read_back_nothing() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let copy_d =
+            UnitVec3::new(Vec3::new(1.0, 1.0, 0.0), topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let chart = Chart::charted(
+            d,
+            copy_d,
+            Seat::Depth(0.25),
+            false,
+            Orientation::IDENTITY,
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let coords: [Coord; 2] = [Coord::slide(TargetAxis::X), Coord::slide(TargetAxis::Y)];
+        let heads: Vec<_> = coords
+            .iter()
+            .map(|c| {
+                chart
+                    .slide_direction(c, None)
+                    .expect("each slide has its direction")
+            })
+            .collect();
+        assert!(
+            !super::independent(&heads, d.get(), band),
+            "antiparallel parts in the plane do not span it"
+        );
+        let on = PoseValue::Plane {
+            normal: copy_d,
+            offset: 0.0,
+        };
+        let to = PoseValue::Plane {
+            normal: d,
+            offset: 0.25,
+        };
+        let charted = Charted {
+            on: &on,
+            to: &to,
+            against: false,
+            orient: Orientation::IDENTITY,
+        };
+        let at = chart
+            .least()
+            .standing_at(Point3::new(0.4, -0.3, 0.25))
+            .unwrap()
+            .to_affine();
+        assert_eq!(
+            read_back(Some(charted), &at, &coords[..], band, tol),
+            [None, None],
+            "a refused span reads back no slide"
         );
     }
 
