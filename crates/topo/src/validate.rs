@@ -11708,14 +11708,21 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
+        let out = Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        if crate::gate_measure::on()
+            && out.records.is_empty()
+            && let Ok(band) = linear_band(tol)
+        {
+            measure_gate_ask(&out, band);
+        }
+        Ok(out)
     }
 
     /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
@@ -12098,6 +12105,32 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
         Ok(())
     } else {
         Err(errors)
+    }
+}
+
+/// MEASUREMENT ONLY: the at-rest gate's ask, logged and passed.
+fn measure_gate_ask<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    at: &AtRestBody<T>,
+    band: Band,
+) {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let body = &at.body;
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let n = faces.len();
+        crate::gate_measure::start::<T>(n);
+        let t = std::time::Instant::now();
+        let report = geom_core::k_stats::unlogged("gate-measure", || {
+            embedded(&at.geometric(), faces, band, budgets)
+        });
+        crate::gate_measure::log(body, n, &report, t.elapsed().as_secs_f64());
     }
 }
 
