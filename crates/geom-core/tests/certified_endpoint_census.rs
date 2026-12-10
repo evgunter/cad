@@ -859,9 +859,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \
-         refusing answer; `join_smooth`'s reading of its ends as not opposed (1) is conjoined with a `decide` \
-         of `sine * chord`, whose cross product reads every component the dot does, so the \
-         margin does not certify where the dot does not, and `decide` refuses it. \
+         refusing answer. \
          (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
@@ -883,8 +881,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
-         choose between two refusals (`pencil`), or read a constant latitude \
-         (`chart_regular`). \
+         choose between two refusals (`pencil`), read a constant latitude \
+         (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
+         end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
+         alone `vertex_alone` guarantees, with no shared edge, `present_curved_as`'s \
+         `sharing` refuses the cell `Local`; true, the conjoined `decide` of `sine * chord` \
+         decides, and its margin's cross product reads every component the dot does, so the \
+         margin does not certify where the dot does not, and `decide` refuses it). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),

@@ -25,6 +25,10 @@ Fixed by branch `embedcorner/census-injective-344`. The census binary was run on
 
 All three are in `join_smooth`:
 - `t0.lo()` and `t1.hi()` place the closed edge's half point. These are parameter reads of the lifted span, class (2).
-- `d0.dot(d1).lo() > 0.0` is conjoined with a `decide` of `sine * chord`. That margin's cross product reads every component of `d0` and `d1` that the dot reads. So the margin does not certify where the dot does not, and `decide` refuses it. An `is_certified()` ask on the dot would be subsumed, and no row could make it go red, so none was added. The argument is written at the site.
+- `d0.dot(d1).lo() > 0.0` chooses between a refusal and a decision, class (4). It is filed under (4) rather than (1), because no ask is made where the value was.
+  - False: `join_of` finds no join. At the vertex alone (`vertex_alone`: no shared edge), `present_curved_as`'s `sharing` refuses the cell `Local`.
+  - True: the conjoined `decide` of `sine * chord` decides. That margin's cross product reads every component of `d0` and `d1` that the dot reads, so the margin does not certify where the dot does not, and `decide` refuses it.
+
+  An `is_certified()` ask on the dot would be subsumed, and no row could make it go red, so none was added. The argument is written at the site.
 
 The row is re-pinned at (344, 117). The `clearance.rs` half (67 against 65) is still open and is EMBEDWALK's: `work/embedwalk/main-red-the-endpoint-census-reads-clearance-at-73-against-71-since-thin-torus.md`.
