@@ -3942,20 +3942,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("SectionStructure", E::SectionStructure),
-        (
-            "SectionRim",
-            E::SectionRim {
-                section: 1,
-                source: None,
-            },
-        ),
-        (
-            "SectionRim(Escalated)",
-            E::SectionRim {
-                section: 1,
-                source: Some(diag()),
-            },
-        ),
+        ("SectionRim", E::SectionRim { section: 1 }),
         ("PlacementNotFinite", E::PlacementNotFinite { section: 1 }),
         ("SectionNotFinite", E::SectionNotFinite { section: 1 }),
         ("ReversedStacking", E::ReversedStacking { slab: 1 }),

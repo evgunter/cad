@@ -1220,15 +1220,16 @@ pub enum SplitFinishError {
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A section loop's winding about its chart normal has no sign, so
-    /// the section face's material side cannot be read: in the band
-    /// (`diag`), or (`None`) zero, or unread because the loop carries an
-    /// edge the winding does not read. The split's carrier gate admits only line,
+    /// the section face's material side cannot be read: in the band, or
+    /// decided zero (`diag`, the margin it was decided on), or (`None`)
+    /// unread because the loop carries an edge the winding does not
+    /// read. The split's carrier gate admits only line,
     /// circle and ellipse edges, so every section edge is one the
     /// winding reads.
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
-        /// The winding's diagnostic, when it escalated.
+        /// The winding's diagnostic, when the band decided it.
         diag: Option<geom_core::Indeterminate>,
     },
     /// The plane is tangent to a curved face along the section's
@@ -1634,10 +1635,10 @@ impl SplitFinishError {
                 .fmt(f),
             Self::SectionWindingUndecided { diag: None, .. } => write!(
                 f,
-                "which side of a cut face is material cannot be read: its outline \
-                 encloses no area, or has an edge whose winding the kernel does not \
-                 read (spiric edges pinched near a torus's inner equator, or a spline \
-                 edge whose area it cannot enclose). Recourse: {}",
+                "which side of a cut face is material cannot be read: its outline has \
+                 an edge whose winding the kernel does not read (spiric edges pinched \
+                 near a torus's inner equator, or a spline edge whose area it cannot \
+                 enclose), or is a lone vertex. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {
