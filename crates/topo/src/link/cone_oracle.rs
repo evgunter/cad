@@ -1626,3 +1626,86 @@ fn where_the_least_has_two_sides_it_reads_one() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// R4 review probe (not for merge): how many tangents are admissible at
+/// one candidate, on a square pyramid's axis and at a corner's diagonal
+/// at a segment's end.
+#[test]
+fn r4_probe_admissible_count() {
+    let b = band();
+    let rays: Vec<V> = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+        .iter()
+        .map(|&(a, c)| Vec3::new(a, c, -1.0))
+        .collect();
+    let refd = -z();
+    let fans = (0..4)
+        .map(|i| {
+            let (a, c) = (rays[i], rays[(i + 1) % 4]);
+            let mut n = a.cross(c).normalize();
+            if n.dot(refd) > 0.0 {
+                n = -n;
+            }
+            (n, orient(n, vec![a, c]))
+        })
+        .collect();
+    let pyramid = Cone {
+        name: "pyramid4".into(),
+        fans,
+        refd,
+        ref_in: true,
+    };
+    let mut out = Vec::new();
+    let cases: Vec<(&str, Cone, V, V)> = vec![
+        (
+            "pyramid axis crossing",
+            pyramid.clone(),
+            Vec3::new(-0.1, -0.05, -0.3),
+            Vec3::new(0.1, 0.05, -0.3),
+        ),
+        (
+            "pyramid axis crossing, skew",
+            pyramid,
+            Vec3::new(-0.1, -0.05, -0.31),
+            Vec3::new(0.1, 0.05, -0.29),
+        ),
+        (
+            "corner diagonal at start (-,+,+)",
+            corner(1.0),
+            Vec3::new(-0.3, -0.3, -0.3),
+            Vec3::new(-0.4, -0.2, -0.1),
+        ),
+        (
+            "corner diagonal at start (+,+,+)",
+            corner(1.0),
+            Vec3::new(-0.3, -0.3, -0.3),
+            Vec3::new(-0.2, -0.2, -0.1),
+        ),
+        (
+            "corner diagonal interior (control)",
+            corner(1.0),
+            Vec3::new(-0.25, -0.35, -0.4),
+            Vec3::new(-0.35, -0.25, -0.2),
+        ),
+    ];
+    for (name, c, q0, q1) in cases {
+        let l = links(&c);
+        let (d0, d1) = (Vec3::new(0.3, -0.7, 0.2), Vec3::new(-0.5, 0.4, 0.6));
+        let f = |h: f64| {
+            l.0.lowest_on((pt(q0 + d0 * h), pt(q1 + d1 * h)), b)
+                .unwrap_or(f64::NAN)
+        };
+        let h = 1e-6;
+        let (v0, fwd, bwd) = (f(0.0), (f(h) - f(0.0)) / h, (f(0.0) - f(-h)) / h);
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            l.1.lowest_on((dp(q0, d0), dp(q1, d1)), b)
+        }));
+        out.push(match got {
+            Ok(g) => format!("{name}: v {v0:e} fwd {fwd:e} bwd {bwd:e} dual {g:?}"),
+            Err(e) => format!(
+                "{name}: v {v0:e} fwd {fwd:e} bwd {bwd:e} PANIC {}",
+                e.downcast_ref::<String>().cloned().unwrap_or_default()
+            ),
+        });
+    }
+    panic!("R4 PROBE\n{}", out.join("\n"));
+}
