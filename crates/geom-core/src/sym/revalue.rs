@@ -197,7 +197,7 @@ mod tests {
         let samples = [
             (0.3, 0.7),
             (1.0 / 3.0, 0.1),
-            (0.7071, 0.9),
+            (0.7, 0.9),
             (0.123_456_789, 1.1),
         ];
         let (x, y) = (ParamSymbol::new(1), ParamSymbol::new(2));
