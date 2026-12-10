@@ -12446,7 +12446,11 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// axis (`clearance`'s `support_separation`) parts them at the first
 /// halvings. Below ε `1e-9` a tube a thousand ε round, turned, need not
 /// finish (at `1e-12` the torus's volume does not decide its
-/// orientation); a body that does not is stood down by name.
+/// orientation); a body that does not is stood down by name. There the
+/// turned rod refuses, pinned so a move is seen: at `f64` on a departure
+/// between a cap and its wall, at `Interval` on the pair budget between
+/// its walls
+/// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`).
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
@@ -12476,7 +12480,20 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
                 "[thintube-turned] {what} of radius {thin:e}, turned, at {scalar}: {:?} {:?}",
                 report.verdict, report.receipt
             );
-            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+            let refuses = what == "the rod" && tol().eps() < 1e-9;
+            let read = match report.verdict {
+                topo::clearance::Embedding::Embedded => !refuses,
+                topo::clearance::Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::Departure,
+                    ..
+                }) => refuses && scalar == "f64",
+                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs { .. },
+                    ..
+                }) => refuses && scalar == "Interval",
+                _ => false,
+            };
+            if !read {
                 wrong.push(format!(
                     "{what} at {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
@@ -12487,5 +12504,5 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     let mut wrong = Vec::new();
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
