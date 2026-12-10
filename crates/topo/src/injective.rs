@@ -4132,7 +4132,7 @@ fn spline_ends(
     let sound = ends
         .iter()
         .all(|&(_, line, point)| line.is_certified() && one_real(point));
-    (sound && ends.len() <= 1).then_some(ends)
+    sound.then_some(ends)
 }
 
 /// **A face's extent, reaching each singular side the face holds a
