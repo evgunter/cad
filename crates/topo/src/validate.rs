@@ -6064,6 +6064,9 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. } | Merge::PeriodClosure { .. } => {
                     Ok(Refusal::Limit)
                 }
+                // The class reading's own standing: its worst cell's margin
+                // in band, in band definite, a limit unread.
+                Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
                 // The merge's other refusals end in their own words, which
                 // mix classes; none is split yet
                 // (`work/embedcorner/findings-that-abort-though-not-definite.md`).

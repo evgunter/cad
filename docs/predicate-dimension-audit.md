@@ -648,7 +648,7 @@ which is what actually moves the number.
 | ruled_region.rs (the paths) | bool_ruled_region_frame / bool_ruled_region_nappe / bool_ruled_region_component / bool_ruled_region_at / bool_ruled_region_end / bool_ruled_region_corner / bool_ruled_region_order / bool_ruled_region_cross | the point's distance from a cylinder's axis or a cone's apex; a point's height over the apex along the axis; a root's separation from a ruling leg's plane's other curves, through the chart's channels (`region::on_leg_section`: a cone root's height for its nappe, then its azimuth direction along the leg's, `ρ·cos Δu`), and an edge's offset from a leg's plane it is parallel to; a crossing's place along its leg (arc length on a parallel, metres on a ruling) against the leg's start, its end, or another crossing; an aimed ruling's run to its corner; the heading's sine against the face side × the face's scale (the radius, or a bound on the cone face's reach from its apex, never under it) | m | OK |
 | solid_contain.rs:538/562/587 | bool_point_in_solid_plane | plane residual; /2r linearizations | m | OK |
 | solid_contain.rs:645/655 (both `RayRows`) | bool_point_in_solid_advance/order / side_at_infinity_advance / side_at_infinity_order | ray parameters (m, unit dir) | m | OK |
-| solid_contain.rs (`ray_crossings`, plane arm; both `RayRows`) | bool_point_in_solid_denom / side_at_infinity_denom (plane) | cos(unit,unit) levered by the selection's reach (`selection_reach`): the ray's rise off the plane over every length at which it could meet the face | m | FIXED (F2) |
+| solid_contain.rs (`ray_crossings`, plane arm; both `RayRows`) | bool_point_in_solid_denom / side_at_infinity_denom (plane) | cos(unit,unit) levered by the selection's ball (`selection_ball`): the ray's rise off the plane over every length at which it could meet the face | m | FIXED (F2) |
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_axis_parallel | `|d⊥|` levered by the run the caller reads (the ray: the selection's reach + 2r; an edge: its own span): the line's drift off its distance from the axis | m | FIXED (F2; was sin²/2r, 1/m) |
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_disc | disc/|d⊥|² over 2r (over_lever), the sphere arm's form; about the closest approach `b` is `|d⊥|²` times the clamp's excess `shift − free`, zero where the run does not hold the approach back, so there the real disc is `−a·c` with `c` the line's distance from the axis squared less `r²`. At `f64` `b` is the moved offset's `w·d⊥`, a rounding residue; at an enclosure it is met with the clamped form, so it is 0 there | m | FIXED (F2; was disc/(2r)², dimensionless) |
 | solid_contain.rs (`cast_ray`, wall arm) | (cylinder hit-outward) | read off the decided discriminant's root order, as the sphere lane reads it: no decision | — | FIXED (F2; was (unit·radial)/radius, dimensionless) |
@@ -1264,8 +1264,8 @@ Flagged, NOT fixed here (dispositions):
   between the two cells' supports along one direction `n`, over `|n|`,
   each support the hull of `⟨P, n⟩` over the cell's restricted,
   dehomogenized control points (`NurbsSurface::rect_net`), an analytic
-  carrier's mean-value form about the cell's centre (its partials
-  enclosed over the whole cell), or the cell's box. Under the
+  carrier's cover over the cell (`Surface::cover_over`, read in the
+  carrier's frame, so the same in every pose), or the cell's box. Under the
   injectivity question, where those leave the pair open, a plane face's
   cell is read again as the face's part of it (`parted_on_faces`): the
   corners of the rectangles presenting it with no shared cell
@@ -2175,6 +2175,87 @@ Flagged, NOT fixed here (dispositions):
   and `curves::conic::door_rows::a_straddling_slope_encloses_every_members_roots`;
   `sweep` `self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement`
   and `self_intersection_proves_injectivity::a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`.
+- **F50** (added by TOPO's glued-class unit, PR 8550) `class_worst_cell`
+  — `topo/src/one_record.rs` `worse`: which of two cells, already read
+  off the kept record at one standing (both in band, or both definitely
+  off), a class refusal names, read as the difference of their unsigned
+  residuals. **No reader rests on the pick**: the class refuses either
+  way, at the standing the two share, so the act, its error variant and
+  its ladder standing are the same whichever cell is named; the pick
+  steers only the cell and margin the refusal's text reports. A tie
+  keeps the cell read first.
+
+  **Carried as `k_stats::choose(.., "F50")`**. Its K samples reach the
+  sink under `class_worst_cell`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `a_glued_class_is_read_whole`.
+
+- **F51** (added by TOPO's glued-class unit, PR 8550) the class reading's
+  three logged predicates, at the run's linear band, all **metres**, and
+  the cone arm's gate, **dimensionless**:
+  `topo/src/one_record.rs` `worst_cell`, where a class proposed one
+  record is read against the record it would keep.
+  - `class_cell_on_record`: a moved face's cell against the kept record.
+    Two planes: the kept plane's offset, affine in the point, read at
+    each vertex and, per certified edge, a line at its carrier's two ends
+    (read off the plane's origin, as the vertices are), any other kind at
+    the larger magnitude of the ends of its range over the edge's cover
+    (`topo::edge_cover`, `Cover::range_along`; the in-plane census reads
+    an edge's standing the same two ways), so the reading bounds the face's whole
+    region (its boundary bounds an affine function over it); an edge with
+    no cover is not decided (`ClassUnread::EdgeUnbounded`). Curved: a vertex or a certified
+    edge's interior certification sample, by
+    `geom_brep::implicit_residual` (the signed distance to first order
+    near the carrier).
+  - `class_description_on_record`: two planes, the moved face's own
+    plane's offset less the kept plane's (the own chart turned where the
+    two face apart), affine in the point, read at the same vertices and
+    edge bounds as the cell reading, so it bounds the difference on the
+    whole region. A second spelling of `carrier_eq`'s plane-pair bound
+    (`plane_pair_bound`), read over the face's boundary rather than a
+    ball: the boundary is the tighter reach, and a ball would read a
+    plane pair's tilt at the ball's radius rather than at the face.
+  - `class_description_over_region`: two descriptions of one curved
+    kind, the displacement's closed-form upper bound between them over
+    the ball holding the moved face (its cover's ball,
+    `topo::cover::face_cover`, as the face-pair door reads a face), through
+    `geom_brep::carrier_eq::displacement_over`. **Margin derivation**,
+    each term a length, so the sum is: spheres, `‖c₁ − c₂‖ + |r₁ − r₂|`;
+    cylinders, the second axis's offset from the first at the foot `p` of
+    the ball's centre on it, plus the axes' chord (`line_tilt`) levered
+    at the ball's reach from `p` or from its foot on the first axis,
+    whichever is farther, plus `|r₁ − r₂|`; cones, `‖apex₁ − apex₂‖` plus
+    the chord and the half-angles' difference levered at the reach from
+    either apex, only where the axes stand within a right angle (below).
+    These are `carrier_eq`'s `reading` arms, the same bound
+    the face-pair door decides a coincidence on over both faces' ball
+    (`carrier_*_reach`). Tori take `TorusDisplacement::upper` (the
+    centre separation, the major-radius difference and the axes' chord
+    levered at the larger major radius, plus the minor-radius
+    difference), which holds at every point of both tori, so it reads no
+    ball and needs no shared axis. At `f64` each is the bound to
+    rounding; at an enclosure scalar its upper end is certified.
+    A pair of two kinds, or a spline or fitted surface, has no bound and
+    is not decided: the class refuses `ClassReading::Unread`
+    (`ClassUnread::TwoKinds`, `ClassUnread::NoBound`; a face whose ball
+    does not read, `ClassUnread::RegionUnread`).
+  - `class_cone_axes_acute` (`geom_brep::carrier_eq::displacement_over`):
+    the cosine of two cones' axes, `a₁·a₂`, decided Positive at
+    `Band::rounding()`. The cone bound measures the axes' tilt as a
+    line's chord, `min(‖a₁ − a₂‖, ‖a₁ + a₂‖)`, which is a cone's only
+    where the axes stand within a right angle: opposite nappes read 0
+    against a true distance of the cone's whole reach. Not Positive (a
+    right angle or past it, or the cosine within rounding of 0), the
+    pair has no bound and the class refuses `ClassUnread::NoBound`.
+    Dimensionless (a cosine of two unit axes), so the band is rounding's,
+    not the run's.
+
+  Each decides Zero or not: Zero holds the record; definite or in band
+  refuses the class typed (`ClassUnheld`), the input to blame, and no
+  reading names a defect. Not `decide_flagged` sites;
+  `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
+  `editor-core` whose glue keeps one record.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
