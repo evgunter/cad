@@ -2724,7 +2724,7 @@ where
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
         let at_floor = |c: Cell, w: &Window<'_, T>| {
-            below_floor(w, c.u, c.v, f64::from(walk.budgets.max_cell_depth) - 1.0)
+            below_floor(w, c.u, c.v, i64::from(walk.budgets.max_cell_depth) - 1)
         };
         let probe_here = pair.fresh
             || pair.depth == walk.budgets.max_cell_depth
@@ -5864,7 +5864,7 @@ fn halves<T: Real>(
     };
     if ranges
         .iter()
-        .any(|&(u, v)| below_floor(root, u, v, f64::from(floor)))
+        .any(|&(u, v)| below_floor(root, u, v, i64::from(floor)))
     {
         return Err(Uncut::Floor);
     }
@@ -5881,7 +5881,7 @@ fn halves<T: Real>(
 /// so a cell halved `halvings` times stands at the floor and not past it
 /// whatever the rounding of its bounds on a window that is not dyadic.
 /// An axis `root` spans no width of counts whole: no cut narrows it.
-fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halvings: f64) -> bool {
+fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halvings: i64) -> bool {
     let share = |(lo, hi): (f64, f64), (rlo, rhi): (f64, f64)| {
         if rhi > rlo {
             (hi - lo) / (rhi - rlo)
@@ -5889,7 +5889,10 @@ fn below_floor<T: Real>(root: &Window<'_, T>, u: (f64, f64), v: (f64, f64), halv
             1.0
         }
     };
-    share(u, root.u) * share(v, root.v) < (-halvings - 0.5).exp2()
+    // `2^-halvings`, exact; past the exponent range it is 0 (or
+    // infinite), which no area is under (or every area is).
+    let floor = 0.5f64.powi(i32::try_from(halvings).unwrap_or(i32::MAX));
+    share(u, root.u) * share(v, root.v) < floor * core::f64::consts::FRAC_1_SQRT_2
 }
 
 // ------------------------------------------------------ the lane door
