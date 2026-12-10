@@ -51223,24 +51223,15 @@ mod focal_rows {
         /// The section plane's value at the chart point: positive past
         /// the section from the apex. Independent of every row.
         fn g(&self, u: f64, v: f64) -> f64 {
-            let (a, b) = (
-                ALPHA.cos() * self.tilt.cos(),
-                ALPHA.sin() * self.tilt.sin(),
-            );
+            let (a, b) = (ALPHA.cos() * self.tilt.cos(), ALPHA.sin() * self.tilt.sin());
             v * (a + b * (u - self.u0).cos()) - 1.0
         }
         fn grad(&self, u: f64, v: f64) -> (f64, f64) {
-            let (a, b) = (
-                ALPHA.cos() * self.tilt.cos(),
-                ALPHA.sin() * self.tilt.sin(),
-            );
+            let (a, b) = (ALPHA.cos() * self.tilt.cos(), ALPHA.sin() * self.tilt.sin());
             (-v * b * (u - self.u0).sin(), a + b * (u - self.u0).cos())
         }
         fn curve_v(&self, u: f64) -> f64 {
-            let (a, b) = (
-                ALPHA.cos() * self.tilt.cos(),
-                ALPHA.sin() * self.tilt.sin(),
-            );
+            let (a, b) = (ALPHA.cos() * self.tilt.cos(), ALPHA.sin() * self.tilt.sin());
             1.0 / (a + b * (u - self.u0).cos())
         }
     }
@@ -51533,9 +51524,8 @@ mod focal_rows {
                                     );
                                     let ps = rv_piece(&s, &same.b, &local, 2, cell.0, cell.1);
                                     let po = rv_piece(&s, &other.b, &local, 2, cell.0, cell.1);
-                                    let read = |p: &Piece<'_>| {
-                                        matches!(seam_read(p), Ok((Some(_), None)))
-                                    };
+                                    let read =
+                                        |p: &Piece<'_>| matches!(seam_read(p), Ok((Some(_), None)));
                                     if read(&a) && read(&ps) {
                                         both_read += 1;
                                     }

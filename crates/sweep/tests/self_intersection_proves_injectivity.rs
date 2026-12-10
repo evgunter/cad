@@ -11780,8 +11780,7 @@ fn rv_probe_the_moved_cut_cones_are_the_convex_halves_an_integral_says() {
             ),
             tol(),
         );
-        let normal =
-            geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
+        let normal = geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
         let plane = SplitPlane {
             origin: Point3::new(0.0, q, 0.0),
             normal: geom_core::UnitVec3::new(normal, topo::POSE_UNIT_NORM, band())
