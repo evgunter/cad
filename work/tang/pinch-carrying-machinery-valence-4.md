@@ -289,7 +289,7 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
 - **Retired:** `rim_clear`, the reflex-rim refusal, the "no two germs"
   refusal, and `NodeWhy::OnBoundary`. What still refuses has its own
   reason: `CurvedNeighbour`, `TangentNeighbour`, `Corner`,
-  `CoplanarCaps`, `TangentRims`, `EdgesInOneSector`, `SeamAlongTrace`, `TwoVertices` and
+  `CoplanarCaps`, `TangentRims`, `EdgesInOneSector`, `TwoVertices` and
   `ContactsPastNode` (the claim pass's), `UntaggedBoundary` (the
   untagged edge along a branch), beside `Unplaced`, `EdgeAlongBranch`
   and `GermOnNode`, which is untouched. No row reaches four of them
@@ -300,10 +300,16 @@ cap, convex or reflex, clear or crossed (Ev's design, PR 8818).
   partner's rim cuts takes the side of the partner's cap the sweep read
   where it split the seam at the node (`reduce::LineSides`). The steep
   end, the steep foot, the steep mouth's two rims and the mouth and foot
-  at `z = y/2` answer as with the seams off. Not built: a seam lying
-  along the partner's trace, the square mouth and the foot as extruded,
-  which refuses its own reason, `SeamAlongTrace`
-  (`a-seam-along-the-partners-trace-at-a-node-is-unbuilt`, P1).
+  at `z = y/2` answer as with the seams off.
+- **A seam along the partner's trace** (U2f, branch
+  `tang/pinch-u2f-trace`). A line the sweep read lying in the partner's
+  cap is on its bound: it folds (`sectors::fold_on_bound`), and the
+  germ beside it names it (`Locus::OnEdge`), so the trace is the seam's
+  own piece. The square mouth and the foot as extruded answer every op
+  as with the seams off, against a rod about `y` through and capped
+  either side, a foot about `y` and the obliquely capped rod. Several
+  struts of a node site's fan in one corner hang in their arcs' order,
+  as a ring's root struts do. `EdgeAlongBranch` keeps its refusal.
 - **What builds** (`sweep/tests/rim_star_nodes.rs`), seams off the
   nodes, and at them where the bullet above says: the square mouth,
   the foot, the steep end and the steep foot against a rod through and

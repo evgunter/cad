@@ -2039,6 +2039,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         ) -> Result<SectionPick, BooleanError>,
         &dyn Fn(
             (crate::entity::FaceKey, crate::entity::FaceKey),
+            (super::Locus, super::Locus),
             Point3<T>,
             Vec3<T>,
         ) -> Result<SectionPick, BooleanError>,
@@ -2225,10 +2226,10 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                     .iter()
                     .filter(|e| e.real)
                     .map(|e| {
-                        let class = if e.inside {
-                            SideCode::In
-                        } else {
-                            SideCode::Out
+                        let class = match (e.on, e.inside) {
+                            (true, _) => SideCode::On,
+                            (false, true) => SideCode::In,
+                            (false, false) => SideCode::Out,
                         };
                         (e.he, class)
                     })
@@ -2256,24 +2257,39 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         return Ok(out);
     }
     let rays = node.rays();
-    let face_on = |fan: &Option<Fan>, lead, g: NodeGerm| match fan {
-        Some(fan) => fan.face_of(g).ok_or(invariant(
+    // A germ's face in each operand, and its cell there: the edge it runs
+    // along where it lies beside an edge on the partner's bound, as every
+    // other site names it (`sectors::germ_locus`), else inside the face.
+    let cell_on = |fan: &Option<Fan>,
+                   body: &Body<T>,
+                   lead: crate::entity::FaceKey,
+                   g: NodeGerm|
+     -> Result<(crate::entity::FaceKey, super::Locus), BooleanError> {
+        let Some(fan) = fan else {
+            return Ok((lead, super::Locus::InFace(lead)));
+        };
+        let (face, along) = fan.face_of(g).ok_or(invariant(
             "a node's germ is held by one operand's star alone",
-        )),
-        None => Ok(lead),
-    };
-    let cells = |faces: (crate::entity::FaceKey, crate::entity::FaceKey)| {
-        (
-            faces,
-            (super::Locus::InFace(faces.0), super::Locus::InFace(faces.1)),
-        )
+        ))?;
+        let locus = match along {
+            Some(he) => super::sectors::germ_along(
+                body.get_half_edge(he)
+                    .ok_or(invariant("a node's germ runs along no edge of its star"))?
+                    .edge,
+            ),
+            None => super::Locus::InFace(face),
+        };
+        Ok((face, locus))
     };
     let mut germs: BTreeMap<NodeGerm, Germ<T>> = BTreeMap::new();
     for g in runs.iter().flat_map(|&(s, e)| [s, e]) {
         if germs.contains_key(&g) {
             continue;
         }
-        let faces = (face_on(&fans.0, lead.0, g)?, face_on(&fans.1, lead.1, g)?);
+        let (fa, la) = cell_on(&fans.0, &*a, lead.0, g)?;
+        let (fb, lb) = cell_on(&fans.1, &*b, lead.1, g)?;
+        let faces = (fa, fb);
+        let cells = |faces| (faces, (la, lb));
         let germ: Germ<T> = match g {
             NodeGerm::OnRay(i) => (cells(faces), Leaned::upright(rays[i]), arc(i, faces)?),
             NodeGerm::Trace(x, q) => {
@@ -2287,7 +2303,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir),
-                    trace(faces, point, dir)?,
+                    trace(faces, (la, lb), point, dir)?,
                 )
             }
             NodeGerm::CapLine => {
@@ -2363,12 +2379,10 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     };
     let a_vertex = match (&sides.0, &fans.0, &fan_arcs.0) {
         (&NodeSide::Site(v, _), Some(fan), Some(arcs)) => {
-            for &(run, arc) in arcs {
-                let site =
-                    crate::star::arc_site(&*a, v, &fan.entries, arc, || format!("node run {run}"));
-                let mint = a.mev_null_run(site, run_side)?;
-                a_minted(run, mint, site.dangling());
-            }
+            fan.hang(a, v, arcs, run_side, |run, mint, dangling| {
+                a_minted(run, mint, dangling);
+                Ok(())
+            })?;
             v
         }
         // No vertex of A's there: a ring vertex, its struts hung by the
@@ -2414,18 +2428,15 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 NodeSide::Site(va, _) => PairSite::VertexVertex(super::VvContact { a: va, b: v }),
                 NodeSide::Lone(face) => PairSite::VertexBOnFaceA(VfContact { vertex: v, face }),
             };
-            for &(run, arc) in arcs {
-                let site =
-                    crate::star::arc_site(&*b, v, &fan.entries, arc, || format!("node run {run}"));
-                let mint = b.mev_null_run(site, NewVertexSide::Below)?;
-                out.edges
-                    .push(record(Operand::B, run, mint, site.dangling()));
+            fan.hang(b, v, arcs, NewVertexSide::Below, |run, mint, dangling| {
+                out.edges.push(record(Operand::B, run, mint, dangling));
                 out.pairs.push(NullEdgePairRecord {
                     a_edge: a_edge(run)?,
                     b_edge: mint.created.edge,
                     site: site_of_pair,
                 });
-            }
+                Ok(())
+            })?;
             if let NodeSide::Lone(face) = sides.0 {
                 out.ring = Some(PierceRingRecord {
                     operand: Operand::A,
@@ -2515,6 +2526,9 @@ struct FanEntry {
     inside: bool,
     /// Whether it lies where a run does.
     moved: bool,
+    /// Whether it is an edge lying on the partner's bound, `inside` its
+    /// fold.
+    on: bool,
 }
 
 impl crate::star::Member for FanEntry {
@@ -2643,35 +2657,71 @@ struct Fan {
     /// of a corner between two of them the partner's material sees as
     /// one.
     entries: Vec<FanEntry>,
-    /// Each germ of the star, the entry it comes before, and the face of
-    /// the operand's that holds it.
-    germs: Vec<(NodeGerm, usize, crate::entity::FaceKey)>,
+    /// Each germ of the star, the entry it comes before, the face of the
+    /// operand's that holds it, and the edge it runs along, if any.
+    germs: Vec<FanGerm>,
+}
+
+/// A germ of a node site's star: the entry it comes before, the face of
+/// the operand's that holds it, and the edge it runs along where it lies
+/// beside an edge on the partner's bound.
+#[derive(Clone, Copy, Debug)]
+struct FanGerm {
+    germ: NodeGerm,
+    before: usize,
+    face: crate::entity::FaceKey,
+    along: Option<HalfEdgeKey>,
+}
+
+/// **An edge of a node site's star against the partner's material**:
+/// its class and its side of the partner's cap where that was read, or
+/// on the partner's bound, lying in its cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EdgeClass {
+    Read(bool, Option<bool>),
+    On,
+}
+
+impl EdgeClass {
+    /// The class and cap side as read; an edge on the bound has neither
+    /// until [`sectors::fold_on_bound`](super::sectors::fold_on_bound)
+    /// classes it.
+    fn read(self) -> (bool, Option<bool>) {
+        match self {
+            Self::Read(inside, cap) => (inside, cap),
+            Self::On => (false, None),
+        }
+    }
 }
 
 impl Fan {
     /// The germ coming before entry `k`.
     fn germ_at(&self, k: usize) -> Option<NodeGerm> {
-        self.germs.iter().find(|g| g.1 == k).map(|g| g.0)
+        self.germs.iter().find(|g| g.before == k).map(|g| g.germ)
     }
 
-    /// The face of the operand's that holds germ `g`.
-    fn face_of(&self, g: NodeGerm) -> Option<crate::entity::FaceKey> {
-        self.germs.iter().find(|x| x.0 == g).map(|x| x.2)
+    /// The face of the operand's that holds germ `g`, and the edge it runs
+    /// along, if any.
+    fn face_of(&self, g: NodeGerm) -> Option<(crate::entity::FaceKey, Option<HalfEdgeKey>)> {
+        self.germs
+            .iter()
+            .find(|x| x.germ == g)
+            .map(|x| (x.face, x.along))
     }
 
     /// Each arc of the fan a run of `runs` moves, with the run's index,
-    /// in the order their null edges are minted: an arc holding no edge
-    /// first. Its strut hangs in the corner after an edge
+    /// in the order their null edges are minted ([`Self::hang`]): an arc
+    /// holding no edge first. Its strut hangs in the corner after an edge
     /// ([`crate::star::arc_site`]), which may be an edge another run
     /// moves to its copy, so it is hung while that edge still leaves the
     /// vertex; a run that moves edges reads its fan in the body as it
-    /// then stands.
+    /// then stands. Several arcs holding no edge in one corner come last
+    /// in the orbit's order first.
     ///
     /// # Errors
     ///
     /// [`BooleanError::ClassificationInvariant`] where the fan's arcs are
-    /// not the runs': an arc that does not end at the two germs of one,
-    /// or two arcs holding no edge in one corner.
+    /// not the runs': an arc that does not end at the two germs of one.
     fn arcs(
         &self,
         runs: &[(NodeGerm, NodeGerm)],
@@ -2696,16 +2746,66 @@ impl Fan {
                 .ok_or(torn("a node site's fan parts where the node's runs do not"))?;
             out.push((run, arc));
         }
-        let holds_an_edge =
-            |arc: &crate::star::Run| (0..arc.len).any(|j| self.entries[(arc.start + j) % n].real);
-        let mut bare = BTreeSet::new();
-        for (_, arc) in out.iter().filter(|(_, arc)| !holds_an_edge(arc)) {
-            if !bare.insert(self.entries[arc.start].he) {
-                return Err(torn("two runs of a node site's fan hang in one corner"));
-            }
-        }
-        out.sort_by_key(|(_, arc)| holds_an_edge(arc));
+        // An arc's corner is the one after the real entry at or before
+        // its start; its place there, the stand-ins between them.
+        let place = |arc: &crate::star::Run| {
+            (0..n)
+                .find(|&j| self.entries[(arc.start + n - j) % n].real)
+                .unwrap_or(n)
+        };
+        out.sort_by_key(|(_, arc)| (self.holds_an_edge(arc), core::cmp::Reverse(place(arc))));
         Ok(out)
+    }
+
+    /// Whether the arc `arc` holds an edge of the star.
+    fn holds_an_edge(&self, arc: &crate::star::Run) -> bool {
+        let n = self.entries.len();
+        (0..arc.len).any(|j| self.entries[(arc.start + j) % n].real)
+    }
+
+    /// **The struts of `arcs` ([`Self::arcs`]) hung at `vertex` of
+    /// `body`**, each run on `run_side`, `minted` seeing each with its
+    /// run and whether it dangles. The arcs holding no edge in one corner
+    /// come last-in-orbit first ([`Self::arcs`]): the first hangs before
+    /// the corner's next edge, and each later one before the strut hung
+    /// just before it in that corner, so struts in one corner stand in
+    /// the order of their arcs.
+    ///
+    /// # Errors
+    ///
+    /// The mint's, and `minted`'s.
+    fn hang<T: Decide>(
+        &self,
+        body: &mut Body<T>,
+        vertex: VertexKey,
+        arcs: &[(usize, crate::star::Run)],
+        run_side: NewVertexSide,
+        mut minted: impl FnMut(usize, crate::star::NullRunMint, bool) -> Result<(), BooleanError>,
+    ) -> Result<(), BooleanError> {
+        let mut hung: BTreeMap<HalfEdgeKey, HalfEdgeKey> = BTreeMap::new();
+        for &(run, arc) in arcs {
+            let corner = self.entries[arc.start].he;
+            let bare = !self.holds_an_edge(&arc);
+            let site = match hung.get(&corner) {
+                Some(&before) if bare => body.strut_before(before, crate::star::TipSide::Run),
+                _ => crate::star::arc_site(&*body, vertex, &self.entries, arc, || {
+                    format!("node run {run}")
+                }),
+            };
+            let mint = body.mev_null_run(site, run_side)?;
+            if bare {
+                let created = mint.created;
+                let leaving = [created.he_plus, created.he_minus]
+                    .into_iter()
+                    .find(|&he| body.get_half_edge(he).is_some_and(|h| h.start == vertex))
+                    .ok_or(BooleanError::ClassificationInvariant {
+                        what: "a node run's strut leaves no half at its vertex",
+                    })?;
+                hung.insert(corner, leaving);
+            }
+            minted(run, mint, site.dangling())?;
+        }
+        Ok(())
     }
 }
 
@@ -2912,6 +3012,12 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///   side of the half it lies in. A half of this operand's own rim reads
 ///   that from the caps' line (`own_rim_cap`, [`rim_half_in_cap`]), and a
 ///   line from the sweep's split of it at the node (`line_cap`).
+/// - A line the sweep read lying in the partner's cap plane, where the
+///   cap's side would decide its class, is on the partner's bound: it
+///   splits its sector into the halves either side of the cap, and
+///   joins the inside run unless both are outside
+///   ([`fold_on_bound`](super::sectors::fold_on_bound)). A germ beside it
+///   runs along it, and names it ([`FanGerm::along`]).
 /// - The cap takes one side of the partner's wall beside its rim halves
 ///   (each half's) and another across its interior (the senses'), with
 ///   the partner's cap's side split by the caps' line.
@@ -2923,12 +3029,14 @@ fn orbit_step(q: usize, along: bool) -> usize {
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in one
-/// sector, or an edge neither a half of this operand's rim nor a line
-/// the sweep read a side of in a sector the partner's rim cuts, where the
-/// halves' classes differ. [`BooleanError::ClassificationInvariant`]
-/// where the star's orbit does not turn through the sectors once, or
-/// the class changes where no face pair cuts.
+/// - [`BooleanError::NodeUnbuilt`] (`EdgesInOneSector`): every edge in
+///   one sector; or, in a sector the partner's rim cuts whose halves'
+///   classes differ, an edge that is not a half of this operand's rim
+///   and not a line the sweep read on one side of the partner's cap or
+///   lying in it.
+/// - [`BooleanError::ClassificationInvariant`]: the star's orbit does not
+///   turn through the sectors once, or the class changes where no face
+///   pair cuts.
 #[allow(clippy::type_complexity)]
 fn site_fan<T: Decide>(
     operand: Operand,
@@ -2973,7 +3081,10 @@ fn site_fan<T: Decide>(
     // An edge's class, and its side of the partner's cap where read: a
     // whole sector's, a half of this operand's rim's off the caps' line,
     // or a line's as the sweep split it at the node.
-    let edge_class = |k: usize| -> Result<(bool, Option<bool>), BooleanError> {
+    // A line the sweep read lying in the partner's cap plane, where the
+    // cap's side decides the class, is on the partner's bound: it is the
+    // partner's trace there.
+    let edge_class = |k: usize| -> Result<EdgeClass, BooleanError> {
         let (he, q, _) = reals[k % n];
         let rim_half = is_cap(k) || is_cap(k + n - 1);
         let line = line_cap(he);
@@ -2986,11 +3097,11 @@ fn site_fan<T: Decide>(
             });
         let w = wall_in(q);
         match cap {
-            Some(c) => Ok((material(w, c), Some(c))),
-            None if material(w, true) == material(w, false) => Ok((material(w, true), None)),
-            None if line == Some(Sign::Zero) => {
-                Err(unbuilt(super::NodeWhy::SeamAlongTrace(operand)))
+            Some(c) => Ok(EdgeClass::Read(material(w, c), Some(c))),
+            None if material(w, true) == material(w, false) => {
+                Ok(EdgeClass::Read(material(w, true), None))
             }
+            None if line == Some(Sign::Zero) => Ok(EdgeClass::On),
             None => Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand))),
         }
     };
@@ -3008,6 +3119,9 @@ fn site_fan<T: Decide>(
         return Err(unbuilt(super::NodeWhy::EdgesInOneSector(operand)));
     }
     let mut items: Vec<(FanEntry, Option<(NodeGerm, crate::entity::FaceKey)>)> = Vec::new();
+    // The entries of edges on the partner's bound, classed once their
+    // neighbours are.
+    let mut on = Vec::new();
     let mut ray_seen = [false; 4];
     let mut pending = None;
     for (k, &(he, q, corner)) in reals.iter().enumerate() {
@@ -3017,10 +3131,17 @@ fn site_fan<T: Decide>(
             real,
             inside,
             moved: moved(inside),
+            on: false,
         };
-        let (inside, cap_here) = edge_class(k)?;
+        let here = edge_class(k)?;
+        if here == EdgeClass::On {
+            on.push(items.len());
+        }
+        let (inside, cap_here) = here.read();
         items.push((entry(true, inside), pending.take()));
-        let (_, cap_next) = edge_class(k + 1)?;
+        let there = edge_class(k + 1)?;
+        let cap_next = there.read().1;
+        let (on_here, on_next) = (here == EdgeClass::On, there == EdgeClass::On);
         match corner {
             NodeCorner::Cap(cap, _) => {
                 let rim = star
@@ -3054,7 +3175,7 @@ fn site_fan<T: Decide>(
                     // No ray between the two edges; the partner's rim
                     // passes between them where they lie on its cap's two
                     // sides.
-                    if cap_here != cap_next {
+                    if cap_here != cap_next || on_here || on_next {
                         pending = traced(q);
                     }
                     continue;
@@ -3063,8 +3184,7 @@ fn site_fan<T: Decide>(
                 // partner's rim crosses between.
                 let to = orbit_step(q, along);
                 if sector_cap(q).is_none()
-                    && let Some(c) = cap_here
-                    && c != half_cap(to)
+                    && (on_here || cap_here.is_some_and(|c| c != half_cap(to)))
                 {
                     items.push((entry(false, material(wall_in(q), half_cap(to))), traced(q)));
                 }
@@ -3082,8 +3202,7 @@ fn site_fan<T: Decide>(
                         // The next edge's sector up to it.
                         pending = crossed;
                         if sector_cap(to).is_none()
-                            && let Some(c) = cap_next
-                            && c != half_cap(from)
+                            && (on_next || cap_next.is_some_and(|c| c != half_cap(from)))
                         {
                             items.push((
                                 entry(false, material(wall_in(to), half_cap(from))),
@@ -3116,6 +3235,23 @@ fn site_fan<T: Decide>(
         ));
     }
     let m = items.len();
+    // An edge on the partner's bound joins the inside run unless both its
+    // neighbours lie outside (`sectors::fold_on_bound`); each neighbour is
+    // a part of its sector on one side of the partner's cap.
+    let code = |inside: bool| if inside { SideCode::In } else { SideCode::Out };
+    for &k in &on {
+        let (before, after) = (items[(k + m - 1) % m].0, items[(k + 1) % m].0);
+        if on.contains(&((k + m - 1) % m)) || on.contains(&((k + 1) % m)) {
+            return Err(invariant(
+                "two edges of a node site on the partner's bound stand side by side",
+            ));
+        }
+        let inside =
+            super::sectors::fold_on_bound(code(before.inside), code(after.inside)) == SideCode::In;
+        items[k].0.inside = inside;
+        items[k].0.moved = moved(inside);
+        items[k].0.on = true;
+    }
     let mut germs = Vec::new();
     for k in 0..m {
         if items[(k + m - 1) % m].0.inside == items[k].0.inside {
@@ -3126,10 +3262,20 @@ fn site_fan<T: Decide>(
                 "a node site's partner side changes where no face pair cuts",
             ));
         };
-        if germs.iter().any(|&(g, _, _)| g == germ) {
+        if germs.iter().any(|g: &FanGerm| g.germ == germ) {
             return Err(invariant("a node site's star holds one germ twice"));
         }
-        germs.push((germ, k, face));
+        // A germ beside an edge on the partner's bound runs along it.
+        let along = [k, (k + m - 1) % m]
+            .into_iter()
+            .find(|j| on.contains(j))
+            .map(|j| items[j].0.he);
+        germs.push(FanGerm {
+            germ,
+            before: k,
+            face,
+            along,
+        });
     }
     Ok(Fan {
         entries: items.into_iter().map(|(e, _)| e).collect(),
@@ -5876,6 +6022,211 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **Two arcs holding no edge in one corner hang in their order**
+    /// ([`Fan::arcs`], [`Fan::hang`]): at a cube's corner, a fan whose two
+    /// runs are each one stand-in in the corner after the same edge, the
+    /// first nearer it. The later arc is hung first, before the next
+    /// edge, and the earlier before its strut, so the struts stand in the
+    /// corner in their arcs' order and neither mint finds its corner
+    /// moved.
+    #[test]
+    fn two_bare_arcs_in_one_corner_hang_in_their_order() {
+        let cube = crate::test_support_fixtures::prism::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            geom_core::Tol::witness(),
+        );
+        let mut body = cube.body;
+        let v = cube.bottom[0];
+        let first = body
+            .half_edges()
+            .find(|(_, h)| h.start == v)
+            .map(|(k, _)| k)
+            .unwrap();
+        let second = body.orbit_step(first).unwrap();
+        let third = body.orbit_step(second).unwrap();
+        assert_eq!(
+            body.orbit_step(third),
+            Some(first),
+            "a cube's corner has three edges"
+        );
+        let entry = |he, real, moved| FanEntry {
+            he,
+            real,
+            inside: moved,
+            moved,
+            on: false,
+        };
+        let face = crate::entity::FaceKey::default();
+        let germ = |i, before| FanGerm {
+            germ: NodeGerm::OnRay(i),
+            before,
+            face,
+            along: None,
+        };
+        let fan = Fan {
+            entries: vec![
+                entry(first, true, false),
+                entry(first, false, true),
+                entry(first, false, false),
+                entry(first, false, true),
+                entry(second, true, false),
+                entry(third, true, false),
+            ],
+            germs: vec![germ(0, 1), germ(1, 2), germ(2, 3), germ(3, 4)],
+        };
+        let runs = [
+            (NodeGerm::OnRay(0), NodeGerm::OnRay(1)),
+            (NodeGerm::OnRay(2), NodeGerm::OnRay(3)),
+        ];
+        let arcs = fan.arcs(&runs).unwrap();
+        assert_eq!(
+            arcs.iter().map(|&(run, _)| run).collect::<Vec<_>>(),
+            [1, 0],
+            "the later arc in the corner first"
+        );
+        let mut struts = BTreeMap::new();
+        fan.hang(
+            &mut body,
+            v,
+            &arcs,
+            NewVertexSide::Above,
+            |run, mint, dangling| {
+                assert!(dangling, "run {run}'s strut dangles");
+                struts.insert(run, [mint.created.he_plus, mint.created.he_minus]);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let struts: BTreeMap<usize, Option<HalfEdgeKey>> = struts
+            .into_iter()
+            .map(|(run, halves)| {
+                let leaving = halves
+                    .into_iter()
+                    .find(|&he| body.get_half_edge(he).is_some_and(|h| h.start == v));
+                (run, leaving)
+            })
+            .collect();
+        let after_first: Vec<_> = core::iter::successors(Some(first), |&he| body.orbit_step(he))
+            .skip(1)
+            .take(3)
+            .map(Some)
+            .collect();
+        assert_eq!(
+            after_first,
+            [struts[&0], struts[&1], Some(second)],
+            "the corner after the first edge holds run 0's strut, run 1's, then the next edge"
+        );
+    }
+
+    /// **A line lying in the partner's cap is on its bound**: a rod's two
+    /// seam halves at a node, each lying along the trace in a sector the
+    /// partner's rim cuts, over every gap, rim kind, sense and operand.
+    /// Where the partner's wall leaves its class to the cap, each is `on`
+    /// and folds by [`super::super::sectors::fold_on_bound`] between the
+    /// halves of its sector either side of the cap;
+    /// a germ beside it runs along it; and the fan has a germ along a
+    /// seam in some pose of each rim kind.
+    #[test]
+    fn a_line_lying_in_the_partners_cap_folds_and_names_its_germ() {
+        use slotmap::KeyData;
+        let face = crate::entity::FaceKey::default();
+        let he = |k: u64| HalfEdgeKey::from(KeyData::from_ffi((1 << 32) | k));
+        let mut along_seen = [false; 2];
+        for gap in 0..4 {
+            for convex in [true, false] {
+                let partner = Rim::<f64> {
+                    gap,
+                    cap: face,
+                    normal: Vec3::new(0.0, 0.0, 1.0),
+                    convex,
+                    halves: [(0, Vec3::new(0.0, 1.0, 0.0)); 2],
+                    straight: false,
+                };
+                let seams = [he(1), he(2)];
+                let star = SiteStar::<f64> {
+                    reals: vec![
+                        (seams[0], (gap + 1) % 4, NodeCorner::Wall(face)),
+                        (seams[1], (gap + 3) % 4, NodeCorner::Wall(face)),
+                    ],
+                    rim: None,
+                };
+                for (operand, along, agree, sectors) in [Operand::A, Operand::B]
+                    .into_iter()
+                    .flat_map(|o| [true, false].map(|a| (o, a)))
+                    .flat_map(|(o, a)| [true, false].map(|g| (o, a, g)))
+                    .flat_map(|(o, a, g)| [[0, 2], [1, 3]].map(|s| (o, a, g, s)))
+                {
+                    let cut = format!(
+                        "{operand:?}, gap {gap}, convex {convex}, along {along}, agree {agree}, \
+                         runs {sectors:?}"
+                    );
+                    let fan = site_fan(
+                        operand,
+                        &star,
+                        Some(partner),
+                        (&|_| None, &|h| seams.contains(&h).then_some(Sign::Zero)),
+                        (face, face),
+                        (along, agree, sectors),
+                    )
+                    .unwrap_or_else(|e| panic!("{cut}: {e:?}"));
+                    let m = fan.entries.len();
+                    let code = |e: &FanEntry| {
+                        if e.inside {
+                            SideCode::In
+                        } else {
+                            SideCode::Out
+                        }
+                    };
+                    for (k, e) in fan.entries.iter().enumerate() {
+                        if !e.real {
+                            continue;
+                        }
+                        // On where the cap decides: inside the partner's
+                        // wall across a convex rim, outside across a reflex.
+                        let q = star.reals.iter().find(|r| r.0 == e.he).unwrap().1;
+                        let cap_decides = wall_inside(operand, q, sectors, agree) == convex;
+                        assert_eq!(e.on, cap_decides, "{cut}: whether the seam half {k} is on");
+                        if !e.on {
+                            continue;
+                        }
+                        let (before, after) =
+                            (&fan.entries[(k + m - 1) % m], &fan.entries[(k + 1) % m]);
+                        assert!(
+                            !before.real && !after.real && code(before) != code(after),
+                            "{cut}: the seam half {k} parts its sector across the cap"
+                        );
+                        assert_eq!(
+                            code(e),
+                            super::super::sectors::fold_on_bound(code(before), code(after)),
+                            "{cut}: the seam half {k} folds"
+                        );
+                    }
+                    for g in &fan.germs {
+                        let beside = [g.before, (g.before + m - 1) % m]
+                            .into_iter()
+                            .find(|&j| fan.entries[j].on)
+                            .map(|j| fan.entries[j].he);
+                        assert_eq!(g.along, beside, "{cut}: {:?}'s edge", g.germ);
+                        if g.along.is_some() {
+                            assert!(
+                                matches!(g.germ, NodeGerm::Trace(o, _) if o == operand.other()),
+                                "{cut}: a germ along a seam is the partner's trace, got {:?}",
+                                g.germ
+                            );
+                            along_seen[usize::from(convex)] = true;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            along_seen,
+            [true, true],
+            "a germ runs along a seam beside a reflex and a convex rim"
+        );
     }
 
     /// **A rimless site with every edge in one sector refuses by name.**
