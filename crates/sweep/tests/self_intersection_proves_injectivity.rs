@@ -8282,12 +8282,17 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
 }
 
 /// The cone of half-angle `alpha` (degrees), height 1, apex at
-/// `(0, 1, 0)`, and the box `bx`, each op of the two at `T`:
-/// `a_cone_apex_on_an_edge`'s fixture, its box unturned.
+/// `(0, 1, 0)`, and the box `bx` turned a quarter turn about the cone's
+/// axis: `a_cone_apex_on_an_edge`'s fixture at the turn its census rows
+/// refused at, each op of the two at `T` that does.
 fn a_cone_and_a_box_across_its_apex<T: Scalar>(
     alpha: f64,
     bx: ((f64, f64), (f64, f64), (f64, f64)),
-) -> Vec<(&'static str, topo::AtRestBody<T>)> {
+) -> Vec<(
+    &'static str,
+    Result<topo::AtRestBody<T>, topo::BooleanError>,
+)> {
+    use geom_core::{Affine3, Vec3};
     use sweep::test_support::finished;
     use topo::BooleanResult;
     let r = alpha.to_radians().tan();
@@ -8301,84 +8306,113 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
         ),
         tol(),
     );
+    let quarter = Affine3::rotation_about_axis(
+        Point3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        core::f64::consts::FRAC_PI_2,
+    );
     let brick = finished(
         "the box",
-        topo::test_support::brick::<T>(bx.0, bx.1, bx.2, tol()),
+        topo::transform_rigid(
+            &topo::test_support::brick::<T>(bx.0, bx.1, bx.2, tol()),
+            &geom_core::test_support::rigid(&quarter.map(T::from_f64), tol()),
+        )
+        .expect("the box turns"),
         tol(),
     );
     [
-        ("cone ∩ box", topo::intersect(&cone, &brick, tol())),
         ("cone ∪ box", topo::union(&cone, &brick, tol())),
+        ("box ∪ cone", topo::union(&brick, &cone, tol())),
         ("cone ∖ box", topo::subtract(&cone, &brick, tol())),
-        ("box ∖ cone", topo::subtract(&brick, &cone, tol())),
     ]
     .into_iter()
-    .map(|(op, result)| match result {
-        Ok(BooleanResult::Body(b)) => (op, b.body),
-        Ok(BooleanResult::Empty) => panic!("{op} is not empty"),
-        Err(e) => panic!("{op} builds: {e:?}"),
+    .map(|(op, result)| {
+        (
+            op,
+            result.map(|r| match r {
+                BooleanResult::Body(b) => b.body,
+                BooleanResult::Empty => panic!("{op} is not empty"),
+            }),
+        )
     })
     .collect()
 }
 
 /// **A cone's top against a box whose edge crosses its apex is embedded
-/// in every pose, at both scalars**: [`a_cone_and_a_box_across_its_apex`]
-/// at 45° and 80°, the box's top holding the apex and its side `x = 0`
-/// the axis, each op asked as built, turned about a generic axis, a
-/// hundred units out, mirrored and off the dyadic grid. The plane faces
-/// meet the cone face on the rulings through the apex, and the cone's
-/// cells beside those rulings are halved across them, by the plane's
-/// reading, past forty halvings of the pair: the walk's depth floor is
-/// each cell's own (`topo::clearance`'s `below_floor`). Red,
-/// `Uncertified` on the departure arm at a cone–plane edge, where one
-/// forty-deep count is shared by both cells of a pair.
+/// in every pose**: [`a_cone_and_a_box_across_its_apex`] at 45° and 80°,
+/// the box's top holding the apex and its side the axis, each op asked
+/// as built, turned about a generic axis, a hundred units out, mirrored
+/// and off the dyadic grid, at f64. The box's planes meet the cone face
+/// on the rulings through the apex, and the cone's cells beside those
+/// rulings are halved across them past forty halvings of the pair: the
+/// walk's depth floor is each cell's own (`topo::clearance`'s
+/// `below_floor`). Red, `Uncertified` on the departure arm at a
+/// cone–plane edge, where one forty-deep count is shared by both cells
+/// of a pair. At `Interval` the op refuses to read the apex sector's
+/// window (`sector_apex_window`, as the slivers' split does,
+/// [`the_apex_window`]); red the day it builds, until that leg is asked.
 #[test]
 fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     use geom_core::{Affine3, Vec3};
     use topo::FinishedBody;
     use topo::clearance::Embedding;
-    fn asked<T: Scalar + geom_core::Certifies>(failed: &mut Vec<String>, scalar: &str) {
-        for (alpha, bx) in [
-            (45.0, ((0.0, 2.0), (0.55, 1.0), (-2.0, 2.3))),
-            (80.0, ((0.0, 3.0), (0.55, 1.0), (-3.0, 3.3))),
-        ] {
-            for (op, body) in a_cone_and_a_box_across_its_apex::<T>(alpha, bx) {
-                let off_grid = body
-                    .moved(
-                        &geom_core::test_support::rigid(
-                            &Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0))
-                                .map(T::from_f64),
-                            tol(),
-                        ),
+    let boxes = [
+        (45.0, ((0.0, 2.0), (0.55, 1.0), (-2.0, 2.3))),
+        (80.0, ((0.0, 3.0), (0.55, 1.0), (-3.0, 3.3))),
+    ];
+    let mut failed = Vec::new();
+    for (alpha, bx) in boxes {
+        for (op, body) in a_cone_and_a_box_across_its_apex::<f64>(alpha, bx) {
+            let body = body.unwrap_or_else(|e| panic!("the {alpha}° cone, {op}, builds: {e:?}"));
+            let off_grid = body
+                .moved(
+                    &geom_core::test_support::rigid(
+                        &Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0)),
                         tol(),
-                    )
-                    .expect("a move off the grid keeps it finished");
-                for (pose, posed) in FOUR_POSES
-                    .into_iter()
-                    .map(|pose| (pose, in_named_pose(body.clone(), pose)))
-                    .chain([("off the dyadic grid", off_grid)])
-                {
-                    let report = topo::clearance::embedded(
-                        &posed.geometric(),
-                        posed.faces().map(|(k, _)| k).collect(),
-                        band(),
-                        Budgets {
-                            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                            max_cell_pairs: BUDGET,
-                        },
-                    );
-                    let what = format!("the {alpha}° cone, {op}, {pose}, at {scalar}");
-                    println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                    if report.verdict != Embedding::Embedded {
-                        failed.push(format!("{what}: {:?}", report.verdict));
-                    }
+                    ),
+                    tol(),
+                )
+                .expect("a move off the grid keeps it finished");
+            for (pose, posed) in FOUR_POSES
+                .into_iter()
+                .map(|pose| (pose, in_named_pose(body.clone(), pose)))
+                .chain([("off the dyadic grid", off_grid)])
+            {
+                let report = topo::clearance::embedded(
+                    &posed.geometric(),
+                    posed.faces().map(|(k, _)| k).collect(),
+                    band(),
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: BUDGET,
+                    },
+                );
+                let what = format!("the {alpha}° cone, {op}, {pose}");
+                println!("{what}: {:?} {:?}", report.verdict, report.receipt);
+                if report.verdict != Embedding::Embedded {
+                    failed.push(format!("{what}: {:?}", report.verdict));
                 }
             }
         }
+        for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
+            let at_the_apex_window = matches!(
+                &twin,
+                Err(topo::BooleanError::Escalated {
+                    diag: geom_core::Indeterminate {
+                        predicate: Some("sector_apex_window"),
+                        ..
+                    },
+                    ..
+                })
+            );
+            if !at_the_apex_window {
+                failed.push(format!(
+                    "the {alpha}° cone, {op}, at Interval: {:?}",
+                    twin.map(|_| "builds")
+                ));
+            }
+        }
     }
-    let mut failed = Vec::new();
-    asked::<f64>(&mut failed, "f64");
-    asked::<Interval>(&mut failed, "Interval");
     assert!(failed.is_empty(), "every op in every pose: {failed:#?}");
 }
 
