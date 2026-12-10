@@ -635,8 +635,9 @@ fn every_pose(bands: f64) -> Vec<Posed> {
 /// whole body refuses first at the departure between `S` and `stepR`
 /// (`work/embed/the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall.md`).
 /// Red if the distance arm's support along a direction reads a gap the
-/// cells do not have: pulled in by `2e-8` at each end, the 0.3 band's
-/// pairs read apart.
+/// cells do not have, by about two bands or more at ε `1e-12` (a pull
+/// of half a band stays green there): pulled in by `2e-8` at each end,
+/// the 0.3 band's pairs read apart.
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let eps = tol().eps();

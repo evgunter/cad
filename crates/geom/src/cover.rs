@@ -31,8 +31,10 @@
 //! arithmetic. So no reader adds a pad of its own.
 //!
 //! Geom's readings are [`Surface::cover`](crate::Surface::cover), a bounded
-//! carrier whole, and [`Curve3::cover_over`](crate::Curve3::cover_over), a
-//! curve over a span. They are the only kind matches.
+//! carrier whole, [`Surface::cover_over`](crate::Surface::cover_over), a
+//! carrier over a chart rectangle, and
+//! [`Curve3::cover_over`](crate::Curve3::cover_over), a curve over a span.
+//! They are the only kind matches.
 
 use bvh::Aabb;
 use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
@@ -777,9 +779,9 @@ impl<T: Real> Cover<T> {
     /// ends `ends = [(h, ρ) at one, (h, ρ) at the other]`, `h` and `ρ`
     /// affine in `v`, either sign of `ρ`. At each `u` the point moves
     /// on a segment between the two iso-`v` arcs, so the rectangle is in
-    /// their hull: each arc on the carrier's frame moved along its own
-    /// axis to its height, of its signed radius, as [`Cover::arc`] holds
-    /// it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
+    /// their convex hull ([`Cover::convex`]): each arc on the carrier's
+    /// frame moved along its own axis to its height, of its signed
+    /// radius, as [`Cover::arc`] holds it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
     /// over a whole turn; this is its surface over an azimuth window.
     /// `None` for a datum that is not a finite number.
     pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
@@ -796,7 +798,7 @@ impl<T: Real> Cover<T> {
             (finite_frame(&frame) && finite(&[radius]) && u.finite())
                 .then(|| piece(u).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
         };
-        Some(arc(ends[0])?.hull(arc(ends[1])?))
+        Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
     }
 
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
@@ -950,11 +952,13 @@ impl<T: Real> Cover<T> {
     /// across its apex and a sphere's across its pole are patches too.
     /// `None` for a datum that is not a finite number.
     ///
-    /// **A patch is a window, not a carrier reading**: it is met with its
-    /// carrier's whole surface ([`Cover::torus`], [`Cover::sphere`]),
-    /// whose shell holds the level and proposes the core. So a patch
-    /// holds its tube solid, and proposes no site ([`Cover::about`]): a
-    /// shell of its own reads the same bound as the carrier's beside it.
+    /// **A patch is a window, not a carrier reading**: it holds its tube
+    /// solid and proposes no site ([`Cover::about`]). A reader that wants
+    /// the carrier's level and core meets it with the carrier's whole
+    /// surface ([`Cover::torus`], [`Cover::sphere`]), whose shell holds
+    /// the one and proposes the other.
+    /// [`Surface::cover_over`](crate::Surface::cover_over) hands out the
+    /// bare patch: its support along a direction reads the window alone.
     pub fn patch(
         frame: &Frame<T>,
         (major, minor): (T, T),

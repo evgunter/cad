@@ -1,6 +1,7 @@
 //! **Geom's readings of the region an entity can occupy**: a bounded
-//! carrier whole ([`Surface::cover`], [`Curve3::cover`]) and a curve
-//! over a span ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
+//! carrier whole ([`Surface::cover`], [`Curve3::cover`]), a carrier over
+//! a chart rectangle ([`Surface::cover_over`]) and a curve over a span
+//! ([`Curve3::cover_over`]). Each is one exhaustive match over its kind,
 //! and the only kind matches a cover has: a kind added to either enum
 //! does not compile until its arm says what region it occupies.
 //!
@@ -69,12 +70,11 @@ impl<T: Real> Surface<T> {
     /// `Interval`, its support holds every member's and is loose by
     /// about the box's width times the rectangle's reach.
     ///
-    /// - A plane's rectangle is the parallelogram of its four corners
-    ///   ([`Cover::points`]): `⟨S, e⟩` is affine in `(u, v)`, so its
-    ///   range over the rectangle is at the corners.
+    /// - A plane's rectangle is the parallelogram its four corners span
+    ///   ([`Cover::net`], their convex hull).
     /// - A cylinder's or a cone's is its ruled rectangle
-    ///   ([`Cover::ruled`]): the hull of its two iso-`v` arcs, the
-    ///   cone's apex an arc of radius zero.
+    ///   ([`Cover::ruled`]): the convex hull of its two iso-`v` arcs,
+    ///   the cone's apex an arc of radius zero.
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
@@ -97,7 +97,7 @@ impl<T: Real> Surface<T> {
         match self {
             Surface::Plane { frame } => {
                 let corner = |a: T, b: T| frame.origin() + frame.u_ref() * a + frame.v_ref() * b;
-                finite(Cover::points(vec![
+                finite(Cover::net(vec![
                     corner(u.lo, v.lo),
                     corner(u.hi, v.lo),
                     corner(u.hi, v.hi),

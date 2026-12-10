@@ -1,7 +1,8 @@
 //! **A surface's cover over a chart rectangle** ([`Surface::cover_over`])
 //! read along a direction: the same in every pose, holding the
 //! rectangle's points within a few per cent of their range, and the arc
-//! window's harmonic extent ([`ArcWindow::extent`]) it rests on.
+//! window's harmonic extent ([`ArcWindow::extent`]) it rests on; and
+//! read from a point of the rectangle, at no distance.
 
 #![allow(
     clippy::panic,
@@ -14,7 +15,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::lift::Embed;
 use geom_core::{Bounds as _, Interval, Point3, Real as _, Tol, Vec3};
 
-use crate::cover::ParamWindow;
+use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
 use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
 
@@ -323,6 +324,54 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
                         );
                     }
                 }
+            }
+        }
+    }
+}
+
+/// **A rectangle's cover holds the rectangle, read from inside it.**
+/// Each analytic carrier, turned, over a rectangle wide in both
+/// parameters (a plane's `[-1, 1]²`, a cylinder's and a cone's
+/// `[0, 1] × [1, 11]`, a revolved kind's `[0.4, 1.4] × [0.2, 1.2]`): from
+/// each point of a 5 × 5 grid of it, the cover's nearest distance
+/// ([`Cover::distance_range`](crate::cover::Cover::distance_range)) is
+/// at most [`rounding`]. Red if a cover holds only the rectangle's
+/// corners or its two iso-`v` arcs, not the region between them: its
+/// support is the same, but the plane's reads about `1.4` from the
+/// centre, the cylinder's and the cone's about `5`. The sphere and the
+/// torus are the control.
+#[test]
+fn a_rectangles_cover_reads_no_distance_from_its_own_points() {
+    let rounding = rounding();
+    const GRID: u32 = 4;
+    let carriers = carriers(
+        [0.3, -0.2, 0.1],
+        turn([0.0, 0.0, 1.0]),
+        turn([1.0, 0.0, 0.0]),
+    );
+    for (what, s) in carriers {
+        let (u, v) = match what {
+            "plane" => ((-1.0, 1.0), (-1.0, 1.0)),
+            "cylinder" | "cone" => ((0.0, 1.0), (1.0, 11.0)),
+            _ => ((0.4, 1.4), (0.2, 1.2)),
+        };
+        let cover = s
+            .cover_over(ParamWindow::new(u.0, u.1), ParamWindow::new(v.0, v.1))
+            .expect("an analytic rectangle is covered");
+        let enclosed = s.map_scalar(Embed);
+        let grid = |k: u32, (lo, hi): (f64, f64)| lo + (hi - lo) * f64::from(k) / f64::from(GRID);
+        for i in 0..=GRID {
+            for j in 0..=GRID {
+                let (pu, pv) = (grid(i, u), grid(j, v));
+                let p = enclosed.point_eval(pu, pv);
+                let mid = |x: Interval| f64::midpoint(x.lo(), x.hi());
+                let q = Point3::new(mid(p.x), mid(p.y), mid(p.z));
+                let (near, _) = cover.distance_range(&Site::Point(q));
+                assert!(
+                    near <= rounding,
+                    "{what} {u:?} × {v:?}: the cover reads {near:e} from its own point \
+                     ({pu}, {pv})"
+                );
             }
         }
     }
