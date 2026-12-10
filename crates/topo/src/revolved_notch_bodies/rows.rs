@@ -1,4 +1,3 @@
-macro_rules! soft { ($c:expr, $($t:tt)*) => { if !$c { eprintln!("SOFT FAIL {}", format!($($t)*)); } else { eprintln!("SOFT OK {}", format!($($t)*)); } }; }
 //! **The revolved notch, a closed solid whose cone face has a reflex
 //! chart corner on the line of a convex one**, read through the verdict
 //! door ([`crate::clearance::embedded`]). The file is compiled once per
@@ -19,6 +18,7 @@ macro_rules! soft { ($c:expr, $($t:tt)*) => { if !$c { eprintln!("SOFT FAIL {}",
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+macro_rules! soft { ($c:expr, $($t:tt)*) => { if !$c { eprintln!("SOFT FAIL {}", format!($($t)*)); } else { eprintln!("SOFT OK {}", format!($($t)*)); } }; }
 use crate::Body;
 use crate::clearance::{Budgets, CellBudget, CertificateArm, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
