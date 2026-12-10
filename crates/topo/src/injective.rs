@@ -14943,14 +14943,57 @@ fn square_to(axis: Vec3<Interval>, v: Vec3<Interval>) -> Vec3<Interval> {
 fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Interval> {
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let middle = psi.value(p.image((xm, xm), (ym, ym)))?;
-    let whole = x == p.x && y == p.y;
-    let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
-    let image = if whole { p.whole() } else { p.image(x, y) };
     Some(
         middle
-            + psi.rate(image, fx) * iv((x.0 - xm, x.1 - xm))
-            + psi.rate(image, fy) * iv((y.0 - ym, y.1 - ym)),
+            + rate_on(psi, p, Axis::U, x, y) * iv((x.0 - xm, x.1 - xm))
+            + rate_on(psi, p, Axis::V, x, y) * iv((y.0 - ym, y.1 - ym)),
     )
+}
+
+/// **`ψ`'s rate along chart axis `w` over `x × y`**, `∇ψ·Φ_w`:
+/// [`Psi::rate`] over the image's box, and for a linear `ψ` met with its
+/// centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy` over
+/// the rectangle times the half-spans (the mean value theorem on
+/// `n·Φ_w`, the rectangle being convex). The box reads `Φ_w`'s components
+/// apart, so where `n·Φ_w` is the small difference of large parts, as a
+/// cone's ruling direction against a plane through its apex near a graze
+/// is (its axial part against its radial), the box's width swamps it; the
+/// centred form's width is `n·Φ_w`'s own variation over the rectangle.
+fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64)) -> Interval {
+    let whole = x == p.x && y == p.y;
+    let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
+    let image = if whole { p.whole() } else { p.image(x, y) };
+    let along = |(fx, fy): (Vec3<Interval>, Vec3<Interval>)| match axis {
+        Axis::U => fx,
+        Axis::V => fy,
+    };
+    let boxed = psi.rate(image, along((fx, fy)));
+    let Some(n) = psi.linear() else {
+        return boxed;
+    };
+    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
+    let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
+    let (_, fww) = p.along_twice_on(axis, x, y);
+    let (dx, dy) = match axis {
+        Axis::U => (fww, fxy),
+        Axis::V => (fxy, fww),
+    };
+    let centred = n.dot(along((mx, my)))
+        + n.dot(dx) * iv((x.0 - xm, x.1 - xm))
+        + n.dot(dy) * iv((y.0 - ym, y.1 - ym));
+    met(boxed, centred)
+}
+
+/// **The meet of two enclosures of one value**: where both certify, the
+/// part they share; anywhere else the first, which is the reading the
+/// second only tightens.
+fn met(a: Interval, b: Interval) -> Interval {
+    let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+    if a.is_certified() && b.is_certified() && lo <= hi {
+        Interval::from_bounds(lo, hi)
+    } else {
+        a
+    }
 }
 
 /// `ψ∘Φ` over a side `x × y` of the presentation. On an analytic chart
@@ -15280,11 +15323,10 @@ fn sign_on(
         )
     };
     let (_, _, fxy) = p.jet();
-    let image = p.whole();
     let grad_norm = psi.gradient_norm();
     let departs = |s: Side| {
-        let f = p.leaving(s);
-        departing(psi.rate(image, f) / (grad_norm * f.norm()))
+        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+        departing(rate / (grad_norm * p.leaving(s).norm()))
     };
     match &p.zero {
         Zero::None => interval_sign_as(
