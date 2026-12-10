@@ -7867,7 +7867,8 @@ mod tests {
     /// **Every ladder attempt is its own key**: the kept-atom ladder's
     /// two masks over the shipped set, and a ring retry, each miss the
     /// first attempt's entry and answer the reduction under THAT
-    /// attempt's rules and ring. Reds with the rules or the ring bound
+    /// attempt's rules and ring — except a mask that shuts only what the
+    /// pass does not run (rule A), which is the same reduction and hits. Reds with the rules or the ring bound
     /// dropped from the key.
     #[test]
     fn every_ladder_attempt_is_its_own_key() {
@@ -7878,11 +7879,17 @@ mod tests {
             bits: Some(512),
             ..SymRetry::kept_atom()
         };
+        let mut seen = vec![(per_node_rules(first), rational::coeff_bound())];
         for (_, rules, bits) in retry.attempts(first) {
             sess.rules = rules;
             let want = rational::with_coeff_bound(bits, || direct(&sess, &f));
             let got = rational::with_coeff_bound(bits, || ask(&mut sess, &f));
-            assert_eq!(got, (want, false), "attempt {rules:?} at {bits}");
+            // An attempt whose mask differs only in what the pass does
+            // not run (rule A) is the same reduction, so the same key.
+            let key = (per_node_rules(rules), bits);
+            let hit = seen.contains(&key);
+            seen.push(key);
+            assert_eq!(got, (want, hit), "attempt {rules:?} at {bits}");
         }
         sess.rules = first;
         assert!(
