@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-19
 priority: P1
 cost: E
-blocked_on: [boolean-door-runs-the-census-over-its-result, each-space-runs-its-census-between-arrivals]
+blocked_on: [boolean-door-runs-the-census-over-its-result]
 refs: [a-census-contact-is-a-row-and-a-record]
 ---
 
