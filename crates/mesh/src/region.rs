@@ -1,7 +1,8 @@
 //! **Which CDT faces a face's loops bound**: the even-odd reading the
-//! planar and chart lanes classify their triangles by, and the two
-//! refusals it implies: for loops that bound nothing, and for loops
-//! whose fill puts the face on the wrong side of one of them.
+//! planar and chart lanes classify their triangles by, the two
+//! refusals it implies (for loops that bound nothing, and for loops
+//! whose fill puts the face on the wrong side of one of them), and the
+//! ring rule both lanes read before they fill.
 //!
 //! The reading is combinatorial: a boundary side's crossing count is how
 //! often the loops' constraints realise that CDT edge, and the flood
@@ -20,7 +21,33 @@ use spade::{
 };
 use topo::FaceKey;
 
+use geom_brep::PolygonOrientation;
+
 use crate::types::TessellateError;
+
+/// **The ring rule**: a ring bounds its face from inside and winds the
+/// other way from its outer loop (the interior-left rule,
+/// `crates/topo/README.md` "Topology conventions"), on either lane and
+/// wherever the ring lies. Both lanes read it before they fill, on
+/// loops that have an orientation ([`PolygonOrientation::of_polygon`],
+/// exact); a loop with none is each lane's own: the chart lane carries
+/// it on as a polygon with no orientation (`trimmed::trim_orientation`),
+/// the planar lane meshes it (a slit's two traversals have no area).
+///
+/// # Errors
+///
+/// [`TessellateError::TrimLoopOrientation`] where `ring` winds as
+/// `outer` does.
+pub(crate) fn require_ring_against_outer(
+    face: FaceKey,
+    outer: PolygonOrientation,
+    ring: PolygonOrientation,
+) -> Result<(), TessellateError> {
+    if ring == outer {
+        return Err(TessellateError::TrimLoopOrientation { face });
+    }
+    Ok(())
+}
 
 /// A CDT edge's identity as an unordered pair of vertex indices.
 pub(crate) fn edge_key(
@@ -179,9 +206,11 @@ pub(crate) fn classify_faces(
 /// have the inside on the other hand. A side traversed more than once
 /// (a slit's, a seam's) has no single direction and is not read.
 ///
-/// What it does not catch is input that breaks the premise and still
-/// fills consistently: a ring wound with its outer loop and lying
-/// outside it reads the same hand as the outer loop.
+/// A ring wound with its outer loop breaks the premise, and the ring
+/// rule refuses it before the fill ([`require_ring_against_outer`]);
+/// loops wound against each other that reach this check are rings
+/// nested in rings (a clockwise island in a clockwise ring), refused
+/// here under the chord words.
 ///
 /// A lane reads this where it would otherwise accept the face, after
 /// every refusal of its own, which keep their words.

@@ -308,9 +308,8 @@ pub enum TessellateError {
     /// the sag of a chord beside it can land outside its outer loop's
     /// polygon, or inside another ring's, where the fill meshes its
     /// inside as face. A finer δ chords the loops closer to the curves
-    /// and is the lever. Where this is read on a planar face whose ring
-    /// is wound with its outer loop, the face refuses
-    /// [`Self::TrimLoopOrientation`] instead.
+    /// and is the lever. A ring wound with its outer loop refuses
+    /// [`Self::TrimLoopOrientation`] before the fill, on either lane.
     ChordedLoopsDoNotBoundFace {
         /// The face whose chorded loops do not bound it.
         face: FaceKey,
@@ -341,16 +340,19 @@ pub enum TessellateError {
     /// complement; or, on any chart, a ring is wound with its outer
     /// loop, against the rule that a ring bounds its face from inside and
     /// winds the other way, so the face's loops contradict each other (on
-    /// a planar face too, read where its fill does not bound it,
-    /// `planar::triangulate_chart`);
-    /// or, on any chart, a loop whose signed area reads neither way while
+    /// a planar face too: both lanes read it before they fill,
+    /// `region::require_ring_against_outer`, on loops that have an
+    /// orientation); or, on a trimmed face's chart, a loop whose signed
+    /// area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
-    /// face by: decided on the polygon's shoelace sum being exactly zero
-    /// or NaN, after the boundary's parities have found a side of odd
-    /// count (`trimmed`'s `attempt`). Meshing it
-    /// would ship the complement, or the face wound inward, as a closed
-    /// manifold mesh, so it refuses. A valid body does not reach it; a
-    /// face whose `sense` disagrees with its loops does.
+    /// face by: decided on the polygon's exact area being zero, or a
+    /// coordinate not finite (`PolygonOrientation::of_polygon`), after the
+    /// boundary's parities have found a side of odd count (`trimmed`'s
+    /// `attempt`). Meshing it would ship the complement, or the face
+    /// wound inward, as a closed manifold mesh, so it refuses. A valid
+    /// body does not reach it; a trimmed face on an analytic chart whose
+    /// `sense` disagrees with its loops does (a planar face winds by its
+    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,

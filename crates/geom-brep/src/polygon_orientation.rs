@@ -72,6 +72,50 @@ impl PolygonOrientation {
         }
     }
 
+    /// **The orientation the polygon `points` draws**: the sign of the
+    /// exact area of the closed polygon through those float points.
+    /// `None` exactly when that area is zero (a retraced loop, wherever it
+    /// lies), or where a coordinate is not finite.
+    ///
+    /// Exact: twice the area is a sum of products of coordinates, each
+    /// formed and summed error-free ([`geom_core::exact::Expansion`]),
+    /// after one power-of-two scaling that is itself exact and keeps every
+    /// product clear of overflow and of the subnormal range. The one
+    /// precondition, for that last clause: every nonzero coordinate is at
+    /// least `2⁻⁹⁸⁴` times the largest.
+    #[must_use]
+    pub fn of_polygon(points: &[[f64; 2]]) -> Option<Self> {
+        let largest = points
+            .iter()
+            .flatten()
+            .try_fold(0.0_f64, |m, c| c.is_finite().then(|| m.max(c.abs())))?;
+        if largest == 0.0 {
+            return None;
+        }
+        // Scale the largest coordinate to [2⁵⁰⁰, 2⁵⁰¹) by powers of two,
+        // so every coordinate scales exactly; two factors, each normal,
+        // reach a subnormal largest.
+        let k = 500 - exponent(largest);
+        let (first, second) = (pow2(k.min(1000)), pow2(k - k.min(1000)));
+        let at = |i: usize| {
+            let [u, v] = points[i % points.len()];
+            (u * first * second, v * first * second)
+        };
+        let mut twice = geom_core::exact::Expansion::default();
+        for i in 0..points.len() {
+            let ((pu, pv), (qu, qv)) = (at(i), at(i + 1));
+            twice.add_expansion(&geom_core::exact::Expansion::product(pu, qv));
+            twice.add_expansion(&geom_core::exact::Expansion::product(-qu, pv));
+            // Kept short: a long loop's sum would otherwise carry a
+            // component per term.
+            if i % 32 == 31 {
+                twice = twice.compressed();
+            }
+        }
+        // The last component carries the sign; none means zero.
+        Self::of_signed_area(twice.components().last().copied().unwrap_or(0.0))
+    }
+
     /// Whether the polygon's region lies to the LEFT of each of its
     /// sides, walked in the polygon's order.
     #[must_use]
@@ -97,6 +141,23 @@ impl PolygonOrientation {
     pub fn interior_is_on(self, left_is_on: bool) -> bool {
         left_is_on == self.interior_is_left()
     }
+}
+
+/// The exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`.
+fn exponent(x: f64) -> i32 {
+    let biased = i32::try_from((x.to_bits() >> 52) & 0x7ff).unwrap_or(0);
+    if biased == 0 {
+        // Subnormal: its leading bit sits among the fraction's.
+        let lead = 63 - i32::try_from(x.to_bits().leading_zeros()).unwrap_or(63);
+        lead - 1074
+    } else {
+        biased - 1023
+    }
+}
+
+/// `2^k`, exactly, for `k` from −1022 to 1023.
+fn pow2(k: i32) -> f64 {
+    f64::from_bits(u64::try_from(k + 1023).unwrap_or(0) << 52)
 }
 
 #[cfg(test)]
@@ -184,15 +245,6 @@ mod tests {
         })
     }
 
-    fn shoelace(poly: &[(f64, f64)]) -> f64 {
-        (0..poly.len())
-            .map(|i| {
-                let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
-                p.0 * q.1 - q.0 * p.1
-            })
-            .sum()
-    }
-
     /// The rule, read off every chart kind at both senses and both
     /// orientations: a small square about a regular chart point is walked in
     /// 3-D with the face's interior on its left about the face's outward
@@ -216,8 +268,9 @@ mod tests {
                     (ccw, PolygonOrientation::CounterClockwise),
                     (cw, PolygonOrientation::Clockwise),
                 ] {
+                    let points = polygon.map(|(u, v)| [u, v]);
                     assert_eq!(
-                        PolygonOrientation::of_signed_area(shoelace(&polygon)),
+                        PolygonOrientation::of_polygon(&points),
                         Some(drawn),
                         "{name}: the fixture's own polygon"
                     );
@@ -286,5 +339,91 @@ mod tests {
         for area in [0.0, -0.0, f64::NAN] {
             assert_eq!(PolygonOrientation::of_signed_area(area), None, "{area}");
         }
+    }
+
+    /// **A tiny loop far from the chart's origin reads its true sign.**
+    /// A clockwise triangle of side 1e-6 at (977.1, 883.9): a float sum
+    /// about the origin reads it counter-clockwise (+1.2e-10, its terms
+    /// near 8.6e5 and its area 1e-12). Red where the sum rounds.
+    #[test]
+    fn a_tiny_loop_far_from_the_origin_reads_its_sign() {
+        let far = [[977.1, 883.9], [977.1, 883.900_001], [977.100_001, 883.9]];
+        assert_eq!(
+            PolygonOrientation::of_polygon(&far),
+            Some(PolygonOrientation::Clockwise)
+        );
+        let near = [[0.0, 0.0], [0.0, 1e-6], [1e-6, 0.0]];
+        assert_eq!(
+            PolygonOrientation::of_polygon(&near),
+            Some(PolygonOrientation::Clockwise)
+        );
+    }
+
+    /// **A retraced loop has no orientation**, wherever it lies and however
+    /// many chords it has: out along 2 to 39 chords of an arc and back
+    /// through the same points, at ten places. Its area is exactly zero;
+    /// a sum about any of its own points rounds it to a sign. Red where
+    /// the sum is not exact.
+    #[test]
+    fn a_retraced_loop_reads_no_orientation() {
+        for place in 0..10_i32 {
+            let (cu, cv) = (
+                137.0 * f64::from(place) - 600.0,
+                91.0 * f64::from(place * place) - 400.0,
+            );
+            let r = 0.3 + 0.07 * f64::from(place);
+            for chords in 2..40_i32 {
+                let out: Vec<[f64; 2]> = (0..=chords)
+                    .map(|k| {
+                        let t = 1.3 * f64::from(k) / f64::from(chords) + 0.2 * f64::from(place);
+                        [cu + r * libm::cos(t), cv + r * libm::sin(t)]
+                    })
+                    .collect();
+                let back = out[1..out.len() - 1].iter().rev().copied();
+                let loop_: Vec<[f64; 2]> = out.iter().copied().chain(back).collect();
+                assert_eq!(
+                    PolygonOrientation::of_polygon(&loop_),
+                    None,
+                    "place {place}, {chords} chords"
+                );
+            }
+        }
+    }
+
+    /// **A near-slit of positive area reads its sign**: out to (1001,
+    /// 1000) and back to the start through a point one ulp above the
+    /// slit's middle. Red where the area rounds away.
+    #[test]
+    fn a_near_slit_reads_its_sign() {
+        let up = [
+            [1000.0, 1000.0],
+            [1001.0, 1000.0],
+            [1000.5, f64::next_up(1000.0)],
+        ];
+        assert_eq!(
+            PolygonOrientation::of_polygon(&up),
+            Some(PolygonOrientation::CounterClockwise)
+        );
+        let down = [up[0], up[1], [1000.5, f64::next_down(1000.0)]];
+        assert_eq!(
+            PolygonOrientation::of_polygon(&down),
+            Some(PolygonOrientation::Clockwise)
+        );
+    }
+
+    /// **A poisoned or empty polygon has no orientation.**
+    #[test]
+    fn a_non_finite_or_pointless_polygon_reads_none() {
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        for bad in [f64::NAN, f64::INFINITY] {
+            let mut p = square;
+            p[2][1] = bad;
+            assert_eq!(PolygonOrientation::of_polygon(&p), None, "{bad}");
+        }
+        assert_eq!(PolygonOrientation::of_polygon(&[]), None);
+        assert_eq!(
+            PolygonOrientation::of_polygon(&square),
+            Some(PolygonOrientation::CounterClockwise)
+        );
     }
 }

@@ -359,7 +359,7 @@ use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
-use crate::planar::{Pinches, Walk, shoelace2};
+use crate::planar::{Pinches, Walk};
 use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
@@ -2969,17 +2969,13 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// and emitting by it would ship that complement as a closed manifold
 /// mesh. The spline arm (`spline`) takes the polygon's unchecked:
 /// its triangles follow the loop's stored traversal whatever the bit
-/// says. Every ring is checked against the outer loop on every arm: a
-/// ring bounds the face from inside and winds the other way
-/// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops: the even-odd fill is blind to a side's direction.
-/// On this lane it runs before the fill, so it is what names such a ring;
-/// without it, a ring wound with its outer loop and filled as a hole would
-/// be refused only at the accept, by the fill's hand
-/// (`region::require_fill_bounds_face`), under words for another cause.
+/// says. Every ring is checked against the outer loop on every arm, by
+/// the ring rule both lanes read before they fill
+/// (`region::require_ring_against_outer`), each loop's orientation read
+/// exactly by [`PolygonOrientation::of_polygon`].
 ///
-/// `None` where a loop's signed area reads neither way (exactly zero,
-/// or poisoned): it has no orientation. Whether such loops bound a
+/// `None` where a loop's exact area is zero, or a coordinate is not
+/// finite: it has no orientation. Whether such loops bound a
 /// region at all is not this area's to say; the constraint pass decides
 /// it on the boundary's parities (`region::require_a_region`), and a face
 /// whose loops do bound one refuses for the orientation it lacks
@@ -2998,7 +2994,7 @@ fn trim_orientation(
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
     let of = |points: &[(f64, f64, u32)]| {
         let poly2: Vec<[f64; 2]> = points.iter().map(|&(u, v, _)| [u, v]).collect();
-        PolygonOrientation::of_signed_area(shoelace2(&poly2))
+        PolygonOrientation::of_polygon(&poly2)
     };
     let Some(orientation) = of(trim.outer()) else {
         return Ok(None);
@@ -3009,10 +3005,7 @@ fn trim_orientation(
     for ring in trim.rings() {
         match of(ring) {
             None => return Ok(None),
-            Some(r) if r == orientation => {
-                return Err(TessellateError::TrimLoopOrientation { face: fk });
-            }
-            Some(_) => {}
+            Some(r) => crate::region::require_ring_against_outer(fk, orientation, r)?,
         }
     }
     Ok(Some(orientation))
