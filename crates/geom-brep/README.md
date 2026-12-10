@@ -298,8 +298,8 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-derives both charts' images of the carrier from the fixed foot schedule,
-decides each interior sample's two normals transversal, and certifies
+reads both charts' rows of the carrier from the one chart-row derivation
+(below), decides each interior sample's two normals transversal, and certifies
 the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
@@ -307,11 +307,16 @@ pcurve's chain and the chart form above. Each interior sample's two
 normals, the partner's at the wall's foot (a curved partner's gradient
 there) and the wall's own, are decided transversal at the shorter of the
 extent and either surface's curvature radius there. The wall's image of
-the carrier is derived from the same foot schedule: beside a plane it is
-the feet's degree-1 interpolant, and beside a curved partner, whose arc
-bends in the chart, it is the image the pcurve mint climbs to for the
-same carrier (`edge_nurbs::general_chart_image`), whose nodes depend on
-the band. An image is evidence: limb 2 bounds its distance from the
+the carrier is the wall's pcurve row, from the one derivation the pcurve
+mint also calls, a function of the carrier, the chart and the band
+alone: the chart's exact row, column or arc where the carrier is one,
+and otherwise an image refined toward a fixed share of the band until
+it clears or its stated work budget is spent. Limbs 1 and 2 on a spline
+chart are that row's certificate. The image's own miss never refuses
+the edge: an exact class has none, and a spent budget ends as the
+kernel's limit, not yet. The edge is refused only on its carrier's own
+measured miss, and the hull arithmetic's floor is stated once, in
+metres per metre of extent. An image is evidence: limb 2 bounds its distance from the
 carrier on the wall's knot rectangle, and holds the image to the
 rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in

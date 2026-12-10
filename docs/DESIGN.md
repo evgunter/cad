@@ -1337,7 +1337,14 @@ EdgeDescription =
   the surfaces' contact or crossing, or a curve chosen to lie where they
   overlap in 2-D) the selector is **structural**, that closed form,
   certified through each surface's chart-image certificate; a native
-  body and its imported copy carry the same one. Where the curve must
+  body and its imported copy carry the same one. On a spline chart that
+  certificate is the chart's pcurve row, for a structural selector and a
+  witness alike: one derivation, a function of the carrier, the chart
+  and ε alone, gives the row the edge certificate reads and the row the
+  half-edge stores, and nothing stored or offered is read back. An image
+  is the certifier's evidence, never the edge's claim, so an image that
+  does not certify ends as the kernel's limit, never as a refusal of the
+  edge. Where the curve must
   be derived numerically, the selector is a **witness**, the branch
   through a point, admitted only where its margin certifies
   (transversality for a crossing, the order-k jet system's margin for a
