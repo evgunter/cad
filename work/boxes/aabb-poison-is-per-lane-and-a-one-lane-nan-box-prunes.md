@@ -7,6 +7,7 @@ opened: 2026-10-10
 priority: P1
 cost: E
 branch: boxes/aabb-one-lane-poison
+pr: 8858
 ---
 
 
