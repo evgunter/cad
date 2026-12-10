@@ -563,7 +563,7 @@ where
             let mut feet = path(&read, wall, &nodes, first, band)?;
             landed |= feet
                 .windows(2)
-                .any(|pair| lands(wall, &pair[0], &pair[1]).is_some());
+                .any(|pair| lands(rectangle(wall), &pair[0], &pair[1]).is_some());
             // A foot at a crossing of a wall's knot line lies on the line:
             // the spans either side of it each end in their own cell.
             for foot in &mut feet {
@@ -783,7 +783,7 @@ where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    let (axis, side) = lands(wall, &a, &b)?;
+    let (axis, side) = lands(rectangle(wall), &a, &b)?;
     // `off` is the foot off the side, `on` the one pressed against it.
     let (mut off, mut on) = if along(&a, axis) == side {
         (b, a)
@@ -812,9 +812,9 @@ where
 /// The side of the wall's rectangle one of two feet is on and the other
 /// is not, as its chart axis and value: between them the path lands on
 /// the side or leaves it.
-fn lands<T: Decide + Bounds>(wall: &NurbsSurface<T>, a: &Foot, b: &Foot) -> Option<(usize, f64)> {
+fn lands(rectangle: [(f64, f64); 2], a: &Foot, b: &Foot) -> Option<(usize, f64)> {
     let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    rectangle(wall)
+    rectangle
         .into_iter()
         .enumerate()
         .flat_map(|(axis, (lo, hi))| [(axis, lo), (axis, hi)])
@@ -1105,36 +1105,6 @@ where
     }
 }
 
-/// Whether the wall is within the band of the carrier at the unit
-/// fraction `at` somewhere other than at the path's foot `uv`, which is
-/// off the carrier past the band: the all-answers inversion reads a
-/// foot within the band's far edge that is another point of the wall,
-/// farther from the path's than the band's zero. The path is then lost
-/// to another sheet. Anywhere else the path's foot is the wall's as far
-/// as the inversion tells (it reads no foot within the far edge, or the
-/// path's own point, or leaves the stretch unsettled, as it does of a
-/// foot standing at the far edge itself), and the carrier is off the
-/// wall there by the path's reading, as limb 1 reads a foot.
-fn on_another_sheet<T>(
-    read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
-    band: Band,
-    at: f64,
-    uv: Point2<f64>,
-) -> bool
-where
-    T: Decide + Bounds + geom_core::CertifiedEnclosure,
-{
-    let own = wall.eval(T::from_computed(uv.x), T::from_computed(uv.y));
-    wall.invert_within(read.point(at), band.escalate())
-        .is_ok_and(|found| {
-            found
-                .feet
-                .iter()
-                .any(|f| mid((f.foot - own).norm()) > band.zero())
-        })
-}
-
 /// Whether no point of the wall is within the band of the carrier at
 /// the unit fraction `at`, on any sheet: the all-answers inversion reads
 /// no foot there and leaves nothing unsettled.
@@ -1336,19 +1306,18 @@ struct Stopped {
 /// once more by the all-answers inversion, which answers for every
 /// sheet and both sides of a seam:
 ///
-/// - a point within the band that is not the path's own
-///   ([`on_another_sheet`]), and the path's foot pressed against a side
+/// - a foot within the band, and the path's foot pressed against a side
 ///   the wall closes across: the wall goes on past the seam and the
 ///   carrier with it ([`ImageRefusal::ClosedSide`]);
-/// - such a point anywhere else: the path lost a wall that is still
-///   under the carrier ([`ImageRefusal::Foot`]);
-/// - no such point: the carrier is off the wall there
+/// - a foot within the band anywhere else: the path lost a wall that is
+///   still under the carrier ([`ImageRefusal::Foot`]);
+/// - no foot within the band: the carrier is off the wall there
 ///   ([`ImageRefusal::OffWall`]), at the nearest foot's distance
-///   ([`standoff`]). That holds where the inversion reads no foot within
-///   the band, and where the path's foot stands at the band's far edge
-///   itself, which the inversion leaves unsettled: the path's reading of
-///   its own foot stands, as limb 1 reads one, so a caller that refines
-///   the carrier where it is off the wall is told where.
+///   ([`standoff`]). That holds too where the inversion reads no foot
+///   and leaves a stretch unsettled, as it does of a foot standing at
+///   the band's far edge itself: the path's reading of its own foot
+///   stands, as limb 1 reads one, so a caller that refines the carrier
+///   where it is off the wall is told where.
 fn stopped<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1368,7 +1337,15 @@ where
     match &stop.why {
         Stop::Unsettled(last_distance) => lost(*last_distance),
         Stop::Off(limb, uv, reached) => {
-            if on_another_sheet(read, wall, band, stop.at, *uv) {
+            // Lost to another sheet: the inversion reads a foot within
+            // the band's far edge (or cannot be asked). Where it reads
+            // none and only leaves a stretch unsettled, as it does of a
+            // foot standing at the far edge itself, the path's reading
+            // of its own foot stands.
+            let lost_to_a_sheet = wall
+                .invert_within(read.point(stop.at), band.escalate())
+                .map_or(true, |found| !found.feet.is_empty());
+            if lost_to_a_sheet {
                 return if across_seam(wall, *uv, band).is_some() {
                     ImageRefusal::ClosedSide { t }
                 } else {
