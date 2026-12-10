@@ -5684,7 +5684,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 const LEAN: f64 = 2.0;
 
 /// PROBE: how many named halvings one pair's line follows.
-const NAMED_HALVINGS: u8 = 8;
+const NAMED_HALVINGS: u8 = 4;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves**: at the line on that axis of one of the
