@@ -31782,13 +31782,13 @@ mod presentation_rows {
         tip: u64,
     ) -> (Surface<Interval>, Boundary) {
         use geom_core::spline::{KnotVector, Knots};
-        let knots = |k: &[f64]| {
+        let clamp = |k: &[f64]| {
             let clamped = [&[k[0]], k, &[k[k.len() - 1]]].concat();
             Knots::from(KnotVector::clamped(clamped, 1).unwrap()).lift(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(knots(knots[0]), knots(knots[1]), control, weights).unwrap(),
+            geom::NurbsSurface::new(clamp(knots[0]), clamp(knots[1]), control, weights).unwrap(),
         ));
         let mut edges = Vec::new();
         for (k, &(from, a)) in corners.iter().enumerate() {
@@ -31927,6 +31927,7 @@ mod presentation_rows {
         match present_chart(&piece, &[], &[vertex(3)], band())? {
             Presentation::Of(q) => Ok((q.zero, (q.x, q.y))),
             Presentation::Vacuous => Err(Unpresented::Local),
+            _ => panic!("a spline face is presented on its one chart"),
         }
     }
 
