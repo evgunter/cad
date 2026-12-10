@@ -185,3 +185,17 @@ The cause: the Interval cut line is 1.6e-14 wide against a touch of 6.7e-15. The
 Both designers agree that where the walk cuts cannot touch soundness, because the halves tile the cell. The choice was therefore reach against code size, and designer 2's option wins on both: designer 1's narrower side cut keeps the C-prism but loses the two f64 gains. Both designers find option 2 (an open-side point zero mid-side) unsound.
 
 Not Ev's call: the gate enforces text already in place and changes no ratified clause. Sent to the iso-mint lane to build, keeping designer 1's option as the fallback. Dual review follows.
+
+## 2026-12-10: the tangent seam (8900) through dual review
+
+Both reviewers say LAND-WITH-FIXES, and neither found a soundness defect.
+- **Reviewer A** confirmed that `Seam` and `End` share `read_dihedral`'s one Smooth reading, and that the `cornered` bound is a true lower bound.
+- **Reviewer B**, the adversarial one, built no body that this certifies wrongly.
+
+Owed:
+- **`cornered`'s pins.** Every corner row is at (XLo, YLo) on a plane, so four unsound mutants survive: the sign, `fy` in `speed`, `2·fxy`, and the negative branch.
+- **`end_parted`.** It checks only the edge's own `along`, so its rate concession covers a merged side. This predates the PR for `End`, but now reaches `Seam`. Fix it, or file it as P1.
+- **The census.** On the merge, `injective.rs` reads 348 against a pin of 346, from main's PR 8904. That is a main red. The lane finds its owner and files it.
+- **Prose.** The PR body's "before" column, and minor points.
+
+Sent back to the lane.
