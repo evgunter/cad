@@ -272,8 +272,35 @@ roots (feet gap, chords) through both walks.
   square whose reduction is past the budget is held (the atom's power
   kept, as the retry ladder's kept atom keeps it) rather than freezing
   the node: freezing lost `the_kept_atom_shapes_close_without_the_ladder…`.
-- **The door's budget is 512** (`coincide/replay.rs`), derived above:
-  448 is the measured threshold.
+- **The door's budget is set to 512 on this branch**
+  (`coincide/replay.rs`), derived above: 448 is the measured threshold.
+- **The door at 512, measured — and past its class.** Census of the
+  door over the corpus (`coincidence_door::census_the_door_over_the_corpus`
+  and `measure_the_box_mitre_at_sym`, un-ignored on measurement-only
+  branches, hosted, test profile; runs 48656169895 for main and
+  48656157023 for this branch):
+  - the box: all **8** `BatteryTurn` rows prove, 0.27–0.77 s each,
+    4.66 s for the document's door against 1.03 s on main (8 unproven);
+  - the corpus: rows proved move on ONE document, `die`, 30 → 50 (no
+    row anywhere stops proving; its `VertexFusion` budget refusals go
+    56 → 0); but the door's time goes from about 62 s to about 990 s:
+    `die` 30.1 → 831.9 s, `die_composed_tour` 16.9 → 80.1 s,
+    `crossing_slots` 1.7 → 53.7 s, `corner_table` 2.6 → 8.3 s,
+    `die_tool` 1.0 → 4.3 s, every other document within noise.
+  That is the brief's stop condition (a cost far past the door's
+  class), so the lane stopped there and reports it rather than press
+  on. Open for the orchestrator: whether the door takes 512 at that
+  cost, or a budget per row (the box needs 448 on 8 rows; `die`'s
+  rows are what costs), or 256 with the box unproven. A census of this
+  branch at 256 is run 48659991197 (`sym/lowterms-census256`).
+- **No geom-core row stops proving**: the whole suite is green on this
+  branch (hosted run 48658920066, 1359 tests). The re-baselined rows
+  read the same with a rule's dial off because the normal form now
+  does what the dial did: `decide_4_root_quotient_rows` (the exact
+  quotient's folds, the shared factor, the trade, rule G's
+  conjunction), `sym_rule_e_rows` (rule E's rows, its ring loss closed,
+  the monic sign convention), `sym_9_retry_rows` (the rule-E retry
+  fixture closes at the first attempt).
 
 ## The design (weighed 2026-12-10, three designers, two rounds)
 
