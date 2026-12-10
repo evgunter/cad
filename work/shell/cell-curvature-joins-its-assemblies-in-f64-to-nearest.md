@@ -2,7 +2,8 @@
 id: cell-curvature-joins-its-assemblies-in-f64-to-nearest
 kind: issue
 title: cell_curvature joins certified ends with f64 sums rounded to nearest (h.hi() + root, w11.hi() + w12.mag()), so its curvature bound can land an ulp inside
-status: open
+status: dispatched
+branch: shell/cell-curvature-outward
 opened: 2026-10-01
 priority: P2
 cost: E
