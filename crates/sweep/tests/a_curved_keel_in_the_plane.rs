@@ -9,9 +9,12 @@
 //! one region, the 270° annular sector, which the keel's arc leaves
 //! whole. Split by that plane either way up, the side round the keel
 //! holds it as two coincident arcs, a slit or a zero-area ring, which
-//! leave their shared ends along one ray and curve alike: tier 3 refuses
-//! the tie (`TiedVertexUnread { CurveAlike }`), so the split refuses at
-//! its finish, whatever records it makes of the arcs.
+//! leave their shared ends along one circle: a coincidence, not a tie.
+//! Tier 3 hands the pair to the side's gate, and the split's edge–edge
+//! record of the two arcs backs it there, so the side finishes at tier 3′
+//! with the arcs' sides read; the same side handed no record refuses
+//! `UnrecordedContact`, and grafted reversed as a cavity, its record
+//! carried, refuses its overlapping wedges.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -53,11 +56,11 @@ fn keeled(s: f64, turn: f64) -> Body<f64> {
     }
 }
 
-/// **Split by the keel's plane, the keel refuses at its tie; its section
+/// **Split by the keel's plane, the keel's lips are recorded; its section
 /// has no spur** (module docs): the V turned −20°, 160° and −160°, its
 /// tip on the plane, `0.6 ε` and `0.9 ε` either side of it, the plane's
-/// normal either way up. Each split refuses `ResultNotAtRest` with the
-/// keel's lips' ties alone ([`refuses_at_its_tie`]), and `plane_section`
+/// normal either way up. Each split finishes, the side round the keel
+/// holding its lips' record ([`lips_recorded`]), and `plane_section`
 /// reads one region, the 270° annular sector, with the keel's open end
 /// its one corner past the sector's four.
 #[test]
@@ -76,7 +79,7 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
                     Vec3::new(0.0, up, 0.0),
                     tol(),
                 );
-                refuses_at_its_tie(&what, &body, &plane);
+                lips_recorded(&what, &body, &plane);
                 let cut = plane_section(
                     &finished("the body", topo::Body::clone(&body.clone()), tol()),
                     &plane,
@@ -107,28 +110,18 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
     }
 }
 
-/// **The keel's two coincident arcs tie at higher order, so the split
-/// refuses at its finish.** Split by the keel's plane, the side that
+/// **The keel's two coincident arcs are a coincidence the split records
+/// and its gate reads.** Split by the keel's plane, the side that
 /// carries the keel holds it as two arcs of one circle, its slit's two
-/// lips, which leave each of their shared ends along one ray and curve
-/// alike: tier 3 refuses the tie `TiedVertexUnread { CurveAlike }` and
-/// the split refuses `ResultNotAtRest` with it, nothing else
-/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`
-/// owes the slit its records). The poses: the V turned −20°, 160°, −160°,
-/// −60° and 130°, its tip on the plane; turned −20° with its tip `0.6 ε`
-/// either side of it; and turned −20° and 160° with the body turned over
-/// about `x`, split at `y = −1`; each with the plane's normal either way
-/// up, eighteen splits.
-///
-/// No half finishes, so neither its reversal nor `∖` can take it: the
-/// refusal of coincident arcs before `∖` reverts, and tier 3′'s reading
-/// of their sides, are pinned on an untied pair instead
-/// (`a_cylinder_and_an_annulus_pinched_along_one_circle`). The shared-rim
-/// union
-/// (`a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`)
-/// refuses at its tie alike. Red if tier 3 passes a coincident curved tie.
+/// lips, which leave each of their shared ends along one circle: tier 3
+/// hands the pair on, and the side finishes at tier 3′ on the split's
+/// edge–edge record of it, as [`lips_recorded`] reads. The poses: the V
+/// turned −20°, 160°, −160°, −60° and 130°, its tip on the plane; turned
+/// −20° with its tip `0.6 ε` either side of it; and turned −20° and 160°
+/// with the body turned over about `x`, split at `y = −1`; each with the
+/// plane's normal either way up, eighteen splits.
 #[test]
-fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
+fn a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads() {
     let flip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI);
     for (s, turn, over) in [
         (0.0, -20.0, false),
@@ -157,63 +150,71 @@ fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
                 Vec3::new(0.0, up, 0.0),
                 tol(),
             );
-            let got = topo::split(&body, &plane, tol()).map(drop);
-            assert!(
-                matches!(
-                    &got,
-                    Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
-                        findings,
-                        ..
-                    })) if findings.as_slice().iter().all(|e| matches!(
-                        e,
-                        ValidationError::TiedVertexUnread {
-                            cause: topo::TieRefused::CurveAlike,
-                            ..
-                        }
-                    ))
-                ),
-                "{what}: {got:?}"
-            );
+            lips_recorded(&what, &body, &plane);
         }
     }
 }
 
-/// **A split refuses with the keel's tie alone**: `body` split by
-/// `plane` refuses `ResultNotAtRest` whose every finding is a tie of two
-/// edges that curve alike, `TiedVertexUnread { CurveAlike }`. *Breaks
-/// if* tier 3 passes a coincident curved tie, or the split refuses
-/// anything else first.
-fn refuses_at_its_tie(what: &str, body: &topo::AtRestBody<f64>, plane: &topo::SplitPlane<f64>) {
-    let got = topo::split(body, plane, tol()).map(drop);
+/// **A split records the keel's lips, and its gate reads them**: `body`
+/// split by `plane` finishes, one side holding one record, the edge–edge
+/// pair of the keel's two arcs, and finishing at tier 3′ on it; that side
+/// handed no record refuses `UnrecordedContact { EdgeEdgeOverlap }`
+/// naming the pair alone. The side it returns is that one. *Breaks if*
+/// tier 3 refuses the coincidence, or passes it to a gate that reads
+/// shared bounds as its record.
+fn lips_recorded(
+    what: &str,
+    body: &topo::AtRestBody<f64>,
+    plane: &topo::SplitPlane<f64>,
+) -> topo::AtRestBody<f64> {
+    let cut =
+        topo::split(body, plane, tol()).unwrap_or_else(|e| panic!("{what}: the split: {e:?}"));
+    let mut held = [cut.above, cut.below]
+        .into_iter()
+        .filter_map(|side| match side {
+            topo::SplitPart::Body(b) if !topo::FinishedBody::records(&b).is_empty() => Some(b),
+            _ => None,
+        });
+    let (Some(lips), None) = (held.next(), held.next()) else {
+        panic!("{what}: not one side holding the keel's record");
+    };
+    let [row] = topo::FinishedBody::records(&lips).rows() else {
+        panic!(
+            "{what}: the side holds {:?}",
+            topo::FinishedBody::records(&lips)
+        );
+    };
+    let topo::ContactKind::EdgeEdge(a, b) = row.kind() else {
+        panic!("{what}: the side's record is {row:?}, not an edge pair");
+    };
+    assert_eq!(lips.bar(), topo::Bar::Tier3Prime, "{what}: the side's bar");
+    let bare = topo::finish(topo::Built::of(lips.clone().into_body()), tol()).map(drop);
     assert!(
         matches!(
-            &got,
-            Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
-                findings,
-                ..
-            })) if !findings.as_slice().is_empty()
-                && findings.as_slice().iter().all(|e| matches!(
-                    e,
-                    ValidationError::TiedVertexUnread {
-                        cause: topo::TieRefused::CurveAlike,
-                        ..
-                    }
-                ))
+            &bare,
+            Err(findings) if findings.len() == 1 && findings.iter().all(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                    ..
+                } if [*x, *y] == [a, b] || [*x, *y] == [b, a]
+            ))
         ),
-        "{what}: {got:?}"
+        "{what}: the side handed no record: {bare:?}"
     );
+    lips
 }
 
-/// **A curved keel closed at both ends refuses at its ring's ties.** The
-/// V turned 60° about `y` lies inside the annulus's 270°, so the material
-/// on the walls' side of `y = 1` joins round both ends of its keel and
-/// would carry it as a zero-area ring of two coincident arcs, tied at
-/// both ends and curving alike: either way up, with the V's tip on the
-/// plane and `0.6 ε` either side, the split refuses at its tie
-/// ([`refuses_at_its_tie`]), as the open keel's lips do
-/// ([`a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses`]).
+/// **A curved keel closed at both ends records its ring.** The V turned
+/// 60° about `y` lies inside the annulus's 270°, so the material on the
+/// walls' side of `y = 1` joins round both ends of its keel and carries
+/// it as a zero-area ring of two coincident arcs, a coincidence at both
+/// ends: either way up, with the V's tip on the plane and `0.6 ε` either
+/// side, the split records it and its gate reads it ([`lips_recorded`]),
+/// as the open keel's lips
+/// ([`a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads`]).
 #[test]
-fn a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties() {
+fn a_curved_keel_closed_at_both_ends_records_its_ring() {
     for s in [0.0, 0.6, -0.6] {
         let body = finished("the body", keeled(s, 60.0), tol());
         for up in [1.0, -1.0] {
@@ -222,7 +223,7 @@ fn a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties() {
                 Vec3::new(0.0, up, 0.0),
                 tol(),
             );
-            refuses_at_its_tie(
+            lips_recorded(
                 &format!("the V turned 60°, its tip {s} ε off the plane, normal {up} y"),
                 &body,
                 &plane,
@@ -452,4 +453,87 @@ fn a_curved_keels_two_copies_are_recorded_on_the_vs_side() {
             );
         }
     }
+}
+
+/// **The keel's side grafted reversed refuses its wedges at the gate.**
+/// The side round the open keel ([`lips_recorded`], the V turned −20°,
+/// its tip on the plane, normal `+y`) grafted into a box as a cavity,
+/// each face's side reversed and no sheet re-paired, so each lip bounds
+/// the whole turn less its own wedge and the two overlap. Handed the
+/// keel's record re-keyed to the graft, the gate's confirmation reads
+/// the arcs' wedges and refuses `CoincidentWedgesOverlap` naming them
+/// alone; handed none, it refuses the pair unrecorded. *Breaks if* the
+/// gate reads no sides of a recorded curved overlap, or tier 3 refuses
+/// the pair before the gate reads it.
+#[test]
+fn the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate() {
+    let what = "the V turned -20°, its side grafted reversed";
+    let body = finished("body", keeled(0.0, -20.0), tol());
+    let plane = topo::test_support::split_plane(
+        Point3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        tol(),
+    );
+    let lips = lips_recorded(what, &body, &plane);
+    let host = topo::test_support::meeting::posed_box(
+        what,
+        [(-4.0, 4.0), (0.0, 3.0), (-4.0, 4.0)],
+        &topo::test_support::meeting::Pose::rest(),
+        tol(),
+    )
+    .into_body();
+    let (solid, _) = host.solids().next().unwrap();
+    let grafted = topo::test_support::grafted_reverted_unrefused(&host, solid, &lips);
+    let arcs: Vec<_> = grafted
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            let (v0, v1) = grafted.edge_vertices(k).unwrap();
+            let near_keel = |v| {
+                let p = *grafted
+                    .get_point(grafted.get_vertex(v).unwrap().point)
+                    .unwrap();
+                ((p.x * p.x + p.z * p.z).sqrt() - 2.0).abs() < 1e-9 && (p.y - 1.0).abs() < 1e-9
+            };
+            v0 != v1
+                && near_keel(v0)
+                && near_keel(v1)
+                && !matches!(
+                    grafted.edge(k).unwrap().certified().map(|c| c.carrier()),
+                    Some(geom::Curve3::Line(_))
+                )
+        })
+        .collect();
+    let [a, b] = arcs[..] else {
+        panic!("{what}: the keel is two arcs: {arcs:?}");
+    };
+    let records =
+        topo::test_support::records(&grafted, [(topo::Cell::Edge(a), topo::Cell::Edge(b))]);
+    let named = |x: topo::EdgeKey, y: topo::EdgeKey| [x, y] == [a, b] || [x, y] == [b, a];
+    let recorded =
+        topo::finish(topo::Built::of(grafted.clone()).recording(records), tol()).map(drop);
+    assert!(
+        matches!(
+            &recorded,
+            Err(f) if matches!(
+                f.as_slice(),
+                [ValidationError::CoincidentWedgesOverlap { edges: [x, y], .. }] if named(*x, *y)
+            )
+        ),
+        "{what}, recorded: {recorded:?}"
+    );
+    let bare = topo::finish(topo::Built::of(grafted), tol()).map(drop);
+    assert!(
+        matches!(
+            &bare,
+            Err(f) if matches!(
+                f.as_slice(),
+                [ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                    ..
+                }] if named(*x, *y)
+            )
+        ),
+        "{what}, unrecorded: {bare:?}"
+    );
 }

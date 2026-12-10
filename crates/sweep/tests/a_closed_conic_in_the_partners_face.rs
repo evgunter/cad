@@ -1481,16 +1481,15 @@ fn ellipse_rims(hole_cx: f64, poses: &[(&str, bool, f64, f64)], at_touch: Option
 /// line. Past the vertex at azimuth `θ` the boss's floor and the plate's
 /// top overlap in a crescent (`boolean::sectors` `sector_overlap`).
 ///
-/// ∩ is empty and both differences are `SOUND`. Each union builds one
-/// shell at the closed form, tier 2 and the certificate passing, and its
-/// point set reads right at the crescent and on either side of the
-/// shared arc. Tier 3′ fails `UnrecordedContact { EdgeEdgeOverlap }`
-/// alone: the rims lie on each other along the shared arc, and the
-/// records hold no edge–edge row for it
-/// (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`).
+/// ∩ is empty and both differences are `SOUND`. Each union's rims lie on
+/// each other along the shared arc, so at each of its ends two rim edges
+/// leave the vertex along one circle: a coincidence, which tier 3 hands
+/// to the union's gate. The union records no edge–edge row for it
+/// (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`),
+/// so the gate refuses it `UnrecordedContact { EdgeEdgeOverlap }`, and
+/// nothing else, naming the hole's shared arc against the boss's rim.
 #[test]
 fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
-    let band = geom_core::Band::linear(tol()).expect("the band");
     let boss_volume = PI * 0.09;
     for (theta, rho) in [(0.5f64, 0.1f64), (0.3, 0.2), (0.8, 0.15)] {
         let p = |a: f64| Point2::new(0.3 * a.cos(), 0.3 * a.sin());
@@ -1532,46 +1531,6 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
             + arc(c2, rho, theta, theta + sigma)
             + (q.x * start.y - q.y * start.x) / 2.0;
         let plate_volume = 2.0 - 0.5 * hole_area;
-        // A point of the crescent at `z = 0`, midway between the tighter
-        // arc and the boss's rim along azimuth `θ + 0.1`.
-        let (s, c) = (theta + 0.1).sin_cos();
-        let along = c * c2.x + s * c2.y;
-        let t_arc = along + (along * along - (c2.x * c2.x + c2.y * c2.y - rho * rho)).sqrt();
-        let t = 0.5 * (t_arc + 0.3);
-        let crescent = Point3::new(t * c, t * s, 0.0);
-        let points = [
-            ("in the crescent", crescent, true),
-            (
-                "over the crescent",
-                crescent + Vec3::new(0.0, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "under the crescent",
-                crescent - Vec3::new(0.0, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "in the hole under the shared arc",
-                Point3::new(0.295, 0.0, -1e-3),
-                false,
-            ),
-            (
-                "in the boss over the shared arc",
-                Point3::new(0.295, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "in the plate past the shared arc",
-                Point3::new(0.305, 0.0, -1e-3),
-                true,
-            ),
-            (
-                "over the plate past the shared arc",
-                Point3::new(0.305, 0.0, 1e-3),
-                false,
-            ),
-        ];
         let holed = fin("the holed plate", extruded(vec![square(), hole], -0.5, 0.5));
         for boss_az in [0.0, theta, PI] {
             let boss = fin(
@@ -1587,46 +1546,21 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
                     holds(&row, r, want, VOLUME_PAD_BUDGET);
                     continue;
                 }
-                let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
-                let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
-                assert_eq!(census(&b.body)[0], 1, "{row}: shells");
-                let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
+                let refused = r.map(drop);
                 assert!(
-                    t3p.as_ref().is_err_and(|es| !es.is_empty()
-                        && es.iter().all(|e| matches!(
-                            e,
-                            ValidationError::UnrecordedContact {
-                                contact: CensusContact::EdgeEdgeOverlap { .. },
-                                ..
-                            }
-                        ))),
-                    "{row}: tier 3′ {t3p:?}"
-                );
-                for (at, point, inside) in points {
-                    let got = topo::point_in_solid(&b.body, point, band, tol());
-                    assert!(
-                        matches!(
-                            (&got, inside),
-                            (Ok(topo::SolidContainment::In), true)
-                                | (Ok(topo::SolidContainment::Out), false)
-                        ),
-                        "{row}: {at} reads {got:?}"
-                    );
-                }
-                let v = topo::mass_properties(
-                    &b.body,
-                    tol(),
-                    topo::test_support::pinned_resolution(tol()),
-                )
-                .expect("the measured body")
-                .met()
-                .expect("the measured body")
-                .volume;
-                assert!((v - want).abs() < 1e-7, "{row}: volume {v} against {want}");
-                let line = outcome(Ok(r), want, tol());
-                assert!(
-                    line.starts_with("OK BAD t2=true t3p=false cert=true operand=true"),
-                    "{row}: {line}"
+                    matches!(
+                        &refused,
+                        Err(topo::BooleanError::ResultInvalid { findings })
+                            if !findings.as_slice().is_empty()
+                                && findings.as_slice().iter().all(|e| matches!(
+                                    e,
+                                    ValidationError::UnrecordedContact {
+                                        contact: CensusContact::EdgeEdgeOverlap { .. },
+                                        ..
+                                    }
+                                ))
+                    ),
+                    "{row}: {refused:?}"
                 );
             }
         }
