@@ -1331,3 +1331,6 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
         "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"
     );
 }
+
+#[path = "no_lever.rs"]
+mod no_lever;
