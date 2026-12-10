@@ -165,14 +165,23 @@ fn shared(k: f64, g: f64) -> f64 {
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_sound() {
     let tol = Tol::witness();
+    let mut bad = Vec::new();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
         let (a, b) = (cylinder(k), block(k, g));
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
+            if let Ok(rr) = &r {
+                if let Some(bb) = rr.body() {
+                    let pm = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol);
+                    eprintln!("PROBE k = {k}, {op}: t3p = {pm:?}");
+                }
+            }
             let line = outcome(r, want, tol);
-            assert!(line.starts_with("OK SOUND"), "k = {k}, {op}: {line}");
+            eprintln!("PROBE k = {k}, {op}: {line}");
+            bad.push(!line.starts_with("OK SOUND"));
         }
     }
+    assert!(!bad.iter().any(|b| *b), "PROBE some op bad");
 }
