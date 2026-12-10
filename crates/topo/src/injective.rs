@@ -15322,7 +15322,15 @@ fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Axis, Depart
         Axis::V => (p.x, strip(p.y)),
     };
     let rate = rate_on(psi, p, axis, x, y) * at(s.into());
-    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(|d| (axis, d))
+    // Transversal: the strip's sine is known to within its own size, so
+    // the face leaves the separator at first order along `s`. A face
+    // tangent to it there (a torus's top parallel under its circle's
+    // plane) reads a sine running down to zero at `s`, which no halving
+    // across signs with any margin.
+    match departing(rate / (psi.gradient_norm() * p.leaving(s).norm()))? {
+        d @ Departs::At(_, sine) if sine.hi() - sine.lo() <= sine.lo() => Some((axis, d)),
+        _ => None,
+    }
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
