@@ -115,3 +115,39 @@ Faces that meet at a shared edge or vertex and approach each other tangentially 
 - `sweep` `split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly`: Depth Cone/Plane
 - `topo` `a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed`: Depth Plane/Plane
 - `topo` `a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed`: Depth Plane/Plane
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+Faces leave a shared edge or vertex along nearly one plane: the dihedral
+is within about 1° of flat or of folded back. The pair goes to the
+distance path beside the shared cell, `Near` is empty, and the carriers'
+samples over the two cells meet to within a few 1e-5 m or less. Traced in
+runs 48540071534, 48543410160 and 48545622206 (`Budget(Depth)` unless
+noted):
+
+| test | faces | angle between normals | nearest / cells |
+|---|---|---|---|
+| `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face` | Cylinder `5v1` / Plane `7v5` | 0.06° | 1.6e-5 / 1.2e-3 |
+| `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face` | the same pair | 0.06° | 1.6e-5 / 1.2e-3 |
+| `sweep` `reach_continuation::a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order` | Cylinder `4v1` / Plane `5v1` | 0.11° | 5.7e-6 / 2.4e-3 |
+| `sweep` `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds` | Cylinder `4v1` / Plane `11v1` | 179.4° (folded back) | 5e-8 / 2.5e-3 |
+| `sweep` `band_mixed_corner_odd_plus_one::the_mixed_corner_recourse_builds_where_it_says` | Plane `1v1` / Cylinder `14v1` | 179.3° | 3.9e-5 / 2.8e-3 |
+| `sweep` `band_ruled_cap_ring::a_tilted_bore_inside_at_both_caps_through_the_ball_mid_length_refuses` | Cylinder `7v3` / Cylinder `9v3` | 0° | 1.4e-5 / 4.8e-4 |
+| `sweep` `band_ruled_cap_ring::a_thin_steep_bore_inside_at_both_caps_through_the_ball_between_refuses` | Cylinder `7v3` / Cylinder `9v3` | 0° | 1.1e-5 / 3.6e-4 |
+| `topo` `boolean::refusal_routes::offer_rows::wedge_tilted_into_a_block_subtract` | Plane `1v1` / Plane `9v3` | 0° (coplanar) | 2.3e-5 / 2.8e-3 |
+
+- **The cap ring rows** refuse `Budget(Pairs)` at depth 30. They are two
+  faces of one cylinder that share both rulings (`(0, 0)`, `(3, 3)`). The
+  partner's cell is `Inside` its face and holds none of its boundary.
+- **`wedge_tilted_into_a_block_subtract`'s** lower bound is in the band
+  (2.4e-10); 9,644 of its 9,942 splits are on this path.
+- **What `parted_on_faces` read**: a part of 4 corners on the plane side
+  and the curved side whole, on every row of the first five where it was
+  read.

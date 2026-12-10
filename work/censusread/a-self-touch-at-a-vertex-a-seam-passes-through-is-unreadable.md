@@ -84,3 +84,21 @@ same cells pass 3′. Pinned as found in
 reverse (rod ∖ end) is two solids, valence 2 and 3 on one key, at the
 cross-solid frontier
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+
+## Two more poses: a rim at a node beside a seam (TANG U2e, 2026-12-10)
+
+With a seam at a node beside a rim built (branch `tang/pinch-u2e-seam`),
+two self-touches the seams-off pose reads at tier 3′ answer exactly the
+two findings above, at `±x̂`, in both operand orders, as built and
+re-posed, every rod as extruded:
+
+- a mouth cut at `z = y/2` (a slab less a unit rod about `z`) united
+  with a unit rod about `y` through: one solid touching itself at both
+  nodes, two valence-2 vertices (off the seams' edges) on one point key
+  per node and their vertex–vertex record;
+- the foot on a slab at `z = 2y` less a unit rod about `y` over `y ≥ 0`:
+  the same at both nodes.
+
+With the seams off the nodes the first passes tier 3′, and the second
+has no vertex left at either node. Pinned in
+`sweep/tests/rim_star_nodes.rs`, `unread_at_seams`.
