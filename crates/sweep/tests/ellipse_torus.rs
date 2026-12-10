@@ -263,7 +263,10 @@ fn a_torus_crossing_the_rim_builds_every_op() {
                 Err(BooleanError::GermSectionUnbuilt {
                     why:
                         topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                            geom_brep::SsiError::TubeStraddles { .. },
+                            geom_brep::SsiError::CertificateEscalated {
+                                limb: geom_brep::SsiLimb::Tube,
+                                ..
+                            },
                         )),
                     ..
                 }) if coarse => break,

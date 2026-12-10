@@ -431,7 +431,13 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
                     ..
                 }) => {
                     if coarse {
-                        matches!(march, geom_brep::SsiError::TubeStraddles { .. })
+                        matches!(
+                            march,
+                            geom_brep::SsiError::CertificateEscalated {
+                                limb: geom_brep::SsiLimb::Tube,
+                                ..
+                            }
+                        )
                     } else {
                         matches!(march, geom_brep::SsiError::CellBudget { .. })
                     }
@@ -526,7 +532,10 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let eps = Tol::witness().eps();
     assert!(
         match &got {
-            Err(geom_brep::SsiError::TubeStraddles { .. }) => eps == 1e-6,
+            Err(geom_brep::SsiError::CertificateEscalated {
+                limb: geom_brep::SsiLimb::Tube,
+                ..
+            }) => eps == 1e-6,
             Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == 1e-12,
             Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-6 && eps != 1e-12,
             _ => false,

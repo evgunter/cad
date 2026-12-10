@@ -109,10 +109,15 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
         Err(BooleanError::GermSectionUnbuilt {
             why:
                 topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                    geom_brep::SsiError::TubeStraddles { .. },
+                    geom_brep::SsiError::CertificateEscalated {
+                        limb: geom_brep::SsiLimb::Tube,
+                        cause,
+                    },
                 )),
             ..
-        }) => "tube straddles".to_owned(),
+        }) if cause.predicate == Some(geom_brep::ssi::certify::TUBE_STRADDLE) => {
+            "tube straddles".to_owned()
+        }
         Err(BooleanError::Escalated {
             decision: topo::BooleanDecision::PierceCurvature,
             ..

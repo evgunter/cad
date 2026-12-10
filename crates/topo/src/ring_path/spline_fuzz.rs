@@ -105,7 +105,10 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
                 carried
             }
             Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::ssi::SsiError::TubeStraddles { boxes: 437, .. },
+                geom_brep::ssi::SsiError::CertificateEscalated {
+                    limb: geom_brep::SsiLimb::Tube,
+                    ..
+                },
             ))) if coarse_sliver => continue,
             Err(e) => panic!("d {d}, R {big}: the section carries, got {e:?}"),
         };
