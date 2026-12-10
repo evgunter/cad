@@ -610,7 +610,7 @@ fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
     }
     let errors = topo::finish(topo::Built::of(body.clone()), Tol::witness())
         .expect_err("the hand split's station is refused at rest");
-    let creased = |e: &topo::ValidationError| matches!(e, topo::ValidationError::CreasedCurve { edge: e, .. } if *e == edge);
+    let creased = |err: &topo::ValidationError| matches!(err, topo::ValidationError::CreasedCurve { edge: at, .. } if *at == edge);
     assert!(
         errors
             .iter()

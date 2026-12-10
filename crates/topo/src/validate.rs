@@ -8301,7 +8301,7 @@ fn knot_creases<T: geom_core::spline::SpanLocate>(
 
 /// Check 1's crease findings on one `Nurbs` face surface, named for
 /// `face`: [`ValidationError::CreasedSurface`] per crease, `u` first.
-fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
+pub(crate) fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
     face: FaceKey,
     net: &geom::NurbsSurface<T>,
 ) -> Vec<ValidationError> {
@@ -8331,7 +8331,7 @@ fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
 /// [`ValidationError::CreasedCurve`] per crease of a `Nurbs` carrier.
 /// No other kind holds a crease: the analytic kinds are smooth, and a
 /// periodic cubic's knots ascend strictly.
-fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
+pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
     edge: EdgeKey,
     carrier: &geom::Curve3<T>,
 ) -> Vec<ValidationError> {
