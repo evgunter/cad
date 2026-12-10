@@ -32,7 +32,13 @@ refuses `ResultNotAtRest` at the default ε, for example
 - `CensusUnsupported { Edge(12v1), Meeting(MeetUnread(Unsettled(Tangency))) }`
   and the same on `Edge(15v1)`.
 
-The same happens at 1e-12 (`φ 5.5 ψ 1e-5`, `φ −2.83 ψ 2e-7`). Tests:
+This is at the default ε only. At 1e-12 both seam poses
+(`φ 5.5 ψ 1e-5`, `φ −2.83 ψ 2e-7`) fail on
+`NotFinished { Pcurve { Certify { ResidualExceeded { MapResidual |
+EnvelopeTerm(FidelityV) } } } }`, the same failure plain main shows
+(hosted runs 48271242416, 48271113824 and 48275734177, read by the R1
+review); `Unsettled(Tangency)` does not appear at 1e-12. That is main's
+existing red, not this row. Tests:
 `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out` and
 `the_seam_split_census_reads_no_side_inside_out`, under the scaffold
 only (on main the split's door runs no census).
