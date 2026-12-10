@@ -8285,7 +8285,11 @@ fn present_curved_as<'a>(
     band: Band,
     notch: bool,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece.boundary.edges.get(ei).ok_or(Unpresented::Local(None))?;
+    let e = piece
+        .boundary
+        .edges
+        .get(ei)
+        .ok_or(Unpresented::Local(None))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -9152,7 +9156,11 @@ fn present_wall<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let e = piece.boundary.edges.get(ei).ok_or(Unpresented::Local(None))?;
+    let e = piece
+        .boundary
+        .edges
+        .get(ei)
+        .ok_or(Unpresented::Local(None))?;
     let [u] = e.uses.as_slice() else {
         return Err(unread(ei, near_edges));
     };
@@ -12283,7 +12291,10 @@ fn notch_wedge<'a>(
     let b = piece.boundary;
     let surface = piece.surface;
     let v = th.corner.vertex;
-    let o = b.edges.get(th.corner.other).ok_or(Unpresented::Local(None))?;
+    let o = b
+        .edges
+        .get(th.corner.other)
+        .ok_or(Unpresented::Local(None))?;
     let [ou] = o.uses.as_slice() else {
         return Err(Unpresented::Local(None));
     };
@@ -28538,7 +28549,11 @@ mod presentation_rows {
         let read = at_spline_corner(&b, (0.96, 1.08), (-0.02, 0.02), |p| {
             p.map(|p| p.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>())
         });
-        assert_eq!(read, Err(Unpresented::Local(None)), "the corner is not presented");
+        assert_eq!(
+            read,
+            Err(Unpresented::Local(None)),
+            "the corner is not presented"
+        );
     }
 
     /// [`spline_corner`] with the curve run the other way: the Bézier on
@@ -46707,7 +46722,11 @@ mod posed_rows {
             .find(|v| !ends(0).contains(v))
             .expect("the triangle's third vertex");
         assert_eq!(both(at(&[p]), at(&[p])), stuck(at(&[p])), "one vertex");
-        assert_eq!(both(at(&[p]), at(&[q])), Unpresented::Local(None), "two vertices");
+        assert_eq!(
+            both(at(&[p]), at(&[q])),
+            Unpresented::Local(None),
+            "two vertices"
+        );
         assert_eq!(
             both(at(&[p, q]), at(&[q, far])),
             stuck(at(&[q])),
