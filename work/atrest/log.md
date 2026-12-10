@@ -363,3 +363,13 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - `link-lowest-on-freezes-its-candidates-so-a-dual-sensitivity-through-a-tie-drops-a-term` (M): single FULL review on Fable 5.2 — derivative bookkeeping at a kink; execute the row before fixing.
   - `the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` (M): single FULL review on Fable 5.2 — certified curve-pair reach; the lane returns early if the count is undecidable in band, which would be a design question.
 - 2026-12-09 — (ATREST orchestrator) **`each-space-runs-its-census-between-arrivals` closed (PR 8799).** The lane's re-read found all four bullets built on main; the PR adds three witnesses, tests only. Tier re-set at adjudication from single FULL to the orchestrator's read: a tests-only diff with no `src` change, green gate and closure. `the-in-arrival-census-check-retires` stays parked on `boolean-door-runs-the-census-over-its-result` alone.
+- 2026-12-09 — (ATREST orchestrator) **`run-checks-panics-on-a-cut-of-an-instances-copy` closed (PR 8803).** Reviewed in two rounds on Fable 5.2:
+  - R1: MAJOR, the viewer twin of the panic; MINOR, part-ness inferred from a lookup failure.
+  - R2: mergeable, with MINOR 1 the interference half of the same rule left open. Fixed in the PR rather than filed, since it was a few lines with `through` in hand and failed quiet.
+  - The last pass merged on the orchestrator's read. Its one unrequested change (`through_part` drops a part's nested censuses) was checked: an instance's carry holds no census of its own, so `Carry::kept` is unchanged.
+  - Residue at P2: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+  - Contracts changed for siblings: `CopyRef` gains `node`/`through`; `Unwalked::InAPart`; `AtRestRow::at` is gone.
+- 2026-12-09 — (ATREST orchestrator) **`the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides` closed (PR 8804).** The fault was reach, not band. `conic::anchored_roots` hulled both root formulas when the anchor's slope straddled zero; the side is now a recorded choice (audit F49), with no tolerance moved. Single FULL review R1 (Fable 5.2): mergeable; the fix pass took the MINORs and merged on the orchestrator's read. `demos/tour` is green on hosted CI (run 48477341967, through a scratch ref; see this log's friction entry). Filed:
+  - `work/germ/a-sign-choice-spelled-as-a-hulling-select-is-unmeasured-at-four-sites` (P2), the class;
+  - `a-seam-split-a-hair-off-tangency-refuses-its-curved-pair-on-unsettled-tangency` (P2);
+  - `work/green/main-red-the-base-cuts-on-grid-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin` (P2).

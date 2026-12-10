@@ -10426,13 +10426,25 @@ const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true)
 /// `Departure` where it is first asked, each stuck in a cell that holds
 /// the other's vertex too.
 ///
+/// **Each placed side's census settles** ([`census_settles`]), in every
+/// leg that is placed: the section's ellipse arc against the two base-rim
+/// arcs it shares its ends with meets them there alone. The arc is held
+/// at an anchor where its height over the base plane crests, so the
+/// slope its roots are posed on straddles zero at `Interval` (ledger row
+/// F49). Red where the roots are read through both sides of that slope's
+/// sign at once: the census then escalates on
+/// `curve_pair_pose_root_gap`, a gap enclosure of `[0, 2.97]` far from
+/// the band. The cap cut's census is
+/// [`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`].
+///
 /// **Below ε = 1e-11 the `Interval` twin holds in one placement.** The
 /// `f64` legs hold at every ε. At 1e-12 the `Interval` twin holds off
 /// the grid as built and refuses `Departure` in the other placed legs,
 /// at the walk's depth floor (13,536 to 34,096 splits measured), and the
 /// mirror's rows are not completed on the grid, the build limit
-/// [`a_split_cone_refuses_on_a_pair_holding_its_wall`] reads. Each leg
-/// is pinned by what it reads; none reads `Crosses`.
+/// [`a_split_cone_refuses_on_a_pair_holding_its_wall`] reads, and that
+/// leg stands down (cause unmeasured). Each leg is pinned by what it
+/// reads; none reads `Crosses`.
 ///
 /// **The exit those legs pin** is the wall against the CUT CAP across
 /// their shared section edge, not the pair this row is about. Traced on
@@ -10471,17 +10483,23 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
                 "the base cut {} the grid {pose:?}",
                 if grid { "on" } else { "off" }
             );
-            holds(&format!("{what} at f64"), &split_cone::<f64>(cut, pose));
+            let side = split_cone::<f64>(cut, pose);
+            census_settles(&format!("{what} at f64"), &side);
+            holds(&format!("{what} at f64"), &side);
             let at_interval = format!("{what} at Interval");
             if !tight {
-                holds(&at_interval, &split_cone::<Interval>(cut, pose));
+                let twin = split_cone::<Interval>(cut, pose);
+                census_settles(&at_interval, &twin);
+                holds(&at_interval, &twin);
                 continue;
             }
             match try_split_cone::<Interval>(cut, pose) {
                 Ok(twin) if !grid && matches!(pose, SplitPose::AsBuilt) => {
+                    census_settles(&at_interval, &twin);
                     holds(&at_interval, &twin);
                 }
                 Ok(twin) => {
+                    census_settles(&at_interval, &twin);
                     let verdict = door(&twin, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
                     assert!(
                         matches!(
@@ -10498,13 +10516,52 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
                 Err(SplitConeRefusal::Rows(refusal))
                     if grid && matches!(pose, SplitPose::Mirrored) =>
                 {
-                    println!(
-                        "SKIPPED (ε = {:e}): {at_interval} is not placed: {refusal:?}",
-                        tol().eps()
+                    // Why the mirror image's rows do not complete here
+                    // is not measured; the refusal is carried whole.
+                    test_utils::vacuity::stood_down(
+                        &format!("ε = {:e}", tol().eps()),
+                        &format!(
+                            "{at_interval} is not placed, so neither its census \
+                             nor its verdict is asserted: {refusal:?}"
+                        ),
                     );
                 }
                 Err(refusal) => panic!("{at_interval} is placed: {refusal:?}"),
             }
+        }
+    }
+}
+
+/// **The census settles a split cone's side**: every curved edge pair's
+/// meetings are read ([`topo::validate_pseudomanifold`]).
+fn census_settles<T: Scalar>(what: &str, body: &Body<T>) {
+    let found =
+        topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+    assert!(
+        found.is_ok(),
+        "{what}: the census settles the side: {found:?}"
+    );
+}
+
+/// **A cone cut out through its cap settles its census, at both
+/// scalars, in every placement.** Its section's two arcs end on the top
+/// rim and on the chord the cut leaves across the cap, in the arcs' own
+/// plane, and the census reads each arc against that chord at their
+/// shared ends alone. Each arc is held at an anchor where its distance
+/// from the chord crests, so the slope its roots are posed on straddles
+/// zero at `Interval` (ledger row F49). Red where the roots are read
+/// through both sides of that slope's sign at once: the census then
+/// refuses on `curve_pair_pose_level_arc`. Its own row beside
+/// [`a_cone_cut_out_through_its_base_holds_in_every_placement`], which
+/// pins the base cuts' census, so that each cut reds on its own.
+#[test]
+fn a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement() {
+    for pose in SPLIT_POSES {
+        let what = format!("the cap cut {pose:?}");
+        census_settles(&format!("{what} at f64"), &split_cone::<f64>(CAP_CUT, pose));
+        match try_split_cone::<Interval>(CAP_CUT, pose) {
+            Ok(twin) => census_settles(&format!("{what} at Interval"), &twin),
+            Err(refusal) => panic!("{what} at Interval is placed: {refusal:?}"),
         }
     }
 }
