@@ -107,6 +107,8 @@ pub fn census_finding_solids<T: Real>(
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
+        | E::CreasedSurface { .. }
+        | E::CreasedCurve { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }

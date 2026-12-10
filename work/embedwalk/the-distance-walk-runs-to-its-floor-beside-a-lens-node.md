@@ -37,3 +37,27 @@ is what runs out. Not decided here: whether a cell pair beside a second-order
 contact should be read by the second-order reading rather than by distance
 (`[topology.tiers]`: "a cell holding such a contact is read by that reading
 and never cut down to the walk's floor").
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+Cylinder pairs beside a lens or rim-star node run the distance path to the depth floor.
+
+- `sweep` `bisector_nodes::a_branch_capped_off_the_station_builds_with_its_seam_at_the_nodes_angle`: Depth Cylinder/Cylinder; Depth Cylinder/Plane; Depth Plane/Cylinder
+- `sweep` `bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`: Depth Cylinder/Cylinder; Depth Cylinder/Plane; Depth Plane/Cylinder
+- `sweep` `bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle`: Depth Cylinder/Cylinder; Depth Plane/Cylinder
+- `sweep` `bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes`: Depth Cylinder/Cylinder; Depth Plane/Cylinder
+- `sweep` `bisector_nodes::an_oblique_seam_near_a_node_builds`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::the_near_node_poses_at_the_witness_band`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes`: Depth Cylinder/Cylinder
+- `sweep` `bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes`: Depth Cylinder/Cylinder; Depth Cylinder/Plane; Depth Plane/Cylinder
+- `sweep` `rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Cylinder; Depth Plane/Plane
+- `sweep` `rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Plane
+- `sweep` `rim_star_nodes::a_rods_steep_end_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Cylinder
+- `sweep` `rim_star_nodes::the_square_mouth_against_a_foot_and_an_oblique_cap_builds`: Depth Cylinder/Cylinder
