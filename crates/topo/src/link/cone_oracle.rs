@@ -1486,7 +1486,10 @@ fn r2_read(g: &mut R2Sum, l: &R2Links, q: (V, V), d: (V, V), b: Band) {
             r2_mix(&mut g.0, 2);
         }
     }
-    match l.2.lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b) {
+    match l
+        .2
+        .lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b)
+    {
         Ok(v) => {
             r2_mix(&mut g.0, v.lo().to_bits());
             r2_mix(&mut g.0, v.hi().to_bits());
@@ -1572,8 +1575,15 @@ fn r2_checksum() {
                                 for off in [0.0f64, 1e-12, 1e-9, 1e-6, 1e-3] {
                                     let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
                                     let a = ctr - sd + nrm * off;
-                                    let g = groups.entry(format!("bisector off {off:e}")).or_default();
-                                    r2_read(g, &l, (m(a), m(a + sd * (1.0 + f1))), (r.v(), r.v()), b);
+                                    let g =
+                                        groups.entry(format!("bisector off {off:e}")).or_default();
+                                    r2_read(
+                                        g,
+                                        &l,
+                                        (m(a), m(a + sd * (1.0 + f1))),
+                                        (r.v(), r.v()),
+                                        b,
+                                    );
                                 }
                             }
                         }
@@ -1588,7 +1598,11 @@ fn r2_checksum() {
                 let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
                 let l = r2_links(&corner(1.0).turned(rr));
                 for _ in 0..20 {
-                    let p = Vec3::new(-0.3 + off * r.r(-1.0, 1.0), -0.3 + off * r.r(-1.0, 1.0), -0.3);
+                    let p = Vec3::new(
+                        -0.3 + off * r.r(-1.0, 1.0),
+                        -0.3 + off * r.r(-1.0, 1.0),
+                        -0.3,
+                    );
                     let e = r.v() * 0.2;
                     let g = groups.entry(format!("triple off {off:e}")).or_default();
                     r2_read(g, &l, (m(p - e * 0.5), m(p + e * 0.5)), (r.v(), r.v()), b);
@@ -1617,7 +1631,11 @@ fn r2_checksum() {
             ));
         }
     }
-    panic!("R2 checksum forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 checksum forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// Claim 1: a ridge tie at a depth `d` and a slope `a`, against its
@@ -1650,7 +1668,11 @@ fn r2_kink() {
                                     if (g.value - tv).abs() > 1e-9 * d.max(1e-3) {
                                         vmis += 1;
                                     }
-                                    if !g.deriv.is_finite() { R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst); continue; }
+                                    if !g.deriv.is_finite() {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                        continue;
+                                    }
                                     let err = (g.deriv - td).abs();
                                     if err > 1e-4 {
                                         bad += 1;
@@ -1662,7 +1684,12 @@ fn r2_kink() {
                                         }
                                     }
                                     maxerr = maxerr.max(err);
-                                    if g.deriv.is_finite() { maxabs = maxabs.max(g.deriv.abs()); } else { R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
+                                    if g.deriv.is_finite() {
+                                        maxabs = maxabs.max(g.deriv.abs());
+                                    } else {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    }
                                 }
                                 Err(_) => refused += 1,
                             }
@@ -1676,7 +1703,11 @@ fn r2_kink() {
             }
         }
     }
-    panic!("R2 kink forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 kink forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// Claim 2: a segment parallel to a face (or tilted off it by `tau`),
@@ -1717,7 +1748,10 @@ fn r2_plateau() {
                                 if (g.value - tv).abs() > 1e-9 {
                                     vmis += 1;
                                 }
-                                if !g.deriv.is_finite() { R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst); continue; }
+                                if !g.deriv.is_finite() {
+                                    R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    continue;
+                                }
                                 let err = (g.deriv - td).abs();
                                 if err > 1e-6 {
                                     bad += 1;
@@ -1740,7 +1774,11 @@ fn r2_plateau() {
             }
         }
     }
-    panic!("R2 plateau forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 plateau forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// Claim 4: a block's corner with its faces listed in each order, a
@@ -1748,7 +1786,14 @@ fn r2_plateau() {
 #[test]
 fn r2_triple_order() {
     let mut lines = Vec::new();
-    let perms = [[0usize, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let perms = [
+        [0usize, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
     for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
         let mut r = Rng(test_utils::fuzz::pinned(
             "link_cone_oracle_r2_order",
@@ -1756,7 +1801,11 @@ fn r2_triple_order() {
         ));
         for off in [0.0f64, 1e-10, 1e-7, 1e-4] {
             for i in 0..6 {
-                let p = Vec3::new(-0.3 + off * r.r(-1.0, 1.0), -0.3 + off * r.r(-1.0, 1.0), -0.3);
+                let p = Vec3::new(
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3 + off * r.r(-1.0, 1.0),
+                    -0.3,
+                );
                 let e = r.v() * 0.2;
                 let (q0, q1) = (p - e * 0.5, p + e * 0.5);
                 let (d0, d1) = (r.v(), r.v());
@@ -1780,7 +1829,11 @@ fn r2_triple_order() {
                     lf.lowest_on((pt(q0 + d0 * s), pt(q1 + d1 * s)), b)
                         .unwrap_or(f64::NAN)
                 };
-                let hs = if off == 0.0 { 1e-6 } else { (off * 1e-2).max(1e-12) };
+                let hs = if off == 0.0 {
+                    1e-6
+                } else {
+                    (off * 1e-2).max(1e-12)
+                };
                 lines.push(format!(
                     "ORDER {bn} | off {off:e} #{i} | duals by face order {ds:?} | fd step {hs:e}: fwd {:.6} bwd {:.6} cen {:.6} | step 1e-6: fwd {:.6} bwd {:.6}",
                     (f(hs) - f(0.0)) / hs,
@@ -1792,7 +1845,11 @@ fn r2_triple_order() {
             }
         }
     }
-    panic!("R2 order forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 order forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// What one differenced reading tells.
@@ -1940,12 +1997,8 @@ fn r2_near_bisector() {
                                     let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
                                     let a = ctr - sd + nrm * off;
                                     let (d0, d1) = (r.v(), r.v());
-                                    let g = r2_diff(
-                                        &l,
-                                        (m(a), m(a + sd * (1.0 + f1))),
-                                        (d0, d1),
-                                        b,
-                                    );
+                                    let g =
+                                        r2_diff(&l, (m(a), m(a + sd * (1.0 + f1))), (d0, d1), b);
                                     let t = &mut tally[j];
                                     t.0 += 1;
                                     if g.refused {
@@ -1956,7 +2009,12 @@ fn r2_near_bisector() {
                                     t.2 += usize::from(g.smooth);
                                     t.3 += usize::from(g.wrong);
                                     t.4 += usize::from(big);
-                                    if g.deriv.is_finite() { t.5 = t.5.max(g.deriv.abs()); } else { R2_FORFEIT.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
+                                    if g.deriv.is_finite() {
+                                        t.5 = t.5.max(g.deriv.abs());
+                                    } else {
+                                        R2_FORFEIT
+                                            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                                    }
                                     if (g.wrong || big) && notes.len() < 30 {
                                         notes.push(format!(
                                             "NB {bn} knife{th} turn {k} comp {comp} {plane} {cn} f1 {f1} off {off:e}: dual {:e} cen {:e} smooth {}",
@@ -1979,7 +2037,11 @@ fn r2_near_bisector() {
         }
         lines.extend(notes);
     }
-    panic!("R2 near bisector forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 near bisector forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// Claim 1: a block's corner, a segment through (or within `off` of) its
@@ -1988,7 +2050,14 @@ fn r2_near_bisector() {
 #[test]
 fn r2_triple_grazing() {
     let mut lines = Vec::new();
-    let perms = [[0usize, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let perms = [
+        [0usize, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
     for (bn, b) in [("run", band()), ("pinned", r2_pinned())] {
         let mut r = Rng(test_utils::fuzz::pinned(
             "link_cone_oracle_r2_tg",
@@ -2057,7 +2126,11 @@ fn r2_triple_grazing() {
             }
         }
     }
-    panic!("R2 triple grazing forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 triple grazing forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
 
 /// Claim 3, in detail: each reading's bits on the ridge and bisector
@@ -2079,7 +2152,10 @@ fn r2_checksum_detail() {
             Ok(v) => format!("{:016x}", v.value.to_bits()),
             Err(e) => format!("{e:?}"),
         };
-        let i = match l.2.lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b) {
+        let i = match l
+            .2
+            .lowest_on((r2_gp::<Interval>(q.0), r2_gp::<Interval>(q.1)), b)
+        {
             Ok(v) => format!("{:016x} {:016x}", v.lo().to_bits(), v.hi().to_bits()),
             Err(e) => format!("{e:?}"),
         };
@@ -2108,7 +2184,10 @@ fn r2_checksum_detail() {
             let base = knife(th.to_radians());
             let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
             let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-            for (comp, c) in [(false, base.turned(rr)), (true, base.complement().turned(rr))] {
+            for (comp, c) in [
+                (false, base.turned(rr)),
+                (true, base.complement().turned(rr)),
+            ] {
                 let l = r2_links(&c);
                 for (pn, across, nrm) in [("ext", z(), x()), ("int", x(), z())] {
                     for (cn, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
@@ -2117,7 +2196,9 @@ fn r2_checksum_detail() {
                                 let sd = y() * 0.1 + across * 0.7 + nrm * (off * 0.37);
                                 let a = ctr - sd + nrm * off;
                                 one(
-                                    format!("bis knife{th} turn {k} comp {comp} {pn} {cn} f1 {f1} off {off:e}"),
+                                    format!(
+                                        "bis knife{th} turn {k} comp {comp} {pn} {cn} f1 {f1} off {off:e}"
+                                    ),
                                     &l,
                                     (m(a), m(a + sd * (1.0 + f1))),
                                     (r.v(), r.v()),
@@ -2129,5 +2210,9 @@ fn r2_checksum_detail() {
             }
         }
     }
-    panic!("R2 detail forfeits {}\n{}", R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst), lines.join("\n"));
+    panic!(
+        "R2 detail forfeits {}\n{}",
+        R2_FORFEIT.load(std::sync::atomic::Ordering::SeqCst),
+        lines.join("\n")
+    );
 }
