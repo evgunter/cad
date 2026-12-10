@@ -808,12 +808,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        71,
+        69,
         20,
         "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 51, `Hull::support`'s 2 \
+         crossed, the test whether the meet moved it). Of the other 49, `Hull::support`'s 2 \
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
@@ -831,13 +831,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
          refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
-         site, and report the confirmed separation's upper end (1); `stated_carrier`'s line \
-         arm (2) takes a stored line's origin and direction at their lower ends, only at a \
-         point scalar (`Witness::Inexact`), where the two ends are the one stored value",
+         site, and report the confirmed separation's upper end (1)",
     ),
     (
         "crates/topo/src/injective.rs",
-        352,
+        354,
         123,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -899,7 +897,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          decides, and its margin's cross product reads every component the dot does, so the \
          margin does not certify where the dot does not, and `decide` refuses it). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
-         `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+         `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`; \
+         `face_side_of`'s curve reach (2), which narrows a plane part's rows to the face's \
+         side",
     ),
     (
         "crates/topo/src/props.rs",
