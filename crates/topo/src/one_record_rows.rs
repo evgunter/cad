@@ -209,9 +209,9 @@ mod refusal_side {
     /// off `y = 0`: the second strip's record holds the last strip's outer
     /// end at 1.0ε to within rounding, where a point margin can read Zero
     /// and the edge certificate's enclosure straddles ε. The last strip,
-    /// offered that record alone, refuses in band naming an edge whose
-    /// certificate reader reads it in its gap; where every edge reads
-    /// within, the act certifies. Red where the class reads an edge by its
+    /// offered that record alone, refuses in band, naming an edge only
+    /// where the certificate's reader reads it in its gap; where every
+    /// cell reads within, the act certifies. Red where the class reads an edge by its
     /// point margins alone: the act then refuses with the kernel-defect
     /// wording.
     #[test]
@@ -227,24 +227,25 @@ mod refusal_side {
         let kept = key(&body, strips[1]);
         match mint(&body, &offered(&body, strips[5], kept), band()) {
             Err(refusal) => {
-                let crate::EntityId::Edge(edge) = refusal.cell else {
-                    panic!("the band's edge is an edge's reading: {refusal}");
-                };
                 assert!(
                     matches!(refusal.reading, ClassReading::InBand(_)),
                     "{refusal}"
                 );
-                let curve = body.proven_edge(edge).certified().unwrap();
-                let read = <f64 as geom_brep::ScalarLanes>::edge_within_band(
-                    curve.carrier(),
-                    curve.params(),
-                    body.get_surface(kept).unwrap(),
-                    band(),
-                );
-                assert!(
-                    matches!(read, Err(geom_brep::BandRefusal::Gap(_))),
-                    "the edge named is one the certificate reads in its gap: {read:?}"
-                );
+                // A vertex's point margin can read just past ε itself; an
+                // edge named is one the certificate's reader reads in its gap.
+                if let crate::EntityId::Edge(edge) = refusal.cell {
+                    let curve = body.proven_edge(edge).certified().unwrap();
+                    let read = <f64 as geom_brep::ScalarLanes>::edge_within_band(
+                        curve.carrier(),
+                        curve.params(),
+                        body.get_surface(kept).unwrap(),
+                        band(),
+                    );
+                    assert!(
+                        matches!(read, Err(geom_brep::BandRefusal::Gap(_))),
+                        "the edge named is one the certificate reads in its gap: {read:?}"
+                    );
+                }
             }
             Ok(token) => {
                 test_utils::vacuity::stood_down(
