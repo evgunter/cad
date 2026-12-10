@@ -1940,32 +1940,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         band,
         crate::ssi::certify::Limbs::Tube,
         &mut crate::ssi::certify::Refused::default(),
-    );
-    match &cert {
-        Ok(c) => eprintln!(
-            "PROBE limbs {}: certified, limb1 {:e} limb2 hull_sup {:e} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) {
-                "plane"
-            } else {
-                "curved"
-            },
-            Bounds::hi(c.on_locus_max),
-            Bounds::hi(c.hull_sup),
-            pcurve.degree(),
-            pcurve.control().len()
-        ),
-        Err(e) => eprintln!(
-            "PROBE limbs {}: refused {e:?} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) {
-                "plane"
-            } else {
-                "curved"
-            },
-            pcurve.degree(),
-            pcurve.control().len()
-        ),
-    }
-    let cert = cert.map_err(refusal)?;
+    )
+    .map_err(refusal)?;
     Ok(PlaneNurbsLimbs {
         on_locus_max,
         hull_sup,
