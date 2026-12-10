@@ -10,7 +10,7 @@
 //! `S`'s own argument — stands in a residual forever. That is what a
 //! candidate norm on a tilted frame is made of: the normal's own root
 //! `S = sqrt(P)` beside `‖v‖ = sqrt(1/S²)`, which rule A turns into
-//! `sqrt(1/X)` and rule E's scale step then spells as
+//! `sqrt(1/X)` and the normal form then spells as
 //! `sqrt((16/17)/(1 + 8t/17 + 16t²/17))` — a root over a QUOTIENT,
 //! keyed on a form nothing else is keyed on.
 //!
@@ -39,8 +39,8 @@
 //!
 //! `sqrt(N/D) = sqrt(N)/sqrt(D)` needs `D > 0` where it is used, not
 //! merely `N/D ≥ 0`: at `N ≤ 0, D < 0` the left side is real and
-//! neither root on the right is. `D ≠ 0` is rule E's four-source
-//! denominator argument ([`quotient`]) — a denominator the form carries
+//! neither root on the right is. `D ≠ 0` is the normal form's
+//! four-source denominator argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem") — a denominator the form carries
 //! has a value, so it is non-zero wherever the expression has one.
 //! What is left is a SIGN for `D`, and it is PROVED from the form,
 //! never inferred from what else the session happens to hold:
@@ -103,18 +103,16 @@
 //! `canonical_root && root_quotient`). Where `D` does not divide `N`,
 //! or `Q`'s own root declines, the split is asked as before.
 //!
-//! **Why it is needed.** Rule E ([`quotient`]) divides out the
-//! MONOMIAL both halves share, and says of itself that it is not a
-//! polynomial GCD: `(x + 1)` dividing both halves stays. A root keyed
-//! through the split of such a quotient keys its halves' factors
-//! separately — `|R³|/R²`, say, where the value is `|R|` — and on wide
-//! coefficients the split declines on the ring and keys the whole
-//! quotient. R1's boss at `bulge = 2` carries exactly that at its
-//! `arc_span` identity: `2^-59·sqrt(5)·|c + 2^59·h| − sqrt(P/Q)` with
-//! `Q = (1 + h/a)⁴`, `a = c·2^-59`, and `P = 5a²(1 + h/a)⁶` — the
-//! chord's own polynomial to the fourth power in both halves. With the
-//! factor divided out the root is `sqrt(5(a + h)²)`, whose canonical
-//! form is the first term's atom, and the residual is zero.
+//! **What it reaches, now that every form is in lowest terms**:
+//! nothing the normal form does not. An argument `N/D` is already in
+//! lowest terms when the root is minted, so `D` divides `N` only where
+//! `D` is one, and the step is a no-op on every argument the walk can
+//! hand it (`decide_4_root_quotient_rows` measures that: every fold it
+//! pins proves with the dial off too). It was written for R1's boss at
+//! `bulge = 2`, whose `arc_span` identity carries
+//! `sqrt(P/Q)` with the chord's polynomial `(1 + h/a)⁴` in both halves
+//! — a factor the earlier monomial-only rule E left standing and the
+//! GCD now cancels as the quotient is formed.
 //!
 //! **Why it is an equality of reals, with no value read.** The quotient
 //! comes from [`Poly::div_exact`], whose loop holds `rest = N − q·D`
@@ -122,8 +120,8 @@
 //! as polynomials. So `N/D = Q` as rational functions, and at every
 //! point where `D ≠ 0` the two denote one real; `sqrt(N/D) = sqrt(Q)`
 //! there, on both sides of zero and at a zero of `Q` (both roots are
-//! `0`). `D ≠ 0` at every point clause 1 admits is [`quotient`]'s
-//! four-source argument, which this step inherits whole and extends by
+//! `0`). `D ≠ 0` at every point clause 1 admits is the normal form's
+//! four-source argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem"), which this step inherits whole and extends by
 //! nothing: it mints no denominator (its output has none). Nothing
 //! here consults the box, the atom table or a bracket, so a zero
 //! reached through it is a THEOREM.

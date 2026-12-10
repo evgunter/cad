@@ -354,7 +354,7 @@ fn enclose_form_deep(
 /// out is what lets a decision whose halves are dressed in norms be
 /// read from the polynomial underneath.
 fn strip_positive_content(p: &Poly, sess: &Session) -> Poly {
-    // Rule E's own content split, asked rather than re-derived: the
+    // The normal form's content split, asked rather than re-derived: the
     // monomial every term is divisible by, then the division. What is
     // this rule's own is the middle line — keeping only the factors
     // whose sign the form settles.

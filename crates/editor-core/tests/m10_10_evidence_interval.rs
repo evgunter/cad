@@ -385,7 +385,7 @@ fn rules_named(name: &str) -> SymRules {
         // SYM-5's differential: the shipped set with rule E (the
         // quotient's common factor) shut, which is M10-10's tier bit
         // for bit.
-        "no_e" => SymRules::without_rule_e(),
+        "no_e" => SymRules::without_rules_f_g_h_and_the_read(),
         // SYM-8's differential: the shipped set with rule F (the
         // manifest sign, both arms) SHUT and nothing else.
         "no_f" => SymRules::without_rule_f(),

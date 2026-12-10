@@ -10,31 +10,31 @@
 //! population and the macroscopic box still refuses — measured on
 //! `m10_3_driver_interval`'s slab at a ±0.05 band: 945 identities
 //! discharged, `carrier_endpoint_end` still indeterminate at `[0, 0.21]`.)
-//! That is the whole of the reciprocal's reach, and it is a NORMAL FORM
-//! rather than a simplification RULE bolted on: the field of fractions
-//! reached by the same construction the polynomial form is (`a/b + c/d =
-//! (ad + cb)/(bd)`, `(a/b)⁻¹ = b/a`), with nothing factored; its one
-//! normalisation is the constant denominator's fold, below.
 //!
-//! What remains outside the PLAIN form: no factoring, and no functional
-//! identity of any opaque atom — each atom is an indeterminate keyed by its
-//! argument's form, so two occurrences of ONE atom cancel and nothing else
-//! about it is known there.
+//! **Every form is in LOWEST TERMS** (ERROR-DESIGN E12's identity test):
+//! its denominator is a product of monic, square-free, pairwise-coprime
+//! KEYS ([`Keys`]) that are never multiplied out to be combined, and no
+//! key shares a factor with the numerator. Exact trial division by the
+//! held keys is the fast path after every operation; a multivariate GCD
+//! over Q ([`gcd`], modular, in-repo) is the rest. So `P/P` is one, `0/D`
+//! is zero, and two spellings of one rational function are one form —
+//! which is what lets them key one atom. No constant stands below the
+//! line: a denominator's scale goes above it, so `3 · 8⁻¹` and the literal
+//! `0.375` are one form.
 //!
-//! **No constant stands below the line.** A form's denominator is one
-//! or holds an indeterminate: [`Form::quotient`] folds a constant
-//! denominator `c` into the numerator, `N / c = (c⁻¹·N) / 1`, and every
-//! constructor ends in `Form::held`, which asserts it. The fold is an
-//! equality with no side condition (`c` is a number, not a function of
-//! anything); `c = 0` never reaches it (a quotient over the zero
-//! polynomial is poison), and a coefficient past the ring's bound is the
-//! ring's refusal, so the node freezes. A product of denominators that
-//! are each one or non-constant is one or non-constant, so
-//! [`Form::mul`] and [`Form::add`] keep the invariant. It makes a
-//! quotient of integers the form of the number it denotes: `3 · 8⁻¹` and
-//! the literal `0.375` are one form, so they key one atom and share
-//! [`Form::add`]'s denominator. It is the plain form's representation,
-//! not a [`SymRules`](super::SymRules) dial.
+//! What remains outside the PLAIN form: no functional identity of any
+//! opaque atom — each atom is an indeterminate keyed by its argument's
+//! form, so two occurrences of ONE atom cancel and nothing else about it
+//! is known there. The walk that knows the roots ([`Cx::roots`]) adds
+//! `sqrt(X)² = X` and `abs(X)² = X²` inside the product; transcendental
+//! atoms and non-rational literals stay opaque in both.
+//!
+//! **Two bounds, not one** ([`SymBudget`]): `max_terms` bounds a held
+//! half's size AFTER reduction (a form past it freezes, which is reach),
+//! and [`SymBudget::max_work`] bounds the term pairs a product and the
+//! GCD and division work behind it may spend (past it the operation
+//! fails and the node freezes typed `Budget`). A product whose operands
+//! multiply past `max_terms` pairs but cancel back below it is formed.
 
 use core::cmp::Ordering;
 use std::cell::Cell;
@@ -209,7 +209,7 @@ impl Poly {
     /// monomials untouched. Cheaper than a product by a constant
     /// polynomial (no budget check is needed: neither the term count
     /// nor the degree can move) and the one home for what
-    /// [`quotient`](super::quotient)'s scale step and
+    /// a reciprocal's scale and
     /// [`trig`](super::trig)'s integer multiples both do.
     pub(super) fn scaled(&self, k: &Rat) -> Option<Self> {
         let mut out = Self::zero();
@@ -440,7 +440,7 @@ thread_local! {
 /// carry it. One home: a monomial is a sorted `(id, exponent)` vector,
 /// so every rule that asks "to what power does this atom appear" would
 /// otherwise spell the same `find` again ([`algebra`](super::algebra),
-/// [`quotient`](super::quotient) and [`signed`](super::signed) all ask).
+/// the root relation and [`signed`](super::signed) all ask).
 pub(super) fn exp_of(m: &Mono, id: u128) -> u32 {
     m.iter().find(|(i, _)| *i == id).map_or(0, |(_, e)| *e)
 }
@@ -601,8 +601,7 @@ pub(super) struct Cx<'a> {
 /// **The `sqrt` and `abs` atoms the product reduces**: `sqrt(X)² = X`
 /// for every `Sqrt` atom of the table and, where `abs` is set,
 /// `abs(X)² = X²` for every `Abs` atom. ERROR-DESIGN E12's identity
-/// test: no form carries one of these to a power of two or more, and
-/// no denominator carries one at all.
+/// test: no form carries one of these to a power of two or more.
 #[derive(Clone, Copy)]
 pub(super) struct Roots<'a> {
     pub(super) atoms: &'a IndetMap<AtomInfo>,
@@ -685,6 +684,34 @@ impl<'a> Cx<'a> {
 /// dividing it out is an equality wherever the expression has a value;
 /// `sqrt(X)² = X` holds wherever the atom has a real value, which is the
 /// same clause.
+///
+/// **A denominator has FOUR sources and the argument covers all four**
+/// — it is NOT "only what the value channel divided by":
+///
+/// - **(i) the numerators of the `Inv`/quotient nodes above the form.**
+///   [`Form::recip`] mints them below the line, so every factor that
+///   enters this way denotes a real the value channel actually DIVIDED
+///   by, and clause 1 has refused any box where one vanishes.
+/// - **(ii) rule D's closed-form denominators.** `trig`'s
+///   `build_closed_forms` manufactures `Dx·S` and, per halving,
+///   `2·Dx·S·c₂`, factors nothing divided by. `S = sqrt(1 + X²) ≥ 1` for
+///   every real `X`, and each `c₂` is `cos(φ/2ʲ)` for `φ = atan X ∈
+///   (−π/2, π/2)` and `j ≥ 1`, so `c₂ > cos(π/4)`: facts about the
+///   FUNCTIONS, not about any value, and `trig::fold` never runs a
+///   zeroth halving.
+/// - **(iii) the root relation's denominators.** `sqrt(X)² → X` puts
+///   `X`'s denominator under the result, and a root key `s` below the
+///   line squared is `X` turned over: a denominator already in the DAG
+///   or the atom's own argument, zero only where `s` is.
+/// - **(iv) rule G's split denominators** (`root`'s canonical form):
+///   the `sqrt(D')` atom, the `|R|` atom (`R² = D'`) or the exact
+///   rational root that `sqrt(N/D) = sqrt(N)/sqrt(D)` leaves below, for
+///   `D'` the primitive part of a `D` the split proved positive — zero
+///   iff `D` is, so again a root of something already covered.
+///
+/// On a box clause 1 admits, then, a cancelled factor is non-zero at
+/// every point and the two forms denote the same real function, which is
+/// what the theorem needs.
 #[derive(Clone, Debug)]
 pub(super) struct Form {
     pub(super) num: Poly,
@@ -805,11 +832,6 @@ impl Form {
     /// place so no combinator can forget it.
     pub(super) fn tainted(&self, other: &Self) -> bool {
         self.poisoned || other.poisoned
-    }
-
-    /// The denominator's stored terms.
-    pub(super) fn den_terms(&self) -> usize {
-        self.den.terms().len()
     }
 
     pub(super) fn is_zero(&self) -> bool {

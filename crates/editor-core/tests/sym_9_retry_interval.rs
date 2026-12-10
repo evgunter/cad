@@ -107,7 +107,6 @@ fn shapes() -> Vec<(&'static str, SymRetry)> {
         ("no_abs_square", without(|m| m.abs_square = false)),
         ("no_root_magnitude", without(|m| m.root_magnitude = false)),
         ("no_rule_a", without(|m| m.sqrt_square = false)),
-        ("no_rule_e", without(|m| m.common_factor = false)),
         ("no_rule_f", without(|m| m.manifest_sign = false)),
         ("no_rule_g", without(|m| m.canonical_root = false)),
         // **The two that recover, together** — rule A off (the

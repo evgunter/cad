@@ -365,87 +365,33 @@
 //! before. What the PLAIN form alone reaches is
 //! [`form`]'s own docs.
 //!
-//! # Rule E — the quotient's common factor (SYM-5)
+//! # Lowest terms — what was rule E (SYM-5)
 //!
-//! **What a normalisation costs the plain form, and what it buys
-//! back.** [`form`]'s quotient cancels no common factor, so a unit
-//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` —
-//! leaves `A` in both halves of everything built from it, each further
-//! normalisation multiplies the shared power and each square doubles
-//! it. [`SymRules::common_factor`] divides that factor out in the
-//! EARLY walk, at every node: the monomial both halves share, and then
-//! the whole quotient when the numerator is a rational multiple of the
-//! denominator. Both are equalities of rational functions wherever the
-//! denominator is non-zero, which clause 1 guarantees; `quotient`
-//! carries the argument and the shapes it must not fold.
+//! **A normalisation's shared factor is gone by construction.** A unit
+//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` — once
+//! left `A` in both halves of everything built from it, each further
+//! normalisation multiplying the shared power, and the already-unit
+//! vector's own norm `sqrt(P/P)` was the number one carried as an
+//! opaque atom. SYM-5's rule E divided the shared monomial out per
+//! node in the early walk. The normal form now does it in both walks
+//! and for every factor, not only a monomial: every [`form::Form`] is
+//! a quotient IN LOWEST TERMS over keyed, pairwise-coprime,
+//! square-free denominator factors, with an in-repo multivariate GCD
+//! ([`gcd`]) behind exact trial division by the held keys. `P/P` is
+//! the constant one at the operation that forms it, so `sqrt(P/P)` is
+//! A0's `sqrt(1)`. [`form`]'s header carries the invariant, the root
+//! relation the product applies in the walk that knows the roots, and
+//! the budget split (a reach bound on a held half, a separate work
+//! bound on term pairs that fails typed `Budget`); there is no dial,
+//! because the form has one shape.
 //!
-//! **What it reaches, measured** (the tilted derived frame:
-//! `Datum::Frame { u: (1,0,0), v: (0,1,t) }`, a cube extruded from it,
-//! a `FaceFrame` on its cap, a boss on that —
-//! `editor-core/tests/m10_derived_frame_tilted_interval`). With the
-//! rule off the derived boss refuses under `Guided` at every rung
-//! (`carrier_endpoint_start` at `[0, 1.8e-2]` under the plain form and
-//! A0, `newell_plane_residual` straddling under the shipped set, 632
-//! frozen on DEGREE with kids at total degree 69–128) while its
-//! authored twin certifies; with it on the derived boss certifies
-//! where the twin does at `ε/8` and `1e-3` — NOT at `5e-2`, where the
-//! refusal left is the value channel's (a clause-1 `Invalid` margin,
-//! `work/props/a-widened-derived-placement-normalises-a-straddling-newell-sum`)
-//! and the tier has already proved the residual zero. Raising
-//! the budget to 4,096 / 65,536 does NOT do it — 483 frozen and the
-//! same refusal — so this is reach and not a cost wall. The frozen
-//! forms carry `sqrt(P/P)` for a degree-8 `P`: the number one, held as
-//! an opaque atom because neither half of `P/P` is a constant for A0
-//! to read.
-//!
-//! **What it moves on the measured documents** (`m10_bulge_interval`,
-//! `m10_10_pins_interval`): R1's boss at `bulge = 2`
-//! `carrier_on_surface_2` 63/0/0/27 → 81/0/0/9 in THEOREMS — 18
-//! numeric decisions became theorems — `witness_on_surface_2`
-//! 7/0/0/3 → 9/0/0/1, and `carrier_matches_mapped_source` 72/0/48/6 →
-//! 72/0/54/0 through the door; its whole-certifying CEILING moves
-//! `8.2611e2 · ε → 9.3559e2 · ε` (1.13×), which is the move
-//! `work/decide/rule-d-reaches-the-unit-bulge-only` measured a 512-bit
-//! ring making and the rule makes at [`rational::COEFF_BITS`]. The
-//! D-tab's `carrier_endpoint_start` 24/0/8/4 → 24/0/12/0 on both
-//! spellings, and its `carrier_matches_mapped_source` 126/0/36/18 →
-//! 126/0/42/12 on the literal against 126/0/38/16 on the parameter —
-//! the one row where the two spellings part. **No count falls
-//! anywhere, and no ceiling on the five measured documents moves by a
-//! digit** (plate, annulus, link, bracket, pad: the bracket at both
-//! ends and the counts at ceiling + δ are identical with the rule on
-//! and off).
-//!
-//! **What it costs** — on the affordability line's OWN instrument, one
-//! whole-box leaf (`m10_10_leaf_cost_with_and_without_the_algebra`),
-//! release, rule E off → on: plate at `1e2 · ε` 0.132 → 0.358 s, plate
-//! at its REAL study 0.141 → 0.340, annulus 0.120 → 0.287, bracket
-//! 0.438 → **1.699**, link 3.312 → **2.427**, pad 3.850 → **14.404**.
-//! The line is 1.6 s, so the bracket, the pad AND the link are over it
-//! — the link at BOTH dials, and cheaper with the rule than without,
-//! because the forms the rule shrinks are the ones the walk then
-//! multiplies. That is a disclosed deviation and not a silence.
-//!
-//! On the OTHER instrument — one probe of the ceiling bisection, which
-//! is not what the line is defined for — the same five read
-//! 0.23 → 0.47, 0.17 → 0.34, 0.53 → 1.23, 3.42 → 2.28 and
-//! 3.73 → 10.90. It SHIPS on the balance: a document class the tier
-//! could not reach at all, a ceiling moved on a sixth, four pinned
-//! splits raised, nothing lost, and the pad and the bracket are
-//! documents the tier already carries at no dial.
-//! [`SymRules::without_rule_e`] is M10-10's set of rules.
-//!
-//! **The reach is the DOCUMENT's, not a class.** Reached: the tilt
-//! about `v` above, non-unit authored axes, and derived frames stacked
-//! two deep — under `Pinned` that document certifies at both dials and
-//! the rule is what makes it affordable (219.4 s off against 1.1 s on),
-//! and under `Guided` the rule takes its refusals 4 → 1, the one left
-//! being the value channel's clause-1 `Invalid` on the boss. NOT
-//! reached: a tilt about `u`, where the rule turns the degree wall
-//! into a TERM wall, and a `FaceFrame` on a REVOLVED body's cap, which
-//! neither dial certifies. [`quotient`]'s header carries the mechanism
-//! and `editor-core/tests/m10_derived_frame_tilted_interval`'s
-//! `sym5_the_reach_on_documents_the_unit_did_not_build` the numbers.
+//! **What the rule was measured to reach stays reached**: the tilted
+//! derived frame (`editor-core/tests/m10_derived_frame_tilted_interval`)
+//! and R1's boss at bulge 2 (`m10_bulge_interval`, `m10_10_pins_interval`)
+//! are the rows that pin it. The scale step's sign convention is the
+//! form's: a denominator is monic, so the rules that read a form's
+//! SYNTAX (`manifest::nonneg`, `signed::poly_sqrt`) read one
+//! representative per rational function.
 //!
 //! # Rule F — the manifest sign (SYM-8)
 //!
@@ -1687,34 +1633,6 @@ pub struct SymRules {
     /// value is read. It is what closes a ring turned by `k · turn/N`
     /// for an `N` whose `cos(turn/N)` is irrational. Needs `early`.
     pub angle_sum: bool,
-    /// **E — the quotient's COMMON FACTOR** ([`quotient`]): in the
-    /// early walk every form has the monomial its numerator and
-    /// denominator share divided out, and a numerator that is a
-    /// rational multiple of its denominator folds to that rational.
-    /// Both are equalities of rational functions wherever the
-    /// denominator is non-zero, which clause 1 guarantees — a point
-    /// where a form's denominator vanishes is one the value channel
-    /// divided by zero at, and the whole-box certification has already
-    /// refused there.
-    ///
-    /// It is what a NORMALISATION needs. `Vec3::normalize` is
-    /// `self / self.norm()`, so a unit vector reaches the DAG as three
-    /// quotients over one `sqrt(v·v)` atom and everything built from it
-    /// carries that atom in both halves; the plain form cancels no
-    /// common factor, so each further normalisation multiplies the
-    /// shared power and each square doubles it. On a derived frame
-    /// whose axes carry a parameter the forms reach total degree 128 in
-    /// a handful of terms and freeze — and the already-unit vector's
-    /// own norm is `sqrt(P/P)`, the literal number one carried as an
-    /// opaque atom because neither half of `P/P` is a constant for A0
-    /// to read.
-    ///
-    /// No step cap beside it: unlike rules A/B the fold cannot
-    /// reintroduce anything, it is one pass over the terms, and every
-    /// form it returns has at most the terms and at most the degree of
-    /// the one it was given ([`quotient`]'s docs carry the argument).
-    /// Needs `early`.
-    pub common_factor: bool,
     /// **F — the MANIFEST SIGN** ([`manifest`]): in the early walk a
     /// `copysign(Y, X)` node becomes `abs(Y)` and an `abs(X)` node
     /// becomes `X` wherever the FORM of `X` is manifestly POSITIVE —
@@ -1866,7 +1784,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1894,7 +1811,7 @@ impl SymRules {
     /// | the door (`registered`) | none alone; the `i = 0` sample of the scaffold residual and both endpoint pinnings | ~0 | **yes** |
     /// | D + A/B per node (`trig_of_atan`, `early_ab`, `sqrt_square`, `pythagoras`), with A1's `atan2` and half-π folds under D's dial | the plate's four identity residuals all go: the plate certifies 0.24–0.26 and the annulus 0.70–0.84 of their REAL studies, their ceilings bounded by dependency widening of real margins; pad 1.20× | plate 0.15 s at its real study, pad 2.1 → 10.5 s, link 0.43 → 4.1 s (with rule D's `sin`/`cos` pair built once) | **yes** |
     /// | A/B over the top residual (`sqrt_square`/`pythagoras` at `discharge`'s site, once the walks have declined) | none, alone or with rule D: the plate's nominal split is M10-9's under it alone and rule D's with D (`CAD_M10_10_RULES=top_only`, `d_top_only`); M10-8 measured it inert and it still is | +18% on the plate's `1e2·ε` leaf (0.131 → 0.154 s with rule D), +12% on the link (0.76 → 0.85 s) | ships only because it shares the per-node walk's dials — disclosed as M10-10's D17, not chosen |
-    /// | E, the quotient's common factor (`common_factor`, SYM-5) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
+    /// | E, the quotient's common factor (retired: subsumed by the normal form's lowest terms; the dial is gone) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
     /// | F, the manifest sign (`manifest_sign`, SYM-8) | none: shut alone (every other rule as shipped) it moves no receipt, split or ceiling on the eight measured documents, the five `m10_9` studies or the tilted-frame family. It was measured on Duff's basis, whose `copysign(1, n.z)` it folded (the tilt-`u` frame's `carrier_endpoint_end` 24/0/0/1 → 33/0/0/0 then); the axis-order basis mints no `copysign`, and on this tree the rule has no measured document consumer (`work/sym/the-negative-arm-lost-its-document-consumer`) | one coefficient-sign scan per `abs`/`copysign` node; the six leaf numbers live once, in the module header's rule-F section | **yes** |
     /// | F's NEGATIVE arm (the same dial, SYM-12) | none, as rule F: the tilt-`u` cube's START cap and its `FlipZ` twin certify as the end cap does with the dial on or off (`m10_derived_frame_tilted_interval`'s `m10_the_start_cap_and_flip_z_certify_as_the_end_cap_does_and_rule_f_is_inert`); its Duff-era reach is in the module header | a negation plus the predicate only on a numerator whose every coefficient is negative; the release leaf instrument's reading is in the header's cost paragraph below the rule-F section, the one place those numbers live | **yes** |
     /// | G, the canonical root (`canonical_root`, DECIDE-3) | the tilted derived boss certifies at both halves and both lifts and the tilt-`u` one outright; the link, the bracket and the pad gain theorems and the plate's ledger loses its `Early/Assertion` and `Door/Decision` freezes | the differential is `without_canonical_root`; the numbers live in the PR that shipped it and in [`root`] | **yes** |
@@ -1915,7 +1832,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1938,7 +1854,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             abs_square: false,
@@ -1950,15 +1865,15 @@ impl SymRules {
     }
 
     /// **The shipped set with the form-level algebra OFF** — rules A/B
-    /// per node, rule D, rule E and rule F shut, the constant fold, the
+    /// per node, rule D and rule F shut, the constant fold, the
     /// early walk and the registered-identity door as they were: M10-9's
-    /// set of rules over today's plain form, and the
+    /// set of rules over today's plain form (in lowest terms, which M10-9's was not), and the
     /// differential every claim about what the algebra costs and what
     /// it buys is measured against.
     ///
-    /// **EIGHT dials, and each was added the day its rule shipped.** A
+    /// **Every dial, each added the day its rule shipped.** A
     /// rule that rewrites a form in the EARLY walk is form-level
-    /// algebra whatever its argument reads, so rule E (SYM-5), rule F
+    /// algebra whatever its argument reads, so rule F
     /// (SYM-8), rule G ([`Self::canonical_root`]) and the decision read
     /// ([`Self::decision_read`]) belong here beside A/B and D; leaving
     /// one out makes this constructor a differential against a tier
@@ -1972,7 +1887,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             // Read as a conjunction with `canonical_root`, so they say the
@@ -2003,7 +1917,7 @@ impl SymRules {
     /// the defect and is retired here. Rule F stays ON, because a
     /// door differential that also shut a fold rule would measure two
     /// things at once — [`Self::without_the_algebra`] and
-    /// [`Self::without_rule_e`], which DO name earlier tiers, shut it.
+    /// [`Self::without_rules_f_g_h_and_the_read`], which DO name earlier tiers, shut it.
     #[must_use]
     pub const fn shipped_without_the_door() -> Self {
         Self {
@@ -2011,17 +1925,14 @@ impl SymRules {
             ..Self::shipped()
         }
     }
-    /// **The shipped set with rule E SHUT** — the quotient's common
-    /// factor left uncancelled: M10-10's set of rules, and
-    /// the differential every claim about what rule E costs and what it
-    /// buys is measured against ([`Self::common_factor`]). Rule F, rule
-    /// G and the decision read are shut with it, because M10-10's tier
-    /// had none of the three; [`Self::without_rules_f_g_and_the_read`] is the other
-    /// half of the pair and keeps rule E on.
+    /// **The shipped set with rules F, G, H and the decision read
+    /// SHUT** — the rules M10-10's tier had, over today's normal form
+    /// (which is in lowest terms, so SYM-5's rule E is in it and has
+    /// no dial). [`Self::without_rules_f_g_and_the_read`] is the same
+    /// with rule H's angle sums on.
     #[must_use]
-    pub const fn without_rule_e() -> Self {
+    pub const fn without_rules_f_g_h_and_the_read() -> Self {
         Self {
-            common_factor: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2157,7 +2068,6 @@ impl SymRules {
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
             angle_sum: self.angle_sum && mask.angle_sum,
-            common_factor: self.common_factor && mask.common_factor,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
             abs_square: self.abs_square && mask.abs_square,
@@ -4414,7 +4324,7 @@ fn form_in(
             // over, falling back to the un-reduced form when it does
             // not fit.
             // From here the form is SHARED (`Arc`), so that a form the
-            // reduction's memo and rule E hand back unchanged is one
+            // reduction's memo hands back unchanged is one
             // allocation in the walk memo and the reduction memo alike.
             // Rule H's product rewrite, before the A/B reduction, which
             // then finds no `sin` square it has not already met.

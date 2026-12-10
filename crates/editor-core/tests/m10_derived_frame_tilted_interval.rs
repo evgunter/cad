@@ -176,8 +176,8 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// its authored twin does.** The acceptance row of the unit, at the
 /// widths the twin certifies at on the symbolic lane.
 ///
-/// What carried it was rule E ([`SymRules::common_factor`], the
-/// quotient's common factor): with the rule off — `without_rule_e`,
+/// What carried it was SYM-5's rule E (the quotient's common factor,
+/// now the normal form's lowest terms and no dial): with the rule off — `without_rules_f_g_h_and_the_read`,
 /// M10-10's tier bit for bit — the derived boss refused under `Guided`
 /// on the carrier's end endpoint while the twin certified. Under D's
 /// placement solve the tilted copy's map is composed from its charts'
@@ -209,7 +209,7 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
     // Rule E no longer carries it: under D's placement solve the tilted
     // copy's map is composed from its charts' frames, and with the rule
     // off the derived boss certifies where the twin does too.
-    let off = SymRules::without_rule_e();
+    let off = SymRules::without_rules_f_g_h_and_the_read();
     let (derived_off, _) = sym(&boss_on_tilted(1.0e-3, true), off, budget());
     let (authored_off, _) = sym(&boss_on_tilted(1.0e-3, false), off, budget());
     assert!(
@@ -413,7 +413,11 @@ fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
         let (refused, _) = sym(doc, SymRules::shipped(), budget());
         assert!(refused.is_empty(), "{name} certifies: {refused:?}");
     }
-    let (refused, _) = sym(&by_mate, SymRules::without_rule_e(), budget());
+    let (refused, _) = sym(
+        &by_mate,
+        SymRules::without_rules_f_g_h_and_the_read(),
+        budget(),
+    );
     assert!(
         refused.is_empty(),
         "the mate's turn certifies with rule E off: {refused:?}"

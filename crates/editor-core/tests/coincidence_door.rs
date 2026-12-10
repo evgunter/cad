@@ -477,13 +477,13 @@ fn edge_named(ev: &Evaluation<f64>, node: RecipeNodeId, a: [f64; 3], b: [f64; 3]
 /// **The mitre leaves the battery** (§11 row 5). A box with both rims
 /// filleted turns at its eight corners: the fillet holds eight
 /// `CommonFoot` rows, each naming the two rim edges that turn there
-/// by the box's own names, and each is unproven: the two edges are two
-/// constructions, and replayed with every variable a symbol neither of
-/// the turn's readings — the gap between its two bands' feet and the
-/// overrun chord — is reduced to the zero polynomial
+/// by the box's own names. The two edges are two constructions, and
+/// replayed with every variable a symbol the turn's reading — the gap
+/// between its two bands' feet and the overrun chord — is the zero form
+/// in lowest terms, so the door proves each and nothing is reported
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`).
 #[test]
-fn a_filleted_box_records_one_unproven_turn_per_corner() {
+fn a_filleted_box_proves_its_turn_at_every_corner() {
     let doc = ProfileDoc::empty_derived("coincide-mitre", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 2.0), (0.0, 1.5), 1.0);
     let ev = run(&doc);
@@ -521,17 +521,12 @@ fn a_filleted_box_records_one_unproven_turn_per_corner() {
     let proved = proofs(&doc, fillet, &got);
     assert_eq!(
         replays(&proved),
-        [Some(coincide::Unreplayed::Numeric); 8],
-        "the door takes each turn, and its margin is not shown the zero polynomial \
+        [None; 8],
+        "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(
-        recourses(&proved),
-        [Some(coincide::Recourse::Budget); 8],
-        "the overrun chord's components freeze on the door's budget, which is no value \
-         computed apart from the variables: the recourse names the budget"
-    );
-    assert_eq!(unproven(&doc, &ev).len(), 8);
+    assert_eq!(recourses(&proved), [None; 8]);
+    assert!(unproven(&doc, &ev).is_empty());
 }
 
 /// **A supplementary chamfer's turn reaches the door unproven.** The

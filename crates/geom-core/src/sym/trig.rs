@@ -121,8 +121,8 @@ use super::{INDET_PI, Session, SymOp};
 /// The largest `|k|` in `q = k / 2ᵐ` this rule folds.
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
-/// **Rule E leans on the halving being at LEAST one.** `quotient`'s
-/// soundness argument covers the denominators this module manufactures
+/// **Lowest terms leans on the halving being at LEAST one.** The normal
+/// form's soundness argument ([`Form`](super::form::Form)'s "why the zero test stays a theorem") covers the denominators this module manufactures
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from
@@ -142,12 +142,9 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 ///
 /// **What the minted atoms are keyed on.** `sqrt(1 + X²)` is keyed on
 /// the form `1 + X·X` exactly as built here — the un-reduced square —
-/// and each half-angle `c₂` on the quotient `(D + C)/(2D)` as rule E
-/// leaves it: under the shipped set that is `(½D + ½C)/D`, because
-/// [`sqrt_atom`] normalises what it keys the way the walk normalises a
-/// form it memoizes (rule E, `SymRules::common_factor`), and the two
-/// have to agree or the two spellings of one arc mint two atoms. With
-/// the rule off it is the un-cancelled `(D + C)/(2D)`. A hand-spelled
+/// and each half-angle `c₂` on the quotient `(D + C)/(2D)` in lowest
+/// terms, `(½D + ½C)/D` — the form the walk itself holds, so the two
+/// spellings of one arc mint one atom. A hand-spelled
 /// `sqrt(1 + x·x)` over the same `x` shares the atom either way; one
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that

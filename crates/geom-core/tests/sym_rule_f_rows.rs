@@ -263,7 +263,7 @@ fn the_shapes_the_manifest_sign_must_not_fold() {
 // `sym/8-review-r2`) are not merged; these are their rows.
 
 /// **THE EARLIER-TIER DIFFERENTIALS DO NOT CARRY RULE F (R2).**
-/// `without_the_algebra` and `without_rule_e` are documented as
+/// `without_the_algebra` and `without_rules_f_g_h_and_the_read` are documented as
 /// M10-9's and M10-10's tiers "bit for bit"; neither tier had rule F,
 /// and both are spelled `..Self::shipped()`, so each acquired
 /// `manifest_sign: true` the day rule F shipped and went on claiming
@@ -282,7 +282,10 @@ fn the_shapes_the_manifest_sign_must_not_fold() {
 fn the_earlier_tier_differentials_shut_rule_f() {
     for (what, r) in [
         ("without_the_algebra", SymRules::without_the_algebra()),
-        ("without_rule_e", SymRules::without_rule_e()),
+        (
+            "without_rules_f_g_h_and_the_read",
+            SymRules::without_rules_f_g_h_and_the_read(),
+        ),
     ] {
         println!("  {what}.manifest_sign = {}", r.manifest_sign);
         assert!(
@@ -291,10 +294,6 @@ fn the_earlier_tier_differentials_shut_rule_f() {
              against a tier that never existed"
         );
     }
-    assert!(
-        SymRules::without_rule_f().common_factor,
-        "the rule-F differential keeps rule E on: it is the pair's other half"
-    );
     assert!(
         SymRules::shipped_without_the_door().manifest_sign,
         "the DOOR differential shuts the door and nothing else: shutting a fold rule \
