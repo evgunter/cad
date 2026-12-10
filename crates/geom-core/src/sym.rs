@@ -4453,6 +4453,16 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// reduction** — `find_square` finds nothing in it, so the reduction
 /// answers the form unchanged — and is answered so without a lookup
 /// and without an entry, the same `Arc` back.
+/// The rules the per-node pass runs: the session's, with the two the
+/// walk's product already applies (`sqrt_square`, `abs_square`) shut.
+const fn per_node_rules(rules: SymRules) -> SymRules {
+    SymRules {
+        sqrt_square: false,
+        abs_square: false,
+        ..rules
+    }
+}
+
 fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     #[cfg(feature = "sym-profile-testing")]
     profile::reduce_begin();
@@ -4463,11 +4473,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     // `sqrt(X)² = X` and `abs(X)² = X²` (`form`'s root relation), so a
     // square of either left in a form is one held past the budget, which
     // this pass would only refuse again.
-    let rules = SymRules {
-        sqrt_square: false,
-        abs_square: false,
-        ..sess.rules
-    };
+    let rules = per_node_rules(sess.rules);
     let bits = rational::coeff_bound();
     let key = f.digest();
     if let Some(bucket) = sess.reductions.get_mut(&key)
@@ -7733,8 +7739,10 @@ mod tests {
         });
         assert_eq!(rows, ["numeric"; 2]);
     }
-    /// A session with `s = sqrt(x + 1)` minted, and the form `s² + s`
-    /// over it, which rule A takes to `x + 1 + s`.
+    /// A session with `s = sin(x + 1)` minted, and the form `s² + s`
+    /// over it, which rule B takes to `1 − c² + s` for `c` the `cos`
+    /// twin. (The per-node pass is rule B's alone: the walk's product
+    /// applies rule A, `per_node_rules`.)
     fn sqrt_session() -> (Session, u128, Arc<Form>) {
         let mut sess = Session::new(budget(), SymRules::shipped(), SymRetry::none(), None);
         let (s, arg) = sqrt_atom();
@@ -7747,12 +7755,12 @@ mod tests {
         let arg = x
             .add(&Form::poly(Poly::one()), form::Cx::plain(budget()))
             .unwrap();
-        (indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]), arg)
+        (indet_atom(SymOp::Sin.tag(), 0, &[arg.digest()]), arg)
     }
 
     fn mint_sqrt(sess: &mut Session, s: u128, arg: &Form) {
         mint_atom(sess, s, true, || AtomInfo {
-            op: SymOp::Sqrt,
+            op: SymOp::Sin,
             payload: 0,
             args: [Some(Arc::new(arg.clone())), None, None],
         });
@@ -7768,7 +7776,13 @@ mod tests {
     /// The reduction itself, under the session's rules at the ring
     /// bound in force.
     fn direct(sess: &Session, f: &Form) -> Option<Form> {
-        algebra::reduce_steps(f, sess.rules, sess.cx(true), &sess.atoms, EARLY_STEPS)
+        algebra::reduce_steps(
+            f,
+            per_node_rules(sess.rules),
+            sess.cx(true),
+            &sess.atoms,
+            EARLY_STEPS,
+        )
     }
 
     /// The memo's answer, and whether an ENTRY answered it.
@@ -7779,7 +7793,7 @@ mod tests {
     }
 
     /// **The reduction memo answers what the reduction builds**: a form
-    /// carrying a `sqrt` atom squared is reduced once and answered by
+    /// carrying a `sin` atom squared is reduced once and answered by
     /// its entry the second time, both answers the reduction's own.
     /// Another rule set or another ring bound is another key, and a
     /// form none of whose squared ids is in the atom table is its own
@@ -7806,7 +7820,7 @@ mod tests {
         assert_eq!(
             ask(&mut sess, &f),
             (Some((*f).clone()), false),
-            "another rule set is another key, and without rule A nothing is substituted"
+            "another rule set is another key, and without rule B nothing is substituted"
         );
         assert_eq!(sess.reductions[&f.digest()].len(), 3);
 
