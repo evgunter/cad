@@ -2327,7 +2327,7 @@ prefix `sym/`; tag `(SYM orchestrator)`; ab_band `4700-4799`.
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
 | P1 | `a-sym-posed-reading-carries-a-value-its-node-does-not-compute` | issue | M | open | Sym's posed readings (difference_dot, harmonic_belly) carry a value their DAG node does not compute, so revalue drifts on every plane offset |  |  |
-| P1 | `the-mitres-feet-distance-freezes-at-sym` | issue | H +design | open | A box mitre's overrun chord is not the zero form at Sym at any budget, so its turn rows are unproven at the door |  |  |
+| P1 | `the-mitres-feet-distance-freezes-at-sym` | issue | H | open | A box mitre's overrun chord is not the zero form at Sym at any budget, so its turn rows are unproven at the door |  |  |
 | P2 | `a-deferring-sessions-discharge-climbs-without-the-point-reading` | issue | M | open | A deferring session's discharge climbs the whole ladder with no point reading, so a margin an eager session refutes is climbed there and a registration false at the point is proven |  |  |
 | P2 | `a-margin-over-a-hull-declines-the-point-reading-and-climbs-to-nothing-where-every-member-reads-it-definite` | issue | M | open | A margin whose graph holds a hull declines the point reading and climbs every rung to nothing, where it reads definite at every sampled member: 192 foot gaps on the tour's first drive |  |  |
 | P2 | `a-pair-of-registrations-that-closes-a-cycle-is-proved-in-one-read-order-and-not-the-other` | issue | M +design | open | A pair of registrations that closes a cycle is proved in one read order and not the other: which identity a reader keeps follows the order it reads its inputs' records in |  |  |
