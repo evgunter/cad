@@ -840,10 +840,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // (`a_spline_walls_pole_is_read_where_its_half_bands_meet.rs`): each
     // band splits at its double knot, so four spline quarters and the
     // floor.
-    (
-        "tests/fixtures/spline-pole/dome.step",
-        Pass(1, 1, 5, 8, 5),
-    ),
+    ("tests/fixtures/spline-pole/dome.step", Pass(1, 1, 5, 8, 5)),
     // #653's import route: one D-prism, stated four ways. The two
     // `split_*` files state the cylindrical face's vertical boundary as
     // two collinear `EDGE_CURVE`s, which is what every exporter emits
