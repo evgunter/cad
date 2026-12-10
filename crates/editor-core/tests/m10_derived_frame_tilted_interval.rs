@@ -221,3 +221,122 @@ fn m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does() {
         "the derived boss certifies with rule E off too: {derived_off:?}"
     );
 }
+
+/// Where the in-plane turn `atan2(t, 1)` of [`boss_on_spun`] is written.
+#[derive(Clone, Copy, Debug)]
+enum SpunBy {
+    /// On the cube's copy, a spin about the world's `z` with no mate:
+    /// the cap the boss rests on is read off the turned cube.
+    Cube,
+    /// On the boss's own mate onto the unturned cube's cap.
+    Mate,
+}
+
+/// **The in-plane spin**: a unit cube, and a boss resting on its top
+/// cap turned `atan2(t, 1)` about the cap's normal, with `t` the
+/// widened parameter — the turn written where `by` says.
+fn boss_on_spun(half: f64, by: SpunBy) -> ProfileDoc {
+    use editor_core::{Coord, TargetAxis};
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static("t"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Scalar,
+            value: 0.25,
+            display_unit: UnitSym::canonical_for(Dimension::Scalar),
+            distribution: Some(Distribution::Uniform {
+                lo: -half,
+                hi: half,
+            }),
+        }),
+    });
+    let t = Formula::named(VarName::from_static("t"), Dimension::Scalar);
+    let turn = Formula::atan2(t, scl(1.0)).expect("an angle");
+    let zero_angle = || Formula::zero(Dimension::Angle);
+    let zero_length = || Formula::zero(Dimension::Length);
+    let p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
+        0.0, 0.0, 1.0,
+    )])));
+    let cube = r.insert(Node::Extrude {
+        profile: p.into(),
+        distance: len(1.0),
+    });
+    let (under, mate_spin) = match by {
+        SpunBy::Cube => {
+            let copy = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
+                editor_core::Operand::from(cube),
+            )));
+            r.write(
+                copy,
+                editor_core::Placed {
+                    mates: Vec::new(),
+                    values: vec![
+                        (Coord::slide(TargetAxis::X), zero_length()),
+                        (Coord::slide(TargetAxis::Y), zero_length()),
+                        (Coord::slide(TargetAxis::Z), zero_length()),
+                        (Coord::Spin(Some(TargetAxis::X)), zero_angle()),
+                        (Coord::Spin(Some(TargetAxis::Y)), zero_angle()),
+                        (Coord::Spin(Some(TargetAxis::Z)), turn),
+                    ],
+                },
+            );
+            (editor_core::Operand::output(copy, 0), zero_angle())
+        }
+        SpunBy::Mate => (editor_core::Operand::from(cube), turn),
+    };
+    let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
+        0.0, 0.0, 0.5,
+    )])));
+    let boss = r.insert(Node::Extrude {
+        profile: boss_p.into(),
+        distance: len(0.25),
+    });
+    let top =
+        editor_core::Operand::select(under, vec![fixture::fname(cube, RoleSeg::Cap(CapEnd::End))]);
+    let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
+        editor_core::Operand::from(boss),
+    )));
+    let start = editor_core::Operand::select(
+        boss,
+        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+    );
+    r.constrain(
+        placement,
+        editor_core::Mate {
+            on: fixture::plane(start).into(),
+            to: fixture::plane(top).into(),
+            sensed: Some(editor_core::Sensed {
+                sense: editor_core::MateSense::Same,
+                orient: editor_core::Orientation::new(
+                    editor_core::SignedAxis::PlusX,
+                    editor_core::SignedAxis::MinusZ,
+                )
+                .expect("x and z lie along two axes"),
+            }),
+        },
+        vec![
+            (Coord::slide(TargetAxis::X), zero_length()),
+            (Coord::slide(TargetAxis::Y), zero_length()),
+            (Coord::SPIN, mate_spin),
+        ],
+    );
+    r.doc
+}
+
+#[test]
+fn m10_the_spun_boss_certifies_on_the_symbolic_lane() {
+    let mut seen = Vec::new();
+    for by in [SpunBy::Cube, SpunBy::Mate] {
+        for (dial, rules) in [
+            ("on", SymRules::shipped()),
+            ("off", SymRules::without_rule_e()),
+        ] {
+            let (f, c) = sym(&boss_on_spun(1.0e-3, by), rules, budget());
+            seen.push(format!(
+                "{by:?} rule E {dial}: frozen {} symbolic {} refusals {f:?}",
+                c.frozen, c.symbolic
+            ));
+        }
+    }
+    panic!("MEASURE\n{}", seen.join("\n"));
+}
