@@ -1692,7 +1692,7 @@ pub(crate) fn sphere_chart_trim<T: geom_brep::ScalarLanes>(
         Some(rims) => {
             let mut bounding: Vec<(T, T)> = rims
                 .iter()
-                .map(|rim| ((rim.center - center).dot(axis.get()), rim.radius))
+                .map(|rim| ((rim.center() - center).dot(axis.get()), rim.radius()))
                 .collect();
             for level in levels {
                 if zero_as("bool_sphere_trim_pole_end", Margin::of(level.1))? {
