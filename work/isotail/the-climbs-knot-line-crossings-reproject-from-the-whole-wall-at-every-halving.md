@@ -43,3 +43,9 @@ run's certifies. Either moves the image's bits only where a seeded
 foot converges elsewhere, which the mint and the edge certificate see
 alike since they share the function. Not done in the plane-lane switch,
 which kept to its one site.
+
+A second witness, local unoptimized runs on the same branch:
+`encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies`
+(a fitted cap on a 45 × 45 grid, its side planes' rims now certified at
+1e-9 where the degree-1 image refused them) takes 1596 s at 1e-9, against
+48 s at 1e-6, where the climb stops at a coarser rung.
