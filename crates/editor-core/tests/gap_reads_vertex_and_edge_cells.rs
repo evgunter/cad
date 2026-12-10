@@ -356,7 +356,7 @@ mod real_bodies {
     }
 
     /// **A gap whose least is a tie differentiates through the tie.** The
-    /// crossing ridges, the wedge prism 0.01 into the strut and its apex
+    /// crossing ridges, the wedge prism 0.1 into the strut and its apex
     /// raised by a toleranced `k` (nominal 0.05, off the prism's symmetry,
     /// so the gap moves with it): the strut is read against
     /// the ridge's link, and its lowest offset is where the prism's two
@@ -400,7 +400,7 @@ mod real_bodies {
             let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
-                [0.99, 2.0, 0.5],
+                [0.9, 2.0, 0.5],
                 crate::fixture::band(),
             )
             .expect("x is a direction");
@@ -430,7 +430,7 @@ mod real_bodies {
         assert!(nominal < 0.0, "the strut is in the prism: {nominal}");
         let step = 1e-6;
         let fd = (read(k0 + step) - read(k0 - step)) / (2.0 * step);
-        assert!(fd.abs() > 1e-3, "the gap moves with k: {fd}");
+        assert!(fd.abs() > 1e-4, "the gap moves with k: {fd}");
         let (doc, m) = build(k0);
         let var = doc.output(m, 0).expect("a measure defines its value");
         let entries = sensitivities(

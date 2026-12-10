@@ -3853,32 +3853,32 @@ impl<T: Decide> Link<T> {
         }
         // Every pair of pieces that can stand equally far, and whether
         // its tie is a double root.
-        let mut pairs: Vec<(Piece, Piece, bool)> = Vec::new();
+        let mut pairs: Vec<(TiePiece, TiePiece, bool)> = Vec::new();
         for (i, &([a1, a0], _)) in planes.iter().enumerate() {
             for (j, &([b1, b0], _)) in planes.iter().enumerate().skip(i + 1) {
                 ts.extend([-(a0 - b0) / (a1 - b1), -(a0 + b0) / (a1 + b1)]);
-                pairs.push((Piece::Plane(i), Piece::Plane(j), false));
+                pairs.push((TiePiece::Plane(i), TiePiece::Plane(j), false));
             }
         }
-        let mut quadratics: Vec<(Piece, Piece)> = Vec::new();
+        let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
         for (j, &(_, at)) in planes.iter().enumerate() {
             for (k, (_, lies_in, meets)) in rays.iter().enumerate() {
                 if !lies_in.contains(&j) && apart(at, *meets) {
-                    quadratics.push((Piece::Plane(j), Piece::Ray(k)));
+                    quadratics.push((TiePiece::Plane(j), TiePiece::Ray(k)));
                 }
             }
         }
         for (i, (_, _, x)) in rays.iter().enumerate() {
             for (k, (_, _, y)) in rays.iter().enumerate().skip(i + 1) {
                 if apart(*x, *y) {
-                    quadratics.push((Piece::Ray(i), Piece::Ray(k)));
+                    quadratics.push((TiePiece::Ray(i), TiePiece::Ray(k)));
                 }
             }
         }
         // A piece's squared distance from `x(t)`, as [t², t, 1].
-        let squared_distance = |piece: Piece| match piece {
-            Piece::Plane(j) => squared(planes[j].0),
-            Piece::Ray(k) => rays[k].0,
+        let squared_distance = |piece: TiePiece| match piece {
+            TiePiece::Plane(j) => squared(planes[j].0),
+            TiePiece::Ray(k) => rays[k].0,
         };
         for (p, q) in quadratics {
             let (f, g) = (squared_distance(p), squared_distance(q));
@@ -3901,12 +3901,12 @@ impl<T: Decide> Link<T> {
         // A piece's carrier's nearest point to `x`, and whether that is a
         // point of the piece: over a wedge of a plane's sector, ahead of
         // a ray's apex.
-        let foot = |piece: Piece, x: Point3<T>| match piece {
-            Piece::Plane(j) => {
+        let foot = |piece: TiePiece, x: Point3<T>| match piece {
+            TiePiece::Plane(j) => {
                 let s = &self.cone.sectors[j];
                 x - s.outward * s.outward.dot(x - s.apex)
             }
-            Piece::Ray(k) => {
+            TiePiece::Ray(k) => {
                 let (c, _, r) = kept[k];
                 geom::Line {
                     origin: c,
@@ -3915,21 +3915,21 @@ impl<T: Decide> Link<T> {
                 .foot(x)
             }
         };
-        let on_piece = |piece: Piece, x: Point3<T>| match piece {
-            Piece::Plane(j) => {
+        let on_piece = |piece: TiePiece, x: Point3<T>| match piece {
+            TiePiece::Plane(j) => {
                 let s = &self.cone.sectors[j];
                 s.wedges
                     .iter()
                     .any(|&w| self.wedge(s, w, x, rd).1 != Some(false))
             }
-            Piece::Ray(k) => {
+            TiePiece::Ray(k) => {
                 let (c, _, r) = kept[k];
                 ahead(c, r, x, rd) != Some(Sign::Negative)
             }
         };
         // Whether `x` stands `d` from a piece's carrier, within the band:
         // its foot on the sphere of radius `d` about `x`.
-        let at_distance = |piece: Piece, x: Point3<T>, d: T| {
+        let at_distance = |piece: TiePiece, x: Point3<T>, d: T| {
             let y = foot(piece, x);
             match Distance::at(&Round::sphere(x, d, true), y) {
                 Some(o) => joined(o),
@@ -3941,7 +3941,7 @@ impl<T: Decide> Link<T> {
         // place of its tie moves with the segment, and its root is
         // rounding's.
         let mid = on_segment(T::from_f64(0.5));
-        let crossings: Vec<(Piece, Piece)> = pairs
+        let crossings: Vec<(TiePiece, TiePiece)> = pairs
             .into_iter()
             .filter(|&(p, q, twin)| {
                 !twin
@@ -3956,7 +3956,7 @@ impl<T: Decide> Link<T> {
         // the Newton step of their squared distances equated, its value
         // rounding's and its tangent the tie's.
         let locus = |at: T, x: Point3<T>, d: T| {
-            let nearest = |piece: Piece| at_distance(piece, x, d) && on_piece(piece, x);
+            let nearest = |piece: TiePiece| at_distance(piece, x, d) && on_piece(piece, x);
             let (p, q) = *crossings.iter().find(|&&(p, q)| nearest(p) && nearest(q))?;
             if joined(Distance::apart(x, foot(p, x))) {
                 return None;
@@ -4154,7 +4154,7 @@ type RayPiece<T> = ([T; 3], Vec<usize>, Option<Point3<T>>);
 /// plane, by the sector's index, or a ray, by its index among the link's
 /// rays.
 #[derive(Clone, Copy)]
-enum Piece {
+enum TiePiece {
     Plane(usize),
     Ray(usize),
 }
