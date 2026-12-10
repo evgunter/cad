@@ -4075,7 +4075,7 @@ fn singular_ends(
                 .collect(),
             )
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Nurbs(_) | Surface::Approx(_) if false => {
             let Some(net) = surface.spline_chart() else {
                 return Some(Vec::new());
             };
