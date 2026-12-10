@@ -2,11 +2,12 @@
 id: the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin
 kind: issue
 title: m10_9_what_the_registry_buys: r2_filleted_bracket's door discharges 51 decisions against a pin of 50 at the default eps and at 1e-6 (49 on the nightly of 2026-12-02); r2_link has since read its pin again
-status: review
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
 branch: sym/bracket-pin
+closed: 2026-12-10
 ---
 
 

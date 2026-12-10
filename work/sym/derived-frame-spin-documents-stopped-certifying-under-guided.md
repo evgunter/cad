@@ -2,11 +2,12 @@
 id: derived-frame-spin-documents-stopped-certifying-under-guided
 kind: issue
 title: The in-plane spin and half-spin derived-frame documents certified under Guided at SYM-5 and refuse on main at the wall join, unattributed: the rows are evidence-only, so nothing went red
-status: review
+status: closed
 opened: 2026-10-13
 priority: P1
 cost: M
 branch: sym/spin-bisect
+closed: 2026-12-10
 ---
 
 

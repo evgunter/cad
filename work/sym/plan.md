@@ -14,8 +14,6 @@ and P1 rows; its P2, P3 and unbanded rows went to RULES
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `derived-frame-spin-documents-stopped-certifying-under-guided` | M | the in-plane spin and half-spin derived-frame documents certified under Guided at SYM-5 and refuse on main at the wall join, unattributed |
-| P1 | `a-chain-of-three-joints-straddles-dihedral-arm` | D | a chain of three or more joints straddles dihedral_arm on a mapped edge's re-certification |
 | P1 | `the-chain-demo-detects-no-self-intersection` | H | the chain demo detects no self-intersection (its certified half waits on CLEAR's `symbolic-tier-and-clearance-engine`) |
 
 Nothing in flight. `SYM-17` merged 2026-10-13 (#4197), closing
