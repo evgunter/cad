@@ -2,11 +2,13 @@
 id: main-red-the-coplanar-conic-row-pins-two-witnesses-outside-the-donut-as-inside
 kind: issue
 title: Main red since PR 7801: germ_coplanar_conic's outer-equator row reads point_in_solid Out at two witnesses it pins inside the donut, and they lie outside it
-status: open
+status: review
 opened: 2026-12-10
 priority: P0
 cost: M
 refs: [7801, main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours, main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb]
+pr: 8915
+branch: inside/coplanar-conic-out
 ---
 
 Item 2 of GREEN's `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`,
