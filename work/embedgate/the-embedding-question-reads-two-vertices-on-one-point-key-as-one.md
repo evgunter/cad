@@ -66,3 +66,22 @@ Every refusing solid holds two or more vertices on one point key. Main's questio
 - `topo` `holes_meeting_at_a_vertex::every_three_hole_grid_configuration_builds_p_minus_u_sound`: Depth/tied Plane/Plane
 - `topo` `holes_meeting_at_a_vertex::runs_one_between_others_build_in_every_op`: Depth/tied Plane/Plane
 - `topo` `three_solids_on_one_line::pierces_of_one_point_build_one_body_in_every_member_order`: Depth/tied Plane/Plane
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+`topo` `holes_meeting_at_a_vertex::the_plate_against_the_holes_union_builds_sound_in_every_op`
+belongs with the rows above. Runs 48535366431 and 48542494378:
+- Of its 1,285 asks, 16 refuse `Budget(Depth)`. Fifteen of them are on
+  solids holding one point key under two vertices.
+- The traced pair is Plane `7v5` against Plane `14v1`, at 109°, sharing
+  nothing. Its carriers' samples meet to 7e-6 at (1.5, 1.0, 1.0), cells
+  being 4e-4.
+- One refusal (`2v1`/`19v1`, 0.050 s) is on a solid with no tie, and was
+  not traced.

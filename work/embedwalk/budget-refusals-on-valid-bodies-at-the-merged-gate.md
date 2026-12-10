@@ -1,7 +1,7 @@
 ---
 id: budget-refusals-on-valid-bodies-at-the-merged-gate
 kind: issue
-title: 53 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue)
+title: 20 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue, less what the 2026-12-10 trace routed)
 status: open
 opened: 2026-12-06
 priority: P1
@@ -144,7 +144,8 @@ the two faces share an edge or vertices, and how far apart their nearest
 vertices are. No pair was traced cell by cell. A test can therefore sit
 on a row whose cause does not explain every one of its refusing asks.
 
-**Residue: what no other row carries.** 53 tests, grouped by
+**Residue: what no other row carries.** 20 tests after the 2026-12-10
+trace (53 on 2026-12-09), grouped by
 the refusing pair's shape:
 
 - Plane/Cylinder pairs sharing two edges and four vertices at a closed conic's tip, nearest vertices 2e-7 to 6e-6 m apart (`Budget(Pairs)`) (4):
@@ -169,48 +170,10 @@ the refusing pair's shape:
   - `sweep` `offer_rows::ball_under_a_slab_in_band_subtract`: Depth Plane/Sphere
   - `sweep` `offer_rows::nested_off_axis_in_band_subtract`: Depth Sphere/Sphere
   - `sweep` `offer_rows::nested_off_axis_in_the_zero_band_subtract`: Depth Sphere/Sphere
-- Blend and band bodies: fillet and chamfer bands across a cut, turn overruns, a mixed corner, a ruled cap ring, fillet-junction boxes, the d2 and blend probes (24):
-  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling`: Depth Cylinder/Plane; Depth Plane/Plane
-  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest`: Depth Plane/Plane
-  - `sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_turned`: Depth Plane/Plane
-  - `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face`: Depth Cylinder/Plane
-  - `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval`: Depth Plane/Cylinder
-  - `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face`: Depth Cylinder/Plane
-  - `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval`: Depth Plane/Cylinder
-  - `sweep` `band_mixed_corner_odd_plus_one::the_mixed_corner_recourse_builds_where_it_says`: Depth Plane/Cylinder
-  - `sweep` `band_ruled_cap_ring::a_thin_steep_bore_inside_at_both_caps_through_the_ball_between_refuses`: Pairs Cylinder/Cylinder
-  - `sweep` `band_ruled_cap_ring::a_tilted_bore_inside_at_both_caps_through_the_ball_mid_length_refuses`: Pairs Cylinder/Cylinder
+- Faces sharing nothing whose distance lower bound is at zero or in the band at the depth floor; whether they touch was not determined (3, traced 2026-12-10, below):
   - `sweep` `band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own`: Depth Plane/Cylinder
   - `sweep` `band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens`: Depth Cylinder/Plane
-  - `sweep` `band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms`: Depth Cylinder/Plane
-  - `sweep` `fillet_h6_cap_rim::print_the_arm_at_a_small_k`: Pairs Plane/Plane
-  - `sweep` `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`: Pairs Plane/Torus; Pairs Torus/Plane
-  - `sweep` `offer_rows::ball_under_a_slab_in_band_subtract`: Depth Plane/Sphere
-  - `sweep` `offer_rows::nested_off_axis_in_band_subtract`: Depth Sphere/Sphere
-  - `sweep` `offer_rows::nested_off_axis_in_the_zero_band_subtract`: Depth Sphere/Sphere
-  - `sweep` `review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path`: Pairs Plane/Cylinder
-  - `sweep` `review_blend_k_rk_probes::print_rk_probe`: Pairs Plane/Plane
-  - `sweep` `review_d2_adv_probes::d2_no_input_reaches_a_panic`: Pairs Plane/Cylinder
-  - `sweep` `review_d2_adv_probes::d2_reached_variants`: Pairs Plane/Cylinder
-  - `sweep` `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`: Pairs Plane/Plane
-  - `sweep` `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds`: Depth Cylinder/Plane
-- Plane and plane–cylinder pairs sharing an edge or a vertex, or sharing nothing at 1e-4 to 1 m, beside a reflex corner, a seam, a wrap edge or a cut end; the shape is not narrowed further (16):
-  - `sweep` `a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`: Depth Cylinder/Plane
-  - `sweep` `bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window`: Depth Plane/Plane
-  - `sweep` `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound`: Depth Plane/Plane
-  - `sweep` `reach_continuation::a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order`: Depth Cylinder/Plane
-  - `sweep` `reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim`: Depth Cylinder/Plane
-  - `sweep` `review_6020_seam_probes::review_6020_seam_poses`: Depth Cylinder/Plane; Depth Plane/Cylinder
-  - `sweep` `review_arm_vs_reach_probes::review_curved`: Depth Cylinder/Plane; Pairs Cylinder/Plane
-  - `sweep` `review_arm_vs_reach_probes::review_tilted`: Depth Plane/Plane
   - `sweep` `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits`: Depth Plane/Plane
-  - `topo` `a_corner_reads_only_its_own_sectors::generic_corner_six_runs`: Pairs Plane/Plane
-  - `topo` `a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ`: Depth Plane/Plane
-  - `topo` `a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose`: Pairs Plane/Plane
-  - `topo` `boolean::refusal_routes::offer_rows::tool_on_a_block_corner_tilted_at_its_arm`: Pairs Plane/Plane
-  - `topo` `boolean::refusal_routes::offer_rows::wedge_tilted_into_a_block_subtract`: Depth Plane/Plane
-  - `topo` `holes_meeting_at_a_vertex::the_plate_against_the_holes_union_builds_sound_in_every_op`: Depth Plane/Plane; Depth/tied Plane/Plane
-  - `topo` `three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`: Depth Plane/Plane
 
 **Not measured.** 67 tests ran out of the 360 s cap inside an ask, so
 their verdict is unknown. By family: `cylinder_sphere_frame` 7, `spline_section_trims` 6, `quadric_pair_sections` 5, `a_closed_conic_in_the_partners_face` 4, `verbs_cylsph_opening` 4, `reach_probes` 3, `spheres_crossing_off_every_edge` 3, `a_cone_with_a_ball_or_a_cone_in_every_order` 2, `a_partner_across_a_lofted_wall_is_joined_on_its_section_value` 2, `an_aimed_ray_from_far_reads_a_split_side_right` 2, `bisector_nodes` 2, `germ_plane_torus_chord` 2, `germ_plane_torus_frame` 2, `germ_plane_torus_spiric` 2, `germ_sphere_no_crossings` 2, `review_d2_adv_probes` 2, `lift_probes` 1, `e6_split_reads_interval` 1, `periodic_loop_edge` 1, `a_rigid_turn_keeps_a_slivers_volume` 1, `a_ringed_wall_divided_by_a_carried_chord` 1, `a_vertex_on_a_grazing_plane` 1, `cell_region_bodies` 1, `ellipse_torus` 1, `germ_sphere_torus_placements` 1, `germ_tilted_rod` 1, `germ_torus_components` 1, `germ_torus_rods` 1, `reach_split_gate_azimuth` 1, `section_end_poses` 1, `the_door_reads_seam_regions_as_tier_3_does` 1, `torus_doors_join` 1, `verbs_germarms2` 1. They are mostly sphere,
@@ -219,3 +182,54 @@ torus and cylinder-against-sphere bodies, which fits EMBED's
 (asks of 1,250 to 3,515 s). That is not verified here. Also not
 measured: `demos/wild` and the tour outside `projectbox`; `⊔`'s
 `validate_assembled`; and bodies holding records.
+
+## Traced (2026-12-10)
+
+The 2026-12-09 residue's two largest groups were traced pair by pair:
+the blend and band bodies (24) and the plane and plane–cylinder pairs
+(16). Four tests were listed in both the blend group and a sphere or
+torus group; they stay in the sphere and torus groups, untraced.
+
+**Harness.** `embedwalk/residue-trace-probe` and `-probe-topo`, MEASUREMENT
+ONLY. They put the gate's log-and-pass ask
+(`embedwalk/budget-remeasure-instrument`) on main `e4ad0b1383`, with three
+traces:
+- `embedwalk/spring-pairs-probe`'s per-pair trace;
+- `embedwalk/sector-trace`'s split reasons, carried into it;
+- for each refused pair: both cell regions, what `parted_on_faces` read,
+  the shared set and both cells' `Local`, and the two carriers sampled
+  9 × 9 over the cells, with their nearest approach and the angle between
+  their normals.
+
+**Runs** (hosted `probe.yml`, slow set included): sweep 48535357489,
+48540071534, 48543410160, 48545622206; topo 48535366431, 48538232207,
+48542494378.
+
+Each cause's row carries a dated section with the refused pairs:
+
+| cause | row | traced | by family |
+|---|---|---|---|
+| `present_plane` reads no strip middle (two line edges with no common end), so a thin face is halved along its length to the pair budget | new, EMBEDCORNER `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` | `generic_corner_six_runs`, `tool_on_a_block_corner_tilted_at_its_arm`, `worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner` | `print_the_arm_at_a_small_k`, `print_rk_probe` |
+| plane faces at a corner, carriers crossing past the shared cell: one side's part read whole or non-empty off its face | new, here, `plane-faces-meeting-at-a-corner-across-crossing-carriers-are-not-parted-on-their-faces-beside-the-shared-cell` | `a_box_along_the_junction_at_rest`, `a_box_along_the_junction_turned`, `a_box_along_an_inflection_ruling`, `unions_through_ring_vertices_and_like_far_ends_build_sound`, `review_tilted`, `a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose` | — |
+| a curved face's cell read as its whole carrier cell beside crossing carriers | here, `the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked` | `review_curved`, `review_6020_seam_poses`, `a_boolean_through_a_strut_vertex_…`, `the_sweep_builds_every_convex_overrun_…` (fillet), the two `…_at_interval` chain rows, `a_vertex_on_a_curved_face_is_confirmed_by_its_trim` | — |
+| faces leaving a shared edge along nearly one plane (within about 1° of flat or folded back) | here, `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor` | the two f64 chain rows, `a_sharp_plate_offset_…`, `a_section_end_at_the_band_edge_…`, `the_mixed_corner_recourse_…`, both cap ring rows, `wedge_tilted_into_a_block_subtract` | — |
+| a plane tangent to a cylinder across their shared edge, both presented, no separator signs | EMBEDSMOOTH `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` | `d2_no_input_reaches_a_panic`, `d2_reached_variants`, `r2_no_sliver_wedge_pose_…` | — |
+| an unrecorded vertex-on-edge touch at (1.5, 1.0, 1.7) | HELDRECORDS `a-fold-of-prisms-on-one-contact-line-leaves-a-vertex-on-edge-unrecorded-in-its-union` | `a_prism_moved_off_the_line_…` | — |
+| a point key under two vertices | EMBEDGATE `the-embedding-question-reads-two-vertices-on-one-point-key-as-one` | `the_plate_against_the_holes_union_…` | — |
+| faces sharing nothing that touch in the band | EMBEDGATE `the-gate-has-no-tie-reading-for-a-vertex-on-a-face-inside-a-solid` | `every_edge_a_vertex_read_again_…` (the kind of touch not read) | — |
+| a slit: two planes back to back 7e-9 apart | EMBEDGATE `a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate` | `probe_the_dimple_lune_…` | — |
+
+So 31 tests are traced and routed, 2 are routed by family, and 3 are
+traced but stay here (the residue's last group). Every refusal traced
+except the strip and the tangent seam is on the distance path. The
+carriers' samples over the refused cells meet to well under a cell
+there, so no depth parts the pair. The causes differ in why the reading
+before the distance test did not decide the pair.
+
+**Not verified.**
+- Why `6v3`'s cell in the junction reads `Undecided` and a non-empty part
+  although the samples put it 8e-3 off its face.
+- Whether the three left here are touching faces.
+- `review_6020_seam_poses` and the two `d2` rows timed out at 360 s with
+  the trace on. Their first budget refusal was read; later
+  asks were not.
