@@ -189,3 +189,11 @@ crossing guard for the centred form is two arm-level cells in `rates_on_rows`
 stays the open P2 row, now noted. Census row reopened with S/A (split-axis unit,
 in flight) and D/E (traced) left. Filed by the lane: the non-dyadic sliver pose
 (P1, E). EMBEDSMOOTH told of its moved bracket pin on its log.
+
+## 2026-12-10 — PR 8901 (split-axis) to review (EMBEDCONE orchestrator)
+
+Head `2bf498be3f`, `gate ok` green. S's sliver past its pair budget, the 20°
+rod's stored poses Embedded in under 10 splits, no ask moved toward refusal, no
+guard row slowed. Review: single FULL, Fable 5.2 (an axis moves cost only; the
+risk is a `Local` pattern silently narrowed to `Local(None)`, and EMBEDWALK's
+`split_by`). Not a dual-tier unit, so not in the second-reviewer population.
