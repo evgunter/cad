@@ -186,3 +186,20 @@ On the dispatched nightly 47580649805 (branch `green/nightly-default-shards` at 
 ## 2026-12-07: the row alone on a hosted runner (TESSLANE, angular-cap lane)
 
 `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` run alone through `probe.yml` (`package=mesh slow=true`, default ε): **602.4 s** on `tesslane/ev-angular-cap`, whose `crates/` is main's (run 47786714640), and 705.7 s on `tesslane/angular-cap` (run 47782739859); in the full `mesh` slow-set probe on that branch, 632.7 s (run 47779134523). `.config/nextest.toml`'s timing comment still records 85 s for it. Two attempts to time it on `main` itself were cancelled by other probes on that ref (runs 47782700889, 47786656882).
+
+## 2026-12-10: the plans folded into one in-place cut (INSIDE, `inside/refine-plan-cost`)
+
+Measured on one idle 4-core box at the mesh budget job's profile env (opt-level 1, line tables, LTO off), `CARGO_INCREMENTAL=0` on both sides, each witness alone under nextest:
+
+| witness | main `fb1154b5` | this branch | before PR 7801 (cited) |
+|---|---|---|---|
+| `mesh` `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` | 537.4 s, RSS 6.4 GB | 19.7 s | 85 s (`.config/nextest.toml`'s old note) |
+| `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` | 25.8 s | 4.4 s | 15.62 s (same) |
+| `sweep` `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall` | 416.7 s | 70.4 s | 114 s on the nightly of 11-26 |
+| `cargo test -p mesh --features budget --test all`, 352 tests | 679.8 s | 257.6 s | 137 s on 11-21, fewer tests |
+
+- **The cause, sampled by gdb on main:** every sample of the `quadric_pair_sections` row was in `algebra::refine_plan`'s plan construction (`insert_once`, `KnotVector::multiplicity_of`, `check_weights`, `from_algebra`'s clamp check), all at `f64`, under `refined` ← `curve_face::composite::walk::pieces`.
+- **The counts** (temporary counters, not committed): every `refined` call on the three witnesses came from `walk::pieces`, and every one was on point knots. Nets of up to 2,463 controls with 2,461 breakpoints, so about 4,900 insertions per refine, each a whole plan. The same net is refined again: 64 refines of 27 distinct nets (`lift_probes`), 256 of 121 (`quadric_pair_sections`), and 256 of 41, one net up to 18 times (`cylinder_sphere_frame`).
+- **The change:** on point knots, `refined` runs the plans' own schedule in place: Boehm's single insertion, one copy at a time, ascending, the same ratio and blend at `T`, on a gap buffer at the run being raised. So each insertion costs `O(p)` rather than a whole vector, and the row is the plans' bit for bit. `a_refined_row_is_the_scanned_rows_bit_for_bit` holds it to the scan at `f64` and `Interval`. Knots wider than a point still take the plans.
+
+**Left:** (a) the same net refined two to eighteen times per test, which a cache would remove but which raises a lifetime question. It is not built; at these timings it is not the bulk. (b) The plan path for knots wider than a point keeps its quadratic cost; none of the witnesses reaches it. (c) The other sweep rows this row lists were not re-timed on this branch: `germ_tilted_rod`, `reach_cone_root_lane`, `a_closed_conic_in_the_partners_face`, `section_end_poses` at 1e-9. The wrong `point_in_solid` answer stays with `inside/coplanar-conic-out`.

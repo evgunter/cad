@@ -59,3 +59,7 @@ At most 0.7% of wall time on any of them: the remaining callers
 (above) refine short vectors. The quadratic chain stays, disclosed; the linear
 per-span refinement above is the fix if a caller ever refines a long
 carrier.
+
+## 2026-12-10: the same shape cost hours in `spline_incidence::refined` (INSIDE)
+
+`geom-brep`'s `pcurve_cache::spline_incidence::refined` decomposed long section carriers through `plan_inputs::refine_plan`. These carriers had up to 2,463 controls and about 4,900 insertions per refine. Its plan chain was the whole cost of INSIDE's P0 slowdown row (`main-slow-since-7801-…`): 537 s and 6.4 GB for one `mesh` row. That lane now runs the insertions in place on point knots (branch `inside/refine-plan-cost`), and the row has its timings. Two siblings keep the chain and were not measured there: `algebra::elevate_plan`'s step (1), a Bézier decomposition through `insert_knot_plan`, and `refined`'s own plan path for knots wider than a point. If a long carrier ever reaches either one, the fix is the same in-place schedule.
