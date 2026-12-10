@@ -782,15 +782,25 @@ fn differentiate(
     let forfeit = !g.deriv.is_finite();
     let huge = !forfeit && g.deriv.abs() > 1e3;
     let wrong = !forfeit && smooth && (g.deriv - cen).abs() > 1e-4;
-    // The one-sided quotients to second order too: a reading near a ray
-    // bends within the step.
-    let (fwd2, bwd2) = (
-        (4.0 * vp - vp2 - 3.0 * v0) / (2.0 * h),
-        (3.0 * v0 - 4.0 * vm + vm2) / (2.0 * h),
-    );
+    // Between the one-sided quotients, to first or second order (a
+    // reading near a ray bends within the step), at the step or at a
+    // hundred of them: pieces tied within the band stand apart by a
+    // fraction of the step, which biases its quotients.
     let off = |a: f64, c: f64| g.deriv < a.min(c) - 1e-4 || g.deriv > a.max(c) + 1e-4;
+    let sides = |h: f64, vp: f64, vm: f64, vp2: f64, vm2: f64| {
+        let (fwd2, bwd2) = (
+            (4.0 * vp - vp2 - 3.0 * v0) / (2.0 * h),
+            (3.0 * v0 - 4.0 * vm + vm2) / (2.0 * h),
+        );
+        off((vp - v0) / h, (v0 - vm) / h) && off(fwd2, bwd2)
+    };
     let outside = !forfeit
-        && ((off(fwd, bwd) && off(fwd2, bwd2)) || g.deriv.abs() > d0.norm().max(d1.norm()) + 1e-9);
+        && ((sides(h, vp, vm, vp2, vm2)
+            && match (f(1e2 * h), f(-1e2 * h), f(2e2 * h), f(-2e2 * h)) {
+                (Ok(vp), Ok(vm), Ok(vp2), Ok(vm2)) => sides(1e2 * h, vp, vm, vp2, vm2),
+                _ => true,
+            })
+            || g.deriv.abs() > d0.norm().max(d1.norm()) + 1e-9);
     if forfeit {
         t.forfeit += 1;
     }
