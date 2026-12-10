@@ -1206,3 +1206,4 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-12-10 — U2e: PR 8839 opened (head 4a4f0dc55). Arms 1 and 2 build; gate ok is green.
   - Residue: for the as-extruded square mouth and foot, the rod's seam lies in the cap, so it is the trace germ. Filed P1, design: `a-seam-along-the-partners-trace-at-a-node-is-unbuilt`.
   - First review dispatched on that frozen head (sequential tier). The draw is committed on `analysis/second-reviewer/tang-pinch-u2e-seam`.
+- 2026-12-10 — The seam-along-trace fork (`a-seam-along-the-partners-trace-at-a-node-is-unbuilt`, P1, design): designers were dispatched per DESIGN-FORK-PROTOCOL. The draw is committed on `analysis/design-fork/tang-seam-along-trace-2026-12-10`: two designers, labels A and B. Both were given the same problem statement, with no candidate answers.
