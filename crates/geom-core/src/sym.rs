@@ -228,20 +228,17 @@
 //! at `θ = 4·atan b` (the lowering's stored sweep) and the carrier's
 //! `cos t`, `sin t` at `t = (i/8)·σ·θ` (the span, the sweep signed by
 //! the decided turn σ) — are then rational functions of the same atoms,
-//! and **rules A/B per node** ([`SymRules::early_ab`]) close the ring:
-//! the substitution is linear (`algebra::poly_subst_square` accumulates
-//! one numerator over one common denominator), bounded by
-//! [`EARLY_STEPS`] and [`EARLY_AB_TERMS`], and skipped on a form past
-//! the size cap. With them, the early walk also takes the **zero
-//! normalization** `0/d + x = x`, `0/d · x = 0` (`combine`): the
-//! quotient form cancels no common factor, so a zero numerator dragged
-//! its denominator into every sum — an arc's `n̂ · apothem` at bulge one
-//! is `0/‖chord‖`, its centre became `mid·‖chord‖/‖chord‖`, and rule A
-//! expanded the `‖chord‖²` that rode along into polynomials of rising
-//! degree with 53-bit coefficients that froze at every ring width.
-//! All three are behind dials; [`SymRules::without_the_algebra`] is
-//! M10-9's set of rules (over today's plain form, which folds a
-//! constant denominator: `sym::form`), and `m10_9_pins_interval` holds
+//! and **rules A/B** close the ring: rule A as the walk's product
+//! forms (`form`'s root relation, `sqrt(X)² = X`), rule B per node
+//! ([`SymRules::early_ab`]), its substitution linear
+//! (`algebra::poly_subst_square` accumulates one numerator over one
+//! common denominator) and bounded by [`EARLY_STEPS`] and
+//! [`EARLY_AB_TERMS`]. A zero numerator drags no denominator: the form
+//! is in lowest terms, so an arc's `n̂ · apothem` at bulge one, once
+//! `0/‖chord‖`, is the form zero where it is formed.
+//! The rules are behind dials; [`SymRules::without_the_algebra`] is
+//! M10-9's set of rules (over today's plain form, which is in lowest
+//! terms: `sym::form`), and `m10_9_pins_interval` holds
 //! M10-9's rows under it.
 //!
 //! **What it reached on the plate, at the nominal** — a record, in the
@@ -1596,13 +1593,14 @@ pub struct SymRules {
     /// DAG per decision the plain form did not answer, memoized per
     /// leaf.
     pub early: bool,
-    /// **Rules A/B PER NODE in the early walk**, under a step cap
+    /// **Rule B PER NODE in the early walk**, under a step cap
     /// ([`EARLY_STEPS`]) and a size cap ([`EARLY_AB_TERMS`]), with the
-    /// un-reduced form kept where a reduction does not fit. This is
-    /// how a nested atom is reached — `sqrt(…)²` inside another atom's
-    /// argument, which a reduction over the top residual never sees —
-    /// and it is what closes the ring behind rule D. Needs `early`, and
-    /// applies whichever of `sqrt_square`/`pythagoras` is on.
+    /// un-reduced form kept where a reduction does not fit. Rule A
+    /// (`sqrt_square`) and `abs_square` need no pass: the early walk's
+    /// product applies them as it forms ([`form`]), which is how a
+    /// nested atom is reached — `sqrt(…)²` inside another atom's
+    /// argument, which a reduction over the top residual never sees.
+    /// With rule B it closes the ring behind rule D. Needs `early`.
     ///
     /// Affordable by construction rather than by luck: the substitution
     /// is LINEAR in the form (`algebra::poly_subst_square` accumulates
@@ -1610,8 +1608,7 @@ pub struct SymRules {
     /// cross-multiplying term by term, which is what made the first
     /// cut cost 138 s per nominal plate replay), memoized per node by
     /// content-hash id like every form, and skipped outright on a form
-    /// past the size cap, where a reduction could only feed a product
-    /// the budget is about to freeze anyway.
+    /// past the size cap.
     pub early_ab: bool,
     /// **D — trig of `atan`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
@@ -4149,7 +4146,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
 /// the tier stood before the algebra plus the constant fold; it is what
 /// a decision is FIRST tested against, and a plain form that is zero is
 /// an unconditional theorem. The EARLY walk (`early = true`,
-/// `SymRules::early`) applies rules A/B per node under [`EARLY_STEPS`]
+/// `SymRules::early`) applies the root relation in its products, rule B
+/// per node under [`EARLY_STEPS`]
 /// and the rest of the algebra — ALONGSIDE the plain memo,
 /// never replacing it, so a rule can only ADD a discharge and never
 /// lose one the plain form reached. That split is measured, not
@@ -4461,7 +4459,16 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     if !algebra::squared(f).any(|id| sess.atoms.contains_key(&id)) {
         return Some(Arc::clone(f));
     }
-    let (rules, bits) = (sess.rules, rational::coeff_bound());
+    // Rule B's pass alone: the walk's product already applies
+    // `sqrt(X)² = X` and `abs(X)² = X²` (`form`'s root relation), so a
+    // square of either left in a form is one held past the budget, which
+    // this pass would only refuse again.
+    let rules = SymRules {
+        sqrt_square: false,
+        abs_square: false,
+        ..sess.rules
+    };
+    let bits = rational::coeff_bound();
     let key = f.digest();
     if let Some(bucket) = sess.reductions.get_mut(&key)
         && let Some(at) = bucket
@@ -4548,22 +4555,19 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
     walk(sess, root, WalkKind::Plain, 0, first)
 }
 
-/// The most rule-A/B substitutions the early walk takes per node
-/// before it gives the un-reduced form back — the bound that makes the
+/// The most rule-B substitutions the early walk takes per node before
+/// it gives the un-reduced form back — the bound that makes the
 /// per-node reduction a fixed cost rather than a pass over the form.
-/// One step clears every even power of ONE atom across the whole form,
-/// so the count is the number of distinct reducible atoms a node's
-/// form carries (plus the ones a substitution re-introduces), which on
-/// the arc family is under a dozen.
+/// One step clears every even power of ONE `sin` atom across the whole
+/// form. Rule A is not in this pass: the walk's product applies
+/// `sqrt(X)² = X` as it forms a product ([`form`]).
 const EARLY_STEPS: usize = 64;
 
-/// The largest form (numerator terms plus denominator terms) the
+/// The largest form (numerator terms plus denominator terms) rule B's
 /// per-node reduction is asked over. A form past it is left as it is:
-/// the reduction is linear in the form but a substituted argument
-/// multiplies into every term, and a form this size is one the budget
-/// is about to freeze in its next product whether or not its squares
-/// were cleared. The arc family's residuals are a handful of terms per
-/// node; this is a cost wall, not a reach.
+/// the reduction is linear in the form but a substituted `1 − cos²`
+/// multiplies into every term. A cost wall for rule B alone; rule A's
+/// squares are cleared by the product at any size the budget holds.
 const EARLY_AB_TERMS: usize = 512;
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
