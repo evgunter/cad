@@ -2,10 +2,11 @@
 id: a-blend-refusal-citing-a-face-has-an-empty-site
 kind: issue
 title: a blend's site reads only BlendError::edge, so a refusal citing a face (FaceClearanceUncertified) lights and says nothing
-status: open
+status: dispatched
 opened: 2026-12-01
 priority: P2
 cost: E
+branch: vgeom/blend-site
 ---
 
 
