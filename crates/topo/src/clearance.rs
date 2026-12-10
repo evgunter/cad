@@ -172,7 +172,7 @@ use crate::cell_region::{
 use crate::census::depth_gap;
 use crate::entity::{EdgeKey, EntityId, Face, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
-    self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Rim, Shared, Use, full_turn,
+    self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
 use crate::validate::definitely_positive;
@@ -5573,9 +5573,10 @@ enum Axes {
 /// nothing; only the cost moves.
 ///
 /// It does not reach every cell holding two shared sides opposite each
-/// other. Where they are less than the floor apart across, as on a narrow
-/// sector of a tube, metres still choose
-/// (`work/embedwalk/a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length.md`).
+/// other: where they are less than the floor apart across, as on a narrow
+/// sector of a tube, the reading names the axis between them instead
+/// ([`injective::Refine`]), which [`split_by`] halves before any rule
+/// here, where that face alone of the pair is unread.
 const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 
 /// A chart line's unit direction from its derivative's enclosure, read
@@ -5693,32 +5694,34 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
 
-/// [`split`], with the axis chosen by `axes`, and the cell by `refine`:
-/// the one side a smaller cell would help
-/// ([`injective::Outcome::Split`]), halved within [`LEAN`] and while its
-/// cell bisects; else the cell with the larger enclosure.
+/// [`split`], with the cell chosen by `refine`: the one side a smaller
+/// cell would help ([`injective::Outcome::Split`]), halved within
+/// [`LEAN`] and while its cell bisects, on the axis its reading names
+/// where it names one; else the cell with the larger enclosure. The axis
+/// is otherwise chosen by `axes`.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
-    refine: Option<Which>,
+    refine: Option<Refine>,
 ) -> Option<(CellPair, CellPair)> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
     // strictly-greater keeps the tie on the first cell.
     let larger_b = db.total_cmp(&da) == core::cmp::Ordering::Greater;
-    let leaned = refine.filter(|side| {
-        let (failed, other) = match side {
+    let leaned = refine.filter(|r| {
+        let (failed, other) = match r.side {
             Which::First => (da, db),
             Which::Second => (db, da),
         };
         failed * LEAN >= other
     });
-    let halve = |split_b: bool| {
+    // A named axis decides nothing but cost.
+    let halve = |split_b: bool, named: Option<Axis>| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis_v = split_axis(cell, root, axes);
+        let axis_v = named.map_or_else(|| split_axis(cell, root, axes), |a| a == Axis::V);
         let (lo, hi) = if axis_v { cell.v } else { cell.u };
         let mid = match axes {
             Axes::Metric => cut_at(cell, root, axis_v),
@@ -5743,8 +5746,8 @@ fn split_by<T: Real>(
         Some((of(first), of(second)))
     };
     match leaned {
-        Some(side) => halve(side == Which::Second).or_else(|| halve(larger_b)),
-        None => halve(larger_b),
+        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
+        None => halve(larger_b, None),
     }
 }
 
