@@ -888,10 +888,6 @@ failure-output = "immediate-final"
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
 # patterns):
 #    0.23 s  topo ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own
-# Check 1's crease rows, each a body validated whole per case (PR 8861's
-# gate, hosted, alone):
-#    2.31 s  topo tier3_tests::check_1_names_an_edge_carriers_crease
-#    0.97 s  topo tier3_tests::check_1_names_a_face_charts_crease
 # The tube inside the ball, six poses of every op in both orders (local,
 # debug):
 #    3.2 s   sweep::all a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube
@@ -964,7 +960,6 @@ not (
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |
-  (binary_id(topo) & (test(=tier3_tests::check_1_names_an_edge_carriers_crease) | test(=tier3_tests::check_1_names_a_face_charts_crease))) |
   (binary_id(topo) & (test(=pcurves::staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass) | test(=finish::tests::no_at_rest_policy_impl_writes_its_own_finish_or_leaf))) |
   (binary_id(sweep::all) & test(=completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_images_exactly_at_f64_and_interval) | test(=pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses))) |
