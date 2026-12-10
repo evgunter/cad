@@ -7801,14 +7801,20 @@ fn cut_past_a_graze(r: f64, h: f64, delta: f64, psi: f64, above: bool) -> SplitC
 }
 
 /// Whether `refused` is the split's refusal to read the apex sector's
-/// window (`SliverSector`), which every cut through the apex at
-/// `Interval` meets
+/// window: `SliverSector` escalated at `sector_apex_window`, which every
+/// cut through the apex at `Interval` meets
 /// (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`).
 fn the_apex_window(refused: &SplitConeRefusal) -> bool {
-    use topo::splitting::{SplitError, SplitReduceError};
+    use topo::splitting::{SectorReading, SplitError, SplitReduceError};
     matches!(
         refused,
-        SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
+        SplitConeRefusal::Split(SplitError::Reduce(SplitReduceError::SliverSector {
+            reading: SectorReading::Escalated(geom_core::Indeterminate {
+                predicate: Some("sector_apex_window"),
+                ..
+            }),
+            ..
+        }))
     )
 }
 
@@ -7825,13 +7831,12 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
 ///
 /// Red, `Uncertified` on the departure arm, where that rate is read off
 /// the box alone: the sliver two thousandths past the graze, turned and
-/// mirrored. A thousandth past the graze the sliver still refuses there
-/// as built, turned and moved out, its cone cells beside the shared
-/// ruling at the walk's depth still `0.05` wide across it
-/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
+/// mirrored.
 /// At `Interval` the split refuses to read the apex sector's window
 /// ([`the_apex_window`]) before any body is built, and the row holds
-/// that refusal.
+/// that refusal on every leg: an `Interval` twin that builds is red here
+/// until it is pinned. [`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`]
+/// pins the thousandth.
 #[test]
 fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings() {
     use topo::clearance::Embedding;
@@ -7858,7 +7863,6 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
                         failed.push(format!("{what} at f64: {:?}", float.map(|t| t.verdict)));
                     }
                     match twin {
-                        Ok(t) if t.verdict == Embedding::Embedded => {}
                         Err(e) if the_apex_window(&e) => {}
                         twin => failed
                             .push(format!("{what} at Interval: {:?}", twin.map(|t| t.verdict))),
@@ -7868,6 +7872,62 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
         }
     }
     assert!(failed.is_empty(), "every side is embedded: {failed:#?}");
+}
+
+/// **A cone cut a thousandth past a graze refuses beside its ruling at
+/// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
+/// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
+/// wide in azimuth), at f64. As built, turned and moved out it refuses
+/// `Uncertified` on the departure arm at the edge its cone face shares
+/// with its plane face: the walk reaches its depth with the cone's cells
+/// beside that ruling still about `0.05` wide across it, where the
+/// centred rate's second-order term (`n·Φ_uu` over that width) is larger
+/// than the departure it reads
+/// (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`).
+/// Mirrored it is `Embedded`. At `Interval` the split refuses
+/// ([`the_apex_window`]). Red if the exit moves: re-pin it.
+#[test]
+fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth() {
+    use topo::clearance::Embedding;
+    let mut failed = Vec::new();
+    for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
+        let cut = cut_past_a_graze(r, h, 1e-3, 0.7, true);
+        for pose in SPLIT_POSES {
+            let what = format!("the cone {grid} cut a thousandth past a graze, {pose:?}");
+            let float = split_cone::<f64>(cut, pose);
+            let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+            println!("[apex planes] {what}: {verdict:?}");
+            let read = match verdict {
+                Embedding::Embedded => matches!(pose, SplitPose::Mirrored),
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    a,
+                    b,
+                    shared: SharedCell::Edge(_),
+                    arm: CertificateArm::Departure,
+                }) => {
+                    !matches!(pose, SplitPose::Mirrored)
+                        && [a, b]
+                            .map(|f| surface(&float, f))
+                            .iter()
+                            .any(|s| matches!(s, Surface::Cone { .. }))
+                        && [a, b]
+                            .map(|f| surface(&float, f))
+                            .iter()
+                            .any(|s| matches!(s, Surface::Plane { .. }))
+                }
+                _ => false,
+            };
+            if !read {
+                failed.push(format!("{what}: {verdict:?}"));
+            }
+            if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
+                failed.push(format!(
+                    "{what}: the Interval twin is not refused at the apex window"
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
 /// **Two slivers cut through a cone's apex through one another cross**:

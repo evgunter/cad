@@ -14,28 +14,32 @@ cost: M
 Filed by lane `embedcone/apex-planes` (2026-12-09). Every cut of a
 whole cone through its apex that the lane's pins ask, at `Interval`,
 refuses in the split before a body is built:
-`SplitError::Reduce(SliverSector { vertex: 1v1, face: 2v1, reading:
-Escalated(Indeterminate { margin: Enclosure { lo: -1.53e-15, hi: 2.0 },
-predicate: "sector_apex_window" }) })`. The same cuts build at f64. It
-holds on both sides of the cut, at a twentieth of a radian past the
-graze as at a thousandth, on the unit 45° cone and on one off the
+`SplitError::Reduce(SliverSector { reading: Escalated(Indeterminate {
+predicate: "sector_apex_window", .. }), .. })`. The same cuts build at
+f64. It holds on both sides of the cut, at a twentieth of a radian past
+the graze as at a thousandth, on the unit 45° cone and on one off the
 dyadic grid (`r = 0.7`, `h = 0.9`): 32 of 32 asks, hosted `probe.yml`
-run `48462706011`.
+run `48462706011`. The margin's enclosure reads `[−1.5e-15, 2.0]` on
+the unit cone and `[…, 1.4]` on the one off the grid: in each, from
+zero to twice the base radius.
 
-The enclosure is the chord `2·sin(w/2)·sin α` that
+The predicate is the chord `2·sin(w/2)·sin α` that
 `sector_shape::ruling_chord` (`crates/topo/src/sector_shape.rs:154`)
 reads of the window `w = apex.azimuth_from(next, own)` in
-`apex_shape` (`crates/topo/src/sector_shape.rs:179`). An upper end of
-`2.0` at `α = 45°` is the chord of a half turn and more, and a lower
-end at zero the chord of none: the window's `Interval` reads both, so
-the azimuth straddles its branch cut, where f64 reads one end of it.
+`apex_shape` (`crates/topo/src/sector_shape.rs:179`), levered at the
+corner's arm. **Cause untraced.** An enclosure from zero to the full
+`2r` reads every window from none to a half turn; one guess is that the
+window's `Interval` straddles the azimuth's branch cut, where f64 reads
+one end of it, but nothing here has traced `azimuth_from` at this
+vertex.
 
 ## What is needed
 
-Read where `azimuth_from` straddles at `Interval`, and whether the
-window can be decided off the bounds' own sides as f64 decides it. The
-pins that hold this refusal:
-`a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`
+Trace `azimuth_from`'s reading at the apex vertex of these cuts at
+`Interval`, and decide whether the window can be decided off the bounds'
+own sides as f64 decides it. The pins that hold this refusal:
+`a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings`,
+`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`
 and `two_slivers_cut_through_a_cones_apex_through_one_another_cross`
 (`crates/sweep/tests/self_intersection_proves_injectivity.rs`, helper
 `the_apex_window`). Related, at f64 in the band:
