@@ -30,14 +30,14 @@
 //! - **Projected** `ψ(C(t))`: the chart's channel gradients applied to
 //!   the carrier's rate, per piece on that piece's frame box
 //!   (`ProjectedImage::rate_box`).
-//! - **General**: per Bézier stretch of the span, the quotient rule
-//!   `C′ = (A′ − C·w′)/w` on the stretch's homogeneous controls (the
+//! - **General** and **fitted** (one net, two provenances): per Bézier
+//!   stretch of the span, the quotient rule `C′ = (A′ − C·w′)/w` on the
+//!   stretch's homogeneous controls (the
 //!   convex-hull property boxes `A′`, `w′`, `w` and `C`), so a rational
 //!   image is read as a polynomial one is.
 //!
 //! **Typed refusals** ([`NoSpeedBound`]): a span with no forward bracket
-//! (`NotASpan`); a fitted image (`Fitted`: no derivative bound is wired
-//! for it, as [`Pcurve::speed_bound`] has none); a net read past its
+//! (`NotASpan`); a net read past its
 //! domain (`OutsideDomain`), or one with a stretch of no positive width
 //! or weight (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
 //! closed form off its regime (`OffRegime`: a spiric off the two-oval
@@ -160,7 +160,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// # Errors
     ///
     /// [`NoSpeedBound`]: `NotASpan` for a span with no forward bracket;
-    /// `Fitted` for a fitted image; `OutsideDomain` for a net read past
+    /// `OutsideDomain` for a net read past
     /// its domain; `NoSubArc` for an arc rim with none; `OffRegime` for a
     /// spiric off the two-oval regime or a focal section whose `|β|` is
     /// not decidedly below one; `ThroughSingularSet` for a projected
@@ -191,8 +191,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 ends,
                 ..
             } => iso_arc_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
-            Pcurve::Fitted(_) => Err(NoSpeedBound::Fitted),
-            Pcurve::General(image) => net2_rate_box(image, t0, t1),
+            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1),
             Pcurve::Spiric {
                 major,
                 minor,

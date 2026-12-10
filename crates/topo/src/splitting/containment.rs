@@ -235,16 +235,24 @@ impl LoopDecision {
         diag: &Indeterminate,
         reading: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        let reading: geom_brep::recourse::ReadAt = reading.into();
-        let arm = escalation.arm(diag);
+        self.end(escalation.arm(diag)).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`geom_brep::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(self, arm: RefusedArm<'_>) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let sized = |size, passes| placement_sized(self.lever(), size, passes);
         match self {
-            Self::Boundary => sized("distance", SizedPass::AnySign).recourse(arm, reading),
-            Self::ArcSpan => sized("arc", SizedPass::NonNegative).recourse(arm, reading),
-            Self::Ray | Self::Plane => LeverOnly {
-                lever: self.lever(),
-            }
-            .recourse(arm, reading),
+            Self::Boundary => End::Sized(sized("distance", SizedPass::AnySign), arm),
+            Self::ArcSpan => End::Sized(sized("arc", SizedPass::NonNegative), arm),
+            Self::Ray | Self::Plane => End::Lever(
+                LeverOnly {
+                    lever: self.lever(),
+                },
+                arm,
+            ),
         }
     }
 }
