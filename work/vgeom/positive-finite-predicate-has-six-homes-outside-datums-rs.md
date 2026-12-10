@@ -76,3 +76,16 @@ vseam and author (`python3 scripts/work.py territory --files -`), so a
 lane taking this owes an awareness pass rather than an exclusive.
 
 `crates/viewer/src/datums.rs` is NOT in scope: it has its door.
+
+## Re-checked against `origin/main` (2026-12-09)
+
+`crates/viewer/src/datums.rs` is gone; its `positive_length` door now
+lives in `crates/viewer/src/screen.rs` (private, two callers), and no
+`all_finite` door exists anywhere in the crate. The six positive-finite
+sites and the three multi-value `is_finite` sites in the tables above
+are all still present as listed (`input.rs` `Orbit::world_per_px`,
+`app.rs` `features_fraction`, `sketch.rs`, `scene.rs` ×2, `camera.rs`'s
+bounds guard and its `finite`/`op_finite` pair). The row's own fork
+(one generic door or an `f32` and an `f64` one; whether a one-value
+guard is worth routing) is still undecided, and the gain is consistency
+of one-line predicates rather than a defect.
