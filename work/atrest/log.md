@@ -387,3 +387,7 @@ Filed `main-red-reader-census-misses-topo-link-rs` on this slate: PR 5773's `cra
   - `work/germ/a-sign-choice-spelled-as-a-hulling-select-is-unmeasured-at-four-sites` (P2), the class;
   - `a-seam-split-a-hair-off-tangency-refuses-its-curved-pair-on-unsettled-tangency` (P2);
   - `work/green/main-red-the-base-cuts-on-grid-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin` (P2).
+
+### 2026-12-10 — main red: the binding census missed `Piece::through`
+
+GREEN reported that #8803 (c264300b71) added `eval::Piece::through` without binding or listing it, so `test_binding_census` reds every PR running the python suite (first seen on PR 8858). It's listed `INTERIOR` beside the other `Piece` members: Python reads a `⊔`'s pieces as bodies, so the instance a piece entered through has no Python reading of its own. Lesson for this program's lanes: a new public member on a type Python's census matches runs the census, and only CI's python suite runs it.
