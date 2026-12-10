@@ -554,7 +554,8 @@ impl ViewerBehavior<'_> {
         if closing.commit
             && let Ok((name, dimension)) = gate
         {
-            // Zero is finite, which is all `SlotValue::of` refuses.
+            // Zero is a finite count every `i64` range holds, so
+            // `SlotValue::of` refuses it in no dimension.
             let Ok(zero) = SlotValue::of(dimension, 0.0) else {
                 unreachable!("every dimension carries a zero")
             };
