@@ -298,9 +298,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         rows.sort_unstable();
         rows.dedup();
         for (vertex, here, planes) in rows.into_iter().map(|i| &at_vertex[i]) {
-            if anchor.is_none() {
-                anchor = Some(*here);
-            }
+            anchor.get_or_insert(*here);
             for p in planes {
                 if !at.iter().any(|q| q.same_move(p)) {
                     at.push(p);
@@ -309,7 +307,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             arms.extend(corner_arms(body, *vertex)?);
         }
         let planes: Vec<(Vec3<T>, Point3<T>)> = at.iter().map(|p| (p.normal, p.at)).collect();
-        let anchor = anchor.unwrap_or_else(Point3::origin);
+        let anchor = anchor.unwrap_or_else(|| {
+            unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
+        });
         solve_planar_corner(group[0], anchor, &planes, &arms, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
@@ -567,10 +567,10 @@ fn asked_to_move<T: Decide>(
 /// plane)` — shared with the axial door, whose all-planar corners are
 /// exactly this problem.
 ///
-/// The system is solved for the corner's offset from `anchor`, a point
-/// near it (the corner before the move), so each right-hand side is a
-/// short difference and the point's rounding scales with the move and
-/// the corner's size, not with its distance from the world origin.
+/// The system is solved for the corner's offset from `anchor` (the
+/// corner before the move), so each right-hand side `n · (q − anchor)`
+/// carries rounding on the distance from the anchor to the plane's
+/// given point `q`, not on either's distance from the world origin.
 ///
 /// The zero-move short-circuit is the CALLER's: only the caller knows
 /// what motion was asked for, and metering a motion of zero here would
