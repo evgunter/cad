@@ -835,11 +835,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        354,
-        123,
+        356,
+        127,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
+         (`present_plane`, `lines_within`, `along`, `forward`), a plane part's cuts \
+         (`face_side_of`'s curve reach and `clip_to_cell`'s frame ranges, each cutting \
+         nothing where it does not certify), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
          difference certifies), a singular latitude's range (`on_canonical_sheet`, no hull \
          granted where one does not certify), a graph's gradient norm (`gradient_norm`, its \
@@ -897,9 +899,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          decides, and its margin's cross product reads every component the dot does, so the \
          margin does not certify where the dot does not, and `decide` refuses it). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
-         `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`; \
-         `face_side_of`'s curve reach (2), which narrows a plane part's rows to the face's \
-         side",
+         `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),
     (
         "crates/topo/src/props.rs",

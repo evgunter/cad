@@ -3661,25 +3661,27 @@ fn present<'a: 'h, 'h>(
     }
 }
 
-/// **The corners of a plane face's part of a cell**, the whole part: the
-/// images of the corners of the rectangles presenting it with nothing
-/// held out for a shared cell ([`present_plane`] with no near edge or
-/// vertex), each cut to the face's side of a curve it is read across
-/// ([`face_side_of`]). A cell whose one boundary feature is a curved edge
-/// is read by that curve alone with the curve as its zero
+/// **A plane face's part of a cell, piece by piece** ([`PlanePart`]):
+/// the rectangles presenting it with nothing held out for a shared cell
+/// ([`present_plane`] with no near edge or vertex), each cut to the
+/// face's side of a curve it is read across ([`face_side_of`]) and
+/// clipped to the cell ([`clip_to_cell`]), each piece read as the
+/// quadrilaterals that hold it. A cell whose one boundary feature is a
+/// curved edge is read by that curve alone with the curve as its zero
 /// ([`present_curved`]), the reading that names the face's side of it;
 /// what the zero is shared with is not read. It depends on the one cell
-/// alone, so it may be read against
-/// any other, sharing something with it or not. Each rectangle's image
-/// holds the face's points in its piece, and a plane's chart is affine,
-/// so that image is the parallelogram its four corners span: every
-/// point of the face in the cell that the presentation keeps lies in the
-/// convex hull of the corners, and those it drops are its ε concessions
-/// (the module docs). Empty where the face has no point in the cell. `None` off a plane, where the cell's ball is
-/// clear of the face's boundary (the part is then the cell or nothing,
-/// which the cell's own reading holds), and where no presentation reads
-/// the cell.
-pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Point3<Interval>>> {
+/// alone, so it may be read against any other, sharing something with
+/// it or not. Each rectangle's image holds the face's points in its
+/// piece, and a plane's chart is affine, so every point of the face in
+/// the cell that the presentation keeps lies in the convex hull of each
+/// of its piece's quadrilaterals' corners, and those it drops are its ε
+/// concessions (the module docs). Empty where the face has no point in
+/// the cell, a clip that drops every piece included: each clip keeps
+/// every point of its piece in the cell ([`clip_to_cell`]). `None` off a
+/// plane, where the cell's ball is clear of the face's boundary (the
+/// part is then the cell or nothing, which the cell's own reading
+/// holds), and where no presentation reads the cell.
+pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<PlanePart> {
     let bounded = !piece.local.edges.is_empty() || !piece.local.vertices.is_empty();
     if !bounded || !matches!(piece.surface, Surface::Plane { .. }) {
         return None;
@@ -3697,13 +3699,9 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
     Some(
         read.pieces()
             .into_iter()
-            .flat_map(|p| {
+            .filter_map(|p| {
                 face_side_of(p, (piece.u, piece.v))
-                    .into_iter()
-                    .flat_map(|(x, y)| {
-                        [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)]
-                            .map(|(a, b)| p.image((a, a), (b, b)))
-                    })
+                    .and_then(|r| clip_to_cell(p, r, (piece.u, piece.v)))
             })
             .collect(),
     )
@@ -3718,7 +3716,7 @@ pub(crate) fn plane_part_corners(piece: &Piece<'_>, band: Band) -> Option<Vec<Po
 /// (step 3 of [`present_curved`]'s argument). So the part lies in the
 /// columns times the cell's rows on the face's side of that reach.
 /// `None` where those rows are empty: the cell lies wholly across the
-/// curve.
+/// curve. A reach that does not certify, or is unbounded, cuts nothing.
 fn face_side_of(
     p: &Presented<'_>,
     cell: ((f64, f64), (f64, f64)),
@@ -3731,7 +3729,9 @@ fn face_side_of(
         return whole;
     }
     let axis = side.axis();
-    let Some(g) = sliced(c.form.chart(), axis, c.t).filter(|g| Real::is_bounded(*g)) else {
+    let Some(g) =
+        sliced(c.form.chart(), axis, c.t).filter(|g| g.is_certified() && Real::is_bounded(*g))
+    else {
         return whole;
     };
     let (lo, hi) = axis.of(cell);
@@ -3744,6 +3744,80 @@ fn face_side_of(
         Axis::U => (rows, p.y),
         Axis::V => (p.x, rows),
     })
+}
+
+/// **A plane face's part of a cell, piece by piece**: each piece's
+/// points of the face lie in the convex hull of every one of its
+/// quadrilaterals' corners, so a reading over the piece may take the
+/// meet of its readings over them. A piece is never read as no
+/// quadrilateral; the part has no piece where the face has no point in
+/// the cell.
+pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
+
+/// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
+/// that each hold the face's part of the cell in it** ([`PlanePart`]):
+/// every point of that part lies in the cell too. On the chart it is
+/// the rectangle met with the cell. Through an affine frame
+/// `o + x·a + y·b` it is read twice, and the part lies in both:
+/// - in the frame itself, the rectangle met with the frame's
+///   enclosure of the cell (each of the cell's coordinates once in
+///   it), so never wider than the rectangle;
+/// - in the orthonormal frame of `a`'s unit `ê` and its quarter turn
+///   `n̂`, where a point's coordinates, `s` along `ê` and `t` along `n̂`,
+///   lie in the clipped rectangle's range (`x·|a| + y·(b·ê)` and
+///   `y·(b·n̂)`, each coordinate once) and the cell's (`(c − o)·ê`,
+///   `(c − o)·n̂`). That frame is orthonormal at any angle between `a`
+///   and `b`, so it clips a sliver corner's pieces, whose `b` runs
+///   nearly along `a` and whose own frame's solve divides by their
+///   sine and clips nothing.
+///
+/// A range that is not certified and bounded clips nothing: where the
+/// frame's determinant or `|a|` holds zero the rectangle stands.
+/// `None` where a clip is empty: the rectangle holds no point of the
+/// cell.
+fn clip_to_cell(
+    p: &Presented<'_>,
+    (x, y): ((f64, f64), (f64, f64)),
+    cell: ((f64, f64), (f64, f64)),
+) -> Option<Vec<[Point3<Interval>; 4]>> {
+    let box_of = |x: (f64, f64), y: (f64, f64)| [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)];
+    let read = |f: Interval| (f.is_certified() && Real::is_bounded(f)).then(|| (f.lo(), f.hi()));
+    let meet =
+        |own: (f64, f64), c: Interval| read(c).map_or(own, |c| (own.0.max(c.0), own.1.min(c.1)));
+    let empty = |r: (f64, f64)| r.0 > r.1;
+    let quad = |x: (f64, f64), y: (f64, f64)| box_of(x, y).map(|(a, b)| p.image((a, a), (b, b)));
+    let (cu, cv) = (iv(cell.0), iv(cell.1));
+    let Map::Affine { o, a, b } = p.map else {
+        let (x, y) = (meet(x, cu), meet(y, cv));
+        return (!empty(x) && !empty(y)).then(|| vec![quad(x, y)]);
+    };
+    let d = [cu - o[0], cv - o[1]];
+    let det = a[0] * b[1] - a[1] * b[0];
+    let (x, y) = (
+        meet(x, (d[0] * b[1] - d[1] * b[0]) / det),
+        meet(y, (a[0] * d[1] - a[1] * d[0]) / det),
+    );
+    if empty(x) || empty(y) {
+        return None;
+    }
+    let mut quads = vec![quad(x, y)];
+    let dot = |w: [Interval; 2], u: [Interval; 2]| w[0] * u[0] + w[1] * u[1];
+    let l = (a[0].powi(2) + a[1].powi(2)).sqrt();
+    let e = [a[0] / l, a[1] / l];
+    let n = [-e[1], e[0]];
+    let (xi, yi) = (iv(x), iv(y));
+    if let (Some(s), Some(t)) = (read(xi * l + yi * dot(b, e)), read(yi * dot(b, n))) {
+        let (s, t) = (meet(s, dot(d, e)), meet(t, dot(d, n)));
+        if empty(s) || empty(t) {
+            return None;
+        }
+        quads.push(box_of(s, t).map(|(s, t)| {
+            let (s, t) = (iv((s, s)), iv((t, t)));
+            p.surface
+                .eval(o[0] + s * e[0] + t * n[0], o[1] + s * e[1] + t * n[1])
+        }));
+    }
+    Some(quads)
 }
 
 /// **Whether a presentation has a side read by its chart curve's
@@ -27202,6 +27276,7 @@ mod presentation_rows {
                 ball: chart_ball(&s, u, v),
             };
             plane_part_corners(&piece, band())
+                .map(|part| part.into_iter().flatten().flatten().collect::<Vec<_>>())
         };
         // The rim's row over a column, `rows_on_v` saying which axis is
         // the row, `sign` which half of the circle.
@@ -27257,6 +27332,144 @@ mod presentation_rows {
         assert!(
             outside.is_empty(),
             "a cell wholly outside the rim holds no part: {outside:?}"
+        );
+    }
+
+    /// The upper bound of a [`PlanePart`]'s support along the chart
+    /// direction `n`, as a support reads it: each piece's the least of
+    /// its quadrilaterals', the part's the greatest of its pieces'.
+    fn part_support(part: &PlanePart, n: (f64, f64)) -> f64 {
+        let at = |p: &Point3<Interval>| {
+            n.0 * if n.0 > 0.0 { p.x.hi() } else { p.x.lo() }
+                + n.1 * if n.1 > 0.0 { p.y.hi() } else { p.y.lo() }
+        };
+        part.iter()
+            .map(|quads| {
+                quads
+                    .iter()
+                    .map(|q| q.iter().map(at).fold(f64::MIN, f64::max))
+                    .fold(f64::MAX, f64::min)
+            })
+            .fold(f64::MIN, f64::max)
+    }
+
+    /// **A plane face's part of a cell at a two-line corner stays at the
+    /// cell** ([`plane_part_corners`], [`clip_to_cell`]). The [`floor`]'s
+    /// sector from `+x` round to `θ` (acute, obtuse, reflex, and a sliver
+    /// of `0.05°` the cell holds across), in a cell `10⁻²` wide across one
+    /// rim, `0.3` out from the vertex, both rims in its reach and the
+    /// vertex not: the pieces run out to the vertex, and the part's
+    /// support along each axis is clipped back to within a few cell
+    /// widths of the cell. It still holds every sampled point of the face
+    /// in the cell, read along 24 directions of the chart. And in a cell
+    /// about the vertex of the `60°` sector, which the pieces already fit,
+    /// the part reads no point at negative `x` or `y`: a piece's box in
+    /// its edge's orthonormal frame is wider than the piece there, and the
+    /// two are met. Red if the pieces are not clipped, or are clipped in
+    /// their own frame alone, whose solve at the sliver is too wide to
+    /// clip: the part reaches the vertex; or if the orthonormal box alone
+    /// is read: the part at the vertex dips below `y = 0`.
+    #[test]
+    fn a_plane_cells_part_at_a_two_line_corner_is_clipped_to_the_cell() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let tau = std::f64::consts::TAU;
+        let axes = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
+        for (theta, at) in [(60.0, 0.0), (120.0, 120.0), (240.0, 0.0), (0.05, 0.025)] {
+            let s = sector_at_vertex_1(PZ, PX, heading(theta), (1, 2));
+            let [cx, cy, _] = heading(at).map(|c| 0.3 * c);
+            let h = 5e-3;
+            let (u, v) = ((cx - h, cx + h), (cy - h, cy + h));
+            let got = plane_part_corners(&cell_of(&s, &local, u, v), band())
+                .unwrap_or_else(|| panic!("θ = {theta}: the cell is read"));
+            assert!(
+                !got.is_empty(),
+                "θ = {theta}: the face has points in the cell"
+            );
+            let reach = 10.0 * h;
+            for n in axes {
+                let cell = (n.0 * if n.0 > 0.0 { u.1 } else { u.0 })
+                    + (n.1 * if n.1 > 0.0 { v.1 } else { v.0 });
+                let got = part_support(&got, n);
+                assert!(
+                    got <= cell + reach,
+                    "θ = {theta}: the part's support along {n:?}, {got}, lies within {reach} \
+                     of the cell {u:?} × {v:?}"
+                );
+            }
+            for i in 0..=10 {
+                for j in 0..=10 {
+                    let (x, y) = (
+                        u.0 + (u.1 - u.0) * f64::from(i) / 10.0,
+                        v.0 + (v.1 - v.0) * f64::from(j) / 10.0,
+                    );
+                    let ang = y.atan2(x).rem_euclid(tau).to_degrees();
+                    if !(1e-6 < ang && ang < theta - 1e-6) {
+                        continue;
+                    }
+                    for k in 0..24 {
+                        let a = tau * f64::from(k) / 24.0;
+                        let n = (a.cos(), a.sin());
+                        assert!(
+                            n.0 * x + n.1 * y <= part_support(&got, n) + 1e-12,
+                            "θ = {theta}: the face's point ({x}, {y}) lies in the part \
+                             along {n:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let s = sector_at_vertex_1(PZ, PX, heading(60.0), (1, 2));
+        let about = both_rims_and_vertex_1();
+        let got = plane_part_corners(&cell_of(&s, &about, (-5e-3, 5e-3), (-5e-3, 5e-3)), band())
+            .expect("the cell about the vertex is read");
+        for n in [(-1.0, 0.0), (0.0, -1.0)] {
+            let got = part_support(&got, n);
+            assert!(
+                got <= 1e-12,
+                "about the vertex the part's support along {n:?} is the sector's, 0: {got}"
+            );
+        }
+    }
+
+    /// **A clip drops a piece the cell misses, and every piece of a cell
+    /// off the face** ([`plane_part_corners`], [`clip_to_cell`]). The
+    /// [`floor`]'s `60°` sector, both rims in the cell's reach and the
+    /// vertex not: `present_plane` reads two pieces, the cones either side
+    /// of the ray at `30°`, in each cell. A cell at `15°`, `0.3` out and
+    /// clear of both rims and the ray, lies in the first cone only, and its
+    /// part is that one piece. A cell just below the `+x` rim holds no
+    /// point of the face, and its part is empty. Red if a clip that misses
+    /// keeps the piece, or if a clip drops one the cell holds points of.
+    #[test]
+    fn a_clip_drops_the_pieces_its_cell_misses() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: Vec::new(),
+        };
+        let s = sector_at_vertex_1(PZ, PX, heading(60.0), (1, 2));
+        let h = 5e-3;
+        let read = |(cx, cy): (f64, f64)| {
+            let piece = cell_of(&s, &local, (cx - h, cx + h), (cy - h, cy + h));
+            let pieces = present_plane(&piece, &[], &[], band())
+                .map(|p| p.pieces().len())
+                .unwrap_or_else(|e| panic!("the cell about ({cx}, {cy}) is read: {e:?}"));
+            let part = plane_part_corners(&piece, band())
+                .unwrap_or_else(|| panic!("the cell about ({cx}, {cy}) has a part"));
+            (pieces, part.len())
+        };
+        let [x, y, _] = heading(15.0).map(|c| 0.3 * c);
+        assert_eq!(
+            read((x, y)),
+            (2, 1),
+            "the cell at 15° is in the first cone alone"
+        );
+        assert_eq!(
+            read((0.3, -0.01)),
+            (2, 0),
+            "the cell below the +x rim holds no point of the face"
         );
     }
 
