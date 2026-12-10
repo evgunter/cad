@@ -8219,7 +8219,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze refuses at a vertex, not at the
+/// **A cone cut a millionth past a graze refuses at its apex, not at the
 /// pair budget, and a hundred-thousandth past one is embedded as built**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
 /// the grid, at f64, in every [`SplitPose`]. The sliver is about `0.003`
@@ -8228,15 +8228,17 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
 /// the axis between them, and the walk halves that axis
 /// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁶` every pose refuses
-/// `Uncertified` on the departure arm at a vertex the cone and the plane
-/// share, in under 2,000 splits; at `10⁻⁵` as built and moved out it is
+/// `Uncertified` on the departure arm at the apex, between the cone and
+/// the plane, in under 8,000 splits (measured 1,404 to 1,840: four times
+/// that, and still eight times short of the pair budget the walk runs
+/// out of without the axis); at `10⁻⁵` as built and moved out it is
 /// `Embedded`, turned and mirrored it refuses as at `10⁻⁶`. At `Interval`
 /// the split refuses ([`the_apex_window`]). Red where the named axis is
 /// not honoured: halved by metres along the sliver, every `10⁻⁶` pose
 /// runs out of pairs (`Budget(Pairs)`, 65,530 splits) and the
 /// `10⁻⁵` ones refuse at the shared edge. Red if an exit moves: re-pin it.
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_refuses_at_a_vertex_short_of_the_pair_budget() {
+fn a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8256,13 +8258,19 @@ fn a_cone_cut_a_millionth_past_a_graze_refuses_at_a_vertex_short_of_the_pair_bud
                     Embedding::Refused(EngineRefusal::Uncertified {
                         a,
                         b,
-                        shared: SharedCell::Vertex(_),
+                        shared: SharedCell::Vertex(v),
                         arm: CertificateArm::Departure,
                     }) => {
                         let kinds = [a, b].map(|f| surface(&float, f));
+                        let at = *float.get_point(float.get_vertex(v).unwrap().point).unwrap();
+                        // A cone's chart runs `v` in slant metres from its apex.
+                        let at_apex = kinds.iter().any(|s| {
+                            matches!(s, Surface::Cone { .. })
+                                && (at - s.eval(0.0, 0.0)).norm() < 1e-9
+                        });
                         !held
-                            && report.receipt.splits < 2_000
-                            && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+                            && report.receipt.splits < 8_000
+                            && at_apex
                             && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
                     }
                     _ => false,
@@ -12278,11 +12286,11 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
     finished("the sector rod", rod, tol())
 }
 
-/// **A narrow sector of a thin rod is embedded in its stored chart's
-/// poses in a few splits**, at both scalars: [`sector_rod`]'s 20° sector
-/// at radii `1e-3` and `1e-4`, as built, a hundred units out and off the
-/// grid (radius times 1.3, its seams at azimuth 0.3) each `Embedded` in
-/// under 100 splits. A cell of the sector face holds both seams as
+/// **A narrow sector of a thin rod holds in a few splits in its stored
+/// chart's poses, and refuses turned at the pair budget**, at both
+/// scalars: [`sector_rod`]'s 20° sector at radii `1e-3` and `1e-4`, as
+/// built, a hundred units out and off the grid (radius times 1.3, its
+/// seams at azimuth 0.3) each `Embedded` in under 100 splits. A cell of the sector face holds both seams as
 /// opposite sides, which no presentation reads (`topo::injective`'s
 /// `zero_of`); the reading names the axis between them, and the walk
 /// halves it there (`topo::clearance`'s `split_by`). The seams are 20°
@@ -12291,13 +12299,15 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// splits at `1e-3` and runs out of pairs at `1e-4`.
 ///
 /// Turned about a generic axis and mirrored across a generic plane (its
-/// rows completed) it is `Embedded` at `1e-3` in some 38,000 splits, and
-/// at `1e-4` refuses `Budget(Pairs)` between its two walls: a cell cut
-/// between the seams is not read there either
+/// rows completed) it is `Embedded` at `1e-3`, and at `1e-4` refuses
+/// `Budget(Pairs)` between its two walls: a cell cut between the seams is
+/// not read there either
 /// (`work/embedwalk/a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget.md`,
-/// the turned rod). Red if that exit moves: re-pin it.
+/// the turned rod). Those legs are not this change's guard: they hold or
+/// refuse alike with the named axis ignored, at a cost within 15% of it.
+/// Red if their exit moves: re-pin it.
 #[test]
-fn a_narrow_sector_of_a_thin_rod_is_embedded_in_every_pose() {
+fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget() {
     use topo::clearance::Embedding;
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
         let theta = 20f64.to_radians();

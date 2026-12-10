@@ -447,8 +447,10 @@ asks before → after:
 | `r1_a_wedge_over_a_half_turn…` | 1 | 0 |
 | `r1_apex_down` | 4 (S) | 4 (A) |
 
-The other eleven census tests read the same verdicts. S's sliver, built
-directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at a vertex
-the cone and the plane share in every pose. That refusal is pinned by
-`a_cone_cut_a_millionth_past_a_graze_refuses_at_a_vertex_short_of_the_pair_budget`.
+The other eleven census tests read the same verdicts. These counts are the
+measure snapshot's, not main's; on main, PR 8901's review ran every slow
+test base and head share (168, all pass on both sides). S's sliver, built
+directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at the apex,
+between the cone and the plane, in every pose. That refusal is pinned by
+`a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
 

@@ -124,7 +124,7 @@ That is the turned rod of
 `a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
 not traced here.
 
-Pinned by `a_narrow_sector_of_a_thin_rod_is_embedded_in_every_pose`. Hosted
+Pinned by `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget`. Hosted
 `probe.yml`: before 48529327363, after 48529624042. The 100° and 170°
 sectors were not re-measured.
 

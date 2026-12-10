@@ -63,7 +63,7 @@ rose more than 2× in splits.
 - `r1_apex_down`'s four S asks `Budget(Pairs)` → Departure at the edge
   (shape A).
 - The graze sliver at δ = 1e-6, in every pose on and off the grid, moves
-  from `Budget(Pairs)` to Departure at a shared vertex in ~1,500 splits.
+  from `Budget(Pairs)` to Departure at the apex in 1,404–1,840 splits.
   δ = 1e-5 as built and out is `Embedded`.
 - The 20° sector rod as built is `Embedded` in 7 splits at 1e-3 (was
   14,249) and at 1e-4 (was `Budget(Pairs)`). Turned and mirrored at 1e-4 it

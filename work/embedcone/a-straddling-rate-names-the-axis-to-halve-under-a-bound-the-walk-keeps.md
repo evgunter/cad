@@ -33,3 +33,17 @@ the regression may be the hack's.
 which is the trade `LEAN` already manages for the side. Lands after
 `a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides`,
 which builds the channel this rides.
+
+## A possible gap in the channel (2026-12-10, PR 8901's review)
+
+`injective::Refine::of` carries an axis only with its one side. Where both
+faces of a pair need a smaller cell (`(Some, Some)`), it gives `None` and
+drops both axes, even where one face's reading named one. That may be a
+missed case: the 20° sector rod's complement face can hold both seams too.
+PR 8901 leaves it as built.
+
+The reviewer found the opposite-zeros ground self-limiting: it stops naming
+an axis once the sides are parted, because each half then holds one zero
+side. A rate-named axis is not self-limiting in that way, which is why this
+row needs the bound the walk keeps. Weigh the `(Some, Some)` case with that
+bound, not before it.

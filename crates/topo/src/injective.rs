@@ -1228,8 +1228,7 @@ pub(crate) enum Outcome {
 /// whose cell holds boundary its reading does not part
 /// ([`needs_smaller`]: an [`Unpresented::Local`] failure, or a
 /// presentation with no zero over an edge the pair shares), and the axis
-/// of that side's chart to halve where its failed reading names one. An
-/// axis decides nothing but cost.
+/// of that side's chart to halve where its failed reading names one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Refine {
     pub(crate) side: Which,
@@ -6591,22 +6590,25 @@ fn zero_of(
         [c, d] if c.side.axis() != d.side.axis() => {
             Ok(Zero::Corner((c.side, along(c)), (d.side, along(d))))
         }
-        // Halving the one axis whose two sides are both zero parts them,
-        // each half holding one; a cost, decided by no reading.
-        _ => {
-            let opposite = |axis: Axis| {
-                [true, false]
-                    .into_iter()
-                    .all(|low| zeros.iter().any(|c| c.side == Side::of(axis, low)))
-            };
-            Err(Unpresented::Local(
-                match (opposite(Axis::U), opposite(Axis::V)) {
-                    (true, false) => Some(Axis::U),
-                    (false, true) => Some(Axis::V),
-                    _ => None,
-                },
-            ))
-        }
+        _ => Err(Unpresented::Local(parting_axis(
+            zeros.iter().map(|c| c.side),
+        ))),
+    }
+}
+
+/// **The one axis whose two sides are both among `zeros`**: halving it
+/// parts them, each half holding one. `None` where neither axis or both
+/// have both sides zero.
+fn parting_axis(zeros: impl Iterator<Item = Side> + Clone) -> Option<Axis> {
+    let opposite = |axis: Axis| {
+        [true, false]
+            .into_iter()
+            .all(|low| zeros.clone().any(|s| s == Side::of(axis, low)))
+    };
+    match (opposite(Axis::U), opposite(Axis::V)) {
+        (true, false) => Some(Axis::U),
+        (false, true) => Some(Axis::V),
+        _ => None,
     }
 }
 
@@ -21806,6 +21808,79 @@ mod presentation_rows {
         assert!(zero_of(&s, &b, &[clip(Side::XHi, 0), left], &[0, 2], &[], &[]).is_err());
     }
 
+    /// **`zero_of` names the axis that parts two opposite zero sides**: a
+    /// cell holding both `u` lines of [`seam_strip`] as zeros is `Local`
+    /// naming `U`, both `v` lines `V`; three zero sides name the axis of
+    /// the opposite pair; all four name none, nor does a single zero's
+    /// touch. Patterns in these rows match `Local(_)`; an `assert_eq`
+    /// compares a whole value, so it writes `Local(None)`, and pins that
+    /// no axis is named.
+    #[test]
+    fn zero_of_names_the_axis_between_two_opposite_zero_sides() {
+        let b = seam_strip(true);
+        let s = cylinder();
+        let clip = |side: Side| {
+            let i = match side {
+                Side::XHi => 0,
+                Side::YHi => 1,
+                Side::XLo => 2,
+                Side::YLo => 3,
+            };
+            Clip::line(side, iv0(0.0), vec![i])
+        };
+        let named = |sides: &[Side]| {
+            let clips: Vec<Clip> = sides.iter().map(|&side| clip(side)).collect();
+            match zero_of(&s, &b, &clips, &[0, 1, 2, 3], &[], &[]) {
+                Err(Unpresented::Local(axis)) => Ok(axis),
+                other => Err(format!("{other:?}")),
+            }
+        };
+        use Side::{XHi, XLo, YHi, YLo};
+        assert_eq!(named(&[XLo, XHi]), Ok(Some(Axis::U)), "the u lines");
+        assert_eq!(named(&[YLo, YHi]), Ok(Some(Axis::V)), "the v lines");
+        assert_eq!(
+            named(&[XLo, XHi, YLo]),
+            Ok(Some(Axis::U)),
+            "three, u opposite"
+        );
+        assert_eq!(
+            named(&[XLo, YLo, YHi]),
+            Ok(Some(Axis::V)),
+            "three, v opposite"
+        );
+        assert_eq!(named(&[XLo, XHi, YLo, YHi]), Ok(None), "all four");
+    }
+
+    /// **A split's ground names one side, and an axis only with it**
+    /// ([`Refine::of`]): the one side whose cell a smaller one would help
+    /// carries its reading's axis; where both or neither would, there is
+    /// no side, and neither side's axis is carried.
+    #[test]
+    fn a_split_carries_an_axis_only_with_its_one_side() {
+        let (u, v) = (Some(Some(Axis::U)), Some(Some(Axis::V)));
+        assert_eq!(
+            Refine::of(v, None),
+            Some(Refine {
+                side: Which::First,
+                axis: Some(Axis::V)
+            })
+        );
+        assert_eq!(
+            Refine::of(None, Some(None)),
+            Some(Refine {
+                side: Which::Second,
+                axis: None
+            })
+        );
+        assert_eq!(Refine::of(u, v), None, "both name an axis");
+        assert_eq!(
+            Refine::of(u, Some(None)),
+            None,
+            "one names an axis, both fail"
+        );
+        assert_eq!(Refine::of(None, None), None, "neither fails");
+    }
+
     /// Two rulings of one line `u = 0` joined at vertex 5, a circle
     /// arc off it, a null edge at the vertex, and two edges at the vertex
     /// whose carriers contradict their chart lines.
@@ -24597,7 +24672,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     present_in(&plane, &b, cell, &pair, shared),
-                    Err(Unpresented::Local(None))
+                    Err(Unpresented::Local(_))
                 ),
                 "{shared:?} shared: a strip's middle is Local"
             );
@@ -24605,7 +24680,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &b, cell, &holding(&[0], &[9]), &[0]),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a lone vertex in the cell beside one side: the side's chord is not all there is"
         );
@@ -24673,7 +24748,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &b, cell, &holding(&[0, 1, 2], &[1, 2, 3]), &[1]),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a vertex past the end's two in the cell: more than the end"
         );
@@ -24700,7 +24775,7 @@ mod presentation_rows {
                     &holding(&[0, 1, 2], &[1, 2, 3]),
                     &[1]
                 ),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a whole triangle in the cell is more than an end"
         );
@@ -24743,7 +24818,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     present_in(&plane, &hole, cell, &holding(&[0, 1], &[]), shared),
-                    Err(Unpresented::Local(None))
+                    Err(Unpresented::Local(_))
                 ),
                 "a hole's two sides, {shared:?} shared, are no strip"
             );
@@ -24758,7 +24833,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &stacked, cell, &holding(&[0, 1], &[]), &[0]),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a side below the shared one, its face above it, caps nothing"
         );
@@ -24776,7 +24851,7 @@ mod presentation_rows {
                     &holding(&[0, 1], &[1]),
                     &[0]
                 ),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a slit's two sides at its tip are no corner"
         );
@@ -24793,7 +24868,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     present_in(&plane, &notched, at_end, &end, shared),
-                    Err(Unpresented::Local(None))
+                    Err(Unpresented::Local(_))
                 ),
                 "an end with a reflex corner, {shared:?} shared, is no strip's end"
             );
@@ -24809,7 +24884,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     present_in(&plane, &crossing, at_end, &end, shared),
-                    Err(Unpresented::Local(None))
+                    Err(Unpresented::Local(_))
                 ),
                 "an end whose sides cross in the cell, {shared:?} shared, is no strip's end"
             );
@@ -24830,7 +24905,7 @@ mod presentation_rows {
                     &holding(&[0, 1, 2], &[1]),
                     &[0]
                 ),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "three edges at one vertex are no strip's end"
         );
@@ -24843,7 +24918,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &beside, cell, &holding(&[0, 1], &[]), &[0]),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "a rim and a hole facing it: a strip's middle, Local"
         );
@@ -32415,7 +32490,7 @@ mod presentation_rows {
         };
         match present_chart(&piece, &[], &[vertex(3)], band())? {
             Presentation::Of(q) => Ok((q.zero, (q.x, q.y))),
-            Presentation::Vacuous => Err(Unpresented::Local),
+            Presentation::Vacuous => Err(Unpresented::Local(None)),
             _ => panic!("a spline face is presented on its one chart"),
         }
     }
@@ -33149,7 +33224,7 @@ mod presentation_rows {
         // width would be presented with no zero.
         assert!(matches!(
             present_chart(&piece, &[], &[], band()),
-            Err(Unpresented::Local(None))
+            Err(Unpresented::Local(_))
         ));
     }
 
@@ -33550,7 +33625,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_chart(&piece, &[], &[vertex(9)], band()),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "an edge that ends beside the apex, at another vertex"
         );
@@ -39878,7 +39953,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 on_wall(&s, &b, &local, (&[0], &[]), cell(1.5)),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "the end is not"
         );
@@ -39898,7 +39973,7 @@ mod presentation_rows {
                 (&[0], &[]),
                 ((-3.2, 3.2), (0.95, 1.05))
             ),
-            Err(Unpresented::Local(None))
+            Err(Unpresented::Local(_))
         ));
     }
 
@@ -39920,7 +39995,7 @@ mod presentation_rows {
         let cell = ((g(1.0) - 0.004, g(1.0) - 0.003), (0.995, 1.005));
         assert!(matches!(
             on_wall(&s, &b, &local, (&[0], &[]), cell),
-            Err(Unpresented::Local(None))
+            Err(Unpresented::Local(_))
         ));
         let alone = spiric_face(true, true);
         assert!(
@@ -41297,7 +41372,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present(&x, &[0], &[vertex(1)], band(), &unposed),
-                Err(Unpresented::Local(None))
+                Err(Unpresented::Local(_))
             ),
             "the torus's one run is not read in this cell"
         );
@@ -41358,7 +41433,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     through_of(&b, e, Some(corner), (1.0, 1.0 + w), false),
-                    Err(Unpresented::Local(None))
+                    Err(Unpresented::Local(_))
                 ),
                 "{w}: a turn or more"
             );
@@ -47777,6 +47852,50 @@ mod posed_rows {
             }
             other => panic!("beside the circle: {other:?}"),
         }
+    }
+
+    /// **A pose's axis never leaves [`present`]**: on [`cap`], over a
+    /// grid of cells and the cell holding the pose's pole, every `Local`
+    /// that [`present`] answers carries the axis the stored chart's own
+    /// reading named, and none where that reading was not `Local`; a
+    /// pose's chart is not the cell's. Red if a posed reading's axis is
+    /// passed on. At least one cell is `Local` (the pole's).
+    #[test]
+    fn a_poses_axis_is_never_the_cells() {
+        let (s, b) = (sphere(), cap());
+        let mut cells = vec![((-1.35, 1.35), (-0.1, 0.1))];
+        for i in 0..8 {
+            for k in 0..8 {
+                let (u0, v0) = (-1.6 + 0.4 * f64::from(i), -1.5 + 0.375 * f64::from(k));
+                cells.push(((u0, u0 + 0.4), (v0, v0 + 0.375)));
+            }
+        }
+        let mut locals = 0;
+        for cell in cells {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let face_poses = FacePoses::default();
+            let poses = Poses::of(&face_poses);
+            let Err(Unpresented::Local(axis)) = present(&piece, &[0], &[], band(), &poses) else {
+                continue;
+            };
+            locals += 1;
+            let stored = match present_chart(&piece, &[0], &[], band()) {
+                Err(Unpresented::Local(stored)) => stored,
+                _ => None,
+            };
+            assert_eq!(axis, stored, "{cell:?}: the stored chart's axis");
+        }
+        assert!(locals > 0, "some cell is Local");
     }
 
     /// **The cone through the circles `x = A` and `x = B`**: its apex on

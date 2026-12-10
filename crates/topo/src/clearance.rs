@@ -5099,6 +5099,14 @@ struct Cell {
 }
 
 impl Cell {
+    /// The cell's range on `axis`.
+    fn along(&self, axis: Axis) -> (f64, f64) {
+        match axis {
+            Axis::U => self.u,
+            Axis::V => self.v,
+        }
+    }
+
     fn of<T: Real>(w: &Window<'_, T>) -> Self {
         Self::on(w, w.u, w.v)
     }
@@ -5669,7 +5677,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 const LEAN: f64 = 2.0;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
-/// halves** (`true` for `v`): at the line on that axis of one of the
+/// halves**: at the line on that axis of one of the
 /// face's reflex chart corners the cell holds strictly inside
 /// ([`injective::corner_cut`]), and at the midpoint where it holds none,
 /// or where that line does not strictly split the cell.
@@ -5683,12 +5691,8 @@ const LEAN: f64 = 2.0;
 /// the four quarters' common corner, and each quarter holds the face
 /// opposite it across a vertex alone. The axis is the one halving
 /// would take ([`Axes::Metric`]).
-fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
-    let (axis, (lo, hi)) = if axis_v {
-        (Axis::V, cell.v)
-    } else {
-        (Axis::U, cell.u)
-    };
+fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
@@ -5697,8 +5701,10 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
 /// [`split`], with the cell chosen by `refine`: the one side a smaller
 /// cell would help ([`injective::Outcome::Split`]), halved within
 /// [`LEAN`] and while its cell bisects, on the axis its reading names
-/// where it names one; else the cell with the larger enclosure. The axis
-/// is otherwise chosen by `axes`.
+/// where it names one; else the cell with the larger enclosure, on the
+/// axis `axes` chooses. A named axis that does not bisect its cell goes
+/// to that fallback: the leaned cell is not tried on its own default
+/// axis first.
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
@@ -5721,20 +5727,25 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis_v = named.map_or_else(|| split_axis(cell, root, axes), |a| a == Axis::V);
-        let (lo, hi) = if axis_v { cell.v } else { cell.u };
+        let axis = named.unwrap_or_else(|| {
+            if split_axis(cell, root, axes) {
+                Axis::V
+            } else {
+                Axis::U
+            }
+        });
+        let (lo, hi) = cell.along(axis);
         let mid = match axes {
-            Axes::Metric => cut_at(cell, root, axis_v),
+            Axes::Metric => cut_at(cell, root, axis),
             Axes::Relative => geom::mid_param(lo, hi),
         };
         if !(lo < mid && mid < hi) {
             return None;
         }
         let on = |u, v| Cell::on(root, u, v);
-        let (first, second) = if axis_v {
-            (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
-        } else {
-            (on((lo, mid), cell.v), on((mid, hi), cell.v))
+        let (first, second) = match axis {
+            Axis::V => (on(cell.u, (lo, mid)), on(cell.u, (mid, hi))),
+            Axis::U => (on((lo, mid), cell.v), on((mid, hi), cell.v)),
         };
         let depth = pair.depth + 1;
         let of = |c: Cell| CellPair {
