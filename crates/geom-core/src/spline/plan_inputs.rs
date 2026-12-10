@@ -1197,7 +1197,7 @@ mod tests {
     /// value channel bit for bit.
     fn one_unknown_per_entered_value<T>(label: &str)
     where
-        T: Real + Copy + core::fmt::Debug,
+        T: Real,
         crate::Sym<T>: SpanLocate,
     {
         use crate::Sym;
