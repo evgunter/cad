@@ -435,12 +435,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
 /// `select(B − A, A, B)`, so the arm is the same read: the one the
 /// comparison `A ≤ B` picks wherever that comparison is certified over
 /// the box. `None` where it is not.
-pub(super) fn order(
-    op: SymOp,
-    a: &Form,
-    b: &Form,
-    sess: &Session,
-) -> Option<Form> {
+pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();
     let diff = b.neg().and_then(|nb| a.add(&nb, sess.cx(true)));

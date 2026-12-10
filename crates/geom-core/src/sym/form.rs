@@ -967,7 +967,11 @@ impl Form {
 fn conjugate(p: &Poly, id: u128) -> Option<Poly> {
     let mut out = Poly::zero();
     for (m, c) in p.terms() {
-        let c = if exp_of(m, id) % 2 == 1 { c.neg()? } else { c.clone() };
+        let c = if exp_of(m, id) % 2 == 1 {
+            c.neg()?
+        } else {
+            c.clone()
+        };
         out.insert(m.clone(), c)?;
     }
     Some(out)

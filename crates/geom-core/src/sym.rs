@@ -6844,8 +6844,10 @@ mod tests {
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
                 let den = a.mul(&b, cx).unwrap();
-                let settled =
-                    turn::settle(&Form::quotient(Poly::one(), a.num.clone(), cx).unwrap(), sess);
+                let settled = turn::settle(
+                    &Form::quotient(Poly::one(), a.num.clone(), cx).unwrap(),
+                    sess,
+                );
                 let linearised =
                     turn::linearise(&Form::quotient(Poly::one(), den.num, cx).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))

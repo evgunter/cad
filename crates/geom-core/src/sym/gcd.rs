@@ -173,7 +173,9 @@ fn utrim(mut a: Up) -> Up {
 }
 
 fn ueval(a: &Up, x: u64, p: u64) -> u64 {
-    a.iter().rev().fold(0, |acc, &c| addm(mulm(acc, x, p), c, p))
+    a.iter()
+        .rev()
+        .fold(0, |acc, &c| addm(mulm(acc, x, p), c, p))
 }
 
 fn uscale(a: &Up, k: u64, p: u64) -> Up {
@@ -324,7 +326,9 @@ fn mp_monic(a: &Mp, p: u64) -> Mp {
         return Mp::new();
     };
     let inv = invm(*l, p);
-    a.iter().map(|(e, c)| (e.clone(), mulm(*c, inv, p))).collect()
+    a.iter()
+        .map(|(e, c)| (e.clone(), mulm(*c, inv, p)))
+        .collect()
 }
 
 fn is_constant(a: &Mp) -> bool {
@@ -499,7 +503,11 @@ fn reconstruct(c: &BigInt, m: &BigInt) -> Option<(BigInt, BigInt)> {
     if t1.is_zero() || t1.abs() > bound {
         return None;
     }
-    Some(if t1.is_negative() { (-r1, -t1) } else { (r1, t1) })
+    Some(if t1.is_negative() {
+        (-r1, -t1)
+    } else {
+        (r1, t1)
+    })
 }
 
 /// **The gcd of two polynomials over `Q`**, scaled so its grlex-leading
@@ -538,7 +546,10 @@ pub(super) fn gcd(a: &Poly, b: &Poly, work: &mut Work) -> Option<Poly> {
             .iter()
             .max_by(|x, y| grlex(&mono_of(&x.0, &vars), &mono_of(&y.0, &vars)))?;
         let inv = invm(lead.1, p);
-        let mut g: Vec<(Exps, u64)> = g.iter().map(|(e, c)| (e.clone(), mulm(*c, inv, p))).collect();
+        let mut g: Vec<(Exps, u64)> = g
+            .iter()
+            .map(|(e, c)| (e.clone(), mulm(*c, inv, p)))
+            .collect();
         g.sort_by(|x, y| y.0.cmp(&x.0));
         let support: Vec<Exps> = g.iter().map(|(e, _)| e.clone()).collect();
         let residues: Vec<BigInt> = g.iter().map(|(_, c)| BigInt::from(*c)).collect();
@@ -546,10 +557,7 @@ pub(super) fn gcd(a: &Poly, b: &Poly, work: &mut Work) -> Option<Poly> {
         acc = match acc {
             Some((s, r, m)) if s == support => {
                 // CRT: x ≡ r (mod m), x ≡ c (mod p).
-                let minv = BigInt::from(invm(
-                    u64::try_from(&m.mod_floor(&pm)).ok()?,
-                    p,
-                ));
+                let minv = BigInt::from(invm(u64::try_from(&m.mod_floor(&pm)).ok()?, p));
                 let r = r
                     .iter()
                     .zip(&residues)
@@ -722,7 +730,10 @@ mod tests {
     fn the_primes_are_prime_and_distinct() {
         let ps = primes();
         assert_eq!(ps.len(), 12, "twelve primes");
-        assert!(ps.iter().all(|&p| is_prime(p) && p < 1 << 62), "each below 2^62");
+        assert!(
+            ps.iter().all(|&p| is_prime(p) && p < 1 << 62),
+            "each below 2^62"
+        );
         assert!(!is_prime((1 << 61) + 1), "a composite is refused");
     }
 
@@ -771,6 +782,9 @@ mod tests {
         let u = add(&x(1), &x(2));
         let a = mul(&u, &add(&x(1), &c(3)));
         let b = mul(&u, &add(&x(2), &c(3)));
-        assert!(gcd(&a, &b, &mut Work(3)).is_none(), "three operations is not enough");
+        assert!(
+            gcd(&a, &b, &mut Work(3)).is_none(),
+            "three operations is not enough"
+        );
     }
 }
