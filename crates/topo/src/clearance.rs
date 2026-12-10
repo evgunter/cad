@@ -2621,7 +2621,7 @@ where
                 crate::gate_measure::note(&format!(
                     "meet={} sh={} apart={} along={:?}",
                     u8::from(meet),
-                    sh.len(),
+                    u8::from(!sh.is_empty()),
                     u8::from(apart),
                     along
                 ));
