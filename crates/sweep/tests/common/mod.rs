@@ -158,6 +158,10 @@ pub mod orient;
 /// than into it: nothing here evaluates a surface.
 pub mod cap_rims;
 
+/// An escalation read by its valid margin in band, for the rows that pin
+/// one.
+pub mod escalation;
+
 /// The Euler–Poincaré census — a built body's ring count and genus,
 /// through the kernel's census door. A check several suites make of
 /// a body they built, so it routes beside [`orient`].

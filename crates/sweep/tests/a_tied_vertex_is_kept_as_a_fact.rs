@@ -8,22 +8,18 @@
 //! asked as built, turned about a generic axis, a hundred units out on
 //! non-dyadic coordinates, and mirrored across a generic plane.
 //!
-//! The embedding question reads the tie from the verdict: the
-//! second-order arm parts the plane tangent to a hole at the vertex it
-//! shares alone with the wall, so that solid is embedded in every pose,
-//! and the lens halves, which no arm reads, refuse typed.
+//! The embedding question reads the tie from the verdict, at second
+//! order.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
+use geom::Surface;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CellBudget, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
-    SharedCell,
-};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -205,9 +201,78 @@ fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
     assert!(at_p > 0, "a tie at the touching point");
 }
 
+/// **A plane touching a bore's rim: its cap and the bore wall, asked
+/// alone, are embedded at the touch, on and off the bore's seam, under
+/// either normal, in every pose**: the cap's chord touches the wall's
+/// section ellipse at the vertex the two share alone, both faces on one
+/// side of the plane of the tie's ray and parting, the wall's side there
+/// its ellipse read on through the vertex (an arc of the conic, or the
+/// closed ellipse's own join at the seam). Asked of the whole solid, the
+/// walk stops first at the cap against the section plane, which share
+/// the chord, at the touch vertex; this asks the tied pair itself. Red
+/// if the arm reads only faces on opposite sides of its plane, or no
+/// curve through the vertex as a tied side.
+#[test]
+fn a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch() {
+    let mut asked = 0;
+    for az in [0.3, 0.0] {
+        for s in [1.0, -1.0] {
+            let (halves, _) = bore_rim_halves_at(az, s);
+            for half in &halves {
+                for (label, body, _) in posed(&format!("azimuth {az}, s = {s}"), half) {
+                    let geometric = topo::geometric(&body, tol())
+                        .unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+                    for (solid, _) in body.solids() {
+                        let faces = body.faces_of_solid(solid).unwrap();
+                        let at = |f| {
+                            body.vertices()
+                                .filter(|(v, _)| {
+                                    body.faces_of_vertex(*v).is_some_and(|a| a.contains(&f))
+                                })
+                                .map(|(v, _)| v)
+                                .collect::<Vec<_>>()
+                        };
+                        for &p in &faces {
+                            for &q in &faces {
+                                if kinds(&body, [p, q]) != ["plane", "cylinder"]
+                                    || shared(&body, p, q) != 0
+                                {
+                                    continue;
+                                }
+                                let (vp, vq) = (at(p), at(q));
+                                if !vp.iter().any(|v| {
+                                    vq.contains(v) && !geometric.facts().ties(*v).is_empty()
+                                }) {
+                                    continue;
+                                }
+                                let got = embedded_of(&label, &body, vec![p, q]);
+                                assert!(
+                                    matches!(got, Embedding::Embedded),
+                                    "{label}: the cap {p:?} and the wall {q:?}, alone: {got:?}"
+                                );
+                                asked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        asked, 16,
+        "the cap and the wall at the touch, in every case and pose"
+    );
+}
+
 /// The tube's two halves split by a plane touching its bore's rim at
 /// the point it returns, the lens's tied vertex.
 fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
+    bore_rim_halves_at(0.3, 1.0)
+}
+
+/// [`bore_rim_halves`] with the plane through the rim at azimuth `az`
+/// (`0` the bore's seam), its normal turned by `s`.
+fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     let lp = bulge_loop(
         [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
             .iter()
@@ -225,11 +290,11 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
         .unwrap()
         .body
         .into_body();
-    let (t, az) = (0.2_f64, 0.3_f64);
+    let t = 0.2_f64;
     let d = Vec3::new(az.cos(), 0.0, az.sin());
     let n = Vec3::new(0.0, 1.0, 0.0) * t.cos() - d * t.sin();
     let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
-    let plane = topo::test_support::split_plane(p, n, tol());
+    let plane = topo::test_support::split_plane(p, n * s, tol());
     let halves: [Body<f64>; 2] = halves_at_rest("the bore rim", &tube, &plane);
     (
         halves
@@ -276,17 +341,64 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
     out
 }
 
+/// The kinds of the faces `k`, a plane's or a cylinder's.
+fn kinds<const N: usize>(body: &Body<f64>, k: [topo::FaceKey; N]) -> [&'static str; N] {
+    k.map(|k| match body.face_surface(k) {
+        Ok(Surface::Plane { .. }) => "plane",
+        Ok(Surface::Cylinder { .. }) => "cylinder",
+        _ => "other",
+    })
+}
+
+/// How many edges the faces `a` and `b` share.
+fn shared(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> usize {
+    let edges = |k| -> Vec<topo::EdgeKey> {
+        body.half_edges()
+            .filter(|&(h, _)| body.face_of_half_edge(h) == Some(k))
+            .map(|(_, he)| he.edge)
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter().filter(|e| eb.contains(e)).count()
+}
+
+/// The embedding question asked of `faces` of `body` alone.
+fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embedding {
+    let geometric =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+    let band = geom_core::Band::linear(tol()).unwrap();
+    topo::clearance::embedded(
+        &geometric,
+        faces,
+        band,
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        },
+    )
+    .verdict
+}
+
 /// **A solid holding a tied vertex is read at second order where the arm
 /// reads its tie**: the plane tangent to a hole, its four horns at the two
 /// ends of the ruling the walls touch along, is embedded in every pose.
 /// The second-order arm reads the wall and the hole at the vertex they
 /// share alone, and the first-order separators read the horns in smaller
 /// cells, where those pairs split rather than refuse at once. The bore
-/// rim's lens halves, which no arm reads, refuse typed: half 0 walks to
-/// the depth floor on its cut face against the bore's wall, the two
-/// tangent at the vertex they share alone, and half 1 refuses `Departure`
-/// at a shared edge. Red if a tie refuses at once where the arm reads it,
-/// or a lens half is certified or refuses otherwise.
+/// rim's lens half (half 1) is embedded in every pose too: each face's
+/// lens, its curve tangent to its straight side at both ends, both in
+/// one cell, is read at both ends at second order. Half 0 holds no such
+/// lens: its cut face `4v1` meets the bore's wall `7v1` tangent at the
+/// vertex `7v3` the two share alone, a crease, both faces on one side of
+/// the tie's plane. The tie reading's same-side case reads it, with the
+/// wall's ellipse run through the vertex as its tied side
+/// (`topo`'s `tied_parted`, `tied_curve`), so half 0 is embedded in
+/// every pose too. Without that case, it walks to the depth floor on
+/// that pair, `Budget { Depth 40, 4v1, 7v1 }`, as on the base since PR
+/// 8469. Half 0's bore wall and section share both arcs of the section
+/// ellipse; asked alone, the two are embedded, read as its one conic.
+/// Red if a tie refuses at once where the arm reads it, either half is
+/// not read, or the shared arcs are not read.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -299,35 +411,32 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
             );
         }
     }
-    // The bore rim's lens halves: no arm reads a lens
-    // (`work/embedcorner/a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner.md`),
-    // and a tie whose arm the question reads does not refuse at once, so
-    // each half walks and refuses typed.
     let (halves, _) = bore_rim_halves();
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                let refused = match i {
-                    0 => matches!(
-                        verdict,
-                        Embedding::Refused(EngineRefusal::Budget {
-                            stop: CellBudget::Depth { .. },
-                            ..
-                        })
-                    ),
-                    _ => matches!(
-                        verdict,
-                        Embedding::Refused(EngineRefusal::Uncertified {
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        })
-                    ),
-                };
                 assert!(
-                    refused,
-                    "{label}, {solid:?}: a lens half refuses typed: {verdict:?}"
+                    matches!(verdict, Embedding::Embedded),
+                    "{label}, {solid:?}: a bore-rim half: {verdict:?}"
                 );
+                if i == 0 {
+                    // The two faces sharing both arcs of the section
+                    // ellipse, asked alone, are read as its one conic.
+                    let faces = body.faces_of_solid(solid).unwrap();
+                    let (wall, section) = faces
+                        .iter()
+                        .flat_map(|&p| faces.iter().map(move |&q| (p, q)))
+                        .find(|&(p, q)| {
+                            kinds(&body, [p, q]) == ["cylinder", "plane"]
+                                && shared(&body, p, q) == 2
+                        })
+                        .expect("the bore wall and the section, sharing both arcs");
+                    let alone = embedded_of(&label, &body, vec![wall, section]);
+                    assert!(
+                        matches!(alone, Embedding::Embedded),
+                        "{label}: the bore wall and the section sharing both arcs, alone: {alone:?}"
+                    );
+                }
             }
         }
     }
