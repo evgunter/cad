@@ -4364,7 +4364,9 @@ fn form_in(
         }
         // A posed reading's form is its plain formula's, the same `Arc`:
         // the reading is the same real.
-        if node.op == SymOp::Reading && scalar::r1_mutant() == 6 {
+        if node.op == SymOp::Reading
+            && (scalar::r1_mutant() == 6 || (scalar::r1_mutant() == 12 && node.payload != 5))
+        {
             let f = frozen(sess, id);
             memo.insert(id, f);
             continue;

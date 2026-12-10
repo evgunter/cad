@@ -205,6 +205,11 @@ fn r1_quotient_forms() {
             ("a/b - a*b^-1", proven(a / b - a * b.powi(-1))),
             // rule H: the denominator settles (sin(tau/12) = 1/2).
             ("a/sin12 - 2a", proven(a / tw - lit(2.0) * a)),
+            // the denominator settles to zero: no value, so nothing is proven.
+            (
+                "NOT (a/(tw-1/2))*(tw-1/2) - a",
+                !proven((a / (tw - lit(0.5))) * (tw - lit(0.5)) - a),
+            ),
             ("a/(b-b) - a/(b-b)", proven(a / (b - b) - a / (b - b))),
             ("0/(b-b)", proven(lit(0.0) / (b - b))),
             (
@@ -214,7 +219,7 @@ fn r1_quotient_forms() {
         ]
     });
     note!("R1 quotient: {rows:?}");
-    for (what, ok) in &rows[..5] {
+    for (what, ok) in &rows[..6] {
         assert!(ok, "{what}");
     }
 }
@@ -281,6 +286,10 @@ fn r1_mutants_against_the_guard_rows() {
         (8, "difference_dot's q and o operands swapped in the group"),
         (6, "a reading is opaque to the algebra"),
         (11, "a quotient's denominator is not settled under rule H"),
+        (
+            12,
+            "a reading other than the twelfth is opaque to the algebra",
+        ),
     ];
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
