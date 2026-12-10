@@ -2748,23 +2748,46 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
             },
             "{what}: v ends past the pole: {wv:?}"
         );
-        // The octant: the ball's directions from its centre toward the
-        // cube's corner, `(1, 1, 1)`, every coordinate at least zero.
+        let pole = if north { c + k * r } else { c - k * r };
+        let pd = if north { k } else { -k };
+        // The octant: the ball's directions from its centre spanned by
+        // those to its three corners, each weight at least zero.
+        let corners: Vec<Vec3<f64>> = body
+            .face(ball)
+            .unwrap()
+            .loops()
+            .flat_map(|(lk, _, _)| {
+                let LoopBoundary::Cycle { first } = body.get_loop(lk).unwrap().boundary else {
+                    unreachable!("the ball's loop is a cycle");
+                };
+                body.loop_cycle(first).unwrap()
+            })
+            .map(|he| {
+                let v = body.get_half_edge(he).unwrap().start;
+                let p = at(*body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+                (p - c) * (1.0 / r)
+            })
+            .collect();
+        let [e0, e1, e2] = corners[..] else {
+            panic!("{what}: the ball has three corners: {corners:?}");
+        };
         let mut sampled = 0;
         for i in 0..=8 {
             for j in 0..=8 {
                 for l in 0..=8 {
-                    let n = Vec3::new(f64::from(i), f64::from(j), f64::from(l));
+                    let n = e0 * f64::from(i) + e1 * f64::from(j) + e2 * f64::from(l);
                     if n.norm() == 0.0 {
                         continue;
                     }
                     let n = n * (1.0 / n.norm());
                     let p = c + n * r;
-                    let d = p - c;
-                    let v = (d.dot(k) / r).clamp(-1.0, 1.0).asin();
-                    if v.cos() < 1e-9 {
+                    // A point within the outset of the pole is the cap's,
+                    // which the cells' outset holds (below), not the chart.
+                    if (p - pole).norm() <= outset {
                         continue;
                     }
+                    let d = p - c;
+                    let v = (d.dot(k) / r).clamp(-1.0, 1.0).asin();
                     let u = d.dot(y).atan2(d.dot(x));
                     let u = u + ((wu.0 - u) / TAU).ceil() * TAU;
                     assert!(
@@ -2776,8 +2799,6 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
             }
         }
         assert!(sampled > 200, "{what}: {sampled} points sampled");
-        let pole = if north { c + k * r } else { c - k * r };
-        let pd = if north { k } else { -k };
         let holds = |e: &Point3<Interval>, p: Point3<f64>| {
             [(e.x, p.x), (e.y, p.y), (e.z, p.z)]
                 .into_iter()
