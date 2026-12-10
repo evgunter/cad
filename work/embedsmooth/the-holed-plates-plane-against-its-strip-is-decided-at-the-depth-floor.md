@@ -2,11 +2,11 @@
 id: the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor
 kind: issue
 title: The holed plate's top plane against its strip's fillet cylinder is decided at depth 39 and 40 of 40 at f64, and runs out of depth at Interval turned: the pair's depth is both cells' halvings together
-status: dispatched
+status: parked
 opened: 2026-12-03
 priority: P2
 cost: M
-branch: embedsmooth/holed-plate
+blocked_on: [no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth]
 ---
 
 
@@ -112,3 +112,15 @@ the window saves the two levels the table shows.
 ## 2026-12-03: re-banded P2 (EMBEDSMOOTH orchestrator)
 
 With PR 8114 (a cylinder's window ends where the face does) the holed plate holds in every rigid pose at both scalars at the default ε, deciding at depth 37–38 of 40 (the table above). No body refuses here now; what is left is a 2–3-level margin on the same mechanism, so the row is no longer a valid body refused (P0) but a fragility of the walk's depth accounting.
+
+## 2026-12-10: the pair is a tangent seam; parked on the P0 (EMBEDSMOOTH lane holed-plate)
+
+This was read from the code, without a trace. The test fillets every edge at 0.05. The top edge's fillet is a cylinder of radius 0.05 with its axis at x = 0.95, z = 0.45. It is tangent to the top plane z = 0.5 along x = 0.95: the shared edge `69v1` between the plane `1v1` and the cylinder `33v1`. So this pair has the shape of `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`.
+
+It differs from that row's witnesses in one way: it never refuses. It is Embedded in every rigid pose at both scalars, at depth 37–38 of 40. Its depth has two parts:
+- The plane's cell halves about 22 times before its ball loses the hole's fillet arc, which ends 1e-3 short of the seam.
+- The cylinder's cell halves 14–16 times.
+
+**Owed once the P0 lands:** measure this pair's deepest visit with the seam reading and without it.
+- If the depth drops, this row closes with the P0.
+- If it stays at 37–38, the depth accounting is a second mechanism, and this row is unparked as separate work.
