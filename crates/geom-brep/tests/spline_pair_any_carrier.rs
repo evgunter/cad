@@ -20,9 +20,8 @@ use crate::shared::tol::{band, eps};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
-    CarrierEnclosureRefusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
-    NurbsLane, PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, SurfacePair, nurbs_pair_limbs,
-    plane_nurbs_limbs,
+    CarrierEnclosureRefusal, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
+    PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, SurfacePair, nurbs_pair_limbs, plane_nurbs_limbs,
 };
 use geom_core::spline::KnotVector;
 use geom_core::test_support::upper;
@@ -311,11 +310,11 @@ fn a_short_circle_on_a_plane_by_spline_pair_certifies_with_its_twin() {
     )]);
 }
 
-/// **Plane × spline, the refusing closed forms.** A circle and an
-/// ellipse over 1.3 rad of the quarter-cylinder wall refuse at limb 2
-/// on the degree-1 image's chord error, measured, as their twins do.
+/// **Plane × spline, the long closed forms.** A circle and an ellipse
+/// over 1.3 rad of the quarter-cylinder wall bend in its chart, and
+/// certify on the image the pcurve mint climbs to, as their twins do.
 #[test]
-fn a_closed_form_carrier_on_a_plane_by_spline_pair_refuses_with_its_twin() {
+fn a_long_closed_form_arc_on_a_plane_by_spline_pair_certifies_with_its_twin() {
     let (ellipse, tilted) = ellipse();
     for (name, carrier) in [("circle", circle(0.5)), ("ellipse", ellipse.clone())] {
         let foot = carrier_foot_sup(&carrier, (0.1, 1.4), &quarter_cylinder_wall());
@@ -332,7 +331,7 @@ fn a_closed_form_carrier_on_a_plane_by_spline_pair_refuses_with_its_twin() {
             (0.1, 1.4),
             horizontal(0.5),
             quarter_cylinder_wall(),
-            Verdict::Refused(SsiLimb::HullSup),
+            Verdict::Certified,
         ),
         (
             "ellipse, 1.3 rad",
@@ -340,7 +339,7 @@ fn a_closed_form_carrier_on_a_plane_by_spline_pair_refuses_with_its_twin() {
             (0.1, 1.4),
             tilted,
             quarter_cylinder_wall(),
-            Verdict::Refused(SsiLimb::HullSup),
+            Verdict::Certified,
         ),
     ]);
 }
@@ -769,9 +768,9 @@ fn door_spec(
 
 /// **Through the certification door**: the diagonal as a `Line` on the
 /// plane × wall pair and on the wall × wall pair certifies, recording
-/// the lane's bound, and a circle over 1.3 rad on the plane × wall pair
-/// refuses at limb 2 with its measured miss — where the door
-/// refused every non-spline carrier before it read a limb.
+/// the lane's bound, and so does a circle over 1.3 rad on the plane ×
+/// wall pair — where the door refused every non-spline carrier before it
+/// read a limb.
 #[test]
 fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
     let lane = NurbsLane::certified();
@@ -817,7 +816,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
     let foot = carrier_foot_sup(&arc, (t0, t1), &quarter_cylinder_wall());
     println!("the circle's own foot reads {foot:e} m at most");
     assert!(foot <= ON_THE_WALL, "the circle is on the wall: {foot:e} m");
-    let got = EdgeCurve::certify(
+    let edge = EdgeCurve::certify(
         spec,
         arc.eval(t0),
         arc.eval(t1),
@@ -825,18 +824,12 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         lane,
-    );
-    let Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb { limb, margin })) = got else {
-        panic!("the circle refuses at a limb through the door: {got:?}")
-    };
+    )
+    .unwrap_or_else(|e| panic!("the circle certifies through the door: {e}"));
     assert!(
-        matches!(limb, SsiLimb::HullSupChart | SsiLimb::ImageMiss),
-        "limb 2 refuses: {limb:?}"
-    );
-    assert!(
-        (eps()..1e-3).contains(&upper(margin)),
-        "a miss past ε, measured: {:e}",
-        upper(margin)
+        edge.certificate().max_residual <= eps(),
+        "the circle within ε: {:e}",
+        edge.certificate().max_residual
     );
 }
 
@@ -913,9 +906,9 @@ fn itv(x: f64) -> geom_core::interval::Interval {
 
 /// **The closed forms certify alike at `Interval`.** The diagonal on
 /// the plane × wall pair and on the wall × wall pair, and a short
-/// circle on the quarter-cylinder wall, certify at `Interval` as at
-/// `f64`, each hull bound within ε; the 1.3 rad circle refuses at limb
-/// 2's break value at both scalars. The two bounds are not nested: each
+/// circle and the 1.3 rad one on the quarter-cylinder wall, certify at
+/// `Interval` as at `f64`, each hull bound within ε. The two bounds are
+/// not nested: each
 /// scalar derives its own chart image from its own foot schedule, and
 /// each bound is certified for the image it read (the short circle's
 /// `Interval` bound comes out a few parts in 10⁶ BELOW the `f64` one at
@@ -928,7 +921,8 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
     let lifted = |p: (f64, f64)| (itv(p.0), itv(p.1));
     let line = diagonal();
     let short_arc = short(0.002);
-    let certified: [(&str, Limbs, IntervalLimbs); 3] = [
+    let long_arc = (0.1, 1.4);
+    let certified: [(&str, Limbs, IntervalLimbs); 4] = [
         (
             "line, plane × wall",
             plane_nurbs_limbs(
@@ -986,6 +980,25 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
         ),
+        (
+            "circle, 1.3 rad",
+            plane_nurbs_limbs(
+                &circle(0.5),
+                long_arc,
+                &horizontal(0.5),
+                &quarter_cylinder_wall(),
+                fixture_lever(1.0),
+                band(),
+            ),
+            plane_nurbs_limbs(
+                &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
+                lifted(long_arc),
+                &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
+                &quarter_cylinder_wall().map_scalar(itv),
+                fixture_lever(one),
+                band(),
+            ),
+        ),
     ];
     for (name, at_f64, at_itv) in certified {
         let (Ok(f), Ok(i)) = (&at_f64, &at_itv) else {
@@ -1002,54 +1015,6 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
             i.hull_sup
         );
     }
-    let at_f64 = plane_nurbs_limbs(
-        &circle(0.5),
-        (0.1, 1.4),
-        &horizontal(0.5),
-        &quarter_cylinder_wall(),
-        fixture_lever(1.0),
-        band(),
-    );
-    let at_itv = plane_nurbs_limbs(
-        &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
-        lifted((0.1, 1.4)),
-        &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
-        &quarter_cylinder_wall().map_scalar(itv),
-        fixture_lever(one),
-        band(),
-    );
-    // The tell's label, not only a refusal, is the scalar's to agree on:
-    // the circle is on the wall at the break at both, so both name the
-    // image's own miss.
-    let feet = (
-        carrier_foot_sup(&circle(0.5), (0.1, 1.4), &quarter_cylinder_wall()),
-        carrier_foot_sup(
-            &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
-            (0.1, 1.4),
-            &quarter_cylinder_wall().map_scalar(itv),
-        ),
-    );
-    println!(
-        "the circle's own foot, f64 then Interval: {:e}, {:e} m at most",
-        feet.0, feet.1
-    );
-    assert!(
-        feet.0 <= ON_THE_WALL && feet.1 <= ON_THE_WALL,
-        "the circle is on the wall at both scalars: {:e}, {:e} m",
-        feet.0,
-        feet.1
-    );
-    let label = |scalar: &str, got: Option<&PlaneNurbsRefusal>| match got {
-        Some(PlaneNurbsRefusal::Limb { limb, .. }) => ("limb", *limb),
-        Some(PlaneNurbsRefusal::Escalated { limb, .. }) => ("escalated", *limb),
-        other => panic!("the 1.3 rad circle refuses at limb 2 at {scalar}: {other:?}"),
-    };
-    let (f, i) = (
-        label("f64", at_f64.as_ref().err()),
-        label("Interval", at_itv.as_ref().err()),
-    );
-    assert_eq!(f, ("limb", SsiLimb::ImageMiss), "at f64: {at_f64:?}");
-    assert_eq!(i, f, "Interval reaches f64's verdict and label: {at_itv:?}");
 }
 
 /// **A circle's parameter is periodic.** The short arc read at `t + 2π`

@@ -542,14 +542,12 @@ fn plane_lane_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     )
 }
 
-/// **A fitted refusal after an in-band exact image stands as itself.**
-/// The circle on the cylinder's wall `in_band()` above its `v = 0` row,
-/// cut by the plane at that height: the pick reads every row in band,
-/// so the wall reads its fitted image, which holds the circle (limb 1)
-/// and misses its arc between feet past the band (limb 2). That limb's
-/// refusal is the wall's whole answer: no exact image refused, so none
-/// is named.
-fn a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself<
+/// **An in-band exact image gives way to the fitted image over the
+/// whole turn.** The circle on the cylinder's wall `in_band()` above its
+/// `v = 0` row, cut by the plane at that height: the pick reads every
+/// row in band, so the wall reads its fitted image, which bends with
+/// the arc in the chart and climbs until it holds it, and certifies.
+fn an_in_band_exact_image_gives_way_to_a_climbed_image_over_the_whole_turn<
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 >() {
     let carrier = rim_at(in_band());
@@ -560,21 +558,22 @@ fn a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself<
     );
     let got = plane_lane_at::<T>(&carrier, (0.0, TURN), in_band());
     assert!(
-        matches!(got, Err(PlaneNurbsRefusal::Limb { .. })),
-        "the fitted limb's refusal stands as itself, at {}: {:?}",
+        got.is_ok(),
+        "the climbed image certifies the whole turn, at {}: {:?}",
         T::NAME,
         got.as_ref().map(|_| ())
     );
 }
 
 #[test]
-fn a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself_at_f64() {
-    a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself::<f64>();
+fn an_in_band_exact_image_gives_way_to_a_climbed_image_over_the_whole_turn_at_f64() {
+    an_in_band_exact_image_gives_way_to_a_climbed_image_over_the_whole_turn::<f64>();
 }
 
 #[test]
-fn a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself_at_interval() {
-    a_fitted_refusal_after_an_in_band_exact_image_stands_as_itself::<geom_core::Interval>();
+fn an_in_band_exact_image_gives_way_to_a_climbed_image_over_the_whole_turn_at_interval() {
+    an_in_band_exact_image_gives_way_to_a_climbed_image_over_the_whole_turn::<geom_core::Interval>(
+    );
 }
 
 /// **An in-band exact image gives way to a fitted image that

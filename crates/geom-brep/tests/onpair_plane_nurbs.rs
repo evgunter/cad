@@ -573,14 +573,12 @@ fn an_iso_arc_refuses_a_span_past_its_arc() {
     }
 }
 
-/// **A stated image is certified as it stands, not swapped for the
-/// pick's.** The wall's other row stated as the rim's image refuses,
-/// though the pick's own image holds. The lane does fall back, soundly,
-/// to the fitted path, which refuses an arc here; `iso: Some` tells the
-/// two paths apart: it is the stated image's refusal, where a pick would
-/// have certified.
+/// **A wrong stated image refuses, and the fitted path certifies the
+/// rim.** The wall's other row stated as the rim's image refuses its
+/// own certificate; the lane falls back, soundly, to the fitted path,
+/// whose climbed image holds the quarter arc, so the edge certifies.
 #[test]
-fn a_wrong_stated_image_is_not_swapped_for_the_pick() {
+fn a_wrong_stated_image_falls_back_to_the_fitted_path_which_certifies() {
     let quarter = rim(1.0, core::f64::consts::FRAC_PI_2);
     let wrong = geom_brep::arc_rim_candidates(&quarter_cylinder_wall(), 0.0, quarter.1)
         .into_iter()
@@ -589,13 +587,11 @@ fn a_wrong_stated_image_is_not_swapped_for_the_pick() {
                 .is_err()
         })
         .expect("a candidate that is not the rim's row");
-    match arc_on_pair(quarter, Some(wrong)) {
-        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(ArcRimRefusal {
-            iso: Some(_),
-            ..
-        }))) => {}
-        other => panic!("a wrong stated image refuses as itself: {other:?}"),
-    }
+    let got = arc_on_pair(quarter, Some(wrong));
+    assert!(
+        got.is_ok(),
+        "the fitted path certifies past the wrong stated image: {got:?}"
+    );
 }
 
 /// **A split child certifies at rest as it did at the op.** The
