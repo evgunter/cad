@@ -2,11 +2,13 @@
 id: a-cones-section-arc-is-presented-as-a-curve-by-no-reading
 kind: issue
 title: A cone's section arc is presented as a curve by no reading: the focal form of present_curved, built and unit-pinned on embed/cone-form, bears no verdict on any body measured and waits for one that does
-status: open
+status: review
 opened: 2026-11-30
 priority: P1
 cost: M
 rides_with: a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading
+pr: 8806
+branch: embedcone/cone-two-arc-run
 ---
 
 
@@ -113,3 +115,21 @@ The verdict-bearing body this row waited for is measured:
 focal arcs `reads_curve` reads as no curve). That row cannot close without this
 reading, so it carries this row's band (`work/README.md`, a blocker inherits
 the band of what waits on it) and rides with it.
+
+## In review (2026-12-09, `embedcone/cone-two-arc-run`, PR 8806)
+
+The focal form lands as `Form::Row` on a cone: a focal image read by its
+enclosures alone, with no separator's value read along it, as cone-form's
+`Form::Focal` was. Main's chart curves carry the rest. `ChartCurve::of`
+certifies `β` strictly inside `(−1, 1)` and the sense exactly `±1`, and
+`chart_box` and `rate_box` enclose the row. The row's closed form is read
+past its span, so no join concession is taken. A closed section is not
+continued through its join, since `ChartCurve::deck` reads no lap on a
+row extended past its span, so it costs cells, never soundness. On a torus
+a focal image still has no form. Verdict-bearing body: the cone wall's
+two-arc vertex
+(`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`),
+whose 164 census refusals all read `Embedded` with it. Its unit rows:
+`focal_rows`' `a_focal_image_is_presented_as_a_curve_on_a_cone_alone`
+(re-pinned), `two_shared_arcs_of_a_cones_section_are_one_run_through_the_seam`
+and `a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side`.
