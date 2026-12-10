@@ -1778,3 +1778,5 @@ Round 2 gives each the other's argument. Filed: `tilted-lune-sits-at-the-f64-flo
   - Citation re-aimed: `crates/topo/tests/projected_row_chart_box.rs` (`work/knot/` → `work/nurbs/`).
 - 2026-10-26 — (easy-fixes lane) Closed `interpolate-with-params-passes-a-non-finite-point-through-as-nan`: `check_params` refuses `NonFinitePoint`, pinned on both explicit-parameter doors.
 - 2026-11-03 — **Seam (BOXES):** filed `a-spline-window-restriction-has-four-spellings` (four spline-window restriction routines; the blossom row it extends is closed). PR 6399 retires its own onto `SpanLocate::restrict_window`. (BOXES orchestrator)
+
+- 2026-12-10 — **(EMBEDWALK orchestrator) `rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide` (P1, H) is worked by EMBEDWALK**, with Ev's go-ahead in chat while NURBS is not running (status `ready`). The row was filed from EMBEDWALK's spring trace and the spring row waits on it. Lane `rect-jet` works in `crates/geom/src/surfaces/nurbs.rs`; the PR will name NURBS. Nothing else on NURBS's slate is taken.
