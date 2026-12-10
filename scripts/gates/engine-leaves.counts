@@ -97,7 +97,7 @@ names-boolean              14  instance.rs
 names-boolean              68  lib.rs
 names-boolean              94  lineage.rs
 names-boolean              85  link/cone_fuzz.rs
-names-boolean              23  merge_faces.rs
+names-boolean              28  merge_faces.rs  # work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
 names-boolean               1  offset_axial.rs
 names-boolean               1  offset_general.rs
 names-boolean               1  offset_together.rs
