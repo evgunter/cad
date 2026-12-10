@@ -2519,3 +2519,10 @@ Our messages crossed on F1, so I re-sent the 15:16 ruling. G finishes F1 and the
 - **Other gates:** topo fast 4840/4840, sweep fast 3067/3067; live::tests passes now.
 - **demo-tour:** klein 5/5 and gallery 3/3; the 4 teapot walls are unverified, left to the nightly as before.
 I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tied}`, and `crescent` fed only the tied pairs.
+
+- 2026-12-10 (GREEN) — PR 8579's `departure_code` decides
+  `bool_departure_sense` on the cosine of two unit normals against the
+  length band, which `topo`'s `rim_dim_boolean_twins` reads as 1.0 at
+  both scales. GREEN listed it in that suite's `KNOWN_NONLINEAR` with a
+  check that it is still off-scale, and filed the fix as evidence on
+  `work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`.

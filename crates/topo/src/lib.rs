@@ -396,11 +396,11 @@ pub mod test_support {
     /// ([`crate::wedge_reach::EdgeReach::bounds`]); the bare length leaves
     /// the crate only here, behind the test arms.
     #[must_use]
-    pub fn reach_below(
-        body: &Body<f64>,
+    pub fn reach_below<T: geom_core::Decide>(
+        body: &Body<T>,
         edge: crate::EdgeKey,
         band: geom_core::Band,
-    ) -> Option<geom_core::Lever<f64>> {
+    ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 

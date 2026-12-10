@@ -11,9 +11,12 @@ cost: M
 
 ## Finding
 
-Filed by lane `embedcone/rate-axis` (2026-12-10, PR 8907). With the
-rate's axis, the thousandth sliver
-(`a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_distance_walk_out_of_depth_elsewhere`,
+Filed by lane `embedcone/rate-axis` (2026-12-10, PR 8907). With a
+rate-named axis (a candidate, not merged: branch
+`embedcone/rate-axis-fix4` and the lead row
+`a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps`),
+the thousandth sliver
+(`a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`,
 `crates/sweep/tests/self_intersection_proves_injectivity.rs`) refuses
 `Budget(Depth)` as built, moved out and in the non-dyadic pose. A trace
 (run 48576394791, branch `embedcone/rate-axis-depth-trace`, a print at
@@ -42,6 +45,9 @@ the rate's axis the walk refused first at the ruling's departure
 
 The pair read as touching (a `Near` piece at the apex or the ruling's
 end) or decided otherwise, so the three poses leave `Budget(Depth)`;
-re-pin the thousandth sliver when they do. The fall-through, `Near`
+re-pin the thousandth sliver when they do. On main the sliver refuses
+first at the ruling's departure and never reaches this pair, so the
+row matters once a rate-named axis (or anything else) signs the cells
+beside the ruling. The fall-through, `Near`
 and `split_by` are EMBEDWALK's walk ground (`clearance.rs`): the change
 lands there, or is coordinated with it.

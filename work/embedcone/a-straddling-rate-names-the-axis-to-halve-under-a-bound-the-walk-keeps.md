@@ -2,12 +2,11 @@
 id: a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps
 kind: issue
 title: A rate that straddles zero names the axis whose term dominates its width, under a bound the walk keeps on how far it follows a hint
-status: review
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-pr: 8907
-branch: embedcone/rate-axis
+design: true
 ---
 
 ## Finding
@@ -48,93 +47,66 @@ side. A rate-named axis is not self-limiting in that way, which is why this
 row needs the bound the walk keeps. Weigh the `(Some, Some)` case with that
 bound, not before it.
 
-## Built and measured (2026-12-10, embedcone/rate-axis)
+## Tried and not merged: no bound in the reading alone holds (2026-12-10, embedcone/rate-axis)
 
-**The bound is in the reading, not the walk.** A straddling departure
-names only the axis across its zero side, and only where halving that
-axis is bound to sign it: `injective::halving_across` reads the rate on
-the zero side itself (its centred form along the side) and names the
-axis where that clears zero by more than the rate's own spread across
-the cell (`n·Φ_ww` times its width) halved `RATE_HALVINGS` (6) times.
-The cell beside the side that many halvings across reads within that
-spread of the side's rate, so a named chain ends in at most six halvings
-or a signed cell. `split_by` and `LEAN` are unchanged: the axis rides
-`Refine` as PR 8901's does. Where a piece pair is left unsigned beside a
-signed partner (`apart_or_straddled`), the first such piece is kept and
-its axis read only if the pair splits with no other `Refine`.
+Lane `embedcone/rate-axis` built the axis through PR 8901's `Refine`
+channel and measured it on hosted `probe.yml`. A gate harness
+(`embedcone/rate-axis-harness`, kept, not for merge) asks the verdict
+door of every finished body and logs each answer with its splits and
+named-axis splits. Before: sweep 48558073648, mesh 48558087217, the five
+sliver poses 48562006686. **No candidate both clears shape A and keeps
+the slow set's verdicts, so none is merged**; PR 8907 carries only the
+non-dyadic sliver pose and the exit traces.
 
-**Measured on main's tree** (hosted `probe.yml`, f64 unless named; the
-harness `embedcone/rate-axis-harness` asks the verdict door of every
-finished body and logs every door's answer with its receipt; not for
-merge). Before: sweep 48558073648, mesh 48558087217, the five sliver
-poses 48562006686. Three candidates, simplest first:
-
-- **V0, the wider spread always named** (the designers' hack through
-  PR 8901's channel, `LEAN` kept): mesh 48561441505 starves as the hack
-  did. The unit funnel 6 → 5 refused but with 326,670 named splits and
-  asks cut off by the test cap; the torus ring and the cone met on its
-  axis likewise. Sweep run cancelled.
-- **V1, the wider spread named where the rest clears zero** (sweep
-  48561195801, mesh 48561209365): shape A cleared, but the box-edge
-  census tests regressed toward refusal (`an_edge_along_the_axis…`
-  16 → 63, `an_edge_across_the_apex…` 16 → 63, the 80° cone 6 → 21,
-  the small box 0 → 4, the edge ending off the apex 0 → 2), each a chain
-  of one-axis halvings to depth 40 at the apex, where the rate across a
-  ruling vanishes with `v`; and the ringed torus row ran out of pairs.
-- **V2, the axis across the zero side, judged on the side** (sweep
-  48565821367, mesh 48565835657; V3, the same read lazily, sweep
-  48569026704, mesh 48569035844, identical verdicts and splits). Chosen.
-  The head's form (V4: the straddled piece kept, its axis read only
-  where `first_order` returns a split) is V3's walk: sweep 48574714131,
-  mesh 48574731203, against a same-time before (48574749867,
-  48574771276), the same verdicts as above.
-
-**What moved (V2/V3 against before; asks refused):**
-
-| test | before | after | splits |
+| candidate | the rule | shape A | what broke |
 |---|---|---|---|
-| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 2 | **0** | 15,655 → 10,817 |
-| `r1_other_half_angles` | 16 | 8 | 248,411 → 148,820 |
-| `r1_partial_windows` | 58 | 25 | 563,741 → 418,560 |
-| `r1_apex_down` | 4 (edge) | 4 (apex vertex) | 326,585 → 308,797 |
-| thousandth sliver (10 poses) | 8 | 6 | |
+| V0 | the wider-spread axis always named, `LEAN` kept | — | starves: mesh 48561441505, the unit funnel cut off at 7 of 84 asks with 326,670 named splits, the torus ring 7 of 108, the cone met on its axis 5 of 60 |
+| V1 | the wider spread named where the rest clears zero | clears | sweep 48561195801, mesh 48561209365: box-edge census 16 → 63, 16 → 63, 80° cone 6 → 21, small box 0 → 4, edge ending 0 → 2 (one-axis chains to depth 40 at the apex); torus ring `Pairs` |
+| V2–V4 | the axis across the zero side, named where the rate on the side clears zero by more than `|n·Φ_ww|·width/2⁶` (`halving_across`); V3/V4 read it lazily | clears | the census sweep (48565821367, 48569026704, 48574714131) moved only toward embedded: the 30° plane 2 → 0, `r1_other_half_angles` 16 → 8, `r1_partial_windows` 58 → 25, the thousandth sliver 8 → 6 of 10. But PR 8907's slow set failed four tests main passes (run 48591826741; main 48598882725 passes them, the axis switched off 48599042227 passes them) |
+| fix1 | V4 naming only a side zero, not a curve or a point | clears | 48600416319: the crossing rods pass again; the torus, the ball and the bracket still fail |
+| fix2 | fix1 naming only where halving the cell halves the piece | clears | 48607967316: no change |
+| fix3 | the strip `2⁻⁶` wide beside the zero side must sign the departure's sine itself, and the cell be no narrower across than along in metres (branch `embedcone/rate-axis-fix3`) | **lost** (48617842661: the thousandth sliver back at the edge's departure) | torus, ball, rods pass; the bracket's mirrored budget refusal names other faces |
+| fix4 | fix3 with the narrowness allowed to `2⁶` (branch `embedcone/rate-axis-fix4`) | clears | 48619927812: the torus refuses `Uncertified` at an edge at 754 splits; with `2²`, `2³`, `2⁴` the torus still fails (48621250774, 48621451684, 48621616891) |
 
-No ask moved toward a refusal. Every other census, guard and funnel row
-read the same verdicts. `r1_a_cone_on_a_cylinder` held at 0 refused
-(39,235 → 34,558 splits). The holed plate 17,010 → 13,042 splits (f64
-door), the notched rod, the cone cut out through its base, the sector
-rod, the thin tube, the windowed tube and the slab rod kept their split
-counts exactly.
+**The four slow-set regressions and their mechanisms** (V4; traces on
+`embedcone/rate-axis-depth-trace` and run 48611766120):
 
-**The thousandth sliver:** turned now `Embedded` (was `Uncertified` at
-the shared edge); as built, out and non-dyadic it refuses
-`Budget(Depth)` between the cone and its plane, on the distance path (a
-pair sharing no part of the ruling), where it refused at the departure
-before; mirrored `Embedded` as before. The millionth sliver's verdicts
-are unchanged in all five poses (1,392 to 1,829 splits at `10⁻⁶`).
+- `a_torus_cut_off_its_axis_holds_across_its_spiric_caps`: `Budget(Pairs)`
+  with 65,129 of 65,771 splits named. The torus cells' departure across
+  the spiric edge at `v = 0.3` straddles; the rate on that side is clear
+  (`0.478`), so `v` is named again and again while `u`, which the pair
+  needs halved, never is.
+- `a_filleted_corners_ball_holds_against_a_face_at_its_pole` (Interval):
+  `Uncertified` Departure at a vertex, a chain of named halvings toward
+  the sphere's pole: the cell's rate is signed there but its departure
+  sine still straddles, so halving signs nothing.
+- `the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`
+  (turned): `Budget(Pairs)`.
+- `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`
+  (mirrored): the budget refusal names other faces than its pin.
 
-`r1_apex_down`'s four now refuse at the apex vertex, past the shared
-edge's exit: the cells beside the ruling are read, and the walk stops at
-the apex.
+Shape A needs an axis named on a cell already narrower across its
+ruling than along it in metres (fix3 loses it); the torus fails as soon
+as a named axis may thin a cell even `4×` past the walk's own rule. The
+bound read off the presentation alone does not hold.
 
-**`(Some, Some)` in `Refine::of`** is not settled here: no measured ask
-needed it (the rate's `Refine` is used only where both faces are
-presented and `needs_smaller` named neither).
+**Cost: none.** The notched rod read 1.4–1.5× slower in the census
+sweep, but with identical splits, and asked alone it does not: with
+timers on every touched function (48579027119 before, 48579014774 after)
+the Interval gate reads 3.1 → 3.0 s, the new path under 0.1 s of 7.4 s.
+Run eight times in one process with the axis switched on and off in turn
+(48582427440) it averages 9.35 s on and 9.36 s off.
 
-**Cost.** Inside the gate and door asks, V4 against the same-time before:
-`r1_a_cone_on_a_cylinder` 1.16×, the cone cut out 1.04–1.16×, the
-holed plate 0.95–1.09×, the sector rod 0.90–1.13×, the wedge 1.14×; the
-mesh rows 0.85–0.95×. The notched rod read 1.4–1.5× there with the same
-splits, but it shares its runner with 38 other tests in that sweep.
-Asked alone (profile runs 48579027119 before, 48579014774 after, timers
-around every function the change touches): the Interval gate 3.1 → 3.0 s,
-the whole test 12.06 → 11.96 s. The new path costs under 0.1 s of the
-asks' 7.4 s: `signed_or_straddled` 75 ms over 9,624 calls (it is
-`sign_on`'s body, which took 78 ms before), `apart_or_straddled` 12 ms,
-`halving_across` 185 calls at under 0.1 ms; `first_order`, at 7.2 s,
-is the same before and after. Two more pairs asked alone on separate
-runners read 2.2 → 2.9 s (48580663701, 48580650481) and 3.1 → 3.0 s:
-runner noise of that size. So the rod was asked eight times in one
-process, the axis on and off in turn (run 48582427440, a throwaway
-branch with a switch in `first_order`): 9.35 s on and 9.36 s off on
-average, 9.09–9.67 s across all eight. The change costs the rod nothing.
+**Three ways on**, a design fork:
+
+- **(a) a bound the walk keeps**: follow a named axis only to some depth,
+  or some number of times along a cell's lineage, a field on
+  `clearance.rs`'s `CellPair` (EMBEDWALK's walk ground, beside PR 8769);
+- **(b) cone faces only**: the rate across a ruling is the case named,
+  a rule on one surface kind;
+- **(c) fix3**, which keeps every slow-set verdict and gives up shape A,
+  so names nearly nothing.
+
+Whichever is taken, the bracket's mirrored pin moves (its budget
+refusal's faces), and the thousandth sliver's next exit is filed as
+`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`.

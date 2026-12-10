@@ -129,7 +129,7 @@ Pinned by `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turn
 sectors were not re-measured.
 
 
-## Not moved by the rate's axis (2026-12-10, embedcone/rate-axis)
+## Not moved by a rate-named axis (2026-12-10, embedcone/rate-axis, a candidate not merged)
 
 `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_refuses_turned_at_the_pair_budget`
 reads the same verdicts and exactly the same split counts with a

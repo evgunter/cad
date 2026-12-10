@@ -61,7 +61,7 @@ same as before (48529327363). None of its splits took a named axis: its
 `Local` is not `zero_of`'s.
 
 
-## Not moved by the rate's axis (2026-12-10, embedcone/rate-axis)
+## Not moved by a rate-named axis (2026-12-10, embedcone/rate-axis, a candidate not merged)
 
 On main's tree with the gate harness (before 48558087217, after
 48565835657 and 48569035844), the needle funnel's four asks still refuse

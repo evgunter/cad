@@ -4,6 +4,7 @@ kind: issue
 title: The box test and curved faces still read a cell's carrier where the face's part is asked
 status: open
 opened: 2026-12-07
+priority: P1
 ---
 
 
@@ -64,3 +65,29 @@ a cell, and the pair halves to `Budget(Depth)`. Traced in runs
 
 The chamfer sibling `band_turn_overrun_chamfer::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms`
 made 972 asks and refused none on a budget.
+
+## Measured on the inflection ruling (2026-12-10, lane junction-trace)
+
+Measured on `embedwalk/junction-trace-probe` (MEASUREMENT ONLY): main
+`2ec87308a4` with the gate's ask logged and passed. The distance-path
+pairs are logged at depth 24 and at the floor, for refusing asks only.
+Hosted probe run 48581642102.
+
+`sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling`
+refuses `Budget(Depth)` on 4 asks at Cylinder `6v1` / Plane `10v5`
+(two at rest, two turned). At the floor:
+- the cylinder's cell is `u ∈ [0, 0.00307]` at `z ∈ [0.5, 0.5005]`. It
+  holds the inflection ruling's two lines and their vertex `25v1` at
+  `(0.8, 1, 0.5)`, and is read whole: its enclosure is
+  `x ∈ [0.79939, 0.8]`, `y ∈ [1, 1 + 9.4e-7]`.
+- the plane `z = 0.5` holds the line `y = 1` and does not hold `25v1`.
+  It is read as a part of 4 corners, `x ∈ [0.79932, 0.79980]`,
+  `y ∈ [0.99951, 1]`.
+
+`Near` is empty. The concave wall stands `(x − 0.8)² / 0.4` off
+`y = 1`, about `1e-7` at the part's end. The cylinder's whole cell
+reaches `y = 1` over the part's columns, so the gap is not seen.
+
+The row is banded P1. The P1 row
+`the-inflection-ruling-box-refuses-budget-on-26-asks-untraced` is
+parked on it.
