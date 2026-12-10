@@ -230,3 +230,23 @@ which layer owns it (`clearance.rs` is EMBEDWALK's). Dispatched under
 PR 8907 loses the axis logic and lands the non-dyadic sliver pose, the apex
 exit traces and the new P2 apex-touching row; the lead row reopens with the
 candidates table.
+
+## 2026-12-10 — the rate-axis fork converged in one round (EMBEDCONE orchestrator)
+
+Three designers (A, B Opus; C Fable; bytes 72, 191). First reports split three
+ways (A: a per-cell depth floor; B: a self-limiting reading claim; C: a
+chart-coordinate cut). In round 1, each shown the others' (condensed, with run
+ids: a relaxation of the verbatim rule) and measuring combinations, all three
+converged: the walk's depth floor per cell on area carries every verdict; no rate
+channel now. C withdrew its cut (it regressed 33 asks on the floor); B withdrew
+C2 (it buys nothing on top of the floor). Not put to Ev. Filed the unit
+`a-cells-depth-floor-is-…` (P1, M); the rate row is now a P3 cost channel parked
+on it. The floor is EMBEDWALK's ground, now active again: asked its
+orchestrator directly whether EMBEDCONE builds it.
+EMBEDWALK consented the same day: EMBEDCONE builds it on `embedcone/cell-floor`,
+with the floor as one helper predicate (their narrow-sector build reworks
+`split_by`/`split_self` over it), geom-core's `certified_endpoint_census` run by
+hosted probe, the cost witnesses in the PR body, the two follow-up rows filed,
+`LEAN` re-measured (any change left to them), their pyramid and holed-plate rows
+re-measured (evidence only), and log lines on open and merge. No ratified text
+names the floor (grepped `docs/DESIGN.md` and the crate READMEs).
