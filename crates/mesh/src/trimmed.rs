@@ -2527,8 +2527,7 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
     let spline = matches!(row, ChartRow::Spline { .. });
     let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
     if let ChartRow::Analytic(a) = row {
-        let pv = surface.angle_periods().and_then(|(_, pv)| pv);
-        on_their_rows(&mut polygon, &singular, a.singular_points(), pv);
+        on_their_rows(&mut polygon, &singular, a.singular_points());
     }
     let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
     Ok((singular, polygon))
@@ -2541,29 +2540,22 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
 /// spindle's meridians) or meets one that holds none is where each image's
 /// map ends (`topo::pcurves::Lift::joint_point`), which a vertex within
 /// the band of the pole but off it puts a hair either side of the row.
-/// Each such point takes the `v` of the nearest row, on the point's own
-/// copy of a periodic `v` (`geom_core::Period::near`): a horn's cusp row
-/// at `π` is the same point as a vertex read at `−π`, and the vertex stays
-/// at `−π`.
+/// Each such point takes the `v` of the nearest row. A horn's cusp has a
+/// row at each copy, `v = ±π` (`topo::chart::Chart::poles`), so the
+/// vertex's own `v`, the lift's, names the copy the face reaches.
 ///
 /// This is a place where the mesh, not the lift, decides a chart point:
 /// `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`
 /// is the row for moving it into the lift. Without it a thin lemon's
 /// poles refuse `PastPole` (`tests/a_thin_lemons_poles_are_its_rows.rs`).
-fn on_their_rows(
-    polygon: &mut TrimPolygon,
-    singular: &HashSet<u32>,
-    rows: &[SingularPoint],
-    period: Option<Period<f64>>,
-) {
+fn on_their_rows(polygon: &mut TrimPolygon, singular: &HashSet<u32>, rows: &[SingularPoint]) {
     for p in &mut polygon.points {
         if !singular.contains(&p.2) {
             continue;
         }
-        let copy = |v: f64| period.map_or(v, |pv| pv.near(v, p.1));
         if let Some(v) = rows
             .iter()
-            .map(|r| copy(r.v))
+            .map(|r| r.v)
             .filter(|v| v.is_finite())
             .min_by(|a, b| (a - p.1).abs().total_cmp(&(b - p.1).abs()))
         {
@@ -6688,6 +6680,49 @@ pub(super) mod tests {
             None,
             "a band whose loop walks its seam both ways is the arm's"
         );
+    }
+
+    /// **A horn's rows guard its cusp at both copies**: the rows
+    /// `AnalyticRow::new` builds for a horn are its cusp at `v = π` and at
+    /// `v = −π`, so a point past either refuses `PastPole` and one on
+    /// either row is admitted.
+    #[test]
+    fn a_horns_rows_guard_its_cusp_at_both_copies() {
+        use crate::types::SphereTrimCause;
+        let pi = core::f64::consts::PI;
+        let horn = geom::Surface::Spindle {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
+        };
+        let row = crate::chart_table::AnalyticRow::new(&horn, f64::NAN).unwrap();
+        let keys = twelve_edge_keys();
+        let cause = |v: f64| {
+            let poly = [(0.0, 0.0, 1), (1.0, 0.0, 2), (1.0, v, 3), (0.0, v / 2.0, 4)];
+            let trim = super::TrimPolygon::new((poly.to_vec(), keys[..4].to_vec()));
+            match super::singular_row_shape(
+                FaceKey::default(),
+                row.singular_points(),
+                &HashSet::new(),
+                &trim,
+            ) {
+                Err(TessellateError::SphereTrimShape { edge, cause, .. }) => Some((edge, cause)),
+                Ok(()) => None,
+                Err(other) => panic!("not a shape refusal: {other:?}"),
+            }
+        };
+        for v in [pi, -pi] {
+            assert_eq!(cause(v), None, "a point on the cusp's row at {v}");
+            let past = v + v.signum() * 1e-6;
+            assert_eq!(
+                cause(past),
+                Some((keys[2], SphereTrimCause::PastPole)),
+                "a point past the cusp's row at {v}"
+            );
+        }
     }
 
     /// **`cdt_point` floors before it scales, and agrees with
