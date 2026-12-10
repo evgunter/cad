@@ -15027,7 +15027,7 @@ fn rates_on<const N: usize>(
         Axis::V => fy,
     };
     let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
-    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
+    let Some(n) = psi.linear().filter(|_| !c1_chart(p.surface)) else {
         return boxed;
     };
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
