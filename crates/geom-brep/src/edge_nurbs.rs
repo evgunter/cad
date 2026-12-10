@@ -1189,7 +1189,11 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     match &cert {
         Ok(c) => eprintln!(
             "PROBE limbs {}: certified, limb1 {:e} limb2 hull_sup {:e} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            if matches!(read, Partner::Plane(_)) {
+                "plane"
+            } else {
+                "curved"
+            },
             Bounds::hi(c.on_locus_max),
             Bounds::hi(c.hull_sup),
             pcurve.degree(),
@@ -1197,7 +1201,11 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         ),
         Err(e) => eprintln!(
             "PROBE limbs {}: refused {e:?} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            if matches!(read, Partner::Plane(_)) {
+                "plane"
+            } else {
+                "curved"
+            },
             pcurve.degree(),
             pcurve.control().len()
         ),
@@ -1936,7 +1944,11 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     match &cert {
         Ok(c) => eprintln!(
             "PROBE limbs {}: certified, limb1 {:e} limb2 hull_sup {:e} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            if matches!(read, Partner::Plane(_)) {
+                "plane"
+            } else {
+                "curved"
+            },
             Bounds::hi(c.on_locus_max),
             Bounds::hi(c.hull_sup),
             pcurve.degree(),
@@ -1944,7 +1956,11 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         ),
         Err(e) => eprintln!(
             "PROBE limbs {}: refused {e:?} (image degree {}, {} ctrl)",
-            if matches!(read, Partner::Plane(_)) { "plane" } else { "curved" },
+            if matches!(read, Partner::Plane(_)) {
+                "plane"
+            } else {
+                "curved"
+            },
             pcurve.degree(),
             pcurve.control().len()
         ),
@@ -3455,9 +3471,18 @@ where
     {
         let miss = first
             .windows(2)
-            .map(|pair| excess(pair[0], pair[1], on_straight(0.5 * (pair[0].at + pair[1].at))))
+            .map(|pair| {
+                excess(
+                    pair[0],
+                    pair[1],
+                    on_straight(0.5 * (pair[0].at + pair[1].at)),
+                )
+            })
             .fold(0.0_f64, f64::max);
-        eprintln!("PROBE climb: degree-1 rung miss {miss:e} target {:e}", GENERAL_IMAGE_MISS * band.zero());
+        eprintln!(
+            "PROBE climb: degree-1 rung miss {miss:e} target {:e}",
+            GENERAL_IMAGE_MISS * band.zero()
+        );
     }
     if stops(std::slice::from_ref(&first), &on_straight) {
         eprintln!("PROBE climb: degree-1 first rung stops (33 feet)");
@@ -3500,7 +3525,13 @@ where
             let miss = pieces
                 .iter()
                 .flat_map(|piece| piece.windows(2))
-                .map(|pair| excess(pair[0], pair[1], image.eval(0.5 * (pair[0].at + pair[1].at))))
+                .map(|pair| {
+                    excess(
+                        pair[0],
+                        pair[1],
+                        image.eval(0.5 * (pair[0].at + pair[1].at)),
+                    )
+                })
                 .fold(0.0_f64, f64::max);
             eprintln!(
                 "PROBE climb: rung {rung} ({feet} feet, {} pieces, {} breaks) miss {miss:e} target {:e} stops {done}",
