@@ -2,10 +2,11 @@
 id: check-9-lines-meet-falls-through-to-a-definite-meet-off-both-spans
 kind: issue
 title: check 9's lines_meet answers a definite Meet when each segment has one end reading Zero on the other's line but outside its span
-status: open
+status: dispatched
 opened: 2026-10-20
 priority: P1
 cost: E
+branch: restfront/check-9-meet-off-span
 ---
 
 
