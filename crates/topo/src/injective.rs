@@ -32125,11 +32125,12 @@ mod presentation_rows {
     /// vertex 3 ending `1e-12` short of `v = 1`, within the band of the
     /// point. One point of a net's iso answers for no other, so its
     /// stored extent is not run on to the side (`Structural` for the
-    /// whole face). With no stored extent, a cell holding no edge is
-    /// presented whole, to the side, a superset of the face there with
-    /// the side its zero; a cell holding the short ends does not run them
-    /// on, and is not presented. Red if a net's short end is read off its
-    /// one point, as a sphere's parallel is.
+    /// whole face). With no stored extent, on a fan whose two edges at
+    /// vertex 3 stand inside the chart at `u = 0.2` and `u = 0.8`, a cell
+    /// holding both is presented with the side its zero where the edges
+    /// reach it, their lines run on to it, and is not where they stop
+    /// short. Red if a net's short end is read off its one point, as a
+    /// sphere's parallel is.
     #[test]
     fn a_spline_face_short_of_its_collapsed_side_is_not_run_on() {
         let (s, b) = spline_fan(Side::YHi, (0.0, 1.0), 1e-12, true);
@@ -32138,17 +32139,28 @@ mod presentation_rows {
             matches!(&got, Err(Unpresented::Structural(Stuck::Face))),
             "a stored extent short of the side: {got:?}"
         );
-        let (s, b) = spline_fan(Side::YHi, (0.0, 1.0), 1e-12, false);
-        let got = present_at_tip(&s, &b, 3, ((0.4, 0.5), (0.9, 1.0)));
-        assert!(
-            matches!(&got, Ok((Zero::Side(Side::YHi, _), _))),
-            "no stored extent, a cell holding no edge: {got:?}"
-        );
-        let got = present_at_tip(&s, &b, 3, ((0.0, 1.0), (0.9, 1.0)));
-        assert!(
-            !matches!(&got, Ok((Zero::Side(..), _))),
-            "no stored extent, a cell holding the short ends: {got:?}"
-        );
+        let (a, b, tip) = (pt3(1.0, 0.0, 0.0), pt3(0.0, 1.0, 0.0), pt3(0.0, 0.0, 1.0));
+        let (p, q) = (pt3(0.8, 0.2, 0.0), pt3(0.2, 0.8, 0.0));
+        for (short, what) in [(0.0, "reaching"), (1e-12, "short")] {
+            let top = 1.0 - short;
+            let (s, b) = net_face(
+                [&[0.0, 1.0], &[0.0, 1.0]],
+                Interval::from_f64,
+                vec![a, tip, b, tip],
+                &[
+                    ((0.2, 0.0), 1),
+                    ((0.8, 0.0), 2),
+                    ((0.8, top), 3),
+                    ((0.2, top), 3),
+                ],
+                &[(1, p), (2, q), (3, tip)],
+                None,
+                3,
+            );
+            let got = present_at_tip(&s, &b, 3, ((0.1, 0.9), (0.9, 1.0)));
+            let run_on = matches!(&got, Ok((Zero::Side(Side::YHi, _), _)));
+            assert_eq!(run_on, short == 0.0, "no stored extent, {what}: {got:?}");
+        }
     }
 
     /// **A face against itself touches at its collapsed side's vertex**
