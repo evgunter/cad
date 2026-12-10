@@ -101,7 +101,10 @@ the cell's rows on that side of the curve's reach over its columns.
 That rests on step 3 of `present_curved`'s argument. The part is empty
 where the cell lies wholly across the curve. Pinned by
 `injective::presentation_rows::a_plane_part_beside_a_curved_rim_stops_at_the_curve`,
-which goes red under either half reverted (the PR's M1 and M2).
+which goes red under either half reverted (the PR's M1 and M2), or with the face-above
+arm cut at the wrong end of the curve's reach (M3).
+`a_curve_read_on_through_a_vertex_cuts_no_part` pins the guard that
+leaves a curve read on through a vertex uncut.
 
 The gate's ask, logged and passed, refuses `Budget` on
 `a_box_along_the_junction_at_rest` in 0 asks, where main refuses in 10.
@@ -117,5 +120,7 @@ the bodies are still not certified. The other witnesses refuse
 - `work/embedwalk/the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it.md`
   (the at-rest asks past the distance path).
 
-`a_box_along_an_inflection_ruling` goes from 32 refusals to 26 and is
-not traced.
+`a_box_along_an_inflection_ruling` goes from 32 refusals to 26, untraced:
+`work/embedwalk/the-inflection-ruling-box-refuses-budget-on-26-asks-untraced.md`.
+The duplicated reach and the pretend-shared zero are filed in
+`work/embedwalk/a-lone-curves-part-reads-its-reach-again-through-a-pretend-shared-zero.md`.
