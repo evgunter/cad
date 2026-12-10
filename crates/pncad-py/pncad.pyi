@@ -614,7 +614,9 @@ class StepImportError(PncadError):
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
-    `instance`, `c0_knot_unsplit` or `tier_invalid` — or `wireframe`, which is not a refusal at all:
+    `instance`, `c0_knot_unsplit`, `class_unheld` (the merge a solid
+    ends with reads no record of a face class holding it whole) or
+    `tier_invalid` — or `wireframe`, which is not a refusal at all:
     the file parsed, to something this door does not adopt.
 
     `recognition_ambiguous` neither forwards nor withholds. The word

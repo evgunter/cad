@@ -410,6 +410,7 @@ macro_rules! each_cited {
             // Keys of the combined or result body, or section faces the
             // run minted.
             | BooleanError::JoinUndecided(_)
+            | BooleanError::ClassUnheld { .. }
             | BooleanError::JoinCarrierUnsupported { .. }
             | BooleanError::EdgeUndescribed { .. }
             | BooleanError::MixedSeam { .. }

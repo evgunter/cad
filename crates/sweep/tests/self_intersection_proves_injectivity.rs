@@ -8134,7 +8134,7 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
         for delta in [2e-3, 0.05] {
             for above in [true, false] {
                 let cut = cut_past_a_graze(r, h, delta, 0.7, above);
-                for pose in SPLIT_POSES {
+                for pose in SLIVER_POSES {
                     let what = format!(
                         "the cone {grid} cut {delta} past a graze, {} side, {pose:?}",
                         if above { "the sliver's" } else { "the other" }
@@ -8166,7 +8166,8 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
 /// **A cone cut a thousandth past a graze refuses beside its ruling at
 /// the walk's depth**: [`cut_past_a_graze`]'s sliver side on the unit 45°
 /// cone and the one off the grid, `δ = 10⁻³` (the sliver about `0.09`
-/// wide in azimuth), at f64. As built, turned and moved out it refuses
+/// wide in azimuth), at f64, in every [`SLIVER_POSES`] pose. As built,
+/// turned, moved out and in the non-dyadic pose it refuses
 /// `Uncertified` on the departure arm at the edge its cone face shares
 /// with its plane face: the walk reaches its depth with the cone's cells
 /// beside that ruling still about `0.05` wide across it, where the
@@ -8181,7 +8182,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
         let cut = cut_past_a_graze(r, h, 1e-3, 0.7, true);
-        for pose in SPLIT_POSES {
+        for pose in SLIVER_POSES {
             let what = format!("the cone {grid} cut a thousandth past a graze, {pose:?}");
             let float = split_cone::<f64>(cut, pose);
             let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
@@ -8222,7 +8223,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// **A cone cut a millionth past a graze refuses at its apex, not at the
 /// pair budget, and a hundred-thousandth past one is embedded as built**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
-/// the grid, at f64, in every [`SplitPose`]. The sliver is about `0.003`
+/// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
 /// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
 /// cells hold both of the plane's rulings as opposite sides, which no
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
@@ -8232,7 +8233,8 @@ fn a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_d
 /// the plane, in under 8,000 splits (measured 1,404 to 1,840: four times
 /// that, and still eight times short of the pair budget the walk runs
 /// out of without the axis); at `10⁻⁵` as built and moved out it is
-/// `Embedded`, turned and mirrored it refuses as at `10⁻⁶`. At `Interval`
+/// `Embedded`, turned, mirrored and in the non-dyadic pose it refuses as
+/// at `10⁻⁶`. At `Interval`
 /// the split refuses ([`the_apex_window`]). Red where the named axis is
 /// not honoured: halved by metres along the sliver, every `10⁻⁶` pose
 /// runs out of pairs (`Budget(Pairs)`, 65,530 splits) and the
@@ -8244,7 +8246,7 @@ fn a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_bud
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
         for delta in [1e-6, 1e-5] {
             let cut = cut_past_a_graze(r, h, delta, 0.7, true);
-            for pose in SPLIT_POSES {
+            for pose in SLIVER_POSES {
                 let what = format!("the cone {grid} cut {delta:e} past a graze, {pose:?}");
                 let float = split_cone::<f64>(cut, pose);
                 let report = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET);
@@ -10369,6 +10371,10 @@ enum SplitPose {
     Mirrored,
     /// Moved off the dyadic grid, by `(1/3, −1/7, 1/11)`.
     OffGrid,
+    /// Turned `1/3` about a generic axis through a point off the dyadic
+    /// grid, then moved off it as [`SplitPose::OffGrid`] is: no angle,
+    /// sine, axis or shift on the grid.
+    NonDyadic,
 }
 
 const SPLIT_POSES: [SplitPose; 4] = [
@@ -10376,6 +10382,15 @@ const SPLIT_POSES: [SplitPose; 4] = [
     SplitPose::Turned,
     SplitPose::Out,
     SplitPose::Mirrored,
+];
+
+/// [`SPLIT_POSES`] and [`SplitPose::NonDyadic`]: the program's poses.
+const SLIVER_POSES: [SplitPose; 5] = [
+    SplitPose::AsBuilt,
+    SplitPose::Turned,
+    SplitPose::Out,
+    SplitPose::Mirrored,
+    SplitPose::NonDyadic,
 ];
 
 /// **A frustum split by a tilted plane, one side of it, placed**: the
@@ -10464,6 +10479,14 @@ fn try_split_cone<T: Scalar>(
             -1.0 / 7.0,
             1.0 / 11.0,
         )))?,
+        SplitPose::NonDyadic => try_moved(
+            &(Affine3::translation(Vec3::new(1.0 / 3.0, -1.0 / 7.0, 1.0 / 11.0))
+                * Affine3::rotation_about_axis(
+                    Point3::new(1.0 / 3.0, 2.0 / 9.0, -1.0 / 5.0),
+                    Vec3::new(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0),
+                    1.0 / 3.0,
+                )),
+        )?,
         SplitPose::Mirrored => {
             let across = topo::Reflection::across(
                 Point3::new(0.2, 0.1, -0.3).map(T::from_f64),

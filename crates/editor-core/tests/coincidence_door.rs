@@ -528,8 +528,8 @@ fn a_filleted_box_records_one_unproven_turn_per_corner() {
     assert_eq!(
         recourses(&proved),
         [Some(coincide::Recourse::Budget); 8],
-        "the feet distance freezes on the door's budget, which is no value computed apart \
-         from the variables: the recourse names the budget"
+        "the overrun chord's components freeze on the door's budget, which is no value \
+         computed apart from the variables: the recourse names the budget"
     );
     assert_eq!(unproven(&doc, &ev).len(), 8);
 }
@@ -1646,6 +1646,7 @@ fn a_union_records_a_vertex_touch_once() {
 
 /// **The door's cost on `node`'s rows, measured**: the deferred replay,
 /// then each row's margin discharged, with its time and its DAG's size,
+/// and for a row left unproven its forms and the nodes they froze,
 /// in the door's own session (`coincide::with_replay_session`); a dial
 /// opens another, at `TERMS` terms (the door's 256 unset) and without
 /// the drive's retry ladder under `NORETRY`. Release builds;
@@ -1689,6 +1690,9 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
             if !d {
                 for f in deferred::render(r.margin) {
                     eprintln!("  FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 3) {
+                    eprintln!("  FROZE {f}");
                 }
             }
         }
