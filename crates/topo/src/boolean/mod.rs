@@ -3300,8 +3300,10 @@ pub enum NodeWhy {
     /// leave it opposite.
     Corner(Operand),
     /// Two edges at the node lie in one of its sectors and their order is
-    /// not read: two of the operand's in a row, or an edge of the
-    /// operand's other than its rim's in a sector the partner's rim cuts.
+    /// not read: every edge of the operand's in one sector, or an edge of
+    /// the operand's in a sector the partner's rim cuts that is neither
+    /// its rim's nor a line on one side of the partner's cap (a seam
+    /// lying along the partner's trace in that cap).
     EdgesInOneSector(Operand),
     /// Two rims through the node leave it tangent to each other, their
     /// caps' line lying in the walls' tangent plane: naming the operand
