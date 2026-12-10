@@ -121,3 +121,26 @@ run crosses). A concurrent pair per `docs/SECOND-REVIEWER-PROTOCOL.md`.
   `docs/DESIGN-FORK-PROTOCOL.md` (draws on `analysis/design-fork/a-cone-sliver-between-two-zero-rulings`).
 - The PR 8806 pair is in review (Fable 5.2 both slots; the draw is on its
   analysis branch).
+
+## 2026-12-10 — both units' reviews adjudicated; fix passes out (EMBEDCONE orchestrator)
+
+- **PR 8806** (cone two-arc run): R1 and R2 (both Fable 5.2) APPROVE-WITH-FIXES, no
+  false certificate; every finding taken into the fix pass
+  (`/home/evan/embedcone-briefs/PR-8806-fixpass.md`, 18 items). Blind coding on
+  `analysis/second-reviewer/embedcone-cone-two-arc-run`. The fix pass also re-pins
+  four cone rows red on main at ε = 1e-12 (the nightly's red on this track).
+- **PR 8840** (apex planes): single FULL review NOT-MERGEABLE-AS-IS. The code
+  survived (0 enclosure violations in 19.9M sampled calls), the pins did not: the
+  crossing pin's witness is the two coincident apexes, found before `rate_on` runs,
+  and four of five wrong centred forms pass both pins. Fix pass out
+  (`/home/evan/embedcone-briefs/PR-8840-fixpass.md`, 11 items); the same reviewer
+  confirms on the fix head.
+- **Class finding:** a crossing pin built as a grafted copy (a solid turned about a
+  line through a shared point and unioned in) may find its witness at that shared
+  point before any cell is signed, so it guards no reading. Seen on
+  `two_slivers_cut_through_a_cones_apex_through_one_another_cross`; suspected on
+  `two_half_cones_through_one_another_cross`. The PR 8840 fix pass sweeps the file
+  and files what is off this track.
+- **Process:** the briefs named no private scratch directory, and one reviewer read
+  a file another agent wrote into the shared session scratchpad (source text, no
+  findings). Briefs now name one.
