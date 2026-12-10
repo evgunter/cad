@@ -104,8 +104,11 @@ reading), or met nothing (`Unread`). The repair is on INSIDE's ground:
 `region::mark_slits` marks a slit's two edges at the boundary
 (`Curve3::same_content_by` on stated values, same cycle, opposite
 runs); the boundary pre-pass reads them, no path crosses them, and a
-face of slits alone covers its surface. Removing crossings can only
-turn a graze into a verdict, never move a settled one. Both sphere
+face of slits alone covers its surface. The schedule of paths is
+unchanged (a slit's points stay aimed targets), and each path reads a
+subset of its old crossings: a path that settled settles the same way,
+its closest crossing still certified against every other, and a path
+that grazed only on the slit's tie may now settle. Both sphere
 keels now build at their closed forms (one solid, tiers 1, 3 and 3′,
 two edge–edge records each); `ball ∖ tube` moves on to the parting
 (`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`).
@@ -122,5 +125,14 @@ carrier at a clamped end reads `End` first. 300,000 random readings of
 thin ellipse arcs (`b/a` from `1e-1` to `1e-6`, random spans, points on
 the carrier past the span and up to `2ε` off it) gave `Carrier`,
 `Off`, `End`, `On`, in-band margins and 135 walk straddles, and no
-`Unsettled`. So the fold is the item's "leave as is" reading;
+`Unsettled`: kept as the `#[ignore]`d row
+`splitting::containment::tests::no_thin_ellipse_reading_measured_is_unsettled`
+with its run command. The claim is measured, not proved: no gate can
+guard it, since an input that reached the arm would be its witness.
+The planar loop walk's twin of this arm is
+`work/inside/the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge.md`;
+the slit pairing's scalar dependence is
+`work/inside/a-slit-is-not-paired-at-the-symbolic-scalar.md`, and its
+two homes with the seam rule
+`work/inside/seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of.md`. So the fold is the item's "leave as is" reading;
 `circle_edge_hit`'s doc now states where the arm would arise.

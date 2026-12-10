@@ -292,7 +292,7 @@ pub enum PointInSolidError {
     InsideOut,
     /// A curved face's region reading ([`crate::region`]) left the point
     /// unplaced: no path of its walk settled against the face's whole
-    /// boundary ([`crate::ray_walk::NoRaySettled`]), or a boundary arc's
+    /// boundary ([`crate::ray_walk::NoRaySettled`]), or an ellipse arc's
     /// own reading did not place it (`region::circle_edge_hit`).
     RegionRayExhausted {
         /// The face whose region was walked.

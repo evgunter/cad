@@ -562,7 +562,8 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     /// Whether the edge is one of a slit's two edges ([`mark_slits`]):
     /// the face lies on both sides of the pair, so it bounds no area and
     /// a path crosses it without leaving the face. Read by the boundary
-    /// pre-pass, never offered as a crossing.
+    /// pre-pass, never offered as a crossing. Marked by [`boundary`]; a
+    /// region built by hand from edges marks its own.
     pub(crate) slit: bool,
 }
 
@@ -679,18 +680,28 @@ pub(crate) fn boundary<T: Decide>(
 
 /// **Marks each slit's two edges** ([`RegionEdge::slit`]): two edges of
 /// one surface cycle, one carrier and one span by content
-/// ([`geom::Curve3::same_content_by`]: each value the same stated value,
-/// [`geom_core::Real::same_value`], or one plain constant), run opposite
-/// ways. The face lies along `N × τ` of each, so on both sides of the
-/// pair: every path meets the two at one point each time, one crossing
-/// leaving the face and the other entering it, and the face's side is
-/// the same on either side of the pair. Within one cycle, so a cut by
-/// cycles ([`Region::keep_cycles`]) keeps or drops a pair whole. Two
+/// ([`geom::Curve3::same_content_by`]), run opposite ways. The face lies
+/// along `N × τ` of each, so on both sides of the pair: every path meets
+/// the two at one point each time, one crossing leaving the face and the
+/// other entering it, and the face's side is the same on either side of
+/// the pair. Within one cycle, so a cut by cycles
+/// ([`Region::keep_cycles`]) keeps or drops a pair whole.
+///
+/// Each value is compared on the value channel
+/// ([`geom_core::Real::without_tangent`]), where a path's crossings are
+/// placed and ordered: the same stated value
+/// ([`geom_core::Real::same_value`]: one `f64`'s bits, one enclosure) or
+/// one plain constant. So a dual pairs as its value part does. At `Sym`
+/// no value is the same as another, so a slit is not paired there and
+/// its tie grazes as any tie does
+/// (`work/inside/a-slit-is-not-paired-at-the-symbolic-scalar.md`). Two
 /// carriers not stated alike are not paired, whatever their loci.
 pub(crate) fn mark_slits<T: Decide>(edges: &mut [RegionEdge<T>]) {
     let same = |a: T, b: T| {
-        a.same_value(b)
-            || matches!((a.plain_constant(), b.plain_constant()), (Some(x), Some(y)) if x == y)
+        let (a, b) = (a.without_tangent(), b.without_tangent());
+        use geom_core::spline::SpanLocate;
+        geom_core::Real::same_value(a, b)
+            || matches!((SpanLocate::plain_constant(a), SpanLocate::plain_constant(b)), (Some(x), Some(y)) if x == y)
     };
     let twins = |a: &RegionEdge<T>, b: &RegionEdge<T>| {
         a.cycle == b.cycle
@@ -712,17 +723,18 @@ pub(crate) fn mark_slits<T: Decide>(edges: &mut [RegionEdge<T>]) {
     }
 }
 
-/// Whether every edge of a non-empty boundary is a slit's
-/// ([`RegionEdge::slit`]): the face then covers its surface less its
+/// Whether every edge of the boundary is a slit's ([`RegionEdge::slit`]),
+/// an empty boundary included: the face then covers its surface less its
 /// slits, and a point off them is in it.
 pub(crate) fn slits_only<T: geom_core::Real>(edges: &[RegionEdge<T>]) -> bool {
     edges.iter().all(|e| e.slit)
 }
 
-/// Three points of every edge but a slit's, in walk order, at
-/// [`TARGET_SHARES`] of its span: the aimed paths' targets.
+/// Three points of every edge, in walk order, at [`TARGET_SHARES`] of
+/// its span: the aimed paths' targets. A slit's points are kept, so the
+/// schedule is the same with or without its slits marked.
 pub(crate) fn targets<T: Decide>(edges: &[RegionEdge<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
-    edges.iter().filter(|edge| !edge.slit).flat_map(|edge| {
+    edges.iter().flat_map(|edge| {
         TARGET_SHARES
             .into_iter()
             .map(|share| edge.at(edge.t0 + (edge.t1 - edge.t0) * T::lit(share)))

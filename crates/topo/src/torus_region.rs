@@ -548,6 +548,35 @@ mod tests {
         }
     }
 
+    /// **The torus less a slit holds every point off it**: two copies of
+    /// the parallel at minor angle `1`, over `[0.1, 2π − 0.1]`, run
+    /// opposite ways ([`crate::region::mark_slits`]). The point in its gap
+    /// lies on its carrier, and every path from there meets the slit at
+    /// one point of both its edges, or nothing.
+    #[test]
+    fn the_torus_less_a_slit_holds_every_point_off_it() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let span = |mut e: Edge<f64>, forward| {
+            (e.t0, e.t1) = (0.1, TAU - 0.1);
+            e.turn = crate::region::fixture_turn(e.t0, e.t1);
+            e.forward = forward;
+            e
+        };
+        let mut edges = vec![
+            span(parallel(1.0, true, 1), true),
+            span(parallel(1.0, false, 2), false),
+        ];
+        crate::region::mark_slits(&mut edges);
+        let region = region(R, MINOR, edges);
+        for (what, p, want) in [
+            ("in the slit's gap", at(0.0, 1.0), Some(true)),
+            ("off the slit", at(1.0, 2.0), Some(true)),
+            ("on the slit", at(PI, 1.0), None),
+        ] {
+            assert_eq!(region.contains(p, b), Ok(want), "{what}");
+        }
+    }
+
     /// The region on the torus `(major, minor)` about `z` through the
     /// origin, its seam at `x`, bounded by `edges`.
     fn region(major: f64, minor: f64, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
