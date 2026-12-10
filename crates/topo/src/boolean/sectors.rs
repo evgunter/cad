@@ -1269,7 +1269,7 @@ pub(super) fn junction_bound_side<T: Decide>(
     {
         return Ok(SideCode::On);
     }
-    let tangent = rim.axis.get().cross(p - rim.center).normalize();
+    let tangent = rim.axis().get().cross(p - rim.center()).normalize();
     let sine = d.normalize().cross(tangent).norm();
     match crate::validate::decide(
         "junction_bound_rides_rim",
