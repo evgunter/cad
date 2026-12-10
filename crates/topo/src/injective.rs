@@ -15301,29 +15301,43 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 const RATE_HALVINGS: i32 = 6;
 
 /// **The axis across zero side `s` where halving it would sign the
-/// departure rate** that `s`'s cell straddles ([`Straddle::refine`]):
-/// where the rate on `s` itself, its centred form along `s`
-/// ([`rates_on`] over the side), clears zero by more than the rate's own
-/// spread across the cell (`n·Φ_ww` times its width) halved
-/// [`RATE_HALVINGS`] times. The cell beside `s` that many halvings across
-/// it reads the rate within that spread of the rate on `s`, so it is
-/// signed. A plane near a cone's tangent along a shared ruling is the
-/// case: the rate across the ruling turns within a cell wide across it,
-/// and halving along the ruling never narrows that. Where the rate on `s`
-/// does not clear zero, or clears it by less, no axis is named. A cost
-/// alone: it names a split, never a sign.
+/// departure** that `s`'s cell straddles ([`Straddle::refine`]): where
+/// the departure read over the strip beside `s`, the cell halved
+/// [`RATE_HALVINGS`] times across it, is signed, so that many halvings
+/// sign the cell beside `s`; and only while the cell is no narrower
+/// across `s`, in metres, than along it, so a named axis never thins a
+/// cell past the walk's own rule would. A plane near a cone's tangent
+/// along a shared ruling is the case: the rate across the ruling turns
+/// within a cell wide across it, and halving along the ruling never
+/// narrows that. Where the strip does not sign, or the cell is already
+/// the narrower across, no axis is named. A cost alone: it names a
+/// split, never a sign.
 fn halving_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Axis> {
-    let n = psi.linear().filter(|_| c1_chart(p.surface))?;
+    psi.linear().filter(|_| c1_chart(p.surface))?;
     let (axis, at_s) = (s.axis(), p.bound(s));
-    let ((x, y), width) = match axis {
-        Axis::U => (((at_s, at_s), p.y), p.x.1 - p.x.0),
-        Axis::V => ((p.x, (at_s, at_s)), p.y.1 - p.y.0),
+    let (fx, fy, _) = p.jet();
+    let (dx, dy) = (p.x.1 - p.x.0, p.y.1 - p.y.0);
+    let (across, along) = match axis {
+        Axis::U => (fx.norm().hi() * dx, fy.norm().hi() * dy),
+        Axis::V => (fy.norm().hi() * dy, fx.norm().hi() * dx),
     };
-    let [on_s] = rates_on(psi, p, [axis], x, y);
-    let clear = on_s.lo().max(-on_s.hi());
-    let (_, fww) = p.along_twice(axis);
-    let spread = n.dot(fww).abs().hi() * width;
-    (clear > spread * 0.5f64.powi(RATE_HALVINGS)).then_some(axis)
+    if !(across >= along) {
+        return None;
+    }
+    let strip = |(lo, hi): (f64, f64)| {
+        let w = (hi - lo) * 0.5f64.powi(RATE_HALVINGS);
+        if at_s == lo {
+            (lo, lo + w)
+        } else {
+            (hi - w, hi)
+        }
+    };
+    let (x, y) = match axis {
+        Axis::U => (strip(p.x), p.y),
+        Axis::V => (p.x, strip(p.y)),
+    };
+    let rate = rate_on(psi, p, axis, x, y) * at(s.into());
+    departing(rate / (psi.gradient_norm() * p.leaving(s).norm())).map(|_| axis)
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -15702,13 +15716,14 @@ pub(crate) mod rates_on_rows {
     /// plane two thousandths past the tangent along `u₀` meets the cone
     /// again about `0.0028` across. Beside the ruling at `u₀`, over
     /// `u ∈ (u₀, u₀ + 0.05)`, `v ∈ (0.5, 0.5003)`, the rate along `u`
-    /// turns over the cell's width and straddles; on the ruling it is
-    /// `v·sin α·sin δ`, clear of zero by more than `n·Φ_uu` over the width
-    /// halved [`super::RATE_HALVINGS`] times, so `u` is named, and halved
-    /// five times toward the ruling the rate is signed. Named nothing: a
-    /// cell ten times as wide (past the halvings), and a cell at the apex,
-    /// where the rate on the ruling runs to zero. Red if the side's rate,
-    /// the spread or the halvings are misread.
+    /// turns over the cell's width and straddles; over the strip beside
+    /// the ruling the cell halved [`super::RATE_HALVINGS`] times across,
+    /// inside the second crossing, it is signed, so `u` is named, and
+    /// halved five times toward the ruling the rate is signed. Named
+    /// nothing: a cell ten times as wide (its strip reaches past the
+    /// second crossing), and a cell at the apex, where the rate on the
+    /// ruling runs to zero. Red if the strip, its side or the halvings are
+    /// misread.
     #[test]
     fn a_rate_straddling_across_a_ruling_names_the_axis_across_it_where_halving_signs_it() {
         use super::{Side, halving_across};
