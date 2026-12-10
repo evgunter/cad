@@ -9,10 +9,11 @@
 //! visible. [`record`](crate::sym::revalue::record) keeps every decision a `Sym` lane takes — its
 //! predicate, its margin's node and, at `Sym<f64>`, its value — and
 //! [`revalue`](crate::sym::revalue::revalue) evaluates a recorded node's DAG at another parameter
-//! point, op by op as `f64` performs it. Built at `p0` and re-valued at
-//! `p1`, a margin equals the `p1` build's own margin bit for bit when
-//! the DAG is the computation; a `Lit` that should have moved stays
-//! where `p0` put it, and the two differ.
+//! point. A `Sym`'s number is its node evaluated under the run's inputs
+//! (`crates/geom-core/README.md` EX2), so built at `p0` and re-valued at
+//! `p1`, a margin equals the `p1` build's own margin bit for bit; a
+//! `Lit` that should have moved stays where `p0` put it, and the two
+//! differ.
 //!
 //! An [`Opaque`](crate::sym::SymOp::Opaque) node has no value away from its
 //! own build, and neither has a [`Hull`](crate::sym::SymOp::Hull) (a
@@ -133,9 +134,8 @@ pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indetermina
 }
 
 /// `node`'s DAG evaluated at `f64` with every parameter read from
-/// `env`, op by op as `Sym<f64>` performs it (a quotient as `a / b`, a
-/// sine as `sin_cos().0`), so a DAG that IS the computation re-values
-/// to the `f64` build's own bits.
+/// `env`, each node numbered by the function that numbered it at
+/// `Sym<f64>` (EX2).
 ///
 /// `None` when the DAG reaches an opaque value or a hull, when `env`
 /// has no value for a parameter, or outside a session (the nodes live

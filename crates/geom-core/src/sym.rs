@@ -48,14 +48,16 @@
 //! # The DAG, and what is opaque in it
 //!
 //! Nodes are `Param(symbol)`, `Lit(f64 bits)`, `Pi`, `Add`/`Sub`/`Mul`/
-//! `Neg`/`Powi`, `Div` as `Mul(a, Inv(b))`, and OPAQUE atoms for every
+//! `Neg`/`Powi`, `Div` as a quotient read as `a·b⁻¹`, and OPAQUE atoms for every
 //! other [`Real`] operation (`sqrt`, `abs`, the trigonometric family,
 //! `floor`, `min`, `max`, `copysign`, and the span-hull seam), keyed by
 //! the normal form of their arguments. Two atoms whose arguments have
 //! the same normal form are the SAME indeterminate — which is what lets
 //! `sqrt(x² + y²) − sqrt(y² + x²)` cancel — and an atom applied to a
 //! zero form folds to the value the function takes at zero where that
-//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`).
+//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`). A
+//! posed reading of [`Real`] is a reading node whose form is its plain
+//! formula's ([`scalar`]).
 //!
 //! The periodic reducers are deliberately NOT overridden: [`Real`]'s
 //! defaulted bodies are a fixed composition of `÷`, [`Real::floor`], `·`
@@ -455,7 +457,7 @@
 //! OPAQUE atoms, so a frame built through them carries two
 //! indeterminates that stand for nothing the tier can cancel against.
 //! On a `FaceFrame` over a body extruded from a frame tilted about `u`
-//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — an `Inv` of a `sqrt`
+//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — a reciprocal of a `sqrt`
 //! atom, positive wherever it has a value at all — and the `abs` over
 //! it is an atom UNRELATED to the `sqrt` it was built from, so nothing
 //! downstream cancels and the squares freeze.
