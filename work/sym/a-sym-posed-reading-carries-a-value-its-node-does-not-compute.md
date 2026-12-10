@@ -2,11 +2,12 @@
 id: a-sym-posed-reading-carries-a-value-its-node-does-not-compute
 kind: issue
 title: Sym's posed readings (difference_dot, harmonic_belly) carry a value their DAG node does not compute, so revalue drifts on every plane offset
-status: open
+status: review
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [main-red-revalue-corpus-carrier-and-witness-on-surface-drift-since-7411]
+branch: sym/valuation
 ---
 
 
@@ -78,9 +79,13 @@ So neither the expectation nor the posed reading should be relaxed.
   because it pattern-matches a DAG shape.
 
 The class sweep: in `sym.rs`, the shape is a `Sym { value: <T's own
-reading>, node: <another formula's node> }`. It hits exactly the two
-above. The sweep cannot see a scalar that launders a value through
-`from_f64`, which is what the instrument itself reports.
+reading>, node: <another formula's node> }`. That sweep was not
+complete: it hit the two above and could not see `quartic_sign_algebra`
+(the same override) or the two pairs not spelled as a struct literal,
+`sin_of_a_twelfth` (through `unary`) and division's `Inv` step; "The
+design" below lists all four. It cannot see a scalar that launders a
+value through `from_f64` either, which is what the instrument itself
+reports.
 
 ## 2026-11-24: the same two rows, filed again from f2815a23 (GREEN U21)
 
