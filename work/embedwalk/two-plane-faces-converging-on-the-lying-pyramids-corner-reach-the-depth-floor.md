@@ -43,3 +43,137 @@ Both faces' corners run to the vertex `(1.5, 1, 1)`, and the faces converge towa
 4. **Whether the adjacency reading covers the in-band region.** If it covers the cells where the gap is within the band, the distance walk should never be asked there.
 
 Only after those: the depth a support reading would need, a per-pair plane separation of two convex plane parts (a small LP rather than a support along a fixed direction), or `parted_in_depth` read below the root. Refusing this pair as in band at once is not the answer: whether it is in band at these cells is question 3.
+
+## Traced (2026-12-10)
+
+Lane `embedwalk/pyramid-trace`, hosted `probe.yml` on
+`embedwalk/pyramid-trace-probe` (MEASUREMENT ONLY). That branch is main
+`cfef742a2d` with `embedwalk/budget-remeasure-instrument` merged, plus
+three things:
+
+- the test labels each op in the gate log;
+- each refusal dumps its two faces' loops, their shared edges and
+  vertices, and the walk's last trace lines;
+- trace lines at `first_order`'s `Departure` exits, at the walk's depth
+  stop, and at every `Local(None)` return in `present_plane`.
+
+Runs 48646209829, 48648947572 and 48651301130 read 585 asks, and the 10
+refusals are the same as main's. Run 48653445014 is the same probe with
+the gate's ask at depth 90 (`embedwalk/pyramid-trace-probe-depth`). The
+closed-form numbers are from the scene's own construction (`lying`,
+`along_lying_ray`), not from the stored points.
+
+**1. Which faces.** Both refusals come from one partner at one lift: the
+partner *inside the lying pyramid*, against `y` = the plate ∪ the lying
+pyramid at `k = +100` (its ray `100ε` off the top at its far end). They
+occur at all five poses and at no other partner or `k`.
+
+- **`Budget(Depth)` on `1v1`/`5v5`.** This is the ask on `x − y`, a
+  5-face needle from the apex `M = (1.5, 1, 1)` to the partner's base
+  0.3 out along bearing 60°. The partner's faces through its ray are
+  steeper than the lying pyramid's (slope about 3.8 against 3.65). So
+  the part of `x` below the lifted pyramid is a thin dart:
+  - its bottom is on the partner's ray, on the top;
+  - its top dips to the lying pyramid's ray (`6e-8` above the top at
+    0.3);
+  - its sides are where the faces cross (`1.35e-6` up at 0.3).
+
+  `1v1` is the partner's face through its ray on the 65° side, the
+  triangle `(M, V8, P)` with `P = MEET + bearing(60°, 0.3, 0)`. `5v5`
+  is the lying pyramid's face `(M, R, A40)`, clipped to `(M, V7, V10)`.
+- **`Uncertified { Departure }` on `9v1`/`13v3`.** This is the ask on
+  `y − x`, 8 faces: the lying pyramid's two faces through its ray, each
+  notched by `x`. More below.
+
+**2. Adjacency or support.** `1v1` and `5v5` are opposite faces of the
+needle. They share the vertex `M` and no edge. Each shares an edge with
+both of the two faces between them, `7v3` and `9v3`. The depth-40 cells
+are 0.1875 along the ray from `M`, so neither ball reaches `M`.
+`Local::of` admits a vertex only where the cell's ball is not clear of
+it by the band. So `Near` is empty, and the pair is the distance walk's
+by construction. At `M` the pair is read as departure pairs, through
+`Near { vertices: [M] }` (`first_order` splits there).
+
+**3. True separation.** Both faces are planar sectors from `M`, so their
+gap grows linearly along the needle. Its value is `5.06e-8 · s`, with
+`s` the distance along the ray. It is the distance from the dart's top
+vertex to `1v1`'s plane, and the perpendicular's foot lies inside
+`1v1`.
+
+| `s` (m) | gap (m) | against the band |
+|---|---|---|
+| 0.3, the base | `1.52e-8` | clear |
+| 0.198 | `1e-8` = Kε | enters the band |
+| **0.1875, the depth-40 cells** | **`9.49e-9`** | **in band** |
+| 0.0198 | `1e-9` = ε | enters the zero |
+
+From 0.0198 down to `M` the two faces are within ε of each other: the
+needle is coincident with itself to tolerance over its first 2 cm. The
+pair is in band at these cells.
+
+- **No depth can part it.** The strict question discharges a pair only
+  where its margin reads positive past Kε. A `9.49e-9` gap reads
+  ambiguous on cells of any size.
+- **Measured.** At depth 90 the same ask spends the pair budget instead
+  (`Budget(Pairs { 65536 })`, 4.2 s; run 48653445014).
+
+**4. Whether the adjacency reading covers the in-band region.** It does
+not. The vertex is near only to cells whose ball comes within the band
+of `M`, so about 5e-5 m at depth 40. The in-band region runs to 0.198 m
+(`Kε / θ` with `θ = 5.06e-8`), two thirds of the needle. Everything
+between is the distance walk's, and the distance walk cannot decide
+it.
+
+This is `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`'s
+shape: two faces leave a vertex they share alone at a small angle, so
+the cells beside the vertex's reach are in band. Here, though, the
+in-band gap is the body's true geometry, not rounding. `x − y` is a
+sliver that is within ε of itself. The answer owed is a typed in-band
+refusal, not `Budget(Depth)`, and no reading of the distance path
+gives one. Whether the walk names it, by a reach of `Kε / θ` about a
+vertex shared alone or by the exhibit arm's `Zero` within 0.0198 of `M`,
+is this row's open question now. It is EMBEDWALK's ground
+(`clearance.rs`). Not fixed here: it is not one small arm.
+
+**The 5 `Uncertified { Departure }` on `9v1`/`13v3`.** The two faces
+share the lying pyramid's ray edge `16v1`, from `top` (`14v1`, the ray
+at 0.3) to its end `R`. It is a convex crease, with an interior
+dihedral of 30.6°.
+
+- **Both cells hold two corners.** Each face's depth-40 cell (about
+  `5e-4`) holds two vertices and three line edges (`[1, 3, 4]`):
+  - `top`, a convex 90° corner;
+  - `V7` (`16v1`; `V8`, `18v1`, on `13v3`), `1.38e-6` from `top`, where
+    the short edge `24v1` (`27v1`) turns into `20v3` (`29v1`) through a
+    reflex 270° corner, the notch's end.
+- **Both presentations are `Local(None)`.** So `first_order` splits
+  past `let (Ok(px), Ok(py))`, and the walk refuses at the floor.
+- **The failing reading.** `present_plane`'s three-edge arm reads the
+  strip's end `corner(16v1, 24v1, top, cap = (20v3, V7))`. Its cap
+  reading `capped` refuses at the cap's lean
+  (`!positive(base, SELF_INTERSECTION_CORNER)`): the far corner is
+  reflex, not the convex one a strip's end has. The other corner is
+  skipped because its cap, `16v1`, is shared. Every `Local(None)` in
+  `present_plane` was tagged, and this is the only one these cells
+  reach, on both faces at every pose.
+- **Routed** to EMBEDCORNER:
+  `work/embedcorner/a-plane-cell-at-a-notchs-end-holding-a-convex-corner-and-its-short-edges-reflex-far-corner-is-read-by-no-presentation.md`.
+
+**Behind it, the same class as question 4.** At depth 90 the cells at
+`top` are still `Local`, about `2e-6` across and still holding `V7`. The
+ask then refuses `Budget(Depth 90)` on `9v1` against `15v1`, the
+groove's end wall, on the distance path.
+
+- **The pair.** `15v1`'s edge `21v7` is the partner's edge `P → Q55`.
+  It leaves `V7` at 0.65° to `9v1`'s plane, which is also the angle
+  between the partner's face and the lying pyramid's. The gap is
+  `0.0113 · t` at `t` from `V7`.
+- **The band.** The gap is in band within `8.8e-7` of `V7` and in the
+  zero within `8.8e-8`. The refusing cells are at `4.9e-7`, a gap of
+  `5.6e-9`.
+- **Consequence.** So reading the notch's end would not make `y − x`
+  embed: it would move the refusal to this in-band pair.
+
+**Not verified.** Eps rows other than the default. `k = −100`, which
+does not refuse. Whether a depth past 90 reads the notch's end, given
+that `top` and `V7` part only in cells under about `1.4e-6`.
