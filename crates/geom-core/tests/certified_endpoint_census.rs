@@ -832,7 +832,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        341,
+        344,
         117,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -864,7 +864,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
          `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
-         (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), and a \
+         (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), a closed edge's half point (`join_smooth` (2)), and a \
          lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
          end. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
@@ -881,8 +881,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
-         choose between two refusals (`pencil`), or read a constant latitude \
-         (`chart_regular`). \
+         choose between two refusals (`pencil`), read a constant latitude \
+         (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
+         end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
+         alone `vertex_alone` guarantees, with no shared edge, `present_curved_as`'s \
+         `sharing` refuses the cell `Local`; true, the conjoined `decide` of `sine * chord` \
+         decides, and its margin's cross product reads every component the dot does, so the \
+         margin does not certify where the dot does not, and `decide` refuses it). \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),
