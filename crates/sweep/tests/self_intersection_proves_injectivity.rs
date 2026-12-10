@@ -8220,6 +8220,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_holds_turned_and_mirrored_and_runs_its_d
         }
     }
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
+    panic!("TRACE: show the output");
 }
 
 /// **A cone cut a millionth past a graze refuses at its apex, not at the
