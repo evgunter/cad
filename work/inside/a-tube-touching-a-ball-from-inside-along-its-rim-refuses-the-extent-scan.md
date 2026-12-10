@@ -7,7 +7,7 @@ priority: P1
 cost: M
 opened: 2026-10-09
 refs: [4399, 7602, 7481]
-blocked_on: [region-ray-exhausted-folds-an-arcs-unsettled-reading]
+blocked_on: [a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims]
 ---
 
 Found by JOIN's tube-on-a-ball lane (branch `join/tube-ending-on-a-ball`),
@@ -126,3 +126,21 @@ sphere face finds a curved region whose ray walk exhausts
 So this row now waits on
 `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`
 alone.
+
+## 2026-12-10 — the region walk reads through the slit; the parting holds it (INSIDE `inside/region-arc-unsettled`)
+
+Measured: the exhausted region reading on every one of the six poses
+was the sphere door's own walk (`sphere_region`'s `ray_walk::walk`),
+never an arc's `ConicHit::Unsettled`. The face it read was one the
+parting had just slit: its only boundary edges were one rim arc's two
+coincident copies, run opposite ways, and the point (a later arc's
+piece) lay on their circle off the slit's span. Every great circle
+through it met the two at one point, a tie, or met nothing, so no ray
+settled. `region::mark_slits` now reads a slit's two edges in the
+boundary pre-pass alone, never as crossings.
+
+Every pose now gets past that reading. Five refuse
+`EdgeInFace { gap: PartsTouch }` and the thinner tube tilted refuses
+`EdgeInFace { gap: Pocket }`, pinned pose by pose. Re-parked on
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`,
+the unblocking part split off at this row's band.

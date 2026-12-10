@@ -205,3 +205,28 @@ reviewer's six findings (all MINOR/NOTE) were taken; the `(Some, Some)` case of
 `Refine::of` is noted on the parked rate row. Shape S of the census row moved to
 shape A's exit; the rate ground (parked) is next for A. EMBEDWALK's sector row
 and the thin-torus row hold evidence; their status is theirs.
+
+## 2026-12-10 — next unit: the rate ground, measured against the apex exits (EMBEDCONE orchestrator)
+
+One lane, one PR (batching): the straddling-rate ground with a bound on how far
+the walk follows a rate's axis, measured against shape A, the needle funnel
+and census shapes D and E; the non-dyadic sliver pose (P1, E) rides it. The
+bound is a cost-only choice (an axis never decides a verdict) and reversible,
+so it is measured by the lane rather than forked; the lane stops and reports if
+a bound turns out to need a choice the measurements do not settle. Review tier
+on return.
+
+## 2026-12-10 — the rate ground forks; PR 8907 cut to what holds (EMBEDCONE orchestrator)
+
+The lane's reading-only bound for a straddling rate's axis cleared shape A on
+the census and guard rows but regressed four slow-set tests main passes (a
+torus cut off its axis, a filleted corner's ball at `Interval`, turned crossing
+rods, the mirrored bracket's pinned faces); every narrowness limit from 4× to
+64× either loses A or fails the torus. Cost was not the issue (same-process A/B:
+9.35 s on, 9.36 s off). This is a design fork on which axis the walk halves and
+which layer owns it (`clearance.rs` is EMBEDWALK's). Dispatched under
+`docs/DESIGN-FORK-PROTOCOL.md`: bytes 72, 191 → three designers, labels on
+`analysis/design-fork/a-cone-cell-beside-a-shared-ruling-never-halved-across`.
+PR 8907 loses the axis logic and lands the non-dyadic sliver pose, the apex
+exit traces and the new P2 apex-touching row; the lead row reopens with the
+candidates table.
