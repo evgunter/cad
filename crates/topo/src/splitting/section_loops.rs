@@ -157,9 +157,11 @@ fn whole_conic_principal<T: Real>(
 /// Why a loop's role could not be read.
 #[derive(Debug)]
 pub(super) enum SenseFault {
-    /// The winding has no sign: in the band (`Some`), or (`None`) zero,
-    /// or unread because the loop carries an edge the winding does not
-    /// read (`crate::loop_winding`).
+    /// The winding has no sign. `Some` where the band decided it: in
+    /// band, or a decided zero, as the gate's rejection of the margin it
+    /// was decided on. `None` where no winding is read: a lone vertex,
+    /// or a loop carrying an edge the winding does not read
+    /// (`crate::loop_winding`).
     Undecided(Option<Indeterminate>),
 }
 
@@ -178,11 +180,22 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
     normal: Vec3<T>,
     band: geom_core::Band,
 ) -> Result<bool, SenseFault> {
-    match body.planar_loop_winding(l, normal, band) {
-        Some(Ok(geom_core::Sign::Positive)) => Ok(true),
-        Some(Ok(geom_core::Sign::Negative)) => Ok(false),
-        Some(Ok(geom_core::Sign::Zero)) | None => Err(SenseFault::Undecided(None)),
-        Some(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),
+    use crate::loop_winding::LoopWinding;
+    match body.planar_loop_winding_decided(l, normal, band) {
+        LoopWinding::Wound(Ok(decided)) => match decided.sign {
+            geom_core::Sign::Positive => Ok(true),
+            geom_core::Sign::Negative => Ok(false),
+            geom_core::Sign::Zero => Err(SenseFault::Undecided(Some(
+                geom_core::k_stats::gate_rejection(
+                    crate::loop_winding::WINDING_PREDICATE,
+                    decided,
+                    band,
+                    geom_core::SizedPass::NonZero,
+                ),
+            ))),
+        },
+        LoopWinding::Wound(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),
+        LoopWinding::Empty | LoopWinding::Unsupported(_) => Err(SenseFault::Undecided(None)),
     }
 }
 
