@@ -100,3 +100,17 @@ PR 8893 has had a dual Opus review. Both reviewers said LAND-WITH-FIXES, and nei
 - Style.
 
 Sent back to the lane with a main merge. The lever-sources lint red the lane saw is already green on main.
+
+## 2026-12-10: the spline pole closes (8893)
+
+The delta check on `b8eb07bf23` found every owed finding closed: LAND.
+- The net case for `parallel_at` and run-on now refuses rather than leaning on the false premise.
+- Seven mutants are each red on their own row.
+- Wide points and uncertified bounds refuse.
+- The census is pinned at (346, 123).
+
+The gate was green, with the closure tests outside the gate still running. Merged.
+
+Filed by the lane: P2 `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`. The dome is certified only once that row and EMBED's self-pair row both land.
+
+The twelve scratch branches `embedsmooth/spline-pole-*` could not be deleted from here, because the proxy refuses ref deletes. I have asked Ev to delete them.
