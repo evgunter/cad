@@ -7527,7 +7527,7 @@ impl Form {
                 image: Box::new(image),
             });
         }
-        let focal = chart.is_focal() && matches!(surface, Surface::Cone { .. });
+        let focal = false && chart.is_focal() && matches!(surface, Surface::Cone { .. });
         (focal || chart.is_enclosed_only()).then_some(Self::Row(chart))
     }
 
