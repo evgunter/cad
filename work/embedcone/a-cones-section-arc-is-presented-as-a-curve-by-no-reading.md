@@ -133,3 +133,13 @@ whose 164 census refusals all read `Embedded` with it. Its unit rows:
 `focal_rows`' `a_focal_image_is_presented_as_a_curve_on_a_cone_alone`
 (re-pinned), `two_shared_arcs_of_a_cones_section_are_one_run_through_the_seam`
 and `a_partner_on_a_cones_two_shared_arcs_is_parted_only_from_the_other_side`.
+
+## Review fix pass (2026-12-09, PR 8806)
+
+Review findings taken on the same branch: the seam fixtures are shared
+by surface (`presentation_rows`' `seam_boundary`); the cone's twin of
+the conic-guard row; the arc's presented side and rectangle pinned;
+the suite's cone rows re-pinned to what they read at 1e-12, every leg
+gathered; the census re-measured over its 227 cone and cylinder
+tests, before and after (164 refusals to `Embedded`, none the other
+way). Details in the PR body.

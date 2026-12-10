@@ -42,3 +42,11 @@ skips the `Interval` twin of these two placements at ε below 1e-11,
 matching the refusal by variant and printing `SKIPPED` with it, asks
 the `f64` body all the same, and fails on any other refusal or on this
 one anywhere else.
+
+## 2026-12-09 — both mirrored wall cuts build at 1e-12 (PR 8806)
+
+On hosted probe 48481518877 (PR 8806 merged with main `d4915d8739`)
+both wall cuts' `Interval` twins, mirrored, are placed at 1e-12 and
+read `Embedded`. PR 8806 removes the skip named under Pin: the row
+builds every leg at every ε row and fails if one does not. Not
+bisected.

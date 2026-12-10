@@ -283,3 +283,13 @@ the wall reads `Violated` on its pair at both scalars
 (`a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds`).
 With either change reverted the cap cuts refuse `Departure` again (all
 ten `CAP_CUT` legs and the half-turn cut's five `Interval` legs).
+
+## Review fix pass (2026-12-09, PR 8806)
+
+Review findings taken on the same branch: the seam fixtures are shared
+by surface (`presentation_rows`' `seam_boundary`); the cone's twin of
+the conic-guard row; the arc's presented side and rectangle pinned;
+the suite's cone rows re-pinned to what they read at 1e-12, every leg
+gathered; the census re-measured over its 227 cone and cylinder
+tests, before and after (164 refusals to `Embedded`, none the other
+way). Details in the PR body.

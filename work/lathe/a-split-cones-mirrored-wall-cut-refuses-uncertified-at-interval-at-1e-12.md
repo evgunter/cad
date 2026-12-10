@@ -41,3 +41,13 @@ refusal.
 Say whether the one-band wall's mirrored cut should certify at
 `Interval` at 1e-12. Then fix it, or re-state the row per ε, and lift
 the pin. P2: red only at 1e-12.
+
+## 2026-12-09 — reads `Embedded` at 1e-12; the pin is lifted (PR 8806)
+
+At 1e-12 the wall cut on the grid, mirrored, builds at `Interval` and
+reads `Embedded`, as do all forty legs of the row (hosted probe
+48481518877 on PR 8806's merge with main `d4915d8739`; the review of
+PR 8806 read the same on its merge base). PR 8806 removes the
+`pinned_red` wrapper: the row asserts every leg `Embedded` at every ε
+row (48489045922). Not bisected; what made the leg hold is not named
+here. Nothing this row owes is left once PR 8806 merges.
