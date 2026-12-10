@@ -2,8 +2,10 @@
 id: rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide
 kind: issue
 title: NurbsSurface::rect_jet's rational quotient encloses a swept circle wall's partials 1.8x (S_u) to 4x (S_v) wider than their sampled range, so the injectivity monotone arm fails adjacent cells of the tour spring until they are 22.5 degrees wide
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-10
+branch: nurbs/rect-jet-quotient
 priority: P1
 cost: H
 ---
@@ -33,3 +35,29 @@ that a swept circle wall's 45° cells read monotone, or the measured
 reason it cannot be. P1 because the spring's P1 row waits on it (a
 blocker takes the band of what waits on it). Re-measure with the
 instrument branch above.
+
+## Fixed (2026-12-10, EMBEDWALK for NURBS, branch `nurbs/rect-jet-quotient`)
+
+`rect_jet` now reads `S_u` and `S_v` on each knot cell's meet as the
+hull of the coefficient ratios of `N_d/W²` (`quotient_slopes` in
+`crates/geom/src/surfaces/nurbs.rs`, on
+`geom_core::spline::cell_first_quotients` cut to the meet), met with
+the quotient-of-hulls reading it had before. Both readings are sound,
+so their meet is too, and it is never wider than either.
+
+- **The pin**: `a_swept_circles_partials_over_a_45_degree_cell_are_enclosed_near_their_range`
+  (`crates/geom/tests/surfaces/rect_enclosure.rs`), on a quarter torus
+  with the spring's wire and coil radii. Every coordinate is within
+  `1.25×` its sampled range (worst `1.16×`); the old reading was `1.4×`
+  to `15×` (median `4.7×`). A mutant restoring the old reading is red
+  on probe run 48609474472.
+- **The spring** (`the_round_coils_own_quadrature_is_the_pinned_oracle`,
+  instrument `embedwalk/spring-pairs-probe` on current main): before,
+  probe run 48609393230 refused `Budget(Pairs)` at 53 s, with 47,439
+  adjacent-cell splits against 3,022 certified. After, run 48609443697
+  reads **Embedded** at 73 s. It took 45,680 tasks, 16,708 adjacent
+  splits and 4,763 certified. The median width against the sampled
+  range is now `1.00` on both partials at every hull width. At 45° the
+  interval reading fails 4,312 hulls, and the sampled reading fails
+  4,301 of the same ones. What is left is the arm's cross term on thin
+  45° hulls, not the enclosure.

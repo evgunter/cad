@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide, a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length]
+blocked_on: [a-narrow-sector-of-a-thin-tube-holding-both-shared-seams-is-halved-along-its-length]
 ---
 
 
@@ -159,3 +159,16 @@ Parked on its two halves: the enclosure, filed on NURBS's slate as
 and the walk's multiplier (a failed Monotone pair halved on its metric
 axis, which never narrows the 45° hull), which is the narrow-sector
 row's agreed design: the reading names the cut its failure needs.
+
+## Re-measured on the enclosure's fix (2026-12-10, EMBEDWALK for NURBS)
+
+The enclosure half has closed (NURBS's
+`rect-jets-rational-quotient-reads-a-swept-circle-walls-partials-two-to-four-times-wide`,
+branch `nurbs/rect-jet-quotient`). On the instrument with that branch,
+probe run 48609443697, the spring's ask reads **Embedded** in 73 s,
+using 45,680 tasks of the 65,536 budget. Before, on run 48609393230,
+it refused `Budget(Pairs)` at 53 s. The adjacent-cell Monotone pairs
+split 16,708 times and certify 4,763. Their 45° failures are now
+failures of the sampled reading too (4,312 against 4,301). So the
+narrow-sector cut is no longer needed for the spring to pass. It would
+still cut the work the thin 45° hulls cost.
