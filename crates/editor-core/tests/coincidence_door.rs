@@ -1777,14 +1777,14 @@ fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
                 for f in deferred::render(r.margin) {
                     eprintln!("  FORM {f}");
                 }
-                for f in deferred::explain_frozen(r.margin, 4) {
+                for f in deferred::explain_frozen(r.margin, 2) {
                     eprintln!("  FROZE {f}");
                 }
             }
         }
     });
     eprintln!("DOOR total {:?} {counts:?}", t.elapsed());
-    for terms in [1024usize, 4096] {
+    for terms in [4096usize, 16384, 65536, 262_144, 1_048_576] {
         let t = std::time::Instant::now();
         let ((), counts) = deferred::with_deferred_session(
             SymBudget {
@@ -1799,15 +1799,20 @@ fn probe_mitre(doc: &ProfileDoc, node: RecipeNodeId) {
                 let t = std::time::Instant::now();
                 let d = deferred::discharge_or_why(r.margin);
                 eprintln!("T{terms} ROW 0 {d:?} {:?}", t.elapsed());
-                for f in deferred::render(r.margin) {
-                    eprintln!("  T{terms} FORM {f}");
+                for f in deferred::explain(r.margin, 2) {
+                    eprintln!("  T{terms} SIZE {f}");
                 }
-                for f in deferred::explain_frozen(r.margin, 2) {
-                    eprintln!("  T{terms} FROZE {f}");
+                if d.is_err() {
+                    for f in deferred::explain_frozen(r.margin, 1) {
+                        eprintln!("  T{terms} FROZE {f}");
+                    }
                 }
             },
         );
         eprintln!("T{terms} total {:?} {counts:?}", t.elapsed());
+        if t.elapsed().as_secs() > 120 {
+            break;
+        }
     }
 }
 

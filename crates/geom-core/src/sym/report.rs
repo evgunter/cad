@@ -877,3 +877,15 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
             .collect()
     })
 }
+
+/// **The DAG below `node`, `levels` deep** ([`explain`]), in the
+/// installed session; empty outside one.
+#[must_use]
+pub fn explain_of(node: SymId, levels: usize) -> String {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        slot.as_mut()
+            .map(|sess| explain(sess, node, levels))
+            .unwrap_or_default()
+    })
+}
