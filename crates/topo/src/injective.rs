@@ -551,6 +551,11 @@ impl End {
     fn away(self) -> f64 {
         self.pick((1.0, -1.0))
     }
+
+    /// The side of this end's parameter the edge lies on.
+    fn side(self) -> geom::ParamSide {
+        self.pick((geom::ParamSide::Above, geom::ParamSide::Below))
+    }
 }
 
 /// **A face's boundary, lifted**: its sense, its edges with their chart
@@ -8768,8 +8773,22 @@ impl ChartCurve {
     /// box (`geom_brep::Pcurve::rate_box`), in its frame. The whole line
     /// where the row has none there, typed by `geom_brep`.
     fn rate(&self, axis: Axis, t: Interval) -> Interval {
+        self.rate_from(axis, t, None)
+    }
+
+    /// [`Self::rate`], a point of `t` read from `side` where one is given
+    /// (`geom_brep::Pcurve::rate_from`): at a crease, the one direction
+    /// the curve leaves the point in toward that side. A lapped part of a
+    /// point whose shift by whole laps widens it is no point, and reads
+    /// [`Self::rate`]'s hull over it: sound, and wider.
+    fn rate_from(&self, axis: Axis, t: Interval, side: Option<geom::ParamSide>) -> Interval {
         let lap_rate = |row_t: Interval| -> Option<[Interval; 2]> {
-            let w = self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()?;
+            let (lo, hi) = (row_t.lo(), row_t.hi());
+            let w = match side {
+                Some(side) if lo == hi => self.row.rate_from(at(lo), side),
+                _ => self.row.rate_box(at(lo), at(hi)),
+            }
+            .ok()?;
             Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
         };
         let r = self.reduced(t).and_then(|parts| {
@@ -12029,10 +12048,14 @@ fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
 }
 
 /// **A chart curve's tangent at its end `end`, away from it**, read over
-/// the end's parameter interval `t`.
+/// the end's parameter interval `t`: at a point, from the side the edge
+/// lies on, so a crease of the row there reads the edge's own direction.
+/// An end a ulp short of a crease knot is inside one span, and reads that
+/// span's derivative from either side: the true one at `t`, the kink a
+/// ulp on, as the hull of both sides reads it too.
 fn tangent_away(c: &ChartCurve, end: End, t: Interval) -> [Interval; 2] {
     let away = at(end.away());
-    [c.rate(Axis::U, t) * away, c.rate(Axis::V, t) * away]
+    [Axis::U, Axis::V].map(|axis| c.rate_from(axis, t, Some(end.side())) * away)
 }
 
 /// **How far the second of two curves at the vertex `v` leans off the
@@ -13979,7 +14002,7 @@ fn stops_at_vertex(
         end: if high { a1 } else { a0 },
         vc,
     };
-    let away = [Axis::U, Axis::V].map(|axis| chart.rate(axis, at(th.t)) * at(th.end.away()));
+    let away = tangent_away(chart, th.end, at(th.t));
     stops_by(piece, ei, th, away, past, local)
 }
 
@@ -28725,6 +28748,167 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// **Two general rows meeting at a vertex at a point parameter lean
+    /// by their tangents there** ([`corner_lean`], [`curves_lean`]). On
+    /// [`skewed_net`] at `θ = π/2` (a square chart), a row from
+    /// `(0.2, 0.5)` ends at the vertex `(0.5, 0.5)` arriving along `u`,
+    /// and a second leaves it from its start, each edge's span `[0, 1]`
+    /// read as points: on along `u` (a straight angle) the lean is
+    /// undecided, up along `v` (a right angle) it is decided. Red if a
+    /// row's rate at a point parameter is not read (no lean either way).
+    #[test]
+    fn two_general_rows_at_a_point_parameter_lean_by_their_tangents() {
+        let s = skewed_net(core::f64::consts::FRAC_PI_2);
+        let on = |u: f64, v: f64| s.point_eval(u, v);
+        let rim = |key: u64, ends: [VertexKey; 2], points: [(f64, f64); 3]| {
+            let net = geom::NurbsCurve2::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .expect("knots"),
+                points
+                    .iter()
+                    .map(|&(x, y)| geom_core::Point2::new(x, y))
+                    .collect(),
+                vec![1.0; 3],
+            )
+            .expect("a net");
+            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+            Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((
+                    Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                ends,
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
+                }],
+            }
+        };
+        let first = rim(
+            30,
+            [vertex(2), vertex(1)],
+            [(0.2, 0.5), (0.35, 0.5), (0.5, 0.5)],
+        );
+        for (far, lean) in [
+            ([(0.5, 0.5), (0.65, 0.5), (0.8, 0.7)], Lean::Undecided),
+            ([(0.5, 0.5), (0.5, 0.65), (0.7, 0.8)], Lean::Decided),
+        ] {
+            let second = rim(31, [vertex(1), vertex(3)], far);
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![first.clone(), second.clone()],
+                vertices: BTreeMap::from([
+                    (vertex(1), on(0.5, 0.5)),
+                    (vertex(2), on(0.2, 0.5)),
+                    (vertex(3), on(far[2].0, far[2].1)),
+                ]),
+                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+                outer: None,
+                facts: None,
+            };
+            assert_eq!(
+                corner_lean(&s, &b, vertex(1), &first, &second, band()),
+                Some(lean),
+                "leaving toward {:?}",
+                far[2]
+            );
+        }
+    }
+
+    /// **Two restrictions of one net meeting at its crease lean by their
+    /// own one-sided tangents** ([`tangent_away`]). On [`skewed_net`] at
+    /// `θ = π/2`, one net with a double knot at `0.5` (degree 2) arrives
+    /// at the vertex `(0.5, 0.5)` along `u` and leaves it along `v`; the
+    /// first edge is its restriction to `[0, 0.5]`, the second to
+    /// `[0.5, 1]`, each reading the whole net as its row. Each edge's
+    /// tangent at the crease is its own side's, so the right angle there
+    /// is decided, and each tangent away from the vertex is its own
+    /// edge's: the first's back along `−u`, the second's on along `+v`.
+    /// Red if an end's tangent is the hull of both sides (each then holds
+    /// both directions, so the lean is not decided: at this right angle
+    /// the hull holds a zero tangent, and there is no lean at all), and
+    /// red if an end reads the side its edge does not lie on (each
+    /// tangent is then the other edge's, and the lean's sign flips,
+    /// which [`corner_lean`] alone does not see).
+    #[test]
+    fn two_restrictions_of_one_net_lean_at_its_crease_by_their_own_sides() {
+        let s = skewed_net(core::f64::consts::FRAC_PI_2);
+        let on = |u: f64, v: f64| s.point_eval(u, v);
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            [(0.2, 0.5), (0.35, 0.5), (0.5, 0.5), (0.5, 0.65), (0.5, 0.8)]
+                .iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+            vec![1.0; 5],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        let rim = |key: u64, ends: [VertexKey; 2], span: (f64, f64)| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some((
+                Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends,
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::of(row.clone(), span, false).expect("a chart curve")),
+            }],
+        };
+        let first = rim(40, [vertex(2), vertex(1)], (0.0, 0.5));
+        let second = rim(41, [vertex(1), vertex(3)], (0.5, 1.0));
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![first.clone(), second.clone()],
+            vertices: BTreeMap::from([
+                (vertex(1), on(0.5, 0.5)),
+                (vertex(2), on(0.2, 0.5)),
+                (vertex(3), on(0.5, 0.8)),
+            ]),
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        };
+        assert_eq!(
+            corner_lean(&s, &b, vertex(1), &first, &second, band()),
+            Some(Lean::Decided),
+            "the crease's right angle is read on each edge's own side"
+        );
+        let chart = |r: &Rim| r.uses[0].curve.clone().expect("a chart curve");
+        let away = [
+            tangent_away(&chart(&first), End::Finish, iv0(0.5)),
+            tangent_away(&chart(&second), End::Start, iv0(0.5)),
+        ];
+        let near = |x: Interval, to: f64| (x.lo() - to).abs() < 1e-9 && (x.hi() - to).abs() < 1e-9;
+        assert!(
+            near(away[0][0], -0.6) && near(away[0][1], 0.0),
+            "the first edge leaves the vertex back along -u: {:?}",
+            away[0]
+        );
+        assert!(
+            near(away[1][0], 0.0) && near(away[1][1], 0.6),
+            "the second edge leaves the vertex on along +v: {:?}",
+            away[1]
+        );
     }
 
     /// **Two chart points a diagonal gap apart are one vertex only where

@@ -2,11 +2,12 @@
 id: three-fillet-bodies-embedded-at-f64-refuse-at-interval-on-pairs-untraced
 kind: issue
 title: The rounded bracket at fillet 0.249, 0.002 short of its crossing limit, refuses Budget(Pairs) at f64; untraced past the pair budget
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
 refs: [a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation]
+branch: embedsmooth/bracket
 ---
 
 ## Finding
