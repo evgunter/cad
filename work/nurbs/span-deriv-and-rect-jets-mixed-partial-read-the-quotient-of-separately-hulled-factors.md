@@ -29,6 +29,14 @@ and `rational_mixed`):
   dependency (`B`, `B′`, `w` and `w′` hulled apart).
 - `rect_jet`'s third output, `S_uv` (`restricted_jet`,
   `net::rational_mixed`), unmeasured.
+- `geom-brep`'s `net_rate` (`crates/geom-brep/src/pcurve_cache/rate.rs`,
+  the rate of one Bézier stretch): `C′ = (A′ − C·w′)/w`, with `A′`,
+  `w′`, `C` and `w` each in its own control hull. This one is on
+  CURVE's ground (`geom-brep`) and goes with this row, unmeasured.
+
+Already filed elsewhere, the same class: the cell-range tangent hull of
+`geom-brep`'s `props/quad/trimmed.rs`
+(`quad/a-rational-charts-tangent-hull-refuses-monotone-pieces`).
 
 ## Owed
 
