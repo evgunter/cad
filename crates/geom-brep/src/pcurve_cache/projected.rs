@@ -785,7 +785,7 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 }
 
 /// [`net_param`] over a net's held knots, whichever its dimension.
-fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
+pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
     match knots.value_at(v) {
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
@@ -1463,8 +1463,9 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 // its knot domain, so no domain test is owed here: the
                 // asked span's is `rate_box`'s, before any piece clips it.
                 let [x, y, z] = if part.start() == part.end() {
+                    let t = held_param(net.knot_values(), part.start());
                     let [below, above] = [geom::ParamSide::Below, geom::ParamSide::Above]
-                        .map(|side| net.ders1_from(T::from_f64(part.start()), side).1);
+                        .map(|side| net.ders1_from(t, side).1);
                     [
                         super::rate::point_rate(below.x, above.x),
                         super::rate::point_rate(below.y, above.y),

@@ -372,8 +372,9 @@ fn net2_rate_box<T: SpanLocate>(
         return Err(NoSpeedBound::OutsideDomain);
     }
     if a == b {
+        let t = super::projected::held_param(image.knot_values(), a);
         let [below, above] = [geom::ParamSide::Below, geom::ParamSide::Above]
-            .map(|side| image.ders1_from(T::from_f64(a), side).1);
+            .map(|side| image.ders1_from(t, side).1);
         return Ok(window(
             point_rate(below.x, above.x),
             point_rate(below.y, above.y),
