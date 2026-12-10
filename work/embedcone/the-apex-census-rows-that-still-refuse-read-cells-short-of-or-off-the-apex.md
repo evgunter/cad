@@ -2,7 +2,9 @@
 id: the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex
 kind: issue
 title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
-status: open
+status: review
+pr: 8840
+branch: embedcone/apex-planes
 opened: 2026-11-21
 priority: P1
 cost: M
