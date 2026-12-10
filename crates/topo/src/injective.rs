@@ -28299,6 +28299,81 @@ mod presentation_rows {
         }
     }
 
+    /// **Two general rows meeting at a vertex at a point parameter lean
+    /// by their tangents there** ([`corner_lean`], [`curves_lean`]). On
+    /// [`skewed_net`] at `θ = π/2` (a square chart), a row from
+    /// `(0.2, 0.5)` ends at the vertex `(0.5, 0.5)` arriving along `u`,
+    /// and a second leaves it from its start, each edge's span `[0, 1]`
+    /// read as points: on along `u` (a straight angle) the lean is
+    /// undecided, up along `v` (a right angle) it is decided. Red if a
+    /// row's rate at a point parameter is not read (no lean either way).
+    #[test]
+    fn two_general_rows_at_a_point_parameter_lean_by_their_tangents() {
+        let s = skewed_net(core::f64::consts::FRAC_PI_2);
+        let on = |u: f64, v: f64| s.point_eval(u, v);
+        let rim = |key: u64, ends: [VertexKey; 2], points: [(f64, f64); 3]| {
+            let net = geom::NurbsCurve2::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .expect("knots"),
+                points
+                    .iter()
+                    .map(|&(x, y)| geom_core::Point2::new(x, y))
+                    .collect(),
+                vec![1.0; 3],
+            )
+            .expect("a net");
+            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+            Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some((
+                    Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
+                    (iv0(0.0), iv0(1.0)),
+                )),
+                ends,
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
+                }],
+            }
+        };
+        let first = rim(
+            30,
+            [vertex(2), vertex(1)],
+            [(0.2, 0.5), (0.35, 0.5), (0.5, 0.5)],
+        );
+        for (far, lean) in [
+            ([(0.5, 0.5), (0.65, 0.5), (0.8, 0.7)], Lean::Undecided),
+            ([(0.5, 0.5), (0.5, 0.65), (0.7, 0.8)], Lean::Decided),
+        ] {
+            let second = rim(31, [vertex(1), vertex(3)], far);
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![first.clone(), second.clone()],
+                vertices: BTreeMap::from([
+                    (vertex(1), on(0.5, 0.5)),
+                    (vertex(2), on(0.2, 0.5)),
+                    (vertex(3), on(far[2].0, far[2].1)),
+                ]),
+                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+                outer: None,
+                facts: None,
+            };
+            assert_eq!(
+                corner_lean(&s, &b, vertex(1), &first, &second, band()),
+                Some(lean),
+                "leaving toward {:?}",
+                far[2]
+            );
+        }
+    }
+
     /// **Two chart points a diagonal gap apart are one vertex only where
     /// the sum of the levered gaps is within the band** ([`on_vertex`]).
     /// On [`skewed_net`] at `θ = 0.2` the two axes nearly agree, so a

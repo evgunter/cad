@@ -574,6 +574,90 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
     }
 }
 
+/// **A net image read at a point holds its derivative there**: a
+/// general image with a crease (a double knot at degree 2) at `0.4`,
+/// read at an interior point, at the crease and at the domain's end, at
+/// both scalars, and a projected net on a plane's chart read at a break
+/// and at its knot. At a point away from a crease the box is the one
+/// derivative, within a one-sided chord's slope of it; at the crease it
+/// holds the slope of a chord on either side, which differ. Red if a
+/// point is read as a stretch of no width (`NetUnbounded`), or by one
+/// side alone.
+#[test]
+fn a_net_image_read_at_a_point_holds_its_derivative_there() {
+    const H: f64 = 1e-7;
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(0.5, 1.0),
+        Point2::new(1.0, 0.8),
+        Point2::new(1.6, 0.1),
+        Point2::new(2.0, 0.6),
+    ];
+    let net = Arc::new(geom::NurbsCurve2::new(kv, pts, vec![1.0, 2.0, 1.0, 0.5, 1.0]).unwrap());
+    let image = Pcurve::General(Arc::clone(&net));
+    let wide = Pcurve::General(Arc::new(net.map_scalar(Interval::from_f64)));
+    let slope = |a: f64, b: f64| {
+        let (p, q) = (net.eval_at(a), net.eval_at(b));
+        [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
+    };
+    let holds = |what: &str, w: [(f64, f64); 2], s: [f64; 2], slack: f64| {
+        for (axis, (r, x)) in w.iter().zip(s).enumerate() {
+            assert!(
+                r.0 - slack <= x && x <= r.1 + slack,
+                "{what}: axis {axis}'s slope {x} in {r:?}"
+            );
+        }
+    };
+    for (t, crease) in [(0.2, false), (0.4, true), (1.0, false)] {
+        let below = slope(t - H, t);
+        let above = (t < 1.0).then(|| slope(t, t + H));
+        for (scalar, read) in [
+            ("f64", at_f64(&image)(t, t)),
+            ("Interval", at_interval(&wide)(t, t)),
+        ] {
+            let what = format!("{scalar} at {t}");
+            let w = read.unwrap_or_else(|e| panic!("{what}: a point is read: {e:?}"));
+            holds(&what, w, below, 1e-5);
+            if let Some(above) = above {
+                holds(&what, w, above, 1e-5);
+            }
+            if !crease {
+                for (axis, r) in w.iter().enumerate() {
+                    assert!(
+                        r.1 - r.0 <= 1e-12,
+                        "{what}: axis {axis} is one value: {r:?}"
+                    );
+                }
+            }
+        }
+        if let (true, Some(above)) = (crease, above) {
+            assert!(
+                (below[0] - above[0]).abs() > 0.1,
+                "the two sides' slopes differ at the crease: {below:?} {above:?}"
+            );
+        }
+    }
+    let turning = turning_net(&[1.0, 1.0, 20.0, 1.0]);
+    let plane = projected_on(
+        ProjectedChart::Plane,
+        FramedCarrier::Net(Arc::clone(&turning)),
+        &[0.0, 0.3, 1.0],
+        &[0, 0],
+    );
+    for t in [0.3, 0.5] {
+        let w = at_f64(&plane)(t, t)
+            .unwrap_or_else(|e| panic!("a projected net at {t} is read: {e:?}"));
+        let chord = |a: f64, b: f64| {
+            let p = plane.eval(a);
+            let q = plane.eval(b);
+            [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
+        };
+        holds(&format!("projected at {t}"), w, chord(t - H, t), 1e-4);
+        holds(&format!("projected at {t}"), w, chord(t, t + H), 1e-4);
+    }
+}
+
 /// An ellipse about every chart's axis, `centre + a·cos t + b·sin t`,
 /// `t ∈ [−π/4, 7π/4]`: a whole turn of azimuth, clear of the axis and of
 /// a torus's core circle of radius `0.3`.
