@@ -4075,7 +4075,7 @@ fn singular_ends(
                 .collect(),
             )
         }
-        Surface::Nurbs(_) | Surface::Approx(_) if false => {
+        Surface::Nurbs(_) | Surface::Approx(_) => {
             let Some(net) = surface.spline_chart() else {
                 return Some(Vec::new());
             };
@@ -4086,6 +4086,7 @@ fn singular_ends(
             let ends: Vec<SingularEnd> = collapsed_sides(net)
                 .into_iter()
                 .filter(|&(_, point)| held(point))
+                .filter(|(side, _)| side.fixed == geom_brep::ssi::ChartAxis::V)
                 .map(|(side, point)| {
                     let axis = Axis::from(side.fixed);
                     let low = side.end == ChartEnd::Low;
