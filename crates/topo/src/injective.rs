@@ -8778,7 +8778,9 @@ impl ChartCurve {
 
     /// [`Self::rate`], a point of `t` read from `side` where one is given
     /// (`geom_brep::Pcurve::rate_from`): at a crease, the one direction
-    /// the curve leaves the point in toward that side.
+    /// the curve leaves the point in toward that side. A lapped part of a
+    /// point whose shift by whole laps widens it is no point, and reads
+    /// [`Self::rate`]'s hull over it: sound, and wider.
     fn rate_from(&self, axis: Axis, t: Interval, side: Option<geom::ParamSide>) -> Interval {
         let lap_rate = |row_t: Interval| -> Option<[Interval; 2]> {
             let (lo, hi) = (row_t.lo(), row_t.hi());
@@ -12048,6 +12050,9 @@ fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
 /// **A chart curve's tangent at its end `end`, away from it**, read over
 /// the end's parameter interval `t`: at a point, from the side the edge
 /// lies on, so a crease of the row there reads the edge's own direction.
+/// An end a ulp short of a crease knot is inside one span, and reads that
+/// span's derivative from either side: the true one at `t`, the kink a
+/// ulp on, as the hull of both sides reads it too.
 fn tangent_away(c: &ChartCurve, end: End, t: Interval) -> [Interval; 2] {
     let away = at(end.away());
     [Axis::U, Axis::V].map(|axis| c.rate_from(axis, t, Some(end.side())) * away)
@@ -28827,10 +28832,14 @@ mod presentation_rows {
     /// first edge is its restriction to `[0, 0.5]`, the second to
     /// `[0.5, 1]`, each reading the whole net as its row. Each edge's
     /// tangent at the crease is its own side's, so the right angle there
-    /// is decided. Red if an end's tangent is the hull of both sides:
-    /// each then holds both directions, so the lean is not decided (at
-    /// this right angle the hull holds a zero tangent, and there is no
-    /// lean at all).
+    /// is decided, and each tangent away from the vertex is its own
+    /// edge's: the first's back along `−u`, the second's on along `+v`.
+    /// Red if an end's tangent is the hull of both sides (each then holds
+    /// both directions, so the lean is not decided: at this right angle
+    /// the hull holds a zero tangent, and there is no lean at all), and
+    /// red if an end reads the side its edge does not lie on (each
+    /// tangent is then the other edge's, and the lean's sign flips,
+    /// which [`corner_lean`] alone does not see).
     #[test]
     fn two_restrictions_of_one_net_lean_at_its_crease_by_their_own_sides() {
         let s = skewed_net(core::f64::consts::FRAC_PI_2);
@@ -28883,6 +28892,22 @@ mod presentation_rows {
             corner_lean(&s, &b, vertex(1), &first, &second, band()),
             Some(Lean::Decided),
             "the crease's right angle is read on each edge's own side"
+        );
+        let chart = |r: &Rim| r.uses[0].curve.clone().expect("a chart curve");
+        let away = [
+            tangent_away(&chart(&first), End::Finish, iv0(0.5)),
+            tangent_away(&chart(&second), End::Start, iv0(0.5)),
+        ];
+        let near = |x: Interval, to: f64| (x.lo() - to).abs() < 1e-9 && (x.hi() - to).abs() < 1e-9;
+        assert!(
+            near(away[0][0], -0.6) && near(away[0][1], 0.0),
+            "the first edge leaves the vertex back along -u: {:?}",
+            away[0]
+        );
+        assert!(
+            near(away[1][0], 0.0) && near(away[1][1], 0.6),
+            "the second edge leaves the vertex on along +v: {:?}",
+            away[1]
         );
     }
 

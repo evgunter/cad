@@ -177,8 +177,8 @@ impl<T: SpanLocate> Pcurve<T> {
     /// with an end exactly on an interior break between its pieces can
     /// read the neighbouring piece at that one point (at `f64` a break
     /// is the start of the piece after it, so a span ending on one does),
-    /// and then its box holds the derivative there from past the span's
-    /// end too.
+    /// and then, read with no side as every span is, its box holds the
+    /// derivative there from both sides, past the span's end too.
     pub fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
         self.rate_box_sided(t0, t1, None)
     }

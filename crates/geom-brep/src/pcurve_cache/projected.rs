@@ -159,7 +159,9 @@
 //! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
 //! span overlaps. At `f64` a break is the start of the piece after it,
 //! so a span ending exactly on an interior break reads that piece at the
-//! one point too, and its box holds the derivative there from both sides.
+//! one point too. A span is read with no side, so that point's box holds
+//! the derivative there from both sides; only a point read from a side
+//! (`Pcurve::rate_from`) reads one.
 //!
 //! # An end on the pole
 //!
@@ -1382,7 +1384,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// A net read at a point is read from `side`, or from both sides with
     /// none (`rate::point_rate`); a span with an end exactly on an
     /// interior break can read the neighbouring piece at that one point,
-    /// from both sides.
+    /// from both sides where no side is given (a span is always read with
+    /// none).
     pub(super) fn rate_box(
         &self,
         t0: T,
