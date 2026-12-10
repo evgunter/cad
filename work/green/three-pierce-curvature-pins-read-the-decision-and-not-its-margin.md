@@ -36,3 +36,12 @@ and read no margin, so an `Invalid` charge passes them:
 Each reads its escalation through `in_band_on` (margin to three
 figures and band, measured on a hosted probe at the ε it pins), or
 says why the decision alone is the claim.
+
+## The wider class, unread
+
+A second pass for pins that read an escalation by its predicate name
+(`diag.predicate`, `.predicate ==`, `predicate: Some("`) hits 71 files
+under `crates/sweep/tests` (2026-12-09). They pin predicates other than
+the sector side's, and each may hold an `Invalid` margin the same way.
+They were not read one by one. Whoever takes this row sizes that class
+first: grep it, and keep only the pins that read no margin.
