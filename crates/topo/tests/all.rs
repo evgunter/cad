@@ -321,6 +321,8 @@ mod review_cleave_farplane;
 mod review_cleave_nurbs_lane;
 #[path = "review_intent_census_r1_probes.rs"]
 mod review_intent_census_r1_probes;
+#[path = "review_8925_probes.rs"]
+mod review_8925_probes;
 #[path = "review_m1_pr5.rs"]
 mod review_m1_pr5;
 #[path = "review_m2_pr3.rs"]

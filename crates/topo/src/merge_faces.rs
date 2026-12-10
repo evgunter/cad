@@ -2162,6 +2162,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         if let Err(errors) = validate_closed(self) {
             return Err(MergeCoplanarError::InputNotClosed { errors });
         }
+        // Review mutant M2: the glue's classes act alone first, then the
+        // merge reads what they left.
+        if !glued.is_empty() && std::env::var_os("RV8925_M2").is_some() {
+            let band = Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?;
+            for class in glued {
+                if let Some(token) = self
+                    .class_token(&[], &[class.as_slice()], band)
+                    .map_err(|refusal| MergeCoplanarError::ClassUnheld { refusal })?
+                {
+                    self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+                        .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
+                }
+            }
+            return self.merge_coplanar_faces_staged(tol, join, &[]);
+        }
         let ctx = MergeCtx {
             band: Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?,
         };

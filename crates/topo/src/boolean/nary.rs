@@ -807,6 +807,8 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         Some(verdicts) => one_description_per_class(members, verdicts, tol).map_err(refused)?,
         None => Vec::new(),
     };
+    // Review mutant M5: the classes are read (and refuse) but no member is re-charted.
+    let worn = if std::env::var_os("RV8925_M5").is_some() { Vec::new() } else { worn };
     let members: Vec<NaryMember<'_, T>> = members
         .iter()
         .enumerate()
@@ -1012,6 +1014,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
         match crate::one_record::mint_across(&bodies, class, band) {
             Ok(Some(a)) => across.push(a),
             Ok(None) => {}
+            Err(_) if std::env::var_os("RV8925_M1").is_some() => {}
             Err(unheld) => {
                 return Err(NaryRefusal::Class {
                     kept: unheld.kept,
