@@ -63,6 +63,13 @@ fn kind<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> String {
 }
 
 pub fn start<T>(faces: usize) {
+    set_active(true);
+    trace(&format!(
+        "ASK\t{}\t{}\t{}\n",
+        test_name(),
+        std::any::type_name::<T>(),
+        faces
+    ));
     write(&format!(
         "START\t{}\t{}\t{}\t{}\t{}\n",
         bin(),
@@ -84,6 +91,8 @@ pub fn held<T>(records: usize) {
 }
 
 pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64) {
+    trace(&format!("ASKEND\t{secs:.3}\t{:?}\n", r.receipt));
+    set_active(false);
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
         Embedding::Crosses(c) => (
@@ -122,4 +131,70 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
         kinds.join("/"),
         ties(),
     ));
+}
+
+thread_local! {
+    static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static OUT: std::cell::RefCell<Option<std::io::BufWriter<std::fs::File>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// MEASUREMENT ONLY (spring-pairs): whether the walk is inside the
+/// gate's ask, so its cell pairs are traced.
+pub fn active() -> bool {
+    ACTIVE.with(std::cell::Cell::get)
+}
+
+pub fn set_active(on: bool) {
+    ACTIVE.with(|a| a.set(on));
+    if !on {
+        trace_flush();
+    }
+}
+
+pub fn note_clear() {
+    NOTE.with(|n| n.borrow_mut().clear());
+}
+
+pub fn note(s: &str) {
+    NOTE.with(|n| {
+        let mut n = n.borrow_mut();
+        if !n.is_empty() {
+            n.push('|');
+        }
+        n.push_str(s);
+    });
+}
+
+pub fn note_take() -> String {
+    NOTE.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+
+pub fn trace(line: &str) {
+    let Ok(dir) = std::env::var("CAD_GATE_LOG") else {
+        return;
+    };
+    OUT.with(|o| {
+        let mut o = o.borrow_mut();
+        if o.is_none() {
+            *o = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(format!("{dir}/{}.trace", std::process::id()))
+                .ok()
+                .map(std::io::BufWriter::new);
+        }
+        if let Some(f) = o.as_mut() {
+            let _ = f.write_all(line.as_bytes());
+        }
+    });
+}
+
+pub fn trace_flush() {
+    OUT.with(|o| {
+        if let Some(f) = o.borrow_mut().as_mut() {
+            let _ = f.flush();
+        }
+    });
 }

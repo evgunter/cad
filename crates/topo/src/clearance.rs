@@ -2070,6 +2070,9 @@ impl Walk {
             CellBudget::Resolution
         };
         self.receipt.refused += 1;
+        if crate::gate_measure::active() {
+            crate::gate_measure::note(&format!("stop={bound:?}"));
+        }
         Err(bound)
     }
 }
@@ -2097,12 +2100,44 @@ fn walk<T: Real, Q: Question<T>>(
         next: Vec::new(),
     };
     let mut deepest = 0;
+    let tr = crate::gate_measure::active();
+    if tr {
+        crate::gate_measure::trace(&format!(
+            "WALK\t{}\t{}\n",
+            frontier.len(),
+            budgets.max_cell_pairs
+        ));
+        for (k, x) in wa.iter().enumerate() {
+            crate::gate_measure::trace(&format!(
+                "WIN\ta\t{k}\t{:?}\t{:e}\t{:e}\t{:e}\t{:e}\n",
+                x.face, x.u.0, x.u.1, x.v.0, x.v.1
+            ));
+        }
+    }
     while !frontier.is_empty() {
+        if tr {
+            let r = &w.receipt;
+            crate::gate_measure::trace(&format!(
+                "LEVEL\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                frontier.len(),
+                r.discharged,
+                r.violated,
+                r.refused,
+                r.splits,
+                r.certified
+            ));
+        }
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
         // is started.
         let r = &w.receipt;
         if r.discharged + r.violated + r.refused + frontier.len() > budgets.max_cell_pairs {
+            if tr {
+                crate::gate_measure::trace("OVERFLOW\n");
+                for t in &frontier {
+                    trace_task(t, wa, wb, "unexamined", "");
+                }
+            }
             q.overflow(&mut w.receipt, frontier);
             break;
         }
@@ -2117,14 +2152,91 @@ fn walk<T: Real, Q: Question<T>>(
                 continue;
             };
             deepest = deepest.max(task.pair.depth);
-            if q.pair(&mut w, task, x, y).is_break() {
+            let before = w.receipt;
+            if tr {
+                crate::gate_measure::note_clear();
+            }
+            let flow = q.pair(&mut w, task, x, y);
+            if tr {
+                let a = w.receipt;
+                let out = if a.splits > before.splits {
+                    "split"
+                } else if a.outside > before.outside {
+                    "outside"
+                } else if a.certified > before.certified {
+                    "cert"
+                } else if a.discharged > before.discharged {
+                    "disch"
+                } else if a.refused > before.refused {
+                    "refused"
+                } else if a.violated > before.violated {
+                    "violated"
+                } else if a.within > before.within {
+                    "within"
+                } else if a.abandoned > before.abandoned {
+                    "abandoned"
+                } else {
+                    "none"
+                };
+                let note = crate::gate_measure::note_take();
+                trace_task(&task, wa, wb, out, &note);
+            }
+            if flow.is_break() {
+                if tr {
+                    crate::gate_measure::trace("BREAK\n");
+                    crate::gate_measure::trace_flush();
+                }
                 w.receipt.abandoned += w.left + w.next.len();
                 return (w.receipt, deepest);
             }
         }
         frontier = core::mem::take(&mut w.next);
     }
+    if tr {
+        crate::gate_measure::trace(&format!("WALKEND\t{:?}\n", w.receipt));
+        crate::gate_measure::trace_flush();
+    }
     (w.receipt, deepest)
+}
+
+/// MEASUREMENT ONLY (spring-pairs): one traced cell pair.
+fn trace_task<T: Real>(
+    t: &Task,
+    wa: &[Window<'_, T>],
+    wb: &[Window<'_, T>],
+    out: &str,
+    note: &str,
+) {
+    let (Some(x), Some(y)) = (wa.get(t.i), wb.get(t.j)) else {
+        return;
+    };
+    let p = &t.pair;
+    let sep = separation(&p.a.enc, &p.b.enc);
+    let da = diameter(&cell_box(&p.a.enc));
+    let db = diameter(&cell_box(&p.b.enc));
+    crate::gate_measure::trace(&format!(
+        "T\t{}\t{}\t{}\t{:?}\t{:?}\t{:.9e}\t{:.9e}\t{:.9e}\t{:.9e}\t{:.9e}\t{:.9e}\t{:.9e}\t{:.9e}\t{}\t{:.4e}\t{:.4e}\t{:.4e}\t{:.4e}\t{}\t{}\n",
+        p.depth,
+        t.i,
+        t.j,
+        x.face,
+        y.face,
+        p.a.u.0,
+        p.a.u.1,
+        p.a.v.0,
+        p.a.v.1,
+        p.b.u.0,
+        p.b.u.1,
+        p.b.v.0,
+        p.b.v.1,
+        u8::from(x.face == y.face && p.a.same_cell(&p.b)),
+        sep.lo(),
+        sep.hi(),
+        da,
+        db,
+        out,
+        note
+    ));
 }
 
 /// **What a refusal of the lower bound does to the walk.**
@@ -2505,6 +2617,15 @@ where
                     s
                 }
             };
+            if crate::gate_measure::active() {
+                crate::gate_measure::note(&format!(
+                    "meet={} sh={} apart={} along={:?}",
+                    u8::from(meet),
+                    sh.len(),
+                    u8::from(apart),
+                    along
+                ));
+            }
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -2578,6 +2699,13 @@ where
                         shared,
                         refine,
                     } => {
+                        if crate::gate_measure::active() {
+                            crate::gate_measure::note(&format!(
+                                "near={} arm={arm:?} refine={:?}",
+                                u8::from(near.is_some()),
+                                refine.map(|w| matches!(w, Which::Second))
+                            ));
+                        }
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of
@@ -2774,6 +2902,13 @@ where
         } else {
             Axes::Relative
         };
+        if crate::gate_measure::active() {
+            crate::gate_measure::note(&format!(
+                "dist below={} above={}",
+                u8::from(split.below),
+                u8::from(split.above)
+            ));
+        }
         let task = Task {
             open: split,
             ..task
