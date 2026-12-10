@@ -13,7 +13,9 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 ///
 /// Contract for a closed input body: the value is **the mesh of a
 /// solid** — it carries triangles, every [`FacePatch`] carries some,
-/// and the triangle set is a closed, consistently wound 2-manifold.
+/// and every edge of the triangle set is a side of exactly two triangles
+/// traversing it in opposite directions: closed and consistently wound
+/// at every edge, with no claim about the fan at a vertex.
 /// Closure comes by construction: patches of adjacent faces share the
 /// same position indices along their common boundary polylines.
 /// Emptiness is part of the contract rather than a consequence of it —

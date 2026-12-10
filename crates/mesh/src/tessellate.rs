@@ -146,9 +146,7 @@ impl Patch {
 
 /// Tessellates a closed body into a watertight [`Mesh`] within the
 /// chordal tolerance `chordal` (δ, meters) of its exact surfaces —
-/// watertight as [`crate::validate::check_mesh`] reads it, which a body
-/// with two coincident edges between one vertex pair does not yet meet
-/// (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+/// watertight as [`crate::validate::check_mesh`] reads it.
 ///
 /// δ is a per-call display/export parameter, deliberately not the
 /// kernel ε — see the crate docs for the distinction, the
@@ -796,17 +794,25 @@ fn tessellate_impl(
 /// below `shared_below`), so the census reads those sides and nothing
 /// else: its footprint is the cross-face question, where `check_mesh`
 /// reads every edge of every patch, overwhelmingly patch-interior ones,
-/// and re-checks winding and degeneracy, which are other rows' classes.
-/// It reads ids and counts, no tolerance.
+/// and re-checks degeneracy, which is another row's class. It reads ids
+/// and counts, no tolerance.
 ///
-/// A side of more than two triangles per chord carrying it is an edge
-/// that is not manifold. The census split such a side in every patch that
-/// has it inside (two of its triangles on it) before they were placed
-/// (`crate::join::census`); a chord's side is used once by each face
-/// along it; and a face that uses a side past twice refused at the census
-/// (`TessellateError::Triangulation`). So one here is a lane's or the
-/// join's own bug, observable in this branch: it panics
+/// Each such side must be what `check_mesh` asks of every edge: a side of
+/// exactly two triangles, which traverse it in opposite directions
+/// ([`unmatched_side`]). The chord pass gives each edge of the body its
+/// own chord segments, no two edges one segment (`crate::chords`, the
+/// coincident-end floor); each face along an edge uses each of its
+/// segments once, and a seam's one face twice, once each way; the census
+/// split every side two patches had inside (`crate::join::census`); and a
+/// face that uses a side past twice refused there
+/// (`TessellateError::Triangulation`). So a side that fails here is a
+/// lane's or the join's own bug, or a face that emitted the segment under
+/// other ids or not at all (issue 897): it panics, in every profile
 /// (`[failure.taxonomy]`, row 4).
+///
+/// The input is a closed solid ([`tessellate`]'s contract, which it does
+/// not re-validate): on an open body a chord no second face uses is a
+/// side of one triangle, and this panics on it.
 fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
     let polylines: Vec<&[u32]> = mesh
         .boundaries
@@ -818,37 +824,23 @@ fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
         mesh.patches.iter().map(|p| p.triangles.as_slice()),
         shared_below,
     );
-    if let Some((side, uses)) = overused_side(&uses) {
+    if let Some((side, (n, balance))) = unmatched_side(&uses) {
         unreachable!(
-            "side {side:?} is an edge of {uses} triangles of faces {:?} after the join split \
-             every side two patches had inside, and each face uses a chord of its own \
-             boundary once",
+            "side {side:?} is an edge of {n} triangles of faces {:?} with direction balance \
+             {balance}, not two triangles traversing it in opposite directions, after the join \
+             split every side two patches had inside. Known causes: a face used the side past \
+             its share, the faces meeting on that edge emitted the segment under different ids, \
+             or a face there emitted no triangle along it (issue 897)",
             faces_using(&mesh, side)
-        );
-    }
-    // D2 addendum row 5: a shared boundary the two adjacent faces failed
-    // to identify with each other leaves each side's copy short of two
-    // uses per chord, which `trimmed`'s per-patch re-derivation cannot see
-    // (issue 897). Debug builds re-derive it here, over the same counts.
-    #[cfg(debug_assertions)]
-    {
-        let bad = unpaired_chord_segment(&uses);
-        debug_assert!(
-            bad.is_none(),
-            "chord segment {:?} is an edge of {} face triangles, not two per chord \
-             carrying it. The census counts and cannot say why. Known causes: the faces meeting on that edge \
-             emitted the segment under different ids, or a face there emitted no \
-             triangle along it (issue 897)",
-            bad.map(|(e, _)| e),
-            bad.map_or(0, |(_, n)| n)
         );
     }
     mesh
 }
 
 /// **The triangle uses of every side between two shared ids**, across
-/// the patches, with the chords carrying each side as a segment: per
-/// side, `(chords, uses)`.
+/// the patches, every chord segment among them used or not: per side,
+/// `(uses, balance)`, the balance `+1` for each use from its lesser id to
+/// its greater and `−1` for each the other way.
 ///
 /// `shared_below` is the first id minted after the chord pass. Ids are
 /// minted topology-vertices-then-chords-then-per-face-grid (D9's
@@ -861,42 +853,38 @@ fn side_uses<'a>(
     polylines: &[&[u32]],
     patches: impl IntoIterator<Item = &'a [[u32; 3]]>,
     shared_below: u32,
-) -> HashMap<(u32, u32), (usize, usize)> {
-    let mut uses: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
+) -> HashMap<(u32, u32), (usize, i64)> {
+    let mut uses: HashMap<(u32, u32), (usize, i64)> = HashMap::new();
     for ids in polylines {
         for w in ids.windows(2) {
             uses.entry(crate::boundary::edge_key(w[0], w[1]))
-                .or_default()
-                .0 += 1;
+                .or_default();
         }
     }
     for &t in patches.into_iter().flatten() {
-        for (a, b) in crate::boundary::sides(t) {
-            // `a < b` (`edge_key`): both ends are shared when `b` is.
-            if b < shared_below {
-                uses.entry((a, b)).or_default().1 += 1;
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            let side = crate::boundary::edge_key(a, b);
+            // `side.0 < side.1`: both ends are shared when `side.1` is.
+            if side.1 < shared_below {
+                let u = uses.entry(side).or_default();
+                u.0 += 1;
+                u.1 += if a < b { 1 } else { -1 };
             }
         }
     }
     uses
 }
 
-/// **The least side used by more than two triangles per chord carrying
-/// it** (two where no chord carries it), with its use count.
-///
-/// A chord segment is a side of each face along its edge once, so two
-/// uses per chord; two coincident edges between one vertex pair (two
-/// solids touching along a line) are one id pair carried twice, which
-/// their four faces use four times. That body's mesh is the open
-/// question of
-/// `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`,
-/// and this census leaves it as it was. Any other side is a triangle side
-/// inside a patch, two uses in all: past that, two patches both use it
-/// as an interior edge, or one patch uses it past its own two.
-fn overused_side(uses: &HashMap<(u32, u32), (usize, usize)>) -> Option<((u32, u32), usize)> {
+/// **The least side that is not two triangles traversing it in opposite
+/// directions**, with its use count and direction balance: what
+/// `check_mesh` refuses as a boundary edge (one use), an edge that is
+/// not manifold (three or more) or mismatched winding (two the same
+/// way), and a chord segment no triangle uses (none).
+fn unmatched_side(uses: &HashMap<(u32, u32), (usize, i64)>) -> Option<((u32, u32), (usize, i64))> {
     uses.iter()
-        .filter(|&(_, &(chords, n))| crate::join::overused(n, chords))
-        .map(|(&side, &(_, n))| (side, n))
+        .filter(|&(_, &(n, balance))| n != 2 || balance != 0)
+        .map(|(&side, &u)| (side, u))
         .min()
 }
 
@@ -914,101 +902,27 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
         .collect()
 }
 
-/// The least chord segment used by fewer than two face triangles per
-/// chord carrying it, if any: the cross-face identification
-/// re-derivation (issue 897), on [`side_uses`]' counts.
-///
-/// Every edge of the body carries a chord polyline whose segments the
-/// two faces meeting on that edge both insert as CDT constraints, so
-/// each segment is a triangle edge twice per chord carrying it: once
-/// per side, or twice within one patch where a `Seam` edge is traversed
-/// both ways by the same face. A use past that is [`overused_side`]'s,
-/// a panic before this runs.
-///
-/// A count of 1 on a single chord is the class this guard exists for —
-/// the two sides emitted the segment under DIFFERENT ids, so neither
-/// copy pairs up. A face that emits no triangle along the segment leaves
-/// 1 (its neighbour's) or 0 too. The count cannot tell causes apart, so
-/// the report states the count, the expected two per chord, and the
-/// causes known — without claiming the list is complete.
-///
-/// **PRECONDITION: the body is CLOSED, and that is the caller's, not
-/// this census's.** [`tessellate`]'s contract says the input is a
-/// closed solid at rest and that it does not re-validate; it never
-/// calls `topo::validate_closed`. On an OPEN body — a tier-1-legal
-/// scaffolding strut, say, which `topo::validate` accepts and
-/// `validate_closed` rejects — a chord polyline exists that no face
-/// triangle can use twice, and this census reports it. That firing is
-/// a broken PRECONDITION, not the D2-row-5 kernel bug the assert is
-/// worded for. It stays a `debug_assert` on that basis: the
-/// precondition is documented at the door, an open body is already
-/// outside what `tessellate` promises anything about, and no shipped
-/// build is made to panic by it that was not already garbage-in.
-///
-/// **No closed body is known to reach it.** A closed body one of whose
-/// curved faces lifts to a zero-width domain would emit nothing for
-/// that face and fire this census, and every such body measured is
-/// answered before it (`mesh/tests/loops_with_no_rim.rs`,
-/// `mesh/tests/the_one_face_ball.rs`): a rimless loop that winds its
-/// chart refuses `DomainUnread { OuterOpen }` and one with no stored row
-/// `DomainUnread { Gap }` (the torus face bounded by one meridian
-/// circle and the one-generator cylinder,
-/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_at_the_lifts_door`),
-/// a slit on two coincident edges refuses `DomainUnread`
-/// (`two_coincident_edges_have_no_lift_for_the_walk_to_read`), a slit face
-/// between the one-face ball's tips refuses `SelfTouchingTrimLoop`
-/// (`a_slit_between_the_tips_is_not_the_strip`), a planar lamina bounded
-/// by two coincident edges refuses `BoundaryBoundsNoRegion`
-/// (`mesh/tests/faces_that_bound_no_region.rs`), and the one-face ball,
-/// its wrap edge whole or split, meshes as the ball
-/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A
-/// lift that put the wrap edge's two sides on one column again is what
-/// this census would catch.
-///
-/// **The route is documented, not demonstrated, and the difference is
-/// recorded rather than glossed.** A reviewer's probe
-/// (`r2_mesh6_probes::r2_scaffold_strut_body_through_tessellate`)
-/// mints the strut body through the Euler doors and calls
-/// [`tessellate`] on it; the call refuses EARLIER and typed —
-/// `UnsupportedSurface`, because faces assembled that way carry no
-/// surface description — so the census is never reached and no open
-/// body is yet known to reach it. The probe is kept as the record of
-/// that attempt: it pins where the door actually stops, which is the
-/// honest state of the precondition claim.
-#[cfg(debug_assertions)]
-fn unpaired_chord_segment(
-    uses: &HashMap<(u32, u32), (usize, usize)>,
-) -> Option<((u32, u32), usize)> {
-    uses.iter()
-        .filter(|&(_, &(chords, n))| chords > 0 && n < 2 * chords)
-        .map(|(&side, &(_, n))| (side, n))
-        .min()
-}
-
-// GATED ON THE GUARD IT TESTS: every row here calls
-// `unpaired_chord_segment`, which
-// is `#[cfg(debug_assertions)]`, so with debug-assertions OFF the
-// subject does not exist and neither should the rows. Without this the
-// lib test target fails to COMPILE in that configuration.
-#[cfg(all(test, debug_assertions))]
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    //! The cross-face identification census (issue 897), red first.
+    //! The side census where the patches join: every side between two
+    //! shared ids is two triangles traversing it in opposite directions,
+    //! or the join panics, on every profile.
     //!
-    //! The class is the one the per-patch re-derivation in `trimmed`
-    //! cannot see by construction: each patch is internally consistent
-    //! — every one of its own edges used at most twice — and the
-    //! failure is only visible when the two patches are read together.
-    //! The rows below build exactly that mesh.
+    //! Its cross-face half (issue 897) is the class the per-patch
+    //! re-derivation in `trimmed` cannot see by construction: each patch
+    //! is internally consistent — every one of its own edges used at most
+    //! twice — and the failure is only visible when the two patches are
+    //! read together. The rows below build exactly that mesh.
 
     use super::*;
 
-    fn unpaired(
+    fn unmatched(
         poly: &[&[u32]],
         patches: &[&[[u32; 3]]],
         mark: u32,
-    ) -> Option<((u32, u32), usize)> {
-        unpaired_chord_segment(&side_uses(poly, patches.iter().copied(), mark))
+    ) -> Option<((u32, u32), (usize, i64))> {
+        unmatched_side(&side_uses(poly, patches.iter().copied(), mark))
     }
 
     /// Every edge use within one patch, so a row can show the patch is
@@ -1030,70 +944,133 @@ mod tests {
         let poly: [&[u32]; 1] = [&[0, 1, 2]];
         let tris = [[0, 1, 9], [1, 2, 9], [1, 0, 10], [2, 1, 10]];
         assert_eq!(
-            unpaired(&poly, &[&tris], 3),
+            unmatched(&poly, &[&tris], 3),
             None,
             "two faces that identified the boundary leave every segment at two uses"
         );
     }
 
     #[test]
-    fn two_coincident_chords_on_one_id_pair_pair_up_at_four_uses() {
-        // Two straight edges between vertices 0 and 1 (solids touching
-        // along a line): four faces, one use each. Three is a face that
-        // emitted nothing along it.
+    fn two_coincident_edges_on_their_own_chord_points_pair_up() {
+        // Two edges between vertices 0 and 1, each chorded through a
+        // point of its own (2 and 3), each the edge of two faces: every
+        // segment is two triangles', one each way.
+        let poly: [&[u32]; 2] = [&[0, 2, 1], &[0, 3, 1]];
+        let tris = [
+            [0, 2, 9],
+            [2, 1, 9],
+            [2, 0, 10],
+            [1, 2, 10],
+            [0, 3, 11],
+            [3, 1, 11],
+            [3, 0, 12],
+            [1, 3, 12],
+        ];
+        assert_eq!(unmatched(&poly, &[&tris], 4), None);
+    }
+
+    #[test]
+    fn one_id_pair_carried_by_two_chords_is_an_edge_of_four_triangles() {
+        // Two edges between vertices 0 and 1 chorded to the one segment
+        // 0-1: its four faces use it four times, balanced, which
+        // `check_mesh` refuses as an edge that is not manifold.
         let poly: [&[u32]; 2] = [&[0, 1], &[0, 1]];
         let tris = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12]];
-        assert_eq!(unpaired(&poly, &[&tris], 2), None);
-        assert_eq!(
-            unpaired(&poly, &[&tris[..3]], 2),
-            Some(((0, 1), 3)),
-            "a face missing along a doubled chord is caught"
-        );
+        assert_eq!(unmatched(&poly, &[&tris], 2), Some(((0, 1), (4, 0))));
+    }
+
+    #[test]
+    fn two_uses_the_same_way_are_a_mismatched_winding() {
+        let poly: [&[u32]; 1] = [&[0, 1]];
+        let tris = [[0, 1, 9], [0, 1, 10]];
+        assert_eq!(unmatched(&poly, &[&tris], 2), Some(((0, 1), (2, 2))));
     }
 
     #[test]
     fn a_seam_edge_traversed_twice_by_one_face_pairs_up() {
-        // The full-2π case: ONE patch supplies both uses. The census
-        // counts uses, not sides, which is what makes this legal.
+        // The full-2π case: ONE patch supplies both uses, one each way.
         let poly: [&[u32]; 1] = [&[0, 1]];
         let tris = [[0, 1, 9], [1, 0, 10]];
-        assert_eq!(unpaired(&poly, &[&tris], 2), None);
+        assert_eq!(unmatched(&poly, &[&tris], 2), None);
     }
 
     #[test]
     fn a_boundary_the_second_face_renumbered_is_caught() {
-        // RED FIRST. The second face emits the same chord points under
-        // its own ids (3, 4, 5) instead of the shared 0, 1, 2 — the
-        // cross-face identification failure. Both patches stay
-        // internally consistent, so nothing per-patch can see it.
+        // The second face emits the same chord points under its own ids
+        // (3, 4, 5) instead of the shared 0, 1, 2 — the cross-face
+        // identification failure. Both patches stay internally
+        // consistent, so nothing per-patch can see it.
         let a = [[0, 1, 9], [1, 2, 9]];
         let b = [[4, 3, 10], [5, 4, 10]];
         assert!(per_patch_max_use(&a) <= 2, "patch A is internally clean");
         assert!(per_patch_max_use(&b) <= 2, "patch B is internally clean");
         let poly: [&[u32]; 1] = [&[0, 1, 2]];
-        let bad = unpaired(&poly, &[&a, &b], 9);
+        let bad = unmatched(&poly, &[&a, &b], 9);
         assert!(
-            matches!(bad, Some((_, 1))),
+            matches!(bad, Some((_, (1, _)))),
             "an unidentified shared boundary leaves each side's copy at ONE use, got {bad:?}"
         );
     }
 
     #[test]
     fn a_segment_no_face_emitted_at_all_is_caught() {
-        // The other side of `n != 2`: a hole rather than a mismatch.
         let poly: [&[u32]; 1] = [&[0, 1]];
-        assert_eq!(unpaired(&poly, &[&[]], 2), Some(((0, 1), 0)));
+        assert_eq!(unmatched(&poly, &[&[]], 2), Some(((0, 1), (0, 0))));
     }
 
     #[test]
-    fn ids_at_or_above_the_mark_are_never_probed() {
-        // The mark is what keeps the scan an integer compare on grid
-        // edges. Below it the same pair IS probed and counted, so the
-        // two halves of the row differ only in the mark.
-        let poly: [&[u32]; 1] = [&[0, 1]];
-        let tris = [[0, 1, 9]];
-        assert_eq!(unpaired(&poly, &[&tris], 1), Some(((0, 1), 0)));
-        assert_eq!(unpaired(&poly, &[&tris], 2), Some(((0, 1), 1)));
+    fn two_faces_using_one_chord_of_a_chain_as_an_interior_edge_overuse_it() {
+        // Chain 0-1-2-3 between two faces, each with no interior point:
+        // both triangulate the four points with the diagonal 0-2, which
+        // each patch uses twice, as any interior edge. Every chord
+        // segment is used once a side.
+        let a = [[0, 1, 2], [0, 2, 3]];
+        let b = [[2, 1, 0], [3, 2, 0]];
+        let poly: [&[u32]; 1] = [&[0, 1, 2, 3]];
+        assert_eq!(unmatched(&poly, &[&a, &b], 4), Some(((0, 2), (4, 0))));
+        // With the second face on the other diagonal, every side is two
+        // triangles', one each way.
+        let c = [[3, 1, 0], [3, 2, 1]];
+        assert_eq!(unmatched(&poly, &[&a, &c], 4), None);
+    }
+
+    #[test]
+    fn a_side_with_a_private_end_is_never_counted() {
+        // Three triangles on 0-9 are one patch's own business at mark 9,
+        // and an overuse at mark 10. Below the mark the same pair IS
+        // counted, so the two halves differ only in the mark.
+        let tris = [[0, 9, 10], [9, 0, 11], [0, 9, 12]];
+        assert_eq!(unmatched(&[], &[&tris], 9), None);
+        assert_eq!(unmatched(&[], &[&tris], 10), Some(((0, 9), (3, 1))));
+    }
+
+    /// **A body's own patches join; with one face's triangles copied
+    /// into another patch, the join panics.** The cube's mesh as
+    /// `tessellate` makes it, its patches handed to the join with a second
+    /// copy of the first face's triangles in the second face's patch: each
+    /// side of those triangles is then a side of more than two triangles,
+    /// which no split left and no lane makes.
+    #[test]
+    #[should_panic(expected = "after the join split every side two patches had inside")]
+    fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
+        let tol = geom_core::Tol::witness();
+        let body = sweep::test_support::cube::<f64>(1.0, tol);
+        let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
+        let shared_below = 1 + mesh
+            .boundaries
+            .iter()
+            .flat_map(|b| b.points.iter().copied())
+            .max()
+            .expect("the cube has edges");
+        let mut overused = mesh.clone();
+        let copy = overused.patches[0].triangles.clone();
+        overused.patches[1].triangles.extend(copy);
+        let joined_own = joined(mesh, shared_below);
+        assert!(
+            !joined_own.patches.is_empty(),
+            "the cube's own patches join"
+        );
+        let _ = joined(overused, shared_below);
     }
 }
 
@@ -1197,84 +1174,5 @@ mod patch_tests {
             ]],
         };
         assert_eq!(patch.census_ids(&shared), vec![[2, 3, 4]]);
-    }
-
-    mod side_census {
-        //! The side census where the patches join: a side of more than two
-        //! triangles per chord carrying it after the split panics, on every
-        //! profile.
-
-        use super::super::*;
-
-        fn overused(
-            poly: &[&[u32]],
-            patches: &[&[[u32; 3]]],
-            mark: u32,
-        ) -> Option<((u32, u32), usize)> {
-            overused_side(&side_uses(poly, patches.iter().copied(), mark))
-        }
-
-        #[test]
-        fn two_faces_using_one_chord_of_a_chain_as_an_interior_edge_overuse_it() {
-            // Chain 0-1-2-3 between two faces, each with no interior point:
-            // both triangulate the four points with the diagonal 0-2, which
-            // each patch uses twice, as any interior edge. Every chord
-            // segment is used once a side.
-            let a = [[0, 1, 2], [0, 2, 3]];
-            let b = [[2, 1, 0], [3, 2, 0]];
-            let poly: [&[u32]; 1] = [&[0, 1, 2, 3]];
-            assert_eq!(overused(&poly, &[&a, &b], 4), Some(((0, 2), 4)));
-            // With the second face on the other diagonal, every side is two
-            // triangles'.
-            let c = [[3, 1, 0], [3, 2, 1]];
-            assert_eq!(overused(&poly, &[&a, &c], 4), None);
-        }
-
-        #[test]
-        fn two_coincident_chords_on_one_id_pair_are_not_overused_at_four_uses() {
-            let poly: [&[u32]; 2] = [&[0, 1], &[0, 1]];
-            let tris = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12]];
-            assert_eq!(overused(&poly, &[&tris], 2), None);
-            let five = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12], [0, 1, 13]];
-            assert_eq!(overused(&poly, &[&five], 2), Some(((0, 1), 5)));
-        }
-
-        /// **A body's own patches join; with one face's triangles copied
-        /// into another patch, the join panics.** The cube's mesh as
-        /// `tessellate` makes it, its patches handed to the join with a second
-        /// copy of the first face's triangles in the second face's patch: each
-        /// side of those triangles is then a side of more triangles than its
-        /// chords allow, which no split left and no lane makes.
-        #[test]
-        #[should_panic(expected = "after the join split every side two patches had inside")]
-        fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
-            let tol = geom_core::Tol::witness();
-            let body = sweep::test_support::cube::<f64>(1.0, tol);
-            let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
-            let shared_below = 1 + mesh
-                .boundaries
-                .iter()
-                .flat_map(|b| b.points.iter().copied())
-                .max()
-                .expect("the cube has edges");
-            let mut overused = mesh.clone();
-            let copy = overused.patches[0].triangles.clone();
-            overused.patches[1].triangles.extend(copy);
-            let joined_own = joined(mesh, shared_below);
-            assert!(
-                !joined_own.patches.is_empty(),
-                "the cube's own patches join"
-            );
-            let _ = joined(overused, shared_below);
-        }
-
-        #[test]
-        fn a_side_with_a_private_end_is_never_counted() {
-            // Three triangles on 0-9 are one patch's own business at mark 9,
-            // and an overuse at mark 10.
-            let tris = [[0, 9, 1], [9, 0, 2], [0, 9, 3]];
-            assert_eq!(overused(&[], &[&tris], 9), None);
-            assert_eq!(overused(&[], &[&tris], 10), Some(((0, 9), 3)));
-        }
     }
 }

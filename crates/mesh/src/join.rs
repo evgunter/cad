@@ -21,7 +21,7 @@
 //!   function of its face and δ, these included.
 //! - **The census is the join's** ([`census`]): on shared ids, before any
 //!   patch is placed. A face splits a side it has inside where the side is
-//!   used past twice per chord carrying it, and where its face and the
+//!   used past twice, and where its face and the
 //!   face across both lay a triangle all of whose corners are points they
 //!   share. A face whose boundary chord carries the side keeps it. Nothing
 //!   is meshed again, no patch is chosen and nothing reads storage order.
@@ -56,14 +56,6 @@ pub(crate) type Side = (u32, u32);
 /// its shared id, or `None` where it is the patch's own point.
 pub(crate) fn shared_sides(t: [Option<u32>; 3]) -> impl Iterator<Item = Side> {
     (0..3).filter_map(move |q| Some(edge_key(t[q]?, t[(q + 1) % 3]?)))
-}
-
-/// **Whether a side is used past what its chords allow**: two triangle
-/// uses per chord carrying it, two where none does. The one spelling of
-/// that rule, for the census and for `tessellate::joined`'s check after
-/// the split.
-pub(crate) const fn overused(uses: usize, chords: usize) -> bool {
-    uses > 2 * if chords == 0 { 1 } else { chords }
 }
 
 /// **A patch's chart corners**, as its splits read them: those of its
@@ -142,9 +134,8 @@ impl Book {
 /// chord that carries a side keeps it. A face splits a side it has inside
 /// where either:
 ///
-/// - **the side is overused** ([`overused`]): some patches use it past
-///   twice per chord carrying it, which joined is an edge of four
-///   triangles; or
+/// - **the side is overused**: the patches use it past twice, which
+///   joined is an edge of four triangles; or
 /// - **the pair trigger**: the side is a side of one of the face's
 ///   triangles all of whose corners are chord points the face F shares
 ///   with one face G (an end of a chord segment of an edge whose two faces
@@ -175,14 +166,12 @@ pub(crate) fn census(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
 ) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
-    let mut carried: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
+    let mut carried: HashMap<Side, Vec<FaceKey>> = HashMap::new();
     // Each shared id's faces across: the pairs (F, G), F ≠ G, of every
     // chord segment it is an end of.
     let mut across: HashMap<u32, Vec<(FaceKey, FaceKey)>> = HashMap::new();
     for &(s, [f, g]) in chords {
-        let c = carried.entry(s).or_default();
-        c.0 += 1;
-        c.1.extend([f, g]);
+        carried.entry(s).or_default().extend([f, g]);
         if f != g {
             for id in [s.0, s.1] {
                 let pairs = across.entry(id).or_default();
@@ -194,7 +183,7 @@ pub(crate) fn census(
             }
         }
     }
-    let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.1.contains(&fk));
+    let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.contains(&fk));
     // Each face's uses of each side, and the pair trigger's triangles: per
     // (F, G), F's triangles whose corners are all F–G chord points.
     let mut own: HashMap<FaceKey, HashMap<Side, usize>> = HashMap::new();
@@ -250,7 +239,7 @@ pub(crate) fn census(
         }
     }
     for (s, (total, faces_on)) in &users {
-        if overused(*total, carried.get(s).map_or(0, |c| c.0)) {
+        if *total > 2 {
             for &fk in faces_on {
                 if inside(fk, s) {
                     split.entry(fk).or_default().push(*s);

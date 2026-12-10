@@ -105,16 +105,17 @@ pub enum MeshError {
     },
 }
 
-/// Checks that the mesh is **the mesh of a solid**: a closed,
-/// consistently wound 2-manifold with surface — every patch carrying
+/// Checks that the mesh is **the mesh of a solid**: closed and
+/// consistently wound at every edge, with surface — every patch carrying
 /// triangles, every triangle index valid and non-degenerate, every
 /// undirected edge shared by exactly two triangles traversing it in
-/// opposite directions.
+/// opposite directions. Vertices are not checked: an id whose triangles
+/// make more than one fan passes.
 ///
 /// **Surface is part of the contract, not a consequence of it.** The
-/// 2-manifold conditions are all universal over edges, so a mesh of no
-/// triangles satisfies every one of them vacuously; read as "closed
-/// 2-manifold" this function would therefore accept a mesh of nothing,
+/// edge conditions are all universal over edges, so a mesh of no
+/// triangles satisfies every one of them vacuously; read as "closed at
+/// every edge" this function would therefore accept a mesh of nothing,
 /// and so would every caller, each of which asks it whether it is
 /// holding a solid's boundary ([`MeshError::NoTriangles`] lists the
 /// producers). An empty patch beside filled ones is the same state per
