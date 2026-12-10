@@ -365,14 +365,7 @@ pub fn spiric_arc_aabb<T: Bounds>(
         end0,
         end1,
     ];
-    let poisoned = corners
-        .iter()
-        .any(|p| p.x.is_poison() || p.y.is_poison() || p.z.is_poison());
-    Some(if poisoned {
-        Aabb::poison()
-    } else {
-        Aabb::from_points(corners).unwrap_or_else(Aabb::poison)
-    })
+    Some(Aabb::from_points(corners).unwrap_or_else(Aabb::poison))
 }
 
 /// The certified-conservative box of a conic ARC, whichever conic the

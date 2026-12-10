@@ -1363,8 +1363,8 @@ impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer
     /// end, then [`Aabb::padded`]. A bound that is not a number in any
-    /// lane makes the whole box the poison box ([`Aabb::padded`] spreads it), which
-    /// overlaps everything. **At a zero pad every side is still one ulp
+    /// lane makes the whole box the poison box ([`Aabb::padded`] spreads
+    /// it), which overlaps everything. **At a zero pad every side is still one ulp
     /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
     /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {

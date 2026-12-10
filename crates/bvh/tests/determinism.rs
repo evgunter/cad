@@ -164,6 +164,15 @@ fn a_nan_in_one_lane_poisons_the_whole_box() {
     }
     let nan_ray = ray([f64::NAN, 50.0, 0.5], [1.0, 0.0, 0.0]);
     assert_eq!(nan_ray.slab_enter(&unit), Some(0.0), "a NaN ray component");
+    // A NaN DIRECTION component, on a ray whose y lane alone misses.
+    let nan_dir = ray([0.5, 50.0, 0.5], [f64::NAN, 0.0, 1.0]);
+    assert_eq!(nan_dir.slab_enter(&unit), Some(0.0), "a NaN direction");
+    let hit: Vec<usize> = Bvh::build(&[unit, far])
+        .ray(SITE, &nan_dir)
+        .iter()
+        .map(|c| c.item)
+        .collect();
+    assert_eq!(hit, vec![0, 1], "a NaN direction, through the tree");
 }
 
 /// **Two inputs the 80-item property rows do not reach**, both asserted

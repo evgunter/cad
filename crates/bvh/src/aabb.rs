@@ -248,7 +248,8 @@ impl Aabb {
     /// bound on the entities' distance.
     ///
     /// Per axis the gap is `max(0, other.min - self.max, self.min -
-    /// other.max)`, spelled so a NaN bound cannot be laundered by
+    /// other.max)`, spelled so a NaN difference (`∞ − ∞` between two
+    /// infinite bounds) cannot be laundered by
     /// `f64::max` (which IGNORES NaN and would hand back the other
     /// operand as a separation).
     ///
@@ -284,7 +285,7 @@ impl Aabb {
         let gap = |a_min: f64, a_max: f64, b_min: f64, b_max: f64| -> f64 {
             let lo = b_min - a_max;
             let hi = a_min - b_max;
-            // NaN first, and on BOTH operands: `f64::max` would drop it.
+            // `∞ − ∞` first, on BOTH operands: `f64::max` would drop it.
             if lo.is_nan() || hi.is_nan() {
                 return 0.0;
             }

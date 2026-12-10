@@ -23,10 +23,11 @@ use crate::aabb::Aabb;
 /// mutually comparable, and rescaling `dir` rescales them all by the
 /// same factor.
 ///
-/// A non-finite component (NaN/∞ origin or direction) is legal input
-/// and fail-safe. A NaN in any component makes the ray *poison*: it
-/// prunes nothing (every box is a candidate from `t = 0`) rather than
-/// silently missing geometry, whatever its other components say.
+/// A non-finite component is legal input. A NaN in any component makes
+/// the ray *poison*: it prunes nothing (every box is a candidate from
+/// `t = 0`) rather than silently missing geometry, whatever its other
+/// components say. An infinite component is carried by the slab
+/// arithmetic ([`Ray::slab_enter`]'s corners), which stays conservative.
 #[derive(Clone, Copy, Debug)]
 pub struct Ray {
     /// The ray origin (`t = 0`).
@@ -224,7 +225,7 @@ impl Ray {
             if d == 0.0 {
                 // The exact zero-direction arm (docs above): inside
                 // the closed slab ⇒ no constraint; strictly outside ⇒
-                // definitely disjoint, both sides; NaN ⇒ no constraint.
+                // definitely disjoint, both sides.
                 if o < lo || o > hi {
                     return None;
                 }
@@ -232,6 +233,7 @@ impl Ray {
             }
             let t0 = slab_t(lo, o, d);
             let t1 = slab_t(hi, o, d);
+            // `∞/∞` from an infinite ray component: no constraint.
             if t0.is_nan() || t1.is_nan() {
                 continue;
             }
