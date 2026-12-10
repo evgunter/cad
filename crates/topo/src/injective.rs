@@ -9489,8 +9489,7 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 /// body's own validation, so a body at rest holds the two within ε.
 fn ruled_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
     matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. })
-        && conic_arc(e)
-        && conic_arc(o)
+        && (matches!(s, Surface::Cone { .. }) || (conic_arc(e) && conic_arc(o)))
         && under_a_turn(o)
 }
 
