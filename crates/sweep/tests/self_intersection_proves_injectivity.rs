@@ -11986,9 +11986,13 @@ fn fm_flapped(delta: f64, tau: f64, s: f64, len: f64) -> (Body<f64>, FaceKey, Fa
         .edges()
         .flat_map(|(_, e)| [e.he_plus, e.he_minus])
         .filter(|&he| body.get_half_edge(he).unwrap().start == v)
-        .find(|&he| matches!(surface(&body, face_of(&body, he)), Surface::Cone { .. }))
-        .expect("a half-edge of the cone at the apex");
-    let cone = face_of(&body, h);
+        .find(|&he| matches!(surface(&body, face_of(&body, he)), Surface::Plane { .. }))
+        .expect("a half-edge of the cut plane at the apex");
+    let cone = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
+        .expect("the cone face");
     let d = Vec3::new(
         alpha.sin() * psi.cos(),
         -alpha.cos(),
