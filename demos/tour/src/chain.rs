@@ -196,6 +196,60 @@ pub fn pin_axis<T: pncad::geom_core::Real>(body: &Body<T>) -> (T, T) {
     found.expect("a pin extrude has a cylindrical wall").1
 }
 
+/// **Which joints' two links share material**, as the product's `⊔`
+/// census reports it at one evaluation: joint `k` (2 to the link
+/// count; joint 1 is the base, which has no parent link) is in the set
+/// when the at-rest check finds bar `k − 1` and bar `k` overlapping.
+///
+/// The census is the door that says it. Adjacent bars butt end to end,
+/// so at a straight joint they TOUCH (a contact row, not an overlap) and
+/// at a bent one each bar's end corner is inside the other's material.
+/// A clearance assertion cannot tell those two apart: it reads the
+/// distance between the two point sets, which is zero for both.
+///
+/// Only the at-rest resident runs: the other residents answer questions
+/// this one does not ask. An overlap the kernel decided but could not
+/// bound ([`pncad::document::Overlap::Unlocalized`]) is still an
+/// overlap, and counts.
+pub fn overlapping_joints(
+    chain: &Chain,
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    tol: Tol,
+) -> std::collections::BTreeSet<usize> {
+    use pncad::document::{Advisory, CheckEvidence, ChecksConfig, Severity, Stop, run_checks};
+    let census_only = ChecksConfig {
+        connectedness: Severity::Off,
+        unproven_coincidence: Advisory::Off,
+        unused: Advisory::Off,
+        at_rest: Severity::Warn,
+        ..ChecksConfig::default()
+    };
+    let report = run_checks(doc, ev, &census_only, &Stop::default(), tol)
+        .unwrap_or_else(|e| panic!("the at-rest check runs: {}", e.spoken(doc)));
+    let link = |copy: RecipeNodeId| chain.bars.iter().position(|&bar| bar == copy);
+    report
+        .findings
+        .iter()
+        .filter_map(|finding| match &finding.evidence {
+            CheckEvidence::Interference { finding } => {
+                match (link(finding.a.node), link(finding.b.node)) {
+                    // Links `i` and `i + 1` (0-based) meet at joint `i + 2`.
+                    (Some(i), Some(j)) if i.abs_diff(j) == 1 => Some(i.max(j) + 1),
+                    (Some(i), Some(j)) => panic!(
+                        "links {} and {} are not neighbours and cannot reach each other at \
+                         the study's angles, yet the census reports them overlapping",
+                        i + 1,
+                        j + 1
+                    ),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// The parameter name of joint `k` (`k` is 1-based, joint 1 at the
 /// base). One spelling, read by the document, the sheet and the
 /// certified table alike.

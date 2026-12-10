@@ -104,6 +104,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use pncad::analysis::{
@@ -120,7 +121,7 @@ use pncad::topo::{Body, LoopBoundary};
 
 use crate::chain::{
     CERTIFIED_PIN_BOX, Chain, JOINT_SIGMA, LINK_HEIGHT, LINK_LENGTH, LINKS, PIN_RADIUS,
-    POSITION_BOUND, pin_axis, study,
+    POSITION_BOUND, joint_name, overlapping_joints, pin_axis, study,
 };
 
 /// Metres to millimetres, for every printed number.
@@ -205,6 +206,11 @@ struct Sample {
     pins: Vec<(f64, f64)>,
     /// The tip-position `Measure`'s value at this sample.
     position: f64,
+    /// The drawn angle at each joint, joint 1 first, in radians.
+    joints: Vec<f64>,
+    /// The joints whose two links the `⊔` census found sharing
+    /// material at this sample ([`overlapping_joints`]).
+    overlapping: BTreeSet<usize>,
 }
 
 /// The body a node evaluated to.
@@ -273,6 +279,15 @@ fn replay(base: &Chain, samples: usize, config: &McConfig, tol: Tol) -> Vec<Samp
         .map(|i| {
             let offsets = sample_offsets(&base.doc, &analyzed, config, i)
                 .expect("the study's laws are sampleable");
+            let joints = (1..=base.bars.len())
+                .map(|k| {
+                    let var = base
+                        .doc
+                        .var_named(joint_name(k).as_str())
+                        .expect("every joint is declared");
+                    offsets[&var]
+                })
+                .collect();
             let mut doc: ProfileDoc = base.doc.clone();
             for (var, value) in &nominal {
                 let offset = offsets[var];
@@ -316,6 +331,8 @@ fn replay(base: &Chain, samples: usize, config: &McConfig, tol: Tol) -> Vec<Samp
                 bars,
                 pins,
                 position,
+                joints,
+                overlapping: overlapping_joints(base, &doc, &ev, tol),
             }
         })
         .collect()
@@ -475,6 +492,7 @@ pub fn narration(tol: Tol) -> String {
         assertion.violation_fraction().unwrap_or(f64::NAN) * 100.0,
         assertion.unevaluated
     );
+    interference(&base, &samples, tol);
     println!(
         "   {:.4}% of the samples fell outside the analyzed box — the empirical twin of \
          the accounting's tail, and the reason the advisory lane exists: the certified \
@@ -495,6 +513,63 @@ pub fn narration(tol: Tol) -> String {
         certified_box_applies(tol),
         &config,
     )
+}
+
+/// **The links' interference, as the product's `⊔` census reports
+/// it**: at nominal the adjacent bars only touch, and at every drawn
+/// bend the two bars at that joint share a wedge of material.
+///
+/// The wedge at joint `k` is about half the bar's height times
+/// `|sin θ_k|` deep, so a census that misses one deeper than a hundred
+/// ε is the runtime value that makes this false; a draw shallower than
+/// that is counted and not asserted either way.
+fn interference(base: &Chain, samples: &[Sample], tol: Tol) {
+    let ev: Evaluation<f64> = evaluate(
+        &base.doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let at_nominal = overlapping_joints(base, &base.doc, &ev, tol);
+    assert!(
+        at_nominal.is_empty(),
+        "at nominal every joint is straight and its two bars only touch, yet the census \
+         reports joints {at_nominal:?} overlapping"
+    );
+    let joints = 2..=base.bars.len();
+    let mut overlapping = vec![0usize; base.bars.len() + 1];
+    let mut shallow = 0usize;
+    for (i, sample) in samples.iter().enumerate() {
+        for k in joints.clone() {
+            let depth = 0.5 * LINK_HEIGHT * sample.joints[k - 1].sin().abs();
+            let found = sample.overlapping.contains(&k);
+            overlapping[k] += usize::from(found);
+            if depth <= 100.0 * tol.eps() {
+                shallow += 1;
+                continue;
+            }
+            assert!(
+                found,
+                "sample {i}: joint {k} bends {:e} rad, a wedge {depth:e} m deep, and the \
+                 census does not report its two links overlapping",
+                sample.joints[k - 1]
+            );
+        }
+    }
+    let any = samples.iter().filter(|s| !s.overlapping.is_empty()).count();
+    println!(
+        "   interference (the product's ⊔ census): at nominal the adjacent links touch end \
+         to end and do not overlap; {any} of {} samples have links sharing material — joint \
+         {} — and {shallow} joint draws were bent too little to assert either way. A \
+         clearance assertion between two links cannot say this: the distance between them \
+         is zero whether they touch or overlap",
+        samples.len(),
+        joints
+            .map(|k| format!("{k}: {}", overlapping[k]))
+            .collect::<Vec<_>>()
+            .join(", joint ")
+    );
 }
 
 /// The lateral σ the accumulation law predicts at pin `index`, in
