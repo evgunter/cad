@@ -2,10 +2,11 @@
 id: a-count-slots-cast-still-saturates-for-a-finite-value-too-large
 kind: issue
 title: A finite Count value outside i64 still saturates to i64::MAX, and there is no refusal vocabulary for it
-status: open
+status: dispatched
 opened: 2026-09-21
 priority: P2
 cost: E
+branch: vgeom/count-out-of-range
 ---
 
 
