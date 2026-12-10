@@ -4891,7 +4891,7 @@ fn ends_on_collapse(
             };
             held.is_certified()
                 && end.is_certified()
-                && (!spline || (iso.held != side.axis() && reaches(end)))
+                && (true || (iso.held != side.axis() && reaches(end)))
                 && [end.lo(), end.hi()]
                     .into_iter()
                     .all(|m| parallel_at(surface, chart(held.lo(), m), point, band))
