@@ -61,3 +61,13 @@ so their meet is too, and it is never wider than either.
   interval reading fails 4,312 hulls, and the sampled reading fails
   4,301 of the same ones. What is left is the arm's cross term on thin
   45° hulls, not the enclosure.
+- **Elsewhere.** `topo`'s
+  `a_spline_side_reads_a_plane_off_its_restricted_iso_net` held a witness
+  that the centred form reads an axis-aligned wall's side loosely. With
+  the tight `S_u` that form reads the side as zero, so the witness moved
+  to a wall sheared by `z ↦ z + y`. On probe run 48618973361 (`topo` and
+  `geom-core`, filtered to injective, embed, monotone and the census,
+  slow set included), every row passes except the census's
+  `injective.rs` count. That is 348 against 346, already red on main;
+  its fix is PR 8910's. The census's `surfaces/nurbs.rs` row is
+  re-pinned at 22 reads, 10 of them asking.
