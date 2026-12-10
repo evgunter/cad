@@ -302,9 +302,9 @@ fn the_seam_split_census_reads_no_side_inside_out() {
 /// **The side reader's reach bounds a section's arc, not its ellipse.**
 /// A seam split `10⁻³` off tangency (it builds at every ε row) cuts an
 /// ellipse of semi-major `10³` m, of which each side keeps the arc
-/// about the seam vertex up to height 1. Its aimed rays start twice the
-/// reach out: about a metre with the arc's own ball, and past `10³` m
-/// with the ellipse's.
+/// about the seam vertex up to height 1. Its aimed rays start a radius
+/// before the near end of the ball about the aim: about a metre with the
+/// arc's own ball, and past `10³` m with the ellipse's.
 #[test]
 fn the_side_readers_reach_bounds_a_section_arc_not_its_ellipse() {
     let tol = Tol::witness();
@@ -319,7 +319,7 @@ fn the_side_readers_reach_bounds_a_section_arc_not_its_ellipse() {
         for part in [&parts.above, &parts.below] {
             let SplitPart::Body(b) = part else { continue };
             let band = geom_core::Band::linear(tol).expect("a band");
-            for reach in topo::test_support::aim_reach(b, v, band) {
+            for reach in topo::test_support::aim_ball_radius(b, v, band) {
                 let reach = reach.expect("each solid has a reach");
                 assert!(
                     reach < 5.0,

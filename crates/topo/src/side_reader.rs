@@ -738,8 +738,9 @@ enum Aimed {
 
 /// **One aimed ray**: the line through `aim` on `face` at
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`AIM_TURN`]), read off the sign of its count from a start before
-/// the selection's ball by the ball's radius ([`selection_ball`]).
+/// ([`AIM_TURN`]), read off the sign of its count from a start a radius
+/// before the near end of the selection's ball about `aim`
+/// ([`selection_ball`]).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
@@ -777,16 +778,9 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     // The aim squared: the face's normal is unit only to its carrier's
     // convention, and the ray's advance is in metres.
     let dir = -UnitVec3::squared(out);
-    let (near, far) = ball.range_along(aim, dir.get());
-    let start = near - (far - near) * T::from_f64(0.5);
-    let crossings = match ray_crossings(
-        body,
-        geos,
-        &geom::Ray::starting(aim, dir, start),
-        ball,
-        band,
-        AIMED_ROWS,
-    ) {
+    // A radius before the ball's near end along the line through `aim`.
+    let start = ball.radius() * T::from_f64(-2.0);
+    let crossings = match ray_crossings(body, geos, (ball, dir, start), band, AIMED_ROWS) {
         Ok(crossings) => crossings,
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
             return Ok(Aimed::SetAside(SetAsideWhy::Limit(e)));
@@ -840,13 +834,13 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **The radius of each solid's ball about `aim`** ([`selection_ball`]),
-/// which an aimed ray from `aim` starts twice of before it: the probes
-/// read the reach's scale off it. A solid with no face aims no ray, and
-/// reads as such: the ball is asked
-/// only of a selection holding a face, as every production caller asks.
+/// **The radius of each solid's ball about `aim`** ([`selection_ball`]):
+/// an aimed ray from `aim` starts a radius before the ball's near end
+/// ([`aimed_ray`]), and the probes read the ball's scale off it. A solid
+/// with no face aims no ray, and reads as such: the ball is asked only of
+/// a selection holding a face, as every production caller asks.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn beyond_report(
+pub(crate) fn aim_ball_radii(
     body: &Body<f64>,
     aim: Point3<f64>,
     band: Band,
@@ -858,7 +852,7 @@ pub(crate) fn beyond_report(
                 return Err("a solid with no face aims no ray".to_owned());
             }
             selection_ball(body, sel.faces(), aim, band)
-                .map(geom_brep::ExtentBall::radius)
+                .map(crate::solid_contain::SelectionBall::radius)
                 .map_err(|e| format!("{e:?}"))
         })
         .collect()
@@ -1096,8 +1090,14 @@ pub(crate) fn ray_counts(
     geos.rotate_left(turn % n);
     let ball =
         selection_ball(body, sel.faces(), ray.line().origin, band).map_err(|e| format!("{e:?}"))?;
-    let crossings =
-        ray_crossings(body, &geos, ray, ball, band, AIMED_ROWS).map_err(|e| format!("{e:?}"))?;
+    let crossings = ray_crossings(
+        body,
+        &geos,
+        (ball, ray.line().dir, ray.start()),
+        band,
+        AIMED_ROWS,
+    )
+    .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
