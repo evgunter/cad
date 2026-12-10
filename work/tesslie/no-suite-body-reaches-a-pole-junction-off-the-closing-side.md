@@ -2,11 +2,12 @@
 id: no-suite-body-reaches-a-pole-junction-off-the-closing-side
 kind: issue
 title: no suite body reaches unwrap_tie at a pole junction: the walk's tie zone at a pole is unwitnessed
-status: open
+status: closed
 opened: 2026-11-21
 priority: P3
 cost: M
 refs: [mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers]
+closed: 2026-12-10
 ---
 
 Found by TESSLIE's lift-turns measurement (2026-11-21).
@@ -31,4 +32,8 @@ meeting at the apex followed by a third side. Build one through the
 public doors, mesh it, and compare its column with
 `Body::loop_lift`'s.
 
+## Closed (2026-12-10)
 
+PR 8613 retired the arm along with `walk::unwrap_tie` and the curved lane. The chart lane, which now meshes every curved face, places every junction from the stored lift: `trimmed::loop_polygon` reads `Lift::joint_point` and `Lift::exit_point` over `trimmed::face_domain`'s `Body::face_lift`. A pole junction off the closing side is therefore read exactly as the lift stores it. The comparison this row asks a witness to make, the mesh's column against `Body::loop_lift`'s, is now an identity by construction.
+
+To check that no other mesh site picks a pole junction's turn, I swept for whole-period picks; the hit list is on `mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers`' closing section. Whether topo's `singular_turn` is right on such a body is topo's question, not the mesh's.
