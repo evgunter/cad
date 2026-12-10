@@ -307,11 +307,10 @@ pcurve's chain and the chart form above. Each interior sample's two
 normals, the partner's at the wall's foot (a curved partner's gradient
 there) and the wall's own, are decided transversal at the shorter of the
 extent and either surface's curvature radius there. The wall's image of
-the carrier is derived from the same foot schedule: beside a plane it is
-the feet's degree-1 interpolant, and beside a curved partner, whose arc
-bends in the chart, it is the image the pcurve mint climbs to for the
-same carrier (`edge_nurbs::general_chart_image`), whose nodes depend on
-the band. An image is evidence: limb 2 bounds its distance from the
+the carrier is derived from the same foot schedule: beside a plane or a
+curved partner it is the image the pcurve mint climbs to for the same
+carrier (`edge_nurbs::general_chart_image`), whose nodes depend on the
+band. An image is evidence: limb 2 bounds its distance from the
 carrier on the wall's knot rectangle, and holds the image to the
 rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in

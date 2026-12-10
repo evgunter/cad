@@ -3643,8 +3643,9 @@ impl<T: Real> PcurveCertificate<T> {
 /// The `edge_nurbs` schedule with no per-sample hook: the transversality
 /// sweep the adopt path runs there is a statement about the PLANE
 /// operand, which is the edge certificate's and not the row's. The image
-/// is `edge_nurbs::general_chart_image`'s: the degree-1 image the edge
-/// certificate reads, climbed where its measured miss asks.
+/// is `edge_nurbs::general_chart_image`'s, the one the residual × NURBS
+/// edge certificate reads: the degree-1 image, climbed where its measured
+/// miss asks.
 pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),

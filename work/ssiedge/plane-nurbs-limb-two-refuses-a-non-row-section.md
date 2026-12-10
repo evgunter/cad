@@ -158,3 +158,24 @@ every carrier, a bending one included: `plane_nurbs_limbs`,
 charts). They were left on it because `plane_nurbs_limbs` rides its
 transversality sweep on the same schedule's feet. Whether they take the
 curved producer is this row's question.
+
+## 2026-12-10 — the plane lane reads the mint's climb (SSIEDGE, `ssiedge/plane-lane-climb`)
+
+`edge_nurbs::residual_nurbs_limbs` now derives the wall's image as
+`general_chart_image` beside a plane too, as it already did beside a
+curved partner, and `plane_nurbs_incidence`'s fitted path reads the
+same climb. `nurbs_pair_limbs` still reads `chart_image`'s degree-1
+image on both charts: its tube pairs the two charts' windows span for
+span.
+
+The tilted prism's marched rims now certify at ε 1e-6, 1e-9 and 1e-12
+(the probe's bounds: about 7e-12 m at 1e-9 and 1.1e-13 m at 1e-12,
+against 3e-6 m refused before), their rows complete and the moved body
+validates. The pin is renamed
+`a_tilted_caps_marched_rim_certifies_on_the_climbed_image`: two walls,
+across the tilt axis, carry the marched rim as a `General` image, and
+the two along it hold it on a `v` row.
+
+This row stays open: the edge certificate and the mint still derive
+the image separately, and which one image both read is PR 8918's
+question.

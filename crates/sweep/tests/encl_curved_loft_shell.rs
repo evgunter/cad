@@ -20,7 +20,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::upper;
 use geom_core::{Dual64, Tol, Vec3};
 use topo::construction::Construct;
 use topo::{Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
@@ -689,9 +688,10 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
 }
 
 /// A straight square prism lofted to a top section tilted 0.2 rad about
-/// a line through its centre: four POLYNOMIAL bilinear walls whose
-/// rows are not level in the top cap's normal, so a moved top cap's
-/// section of a wall is no row of it and the section lane marches it.
+/// a line through its centre: four POLYNOMIAL bilinear walls. The two
+/// across the tilt axis have rows that are not level in the top cap's
+/// normal, so a moved top cap's section of either is no row of it and
+/// the section lane marches it.
 fn tilted_top_prism() -> Body<f64> {
     let v = |x: f64, y: f64| (geom_core::Point2::new(x, y), 0.0);
     let square = || {
@@ -714,19 +714,18 @@ fn tilted_top_prism() -> Body<f64> {
         .into_body()
 }
 
-/// The march arm builds nothing yet: the moved tilted cap's section of
-/// each polynomial wall is certified by the march, and the plane ×
-/// NURBS edge certificate's limb 2 reads its composite a few
-/// micrometres at a break where the marched branch's own foot is on the
-/// wall (its foot reads 8.3e-17 and 2.8e-17 m at the two refusing
-/// breaks at 1e-9): the pcurve's own miss (`SsiLimb::ImageMiss`), the
-/// branch lying on both surfaces to ~5e-11
+/// The moved tilted cap's section of each polynomial wall across the
+/// tilt axis is no row of it, so the section lane marches it, and the
+/// plane × NURBS edge
+/// certificate reads the wall's image of the marched rim as the pcurve
+/// mint climbs it (`edge_nurbs::general_chart_image`): every rim
+/// certifies, the half-edges' rows complete on the same climbed images,
+/// and the moved body validates
 /// (`work/ssiedge/plane-nurbs-limb-two-refuses-a-non-row-section.md`).
-/// The gap is a length, not a multiple of ε, so which verdict it earns
-/// is ε's: past the band it refuses, inside the band it escalates.
 #[test]
-fn a_tilted_caps_marched_rim_refuses_at_its_certificate() {
+fn a_tilted_caps_marched_rim_certifies_on_the_climbed_image() {
     let body = tilted_top_prism();
+    let walls = nurbs_walls(&body);
     let cap = body
         .faces()
         .find(|(fk, _)| {
@@ -737,57 +736,73 @@ fn a_tilted_caps_marched_rim_refuses_at_its_certificate() {
         })
         .map(|(k, _)| k)
         .expect("the tilted top cap");
-    // The march's own tolerance is ε's, so the gap moves with it (about
-    // 3.1e-6 to 3.7e-6 at d = -0.05 and 1.4e-5 to 1.5e-5 at d = -0.2
-    // over ε in [1e-12, 1e-6]); it stays micrometres.
     let eps = Tol::witness().eps();
-    let micrometres = 1e-6..1e-4;
     for d in [-0.05, -0.2] {
         let mut moved = body.clone();
-        let e = topo::replace_face_offset(&mut moved, cap, d, Tol::witness())
-            .expect_err("the marched rim does not certify");
-        let ReplaceFaceError::Op {
-            error: topo::EulerOpError::DescriptionUncertified { error, .. },
-            ..
-        } = &e
-        else {
+        topo::replace_face_offset(&mut moved, cap, d, Tol::witness()).unwrap_or_else(|e| {
             panic!(
-                "d {d}: expected the marched rim's certificate to refuse, got {e_at}",
+                "eps {eps:e}, d {d}: the marched rim certifies, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let cap_surface = moved.get_face(cap).expect("the moved cap resolves").surface;
+        let mut rims = Vec::new();
+        for (edge, data) in moved.edges() {
+            let Some(curve) = moved
+                .get_curve_geom(data.curve)
+                .and_then(topo::CurveGeom::certified)
+            else {
+                panic!("eps {eps:e}, d {d}: {edge:?} carries a certified curve");
+            };
+            let geom_brep::EdgeDescription::Intersection { pair, .. } = curve.description() else {
+                continue;
+            };
+            let Some(wall) = pair.other(cap_surface) else {
+                continue;
+            };
+            rims.push(edge);
+            assert!(
+                walls
+                    .iter()
+                    .any(|(k, _)| moved.get_face(*k).is_some_and(|f| f.surface == wall)),
+                "eps {eps:e}, d {d}: the rim {edge:?} meets a spline wall"
             );
-        };
-        match error {
-            geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
-                limb: geom_brep::ssi::SsiLimb::ImageMiss,
-                margin,
-            }) => {
-                let value = upper(*margin);
-                assert!(
-                    micrometres.contains(&value) && value > 10.0 * eps,
-                    "eps {eps:e}, d {d}: limb 2 read {margin:e} at a break"
-                );
-            }
-            // The door's escalation carries the check and the cause, not
-            // the limb, and `ImageMiss` shares `HullValueChart`'s check and
-            // predicate, so this arm pins the break's value as what
-            // escalated; the limb is pinned where a refusal is definite.
-            geom_brep::CertifyError::Escalated { check, cause, .. } => {
-                assert_eq!(*check, geom_brep::ssi::SsiLimb::ImageMiss.check());
-                assert_eq!(
-                    cause.predicate,
-                    Some("ssi_hull_value_chart"),
-                    "eps {eps:e}, d {d}: the break's value escalated, not the bound"
-                );
-                assert!(
-                    10.0 * eps > micrometres.start,
-                    "eps {eps:e}, d {d}: limb 2 escalated with no micrometre in the band"
-                );
-            }
-            _ => panic!(
-                "eps {eps:e}, d {d}: expected limb 2 to answer, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            ),
         }
+        assert_eq!(
+            rims.len(),
+            4,
+            "eps {eps:e}, d {d}: each wall meets the moved cap along one certified rim"
+        );
+        let moved = topo::test_support::completed(moved, Tol::witness())
+            .unwrap_or_else(|e| panic!("eps {eps:e}, d {d}: the rows complete: {e:?}"));
+        // A wall along the tilt axis holds the moved rim on a `v` row;
+        // the two across it hold no row there, and carry the marched rim
+        // as a `General` image.
+        let mut rows = rims
+            .iter()
+            .filter_map(|&edge| moved.get_edge(edge))
+            .flat_map(|h| [h.he_plus, h.he_minus])
+            .filter(|&he| {
+                moved
+                    .face_of_half_edge(he)
+                    .is_some_and(|f| is_spline_wall(&walls, f))
+            })
+            .map(|he| match moved.pcurve(he).map(|c| c.pcurve()) {
+                Some(geom_brep::Pcurve::General(_)) => "General",
+                Some(geom_brep::Pcurve::IsoLine { .. }) => "IsoLine",
+                _ => "other",
+            })
+            .collect::<Vec<_>>();
+        rows.sort_unstable();
+        assert_eq!(
+            rows,
+            ["General", "General", "IsoLine", "IsoLine"],
+            "eps {eps:e}, d {d}: two walls carry the marched rim as a General image \
+             and two on an iso row"
+        );
+        topo::validate_geometric(&moved, Tol::witness()).unwrap_or_else(|e| {
+            panic!("eps {eps:e}, d {d}: the prism with its tilted cap moved validates: {e:?}")
+        });
     }
 }
 

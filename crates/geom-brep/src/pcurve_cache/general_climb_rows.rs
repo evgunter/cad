@@ -1,6 +1,6 @@
 //! **The mint's `General` image climbs on its measured miss** (D3), not on
-//! its carrier's class: `general_image_lane` takes the degree-1 image the
-//! edge certificate reads, reads its miss midway between feet, and climbs
+//! its carrier's class: `general_image_lane` takes the degree-1 image
+//! (`edge_nurbs::chart_image`), reads its miss midway between feet, and climbs
 //! `edge_nurbs::general_chart_image`'s rungs where that miss exceeds the
 //! rung's share of the band. A refusal of the image the mint produced is
 //! the lane's gap ([`super::minted_refusal`]), never a tolerance offer.

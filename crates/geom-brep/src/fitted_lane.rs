@@ -187,8 +187,9 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     ///
     /// The producer is `edge_nurbs`'s: foot points at the D9-fixed
     /// schedule, interpolated on the carrier's own parameter
-    /// (`pcurve_cache::general_image_lane`). The image is the degree-1 one
-    /// the edge certificate reads (`edge_nurbs::chart_image`) where its
+    /// (`pcurve_cache::general_image_lane`). The image is the one the
+    /// residual × NURBS edge certificate reads: the degree-1 one
+    /// (`edge_nurbs::chart_image`) where its
     /// miss between feet is within its share of `band`, and climbs
     /// `edge_nurbs::general_chart_image`'s rungs where the foot path bends
     /// past it, whatever the carrier's kind. It

@@ -44,10 +44,10 @@
 //! The pcurve `P(t)` is not in the file. This lane derives it from foot
 //! points at the fixed schedule, on the carrier's own parameter (the OQ4
 //! identity: `P(t)` and `C(t)` are the same `t` by construction):
-//! beside a plane their degree-1 interpolant (`chart_image`); beside a
-//! curved partner, whose arc bends in the chart, the image the pcurve
-//! mint climbs to for the same carrier (`general_chart_image`), whose
-//! nodes depend on the band. Either is a **structure** selection in
+//! beside a plane or a curved partner, the image the pcurve mint climbs
+//! to for the same carrier (`general_chart_image`), whose nodes depend
+//! on the band; between two spline charts, their degree-1 interpolant
+//! (`chart_image`). Either is a **structure** selection in
 //! C6's `f64` lane, lifted to the caller's scalar, and certifies nothing
 //! by itself. Limb 2 bounds `sup_t |S(P(t)) − C(t)|` over the whole
 //! span, so an image that wanders off the true foot path inside the
@@ -1004,11 +1004,9 @@ pub(crate) fn is_residual_partner<T: Real>(s: &Surface<T>) -> bool {
 /// door: limbs 1 and 2 read the partner's implicit residual in metres
 /// and the wall's chart, and limb 3 is the chart tube read against the
 /// partner's form, the theorem the residual × NURBS search certifies its
-/// branch by. The wall's image of the carrier is not the plane lane's
-/// degree-1 interpolant, which misses an arc that bends in the chart by
-/// its chords' sag: it is the image the pcurve mint climbs to for the
-/// same carrier (`general_chart_image`), through the same schedule's
-/// feet. An interior sample's angle is between the partner's gradient at
+/// branch by. The wall's image of the carrier is the plane lane's: the
+/// image the pcurve mint climbs to for the same carrier
+/// (`general_chart_image`), through the same schedule's feet. An interior sample's angle is between the partner's gradient at
 /// the wall's foot and the wall's normal, its arm the shorter of the
 /// extent and either surface's curvature radius there.
 ///
@@ -1106,9 +1104,8 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     .map_err(refusal)?;
 
     // ---- The fixed schedule: foot points, and the normal angle. ----
-    // The feet are `chart_image`'s, which is also the pcurve mint's
-    // first rung (`general_chart_image`), so either image below walks
-    // them once and in the same order.
+    // The feet are `chart_image`'s, the first rung of the climb below
+    // (`general_chart_image`), which walks them once and in order.
     // The transversality sweep rides the same walk as a per-sample
     // hook, so the ORDER in which the two refusals can fire is exactly
     // what it was when the two loops were one.
@@ -1149,17 +1146,12 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         min_sin = min_sin.min(sin_theta);
         Ok(())
     };
-    // Beside a plane the image is the degree-1 interpolant of the
-    // schedule's feet. A curved partner's arc bends in the chart
-    // wherever the partner does, which that interpolant misses by its
-    // chords' sag, so its image is the one the pcurve mint climbs to for
-    // the same carrier, whose nodes depend on `band`. Read here and not
-    // on `Partner`, whose methods carry no certification bound.
-    let schedule = Schedule::new(&eval, domain, ends);
-    let pcurve = match read {
-        Partner::Plane(_) => chart_image(schedule, wall, per_sample),
-        Partner::Curved(_) => general_chart_image(schedule, wall, band, per_sample),
-    }?;
+    // The image is the one the pcurve mint climbs to for the same
+    // carrier, whose nodes depend on `band`, beside either partner: a
+    // section bends in the chart wherever the wall's chart is not affine
+    // along it or the partner curves, and the degree-1 interpolant misses
+    // that by its chords' sag.
+    let pcurve = general_chart_image(Schedule::new(&eval, domain, ends), wall, band, per_sample)?;
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
     // today — the per-sample `decide` above escalates on its levered
     // margin first — but the reported transversality must not depend on
@@ -1642,8 +1634,8 @@ pub fn first_within<C, T: Decide>(
 ///   carrier reads the fitted path below, a sound certificate of its own,
 ///   whether the exact image refused or read in band.
 /// - **Any other carrier**: the carrier's fitted chart image
-///   ([`chart_image`], from the same fixed schedule of foot points as
-///   the full lane's) and limbs 1 and 2 over it.
+///   ([`general_chart_image`], the full lane's image) and limbs 1 and 2
+///   over it.
 ///
 /// Incidence on an `Approx` wall's description is this bound plus the
 /// fit's own recorded distance from it, which the surface carries
@@ -1691,24 +1683,27 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
             hull_sup: hull.max(c.envelope),
         });
     }
-    // The carrier's fitted chart image alone: the wall's grid and chart
-    // speeds are the tube's, which incidence does not ask.
+    // The carrier's fitted chart image alone, the mint's climb: the
+    // wall's grid and chart speeds are the tube's, which incidence does
+    // not ask.
     let eval = |t| carrier.eval(t);
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let fitted =
-        chart_image(Schedule::new(&eval, domain, ends), chart, |_, _| Ok(())).and_then(|pcurve| {
-            crate::ssi::certify::incidence_limbs(
-                carrier,
-                params,
-                &[
-                    IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, &pcurve),
-                ],
-                band,
-                &mut crate::ssi::certify::Refused::default(),
-            )
-            .map_err(refusal)
-        });
+    let fitted = general_chart_image(Schedule::new(&eval, domain, ends), chart, band, |_, _| {
+        Ok(())
+    })
+    .and_then(|pcurve| {
+        crate::ssi::certify::incidence_limbs(
+            carrier,
+            params,
+            &[
+                IncidenceOperand::Analytic(plane),
+                IncidenceOperand::Chart(chart, &pcurve),
+            ],
+            band,
+            &mut crate::ssi::certify::Refused::default(),
+        )
+        .map_err(refusal)
+    });
     let (on_locus_max, hull_sup) =
         fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))?;
     Ok(PlaneNurbsIncidence {
@@ -1780,8 +1775,9 @@ fn exact_arc_rim<T: Decide>(
 /// **The certified NURBS × NURBS derivation** — [`plane_nurbs_limbs`]
 /// for an edge between two spline charts, a described wall or a fit on
 /// either side: the carrier's chart image on EACH chart, from the same
-/// fixed schedule of foot points ([`chart_image`], the edge
-/// certificates' producer of that image), the normal angle between the two charts at each
+/// fixed schedule of foot points ([`chart_image`]'s degree-1
+/// interpolant, on which the tube pairs the two charts' windows span for
+/// span), the normal angle between the two charts at each
 /// interior sample's feet decided definitely transverse, and C2's
 /// certificate against both, its limb 3 the two-chart tube
 /// ([`crate::ssi::SsiTube::TwoChart`]).
@@ -3185,8 +3181,8 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 }
 
 /// **The degree-1 chart image of a declared carrier on a NURBS wall**:
-/// the edge certificates' image of any carrier, and the pcurve mint's
-/// first rung ([`general_chart_image`]).
+/// [`nurbs_pair_limbs`]' image on each chart, and the first rung of the
+/// climb ([`general_chart_image`]).
 ///
 /// The foot points of the D9-fixed [`PXN_FIT_SAMPLES`] schedule,
 /// interpolated (not approximated, so the image is exact at every foot)
@@ -3197,19 +3193,11 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 /// image is EVIDENCE, and what makes it sound is that its consumer
 /// bounds `sup_t |S(P(t)) − C(t)|` over the whole span (module docs).
 ///
-/// **Two consumers, one producer.** [`plane_nurbs_limbs`] certifies the
-/// image as part of the plane × NURBS edge certificate at ADOPT time;
-/// [`crate::FittedLane::general_image`] hands the same image to the pcurve mint
-/// wherever its miss asks for no finer rung, where it becomes a stored
-/// [`crate::Pcurve::General`] cache certified through
-/// [`crate::PcurveCache::certify_general`]. They are the same bits, so
-/// there the row the edge certificate read is the row the body stores.
-///
 /// `per_sample` is a hook run at every schedule sample in order, with
-/// the sample index and its foot; it is where [`plane_nurbs_limbs`] puts its
-/// transversality sweep, so that adding this second consumer did not
-/// move the order in which two refusals of the same run can fire. The
-/// mint passes a hook that does nothing.
+/// the sample index and its foot; it is where [`residual_nurbs_limbs`]
+/// puts its transversality sweep, so the order in which two refusals of
+/// the same run can fire is the walk's. The mint passes a hook that does
+/// nothing.
 ///
 /// # Errors
 ///
@@ -3316,9 +3304,19 @@ where
     Ok(Point2::new(proj.u, proj.v))
 }
 
-/// **The pcurve mint's chart image of a carrier on a NURBS wall**: the
-/// degree-1 [`chart_image`] where it follows the path its feet trace, and
+/// **The chart image of a carrier on a NURBS wall**, the pcurve mint's
+/// and the residual × NURBS edge certificate's: the degree-1
+/// [`chart_image`] where it follows the path its feet trace, and
 /// otherwise those feet at the structure the path asks for.
+///
+/// **One producer.** [`residual_nurbs_limbs`] and
+/// [`plane_nurbs_incidence`]'s fitted path certify this image at ADOPT
+/// time; [`crate::FittedLane::general_image`] hands it to the pcurve
+/// mint, where it becomes a stored [`crate::Pcurve::General`] cache
+/// certified through [`crate::PcurveCache::certify_general`]. For one
+/// carrier, wall and band they are the same bits, so wherever the mint
+/// images a carrier here the row the edge certificate read is the row
+/// the body stores.
 ///
 /// The climb reads the path, not the carrier's class: a line on a wall
 /// whose chart is not affine along it bends there, a curved spline bends
@@ -3329,8 +3327,7 @@ where
 /// is the wall's nearest point, so its gap is the carrier's offset from
 /// the wall, which no finer image lowers; subtracting it as a vector
 /// leaves a chord miss across that offset whole. A rung whose miss is
-/// within [`GENERAL_IMAGE_MISS`] of `band.zero()` stops the climb. The degree-1 image is the first rung, and where it stops the
-/// mint stores the bits [`plane_nurbs_limbs`] reads for the same carrier.
+/// within [`GENERAL_IMAGE_MISS`] of `band.zero()` stops the climb. The degree-1 image is the first rung.
 /// A degree-1 image misses a foot path that bends in the chart between
 /// feet by `O(h²·κ)`; past it the image climbs [`GENERAL_IMAGE_FEET`] at
 /// degree [`GENERAL_IMAGE_DEGREE`], and otherwise keeps its finest.
@@ -3748,28 +3745,18 @@ fn wall_grid<T: geom_core::CertifiedBounds>(wall: &NurbsSurface<T>) -> Option<Ce
 /// the image and add transversality samples.
 pub const PXN_FIT_SAMPLES: u32 = 33;
 
-/// The chart image's degree: **1**, the piecewise-linear interpolant
-/// through the foot schedule.
+/// [`chart_image`]'s degree: **1**, the piecewise-linear interpolant
+/// through the foot schedule. It is the first rung of
+/// [`general_chart_image`]'s climb, kept where the feet run straight in
+/// the chart to within the rung's share of the band, and
+/// [`nurbs_pair_limbs`]' image on each chart, whose tube reads it as a
+/// polyline with a knot per control point ([`exact_chart_image`]).
 ///
-/// Measured, not assumed. Limb 2 bounds `sup_t |S(P(t)) − C(t)|` by
-/// hulling the composite per span, and that bound has two error
-/// sources — the image's own deviation from the true foot path
-/// (`O(h²·κ_uv)` at degree 1, `O(h⁴·κ_uv)` at degree 3) and the hull's
-/// per-span widening, which GROWS with the composite's degree. On the
-/// certifying fixture the cubic image measures `9.8e-11 m` and the
-/// piecewise-linear one `1.1e-13 m`: at the residual scales this lane
-/// exists for, the hull widening dominates and the low degree wins by
-/// ~10³. A higher-degree rung would only pay off in a residual window
-/// (`1e-10`…`1e-5`) that lies entirely above its own widening floor,
-/// so there is no second rung — one structure, fixed.
-///
-/// The consequence is a stated class boundary, not a hidden one: the
-/// edges this lane certifies are those whose foot path is straight in
-/// the wall's chart to within `ε` over a schedule step — planar
-/// sections along iso-structured walls, which is the seam class. A
-/// genuinely curved plane × NURBS locus refuses with its MEASURED
-/// bound in the payload (never a widened gate). The pcurve mint images
-/// such a carrier at [`general_chart_image`]'s rungs instead.
+/// So the pair lane's class is stated, not hidden: it certifies edges
+/// whose foot path is straight in each chart to within `ε` over a
+/// schedule step, and a locus curved in either chart refuses with its
+/// measured bound in the payload (never a widened gate). Beside a plane
+/// or a curved partner, a path that bends climbs.
 pub const PXN_IMAGE_DEGREE: usize = 1;
 
 /// A chart foot the projection measured, at the caller's scalar: two
