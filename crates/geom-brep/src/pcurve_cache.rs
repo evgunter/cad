@@ -2415,16 +2415,20 @@ impl FittedEnding {
     /// The ending at `at`.
     #[must_use]
     pub fn ending(self, at: impl Into<ReadAt>) -> String {
-        let at = at.into();
-        use crate::ssi::SsiError;
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`]: the SSI door's not
+    /// yet for a certificate class or a foot it cannot settle
+    /// ([`crate::ssi::SsiError::UnsupportedCertificate`],
+    /// [`crate::ssi::SsiError::FootPointInconclusive`] end so), the door's
+    /// defect otherwise.
+    #[must_use]
+    pub const fn end(self) -> crate::recourse::End<'static> {
+        use crate::recourse::End;
         match self {
-            Self::NotYet => SsiError::UnsupportedCertificate { what: "" }.ending(at),
-            Self::FootUnsettled => SsiError::FootPointInconclusive {
-                t: 0.0,
-                last_distance: 0.0,
-            }
-            .ending(at),
-            Self::Defect => Unsized::Defect.recourse(RefusedArm::SignCertain(None), at),
+            Self::NotYet | Self::FootUnsettled => End::NotYet(RefusedArm::SignCertain(None)),
+            Self::Defect => End::Unsized(Unsized::Defect, RefusedArm::SignCertain(None)),
         }
     }
 }
@@ -3085,6 +3089,16 @@ impl PcurveCertifyError {
         IncidenceRead::of(self).map(|read| read.ending(at))
     }
 
+    /// **This refusal's standing at `at`**, the class of its ending
+    /// ([`crate::recourse::Standing`]): an incidence refusal's by its read
+    /// ([`IncidenceRead::standing`]), every other by its decision
+    /// ([`Self::decided`]).
+    pub fn standing(&self, at: impl Into<ReadAt>) -> crate::recourse::Standing {
+        let at = at.into();
+        IncidenceRead::of(self)
+            .map_or_else(|| self.decided().standing(at), |read| read.standing(at))
+    }
+
     /// This refusal's text read at `at`: its payload ended by its
     /// decision's ending there ([`Self::ending`]), an escalation at the
     /// SSI door in that door's undecided sentence.
@@ -3127,12 +3141,16 @@ impl DoorCheck for PcurveCheck {
     /// `at` (D4 ¶1 (i)). An incidence refusal ends by its read instead
     /// ([`PcurveCertifyError::ending`], [`IncidenceRead::ending`]).
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
-        let at = at.into();
+        self.end(arm).render(at)
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self.routing() {
-            Routing::Sized(decision) => decision.recourse(arm, at),
-            Routing::Unsized(decision) => decision.recourse(arm, at),
-            Routing::NotYet => crate::recourse::not_yet(arm, at),
-            Routing::Incidence => IncidenceRead::arm_ending(arm, at),
+            Routing::Sized(decision) => End::Sized(decision, arm),
+            Routing::Unsized(decision) => End::Unsized(decision, arm),
+            Routing::NotYet => End::NotYet(arm),
+            Routing::Incidence => IncidenceRead::arm_end(arm),
         }
     }
 }
@@ -13155,13 +13173,35 @@ impl IncidenceRead {
     /// read tells them apart.
     #[must_use]
     pub fn arm_ending(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
+        Self::arm_end(arm).render(at)
+    }
+
+    /// [`Self::arm_ending`]'s [`crate::recourse::End`], which its
+    /// standing reads too.
+    #[must_use]
+    pub fn arm_end(arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match arm {
-            RefusedArm::SignCertain(margin) => IncidenceRead::Off(margin).ending(at),
+            RefusedArm::SignCertain(margin) => End::Unsized(
+                crate::recourse::Unsized::Defect,
+                RefusedArm::SignCertain(margin),
+            ),
             RefusedArm::Zero(crate::recourse::Classified { margin, .. }) => {
-                IncidenceRead::AtPose(margin).ending(at)
+                let arm = RefusedArm::SignCertain(Some(margin));
+                if IncidenceRead::AtPose(margin).is_definite() {
+                    End::Unsized(crate::recourse::Unsized::Defect, arm)
+                } else {
+                    End::Lever(crate::recourse::INCIDENCE_AT_POSE, arm)
+                }
             }
-            RefusedArm::Undecided(cause) => IncidenceRead::Undecided(*cause).ending(at),
-            RefusedArm::Straddle => crate::recourse::INCIDENCE_UNSHOWN.recourse(arm, at),
+            RefusedArm::Undecided(cause) => {
+                if IncidenceRead::Undecided(*cause).is_definite() {
+                    End::Unsized(crate::recourse::Unsized::Defect, arm)
+                } else {
+                    End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm)
+                }
+            }
+            RefusedArm::Straddle => End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm),
         }
     }
 
@@ -13177,19 +13217,34 @@ impl IncidenceRead {
     /// defect ending. No ending reads who placed the carrier.
     #[must_use]
     pub fn ending(self, at: impl Into<ReadAt>) -> String {
+        self.end().render(at)
+    }
+
+    /// **[`Self::ending`]'s [`crate::recourse::End`]**, which
+    /// [`Self::standing`] reads too.
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         let arm = self.arm();
         match self {
             Self::AtPose(_) if !self.is_definite() => {
-                crate::recourse::INCIDENCE_AT_POSE.recourse(arm, at)
+                End::Lever(crate::recourse::INCIDENCE_AT_POSE, arm)
             }
             Self::Undecided(_) if !self.is_definite() => {
-                crate::recourse::INCIDENCE_UNSHOWN.recourse(arm, at)
+                End::Lever(crate::recourse::INCIDENCE_UNSHOWN, arm)
             }
             // A definite miss, or a margin that could not be read.
             Self::Off(_) | Self::AtPose(_) | Self::Undecided(_) => {
-                crate::recourse::Unsized::Defect.recourse(arm, at)
+                End::Unsized(crate::recourse::Unsized::Defect, arm)
             }
         }
+    }
+
+    /// **The standing of [`Self::ending`]** at `at`: a read in band ends
+    /// in its lever, in band; a definite read aborts
+    /// ([`Self::is_definite`]).
+    pub fn standing(&self, at: impl Into<ReadAt>) -> crate::recourse::Standing {
+        self.end().standing(at)
     }
 
     /// **Whether this read is definite**: a miss decided off the chart,

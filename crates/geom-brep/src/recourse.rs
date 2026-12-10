@@ -13,6 +13,7 @@
 //! the last resort ([`Unsized`]), or in its geometry lever alone
 //! ([`LeverOnly`]).
 
+use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{
     Band, Culprit, Decided, FileCoincidence, Indeterminate, KERNEL_LIMIT_RECOURSE, MarginDiag,
     MissReading, MissSource, NOT_YET_ENDING, RefusedReading, Sign, SizedWords, StoredCulprit,
@@ -263,6 +264,87 @@ pub fn not_yet(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
     noted(NOT_YET_ENDING, arm.unreadable_note(at))
 }
 
+/// **A standing, as the class of the ending it renders as** (D4 ¶1
+/// (i), [`geom_core::ladder::Refusal::recourse`] read backwards): every
+/// `standing` beside an ending in this module returns the class of that
+/// ending, and nothing else, so the two cannot part: a tolerance a
+/// margin sizes is [`Refusal::Margin`]; a geometry lever alone
+/// [`Refusal::InBand`]; the last resort, or a narrower box,
+/// [`Refusal::Unsettled`]; no way through yet [`Refusal::Limit`]
+/// (row 2, until the ladder carries its own arm,
+/// `work/onecopy/row-2-is-a-typed-standing-in-code.md`), as is a lever
+/// whose margin could not be read ([`geom_core::ladder::Kept::of`]); and
+/// a defect ending [`Aborts`].
+pub type Standing = Result<Refusal, Aborts>;
+
+/// [`not_yet`]'s standing: no way through yet, whatever the arm.
+pub const fn not_yet_standing() -> Standing {
+    Ok(Refusal::Limit)
+}
+
+/// **An ending, as the decision that picks it**: what a refusal's words
+/// and its standing are both read off ([`Self::render`],
+/// [`Self::standing`]), so a refusal names its ending once and the two
+/// cannot part. A refusal whose ending is composed of these states it in
+/// one exhaustive `end` and renders and stands through it.
+#[derive(Clone, Debug)]
+pub enum End<'a> {
+    /// A decision on a size the user may intend, on its refused arm.
+    Sized(SizedDecision, RefusedArm<'a>),
+    /// A decision with no size, on its refused arm.
+    Unsized(Unsized, RefusedArm<'a>),
+    /// A decision a geometry lever alone reaches, on its refused arm.
+    Lever(LeverOnly, RefusedArm<'a>),
+    /// No way through yet ([`not_yet`]), on its refused arm.
+    NotYet(RefusedArm<'a>),
+    /// The door's defect ending ([`defect_ending`]).
+    Defect,
+    /// Words written whole, and their class, stated where they are.
+    Text(std::borrow::Cow<'static, str>, Standing),
+}
+
+impl End<'_> {
+    /// **A lever's words written whole**: in band.
+    #[must_use]
+    pub const fn lever(words: &'static str) -> Self {
+        Self::Text(std::borrow::Cow::Borrowed(words), Ok(Refusal::InBand))
+    }
+
+    /// **The last resort's words written whole**: a limit of the
+    /// kernel's approximation ([`Refusal::Unsettled`]).
+    #[must_use]
+    pub const fn last_resort(words: &'static str) -> Self {
+        Self::Text(std::borrow::Cow::Borrowed(words), Ok(Refusal::Unsettled))
+    }
+
+    /// The ending's words at `at`.
+    #[must_use]
+    pub fn render(self, at: impl Into<ReadAt>) -> String {
+        let at = at.into();
+        match self {
+            Self::Sized(decision, arm) => decision.recourse(arm, at),
+            Self::Unsized(decision, arm) => decision.recourse(arm, at),
+            Self::Lever(decision, arm) => decision.recourse(arm, at),
+            Self::NotYet(arm) => not_yet(arm, at),
+            Self::Defect => defect_ending(at).to_owned(),
+            Self::Text(words, _) => words.into_owned(),
+        }
+    }
+
+    /// The ending's class at `at` ([`Standing`]).
+    pub fn standing(self, at: impl Into<ReadAt>) -> Standing {
+        let at = at.into();
+        match self {
+            Self::Sized(decision, arm) => decision.standing(arm, at),
+            Self::Unsized(decision, arm) => decision.standing(arm, at),
+            Self::Lever(decision, arm) => decision.standing(arm, at),
+            Self::NotYet(_) => not_yet_standing(),
+            Self::Defect => Err(Aborts),
+            Self::Text(_, standing) => standing,
+        }
+    }
+}
+
 /// A decision with no size the user chose: a residual (it passes only at
 /// zero, so a refused margin is a miss) or a form selection (it passes on
 /// any definite sign). No smaller tolerance is its recourse (D4 ¶1 (i)).
@@ -287,6 +369,30 @@ pub enum Unsized {
 }
 
 impl Unsized {
+    /// The standing of [`Self::recourse`]'s ending on `arm` at `at`
+    /// ([`Standing`]), branch for branch.
+    pub fn standing(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> Standing {
+        let at = at.into();
+        if let (Self::Defect, RefusedArm::Undecided(cause), false) = (self, arm, at.is_build()) {
+            match cause.margin.kind() {
+                geom_core::MarginKind::Enclosure | geom_core::MarginKind::Value => {
+                    return Ok(Refusal::Unsettled);
+                }
+                geom_core::MarginKind::Invalid => {}
+            }
+        }
+        match self {
+            Self::Defect => Err(Aborts),
+            Self::Fit | Self::Bound if arm.unreadable() => Err(Aborts),
+            Self::Bound => Ok(Refusal::Unsettled),
+            Self::Fit => match (at, arm) {
+                (ReadAt::Run(Reading::Build), _)
+                | (_, RefusedArm::Undecided(_) | RefusedArm::Straddle) => Ok(Refusal::Unsettled),
+                (_, RefusedArm::Zero(_) | RefusedArm::SignCertain(_)) => Err(Aborts),
+            },
+        }
+    }
+
     /// The one ending a refusal of this decision carries on `arm`, read
     /// at `at`.
     ///
@@ -529,6 +635,13 @@ pub const INCIDENCE_UNSHOWN: LeverOnly = LeverOnly {
 };
 
 impl LeverOnly {
+    /// The standing of [`Self::recourse`]'s ending ([`Standing`]): the
+    /// lever, in band, with or without the note a margin that could not
+    /// be read carries (the move is what the words offer either way).
+    pub fn standing(self, _arm: RefusedArm<'_>, _at: impl Into<ReadAt>) -> Standing {
+        Ok(Refusal::InBand)
+    }
+
     /// The one ending a refusal of this decision carries on `arm`, read
     /// at `reading`.
     #[must_use]
@@ -693,6 +806,21 @@ impl SizedDecision {
         }
     }
 
+    /// The standing of [`Self::recourse`]'s ending on `arm` at `at`
+    /// ([`Standing`]), branch for branch. The import door's words differ
+    /// from the run's; their class does not.
+    pub fn standing(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> Standing {
+        let at = at.into();
+        let (margin, band) = match arm {
+            RefusedArm::Zero(_) if self.passes.passes_zero() => return Ok(Refusal::InBand),
+            RefusedArm::Zero(Classified { margin, band }) => (margin, band),
+            RefusedArm::Undecided(cause) => (cause.margin, cause.band),
+            RefusedArm::Straddle => return Ok(Refusal::InBand),
+            RefusedArm::SignCertain(_) => return self.words(at).sign_certain_standing(),
+        };
+        margin.sized_standing(band, self.words(at))
+    }
+
     /// **Whether a refusal on `arm` is certainly on this decision's
     /// refused side** — the readings [`SizedDecision::side`] ends
     /// ([`MarginDiag::shows_no_size`]): every sign-certain refusal, and a
@@ -781,6 +909,17 @@ pub trait DoorCheck: Copy {
     /// `at`.
     #[must_use]
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String;
+
+    /// **The ending this check gives `arm`, as the decision that picks
+    /// it** ([`End`]), which [`Self::recourse`] renders past the import
+    /// door and [`Self::standing`] reads.
+    fn end(self, arm: RefusedArm<'_>) -> End<'_>;
+
+    /// The standing of a refusal of this check on `arm` at `at`: its
+    /// ending's class ([`Self::end`]).
+    fn standing(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> Standing {
+        self.end(arm).standing(at)
+    }
 }
 
 /// **The decision a certification refusal is a refused arm of** (D4 ¶1
@@ -837,6 +976,28 @@ pub(crate) enum Decision<'a, C> {
 }
 
 impl<C: DoorCheck> Decision<'_, C> {
+    /// **The standing of this decision's refusal at `at`**: the class of
+    /// the ending [`Self::ending`] gives it, read off the same arm's
+    /// [`End`] (a check's at the import door differs in words only).
+    pub(crate) fn standing(self, at: ReadAt) -> Standing {
+        let definite = RefusedArm::SignCertain(None);
+        match self {
+            Self::Check(check, arm) => check.standing(arm, at),
+            Self::SsiUndecided(decision, cause) => decision.end(cause).standing(at),
+            Self::Ssi(e) => e.end(at).standing(at),
+            Self::OneArc(cause) => cause.end(crate::ssi::OneArcDoor::AtRest).standing(at),
+            Self::Fitted(ending) => ending.end().standing(at),
+            Self::Lever(lever) => lever.standing(),
+            Self::Unsized(decision) => decision.standing(definite, at),
+            Self::NotYet => not_yet_standing(),
+            Self::KernelLimit {
+                bound,
+                width,
+                extent,
+            } => kernel_limit_end(bound, width, extent).standing(at),
+        }
+    }
+
     /// The ending this decision gives its refusal, read at `at`.
     pub(crate) fn ending(self, at: ReadAt) -> String {
         let definite = RefusedArm::SignCertain(None);
@@ -853,7 +1014,7 @@ impl<C: DoorCheck> Decision<'_, C> {
                 bound,
                 width,
                 extent,
-            } => kernel_limit_ending(bound, width, extent),
+            } => kernel_limit_end(bound, width, extent).render(at),
         }
     }
 }
@@ -953,6 +1114,19 @@ pub(crate) enum Lever {
 }
 
 impl Lever {
+    /// **The standing of [`Self::recourse`]'s ending**: a carrier's
+    /// parameter range is the geometry's, in band; a door only another
+    /// scalar holds is a lane this one does not run (row 2); a band that
+    /// cannot form, and an image handed to the wrong door, are the
+    /// caller's invalid input (row 1(a)).
+    pub(crate) const fn standing(self) -> Standing {
+        match self {
+            Self::CarrierDomain => Ok(Refusal::InBand),
+            Self::FittedDoor => Ok(Refusal::Limit),
+            Self::FittedGradeDoor | Self::Tolerance | Self::Band(_) => Err(Aborts),
+        }
+    }
+
     pub(crate) fn recourse(self, at: ReadAt) -> String {
         match self {
             Self::CarrierDomain => CARRIER_DOMAIN_RECOURSE.to_owned(),
@@ -1024,22 +1198,23 @@ pub const KERNEL_LIMIT_EXTENT_FACTOR: f64 = 64.0;
 /// wider enclosure, or a bound far above it, has a cause the story
 /// cannot know from these numbers, so it claims none: it names
 /// loosening as the last resort and the kernel bug it may be.
-pub(crate) fn kernel_limit_ending(bound: f64, width: f64, extent: f64) -> String {
+pub(crate) fn kernel_limit_end(bound: f64, width: f64, extent: f64) -> End<'static> {
     let rounding = bound <= KERNEL_LIMIT_ROUNDING_FACTOR * width;
     if rounding && width <= KERNEL_LIMIT_EXTENT_FACTOR * extent * f64::EPSILON {
-        "The bound is the curve's own rounding at its length, too long to certify at this \
-         tolerance. Recourse: split the edge into shorter edges"
-            .to_owned()
+        End::lever(
+            "The bound is the curve's own rounding at its length, too long to certify at this \
+             tolerance. Recourse: split the edge into shorter edges",
+        )
     } else if rounding {
-        format!(
-            "The bound is the curve's own enclosure width, wider than its length's rounding. {}",
-            KERNEL_LIMIT_RECOURSE
-        )
+        End::last_resort(concat!(
+            "The bound is the curve's own enclosure width, wider than its length's rounding. ",
+            geom_core::kernel_limit_recourse!()
+        ))
     } else {
-        format!(
-            "The bound lies far above the curve's own enclosure width. {}",
-            KERNEL_LIMIT_RECOURSE
-        )
+        End::last_resort(concat!(
+            "The bound lies far above the curve's own enclosure width. ",
+            geom_core::kernel_limit_recourse!()
+        ))
     }
 }
 
