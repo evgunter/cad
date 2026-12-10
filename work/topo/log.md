@@ -7793,3 +7793,27 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
   - the kernel-defect wording still reachable at the band edge.
 - The record is on `analysis/second-reviewer/topo-glued-class-read`; a blinded coder is running.
 - Ev has not answered on 8544 or 8547 yet. 8550 merges only after 8544 lands.
+
+## 2026-12-10 — PR 8550 fix pass in; hand-back (ready)
+
+- **PR 8550 fix pass at 4929905701.** Every MUST and SHOULD is done, except MUST 5, which took the fallback: the texts now say the mint and the gate can disagree at the band edge, and row `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate` is raised to P1 (on the 8550 branch).
+  - The mutant-to-row table is in the PR body. Every mutant the reviews named is killed.
+  - The three-ε fast sweep is green (11 751 tests), and so is the closure lane.
+  - `test (kernel)` is red only on three base reds that have open rows.
+  - Filed `work/green/main-red-step-import-perf12-census-goldens-at-1e-9` (P2 E, unverified on main).
+- **Holding:**
+  - 8550 merges after Ev rules on 8544, which carries its DESIGN text. 8550's DESIGN hunks are identical to 8544's.
+  - 8544 asks Ev whether the bound is per operation or a fork across operations.
+  - 8547 asks Ev to confirm the history (the text is his last ruling; the code drifted).
+  - No Ev reply since 12-09 14:48Z.
+- **Rows coupled to that ruling, not dispatched:**
+  - P1 `one-operation-compounds-its-acts-class-reads` (8544's lineage half, filed on the 8550 branch);
+  - P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order` (8547);
+  - P1 `a-fold-step-glues-a-pair-its-door-reads-in-band` (likely closed by 8550, since the fold step now refuses `ClassUnheld`; check after merge);
+  - P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…` (merge_faces.rs, coupled with 8550);
+  - the P1 band-edge row above.
+- **Next sitting:**
+  - On Ev's answer, merge 8544 (add fork-log row 8544's second commit, all designers Opus 5.5) and 8547 (likewise).
+  - Merge 8550 once main is merged in and `gate ok` passes on the base reds, or the open rows have cleared them.
+  - Then work the P1 rows above, in that order: band-edge, lineage, member order, two planes.
+- The track goes back `ready`: P2 and lower rows are dispatchable, but every P0 and P1 row waits on Ev or on 8550.
