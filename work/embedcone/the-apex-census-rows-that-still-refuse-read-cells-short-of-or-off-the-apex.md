@@ -375,7 +375,7 @@ module `rates_on_rows`, which is in the per-PR set:
   cell; with the form off the apex control is not signed (run
   `48515774241`). These are the unit's crossing.
 - `the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots`:
-  `c1_chart` on the cone and on a straight and a creased degree-1
+  `c1_chart` on the cone and on a straight and a creased quadratic
   sheet, and the rate across the crease holding both pieces' slopes.
   Red if the guard is dropped or inverted.
 - `two_disjoint_enclosures_meet_in_nothing_decided` and

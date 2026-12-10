@@ -15322,44 +15322,45 @@ pub(crate) mod rates_on_rows {
         assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
     }
 
-    /// The degree-1 sheet `S(u, v) = (x(u), y(u), v)` through `(0, 0)`,
-    /// `(0.5, 0)` and `(1, 0.5)` in `u`: a C⁰ crease at `u = 0.5`, where
-    /// `y`'s slope jumps from 0 to 1. With `flat` the middle point is
-    /// `(0.5, 0.25)` and the knot is dropped: one straight piece.
+    /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
+    /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
+    /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
+    /// `y`'s slope jumps from 0 to 1, each piece straight, so each piece's
+    /// second derivatives are certified zeros. With `flat` the knot is
+    /// dropped and the sheet is one straight piece.
     fn sheet(flat: bool) -> Surface<Interval> {
         use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
-        let knots =
-            |k: Vec<f64>| Knots::from(KnotVector::clamped(k, 1).unwrap()).lift(Interval::from_f64);
+        let knots = |k: Vec<f64>, degree: usize| {
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+        };
         let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
-        let (u_knots, points) = if flat {
+        let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
             (
-                vec![0.0, 0.0, 1.0, 1.0],
-                vec![
-                    p(0.0, 0.0, 0.0),
-                    p(0.0, 0.0, 1.0),
-                    p(1.0, 0.5, 0.0),
-                    p(1.0, 0.5, 1.0),
-                ],
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![(0.0, 0.0), (0.5, 0.25), (1.0, 0.5)],
             )
         } else {
             (
-                vec![0.0, 0.0, 0.5, 1.0, 1.0],
+                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
                 vec![
-                    p(0.0, 0.0, 0.0),
-                    p(0.0, 0.0, 1.0),
-                    p(0.5, 0.0, 0.0),
-                    p(0.5, 0.0, 1.0),
-                    p(1.0, 0.5, 0.0),
-                    p(1.0, 0.5, 1.0),
+                    (0.0, 0.0),
+                    (0.25, 0.0),
+                    (0.5, 0.0),
+                    (0.75, 0.25),
+                    (1.0, 0.5),
                 ],
             )
         };
+        let points: Vec<Point3<Interval>> = row
+            .iter()
+            .flat_map(|&(x, y)| [p(x, y, 0.0), p(x, y, 1.0)])
+            .collect();
         let weights = vec![at(1.0); points.len()];
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
-                knots(u_knots),
-                knots(vec![0.0, 0.0, 1.0, 1.0]),
+                knots(u_knots, 2),
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
                 points,
                 weights,
             )
