@@ -210,9 +210,9 @@ fn an_inadmissible_radius_fails_the_node_typed() {
                     matches!(
                         site.entries.as_slice(),
                         [editor_core::SiteEntry {
-                            cited: editor_core::SiteName::Named(_),
+                            cited: editor_core::SiteName::Named(name),
                             ..
-                        }]
+                        }] if name.kind == editor_core::EntityKind::Face
                     ),
                     "the site names the face the refusal cites: {site:?}"
                 );

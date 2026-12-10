@@ -2244,67 +2244,33 @@ pub enum UnsettledWedge {
 }
 
 impl BlendError {
-    /// **The one edge this refusal is about**, where it names one: a
-    /// link's, or the entity it was read at when that is an edge. A
-    /// consumer that holds names for the operand's edges says it by
-    /// name; the key itself is the operand's arena slot.
+    /// **The one edge this refusal is about**, where it names one: the
+    /// first edge of [`BlendError::site`], which puts the entity an arm
+    /// is about before the ones it stands beside. A consumer that holds
+    /// names for the operand's edges says it by name; the key itself is
+    /// the operand's arena slot.
     #[must_use]
     pub fn edge(&self) -> Option<EdgeKey> {
-        match self {
-            Self::ChainNotConnected { edge }
-            | Self::KnifeEdge { edge, .. }
-            | Self::BallDoesNotFit { edge, .. }
-            | Self::ConvexitySignFlip { edge, .. }
-            | Self::SpineUnsupported { edge, .. }
-            | Self::ChamferArmUnsupported { edge, .. }
-            | Self::WedgeUnsettled { edge, .. }
-            | Self::RepeatedEdge { edge }
-            | Self::UnsupportedChain { edge, .. }
-            | Self::ObliqueMixedCorner { odd: edge, .. }
-            | Self::UnbuiltEnd(
-                UnbuiltEnd::FeetCross { edge, .. }
-                | UnbuiltEnd::RunOut {
-                    unrequested: edge, ..
-                },
-            )
-            | Self::Escalated {
-                site: BlendSite::Link { edge },
-                ..
-            } => Some(*edge),
-            Self::FaceClearance { at, .. }
-            | Self::ComputedSize { at, .. }
-            | Self::UnsupportedGeometry { at, .. }
-            | Self::BodyNotIntact { at, .. }
-            | Self::SurgeryInvariant { at, .. }
-            | Self::WhollyInside { at, .. } => match at {
-                EntityId::Edge(edge) => Some(*edge),
-                _ => None,
-            },
-            Self::Band(_)
-            | Self::RadiusHeadroom { .. }
-            | Self::FaceClearanceUncertified { .. }
-            | Self::SpineIrregular { .. }
-            | Self::ChainNotG1 { .. }
-            | Self::UnbuiltEnd(_)
-            | Self::Escalated { .. }
-            | Self::Size { .. }
-            | Self::NotFinished { .. }
-            | Self::Carry { .. }
-            | Self::RingClearance { .. }
-            | Self::Op { .. }
-            | Self::Join { .. } => None,
-        }
+        self.site().into_iter().find_map(|entry| match entry.key {
+            EntityId::Edge(edge) => Some(edge),
+            _ => None,
+        })
     }
-}
 
-impl BlendError {
-    /// **The operand entities this refusal cites**, in the payload's
-    /// order, each once: every face, edge and vertex an arm names, where
-    /// [`BlendError::edge`] keeps only an edge. A blend has one operand,
-    /// so the side is `()`. Empty where the refusal names no entity of
-    /// the operand: a band or size refusal, a chain-wide fault, and the
-    /// arms that carry another layer's refusal (`NotFinished`, `Carry`,
-    /// `Op`, `Join`), whose keys index the body being built.
+    /// **The operand entities this refusal cites**, each once: every
+    /// face, edge and vertex an arm names, the one it is about first
+    /// (an oblique corner's odd edge before its vertex, a run-out's
+    /// unrequested edge before the vertex it leaves and the odd edge
+    /// beside it). A blend has one operand, so the side is `()`.
+    ///
+    /// Empty where the refusal names no entity: a band or size refusal,
+    /// a chain-wide fault, and the arms that carry another layer's
+    /// refusal (`NotFinished`, `Carry`, `Op`, `Join`). An `at` is cited
+    /// as an operand key wherever an arm carries one, `SurgeryInvariant`
+    /// and `BodyNotIntact` included: the surgery carves a copy keyed as
+    /// the operand, so an entity it held there is the operand's, and
+    /// one the carve minted is no key of the operand and reaches the
+    /// reader unnamed.
     #[must_use]
     pub fn site(&self) -> Vec<topo::SiteEntry<()>> {
         let cited: Vec<EntityId> = match self {
@@ -2339,16 +2305,17 @@ impl BlendError {
                 ..
             } => vec![EntityId::Vertex(*vertex)],
             Self::ObliqueMixedCorner { vertex, odd, .. } => {
-                vec![EntityId::Vertex(*vertex), EntityId::Edge(*odd)]
+                vec![EntityId::Edge(*odd), EntityId::Vertex(*vertex)]
             }
             Self::UnbuiltEnd(UnbuiltEnd::RunOut {
                 vertex,
                 unrequested,
                 odd,
-            }) => core::iter::once(EntityId::Vertex(*vertex))
-                .chain(core::iter::once(EntityId::Edge(*unrequested)))
-                .chain(odd.as_ref().map(|o| EntityId::Edge(o.edge)))
-                .collect(),
+            }) => {
+                let mut cited = vec![EntityId::Edge(*unrequested), EntityId::Vertex(*vertex)];
+                cited.extend(odd.as_ref().map(|o| EntityId::Edge(o.edge)));
+                cited
+            }
             Self::FaceClearance { at, .. }
             | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
@@ -3437,6 +3404,42 @@ mod recourse_tests {
                  binding's prose gate instead of raising: {text}"
             );
         }
+    }
+
+    /// **A refusal's site cites what it is about first**, and every
+    /// other entity it names after: an oblique corner's odd edge before
+    /// its vertex, a run-out's unrequested edge before the vertex it
+    /// leaves, and a clearance screen's face, which `edge` cannot carry.
+    #[test]
+    fn a_site_cites_the_entity_an_arm_is_about_first() {
+        let keys = |e: &BlendError| e.site().into_iter().map(|s| s.key).collect::<Vec<_>>();
+        let seed = |is: fn(&BlendError) -> bool| {
+            seeds()
+                .into_iter()
+                .find(is)
+                .expect("the seeds hold the arm")
+        };
+        let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
+        let corner = seed(|s| matches!(s, BlendError::ObliqueMixedCorner { .. }));
+        assert_eq!(
+            keys(&corner),
+            [EntityId::Edge(edge), EntityId::Vertex(vertex)],
+            "the odd edge, then its corner"
+        );
+        assert_eq!(corner.edge(), Some(edge), "`edge` is the site's first edge");
+        let run_out = BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
+            vertex,
+            unrequested: edge,
+            odd: None,
+        });
+        assert_eq!(
+            keys(&run_out),
+            [EntityId::Edge(edge), EntityId::Vertex(vertex)],
+            "the unrequested edge, then the vertex it leaves"
+        );
+        let screen = seed(|s| matches!(s, BlendError::FaceClearanceUncertified { .. }));
+        assert_eq!(keys(&screen), [EntityId::Face(FaceKey::default())]);
+        assert_eq!(screen.edge(), None, "a face-cited refusal is about no edge");
     }
 
     /// **A carrier frame's refusal is its decision's**, fed the
